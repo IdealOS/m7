@@ -10,6 +10,9 @@
 //!   one. A plain colour isn't part of it, so changing that doesn't redraw it.
 //! - The first time is always by curves: zooming gives everything a new size every
 //!   frame, which would fill the atlas with cells used once.
+//! - Nor is anything kept while its layer moves by parts of a pixel, as a canvas
+//!   panned by a trackpad does: every letter is new each frame, and one that matches
+//!   another's place by chance isn't worth drawing twice.
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
 
@@ -25,7 +28,7 @@ use crate::transform::Affine;
 const SIDES: [u32; 2] = [1024, 2048];
 /// Cells recorded in a frame at most: each is a draw call, so a canvas of
 /// thousands of shapes is kept over a few frames after it stops zooming.
-const RECORDS: usize = 512;
+const RECORDS: usize = 256;
 /// How finely a place within a pixel is told apart.
 const PHASES: f32 = 256.0;
 /// Frames an outline is remembered for, to see whether it's drawn again.
@@ -46,6 +49,16 @@ struct Key {
     even_odd: bool,
     /// A gradient and the colour over it, hashed; 0 for a plain colour.
     paint: u64,
+}
+
+/// A layer's transform, but for whole pixels it's moved by.
+type Through = ([u32; 4], [i32; 2]);
+
+/// `v` as a whole pixel and a place within it.
+fn within(v: f32) -> (i32, i32) {
+    let base = v.floor();
+    let phase = ((v - base) * PHASES).round() as i32;
+    if phase == PHASES as i32 { (base as i32 + 1, 0) } else { (base as i32, phase) }
 }
 
 /// Where an outline's pixels are.
@@ -149,6 +162,11 @@ pub(crate) struct Stills {
     rows: Rows,
     cells: HashMap<Key, Cell>,
     seen: HashMap<Key, u64>,
+    /// The transforms layers were drawn through lately, and when: this frame's, and
+    /// the last before it.
+    through: HashMap<Through, [u64; 2]>,
+    /// The last one asked about, and whether it's settled.
+    settled: Option<(Through, bool)>,
     frame: u64,
     /// The last frame a cell was used in, and texels used in this one and the last.
     last: u64,
@@ -229,6 +247,8 @@ impl Stills {
             rows: Rows::new(SIDES[0]),
             cells: HashMap::new(),
             seen: HashMap::new(),
+            through: HashMap::new(),
+            settled: None,
             frame: 0,
             last: 0,
             using: 0,
@@ -271,6 +291,7 @@ impl Stills {
 
     pub(crate) fn begin_frame(&mut self) {
         self.frame += 1;
+        self.settled = None;
         self.recorded = 0;
         self.using = 0;
         if !self.full {
@@ -293,6 +314,7 @@ impl Stills {
         let frame = self.frame;
         self.used = self.using;
         self.seen.retain(|_, at| frame - *at < SEEN_FOR);
+        self.through.retain(|_, at| frame - at[0] < SEEN_FOR);
         if self.atlas.is_some() && frame - self.last > IDLE {
             self.set_on(self.on);
         }
@@ -307,6 +329,22 @@ impl Stills {
     pub(crate) fn kept(&self) -> (u64, usize) {
         let side = u64::from(self.rows.side);
         (if self.atlas.is_some() { side * side * 4 } else { 0 }, self.cells.len())
+    }
+
+    /// Whether a layer was drawn through `t` in an earlier frame too.
+    fn settled(&mut self, t: Through) -> bool {
+        if let Some((last, settled)) = self.settled
+            && last == t
+        {
+            return settled;
+        }
+        let at = self.through.entry(t).or_insert([self.frame, 0]);
+        if at[0] != self.frame {
+            *at = [self.frame, at[0]];
+        }
+        let settled = at[1] != 0;
+        self.settled = Some((t, settled));
+        settled
     }
 
     /// How to draw outline `outline`, which `i` would draw on a frame of `size`
@@ -324,17 +362,14 @@ impl Stills {
         }
         let xf = xf.copied().unwrap_or(Affine::IDENTITY);
         let (x, y) = xf.apply(i.origin[0], i.origin[1]);
-        let whole = |v: f32| {
-            let base = v.floor();
-            let phase = ((v - base) * PHASES).round() as i32;
-            if phase == PHASES as i32 { (base as i32 + 1, 0) } else { (base as i32, phase) }
-        };
-        let ((bx, px), (by, py)) = (whole(x), whole(y));
+        let ((bx, px), (by, py)) = (within(x), within(y));
+        let linear = [xf.a, xf.b, xf.c, xf.d].map(f32::to_bits);
+        let settled = self.settled((linear, [within(xf.e).1, within(xf.f).1]));
         let paint = if paint == 0 { 0 } else { hash(&(paint, i.color.map(f32::to_bits))) };
         let key = Key {
             outline,
             size: [i.origin[2].to_bits(), i.origin[3].to_bits()],
-            linear: [xf.a, xf.b, xf.c, xf.d].map(f32::to_bits),
+            linear,
             phase: [px, py],
             even_odd: i.glyph[2] & 2 != 0,
             paint,
@@ -360,7 +395,7 @@ impl Stills {
             c
         } else {
             let again = self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
-            if !again || self.recorded >= RECORDS {
+            if !again || !settled || self.recorded >= RECORDS {
                 return How::Curves;
             }
             // Every pixel it touches, and one round them.
@@ -680,6 +715,23 @@ mod gpu_tests {
             assert_eq!(stats.stills, 0);
         }
         assert_eq!(kept.still_curves(), (0, 0));
+    }
+
+    #[test]
+    fn panning_by_parts_of_a_pixel_keeps_nothing() {
+        let Some(mut kept) = device() else { return };
+        for n in 0..30 {
+            let mut list = scene((0.0, 0.0), Affine::translate(n as f32 * 1.37, 2.0));
+            list.layers.remove(0);
+            // Letters all over, so some land where others were.
+            let more = (0..40).map(|k| {
+                let mut t = letters((k as f32 * 7.3, k as f32 * 5.0), Rect::INFINITE);
+                t.node = 100 + k;
+                t
+            });
+            list.layers[0].texts.extend(more);
+            assert_eq!(draw(&mut kept, &list).1.stills, 0, "frame {n}");
+        }
     }
 
     #[test]

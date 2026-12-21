@@ -137,7 +137,12 @@ fn shapes(a: &Args, cell: f32, stroked: bool) -> DrawList {
         (0..cols * rows)
             .map(|i| {
                 let k = i % SHAPES.len();
-                let origin = ((i % cols) as f32 * cell + cell * 0.05, (i / cols) as f32 * cell + cell * 0.05);
+                // Each at its own place within a pixel, so no two are the same pixels.
+                let within = |k: f32| (i as f32 * k).fract();
+                let origin = (
+                    (i % cols) as f32 * cell + cell * 0.05 + within(0.618),
+                    (i / cols) as f32 * cell + cell * 0.05 + within(0.414),
+                );
                 let (paint, pad) = if stroked {
                     (Paint::Stroke(stroke.clone()), stroke.width * stroke.reach() * 0.5)
                 } else {
@@ -398,10 +403,10 @@ fn row(name: &str, way: &str, (mean, worst): (Duration, Duration), note: &str) {
 /// frame is one after that, and the note gives the worst while they were being kept.
 fn row_kept(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn() -> DrawList) {
     gpu.set_still_curves(true);
-    let first = time(gpu, 9, |_| scene()).1;
+    let first = time(gpu, 19, |_| scene()).1;
     let t = time(gpu, a.frames, |_| scene());
     let (bytes, cells) = gpu.still_curves();
-    let note = format!("worst of the first 10: {}; {cells} kept, {} KB", ms(first), bytes / 1024);
+    let note = format!("worst of the first 20: {}; {cells} kept, {} KB", ms(first), bytes / 1024);
     row(name, "kept", t, &note);
     gpu.set_still_curves(false);
 }
