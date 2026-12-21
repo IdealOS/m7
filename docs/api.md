@@ -1693,9 +1693,11 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   other as all that's on it. The answer, `{blob, bytes, left_out}`, comes when the
   file is stored in db; `left_out` lists what isn't in it, or only roughly, as
   `{what, count}`: videos and web pages, shader effects, film grain, pictures that
-  can't be read. Files blend translucent colours as browsers do, on sRGB values,
-  and the compositor blends linear light, so faded and shadowed parts are a little
-  darker in a file.
+  can't be read. See-through parts look a little different in a file: programs that
+  show SVG and PDF blend colours on their sRGB values, and the compositor blends
+  linear light. Dark over light (a soft shadow, a faded group on a white page) comes
+  out a little stronger than on screen, and light over dark a little fainter. That's
+  accepted ([#103](https://github.com/IdealOS/m7/issues/103)); solid colours match.
 - A `path` that hears clicks is clicked only where its shape is, not its box.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.
