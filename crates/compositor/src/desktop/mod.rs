@@ -82,6 +82,7 @@ mod pointer;
 mod prompts;
 mod readtext;
 mod requests;
+mod returning;
 mod richcopy;
 mod shortcuts;
 mod shots;
@@ -184,6 +185,11 @@ pub enum Call {
         on: bool,
     },
     /// The `appearance.minimize_effect` setting changed.
+    /// The windows of the apps session is starting again, from before a restart
+    /// (its answer to `saved_windows`).
+    SavedWindows {
+        layout: protocol::session::WindowLayout,
+    },
     MinimizeEffect {
         how: crate::winanim::MinimizeEffect,
     },
@@ -1184,6 +1190,8 @@ pub struct Desktop {
     asked_closes: Vec<closing::AskedCloses>,
     /// How long they have to (`window.close_grace_ms`).
     close_grace: std::time::Duration,
+    /// Where windows were before a restart, and telling session where they are.
+    returning: returning::Returning,
 }
 
 impl Desktop {
@@ -1292,6 +1300,7 @@ impl Desktop {
             sleep: Sleep::default(),
             reverse_scroll: false,
             minimize_effect: crate::winanim::MinimizeEffect::default(),
+            returning: returning::Returning::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             pointer_keys: PointerKeys::default(),

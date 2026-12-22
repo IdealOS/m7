@@ -83,6 +83,7 @@ impl Desktop {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
             }
+            Call::SavedWindows { layout } => self.bring_back(layout),
             Call::MinimizeEffect { how } => {
                 log::info!("desktop: windows minimize with {how:?}");
                 self.minimize_effect = how;
@@ -296,7 +297,9 @@ impl Desktop {
                 self.outbox.push(fail("open_window must be sent as a streamed request".into()))
             }
             method::OPEN_WINDOW => match parse::<OpenWindowParams>(params) {
-                Ok(p) => {
+                Ok(mut p) => {
+                    // One that was open before a restart opens as big as it was.
+                    let back = self.returning_window(&from, &mut p);
                     // The app's own style sheet, if it sent one. A mistake leaves out
                     // only what it's in, as in a browser; the mistakes go back with
                     // the opened window, so the app's author sees where each is.
@@ -371,8 +374,15 @@ impl Desktop {
                         }
                         _ => None,
                     };
+                    let opened = match (&back, &reply.event) {
+                        (Some(_), protocol::WindowEvent::Opened { window, .. }) => Some(*window),
+                        _ => None,
+                    };
                     self.restack();
                     self.send(Some(reply));
+                    if let (Some(window), Some(back)) = (opened, back) {
+                        self.put_back(window, back);
+                    }
                     if let Some(frame) = floating {
                         self.floating_opened(frame);
                     }

@@ -627,6 +627,16 @@ impl Apps {
         reply
     }
 
+    /// Where window `window`'s frame is and how big its content is: for a maximized
+    /// window, what it goes back to.
+    pub fn unmaximized(&self, scene: &Scene, window: u64) -> Option<(f32, f32, u32, u32)> {
+        let win = self.windows.get(&window)?;
+        win.restore.or_else(|| {
+            let at = scene.local_rect(win.frame)?;
+            Some((at.x, at.y, win.size.0, win.size.1))
+        })
+    }
+
     /// Whether window `window` is maximized.
     pub fn is_maximized(&self, window: u64) -> bool {
         self.windows.get(&window).is_some_and(|w| w.restore.is_some())
