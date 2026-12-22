@@ -312,3 +312,29 @@ fn the_shell_keeps_ctrl_letters_when_ctrl_is_mod() {
     assert_eq!(written(&d.input(ctrl_super_left).1), "");
     assert_eq!(d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap().x, 0.0, "tiled");
 }
+
+#[test]
+fn a_screenshot_is_what_the_display_showed_where_the_backend_reads_it_back() {
+    let mut d = desk();
+    let path = std::env::temp_dir().join(format!("shot-{}.png", std::process::id()));
+    let ask = |d: &mut Desktop, id, params| {
+        let fd = Some(std::fs::File::create(&path).unwrap().into());
+        d.call(Call::Screenshot { id, from: Some(Sender::Conn(4)), params, fd })
+    };
+    d.set_captures(true);
+    assert!(ask(&mut d, 1, json!({})).is_empty(), "answered once it's read back");
+    let mut shots = d.take_shots();
+    assert_eq!(shots.len(), 1);
+    assert!(d.take_shots().is_empty(), "each is taken once");
+    // A display of two by one pixels, one of them red.
+    let shown = crate::headless::Image { width: 2, height: 1, pixels: vec![255, 0, 0, 255, 0, 0, 0, 255] };
+    d.finish_shot(shots.remove(0), Some(shown));
+    let out = d.take_outs();
+    let [Out::Respond { id: 1, result: Ok(r) }] = &out[..] else { panic!("{out:?}") };
+    assert_eq!(r, &json!({"width": 2, "height": 1, "captured": true}));
+    assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
+    // Asked for drawn, it needs no backend.
+    ask(&mut d, 2, json!({"drawn": true}));
+    assert!(d.take_shots().is_empty());
+    let _ = std::fs::remove_file(&path);
+}

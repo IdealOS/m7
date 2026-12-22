@@ -112,6 +112,7 @@ const HANDLERS: Record<string, string> = {
   onReorder: "reorder",
   onScrub: "scrub",
   onTrack: "track",
+  onSecondaryClick: "secondary",
   onHover: "hover",
   onSelectionChange: "selection",
   onActivate: "activate",
@@ -149,7 +150,7 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track", "hover"]);
+const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track", "secondary", "hover"]);
 
 type Handler = (value: unknown) => void;
 
@@ -262,7 +263,18 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
   return { id };
 }
 
-/** Layout props every node takes. */
+/** Where on a node something happened: see `onSecondaryClick`. */
+export interface ClickPlace {
+  /** Where, from the node's left. */
+  x: number;
+  /** Where, from its top. */
+  y: number;
+  /** The node's width. */
+  w: number;
+  /** Its height. */
+  h: number;
+}
+
 /** Where a node is being pressed: see `onTrack`. */
 export interface TrackEvent {
   /** Just pressed, dragged since, let go, or taken back with Escape (put back
@@ -281,6 +293,7 @@ export interface TrackEvent {
 /** A state a style sheet can ask for (`button:hover`). */
 export type WidgetState = "hover" | "active" | "focus" | "disabled" | "checked" | "selected" | "odd";
 
+/** Layout props every node takes. */
 export interface Common {
   /** Position in the parent, for a node not placed by a stack, grid or split. */
   x?: Prop<number>;
@@ -366,6 +379,14 @@ export interface Common {
    * node focuses it), or offer a field for the same value.
    */
   onTrack?: (e: TrackEvent) => void;
+  /**
+   * A secondary click on the node (the right button, a two-finger click,
+   * Control-click on a Mac), and where: for a quick second thing a click can do,
+   * such as putting a flag on a game's board. A node with a `contextMenu` opens
+   * that instead, and most apps want one: it says what it offers. Offer the same
+   * from the keyboard.
+   */
+  onSecondaryClick?: (e: ClickPlace) => void;
   /**
    * The pointer came onto the node (true) or left it (false). Of nodes over each
    * other that listen, only the topmost hears. For a widget's own look, a

@@ -74,6 +74,8 @@ pub mod share;
 mod signals;
 #[cfg(target_os = "linux")]
 pub mod window_plane;
+#[cfg(target_os = "linux")]
+pub mod writeback;
 
 #[cfg(target_os = "linux")]
 pub use run::run;

@@ -299,6 +299,8 @@ pub struct Apps {
     states: HashSet<NodeId>,
     /// Nodes that listen for `track`: a press on one, and where it's dragged.
     tracks: HashSet<NodeId>,
+    /// Nodes that listen for `secondary`: a secondary click, and where.
+    secondaries: HashSet<NodeId>,
     /// Nodes whose apps listen for `hover`.
     hovers: HashSet<NodeId>,
     /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
@@ -1130,6 +1132,11 @@ impl Apps {
                 } else {
                     self.tracks.remove(&global);
                 }
+                if events.iter().any(|e| e == "secondary") {
+                    self.secondaries.insert(global);
+                } else {
+                    self.secondaries.remove(&global);
+                }
                 if events.iter().any(|e| e == "hover") {
                     self.hovers.insert(global);
                 } else {
@@ -1299,6 +1306,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
         self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
     }
@@ -1329,6 +1337,11 @@ impl Apps {
         self.states.contains(&node)
     }
 
+    /// Whether `node`'s app listens for its `secondary` events.
+    pub fn listens_for_secondary(&self, node: NodeId) -> bool {
+        self.secondaries.contains(&node)
+    }
+
     /// Whether `node`'s app listens for its `hover` events.
     pub fn listens_for_hover(&self, node: NodeId) -> bool {
         self.hovers.contains(&node)
@@ -1351,6 +1364,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
         self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
