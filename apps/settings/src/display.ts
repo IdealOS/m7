@@ -43,9 +43,14 @@ export function correctionNote(name: string, correctable: boolean): string {
 }
 
 /** Whether the compositor overlaps the next frame's CPU work with this one's GPU
- * work (flipping to a frame once it's submitted). Off with no document; on only
- * for the value `true`. */
+ * work (flipping to a frame once it's submitted). On with no document; with one, on
+ * only for the value `true`, as the compositor reads it. */
 export const GPU_OVERLAP_KEY = "display.gpu_overlap";
+
+/** Whether the overlap is on, by its setting's document. */
+export function gpuOverlapOn(doc: { data: { value?: unknown } } | undefined): boolean {
+  return doc === undefined || doc.data.value === true;
+}
 
 /** Whether the compositor shows the desktop background on a display layer of its
  * own, under the windows, so frames needn't draw it. On with no document; with one,

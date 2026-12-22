@@ -1,0 +1,55 @@
+/* Mines' look: raised closed cells on a quiet board, sunk open ones, and a
+ * colour for each number, in a light and a dark shade. */
+:root {
+  --board: #dfe5ec;
+  --closed: #a9bccf;
+  --closed-end: #8fa6bd;
+  --closed-edge: #7b93ab;
+  --sunk: #f6f8fa;
+  --sunk-edge: #cfd8e1;
+  --flag: #d92d20;
+  --mine: #27313c;
+  --n1: #1d5fd1;
+  --n2: #1f7a3d;
+  --n3: #c62828;
+  --n4: #5b2aa8;
+  --n5: #8f3b12;
+  --n6: #0b7285;
+  --n7: #27313c;
+  --n8: #66717d;
+}
+@dark {
+  :root {
+    --board: #171c22;
+    --closed: #465668;
+    --closed-end: #37465a;
+    --closed-edge: #5a6d82;
+    --sunk: #20272f;
+    --sunk-edge: #2c353f;
+    --flag: #ff7a6b;
+    --mine: #dbe3eb;
+    --n1: #7fb0ff;
+    --n2: #6fd08c;
+    --n3: #ff8a80;
+    --n4: #c0a0ff;
+    --n5: #f0a070;
+    --n6: #5fd0e0;
+    --n7: #dbe3eb;
+    --n8: #9aa7b4;
+  }
+}
+
+.board { background: var(--board); }
+.closed { background: linear-gradient(180deg, var(--closed), var(--closed-end)); border: 1px solid var(--closed-edge); border-radius: 4px; }
+.held { background: var(--closed-end); border: 1px solid var(--closed-edge); border-radius: 4px; }
+.sunk { background: var(--sunk); border: 1px solid var(--sunk-edge); border-radius: 4px; }
+.exploded { background: #e5484d; border: 1px solid #b42318; border-radius: 4px; }
+.count { font-weight: bold; font-size: 16px; }
+.n1 { color: var(--n1); font-weight: bold; }
+.n2 { color: var(--n2); font-weight: bold; }
+.n3 { color: var(--n3); font-weight: bold; }
+.n4 { color: var(--n4); font-weight: bold; }
+.n5 { color: var(--n5); font-weight: bold; }
+.n6 { color: var(--n6); font-weight: bold; }
+.n7 { color: var(--n7); font-weight: bold; }
+.n8 { color: var(--n8); font-weight: bold; }

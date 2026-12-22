@@ -104,6 +104,7 @@ import {
   COLOR_CORRECTION_KEY,
   correctionNote,
   GPU_OVERLAP_KEY,
+  gpuOverlapOn,
   BACKGROUND_PLANE_KEY,
   backgroundPlaneOn,
   MINIMIZE_CHOICES,
@@ -746,12 +747,12 @@ function displaySection(shown: () => boolean): UiNode {
       hidden: () => !buffered(),
     }),
     toggle({
-      label: "Overlap drawing with the graphics chip (experimental)",
-      checked: on(GPU_OVERLAP_KEY),
+      label: "Overlap drawing with the graphics chip",
+      checked: () => gpuOverlapOn(setting(GPU_OVERLAP_KEY)),
       onChange: (v) => void save(GPU_OVERLAP_KEY, v),
     }),
     errorFor(GPU_OVERLAP_KEY),
-    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Watch for flicker or half-drawn frames."),
+    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. Screen sharing draws without it."),
     toggle({
       label: "Show the background on a display layer of its own",
       checked: () => backgroundPlaneOn(setting(BACKGROUND_PLANE_KEY)),

@@ -1200,6 +1200,10 @@ pub enum InputEvent {
 pub struct ScreenshotParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// Draw the desktop again offscreen, rather than read back what the monitor
+    /// shows: without the cursor, or colours changed for the monitor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn: bool,
 }
 
 /// Result of `screenshot`: the PNG's size, in pixels.
@@ -1208,6 +1212,9 @@ pub struct ScreenshotParams {
 pub struct ScreenshotResult {
     pub width: u32,
     pub height: u32,
+    /// It's what the monitor showed, the cursor and all, not drawn again offscreen.
+    #[serde(default)]
+    pub captured: bool,
 }
 
 /// The document type that holds edits to a style sheet, which the compositor
@@ -1637,7 +1644,9 @@ pub enum WindowEvent {
     /// `choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,
     /// `cut` and `paste` (to a node that listens for them: the editing shortcuts
     /// where the focus isn't text; `{rows}` from a selectable list, or the
-    /// clipboard's `{text, doc}`), `hover` (to a node that listens for it: the
+    /// clipboard's `{text, doc}`), `secondary` (to a node that listens for it and
+    /// has no `context_menu`: a secondary click, and where on it, as `{x, y, w,
+    /// h}`), `hover` (to a node that listens for it: the
     /// pointer came onto it, `true`, or left it, `false`), or `menu`
     /// (on node 1, the content area: the label of the item chosen from the app
     /// menu, which lists the content area's `app_menu` labels after About).

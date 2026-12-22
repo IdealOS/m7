@@ -359,7 +359,14 @@ export class Win {
     });
     el.addEventListener("contextmenu", (e) => {
       const items = n.props.context_menu;
-      if (!Array.isArray(items) || items.length === 0) return;
+      if (!Array.isArray(items) || items.length === 0) {
+        if (!n.listens.has("secondary")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = el.getBoundingClientRect();
+        this.event(id, "secondary", { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height });
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       popup(e.clientX, e.clientY, items.map((i) => this.item(i)), (chosen) => {
