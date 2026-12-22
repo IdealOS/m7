@@ -2,7 +2,8 @@
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: 13px;
   color: #1d1d1f;
-  background: #ffffff;
+  background: var(--page);
+  --page: #ffffff;
   --accent: #2f6fde;
   --muted: #6e6e73;
   --line: #e3e3e8;
@@ -14,7 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color: #f2f2f7;
-    background: #1e1e20;
+    --page: #1e1e20;
     --muted: #a1a1a6;
     --line: #38383c;
     --side: #262628;
@@ -41,7 +42,9 @@ button {
 
 .app {
   display: flex;
-  height: 100vh;
+  height: 100dvh;
+  /* Clear of the notch and the home bar. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .sidebar {
@@ -368,4 +371,150 @@ button {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+/* Safari zooms in on a field with smaller text than this. */
+@media (pointer: coarse) {
+  :root {
+    font-size: 16px;
+  }
+}
+
+/* A phone: one screen at a time, and sizes for fingers. The width is device.ts's PHONE. */
+@media (max-width: 639px) {
+  :root {
+    font-size: 17px;
+  }
+  .sidebar {
+    width: 100%;
+    border-right: 0;
+    background: none;
+    padding: 14px 12px;
+  }
+  .nav-item,
+  .nav-add {
+    min-height: 44px;
+    gap: 12px;
+  }
+  .nav-item[aria-current="page"] {
+    background: var(--hover);
+    color: inherit;
+  }
+  .nav-heading {
+    font-size: 13px;
+  }
+  .main[hidden] {
+    display: none;
+  }
+  .back-button {
+    align-self: flex-start;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 0 12px 0 8px;
+  }
+  .main-header {
+    padding: 0 20px 6px;
+  }
+  .main-header h1,
+  .title-input {
+    font-size: 30px;
+  }
+  .quick-entry {
+    margin: 8px 20px;
+  }
+  .error {
+    margin: 4px 20px;
+  }
+  .todo-list {
+    padding: 4px 12px;
+  }
+  .todo-row {
+    min-height: 44px;
+  }
+  .todo-meta {
+    font-size: 13px;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .done-box {
+    /* A finger's width to tap, without moving the box. */
+    padding: 12px;
+    margin: -12px;
+  }
+  .done-box .box {
+    width: 22px;
+    height: 22px;
+  }
+  .sync-bar {
+    padding: 8px 20px;
+    font-size: 13px;
+  }
+  .sync-bar button {
+    min-height: 36px;
+    min-width: 36px;
+    font-size: 15px;
+  }
+
+  .detail {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    border-left: 0;
+    background: var(--page);
+    gap: 16px;
+    padding: env(safe-area-inset-top) 20px calc(16px + env(safe-area-inset-bottom));
+  }
+  .detail-bar {
+    justify-content: flex-start;
+    margin: 0 -20px -8px;
+  }
+  .field label,
+  .field .react-aria-Label {
+    font-size: 13px;
+  }
+  .field input,
+  .field textarea,
+  .select-button,
+  .danger-button {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+  .field-problem {
+    font-size: 14px;
+  }
+  .select-list [role="option"] {
+    padding: 11px 12px;
+  }
+
+  /* The join form fills what the keyboard leaves of the screen, and scrolls. */
+  .modal {
+    bottom: auto;
+    height: var(--visual-viewport-height, 100dvh);
+    place-items: stretch;
+  }
+  .dialog {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    overflow-y: auto;
+    border-radius: 0;
+    padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));
+  }
+  .dialog h2 {
+    font-size: 22px;
+  }
+  .dialog-buttons button {
+    min-height: 44px;
+    padding: 5px 20px;
+  }
 }

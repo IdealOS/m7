@@ -50,6 +50,10 @@ The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
 needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
 (`aarch64-apple-ios` for a real iPhone).
 
+A window under 640 pixels wide, narrower than the Mac's can be, gets the phone's
+layout: one screen at a time, the lists, a list, or a to-do. `npm run dev` shows it
+in a narrow browser window.
+
 ```sh
 npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simulator
 ```

@@ -1,10 +1,11 @@
-import { RefreshCw } from "lucide-react";
+import { ChevronLeft, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
 import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
+import { usePhone } from "./device.ts";
 import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -24,6 +25,9 @@ export function App({ backend, now = Date.now }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
+  // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
+  const phone = usePhone();
+  const [browsing, setBrowsing] = useState(false);
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
@@ -32,6 +36,7 @@ export function App({ backend, now = Date.now }: Props) {
   const show = (v: View) => {
     setView(v);
     setSelected(null);
+    setBrowsing(false);
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -39,7 +44,8 @@ export function App({ backend, now = Date.now }: Props) {
     const doc = await s.create(TODO, data);
     if (doc) {
       setEntry("");
-      setSelected(doc.id);
+      // On a phone it would cover the list, and the next to-do to add.
+      if (!phone) setSelected(doc.id);
     }
   };
   const done = (t: Todo, isDone: boolean) => {
@@ -51,17 +57,24 @@ export function App({ backend, now = Date.now }: Props) {
   };
 
   return (
-    <div className="app">
-      <Sidebar
-        view={view}
-        onView={show}
-        todos={s.todos}
-        projects={s.projects}
-        areas={s.areas}
-        today={today}
-        onNewProject={() => void newProject()}
-      />
-      <main className="main">
+    <div className={phone ? "app phone" : "app"}>
+      {(!phone || browsing) && (
+        <Sidebar
+          view={view}
+          onView={show}
+          todos={s.todos}
+          projects={s.projects}
+          areas={s.areas}
+          today={today}
+          onNewProject={() => void newProject()}
+        />
+      )}
+      <main className="main" hidden={phone && browsing} inert={phone && selectedTodo !== null}>
+        {phone && (
+          <Button className="back-button" onPress={() => setBrowsing(true)}>
+            <ChevronLeft size={22} aria-hidden /> Lists
+          </Button>
+        )}
         <header className="main-header">
           {project ? (
             <TextField
@@ -82,7 +95,8 @@ export function App({ backend, now = Date.now }: Props) {
         {view.kind !== "logbook" && (
           <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
             <Input
-              placeholder="New To-Do (Enter to add; #tags work)"
+              placeholder={phone ? "New To-Do" : "New To-Do (Enter to add; #tags work)"}
+              enterKeyHint="done"
               onKeyDown={(e) => e.key === "Enter" && void add()}
             />
           </TextField>
@@ -121,6 +135,7 @@ export function App({ backend, now = Date.now }: Props) {
           todo={selectedTodo}
           projects={s.projects}
           today={today}
+          backTo={phone ? title : undefined}
           onChange={(patch) => void s.update(selectedTodo.id, patch)}
           onDelete={() => {
             setSelected(null);

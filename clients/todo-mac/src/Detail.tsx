@@ -1,4 +1,4 @@
-import { Trash2, X } from "lucide-react";
+import { ChevronLeft, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -58,6 +58,8 @@ interface Props {
   todo: Todo;
   projects: Project[];
   today: Day;
+  /** On a phone, the list this covers, to go back to. */
+  backTo?: string;
   onChange(patch: Patch): void;
   onDelete(): void;
   onClose(): void;
@@ -72,7 +74,7 @@ const saving = (f: (text: string) => void) => (text: string) => {
 };
 
 /** The selected to-do, to edit: title, notes, day, deadline, project, tags. */
-export function Detail({ todo, projects, today, onChange, onDelete, onClose }: Props) {
+export function Detail({ todo, projects, today, backTo, onChange, onDelete, onClose }: Props) {
   const day = (text: string, someday: boolean, set: (d: Day | "someday" | null) => void) => {
     const d = parseDay(text, today, someday);
     if (d === undefined) return `Not a day I know: try "tomorrow", "fri" or "4 jan".`;
@@ -88,12 +90,23 @@ export function Detail({ todo, projects, today, onChange, onDelete, onClose }: P
         : movedTo(todo, { kind: "project", id: String(k) }, today, Date.now());
     if (patch) onChange(patch);
   };
+  // Leaving a field saves it, and a tap on the button may not do that by itself.
+  const close = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onClose();
+  };
   return (
     <aside className="detail" aria-label="To-do">
       <div className="detail-bar">
-        <Button className="icon-button" aria-label="Close" onPress={onClose}>
-          <X size={16} aria-hidden />
-        </Button>
+        {backTo === undefined ? (
+          <Button className="icon-button" aria-label="Close" onPress={close}>
+            <X size={16} aria-hidden />
+          </Button>
+        ) : (
+          <Button className="back-button" onPress={close}>
+            <ChevronLeft size={22} aria-hidden /> {backTo}
+          </Button>
+        )}
       </div>
       <Field
         label="Title"

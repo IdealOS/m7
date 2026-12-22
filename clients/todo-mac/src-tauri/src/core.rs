@@ -166,7 +166,7 @@ impl Core {
         name: &str,
     ) -> Result<Status, String> {
         if self.keys.lock().expect("keys lock").is_some() {
-            return Err("this Mac has joined a vault already".into());
+            return Err("this device has joined a vault already".into());
         }
         let keys =
             offsite::join(server, invite, recovery_code, name, self.allow_http).map_err(|e| e.to_string())?;

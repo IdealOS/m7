@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
+import { deviceName } from "./device.ts";
 import type { Doc } from "./sdk-types.ts";
 import { syncLine } from "./hooks.ts";
 
@@ -127,6 +128,55 @@ describe("the To-Do window", () => {
     await user.type(server, "https://backup.example");
     await user.click(within(dialog).getByRole("button", { name: "Join" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("on a phone", () => {
+  const phone = (seed: Doc[]) => {
+    const wide = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => Object.assign(wide(q), { matches: true }));
+    return setup(seed);
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the lists or a list, not both", async () => {
+    const { user } = phone([todo("a", { title: "Water plants", when: "2026-12-11" })]);
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    expect(screen.queryByRole("grid")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Today/ }));
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    expect(screen.getByText("Water plants")).toBeVisible();
+  });
+
+  it("opens a to-do over its list, and saves what was typed on the way back", async () => {
+    const { backend, user } = phone([todo("a", { title: "Call mom", start: "inbox" })]);
+    await user.click(await screen.findByText("Call mom"));
+    expect(screen.getByRole("main")).toHaveAttribute("inert");
+    await user.type(screen.getByRole("textbox", { name: "Notes" }), "after six");
+    await user.click(screen.getByRole("button", { name: "Inbox" }));
+    expect(screen.queryByRole("complementary", { name: "To-do" })).toBeNull();
+    await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
+  });
+
+  it("stays in the list after adding a to-do, ready for the next", async () => {
+    const { user } = phone([]);
+    const entry = await screen.findByRole("textbox", { name: "New to-do" });
+    await user.type(entry, "Buy milk{Enter}");
+    expect(await screen.findByText("Buy milk")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
+    expect(entry).toHaveValue("");
+  });
+});
+
+describe("deviceName", () => {
+  it("tells an iPhone and an iPad from a Mac", () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+    expect(deviceName({ userAgent: mac, maxTouchPoints: 0 })).toBe("Mac");
+    expect(deviceName({ userAgent: mac, maxTouchPoints: 5 })).toBe("iPad");
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15";
+    expect(deviceName({ userAgent: iphone, maxTouchPoints: 5 })).toBe("iPhone");
   });
 });
 
