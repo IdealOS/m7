@@ -49,11 +49,12 @@ type StyleMap = HashMap<NodeId, crate::style::Style>;
 /// A text's measured size, by (text, font, width limit).
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
 
-/// What a font is, for caching: families, size, weight, slant.
-type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>);
+/// What a font is, for caching: families, size, weight, slant, spacing.
+type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>, u32);
 
 fn font_key(f: &Font) -> FontKey {
-    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, f.icon_gap.map(f32::to_bits))
+    let (gap, letters) = (f.icon_gap.map(f32::to_bits), f.letter_spacing.to_bits());
+    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, gap, letters)
 }
 
 /// Most text nodes whose shaping is kept; past it, it's all let go.
