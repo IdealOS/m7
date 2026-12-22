@@ -61,9 +61,21 @@ pub(super) struct CanvasDrag {
     targets: Targets,
     /// Moved far enough to be a drag.
     pub active: bool,
-    /// Pressed on one of several selected: let go without a drag, it's the only one.
-    alone: Option<String>,
+    /// What it does if it's let go without a drag.
+    click: Option<Click>,
+    /// It's a copy that moves (`duplicate`), and these stand where what's held was.
+    copy: bool,
+    stand_ins: Vec<NodeId>,
     told: Option<Instant>,
+}
+
+/// What a press on an object that's selected already does, unless it's dragged.
+#[derive(Debug, Clone)]
+enum Click {
+    /// Of several, it's the only one.
+    Alone(String),
+    /// It's no longer selected.
+    Remove(String),
 }
 
 /// What a change was made by, as the app hears it.
@@ -245,10 +257,10 @@ impl Desktop {
     }
 
     /// Press at (`x`, `y`) on canvas `canvas`: takes a point or handle, selects what's
-    /// there (Shift adds or takes away), or on nothing, selects nothing.
+    /// there (`add-to-selection` adds or takes away), or on nothing, selects nothing.
     pub(super) fn press_canvas(&mut self, canvas: NodeId, x: f32, y: f32) {
         self.set_focus(Some(canvas));
-        let shift = self.seat.mods().shift;
+        let add = self.pointer_mods().add_to_selection;
         let again = self.object_click.take();
         if let Some((i, grab)) = self.point_at(canvas, x, y) {
             self.set(canvas, json!({"_point": i}));
@@ -271,7 +283,7 @@ impl Desktop {
         let mut names: Vec<String> =
             self.scene.selected_objects(canvas).into_iter().map(|(n, _)| n).collect();
         let Some((name, node)) = hit else {
-            if !shift {
+            if !add {
                 self.select_objects(canvas, Vec::new());
             }
             return;
@@ -285,26 +297,23 @@ impl Desktop {
         }
         self.object_click = Some((node, Instant::now()));
         let selected = names.contains(&name);
-        let mut alone = None;
-        match (shift, selected) {
-            (true, true) => {
-                names.retain(|n| *n != name);
-                self.select_objects(canvas, names);
-                return;
-            }
+        let mut click = None;
+        match (add, selected) {
+            // Once it's let go: the same key may constrain a drag.
+            (true, true) => click = Some(Click::Remove(name)),
             (true, false) => {
                 names.push(name);
                 self.select_objects(canvas, names);
             }
-            (false, true) => alone = (names.len() > 1).then_some(name),
+            (false, true) => click = (names.len() > 1).then_some(Click::Alone(name)),
             (false, false) => self.select_objects(canvas, vec![name]),
         }
-        self.hold(canvas, Grab::Objects, x, y, alone);
+        self.hold(canvas, Grab::Objects, x, y, click);
     }
 
     /// Hold `grab` from (`x`, `y`), to drag it if the pointer moves.
-    fn hold(&mut self, canvas: NodeId, grab: Grab, x: f32, y: f32, alone: Option<String>) {
-        if let Some(d) = self.held_from(canvas, grab, (x, y), alone) {
+    fn hold(&mut self, canvas: NodeId, grab: Grab, x: f32, y: f32, click: Option<Click>) {
+        if let Some(d) = self.held_from(canvas, grab, (x, y), click) {
             self.drag = Some(Drag::Canvas(Box::new(d)));
         }
     }
@@ -314,7 +323,7 @@ impl Desktop {
         canvas: NodeId,
         grab: Grab,
         from: (f32, f32),
-        alone: Option<String>,
+        click: Option<Click>,
     ) -> Option<CanvasDrag> {
         let options = self.edits(canvas)?;
         let back = self.document(canvas)?.inverse()?;
@@ -346,7 +355,9 @@ impl Desktop {
             bounds,
             targets: Targets::new(&options, others),
             active: false,
-            alone,
+            click,
+            copy: false,
+            stand_ins: Vec::new(),
             told: None,
         })
     }
@@ -362,36 +373,43 @@ impl Desktop {
         }
         let gone = d.held.iter().any(|h| self.scene.node(h.node).is_none());
         let Some(doc) = self.document(d.canvas).filter(|_| !gone) else {
-            self.let_go(&d);
+            self.let_go(d);
             return None;
         };
         let to = doc.inverse()?.apply(x, y);
-        let mods = self.seat.mods();
+        let mods = self.pointer_mods();
         // Mod or Sys held, nothing snaps.
-        let reach = if self.command_held(mods) { 0.0 } else { objects::SNAP / doc.stretch().1.max(1e-6) };
-        let (changes, snapped) = self.dragged(&d, to, mods.shift, reach);
+        let reach =
+            if self.command_held(self.seat.mods()) { 0.0 } else { objects::SNAP / doc.stretch().1.max(1e-6) };
+        let (changes, snapped) = self.dragged(&d, to, mods.constrain, reach);
         let line = json!([snapped.0, snapped.1]);
         let line = if snapped == (None, None) { Value::Null } else { line };
         if self.prop(d.canvas, "_snap").unwrap_or(&Value::Null) != &line {
             self.set(d.canvas, json!({"_snap": line}));
         }
+        d.copy = mods.duplicate && matches!(d.grab, Grab::Objects);
+        if !d.copy {
+            self.remove_stand_ins(&mut d.stand_ins);
+        } else if d.stand_ins.is_empty() {
+            d.stand_ins = self.stand_ins(&d.held);
+        }
         self.show_changes(&changes);
         let now = Instant::now();
         if self.edits(d.canvas).is_some_and(|o| o.live) && d.told.is_none_or(|t| now - t >= LIVE) {
             d.told = Some(now);
-            self.tell_edit(d.canvas, "move", how(&d.grab), &changes);
+            self.tell_edit(d.canvas, "move", how(&d.grab), d.copy, &changes);
         }
         Some(d)
     }
 
     /// What dragging `d` to document point `to` does: each object's name, the node
     /// that changes, and its new props (none if it's back where it was); and the
-    /// lines snapped to. `shift` keeps to one way, a shape or steps of a turn.
+    /// lines snapped to. `constrain` keeps to one way, a shape or steps of a turn.
     fn dragged(
         &self,
         d: &CanvasDrag,
         to: (f32, f32),
-        shift: bool,
+        constrain: bool,
         reach: f32,
     ) -> (Vec<Change>, (Option<f32>, Option<f32>)) {
         let (mut dx, mut dy) = (to.0 - d.start.0, to.1 - d.start.1);
@@ -407,9 +425,9 @@ impl Desktop {
         };
         let changes = match &d.grab {
             Grab::Objects => {
-                // With Shift, straight across or down, whichever's further.
+                // Constrained, straight across or down, whichever's further.
                 let (mut across, mut down) = (true, true);
-                if shift {
+                if constrain {
                     if dx.abs() >= dy.abs() {
                         (dy, down) = (0.0, false);
                     } else {
@@ -435,7 +453,7 @@ impl Desktop {
                 };
                 let bearing = |p: (f32, f32)| (p.1 - c.1).atan2(p.0 - c.0).to_degrees();
                 let mut by = bearing(to) - bearing(d.start);
-                if shift {
+                if constrain {
                     // To a multiple of the step, for one; by one, for several.
                     let was = if let [one] = &d.held[..] { one.pose.turn } else { 0.0 };
                     by = ((was + by) / objects::TURN_STEP).round() * objects::TURN_STEP - was;
@@ -467,7 +485,7 @@ impl Desktop {
                 }
                 if let [one] = &d.held[..] {
                     let to = one.doc.inverse().map_or(p, |i| i.apply(p.0, p.1));
-                    vec![pose(objects::scaled(&one.pose, (*hx, *hy), to, shift), one)]
+                    vec![pose(objects::scaled(&one.pose, (*hx, *hy), to, constrain), one)]
                 } else {
                     // Several keep their shapes: by how far along the box's diagonal it went.
                     let far = frame.handle(Handle::Scale(-hx, -hy));
@@ -522,8 +540,8 @@ impl Desktop {
         }
     }
 
-    /// Tell `canvas`'s app what an edit changed.
-    fn tell_edit(&mut self, canvas: NodeId, phase: &str, by: &str, changes: &[Change]) {
+    /// Tell `canvas`'s app what an edit changed, or (`copy`) where copies go.
+    fn tell_edit(&mut self, canvas: NodeId, phase: &str, by: &str, copy: bool, changes: &[Change]) {
         let list: Vec<Value> = changes
             .iter()
             .filter(|c| !c.props.is_empty())
@@ -536,14 +554,24 @@ impl Desktop {
         if phase == "end" && list.is_empty() {
             return;
         }
-        self.event(canvas, "edit", json!({"phase": phase, "by": by, "changes": list}));
+        let mut value = json!({"phase": phase, "by": by, "changes": list});
+        if copy {
+            value["duplicate"] = json!(true);
+        }
+        self.event(canvas, "edit", value);
     }
 
     /// Let go of `d` at (`x`, `y`).
     pub(super) fn drop_canvas(&mut self, d: CanvasDrag) {
         if !d.active {
-            if let Some(name) = d.alone {
-                self.select_objects(d.canvas, vec![name]);
+            match d.click {
+                Some(Click::Alone(name)) => self.select_objects(d.canvas, vec![name]),
+                Some(Click::Remove(name)) => {
+                    let now = self.scene.selected_objects(d.canvas).into_iter().map(|(n, _)| n);
+                    let left = now.filter(|n| *n != name).collect();
+                    self.select_objects(d.canvas, left);
+                }
+                None => {}
             }
             return;
         }
@@ -562,22 +590,97 @@ impl Desktop {
         let changes: Vec<Change> = nodes.into_iter().filter_map(shown).collect();
         if self.scene.node(d.canvas).is_some() {
             self.set(d.canvas, json!({"_snap": Value::Null}));
-            self.tell_edit(d.canvas, "end", how(&d.grab), &changes);
+            self.tell_edit(d.canvas, "end", how(&d.grab), d.copy, &changes);
         }
-        self.settle_edit(d.canvas, changes);
+        self.settle_edit(d.canvas, changes, d.stand_ins);
         self.hover();
     }
 
-    /// Keep `changes` shown until the app's props say the same.
-    fn settle_edit(&mut self, canvas: NodeId, changes: Vec<Change>) {
+    /// Keep `changes` shown until the app's props say the same; or, of a copy (with
+    /// `stand_ins`), until the app next answers, as what was copied stays as it was.
+    fn settle_edit(&mut self, canvas: NodeId, changes: Vec<Change>, mut stand_ins: Vec<NodeId>) {
+        let moved = changes.iter().any(|c| !c.props.is_empty());
         let nodes = changes.into_iter().map(|c| c.node).collect();
+        let copy = !stand_ins.is_empty();
         match self.apps.app_node(canvas) {
-            Some((window, _)) => {
+            Some((window, _)) if moved || !copy => {
                 let until = Instant::now() + EDIT_SETTLE;
-                self.settling = Some(Settling { window, nodes, until, agree: true });
+                self.settling = Some(Settling { window, nodes, until, agree: !copy, stand_ins });
             }
-            None => self.put_down(nodes),
+            _ if copy => self.end_copy(nodes, &mut stand_ins),
+            _ => self.put_down(nodes),
         }
+    }
+
+    /// Draw what's `held` where it was as well, under itself: it's the copy that's
+    /// dragged. Returns the nodes made.
+    fn stand_ins(&mut self, held: &[Held]) -> Vec<NodeId> {
+        held.iter().filter_map(|h| self.stand_in(h.node)).collect()
+    }
+
+    fn stand_in(&mut self, of: NodeId) -> Option<NodeId> {
+        let parent = self.scene.parent(of)?;
+        let index = self.scene.node(parent)?.children.iter().position(|&c| c == of)?;
+        let child = self.picture(of)?;
+        self.scene.apply(SceneOp::Insert { parent, child, index });
+        Some(child)
+    }
+
+    /// A copy of `of` and all in it, as its app has it.
+    fn picture(&mut self, of: NodeId) -> Option<NodeId> {
+        let node = self.scene.node(of)?;
+        let (kind, children, mut props) = (node.kind, node.children.clone(), node.props.clone());
+        for (k, own) in self.scene.overridden(of).into_iter().flatten() {
+            props.insert(k.clone(), own.clone());
+        }
+        // Nothing to pick, and none of its own for what the app gave none.
+        props.retain(|k, v| k != "object" && !v.is_null());
+        let id = self.apps.stand_in(of);
+        self.scene.apply(SceneOp::Create { id, kind, props });
+        for child in children {
+            if let Some(child) = self.picture(child) {
+                let index = self.scene.node(id)?.children.len();
+                self.scene.apply(SceneOp::Insert { parent: id, child, index });
+            }
+        }
+        Some(id)
+    }
+
+    fn remove_stand_ins(&mut self, stand_ins: &mut Vec<NodeId>) {
+        for id in stand_ins.drain(..) {
+            if self.scene.node(id).is_some() {
+                self.scene.apply(SceneOp::Destroy { id });
+            }
+        }
+    }
+
+    /// `nodes`, a copy of which was dragged, are where they were, at once: they
+    /// never seemed to leave.
+    pub(super) fn end_copy(&mut self, nodes: Vec<NodeId>, stand_ins: &mut Vec<NodeId>) {
+        self.remove_stand_ins(stand_ins);
+        for &n in &nodes {
+            self.scene.reset_overrides(n, &objects::PROPS.map(str::to_owned));
+        }
+        self.put_down(nodes);
+    }
+
+    /// Take the stand-ins out of `window`, whose app is about to change its nodes.
+    /// Whether a drag there wants them back after.
+    pub(super) fn lift_stand_ins(&mut self, window: u64) -> bool {
+        if let Some(mut s) = self.settling.take() {
+            if s.window == window && !s.stand_ins.is_empty() {
+                self.end_copy(std::mem::take(&mut s.nodes), &mut s.stand_ins);
+            } else {
+                self.settling = Some(s);
+            }
+        }
+        let theirs = |d: &CanvasDrag| self.apps.app_node(d.canvas).is_some_and(|(w, _)| w == window);
+        let mut lifted = match &mut self.drag {
+            Some(Drag::Canvas(d)) if !d.stand_ins.is_empty() && theirs(d) => std::mem::take(&mut d.stand_ins),
+            _ => return false,
+        };
+        self.remove_stand_ins(&mut lifted);
+        true
     }
 
     /// Whether the app's own props are now what's shown over them on `nodes`.
@@ -595,12 +698,16 @@ impl Desktop {
     }
 
     /// Put back what `d` moved: it's cancelled, or something in it is gone.
-    fn let_go(&mut self, d: &CanvasDrag) {
+    fn let_go(&mut self, mut d: CanvasDrag) {
         let mut nodes: Vec<NodeId> = d.held.iter().map(|h| h.node).collect();
         if let Grab::Point { path, .. } = d.grab {
             nodes.push(path);
         }
-        self.put_down(nodes);
+        if d.copy {
+            self.end_copy(nodes, &mut d.stand_ins);
+        } else {
+            self.put_down(nodes);
+        }
         if self.scene.node(d.canvas).is_some() {
             self.set(d.canvas, json!({"_snap": Value::Null}));
         }
@@ -609,10 +716,11 @@ impl Desktop {
     /// Escape, or the canvas went away: what's dragged is where it was.
     pub(super) fn cancel_canvas_drag(&mut self) {
         if let Some(Drag::Canvas(d)) = self.drag.take_if(|d| matches!(d, Drag::Canvas(_))) {
-            self.let_go(&d);
+            let (canvas, by, told) = (d.canvas, how(&d.grab), d.told.is_some());
+            self.let_go(*d);
             // An app that followed it hears it's back.
-            if d.told.is_some() && self.scene.node(d.canvas).is_some() {
-                self.event(d.canvas, "edit", json!({"phase": "cancel", "by": how(&d.grab), "changes": []}));
+            if told && self.scene.node(canvas).is_some() {
+                self.event(canvas, "edit", json!({"phase": "cancel", "by": by, "changes": []}));
             }
         }
     }
@@ -677,6 +785,10 @@ impl Desktop {
     /// A key on canvas `canvas`, being edited: whether it did anything.
     pub(super) fn canvas_key(&mut self, canvas: NodeId, key: Key, mods: Mods) -> bool {
         let Some(options) = self.edits(canvas) else { return false };
+        // What was just copied is where it was, before anything's done to it.
+        if self.settling.as_ref().is_some_and(|s| !s.stand_ins.is_empty()) {
+            self.settle();
+        }
         if mods.ctrl || mods.logo {
             return false;
         }
@@ -787,8 +899,8 @@ impl Desktop {
         for c in &changes {
             self.scene.override_props(c.node, c.props.clone());
         }
-        self.tell_edit(d.canvas, "end", how(&d.grab), &changes);
-        self.settle_edit(d.canvas, changes);
+        self.tell_edit(d.canvas, "end", how(&d.grab), false, &changes);
+        self.settle_edit(d.canvas, changes, Vec::new());
     }
 }
 

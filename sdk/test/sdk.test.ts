@@ -224,6 +224,27 @@ test("a list's status says Loading… until its query arrives, then why it's emp
   assert.equal(last("hidden"), true, "hidden while the list has rows");
 });
 
+test("clicks and tracks say what the modifiers held ask, by name", async () => {
+  const host = fresh();
+  const heard: unknown[] = [];
+  void openWindow({ title: "Dial" }, () =>
+    button({ onClick: (e) => void heard.push(e), onTrack: (e) => void heard.push(e) }));
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 4, width: 300, height: 240 });
+  await tick();
+  const listen = host.commits()[0].find((op) => op.op === "listen") as { id: number };
+  s.part({ kind: "event", node: listen.id, event: "click" });
+  s.part({ kind: "event", node: listen.id, event: "click", value: { mod: true, duplicate: true } });
+  const at = { phase: "move", x: 1, y: 2, w: 3, h: 4 };
+  s.part({ kind: "event", node: listen.id, event: "track", value: { ...at, constrain: true, add_to_selection: true } });
+  const none = { constrain: false, add_to_selection: false, duplicate: false };
+  assert.deepEqual(heard, [
+    { mod: false, ...none },
+    { mod: true, ...none, duplicate: true },
+    { ...at, constrain: true, add_to_selection: true, duplicate: false },
+  ]);
+});
+
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {
   const host = fresh();
   const opened = openWindow({ title: "Counter", width: 300 }, () => {

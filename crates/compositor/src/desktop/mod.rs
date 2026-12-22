@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use glyphon::FontSystem;
 use protocol::bus::code;
-use protocol::keymap::{Bindings, Keymap, ModKeys, Profile};
+use protocol::keymap::{Bindings, Keymap, ModKeys, PointerKeys, PointerMods, Profile};
 use protocol::perm::{AppGrants, GrantsResult, capability};
 use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
@@ -560,10 +560,10 @@ impl Follow {
 enum Drag {
     Slider(NodeId),
     /// A node whose app listens for `track`, held: the app hears where, from the
-    /// node's top left, and did last at `at`.
+    /// node's top left, and did last at `at`, with these modifiers.
     Track {
         node: NodeId,
-        at: (f32, f32),
+        at: Tracked,
     },
     /// A number field held, then dragged to change it (see `scrub`).
     Scrub(Scrub),
@@ -649,6 +649,9 @@ enum Drag {
     },
 }
 
+/// Where a node tracked was last pressed, and what the modifiers held asked.
+type Tracked = ((f32, f32), PointerMods);
+
 /// Nodes a drag left where they were dropped, until their app answers the drop
 /// (its next commit to `window`) or `until`: then they go to the places it gives
 /// them, sliding there from where they were let go.
@@ -659,6 +662,8 @@ struct Settling {
     /// Wait until the app's props agree with what's shown (an edit's), not just for
     /// its next commit.
     agree: bool,
+    /// A copy was dragged: what stands where the nodes were, until they're back.
+    stand_ins: Vec<NodeId>,
 }
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
@@ -1045,6 +1050,8 @@ pub struct Desktop {
     pub minimize_effect: crate::winanim::MinimizeEffect,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
+    /// Which modifiers ask what of the pointer, as that profile says too.
+    pointer_keys: PointerKeys,
     /// The chords that ask for actions.
     keymap: Keymap,
     /// The profiles and apps' keys it's made from.
@@ -1259,6 +1266,7 @@ impl Desktop {
             minimize_effect: crate::winanim::MinimizeEffect::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
+            pointer_keys: PointerKeys::default(),
             keymap: Keymap::system(),
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),

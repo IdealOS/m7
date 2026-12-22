@@ -6,6 +6,8 @@ import type { ObjectChange } from "@idealos/sdk";
 /** An object: where it is and how it's transformed, and its path if it has one. */
 export interface Item {
   readonly name: string;
+  /** What it's a picture of: a copy's is what it was copied from. */
+  readonly looks: string;
   readonly x: number;
   readonly y: number;
   readonly w: number;
@@ -26,7 +28,7 @@ export interface History {
 const STEPS = 200;
 
 export function item(name: string, x: number, y: number, w: number, h: number, more: Partial<Item> = {}): Item {
-  return { name, x, y, w, h, scale_x: 1, scale_y: 1, rotate: 0, d: "", ...more };
+  return { name, looks: name, x, y, w, h, scale_x: 1, scale_y: 1, rotate: 0, d: "", ...more };
 }
 
 export function start(items: readonly Item[]): History {
@@ -44,6 +46,29 @@ export function edited(h: History, changes: readonly ObjectChange[]): History {
     return { ...i, ...props };
   });
   return { past: [...h.past, h.now].slice(-STEPS), now, future: [] };
+}
+
+/** Copies of objects, put where `changes` say, over the rest: one step to undo.
+ * Also returns the copies' names, to select. */
+export function duplicated(h: History, changes: readonly ObjectChange[]): { history: History; names: string[] } {
+  const now = [...h.now];
+  const names: string[] = [];
+  // In the order they're drawn, whichever was selected first.
+  for (const i of h.now) {
+    const c = changes.find((change) => change.object === i.name);
+    if (!c) continue;
+    const { object: _, ...props } = c;
+    const name = freeName(i.looks, now);
+    now.push({ ...i, ...props, name });
+    names.push(name);
+  }
+  if (names.length === 0) return { history: h, names };
+  return { history: { past: [...h.past, h.now].slice(-STEPS), now, future: [] }, names };
+}
+
+/** `note 2`, or the next number that nothing has. */
+function freeName(looks: string, taken: readonly Item[]): string {
+  for (let n = 2; ; n++) if (!taken.some((i) => i.name === `${looks} ${n}`)) return `${looks} ${n}`;
 }
 
 export function undo(h: History): History {

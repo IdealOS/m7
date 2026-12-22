@@ -68,6 +68,11 @@ impl Desktop {
         c.mod_key || c.sys
     }
 
+    /// What the modifiers held now ask of a click or a drag.
+    pub(super) fn pointer_mods(&self) -> PointerMods {
+        self.pointer_keys.held(self.seat.mods().into(), self.mod_keys)
+    }
+
     /// What the focus is, to the keymap.
     fn focus_context(&self) -> Option<Context> {
         match self.kind(self.focus?)? {

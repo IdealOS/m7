@@ -20,6 +20,8 @@ export interface Profile {
   sys_key: string;
   /** By where they hold: `global`, `text`, `app:<id>`... */
   keys: Record<string, Bindings>;
+  /** Which modifiers ask what of a drag, as it's stored: nothing here changes it. */
+  pointer?: Record<string, unknown>;
 }
 
 /** The modifier keys, as settings name them, and as they're shown. */
@@ -59,7 +61,8 @@ export function profileFrom(value: unknown, described: { mod_key: string; sys_ke
     const kept = Object.entries(bindings).filter((b): b is [string, string | false] => typeof b[1] === "string" || b[1] === false);
     keys[context] = Object.fromEntries(kept);
   }
-  return { mod_key: described.mod_key, sys_key: described.sys_key, keys };
+  const pointer = isObject(value) && isObject(value.pointer) ? { pointer: value.pointer } : {};
+  return { mod_key: described.mod_key, sys_key: described.sys_key, keys, ...pointer };
 }
 
 /** The merge patch that makes `from` into `to`: db removes what's `null` in it. */

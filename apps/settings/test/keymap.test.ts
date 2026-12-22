@@ -104,6 +104,12 @@ test("a stored profile is read whatever is in it", () => {
   for (const bad of [undefined, null, "x", { keys: [] }]) assert.deepEqual(profileFrom(bad, all), empty);
 });
 
+test("changing a key keeps what a profile says of the pointer", () => {
+  const value = { mod_key: "command", sys_key: "ctrl", keys: {}, pointer: { constrain: "Alt", duplicate: false } };
+  const next = addKeys(profileFrom(value, all), all, undo, "Mod+U");
+  assert.deepEqual(mergePatch(value, { ...next }), { keys: { global: { "Mod+U": "undo" } } });
+});
+
 test("Mod and Sys always differ", () => {
   assert.deepEqual(withMod(empty, "ctrl"), { mod_key: "ctrl", sys_key: "command", keys: {} });
   assert.deepEqual(withMod(empty, "alt"), { mod_key: "alt", sys_key: "ctrl", keys: {} });

@@ -154,14 +154,33 @@ const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "pas
 
 type Handler = (value: unknown) => void;
 
+/**
+ * What the modifier keys held ask of a click or a drag. The user's keymap says
+ * which key is which, so an app goes by these and never by the keys: the usual
+ * ones are given here.
+ */
+export interface PointerModifiers {
+  /** Keep to one direction, a shape or even steps (Shift). */
+  readonly constrain: boolean;
+  /** Add to what's selected, or take away from it, rather than selecting anew (Shift). */
+  readonly add_to_selection: boolean;
+  /** Drag a copy, and leave what's dragged where it is (Alt). */
+  readonly duplicate: boolean;
+}
+
+function pointerModifiers(value: unknown): PointerModifiers {
+  const held = (value ?? {}) as Partial<Record<keyof PointerModifiers, unknown>>;
+  return { constrain: held.constrain === true, add_to_selection: held.add_to_selection === true, duplicate: held.duplicate === true };
+}
+
 /** A click heard by `onClick`. */
-export interface ClickEvent {
+export interface ClickEvent extends PointerModifiers {
   /** Mod (Command, or Ctrl on a PC) was held: do more, such as open in a new window. */
   readonly mod: boolean;
 }
 
 function clickEvent(value: unknown): ClickEvent {
-  return { mod: (value as { mod?: unknown } | null)?.mod === true };
+  return { mod: (value as { mod?: unknown } | null)?.mod === true, ...pointerModifiers(value) };
 }
 
 class Win {
@@ -231,7 +250,7 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     if (k in HANDLERS) {
       if (typeof v === "function") {
         const h = v as Handler;
-        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
+        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : k === "onTrack" ? (value) => h({ ...(value as object), ...pointerModifiers(value) }) : h;
         handlers.push([HANDLERS[k], wrapped]);
       }
       continue;
@@ -275,8 +294,9 @@ export interface ClickPlace {
   h: number;
 }
 
-/** Where a node is being pressed: see `onTrack`. */
-export interface TrackEvent {
+/** Where a node is being pressed: see `onTrack`. The modifiers may change while
+ * it's held, and it hears a `move` as they do. */
+export interface TrackEvent extends PointerModifiers {
   /** Just pressed, dragged since, let go, or taken back with Escape (put back
    * what the drag changed). */
   phase: "start" | "move" | "end" | "cancel";
@@ -2055,6 +2075,10 @@ export interface CanvasEditEvent {
   /** `end`: it's done. With `live`, `move` while a drag goes on, and `cancel` if it's put back. */
   readonly phase: "end" | "move" | "cancel";
   readonly by: "move" | "scale" | "rotate" | "points";
+  /** Copies were dragged (Alt, unless the user's keymap says otherwise): make a
+   * new object of each in `changes`, with these props, and leave the ones named
+   * as they are. Select the copies, as the user goes on with them. */
+  readonly duplicate?: boolean;
   readonly changes: readonly ObjectChange[];
 }
 
@@ -2062,7 +2086,8 @@ export interface CanvasProps extends Common {
   /**
    * Let the user edit what's on it: the children with an `object` name. A click
    * selects one by its true shape (Shift adds to them), and a drag moves what's
-   * selected or, by its handles, scales or turns it; a double click on a path, or
+   * selected or, by its handles, scales or turns it. Shift constrains a drag and
+   * Alt drags a copy, unless the user's keymap has other keys for them. A double click on a path, or
    * Enter, shows its points to drag. The keyboard does the same: Tab goes from one
    * to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]`
    * turn, and Escape cancels a drag or lets go. The compositor does it all, so it

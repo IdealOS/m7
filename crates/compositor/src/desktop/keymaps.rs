@@ -93,6 +93,7 @@ impl Desktop {
             profile.mods.sys()
         );
         self.mod_keys = profile.mods;
+        self.pointer_keys = profile.pointer;
         let mut keymap = Keymap::layered(&self.keymaps.apps, &profile.keys);
         // The keys that switch keymaps in any of them, where this one has no use
         // for them (or turns them off).

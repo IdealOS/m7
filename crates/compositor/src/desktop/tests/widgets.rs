@@ -685,6 +685,21 @@ fn a_tracked_node_follows_the_pointer_until_its_let_go() {
     let out = click(&mut d, (x - 40.0, y));
     assert_eq!(heard(&out), []);
     assert_eq!(events(&out), [(4, "click".into(), Value::Null)]);
+    // What the modifiers held ask, as they change too.
+    d.input(Input::MotionTo { x, y });
+    d.input(Input::Button { pressed: true });
+    let shift = d.input(Input::Modifiers(Mods { shift: true, ..Mods::default() })).1;
+    let place = json!({"phase": "move", "x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0});
+    let mut with = place.clone();
+    with["constrain"] = json!(true);
+    with["add_to_selection"] = json!(true);
+    assert_eq!(events(&shift), [(2, "track".into(), with)]);
+    assert_eq!(events(&d.input(Input::Modifiers(Mods::default())).1), [(2, "track".into(), place)]);
+    d.input(Input::Button { pressed: false });
+    d.input(Input::Modifiers(Mods { alt: true, ..Mods::default() }));
+    let out = click(&mut d, (x - 40.0, y));
+    assert_eq!(events(&out), [(4, "click".into(), json!({"duplicate": true}))]);
+    d.input(Input::Modifiers(Mods::default()));
     // Gone while it's held, it's let go.
     d.input(Input::MotionTo { x, y });
     d.input(Input::Button { pressed: true });

@@ -42,7 +42,12 @@ impl Desktop {
         }
         // The seat follows the modifier keys whatever's showing.
         if let Input::Modifiers(_) = input {
-            return (self.seat.handle(input, &mut self.scene, &mut self.wm), self.drain());
+            let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+            // What's dragged goes by them at once, not when the pointer next moves.
+            if matches!(self.drag, Some(Drag::Canvas(_) | Drag::Track { .. })) {
+                self.motion();
+            }
+            return (effect, self.drain());
         }
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
@@ -449,18 +454,23 @@ impl Desktop {
 
     /// Tell the app of `node`, which is held, where the pointer is on it, in its
     /// own coordinates (past its edges too, for one dragged off it), unless it
-    /// heard `last` already. Returns where it is.
-    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<(f32, f32)>) -> (f32, f32) {
+    /// heard `last` already. It hears which modifiers are held too. Returns what
+    /// it was told.
+    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<Tracked>) -> Tracked {
         let (x, y) = self.seat.cursor();
         let (x, y) = self.local(node, x, y);
         let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) else {
             return last.unwrap_or_default();
         };
-        let at = (x - r.x, y - r.y);
-        if last != Some(at) {
-            self.event(node, "track", json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h}));
+        let (at, mods) = ((x - r.x, y - r.y), self.pointer_mods());
+        if last != Some((at, mods)) {
+            let mut value = json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h});
+            for name in mods.names() {
+                value[name] = json!(true);
+            }
+            self.event(node, "track", value);
         }
-        at
+        (at, mods)
     }
 
     pub(super) fn release(&mut self) -> Effect {
@@ -499,8 +509,9 @@ impl Desktop {
             }
         }
         if self.apps.pressing() {
-            let modded = self.command_held(self.seat.mods());
-            let reply = self.apps.release(&mut self.scene, x, y, modded);
+            let command = self.command_held(self.seat.mods()).then_some("mod");
+            let held: Vec<&str> = command.into_iter().chain(self.pointer_mods().names()).collect();
+            let reply = self.apps.release(&mut self.scene, x, y, &held);
             self.send(reply);
             if let Some(window) = self.apps.take_close() {
                 self.ask_to_close(window, false);
@@ -1331,7 +1342,8 @@ impl Desktop {
         let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
         self.send(reply);
         let nodes = d.moving.iter().map(|m| m.node).collect();
-        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE, agree: false });
+        let until = Instant::now() + SETTLE;
+        self.settling = Some(Settling { window, nodes, until, agree: false, stand_ins: Vec::new() });
         self.hover();
     }
 
@@ -1388,8 +1400,11 @@ impl Desktop {
 
     /// Dropped nodes waiting for their app's answer stop waiting.
     pub(super) fn settle(&mut self) {
-        if let Some(s) = self.settling.take() {
+        let Some(mut s) = self.settling.take() else { return };
+        if s.stand_ins.is_empty() {
             self.put_down(s.nodes);
+        } else {
+            self.end_copy(s.nodes, &mut s.stand_ins);
         }
     }
 

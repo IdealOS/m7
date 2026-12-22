@@ -93,6 +93,9 @@ let nextWindow = 1;
 /** The windows open, by id. */
 export const windows = new Map<number, Win>();
 
+/** What the modifiers held ask of the pointer, in the default keymap. */
+const pointerModifiers = (e: MouseEvent) => ({ constrain: e.shiftKey, add_to_selection: e.shiftKey, duplicate: e.altKey });
+
 export class Win {
   readonly id: number;
   readonly frame: HTMLElement;
@@ -352,7 +355,7 @@ export class Win {
       // A press inside a nested clickable belongs to it.
       if ((e.target as HTMLElement).closest("[data-clicks]") !== el) return;
       e.stopPropagation();
-      this.event(id, "click", { mod: e.metaKey || e.ctrlKey });
+      this.event(id, "click", { mod: e.metaKey || e.ctrlKey, ...pointerModifiers(e) });
     });
     el.addEventListener("contextmenu", (e) => {
       const items = n.props.context_menu;
@@ -474,7 +477,7 @@ export class Win {
     let active = false;
     const at = (e: PointerEvent) => {
       const r = n.el.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+      return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, ...pointerModifiers(e) };
     };
     n.el.addEventListener("pointerdown", (e) => {
       if (!n.listens.has("track") || e.button !== 0) return;
