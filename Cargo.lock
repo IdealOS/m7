@@ -1578,6 +1578,7 @@ version = "0.1.0"
 dependencies = [
  "compositor",
  "drm",
+ "hevc",
  "libc",
  "protocol",
  "v4l2",

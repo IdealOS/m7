@@ -77,7 +77,7 @@ impl PlanarBuffer for YuvBuffer {
 }
 
 /// The user and system CPU time this process has used.
-fn cpu_time() -> (Duration, Duration) {
+pub fn cpu_time() -> (Duration, Duration) {
     // SAFETY: a zeroed rusage for getrusage to fill.
     let mut u: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: as above.
@@ -276,7 +276,7 @@ struct Stats {
 }
 
 /// Wait up to `timeout` for the decoder to have something.
-fn wait(fd: i32, want_output: bool, timeout: Duration) {
+pub fn wait(fd: i32, want_output: bool, timeout: Duration) {
     let mut events = libc::POLLIN | libc::POLLPRI;
     if want_output {
         events |= libc::POLLOUT;
