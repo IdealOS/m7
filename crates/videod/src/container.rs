@@ -1,7 +1,8 @@
-//! H.264 video in a container (MP4 or Matroska), read with symphonia as it plays.
+//! H.264 and H.265 video in a container (MP4 or Matroska), read with symphonia as it
+//! plays.
 //!
 //! The container holds each picture as a sample of length-prefixed NAL units, with
-//! the parameter sets once in its header (`avcC`); the decoder wants Annex B, so
+//! the parameter sets once in its header (`avcC`, `hvcC`); the decoder wants Annex B, so
 //! each sample's lengths become start codes and the parameter sets go in front of
 //! the first picture and of every keyframe a seek lands on.
 //!
@@ -10,6 +11,10 @@
 //! period apart from the keyframe it started at, as at a constant frame rate. (The
 //! MP4 reader doesn't apply the composition offsets B-frames need, so a picture's
 //! own time can't be trusted; a keyframe's can, as it's shown when it's decoded.)
+//!
+//! In H.265 a keyframe's *leading* pictures, shown before it but stored after it, may
+//! need the pictures before the keyframe. After a seek to it they can't be decoded, so
+//! they're left out here, and don't count.
 //!
 //! A seek goes straight to the keyframe the file's index says ([`keyframes`]);
 //! without one, or if it's wrong, it reads from further and further back until
@@ -20,8 +25,10 @@ use std::fs::File;
 use std::sync::Arc;
 
 use symphonia::core::codecs::CodecParameters;
-use symphonia::core::codecs::video::well_known::CODEC_ID_H264;
-use symphonia::core::codecs::video::well_known::extra_data::VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG;
+use symphonia::core::codecs::video::well_known::extra_data::{
+    VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG, VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG,
+};
+use symphonia::core::codecs::video::well_known::{CODEC_ID_H264, CODEC_ID_HEVC};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::well_known::FORMAT_ID_MKV;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
@@ -30,7 +37,7 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
-use crate::stream::{Demux, Times};
+use crate::stream::{Codec, Demux, Times};
 
 /// Video pictures read at the start to tell the frame rate from.
 const RATE_SAMPLE: usize = 60;
@@ -47,7 +54,7 @@ const INSIDE: f64 = 0.0005;
 const RATES: [f64; 8] = [24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0, 50.0, 60000.0 / 1001.0, 60.0];
 const SNAP: f64 = 0.005;
 
-/// A container's H.264 track.
+/// A container's video track.
 pub struct Container {
     /// Where it's read from, to read again from the top after the end.
     origin: Origin,
@@ -57,9 +64,8 @@ pub struct Container {
     at_end: bool,
     track: u32,
     time_base: TimeBase,
-    /// Bytes in each NAL unit's length.
-    length_size: usize,
-    /// The SPS and PPS, as Annex B.
+    nals: Nals,
+    /// The SPS and PPS (and VPS), as Annex B.
     parameter_sets: Vec<u8>,
     frames: u32,
     frame_rate: f64,
@@ -97,15 +103,18 @@ impl Container {
         let Some(CodecParameters::Video(params)) = &track.codec_params else {
             return Err("its video has no codec parameters".into());
         };
-        if params.codec != CODEC_ID_H264 {
-            return Err("its video isn't H.264".into());
-        }
-        let avcc = params
-            .extra_data
-            .iter()
-            .find(|e| e.id == VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG)
-            .ok_or("its H.264 has no decoder configuration (avcC)")?;
-        let (length_size, parameter_sets) = avc_config(&avcc.data)?;
+        let (codec, record) = match params.codec {
+            CODEC_ID_H264 => (Codec::H264, VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG),
+            CODEC_ID_HEVC => (Codec::H265, VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG),
+            _ => return Err("its video is neither H.264 nor H.265".into()),
+        };
+        let record = params.extra_data.iter().find(|e| e.id == record);
+        let record = record.ok_or_else(|| format!("its {codec} has no decoder configuration"))?;
+        let (length_size, parameter_sets) = match codec {
+            Codec::H264 => avc_config(&record.data)?,
+            Codec::H265 => hevc_config(&record.data)?,
+        };
+        let nals = Nals { codec, length_size };
         let size = params.width.zip(params.height).map(|(w, h)| (u32::from(w), u32::from(h)));
         let id = u64::from(track.id);
         let keyframes = index.times.into_iter().filter(|k| k.0 == id);
@@ -130,7 +139,7 @@ impl Container {
             reader,
             at_end: false,
             time_base,
-            length_size,
+            nals,
             parameter_sets,
             frames: 0,
             frame_rate: 0.0,
@@ -151,7 +160,7 @@ impl Container {
             }
         }
         let first = c.ahead.front().ok_or("its video has no pictures")?;
-        if !is_idr(&first.data, length_size) {
+        if !nals.is_keyframe(&first.data) {
             return Err("its video doesn't start with a keyframe".into());
         }
         let times: Vec<f64> = c.ahead.iter().map(|p| c.secs(p.pts)).collect();
@@ -252,7 +261,7 @@ impl Container {
         for _ in 0..REORDER {
             let Some(p) = self.read()? else { break };
             let f = self.frame_of(&p);
-            if f <= frame && is_idr(&p.data, self.length_size) {
+            if f <= frame && self.nals.is_keyframe(&p.data) {
                 self.ahead = VecDeque::from([p]);
                 return Ok(Some(f));
             }
@@ -261,7 +270,44 @@ impl Container {
     }
 }
 
+impl Container {
+    /// The video's next packet, those already read first.
+    fn next_packet(&mut self) -> Result<Option<Packet>, String> {
+        match self.ahead.pop_front() {
+            Some(p) => Ok(Some(p)),
+            None => self.read(),
+        }
+    }
+
+    /// Leave out the pictures after the keyframe a seek found (the first of `ahead`)
+    /// that can't be decoded from it. The frame it's shown at, `at` being what its time
+    /// says.
+    fn leave_out_leading(&mut self, at: u32) -> Result<u32, String> {
+        self.params_first = true;
+        let leads = |c: &Container| c.ahead.front().is_some_and(|p| c.nals.may_have_undecodable(&p.data));
+        if !leads(self) {
+            return Ok(at);
+        }
+        let Some(keyframe) = self.ahead.pop_front() else { return Ok(at) };
+        let mut left_out = 0;
+        while let Some(p) = self.next_packet()? {
+            if !self.nals.is_undecodable(&p.data) {
+                self.ahead.push_front(p);
+                break;
+            }
+            left_out += 1;
+        }
+        self.ahead.push_front(keyframe);
+        // Without times of its own, the keyframe's is when it's decoded: before them.
+        Ok(if self.times.is_none() { at + left_out } else { at })
+    }
+}
+
 impl Demux for Container {
+    fn codec(&self) -> Codec {
+        self.nals.codec
+    }
+
     fn frames(&self) -> u32 {
         self.frames
     }
@@ -281,13 +327,7 @@ impl Demux for Container {
     }
 
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
-        let p = match self.ahead.pop_front() {
-            Some(p) => p,
-            None => match self.read()? {
-                Some(p) => p,
-                None => return Ok(None),
-            },
-        };
+        let Some(p) = self.next_packet()? else { return Ok(None) };
         if let Some(times) = &self.times {
             times.push(self.secs(p.pts));
         }
@@ -295,7 +335,7 @@ impl Demux for Container {
         if std::mem::take(&mut self.params_first) {
             unit.extend_from_slice(&self.parameter_sets);
         }
-        to_annex_b(&p.data, self.length_size, &mut unit)?;
+        to_annex_b(&p.data, self.nals.length_size, &mut unit)?;
         Ok(Some(unit))
     }
 
@@ -309,8 +349,7 @@ impl Demux for Container {
             self.reader = reader(&self.origin)?.0;
         }
         if let Some(at) = self.seek_by_index(frame)? {
-            self.params_first = true;
-            return Ok(at);
+            return self.leave_out_leading(at);
         }
         let mut back = SEEK_BACK;
         loop {
@@ -324,7 +363,7 @@ impl Demux for Container {
             while let Some(p) = self.read()? {
                 let f = self.frame_of(&p);
                 let past = f > frame + REORDER;
-                if !past && f <= frame && is_idr(&p.data, self.length_size) {
+                if !past && f <= frame && self.nals.is_keyframe(&p.data) {
                     found = Some((f, VecDeque::new()));
                 }
                 if let Some((_, kept)) = &mut found {
@@ -336,8 +375,7 @@ impl Demux for Container {
             }
             if let Some((at, kept)) = found {
                 self.ahead = kept;
-                self.params_first = true;
-                return Ok(at);
+                return self.leave_out_leading(at);
             }
             if from == 0.0 {
                 return Err(format!("no keyframe before frame {frame}"));
@@ -449,6 +487,51 @@ fn avc_config(c: &[u8]) -> Result<(usize, Vec<u8>), String> {
     Ok((length_size, out))
 }
 
+/// An `hvcC` box's (or a Matroska track's) NAL length size and its parameter sets as
+/// Annex B. There may be none (`hev1`): then they come with the pictures.
+fn hevc_config(c: &[u8]) -> Result<(usize, Vec<u8>), String> {
+    let c = hevc::Config::read(c).map_err(|e| e.to_string())?;
+    let sets = c.units.iter().filter(|u| {
+        hevc::nal::Header::of(u).is_ok_and(|h| (hevc::nal::VPS..=hevc::nal::PPS).contains(&h.kind))
+    });
+    let out = sets.flat_map(|u| [&[0, 0, 0, 1], &u[..]].concat()).collect();
+    Ok((c.length_size, out))
+}
+
+/// How a track's samples are cut into NAL units, and what those are.
+#[derive(Clone, Copy)]
+struct Nals {
+    codec: Codec,
+    /// Bytes in each NAL unit's length.
+    length_size: usize,
+}
+
+impl Nals {
+    /// Whether a sample holds a picture the decoder can start at.
+    fn is_keyframe(self, sample: &[u8]) -> bool {
+        match self.codec {
+            Codec::H264 => is_idr(sample, self.length_size),
+            Codec::H265 => self.any(sample, |h| h.is_irap()),
+        }
+    }
+
+    /// Whether a keyframe is of the kind whose leading pictures may need those before it.
+    fn may_have_undecodable(self, sample: &[u8]) -> bool {
+        self.codec == Codec::H265 && self.any(sample, |h| h.is_irap() && !h.is_idr())
+    }
+
+    /// Whether a sample is a leading picture that does.
+    fn is_undecodable(self, sample: &[u8]) -> bool {
+        self.codec == Codec::H265 && self.any(sample, |h| h.is_rasl())
+    }
+
+    /// Whether any NAL unit of an H.265 sample is as `is` says.
+    fn any(self, sample: &[u8], is: impl Fn(hevc::nal::Header) -> bool) -> bool {
+        let units = nal_units(sample, self.length_size).filter_map(Result::ok);
+        units.filter_map(|u| hevc::nal::Header::of(u).ok()).any(is)
+    }
+}
+
 /// The NAL units of a sample, each `length_size` bytes of length then its bytes.
 fn nal_units(sample: &[u8], length_size: usize) -> impl Iterator<Item = Result<&[u8], String>> {
     let mut rest = sample;
@@ -558,6 +641,43 @@ mod tests {
         }
     }
 
+    /// The H.265 clips: 64x64, 24 a second, 2 s, a keyframe every 12 of which those after
+    /// the first have leading pictures that need the ones before.
+    #[test]
+    fn h265_comes_out_of_mp4_and_matroska_and_seeks() {
+        for name in ["h265.mp4", "h265.mkv"] {
+            let mut c = clip(name);
+            assert_eq!((c.codec(), c.frame_rate(), c.size()), (Codec::H265, 24.0, Some((64, 64))), "{name}");
+            let units = all(&mut c);
+            assert_eq!(units.len(), 48, "{name}");
+            // The whole of it reads as a stream, in the order of its pictures' times.
+            let follow = |units: &[Vec<u8>]| {
+                let (mut s, mut shown) = (hevc::Sequence::new(), Vec::new());
+                for (i, u) in units.iter().enumerate() {
+                    let step = s.next(u, &hevc::nal::in_stream(u), i as u64).unwrap();
+                    assert!(step.picture.is_some_and(|p| p.missing == 0), "{name}: picture {i}");
+                    shown.extend(step.show);
+                }
+                shown.extend(s.finish());
+                shown.len()
+            };
+            assert_eq!(follow(&units), 48, "{name}");
+            for to in [0, 5, 20, 30, 47] {
+                let at = c.seek(to).unwrap();
+                // A keyframe is shown at 0, then every 12.
+                assert_eq!(at % 12, 0, "{name}: seek to {to} landed on {at}");
+                assert!(at <= to + 3 && to < at + 12, "{name}: seek to {to} landed on {at}");
+                let units = all(&mut c);
+                assert!(units[0].starts_with(&c.parameter_sets));
+                assert_eq!(follow(&units), 48 - at as usize, "{name}: from {at}");
+                if let Some(times) = c.times() {
+                    let first = times.pop().unwrap();
+                    assert_eq!(c.frame_at(first), at, "{name}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_seek_goes_straight_to_the_indexs_keyframe() {
         let mut c = clip("clip.mkv");
@@ -615,6 +735,7 @@ mod tests {
         to_annex_b(&[0, 2, 0x65, 0x88, 0, 1, 0x06], 2, &mut out).unwrap();
         assert_eq!(out, [0, 0, 0, 1, 0x65, 0x88, 0, 0, 0, 1, 0x06]);
         assert!(is_idr(&[0, 2, 0x65, 0x88], 2) && !is_idr(&[0, 2, 0x41, 0x9a], 2) && !is_idr(&[0, 9], 2));
+        assert!(hevc_config(&[1, 2, 3]).is_err());
         assert!(File::open("/dev/null").map(Container::open).unwrap().is_err(), "not a container");
     }
 
