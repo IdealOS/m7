@@ -327,7 +327,7 @@ impl Limits {
     /// Take `more` of `what`, if that's within the app's limit.
     fn take(&mut self, what: usize, more: usize) -> bool {
         let used = &self.shared.used.0[what];
-        let taken = used.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
+        let taken = used.try_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
             now.checked_add(more).filter(|total| *total <= LIMITS[what])
         });
         if taken.is_ok() {
