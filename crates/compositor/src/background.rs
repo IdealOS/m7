@@ -360,14 +360,16 @@ impl Background {
     /// {"kind": "gradient", "colors": ["#ff7e5f", "#feb47b"], "shape": "ellipse"}
     /// {"kind": "drift", "palette": "sunset", "speed": "slow"}
     /// {"kind": "snow", "density": "medium", "speed": "medium"}
-    /// {"kind": "photo", "blob": "<sha-256>", "fit": "cover", "fill": "#000000"}
-    /// {"kind": "globe", "day": "<sha-256>", "night": "<sha-256>", "lat": 37.8, "lon": -122.4}
+    /// {"kind": "photo", "blob": {"$blob": "<sha-256>"}, "fit": "cover", "fill": "#000000"}
+    /// {"kind": "globe", "day": {"$blob": "<sha-256>"}, "night": {"$blob": "<sha-256>"}, "lat": 37.8, "lon": -122.4}
     /// ```
     pub fn parse(value: Option<&Value>) -> Background {
         let Some(v) = value.filter(|v| v.is_object()) else { return Background::Theme };
         let color = |key: &str| v.get(key).and_then(Value::as_str).and_then(Rgba::parse);
         let hash = |key: &str| {
-            let blob = v.get(key).and_then(Value::as_str).unwrap_or("");
+            // `{"$blob": hash}`, which keeps the file, or the bare hash of older settings.
+            let field = v.get(key);
+            let blob = field.and_then(|f| f.get("$blob").or(Some(f))).and_then(Value::as_str).unwrap_or("");
             (blob.len() == 64 && blob.bytes().all(|b| b.is_ascii_hexdigit()))
                 .then(|| blob.to_ascii_lowercase())
         };
@@ -943,6 +945,15 @@ mod tests {
             Background::parse(Some(&json!({"kind": "globe", "day": day, "night": "../x"}))),
             Background::Theme
         );
+        let refs = json!({"kind": "globe", "day": {"$blob": day}, "night": {"$blob": "b".repeat(64)}});
+        assert_eq!(
+            Background::parse(Some(&refs)),
+            Background::Globe { day: day.clone(), night: "b".repeat(64), view: None }
+        );
+        let photo = json!({"kind": "photo", "blob": {"$blob": day}});
+        assert!(matches!(Background::parse(Some(&photo)), Background::Photo { blob, .. } if blob == day));
+        let link = json!({"kind": "photo", "blob": {"$link": day}});
+        assert_eq!(Background::parse(Some(&link)), Background::Theme);
         let place = json!({"kind": "globe", "day": day, "night": night, "lat": 37.5, "lon": -122.0});
         assert!(matches!(
             Background::parse(Some(&place)),

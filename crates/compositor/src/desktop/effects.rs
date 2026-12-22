@@ -22,6 +22,17 @@ impl Desktop {
         self.apply_background();
     }
 
+    /// The database has no blob `hash`: if the background shows it, show the theme's
+    /// instead of an empty screen, until the setting changes.
+    pub(super) fn background_missing(&mut self, hash: &str) {
+        let photo = self.background.photo().is_some_and(|(blob, _)| blob == hash);
+        let map = self.background.globe_maps().is_some_and(|(day, night)| day == hash || night == hash);
+        if photo || map {
+            log::warn!("desktop: the {}'s picture is gone from the database", self.background.kind());
+            self.set_background(Background::Theme);
+        }
+    }
+
     /// Put `grain` (0 to 1, the `desktop.grain` setting) over the background from now on.
     pub(super) fn set_background_grain(&mut self, grain: f32) {
         if grain == self.background_grain {
