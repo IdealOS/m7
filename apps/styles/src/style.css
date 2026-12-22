@@ -11,13 +11,14 @@
 .mistake:pressed { background: var(--control-pressed); }
 
 /* A row of the panel: where its value is from (in the accent where the sheet
-   sets it, red where something else wins), its name (bold where the sheet sets
+   sets it, a box where the app's own does, red where something else wins), its name (bold where the sheet sets
    it), and its control. */
 .flat { background: transparent; border-color: transparent; }
 /* Flat whatever shadow the sheet being edited gives buttons. */
 .flat, .disclosure, .mistake { box-shadow: none; }
 .dot { color: var(--muted); padding: 0 2px; }
 .dot-here { color: var(--accent); }
+.dot-app { color: var(--text); }
 .dot-beaten { color: var(--danger); }
 .prop { font-size: 12px; }
 .changed { font-weight: bold; }

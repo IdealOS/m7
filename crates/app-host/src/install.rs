@@ -193,12 +193,15 @@ pub struct Installed {
 /// Install the code at `bundle` (a `sources.json` or an `app.js`, see
 /// [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
+    let mut style = None;
     let entry = match bundle.file_name().and_then(|n| n.to_str()) {
         Some(SOURCES_FILE) => {
             // Refused here, not when the app starts.
             let text =
                 std::fs::read_to_string(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
-            crate::modules::Sources::parse(&text).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            let sources = crate::modules::Sources::parse(&text)
+                .map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            style = sources.style().map(str::to_owned);
             SOURCES_FILE
         }
         _ => BUNDLE_FILE,
@@ -236,6 +239,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     if let Some(keys) = &manifest.keymap {
         data["keymap"] = json!(keys);
     }
+    // Likewise the sheet of apps that came with one, for the Style Editor.
+    if let Some(css) = style {
+        data["style"] = json!(css);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);
@@ -246,6 +253,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
                 || data.as_object().is_some_and(|d| d.keys().any(|k| !doc.data.contains_key(k)));
             if changed {
                 drop_old_keys(&mut data, doc.data.get("keymap"));
+                // A sheet it no longer comes with goes too.
+                if data.get("style").is_none() && doc.data.contains_key("style") {
+                    data["style"] = Value::Null;
+                }
                 bus.request(db::SERVICE, db::method::UPDATE, json!({"id": doc.id, "patch": data})).await?;
             }
             Ok(Installed { doc: doc.id, hash, changed })

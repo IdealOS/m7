@@ -1645,8 +1645,10 @@ look. Three ways to edit:
 - The **Style Editor** app: a panel with a section for each kind of element,
   whose values are edits to the document's text; a preview; and a code pane with
   the text, bound to the document. Changes made the other two ways show in it
-  as they happen. (It doesn't know an app's own sheet, only the built-in one and
-  the edits, so a value the app itself sets shows as built in.)
+  as they happen. An app's own sheet is its App document's `style`: the
+  `style.css` beside its entry module, saved when it's installed. The preview
+  shows it with the edits over it, and the panel marks the values it sets. A
+  sheet the app changes while it runs (`set_style`) isn't in either.
 - `osctl style get [system | app:ID | builtin]`, `set TARGET FILE` (`-` for
   standard input; it lists what each mistake leaves out), `check FILE` (fails
   with every mistake) and `reset TARGET`.

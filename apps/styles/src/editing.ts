@@ -15,6 +15,9 @@ export interface Editing {
   target(): "system" | "app";
   /** The sheet under it: the built-in one, with the system's edits for an app's. */
   builtin(): string;
+  /** The sheet the app came with, which the edits come after: "" for the
+   * system's, or an app with none. */
+  shipped(): string;
   /** Which theme changes are for, and the one values are shown in. */
   scope(): Scope;
   setScope(s: Scope): void;
@@ -62,6 +65,8 @@ export interface EditingOptions {
   doc: () => Doc | undefined;
   /** The system's sheet as edited, which an app's comes after. */
   system: () => string;
+  /** The sheet the target app came with. */
+  shipped: () => string;
   builtin: string;
   /** The theme the desktop shows. */
   theme: () => Theme;
@@ -85,12 +90,13 @@ export function editing(o: EditingOptions): Editing {
   const css = memo(() => String(o.doc()?.data.css ?? ""));
   const target = () => (o.target() === "system" ? "system" : "app") as "system" | "app";
   const builtin = memo(() => (target() === "system" ? o.builtin : `${o.builtin}\n${o.system()}`));
+  const shipped = memo(() => (target() === "system" ? "" : o.shipped()));
   const theme = () => {
     const s = scope();
     return s === "both" ? o.theme() : s;
   };
   const parsed = memo(() => rules(css()));
-  const whole = memo(() => cascade({ builtin: builtin(), sheet: css(), target: target() }));
+  const whole = memo(() => cascade({ builtin: builtin(), app: shipped(), sheet: css(), target: target() }));
 
   // Check the sheet whenever it changes, as the compositor will parse it, and
   // mark each mistake where it is. Answers to older checks are dropped.
@@ -153,7 +159,7 @@ export function editing(o: EditingOptions): Editing {
   });
 
   return {
-    css, doc, target, builtin, scope, setScope, theme, status, failed, fail, mistakes, marks, flashing, write, codeOpen,
+    css, doc, target, builtin, shipped, scope, setScope, theme, status, failed, fail, mistakes, marks, flashing, write, codeOpen,
     changed: (find) => {
       if (!codeOpen()) return;
       const to = { find };
