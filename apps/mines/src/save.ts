@@ -3,6 +3,7 @@
 // rebuilt by replaying the steps, so the document stays small. The fields are
 // checked when read, so a damaged document starts a new game.
 
+import { makeGame } from "./board.ts";
 import { customSize, type Mode, type Size } from "./modes.ts";
 import { resume, type Session, type Step } from "./session.ts";
 
@@ -16,6 +17,7 @@ export interface SavedGame {
   readonly rows: number;
   readonly mines: number;
   readonly seed: number;
+  readonly noGuess: boolean;
   readonly steps: readonly Step[];
   readonly undone: readonly Step[];
   readonly played: boolean;
@@ -25,9 +27,9 @@ export interface SavedGame {
 }
 
 export function saved(s: Session): SavedGame {
-  const { mode, size, seed } = s.game;
+  const { mode, size, seed, noGuess } = s.game;
   const { steps, undone, played, won, lost, assisted } = s;
-  return { mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, steps, undone, played, won, lost, assisted };
+  return { mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, noGuess, steps, undone, played, won, lost, assisted };
 }
 
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
@@ -56,7 +58,7 @@ export function restore(data: Record<string, unknown>, modes: readonly Mode[]): 
   const done = steps(data.steps);
   const undone = steps(data.undone ?? []);
   if (!mode || !size || !whole(data.seed) || !done || !undone) return null;
-  const s = resume(mode, size, data.seed, done, undone);
+  const s = resume(makeGame(mode, size, data.seed, data.noGuess === true), done, undone);
   // What was reached stays so, even if it was undone; and what replaying the
   // undone steps reached was reached before.
   return { ...s, played: s.played || data.played === true, won: s.won || data.won === true, lost: s.lost || data.lost === true, assisted: data.assisted === true };

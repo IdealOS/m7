@@ -15,9 +15,9 @@ function drawn(picture: readonly string[]): { game: Game; board: Board } {
   const count = mines.filter((m) => m > 0).length;
   const topology = square(picture[0].length, picture.length);
   const size = { id: "test", name: "Test", cols: topology.width, rows: topology.height, mines: count };
-  const game: Game = { mode: classic, size, seed: 1, topology };
+  const game: Game = { mode: classic, size, seed: 1, noGuess: false, topology };
   const numbers = mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c)));
-  return { game, board: { ...emptyBoard(game), field: { mines, numbers } } };
+  return { game, board: { ...emptyBoard(game), field: { mines, numbers, sure: false } } };
 }
 const shown = (b: Board) => b.open.map((o) => (o ? "o" : ".")).join("").match(/.{5}/g);
 
@@ -40,7 +40,7 @@ test("the first cell opened is safe, and so are the ones round it", () => {
   for (const mode of MODES) {
     for (const size of mode.sizes) {
       for (let seed = 1; seed <= 60; seed++) {
-        const game = makeGame(mode, size, seed);
+        const game = makeGame(mode, size, seed, false);
         const first = (seed * 37) % game.topology.count;
         const { mines, numbers } = layField(game, first);
         assert.equal(mines.reduce((a, b) => a + b, 0), size.mines);
@@ -52,18 +52,18 @@ test("the first cell opened is safe, and so are the ones round it", () => {
 });
 
 test("a seed always deals the same board, and moves only the mines near the start", () => {
-  const game = makeGame(classic, expert, 77);
-  assert.deepEqual(layField(game, 200), layField(makeGame(classic, expert, 77), 200));
+  const game = makeGame(classic, expert, 77, false);
+  assert.deepEqual(layField(game, 200), layField(makeGame(classic, expert, 77, false), 200));
   const [a, b] = [layField(game, 0), layField(game, 479)];
   const differ = a.mines.filter((m, c) => m !== b.mines[c]).length;
   assert.ok(differ <= 16, `${differ} cells differ`);
-  assert.notDeepEqual(a.mines, layField(makeGame(classic, expert, 78), 0).mines);
+  assert.notDeepEqual(a.mines, layField(makeGame(classic, expert, 78, false), 0).mines);
 });
 
 test("the fullest custom board still has a safe start", () => {
   const size = customSize(5, 5, 999);
   assert.equal(size.mines, mostMines(5, 5));
-  const game = makeGame(classic, size, 3);
+  const game = makeGame(classic, size, 3, false);
   for (let first = 0; first < 25; first++) {
     const f = layField(game, first);
     assert.equal(f.mines[first], 0);
@@ -138,5 +138,5 @@ test("opening every safe cell wins, and flags the mines", () => {
   assert.equal(status(after), "won");
   assert.equal(look(after, 0), "flag");
   assert.equal(minesLeft(game, after), 0);
-  assert.equal(status(emptyBoard(makeGame(classic, beginner, 1))), "ready");
+  assert.equal(status(emptyBoard(makeGame(classic, beginner, 1, false))), "ready");
 });

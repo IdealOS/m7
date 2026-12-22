@@ -36,7 +36,7 @@ export async function openStore(): Promise<Store> {
   ]);
   let gameId = games[0]?.id;
   const loaded = games[0] ? restore(games[0].data, MODES) : null;
-  const [session, setSession] = signal<Session>(loaded ?? start(classic, classic.sizes[0], newSeed()));
+  const [session, setSession] = signal<Session>(loaded ?? start(classic, classic.sizes[0], newSeed(), true));
 
   const statIds = new Map<string, string>();
   const first: Stats[] = [];

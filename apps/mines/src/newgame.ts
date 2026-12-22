@@ -2,7 +2,7 @@
 // is like, and Play deals it. It opens on what's being played, so Play alone
 // deals another of the same.
 
-import { button, dialog, each, hstack, label, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, checkbox, dialog, each, hstack, label, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
 
 import { customSize, LIMITS, type Mode, MODES, mostMines, type Size, sizeText } from "./modes.ts";
 
@@ -12,11 +12,12 @@ const ROW = 34;
 export interface Choice {
   readonly mode: Mode;
   readonly size: Size;
+  readonly noGuess: boolean;
 }
 
 export interface NewGameDialog {
-  /** Show it, on `mode` and `size` (what's being played). */
-  open(mode: Mode, size: Size): void;
+  /** Show it, on what's being played. */
+  open(now: Choice): void;
   readonly node: UiNode;
 }
 
@@ -25,6 +26,7 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
   const [shown, setShown] = signal(false);
   const [mode, setMode] = signal<Mode>(MODES[0]);
   const [sizeId, setSizeId] = signal("beginner");
+  const [noGuess, setNoGuess] = signal(true);
   // What's typed for a custom size, as it's typed.
   const [cols, setCols] = signal("20");
   const [rows, setRows] = signal("16");
@@ -36,7 +38,7 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
   const close = () => setShown(false);
   const go = () => {
     close();
-    play({ mode: mode(), size: size() });
+    play({ mode: mode(), size: size(), noGuess: noGuess() });
   };
 
   const row = (i: number) => hstack({ align: "center", padding: [0, 10] }, label({ text: MODES[i]?.name ?? "", truncate: true, grow: 1 }));
@@ -92,14 +94,16 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
           field("Mines", mines, setMines, () => ({ min: 1, max: mostMines(custom().cols, custom().rows) })),
         ),
         label({ color: "$muted", text: () => sizeText(size()) }),
+        checkbox({ label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
       ),
     ),
     hstack({ gap: 8, justify: "end" }, button({ label: "Cancel", onClick: close }), button({ label: "Play", class: "primary", onClick: go })),
   );
 
   return {
-    open(m, s) {
+    open({ mode: m, size: s, noGuess: sure }) {
       setMode(m);
+      setNoGuess(sure);
       setSizeId(s.id);
       if (s.id === "custom") {
         setCols(String(s.cols));
