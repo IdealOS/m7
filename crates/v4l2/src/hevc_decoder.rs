@@ -13,6 +13,7 @@
 //! Frames come in columns 128 bytes wide, each its luma rows then its chroma rows
 //! ([`Layout`]): the only way this decoder writes them.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::os::fd::{OwnedFd, RawFd};
 
@@ -25,7 +26,7 @@ use crate::hevc_controls::{self as controls, Controls};
 use crate::pictures::Pictures;
 use crate::{
     BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, ControlValue, Device, MEMORY_MMAP,
-    Mapped, Media, PixFormat, fourcc,
+    Mapped, Media, PixFormat, Request, fourcc,
 };
 
 pub const DECODER_CARD: &str = "rpi-hevc-dec";
@@ -67,6 +68,9 @@ pub struct HevcDecoder {
     pictures: Pictures,
     captures: u32,
     next_id: u64,
+    /// Every request made, the longest unused first. They're never dropped while
+    /// decoding: see [`Request`].
+    requests: VecDeque<Request>,
     stopping: bool,
     /// Pictures lost: those it couldn't read, and those the decoder failed on.
     pub errors: u32,
@@ -132,6 +136,7 @@ impl HevcDecoder {
             pictures: Pictures::default(),
             captures: 0,
             next_id: 1,
+            requests: VecDeque::new(),
             stopping: false,
             errors: 0,
             last_error: None,
@@ -229,8 +234,34 @@ impl HevcDecoder {
     }
 
     /// Queue input buffer `input` and what to do with it, as one request.
-    fn submit(&self, input: u32, id: u64, len: u32, c: &Controls) -> Result<(), String> {
-        let request = self.media.request()?;
+    fn submit(&mut self, input: u32, id: u64, len: u32, c: &Controls) -> Result<(), String> {
+        c.check(len).map_err(|e| e.to_string())?;
+        let request = self.request()?;
+        let sent = self.submit_in(&request, input, id, len, c);
+        // Kept if that failed too: emptying it takes back what was put in it.
+        self.requests.push_back(request);
+        sent
+    }
+
+    /// A request to use: one the decoder is done with, or else a new one.
+    fn request(&mut self) -> Result<Request, String> {
+        if let Some(oldest) = self.requests.front()
+            && oldest.reinit()?
+            && let Some(request) = self.requests.pop_front()
+        {
+            return Ok(request);
+        }
+        self.media.request()
+    }
+
+    fn submit_in(
+        &self,
+        request: &Request,
+        input: u32,
+        id: u64,
+        len: u32,
+        c: &Controls,
+    ) -> Result<(), String> {
         let (sps, pps, decode) = ([c.sps], [c.pps], [c.decode]);
         let mut values = vec![
             ControlValue::new(controls::CID_SPS, &sps),
@@ -241,8 +272,8 @@ impl HevcDecoder {
         if let Some(s) = &c.scaling {
             values.push(ControlValue::new(controls::CID_SCALING_MATRIX, std::slice::from_ref(s)));
         }
-        self.dev.set_controls(&values, Some(&request))?;
-        self.dev.queue_in_request(OUTPUT, input, len, id, &request)?;
+        self.dev.set_controls(&values, Some(request))?;
+        self.dev.queue_in_request(OUTPUT, input, len, id, request)?;
         request.queue()
     }
 
@@ -307,6 +338,8 @@ impl HevcDecoder {
     /// given out are dropped; those the caller holds stay as they are.
     pub fn seek(&mut self) -> Result<(), String> {
         self.dev.stream_off(OUTPUT)?;
+        // Stopped, it has none of them. Those it hadn't begun would never read as done.
+        self.requests.clear();
         self.free_inputs = (0..self.inputs.len() as u32).rev().collect();
         self.stream.restart();
         self.pictures.restart();
@@ -324,6 +357,8 @@ impl HevcDecoder {
 
 impl Drop for HevcDecoder {
     fn drop(&mut self) {
+        // Stopping waits for what's in the decoder, so the requests, dropped after this,
+        // aren't in use.
         let _ = self.dev.stream_off(OUTPUT);
         let _ = self.dev.stream_off(CAPTURE);
     }

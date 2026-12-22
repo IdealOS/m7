@@ -489,6 +489,7 @@ pub const VIDIOC_DECODER_CMD: u64 = iowr::<DecoderCmd>(96);
 pub const MEDIA_IOC_DEVICE_INFO: u64 = media_ioc(IOC_READ | IOC_WRITE, 0, size_of::<MediaDeviceInfo>());
 pub const MEDIA_IOC_REQUEST_ALLOC: u64 = media_ioc(IOC_READ, 5, size_of::<i32>());
 pub const MEDIA_REQUEST_IOC_QUEUE: u64 = media_ioc(0, 0x80, 0);
+pub const MEDIA_REQUEST_IOC_REINIT: u64 = media_ioc(0, 0x81, 0);
 
 // --- Device ------------------------------------------------------------------------
 
@@ -535,7 +536,13 @@ pub struct Media {
 }
 
 /// A request: controls set in it and the buffer queued with it take effect together,
-/// once it's queued itself. It can be dropped then; the kernel keeps what it needs.
+/// once it's queued itself.
+///
+/// Keep it until the decoder has stopped, and use it again with [`Request::reinit`].
+/// Dropping one that's still in the decoder can hang the whole machine: the Pi's driver
+/// then frees it in its interrupt handler, which waits for a mutex that a thread setting
+/// the next picture's controls may hold (`phase2_done`, `media_request_manual_complete`,
+/// `v4l2_ctrl_request_unbind`; seen in 6.18.65).
 pub struct Request(OwnedFd);
 
 impl Media {
@@ -571,13 +578,23 @@ impl Media {
 
 impl Request {
     /// Hand it to the decoder.
-    pub fn queue(self) -> Result<(), String> {
-        // SAFETY: the ioctl takes no argument.
-        let r = unsafe { libc::ioctl(self.0.as_raw_fd(), MEDIA_REQUEST_IOC_QUEUE as _) };
-        if r < 0 {
-            return Err(format!("MEDIA_REQUEST_IOC_QUEUE: {}", std::io::Error::last_os_error()));
+    pub fn queue(&self) -> Result<(), String> {
+        self.ioctl(MEDIA_REQUEST_IOC_QUEUE).map_err(|e| format!("MEDIA_REQUEST_IOC_QUEUE: {e}"))
+    }
+
+    /// Empty it, to use again. Returns false while the decoder still has it.
+    pub fn reinit(&self) -> Result<bool, String> {
+        match self.ioctl(MEDIA_REQUEST_IOC_REINIT) {
+            Ok(()) => Ok(true),
+            Err(e) if e.raw_os_error() == Some(libc::EBUSY) => Ok(false),
+            Err(e) => Err(format!("MEDIA_REQUEST_IOC_REINIT: {e}")),
         }
-        Ok(())
+    }
+
+    fn ioctl(&self, request: u64) -> std::io::Result<()> {
+        // SAFETY: these ioctls take no argument.
+        let r = unsafe { libc::ioctl(self.0.as_raw_fd(), request as _) };
+        if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
     }
 }
 

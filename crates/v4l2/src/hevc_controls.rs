@@ -17,6 +17,12 @@ pub const CID_DECODE_PARAMS: u32 = BASE + 404;
 /// Slices the Pi's driver takes in a picture.
 const MAX_SLICES: usize = 600;
 
+/// Bits of `PpsControl::flags` and `SliceControl::flags`.
+const PPS_TILES: u64 = 1 << 11;
+const PPS_WAVEFRONT: u64 = 1 << 12;
+const SLICE_TEMPORAL_MOTION: u64 = 1 << 2;
+const SLICE_COLLOCATED_FROM_L0: u64 = 1 << 5;
+
 /// `v4l2_ctrl_hevc_sps`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -344,6 +350,117 @@ pub struct Controls {
     pub slices: Vec<SliceControl>,
 }
 
+/// Tile columns and rows that `v4l2_ctrl_hevc_pps` has room for.
+const MAX_TILES: (usize, usize) = (20, 22);
+/// Pictures a slice may refer to in each list, as the Pi's driver has it.
+const MAX_REFS: u8 = 15;
+
+/// Where tiles start, one after another, from their sizes less one. The last takes what's left.
+fn tile_starts(less_one: &[u8], total: u32) -> Option<Vec<u32>> {
+    let mut starts = vec![0];
+    for &s in less_one {
+        starts.push(starts[starts.len() - 1] + u32::from(s) + 1);
+    }
+    (starts[starts.len() - 1] < total).then_some(starts)
+}
+
+impl Controls {
+    /// Whether all of it is within what the decoder takes, `bytes` being the length of the
+    /// picture's data. The driver checks some of this itself but not all, and the hardware
+    /// does what it's told, so nothing goes to it that hasn't passed here.
+    pub fn check(&self, bytes: u32) -> Result<(), Error> {
+        let need = |ok: bool, why: &'static str| if ok { Ok(()) } else { Err(Error::Bad(why)) };
+        let (s, p, d) = (&self.sps, &self.pps, &self.decode);
+
+        let sizes = 16..=4096;
+        need(sizes.contains(&s.width) && sizes.contains(&s.height), "a size the decoder can't take")?;
+        need(s.chroma_format_idc == 1, "colour that isn't 4:2:0")?;
+        need(
+            matches!((s.bit_depth_luma_minus8, s.bit_depth_chroma_minus8), (0, 0) | (2, 2)),
+            "a depth the decoder can't take",
+        )?;
+        let ctb = u32::from(s.log2_min_coding_minus3) + 3 + u32::from(s.log2_coding_range);
+        let small = u32::from(s.log2_min_transform_minus2) + 2;
+        let large = small + u32::from(s.log2_transform_range);
+        need((4..=6).contains(&ctb), "a coding tree unit's size out of range")?;
+        need(
+            large <= ctb.min(5) && small < u32::from(s.log2_min_coding_minus3) + 3,
+            "a transform's size out of range",
+        )?;
+        let deepest = s.max_transform_depth_inter.max(s.max_transform_depth_intra);
+        need(u32::from(deepest) <= ctb - small, "transforms split too far")?;
+        need(s.max_dec_pic_buffering_minus1 <= 15, "too many pictures kept")?;
+        need(s.max_num_reorder_pics <= s.max_dec_pic_buffering_minus1, "too many pictures out of order")?;
+        need(s.log2_max_order_lsb_minus4 <= 12, "an order's bits out of range")?;
+        need(s.num_short_term_sets <= 64 && s.num_long_term_pics <= 32, "too many reference sets")?;
+
+        let in_ctbs = |size: u16| u32::from(size).div_ceil(1 << ctb);
+        let (across, down) = (in_ctbs(s.width), in_ctbs(s.height));
+        need(p.diff_cu_qp_delta_depth <= s.log2_coding_range, "a quantizer's depth out of range")?;
+        need(u32::from(p.log2_parallel_merge_minus2) + 2 <= ctb, "a merge level out of range")?;
+        let offsets = [p.cb_qp_offset, p.cr_qp_offset];
+        need(offsets.iter().all(|o| (-12..=12).contains(o)), "a colour quantizer out of range")?;
+        let tiled = p.flags & PPS_TILES != 0;
+        let (columns, rows) = (usize::from(p.num_tile_columns_minus1), usize::from(p.num_tile_rows_minus1));
+        need(tiled || (columns, rows) == (0, 0), "tiles in a picture without them")?;
+        need(columns < MAX_TILES.0 && rows < MAX_TILES.1, "too many tiles")?;
+        need(!(tiled && p.flags & PPS_WAVEFRONT != 0), "tiles and wavefronts at once")?;
+        let bad_tiles = Error::Bad("tiles bigger than the picture");
+        let lefts = tile_starts(&p.column_width_minus1[..columns], across).ok_or(bad_tiles)?;
+        let bad_tiles = Error::Bad("tiles bigger than the picture");
+        let tops = tile_starts(&p.row_height_minus1[..rows], down).ok_or(bad_tiles)?;
+
+        let kept = d.num_active_dpb_entries;
+        need(kept <= 16, "too many reference pictures")?;
+        for (list, n) in [(&d.before, d.num_before), (&d.after, d.num_after), (&d.long_term, d.num_long_term)]
+        {
+            let used = list.get(..n.into()).ok_or(Error::Bad("too many reference pictures"))?;
+            need(used.iter().all(|&i| i < kept), "a reference to a picture that isn't kept")?;
+        }
+
+        need(!self.slices.is_empty() && self.slices.len() <= MAX_SLICES, "no slices, or too many")?;
+        need(self.slices[0].segment_addr == 0, "a picture without its first slice")?;
+        let mut last = None;
+        for x in &self.slices {
+            need(x.segment_addr < across * down, "a slice outside the picture")?;
+            // Slices come in the order they're decoded: tile by tile, then row by row.
+            let (cx, cy) = (x.segment_addr % across, x.segment_addr / across);
+            let tile = |starts: &[u32], at: u32| starts.iter().rposition(|&s| s <= at);
+            let place = Some((tile(&tops, cy), tile(&lefts, cx), cy, cx));
+            need(place > last, "slices out of order")?;
+            last = place;
+            need(
+                u64::from(x.data_byte_offset) * 8 < x.bit_size.into()
+                    && u64::from(x.bit_size) <= u64::from(bytes) * 8,
+                "a slice outside its data",
+            )?;
+            need(x.slice_type <= 2, "an unknown kind of slice")?;
+            let qp = 26 + i32::from(p.init_qp_minus26) + i32::from(x.qp_delta);
+            let lowest = -6 * i32::from(s.bit_depth_luma_minus8);
+            need((lowest..=51).contains(&qp), "a quantizer out of range")?;
+            let lists = 2 - usize::from(x.slice_type);
+            for (list, &less_one) in x.ref_idx.iter().zip(&x.num_ref_idx_minus1).take(lists) {
+                need(less_one < MAX_REFS, "too many references")?;
+                let used = &list[..=usize::from(less_one)];
+                need(used.iter().all(|&i| i < kept), "a reference to a picture that isn't kept")?;
+            }
+            if lists > 0 {
+                need(x.five_minus_max_merge <= 4, "a merge count out of range")?;
+            }
+            if lists > 0 && x.flags & SLICE_TEMPORAL_MOTION != 0 {
+                let from = usize::from(lists == 2 && x.flags & SLICE_COLLOCATED_FROM_L0 == 0);
+                need(
+                    x.collocated_ref_idx <= x.num_ref_idx_minus1[from],
+                    "motion from a picture not referred to",
+                )?;
+            }
+            let chroma = x.luma_log2_weight_denom as i8 as i32 + i32::from(x.delta_chroma_log2_weight_denom);
+            need(x.luma_log2_weight_denom <= 7 && (0..=7).contains(&chroma), "a weight out of range")?;
+        }
+        Ok(())
+    }
+}
+
 /// Write `picture`'s slices, whose NAL units are in `data`, into `out` for the decoder
 /// to read. Returns the bytes written and what to tell it. Each picture is named by its
 /// id, in microseconds, as the timestamp it's queued with.
@@ -449,5 +566,56 @@ mod tests {
             // One too big for the buffer is an error.
             assert!(prepare(&p, &data, &mut out[..len - 1]).is_err());
         }
+    }
+
+    #[test]
+    fn every_clip_passes_the_check_and_wrong_values_dont() {
+        let clips = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../hevc/tests/clips")).unwrap();
+        let mut out = vec![0; 1 << 20];
+        let mut seen = 0;
+        for path in clips.map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "h265")) {
+            let data = std::fs::read(&path).unwrap();
+            let mut s = hevc::Sequence::new();
+            for (i, units) in hevc::nal::pictures(&data).iter().enumerate() {
+                let Ok(step) = s.next(&data, units, i as u64) else { continue };
+                let Some(p) = step.picture else { continue };
+                if p.sps.chroma_format != 1 || !matches!(p.sps.depth_luma, 8 | 10) {
+                    continue;
+                }
+                let (len, good) = prepare(&p, &data, &mut out).unwrap();
+                let len = len as u32;
+                good.check(len).unwrap_or_else(|e| panic!("{} picture {i}: {e}", path.display()));
+                seen += 1;
+
+                let bad = |change: fn(&mut Controls)| {
+                    let mut c = good.clone();
+                    change(&mut c);
+                    assert!(c.check(len).is_err(), "{} picture {i}: {c:?}", path.display());
+                };
+                assert!(good.check(len - 1).is_err());
+                bad(|c| c.sps.width = 4097);
+                bad(|c| c.sps.log2_coding_range = 7);
+                bad(|c| c.sps.bit_depth_luma_minus8 = 1);
+                bad(|c| c.pps.num_tile_columns_minus1 = 20);
+                bad(|c| {
+                    (c.pps.flags, c.pps.num_tile_rows_minus1, c.pps.row_height_minus1[0]) =
+                        (PPS_TILES, 1, 255)
+                });
+                bad(|c| c.decode.num_active_dpb_entries = 17);
+                bad(|c| c.decode.num_before = 17);
+                bad(|c| c.slices.clear());
+                bad(|c| c.slices[0].segment_addr = 1);
+                bad(|c| c.slices.push(c.slices[0]));
+                bad(|c| c.slices.push(SliceControl { segment_addr: 1 << 20, ..c.slices[0] }));
+                bad(|c| c.slices[0].data_byte_offset = u32::MAX);
+                bad(|c| c.slices[0].qp_delta = 100);
+                if good.slices[0].slice_type != 2 {
+                    bad(|c| c.slices[0].ref_idx[0][0] = c.decode.num_active_dpb_entries);
+                    bad(|c| c.slices[0].num_ref_idx_minus1[0] = 15);
+                    bad(|c| (c.slices[0].flags, c.slices[0].collocated_ref_idx) = (0b100100, 15));
+                }
+            }
+        }
+        assert!(seen > 100, "only {seen} pictures checked");
     }
 }
