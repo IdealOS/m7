@@ -321,6 +321,9 @@ impl ApplicationHandler<Wake> for App {
             crate::stats::log_phases(&self.timer, self.opts.continuous);
             self.desktop.scene.apply(demo::hud(&summary));
             self.desktop.set_frame_stats(self.timer.stats());
+            if let Some(gpu) = &self.gpu {
+                self.desktop.set_gpu_memory(gpu.renderer.gpu_memory());
+            }
             self.timer.reset_window();
             self.next_hud = now + Duration::from_secs(1);
             if let Some(gpu) = &self.gpu {

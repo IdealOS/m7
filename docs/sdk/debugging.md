@@ -51,7 +51,8 @@ osctl inspect reset 12                         # and put it back
 The Inspector (in the Apps menu) shows all of this in a window: any app's node
 tree and the props of the selected node, its log, its bus traffic as it
 happens, and the database as that app sees it, which answers "why can't my
-app see that document?".
+app see that document?". Its Source tab lists the app's source files, as they
+were installed, and opens the one that made the selected node at that line.
 
 ## The bus and the database
 

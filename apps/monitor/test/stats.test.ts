@@ -12,6 +12,7 @@ import {
   HISTORY,
   MIN_RATE_SCALE,
   bytes,
+  cmaLine,
   cpuDetail,
   emptyFrameHistories,
   emptyHistories,
@@ -20,12 +21,14 @@ import {
   frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
+  gpuMemoryLine,
   memoryDetail,
   memoryHeadline,
   meterWidth,
   ms,
   percent,
   processCpu,
+  processGpu,
   processName,
   pushed,
   scheduledTab,
@@ -127,6 +130,43 @@ test("tiles describe the sample", () => {
   assert.equal(volumeLine(s.volumes[0]), "/data: 3.0 GB of 28 GB used");
   assert.equal(volumeUsed(s.volumes[0]), 3 / 28);
   assert.equal(volumeUsed({ mount: "/", total: 0, available: 0, used: 0 }), 0);
+});
+
+test("GPU memory is graphed and says how it has grown", () => {
+  const gpu = (at_least: number, at_most = at_least) => ({ driver: "v3d", engines: [], memory: { at_least, at_most, clients: 2 } });
+  const first = sample({ gpu: gpu(200 * MiB) });
+  const h1 = record(emptyHistories(), first);
+  assert.deepEqual([h1.gpuMemory, h1.gpuMemoryFrom], [[200 * MiB], { at: 100, bytes: 200 * MiB }]);
+  assert.equal(gpuMemoryLine(first, h1.gpuMemoryFrom), "Memory 200 MB");
+  const later = sample({ uptime_secs: 100 + 7500, gpu: gpu(212 * MiB, 272 * MiB) });
+  const h2 = record(h1, later);
+  assert.deepEqual(h2.gpuMemory, [200 * MiB, 212 * MiB]);
+  assert.equal(gpuMemoryLine(later, h2.gpuMemoryFrom), "Memory 212 MB to 272 MB · +12 MB in 2 h 5 min");
+  const less = sample({ uptime_secs: 160, gpu: gpu(150 * MiB) });
+  assert.equal(gpuMemoryLine(less, h1.gpuMemoryFrom), "Memory 150 MB · −50 MB in 1 min");
+  // Not measured is said, and never drawn as nothing used.
+  const unsaid = sample({ uptime_secs: 101, gpu: { driver: "virtio_gpu", engines: [] } });
+  const h3 = record(h1, unsaid);
+  assert.deepEqual([h3.gpuMemory, h3.gpuMemoryFrom], [[], null]);
+  assert.equal(gpuMemoryLine(unsaid, null), "Memory: its driver doesn't report it.");
+  assert.equal(gpuMemoryLine(sample({ gpu: null }), null), "");
+});
+
+test("a process without the GPU open has a dash, not 0", () => {
+  const p = { pid: 1, name: "compositor", cpu: 0, memory: 0, threads: 1 };
+  assert.equal(processGpu(p), "–");
+  assert.equal(processGpu({ ...p, gpu_memory: { total: 0, shared: 0 } }), "0 B", "open, and holding nothing");
+  assert.equal(processGpu({ ...p, gpu_memory: { total: 207 * MiB, shared: 97 * MiB } }), "207 MB");
+});
+
+test("contiguous memory comes with why it looks low", () => {
+  const s = sample();
+  assert.equal(cmaLine(s), "");
+  const cma = { total: 512 * MiB, free: 12 * MiB };
+  assert.equal(
+    cmaLine(sample({ memory: { ...s.memory, cma } })),
+    "CMA 12 MB free of 512 MB · low is normal: files are cached in it",
+  );
 });
 
 test("the GPU tile says plainly what can't be measured", () => {

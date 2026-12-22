@@ -354,7 +354,7 @@ terminal: **Preview** says what ui-save would change in the chosen window's app,
 and **Save** writes it, listing each change as saved or not and why. They go
 through `devd`, a service only that desktop runs, which finds the app's folder
 by the window's owner and runs ui-save with `--json`. The device has no devd, so
-there the Inspector shows neither button. Save changes only the source: the app
+there the Inspector shows neither button (its Source tab works on both). Save changes only the source: the app
 keeps running the sources it was installed with, and so does a relaunch from the
 app menu, until the app is built and installed again. The edit–save loop below
 does that for you.
@@ -371,7 +371,13 @@ straight away, **Done** (or Enter, or a double-click) keeps it, and **Cancel**
 (or Escape) puts back what was there. Changed props are
 marked, with the app's own value under them and a button to put it back; **Reset
 all** puts back the whole window. A line along the bottom shows what the chosen
-window takes in the compositor, as `osctl inspect windows` does. It holds the `inspect` capability, which the
+window takes in the compositor, as `osctl inspect windows` does. The **Source**
+tab lists the source files of the window's app and shows the one you pick, to
+read and copy but not change; with a node chosen it opens the file that made
+it, at that line. On the Mac's desktop it shows the files in the repository as
+they are now, through `devd`; on the device, the ones the app was installed
+with (`inspect_source`), so an app installed as one `app.js` bundle has none to
+show. The Inspector holds the `inspect` capability, which the
 compositor's `inspect_*` methods need from an app (tools need nothing), so no
 other app can read what's in your windows.
 
@@ -745,14 +751,16 @@ apps (busd, dbd and app-host running) and played clicks, typing and scrolling:
 
 | Item | State |
 | --- | --- |
-| `sysmond` | **Built**: claims `sysmon` (apps need `service:sysmon`) and reads, only while asked, CPU per core (`/proc/stat`), memory (`/proc/meminfo`), space on `/` and `/data` (statvfs), throughput of whole disks (`/proc/diskstats`, partitions left out by `/sys/block`) and of each network interface (`/proc/net/dev`), and processes (`/proc/<pid>`: CPU in cores, resident memory, threads; an `app-host` named by its app id, and no command line ever sent on). `watch` streams a sample a second, shared by every watcher; with none, nothing runs. The parsers are tested against files captured from the Pi 4; `--fake` serves a pretend Pi for the Mac. |
-| GPU | On a Pi 4 the V3D driver (Linux 6.8 on) writes `gpu_stats` beside its device: each queue's total runtime, so sysmond reports how busy each engine was and the busiest as the GPU's load. QEMU's virtio-gpu and the Pi 3's vc4 keep no such counter, and the app says it can't be measured there. GPU memory and per-process GPU time (in DRM fdinfo) aren't reported yet. |
-| Activity Monitor | `apps/monitor`: tiles for CPU (all cores, then each), memory, the GPU, disk and network (read and write, in and out, on a shared scale) and storage, each with a minute of history; below, the 40 busiest processes, or the largest with the Memory heading (by keyboard too). The graphs are a new `graph` node the compositor draws, one quad per value, so a second's update is one prop change per graph. |
+| `sysmond` | **Built**: claims `sysmon` (apps need `service:sysmon`) and reads, only while asked, CPU per core (`/proc/stat`), memory (`/proc/meminfo`), space on `/` and `/data` (statvfs), throughput of whole disks (`/proc/diskstats`, partitions left out by `/sys/block`) and of each network interface (`/proc/net/dev`), and processes (`/proc/<pid>`: CPU in cores, resident memory, threads; an `app-host` named by its app id, and no command line ever sent on). `watch` streams a sample a second, shared by every watcher; with none, only the once-a-minute GPU memory line runs. The parsers are tested against files captured from the Pi 4; `--fake` serves a pretend Pi for the Mac. |
+| GPU | On a Pi 4 the V3D driver (Linux 6.8 on) writes `gpu_stats` beside its device: each queue's total runtime, so sysmond reports how busy each engine was and the busiest as the GPU's load. QEMU's virtio-gpu and the Pi 3's vc4 keep no such counter, and the app says it can't be measured there. Per-process GPU time (in DRM fdinfo) isn't reported yet. |
+| GPU memory | Along with the processes, sysmond reads the DRM `fdinfo` of the descriptors that are on `/dev/dri` (no others): each process's total, shared and resident GPU memory, each client once by `drm-client-id`. The kernel gives sizes and not which buffers they are, so the device's total is an estimate between two bounds (`at_least`, `at_most`; docs/api.md says how). CMA's total and free come from `/proc/meminfo`. Where the driver gives no sizes, nothing is reported, never 0. The compositor counts its own by kind (`gpu_memory`): window buffers, images, text, effects, surfaces and the display's buffers. |
+| GPU memory over time | Once a minute sysmond writes one line to the session's log with both counts, CMA and the three processes with the most, so growth over hours shows afterwards: `grep 'gpu memory' /data/log/session.log`. On the Pi 4 at 3440x1440 the desktop alone holds 117 MB, nearly all of it the display's buffers, and a web page takes it to about 295 MB. sysmond's total matched V3D's own `bo_stats` to within 150 KiB; the compositor's own count is 5 to 26 MB lower than the kernel's figure for it. A sample with processes costs sysmond about 23.5 ms of CPU (18.5 before). It draws nothing and wakes no display. |
+| Activity Monitor | `apps/monitor`: tiles for CPU (all cores, then each), memory, the GPU, disk and network (read and write, in and out, on a shared scale) and storage, each with a minute of history; below, the 40 busiest processes, or the largest with the Memory or GPU memory heading (by keyboard too). The GPU's tile also charts the memory its buffers take, with how much that has changed since the window opened, and the memory tile says how much CMA is free (low is normal: the kernel lends it to the file cache). The graphs are a new `graph` node the compositor draws, one quad per value, so a second's update is one prop change per graph. |
 | Checks | Rust tests for every parser, the rates between two readings and the service on a broker; the app's logic in `stats.ts`; the QEMU smoke test checks sysmond answers with four cores, the virtio disk, the compositor and apps among the processes, and virtio-gpu named but not measured. |
 
 ![Activity Monitor with a minute of history](docs/screenshots/activity-monitor.png)
 
-Activity Monitor on the Mac, reading `sysmond --fake`'s pretend Pi 4.
+Activity Monitor on a Pi 4, with GPU memory by process and in all. A web page was open for part of the minute.
 
 ### Tasks
 

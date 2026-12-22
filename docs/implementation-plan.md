@@ -620,9 +620,10 @@ An Activity Monitor: how busy the device is, updating about once a second. Apps 
 - [x] **Processes without their command lines:** a program's file name, and an `app-host`'s app id, never its arguments, which can hold paths or secrets.
 - [x] **GPU on the Pi 4** from V3D's `gpu_stats` (each queue's runtime, Linux 6.8 on). Where the kernel keeps no counter (QEMU's virtio-gpu, the Pi 3's vc4) the GPU is named and reported as not measured.
 - [x] **A `graph` node** (values 0 to 1, a slot count, a colour) drawn by the compositor as one quad per value, and `graph()` in the SDK.
-- [x] **Activity Monitor** (`apps/monitor`): CPU, per-core, memory, GPU, disk, network and storage tiles with a minute of history each, and a process list sorted by CPU or memory.
+- [x] **Activity Monitor** (`apps/monitor`): CPU, per-core, memory, GPU, disk, network and storage tiles with a minute of history each, and a process list sorted by CPU, memory or GPU memory.
 - [x] A QEMU smoke check that sysmond answers.
-- [ ] Per-process GPU time and GPU memory, from DRM fdinfo (`drm-engine-render`, `drm-total-memory`) for processes holding the V3D render node.
+- [x] **GPU memory** (#191): each process's from DRM fdinfo (`drm-total-memory`, `drm-shared-memory`), the device's as an estimate between two bounds, the compositor's own count by kind, and CMA. A line a minute goes to the session's log; Activity Monitor has a column to sort by and a chart.
+- [ ] Per-process GPU time, from DRM fdinfo (`drm-engine-render`) for processes holding the V3D render node.
 - [ ] Temperature and CPU frequency (`/sys/class/thermal`, cpufreq), worth showing on a Pi that throttles when hot.
 - [ ] Ending a process from the list, which needs a grant of its own and a confirmation.
 

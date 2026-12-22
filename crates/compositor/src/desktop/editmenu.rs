@@ -123,6 +123,7 @@ impl Desktop {
                 let selected = self.edits.get(&node).is_some_and(|e| e.selection().is_some());
                 let history = self.histories.get(&node);
                 match cmd {
+                    Undo | Redo | Cut | Paste if self.read_only(node) => false,
                     Undo => history.is_some_and(TextHistory::can_undo),
                     Redo => history.is_some_and(TextHistory::can_redo),
                     Cut | Copy => selected && !secret,
@@ -200,6 +201,7 @@ impl Desktop {
     pub(super) fn text_edit_cmds(&self, node: NodeId) -> Option<&'static [EditCmd]> {
         use EditCmd::*;
         match self.kind(node)? {
+            NodeKind::TextField | NodeKind::TextArea if self.read_only(node) => Some(&[Copy, SelectAll]),
             NodeKind::TextField | NodeKind::TextArea => Some(&[Cut, Copy, Paste, SelectAll]),
             NodeKind::Terminal => Some(&[Copy, Paste, SelectAll]),
             NodeKind::Surface if self.web_surface(node) => Some(&[Cut, Copy, Paste, SelectAll]),

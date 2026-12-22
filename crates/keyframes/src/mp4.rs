@@ -10,10 +10,19 @@ use crate::MOST;
 /// Boxes at the top looked through for the movie's.
 const TOP: usize = 64;
 
-/// The keyframes' times, in nanoseconds and in order, of each video track with a
-/// list of its sync samples: (track, time). `None` if it isn't MP4 or says none.
-/// It's left anywhere.
-pub fn times(file: &mut (impl Read + Seek)) -> Option<Vec<(u64, u64)>> {
+/// What an MP4 file's tables say, and the tables.
+pub struct Tables {
+    /// The keyframes' times, in nanoseconds and in order, of each video track with a
+    /// list of its sync samples: (track, time).
+    pub times: Vec<(u64, u64)>,
+    /// The body of its `moov` box, and where that is in the file.
+    pub moov: Vec<u8>,
+    pub at: u64,
+}
+
+/// `file`'s tables, or `None` if it isn't MP4 or says no keyframes. It's left
+/// anywhere.
+pub fn tables(file: &mut (impl Read + Seek)) -> Option<Tables> {
     file.seek(SeekFrom::Start(0)).ok()?;
     let mut first = true;
     for _ in 0..TOP {
@@ -33,7 +42,7 @@ pub fn times(file: &mut (impl Read + Seek)) -> Option<Vec<(u64, u64)>> {
             let mut out: Vec<(u64, u64)> =
                 boxes(&moov).filter(|b| b.0 == *b"trak").filter_map(|t| track(t.1)).flatten().collect();
             out.sort_by_key(|&(_, time)| time);
-            return (!out.is_empty()).then_some(out);
+            return (!out.is_empty()).then_some(Tables { times: out, moov, at: at.checked_add(head)? });
         }
         file.seek(SeekFrom::Start(at.checked_add(size?)?)).ok()?;
     }

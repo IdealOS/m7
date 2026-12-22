@@ -117,6 +117,18 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::ReadSource { id, app, file } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    let result = crate::source::read(&bus, &app, file.as_deref()).await;
+                                    if let Err(e) =
+                                        bus.respond(id, result.map(|r| serde_json::json!(r))).await
+                                    {
+                                        log::warn!("bus: couldn't answer with an app's source: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Attach { node, params } => {
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 let task = tokio::spawn(async move {
@@ -894,7 +906,7 @@ async fn export(
     Ok(serde_json::json!(protocol::scene::ExportCanvasResult { blob, bytes, left_out }))
 }
 
-async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
+pub(crate) async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
     let mut params = serde_json::json!({"hash": hash});
     if let Some(app) = app {
         params["as"] = app.into();
@@ -910,7 +922,7 @@ async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
         if bytes.len() as u64 > crate::image::MAX_BYTES {
-            return Err("the image is too big".into());
+            return Err("the file is too big".into());
         }
         Ok(bytes)
     })

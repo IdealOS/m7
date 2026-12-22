@@ -1,0 +1,21 @@
+pos:	0
+flags:	02400002
+mnt_id:	23
+ino:	142
+drm-driver:	v3d
+drm-client-id:	2761
+drm-engine-bin: 	26345010 ns
+v3d-jobs-bin: 	538 jobs
+drm-engine-render: 	310615195 ns
+v3d-jobs-render: 	538 jobs
+drm-engine-tfu: 	36012371 ns
+v3d-jobs-tfu: 	3 jobs
+drm-engine-csd: 	0 ns
+v3d-jobs-csd: 	0 jobs
+drm-engine-cache_clean: 	70223 ns
+v3d-jobs-cache_clean: 	2 jobs
+drm-engine-cpu: 	0 ns
+v3d-jobs-cpu: 	0 jobs
+drm-total-memory:	211528 KiB
+drm-shared-memory:	99820 KiB
+drm-resident-memory:	111708 KiB

@@ -71,6 +71,7 @@ pub mod sleep;
 pub mod snowburst;
 pub mod snowcap;
 pub mod snowfall;
+pub mod source;
 pub mod stats;
 mod stills;
 pub mod style;

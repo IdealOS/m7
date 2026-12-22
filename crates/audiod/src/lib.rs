@@ -1128,16 +1128,23 @@ impl Service {
         // Read its header off the request loop: is there sound, and how long? Not
         // a live stream's: opening it has the server start converting, and it
         // doesn't say how long anyway; it's opened once, to play.
-        let duration = if matches!(probe, Input::Live { .. }) {
+        let track = if matches!(probe, Input::Live { .. }) {
             None
         } else {
-            tokio::task::spawn_blocking(move || probe.open().map(|t| t.duration()))
+            let track = tokio::task::spawn_blocking(move || probe.open())
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()))
-                .map_err(|e| error(code::NO_SOUND, e))?
+                .map_err(|e| error(code::NO_SOUND, e))?;
+            Some(track)
         };
+        let duration = track.as_ref().and_then(|t| t.duration());
         if let Some(old) = self.sound.take() {
             self.end_sound(old, Err(error(code::REPLACED, "another video's sound took over"))).await;
+        }
+        // Opening a server's file again to play it would read its header over the
+        // network a second time.
+        if let (Some(track), Input::Url(url)) = (track, &file) {
+            let _ = self.voice.cmds.send(Cmd::Keep { url: url.clone(), track });
         }
         self.sounds += 1;
         let sound = Sound::new(id, self.sounds.to_string(), file, duration);

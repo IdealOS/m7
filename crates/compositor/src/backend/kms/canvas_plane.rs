@@ -123,6 +123,14 @@ pub struct CanvasPlane {
 }
 
 impl CanvasPlane {
+    pub fn buffer_bytes(&self) -> u64 {
+        self.buffers.iter().flatten().map(|b| b.memory.bytes()).sum()
+    }
+
+    pub(super) fn aliases(&self) -> Option<&Aliases> {
+        self.aliases.as_ref()
+    }
+
     /// The overlay plane `crtc` can use with the lowest `zpos` that takes
     /// ARGB8888 and a `zpos` it can set, other than those in `not`.
     pub fn find(

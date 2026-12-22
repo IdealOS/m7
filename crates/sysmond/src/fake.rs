@@ -4,12 +4,16 @@
 
 use protocol::sysmon::Volume;
 
-use crate::parse::{CpuTimes, DiskCounters, GpuCounters, MemInfo, NetCounters};
+use crate::parse::{CpuTimes, DiskCounters, DrmClient, DrmMemory, GpuCounters, MemInfo, NetCounters};
 use crate::reading::{GpuReading, ProcReading, Reading};
 
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 const TICKS: f64 = 100.0;
+
+/// The processes with the GPU open: name, and MiB of buffers of its own and shared.
+/// The web pages' frames, the browser's 60 MiB, are among the compositor's shared.
+const GPU: &[(&str, u64, u64)] = &[("compositor", 96, 120), ("browser-host", 48, 60)];
 
 /// The processes it pretends to run: name, app, memory in MiB, typical CPU in cores.
 const PROCESSES: &[(&str, Option<&str>, u64, f64)] = &[
@@ -47,6 +51,7 @@ impl Default for Fake {
                     cached: 400 * MIB,
                     swap_total: 0,
                     swap_free: 0,
+                    cma: Some((512 * MIB, 96 * MIB)),
                 },
                 gpu: Some(GpuReading {
                     driver: "v3d".into(),
@@ -80,6 +85,20 @@ impl Default for Fake {
                             ticks: 0,
                             memory: mib * MIB,
                             threads: 1 + (i as u32 % 4),
+                            drm: GPU
+                                .iter()
+                                .filter(|(n, _, _)| n == name)
+                                .map(|&(_, private, shared)| DrmClient {
+                                    driver: "v3d".into(),
+                                    device: None,
+                                    id: 1 + i as u64,
+                                    memory: Some(DrmMemory {
+                                        total: (private + shared) * MIB,
+                                        shared: shared * MIB,
+                                        resident: Some((private + shared) * MIB),
+                                    }),
+                                })
+                                .collect(),
                         })
                         .collect(),
                 ),
@@ -124,7 +143,14 @@ impl Fake {
         r.disks[0].written += (dt * 0.6 * MIB as f64 * wave(at * 0.5, 3.0).powi(4)) as u64;
         r.net[1].rx += (dt * 400_000.0 * wave(at * 0.8, 4.0).powi(3)) as u64;
         r.net[1].tx += (dt * 40_000.0 * wave(at * 0.6, 7.0)) as u64;
+        // Windows opening and closing: the compositor's own buffers come and go.
+        let windows = (60.0 * wave(at * 0.4, 8.0)) as u64 * MIB;
+        r.memory.cma = Some((512 * MIB, 60 * MIB + (50.0 * wave(at * 0.2, 1.0)) as u64 * MIB));
         if let Some(procs) = r.processes.as_mut() {
+            if let Some(m) = procs[0].drm[0].memory.as_mut() {
+                m.total = (GPU[0].1 + GPU[0].2) * MIB + windows;
+                m.resident = Some(m.total);
+            }
             for (p, (_, _, _, cpu)) in procs.iter_mut().zip(PROCESSES) {
                 p.ticks += (ticks * cpu * (0.5 + wave(at, p.pid as f64))).round() as u64;
             }
@@ -152,8 +178,11 @@ mod tests {
             let s = sample(&prev, &now);
             assert!(s.cpu.busy > 0.0 && s.cpu.busy <= 1.0, "{}", s.cpu.busy);
             assert!(s.cpu.cores.iter().all(|c| (0.0..=1.0).contains(c)));
-            let gpu = s.gpu.unwrap().busy.unwrap();
-            assert!(gpu > 0.0 && gpu <= 1.0);
+            let gpu = s.gpu.unwrap();
+            assert!((0.0..=1.0).contains(&gpu.busy.unwrap()) && gpu.busy != Some(0.0));
+            let held = gpu.memory.unwrap();
+            assert_eq!((held.clients, held.at_most - held.at_least), (2, 60 * MIB));
+            assert!(s.memory.cma.is_some_and(|c| c.free < c.total));
             assert!(s.memory.used > 0 && s.memory.used < s.memory.total);
             assert_eq!(s.processes.len(), PROCESSES.len());
             prev = now;

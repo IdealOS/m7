@@ -5,8 +5,9 @@
 //! Each callback the mixer notes what it had played and when, and the output's
 //! latency, so "the frame played up to then is heard at that time plus the
 //! latency" is exact even when the ring runs dry. A pair is sent when what it
-//! says moves away from what the last one said (a dry spell, a resume), and
-//! once a second besides; between them, the sound plays at its rate.
+//! says moves away from what the last one said (a dry spell, a resume), when it
+//! moves on after a dry spell, and once a second besides; between them, the
+//! sound plays at its rate.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -71,6 +72,9 @@ pub struct Sound {
     fresh_after: u64,
     /// The last clock said, and when.
     said: Option<(SoundEvent, Instant)>,
+    /// The last two said it was at the same position, playing: whoever heard them
+    /// takes it to have run dry until it's told otherwise.
+    still: bool,
     /// The last `sound_set`'s `seq`, echoed in each clock.
     seq: u64,
 }
@@ -91,6 +95,7 @@ impl Sound {
             hold: 0.0,
             fresh_after: 0,
             said: None,
+            still: false,
             seq: 0,
         }
     }
@@ -253,15 +258,29 @@ impl Sound {
     fn say(&mut self, clock: SoundEvent) -> Option<SoundEvent> {
         let now = Instant::now();
         let playing = matches!(clock, SoundEvent::Clock { playing: true, .. });
+        let still = self.said.as_ref().is_some_and(|(said, _)| stays(said, &clock));
+        // Going on after a dry spell agrees with the last clock said, run on: it's
+        // news all the same.
+        let resumed = self.still && !still;
         if let Some((said, when)) = &self.said
             && !differs(said, &clock)
+            && !resumed
             && (!playing || now.duration_since(*when) < EVERY)
         {
             return None;
         }
+        self.still = still;
         self.said = Some((clock.clone(), now));
         Some(clock)
     }
+}
+
+/// Whether two clocks of a playing sound say the same position.
+fn stays(a: &SoundEvent, b: &SoundEvent) -> bool {
+    matches!((a, b), (
+        SoundEvent::Clock { position: p1, playing: true, seq: s1, .. },
+        SoundEvent::Clock { position: p2, playing: true, seq: s2, .. },
+    ) if s1 == s2 && (p1 - p2).abs() < 1e-6)
 }
 
 /// Whether two clocks disagree: one plays and the other doesn't, or where the
@@ -357,6 +376,20 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn going_on_after_a_dry_spell_is_said_at_once() {
+        const MS: u64 = 1_000_000;
+        let mut s = Sound::new(1, "1".into(), Input::Url(String::new()), None);
+        let clock = |position, ms: u64| SoundEvent::Clock { position, at: ms * MS, playing: true, seq: 1 };
+        assert!(s.say(clock(1.0, 1_000)).is_some());
+        assert!(s.say(clock(1.01, 1_010)).is_none(), "playing on");
+        // It runs dry at 1.02 s, said as it's found out, then goes on.
+        assert!(s.say(clock(1.02, 1_030)).is_some());
+        assert!(s.say(clock(1.02, 1_040)).is_some());
+        assert!(s.say(clock(1.03, 1_050)).is_some(), "though it's where the last one would put it");
+        assert!(s.say(clock(1.04, 1_060)).is_none());
     }
 
     #[test]

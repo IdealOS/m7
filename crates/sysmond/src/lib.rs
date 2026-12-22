@@ -2,7 +2,8 @@
 //! ([`reading::ProcFs`]) or, for development and tests, a pretend device
 //! ([`fake`]).
 //!
-//! sysmond reads only while asked. A `watch` gets a sample at once, then one every
+//! sysmond reads only while asked, but for a line about GPU memory in the log once a
+//! minute ([`gpu_line`]). A `watch` gets a sample at once, then one every
 //! [`INTERVAL_MS`] while it stays open; with no watchers the timer stops. Rates
 //! need two readings, so a first ask with no recent reading reads twice,
 //! [`FIRST_GAP`] apart. Several watchers share each reading, each getting its own
@@ -10,6 +11,7 @@
 
 pub mod activity;
 pub mod fake;
+pub mod gpu_line;
 pub mod parse;
 pub mod reading;
 
@@ -74,6 +76,12 @@ impl Monitor {
 
     fn now(&self) -> f64 {
         self.epoch.elapsed().as_secs_f64()
+    }
+
+    /// A reading of its own, with every process, apart from the ones samples are made
+    /// from: for sizes, which need no reading before it.
+    pub fn reading(&self) -> Result<Reading, String> {
+        self.source.read(self.now(), true)
     }
 
     /// A sample with every process if `processes`: from the last reading to a new
@@ -145,6 +153,10 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
             }
         })
     };
+    let gpu_line = {
+        let (bus, monitor) = (bus.clone(), monitor.clone());
+        tokio::spawn(async move { gpu_line::keep(bus, &monitor).await })
+    };
     while let Some(incoming) = requests.next().await {
         match incoming {
             Incoming::Request { id, method, stream, .. } if method == method::ACTIVITY => {
@@ -201,6 +213,7 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
         }
     }
     ticker.abort();
+    gpu_line.abort();
     Ok(())
 }
 

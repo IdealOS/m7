@@ -284,6 +284,7 @@ export default () =>
 | `lineNumbers` | `Prop<boolean>` | Number the lines, in a gutter left of the text: each line once, however many rows it wraps onto, the caret's brighter, and a faint band across the caret's row while it has the focus. For code. |
 | `tabs` | `Prop<string \| boolean>` | Type indents, for code: what Tab types, a level of indent (`"\t"`, or spaces such as `"    "`; `true` is a tab). Tab and Shift-Tab indent and outdent the selected lines, Enter keeps the line's indent (a level more after `{`, `(`, `[`, or a colon in Python), and Backspace in an indent of spaces goes back a level. The focus then moves on with the keymap's other keys for `next-control` (Sys-Tab). Unset, Tab moves the focus. |
 | `pasteHtml` | `Prop<boolean>` | A paste with styled text (its `html`, copied from a page, say) goes to `onPaste` here, rather than its plain text into the area: for an app that keeps styles in its text, as the Editor does in Markdown. Text alone still pastes as usual. |
+| `readOnly` | `Prop<boolean>` | Only show the text: it can be selected, copied and scrolled, but typing, pasting and cutting do nothing. The app still sets `value`. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
