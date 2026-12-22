@@ -43,6 +43,9 @@ interface Place {
 /** A chosen file, read, and what importing it would do. */
 interface Plan {
   file: string;
+  /** Where it is: its source, and its path there. */
+  source: Source;
+  path: string;
   found: Export;
   would: ImportedLogins;
 }
@@ -66,6 +69,8 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
   const [plan, setPlan] = signal<Plan | null>(null);
   const [replace, setReplace] = signal(false);
   const [did, setDid] = signal<ImportedLogins | null>(null);
+  /** The file was deleted, after the import. */
+  const [deleted, setDeleted] = signal(false);
   const [busy, setBusy] = signal("");
   const [problem, setProblem] = signal("");
   // Whatever is still under way when it's closed, or gone back from, is dropped.
@@ -88,6 +93,7 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
     setPlan(null);
     setReplace(false);
     setDid(null);
+    setDeleted(false);
     setBusy("");
     setProblem("");
   };
@@ -155,10 +161,11 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
 
   const read = (at: Place, file: string) =>
     run("Reading the file…", async () => {
-      const { text } = await request<TextFile>(IMPORT, "read_text", { source: at.source, path: [...path(), file].join("/") }, SLOW);
+      const whole = [...path(), file].join("/");
+      const { text } = await request<TextFile>(IMPORT, "read_text", { source: at.source, path: whole }, SLOW);
       const found = readExport(text);
       const would = await request<ImportedLogins>(SERVICE, "import", { logins: found.logins, preview: true }, SLOW);
-      return () => setPlan({ file, found, would });
+      return () => setPlan({ file, source: at.source, path: whole, found, would });
     });
 
   const openRow = (i: number) => {
@@ -202,6 +209,21 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
         // The passwords read aren't needed any more.
         setPlan({ ...p, found: { ...p.found, logins: [] } });
       };
+    });
+  };
+
+  /** The file's drive, if it's on one: files on other computers are only read. */
+  const serial = () => {
+    const s = plan()?.source;
+    return s && "drive" in s ? s.drive.serial : null;
+  };
+  const deleteFile = () => {
+    const p = plan();
+    const on = serial();
+    if (!p || !on || busy()) return;
+    void run("Deleting the file…", async () => {
+      await request(IMPORT, "delete_text", { serial: on, path: p.path }, SLOW);
+      return () => setDeleted(true);
     });
   };
 
@@ -275,8 +297,13 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
     { gap: 10, hidden: () => did() === null },
     label({ text: () => (did() ? resultText(did()!) : ""), max_w: 480 }),
     label({
-      text: () => `Delete ${plan()?.file ?? "the file"} now, and empty the Trash: anyone who opens it can read every password in it.`,
-      class: "err",
+      text: () => {
+        const file = plan()?.file ?? "the file";
+        if (deleted()) return `${file} is deleted from the drive. If there's a copy on the computer it came from, delete that too.`;
+        const how = serial() ? "Delete" : "On the computer it's on, delete";
+        return `${how} ${file} now: anyone who opens it can read every password in it.`;
+      },
+      class: () => (deleted() ? "" : "err"),
       max_w: 480,
     }),
   );
@@ -298,6 +325,7 @@ export function importer(onDone: () => void, onFail: (err: unknown) => boolean):
       button({ label: "Cancel", onClick: close, hidden: () => did() !== null }),
       button({ label: "Open", class: "primary", onClick: () => openRow(picked()), hidden: () => !choosing() }),
       button({ label: "Import", class: "primary", onClick: take, hidden: () => wouldDo() === 0 || did() !== null }),
+      button({ label: "Delete File", class: "danger", onClick: deleteFile, hidden: () => did() === null || deleted() || serial() === null }),
       button({ label: "Done", class: "primary", onClick: close, hidden: () => did() === null }),
     ),
   );

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ImportedLogins } from "@idealos/sdk";
-import { leftOutText, planLines, resultText } from "../src/importing.ts";
+import { exportName, leftOutText, planLines, resultText } from "../src/importing.ts";
 
 const none: ImportedLogins = { added: 0, updated: 0, same: 0, older: [], unsure: [], refused: [] };
 
@@ -22,4 +22,8 @@ test("what's left out and what was done are said", () => {
   assert.equal(leftOutText({ ...e, noPassword: 0, notLogins: 0 }), "");
   assert.equal(resultText({ ...none, added: 3 }), "3 passwords added.");
   assert.equal(resultText({ ...none, updated: 2, refused: [{ title: "z", why: "" }] }), "0 passwords added, 2 updated, 1 couldn't be imported.");
+});
+
+test("an export is named by when it was made", () => {
+  assert.equal(exportName(new Date(2026, 0, 2, 3, 4, 5)), "IdealOS Passwords 2026-01-02 030405.csv");
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { type Export, ExportError, maybeExport, parseCsv, readExport } from "../src/exports.ts";
+import { type Export, ExportError, maybeExport, parseCsv, readExport, toChromeCsv } from "../src/exports.ts";
 
 const fixture = (name: string): Export => readExport(readFileSync(new URL(`../../../fixtures/passwords/${name}`, import.meta.url), "utf8"));
 
@@ -81,4 +81,15 @@ test("other files say what's wrong", () => {
   assert.throws(() => readExport('{"items": ['), ExportError);
   assert.throws(() => readExport("[null]"), ExportError);
   assert.ok(maybeExport("Passwords.CSV") && maybeExport("bitwarden.json") && !maybeExport("photo.jpg"));
+});
+
+test("an export reads back as it was", () => {
+  const login = { id: "1", title: "Wiki, the", origins: ["https://a.example", "https://b.example"], username: "rosa", password: ' "x",\n', notes: "two\nlines", created: 0, modified: 0 };
+  const bare = { ...login, id: "2", title: "Card", origins: [], notes: "" };
+  const back = readExport(toChromeCsv([login, bare]));
+  assert.equal(back.from, "Chrome");
+  assert.deepEqual(back.logins.map((l) => [l.title, l.origins, l.username, l.password, l.notes]), [
+    ["Wiki, the", login.origins, "rosa", login.password, "two\nlines"],
+    ["Card", [], "rosa", login.password, ""],
+  ]);
 });
