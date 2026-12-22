@@ -23,3 +23,6 @@ sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
 png.workspace = true
+busd = { path = "../busd" }
+db = { path = "../db" }
+dbd = { path = "../dbd" }
