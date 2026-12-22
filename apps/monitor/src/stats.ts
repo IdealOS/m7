@@ -24,6 +24,10 @@ export interface Histories {
   memory: number[];
   /** Empty where the GPU isn't measured. */
   gpu: number[];
+  /** The GPU memory in use, in bytes: empty where its driver doesn't say. */
+  gpuMemory: number[];
+  /** The first GPU memory seen, and when (uptime, seconds), to say how it has grown. */
+  gpuMemoryFrom: { at: number; bytes: number } | null;
   diskRead: number[];
   diskWrite: number[];
   netIn: number[];
@@ -36,6 +40,8 @@ export const emptyHistories = (): Histories => ({
   cores: [],
   memory: [],
   gpu: [],
+  gpuMemory: [],
+  gpuMemoryFrom: null,
   diskRead: [],
   diskWrite: [],
   netIn: [],
@@ -71,12 +77,16 @@ export function record(h: Histories, s: Sample): Histories {
   const disk = diskRates(s);
   const net = netRates(s);
   const busy = s.gpu?.busy;
+  const held = s.gpu?.memory?.at_least;
+  const measured = typeof held === "number";
   return {
     at: s.uptime_secs,
     cpu: pushed(h.cpu, s.cpu.busy),
     cores: s.cpu.cores.map((c, i) => pushed(h.cores[i] ?? [], c)),
     memory: pushed(h.memory, memoryUsed(s)),
     gpu: typeof busy === "number" ? pushed(h.gpu, busy) : [],
+    gpuMemory: measured ? pushed(h.gpuMemory, held) : [],
+    gpuMemoryFrom: measured ? (h.gpuMemoryFrom ?? { at: s.uptime_secs, bytes: held }) : null,
     diskRead: pushed(h.diskRead, disk.read),
     diskWrite: pushed(h.diskWrite, disk.write),
     netIn: pushed(h.netIn, net.rx),
@@ -157,6 +167,39 @@ export function gpuDetail(gpu: Gpu | null | undefined): string {
   if (typeof gpu.busy !== "number") return `${gpuName(gpu.driver)}: its driver doesn't report how busy it is.`;
   const engines = (gpu.engines ?? []).filter((e) => e.busy >= 0.005).map((e) => `${e.name} ${percent(e.busy)}`);
   return `${gpuName(gpu.driver)}${engines.length > 0 ? ` · ${engines.join(", ")}` : " · idle"}`;
+}
+
+/** The least a GPU memory graph's full scale is, so a few MB don't fill it. */
+export const MIN_GPU_MEMORY_SCALE = 64 * 1024 * 1024;
+
+/** Growth smaller than this isn't worth a mention: buffers come and go. */
+const GROWTH_SHOWN = 1024 * 1024;
+
+/** The GPU memory line: "Memory 206 MB", or the two bounds sysmond gives where
+ * shared buffers can't be told apart, "Memory 206 MB to 266 MB"; then how it has
+ * changed since the window opened. */
+export function gpuMemoryLine(s: Sample, from: Histories["gpuMemoryFrom"]): string {
+  if (!s.gpu) return "";
+  const m = s.gpu.memory;
+  if (!m) return "Memory: its driver doesn't report it.";
+  const low = bytes(m.at_least);
+  const high = bytes(m.at_most);
+  const line = `Memory ${low === high ? low : `${low} to ${high}`}`;
+  const change = from ? m.at_least - from.bytes : 0;
+  if (!from || Math.abs(change) < GROWTH_SHOWN) return line;
+  return `${line} · ${change > 0 ? "+" : "−"}${bytes(Math.abs(change))} in ${uptime(s.uptime_secs - from.at)}`;
+}
+
+/** The contiguous memory line, or "" on a kernel without any. What's free is lent
+ * to the file cache, so it looks low when nothing is wrong: the line says so. */
+export function cmaLine(s: Sample): string {
+  const cma = s.memory.cma;
+  return cma ? `CMA ${bytes(cma.free)} free of ${bytes(cma.total)} · low is normal: files are cached in it` : "";
+}
+
+/** A process's GPU memory: a dash if it has none open, or it isn't measured. */
+export function processGpu(p: Process): string {
+  return p.gpu_memory ? bytes(p.gpu_memory.total) : "–";
 }
 
 /** A volume's line: "/data: 3.0 GB of 28 GB used". */
