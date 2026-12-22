@@ -89,10 +89,10 @@ impl Picture {
         let steps = self.view.steps();
         while self.done < *height {
             let row = self.done as usize * *width as usize * 4;
-            for (x, pixel) in (0..*width).zip(rgba[row..].chunks_exact_mut(4)) {
+            for (x, pixel) in (0..*width).zip(rgba[row..].as_chunks_mut::<4>().0) {
                 let middle = |v: u32| f64::from(v) + 0.5;
                 let (cx, cy) = self.view.point(middle(x), middle(self.done), *width, *height);
-                pixel.copy_from_slice(&colours.colour(escape(cx, cy, steps)));
+                *pixel = colours.colour(escape(cx, cy, steps));
             }
             self.done += 1;
             // After a row, so that every turn gets somewhere.
