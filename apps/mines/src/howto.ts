@@ -9,6 +9,7 @@ export const RULES: readonly string[] = [
   "On a hexagonal board each cell has six cells round it instead of eight. The rest is the same.",
   "A wrap-around board has no edges: a number at one side also counts mines at the other. The faded strip round the board shows the cells that come next.",
   "On a multi-mine board a cell can hold two or three mines, and the numbers count every one. The mines left to find count them too, not the cells.",
+  "In Night Garden the cells hide creatures, from an aphid (1) to a badger (8), and a number adds up the levels of those round it. Open a cell to send its creature home. One at or below your own level goes for nothing; a bigger one costs as many hearts as its level. Each gives its level in experience, and a new level brings hearts back. Win by sending everyone home before your hearts run out.",
   "The daily puzzle is one board a day, the same on every device, begun from the outlined cell. Your first finished try sets the day's result; more tries are practice. Solve it day after day, without help, for a run: a day missed or lost ends it.",
 ];
 
@@ -16,6 +17,7 @@ export const RULES: readonly string[] = [
 export const CONTROLS: readonly string[] = [
   "Click a cell to open it. Right-click one (or Control-click on a Mac) to put a flag on it or take it off.",
   "On a multi-mine board, flag a cell again for a second flag, and a third, and once more to clear it.",
+  "In Night Garden, a right-click marks the level you think a cell holds, one more each time. You can still open a cell marked at or below your level. Drink Tea (or T) spends a flask you've found to get back 3 hearts.",
   "Hint (or H) outlines a cell you could work out: green is safe to open, red is a mine.",
   "Click a number that has all its mines flagged (as many flags as mines) to open the rest of the cells round it at once. If a flag is wrong, that can open a mine.",
   "The face starts another game of the same size; New Game lets you choose the size, and whether boards may need a guess.",

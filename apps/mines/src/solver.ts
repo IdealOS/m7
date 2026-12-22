@@ -96,10 +96,11 @@ export class Solver {
     }
   }
 
-  /** `cell` is safe and its number shows. */
-  open(cell: number): void {
+  /** `cell` is open and its number shows. In Night Garden it may have held a creature,
+   * whose level is `mines`. */
+  open(cell: number, mines = 0): void {
     if (this.state[cell] === OPEN) return;
-    if (this.state[cell] === UNKNOWN) this.known(cell, OPEN);
+    if (this.state[cell] === UNKNOWN) this.known(cell, OPEN, mines);
     this.state[cell] = OPEN;
     this.look(cell);
   }
@@ -210,7 +211,7 @@ export class Solver {
     return true;
   }
 
-  private single(): boolean {
+  single(): boolean {
     let did = false;
     while (this.first.length > 0) {
       const c = this.first.pop()!;
@@ -353,7 +354,7 @@ function forced(sums: readonly Sum[], least: Int8Array, most: Int8Array, tries: 
   const fullest = sums.map((s) => s.cells.reduce((n, c) => n + most[c], 0));
   const value = new Int8Array(cells.length).fill(-1);
   /** Bit n: seen holding n. */
-  const seen = new Uint8Array(cells.length);
+  const seen = new Uint16Array(cells.length);
   let budget = 0;
 
   const put = (i: number, v: number): boolean => {

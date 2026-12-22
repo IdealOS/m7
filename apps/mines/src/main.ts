@@ -6,6 +6,7 @@
 
 import {
   type AppAction,
+  asset,
   button,
   countText,
   dialog,
@@ -14,6 +15,7 @@ import {
   group,
   hstack,
   icon,
+  image,
   type KeyEvent,
   label,
   layers,
@@ -29,9 +31,10 @@ import {
   vstack,
 } from "@idealos/sdk";
 
-import { amount, closedRound, look, minesLeft, status } from "./board.ts";
+import { amount, closedRound, type Look, look, minesLeft, status } from "./board.ts";
 import { keyAction } from "./cursor.ts";
 import { type Day, dayText } from "./daily.ts";
+import { CREATURES, creatureFile, fright, nextLevel, START, stillOut, TEA_FILE, TOP } from "./garden.ts";
 import { CONTROLS, RULES } from "./howto.ts";
 import { daily, MODES, sizeText } from "./modes.ts";
 import { type Choice, newGameDialog } from "./newgame.ts";
@@ -43,6 +46,12 @@ import { type Point, wrap } from "./topology.ts";
 
 /** The toolbar's height, taken from the window to leave the board. */
 const BAR = 44;
+/** In Night Garden, the heights of the strip that says how you stand, and of the
+ * one that says who's still out. */
+const YOU_BAR = 40;
+const WHO_BAR = 44;
+/** A heart, in a box 24 by 24. */
+const HEART = "M12 21C5 15.5 2 12 2 8.2 2 5.3 4.2 3 7 3c2 0 3.8 1.1 5 3 1.2-1.9 3-3 5-3 2.8 0 5 2.3 5 5.2C22 12 19 15.5 12 21Z";
 
 const store = await openStore();
 const { session, dispatch, stats, problem, time } = store;
@@ -52,6 +61,8 @@ const [showHelp, setShowHelp] = signal(false);
 /** The cell the pointer is held on. */
 const [held, setHeld] = signal<number | null>(null);
 
+/** What's out, in Night Garden. */
+const night = memo(() => session().game.size.night ?? null);
 const now = () => status(session().board);
 const current = (): Stats | undefined => stats().find((x) => keyText(x) === keyText(keyOf(session())));
 
@@ -65,7 +76,7 @@ function nameOf(s: Stats): string {
 
 /** The statistics in the menu's order of modes and sizes. */
 function ordered(): Stats[] {
-  const all = MODES.flatMap((m) => [...m.sizes.map((s) => s.id), ...(m.daily ? [] : ["custom"])].map((size) => keyText({ mode: m.id, size })));
+  const all = MODES.flatMap((m) => [...m.sizes.map((s) => s.id), ...(m.fixed ? [] : ["custom"])].map((size) => keyText({ mode: m.id, size })));
   const rank = (s: Stats) => (all.includes(keyText(s)) ? all.indexOf(keyText(s)) : all.length);
   return [...stats()].sort((a, b) => rank(a) - rank(b));
 }
@@ -115,6 +126,10 @@ const win = await openWindow(
     const canUndo = () => undoOn() && session().past.length > 0;
     const canRedo = () => undoOn() && session().future.length > 0;
 
+    const you = () => session().board.you ?? START;
+    const canDrink = () => now() === "playing" && you().tea > 0 && you().hearts < you().mostHearts;
+    const sip = () => dispatch({ type: "tea" });
+
     const chooser = newGameDialog(newGame, () => {
       const date = today();
       const done = dayOf(dailyStats(), date);
@@ -126,8 +141,9 @@ const win = await openWindow(
       { id: "undo", enabled: canUndo(), run: undo },
       { id: "redo", enabled: canRedo(), run: () => dispatch({ type: "redo" }) },
       { id: "mines.again", label: "Another Game", run: again },
-      { id: "mines.flag", label: "Flag", run: () => dispatch({ type: "flagCursor" }) },
-      { id: "mines.hint", label: "Hint", enabled: now() === "playing", run: () => dispatch({ type: "hint" }) },
+      { id: "mines.flag", label: night() ? "Mark" : "Flag", run: () => dispatch({ type: "flagCursor" }) },
+      { id: "mines.hint", label: "Hint", enabled: now() === "playing" && !night(), run: () => dispatch({ type: "hint" }) },
+      { id: "mines.tea", label: "Drink Tea", enabled: canDrink(), run: sip },
       { id: "mines.undo", label: undoOn() ? NO_UNDO : ALLOW_UNDO, run: () => setting.save(!undoOn()) },
       { id: "mines.help", label: "How to Play", run: () => setShowHelp(true) },
     ];
@@ -142,15 +158,18 @@ const win = await openWindow(
     const face = () => (now() === "won" ? "party-popper" : now() === "lost" ? "frown" : "smile");
     const said = () => {
       if (problem()) return `Not saved: ${problem()}`;
+      if (night() && now() === "lost") return undoOn() ? "Out of hearts! Undo, or start again." : "You're out of hearts.";
       if (now() === "lost") return undoOn() ? "A mine! Undo, or start again." : "That was a mine.";
-      const { game, board, hint } = session();
+      const { game, board, hint, past } = session();
+      const scare = past.length > 0 ? fright(past[past.length - 1], board) : null;
+      if (scare) return scare;
       if (hint === "none") return "Nothing is certain here: take a guess.";
       if (hint) return hint.mine ? (game.piles === null ? "The cell in red is a mine." : hint.count ? `The cell in red holds ${countText(hint.count, "mine", "mines")}.` : "The cell in red holds a mine, or more.") : "The cell in green is safe to open.";
       if (game.date !== null) {
         const day = `${session().practice ? "Practice" : "Daily"}, ${dayText(game.date)}`;
         return board.field ? day : `${day} · start in green`;
       }
-      const guess = game.noGuess && board.field && !board.field.sure ? " · may need a guess" : "";
+      const guess = game.noGuess && !night() && board.field && !board.field.sure ? " · may need a guess" : "";
       return `${game.size.name} ${game.seed}${guess}`;
     };
     const bar = toolbar(
@@ -158,14 +177,56 @@ const win = await openWindow(
       button({ icon: "plus", label: "New Game", onClick: openNewGame }),
       button({ icon: face, label: "Again", onClick: again }),
       button({ icon: "undo-2", label: "Undo", hidden: () => !undoOn(), onClick: undo }),
-      button({ icon: "lightbulb", label: "Hint", onClick: () => dispatch({ type: "hint" }) }),
+      button({ icon: "lightbulb", label: "Hint", hidden: () => night() !== null, onClick: () => dispatch({ type: "hint" }) }),
       button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
       button({ icon: "circle-help", label: "How to Play", onClick: () => setShowHelp(true) }),
       label({ grow: 1, align: "right", truncate: true, color: () => (problem() ? "$danger" : "$muted"), text: said }),
-      icon({ name: "bomb", size: 16 }),
-      label({ class: "count", w: 34, text: () => String(minesLeft(session().game, session().board)) }),
+      icon({ name: "bomb", size: 16, hidden: () => night() !== null }),
+      label({ class: "count", hidden: () => night() !== null, w: 34, text: () => String(minesLeft(session().game, session().board)) }),
       icon({ name: "timer", size: 16 }),
       label({ class: "count", w: 52, text: () => timeText(time()) }),
+    );
+
+    // Night Garden's strips: how you stand, and who's still out.
+    const XP_BAR = 150;
+    const next = () => nextLevel(night() ?? { counts: [], xp: [] }, you());
+    const youBar = hstack(
+      { h: YOU_BAR, gap: 14, padding: [0, 14], align: "center", class: "night", hidden: () => night() === null },
+      label({ class: "night-title", text: () => `Level ${you().level}` }),
+      hstack(
+        { gap: 3, align: "center" },
+        ...Array.from({ length: START.mostHearts + TOP - 1 }, (_, i) =>
+          path({ w: 17, h: 17, view_box: [0, 0, 24, 24], d: HEART, hidden: () => i >= you().mostHearts, fill: () => (i < you().hearts ? "#ff7a8a" : "#4a5a68") }),
+        ),
+      ),
+      group(
+        { w: XP_BAR, h: 10 },
+        rect({ x: 0, y: 0, w: XP_BAR, h: 10, class: "xp" }),
+        rect({ x: 0, y: 0, w: () => Math.round(XP_BAR * Math.min(1, you().xp / (next() ?? 1))), h: 10, class: "xp-done" }),
+      ),
+      label({ class: "night-text", text: () => (next() === null ? "Top level" : `${you().xp} / ${next()} experience`) }),
+      label({ grow: 1, text: "" }),
+      button({ label: "Drink Tea", hidden: () => !canDrink(), onClick: sip }),
+      hstack({ gap: 4, align: "center" }, image({ blob: asset(TEA_FILE), w: 26, h: 26 }), label({ class: "night-title", text: () => `× ${you().tea}` })),
+      label({ class: "night-title", align: "right", text: () => `${minesLeft(session().game, session().board)} left` }),
+    );
+    const out = memo(() => {
+      const n = night();
+      return n ? stillOut(n, session().board) : [];
+    });
+    const whoBar = hstack(
+      { h: WHO_BAR, padding: [0, 14], align: "center", class: "night", hidden: () => night() === null },
+      ...CREATURES.map((name, i) =>
+        hstack(
+          { grow: 1, gap: 7, align: "center" },
+          image({ blob: asset(creatureFile(i + 1)), w: 32, h: 32 }),
+          vstack(
+            { gap: 0 },
+            label({ class: "night-text", weight: "bold", text: `${i + 1} ${name}` }),
+            label({ class: "night-quiet", size: 12, text: () => (out()[i] ? `${out()[i]} out` : "all home") }),
+          ),
+        ),
+      ),
     );
 
     const topology = () => session().game.topology;
@@ -203,7 +264,9 @@ const win = await openWindow(
     const ground = (cell: number): string => {
       const l = look(session().board, cell);
       if (l === "exploded") return "exploded";
-      if (l === "empty" || l === "number" || l === "mine") return "sunk";
+      // The creatures never found stay in their closed cells.
+      if (l === "mine" && night()) return "closed";
+      if (l !== "closed" && l !== "flag" && l !== "wrong") return "sunk";
       return pressed().has(cell) ? "held" : "closed";
     };
     const ICONS: Record<string, [name: string, color: string]> = {
@@ -220,6 +283,25 @@ const win = await openWindow(
     };
     const cornered = () => topology().shape.corners !== null;
     const inside = memo(() => edge(1.5));
+    type Box = { x: () => number; y: () => number; w: () => number; h: () => number; align: "center"; justify: "center" };
+    /** What's on a cell in Night Garden: a mark, a number, or a picture, with the
+     * number in its corner once the cell is open. */
+    const inGarden = (l: Look, n: number, level: number, box: Box) => {
+      const size = () => Math.round(at().cell * 0.52);
+      if (l === "flag" || l === "wrong") return vstack(box, label({ text: String(n || "?"), size, class: "mark" }));
+      if (l === "number") return vstack(box, label({ text: String(n), size, class: `g${Math.min(n, 8)}` }));
+      const opened = l === "met" || l === "tea";
+      const side = () => Math.round(at().cell * (opened ? 0.7 : 0.8));
+      const file = l === "tea" ? TEA_FILE : creatureFile(level);
+      return group(
+        { x: box.x, y: box.y, w: box.w, h: box.h },
+        image({ blob: asset(file), x: () => Math.round((at().cell - side()) / (opened ? 3.5 : 2)), y: () => Math.round((at().cell - side()) / (opened ? 3.5 : 2)), w: side, h: side }),
+        vstack(
+          { x: 0, y: 0, w: box.w, h: box.h, padding: [0, 3, 1, 0], align: "end", justify: "end" },
+          label({ text: opened && n > 0 ? String(n) : "", size: () => Math.round(at().cell * 0.36), class: "corner" }),
+        ),
+      );
+    };
     /** Some of the cells, as they look now. */
     const drawn = (which: () => readonly Tile[]) => {
       const grounds = layers(() => [...which()], (t) => `${cornered()}:${t.key}`, (t) => {
@@ -230,23 +312,24 @@ const win = await openWindow(
           return path({ x, y, w, h, d: inside, fill: () => FILLS[ground(cell)][0], stroke: () => FILLS[ground(cell)][1], stroke_width: 1 });
         }
         // A little gap between cells.
-        return rect({ x: () => x() + 1, y: () => y() + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => ground(cell) });
+        return rect({ x: () => x() + 1, y: () => y() + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => (night() ? `night-${ground(cell)}` : ground(cell)) });
       });
       // What's on the cells: only those with something to show have a node.
       const marks = memo(() => {
         const { board } = session();
         return which().flatMap((t) => {
           const l = look(board, t.cell);
-          return l === "closed" || l === "empty" ? [] : [{ ...t, look: l, n: amount(board, t.cell) }];
+          return l === "closed" || l === "empty" ? [] : [{ ...t, look: l, n: amount(board, t.cell), level: night() ? (board.field?.mines[t.cell] ?? 0) : null }];
         });
       });
       const contents = layers(
         marks,
-        (m) => `${m.key}:${m.look}:${m.n}`,
+        (m) => `${m.key}:${m.look}:${m.n}:${m.level}`,
         (m) => {
-          const { look: l, n } = m();
+          const { look: l, n, level } = m();
           const size = () => Math.round(at().cell * 0.56);
           const box = { x: () => px(m().x), y: () => px(m().y), w, h, align: "center", justify: "center" } as const;
+          if (level !== null) return inGarden(l, n, level, box);
           const shown = ICONS[l];
           if (!shown) return vstack(box, label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
           if (n < 2) return vstack(box, icon({ name: shown[0], size, color: shown[1] }));
@@ -328,7 +411,7 @@ const win = await openWindow(
 
     const done = dialog(
       { hidden: () => now() !== "won", gap: 14, padding: 22, w: 340 },
-      label({ text: "All clear!", size: 22, weight: "bold" }),
+      label({ text: () => (night() ? "Everyone's home!" : "All clear!"), size: 22, weight: "bold" }),
       label({
         text: () => {
           const { size, date } = session().game;
@@ -403,12 +486,12 @@ const win = await openWindow(
       hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowHelp(false) })),
     );
 
-    return vstack({ grow: 1, onKey }, bar, vstack({ grow: 1, class: "board" }, group({ grow: 1, clip: true }, board)), done, statsDialog, helpDialog, chooser.node);
+    return vstack({ grow: 1, onKey }, bar, youBar, whoBar, vstack({ grow: 1, class: () => (night() ? "night" : "board") }, group({ grow: 1, clip: true }, board)), done, statsDialog, helpDialog, chooser.node);
   },
 );
 
-// The board has the window less the toolbar, following resizes.
+// The board has the window less the toolbar and any strips, following resizes.
 effect(() => {
   const { width, height } = win.size();
-  setArea({ width, height: Math.max(0, height - BAR) });
+  setArea({ width, height: Math.max(0, height - BAR - (night() ? YOU_BAR + WHO_BAR : 0)) });
 });
