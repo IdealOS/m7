@@ -10,7 +10,9 @@
 //! - **The Passwords app** ([`APP`]) may do everything but type the passphrase.
 //! - **Web** (the `web` service, browser-host) may ask for the logins of an
 //!   origin it names itself (`matches`), read one of them (`get` with that
-//!   `origin`), and save one for that origin (`put` with `origin`).
+//!   `origin`), and save one for that origin (`put` with `origin`). A login for
+//!   another address of the same site it may read only by saying so (`related`),
+//!   once the person has agreed.
 //! - **The compositor and tools** (`osctl`) may `setup`, `unlock` and
 //!   `change_passphrase`, since that's where the passphrase is typed, and `list`
 //!   (no passwords). Nothing outside the Passwords app and Web sees a password.
@@ -169,13 +171,17 @@ pub struct OriginParams {
 }
 
 /// Params of `get`. Web must name the page's `origin`, and gets the login only if
-/// it's for that origin.
+/// it's for that origin (or, with `related`, for another address of its site).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GetLoginParams {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    /// Web only: the person agreed to use a login saved for another address of the
+    /// same site (one of `matches`' `related`) on this page.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub related: bool,
 }
 
 /// Params of `delete`.
@@ -224,6 +230,12 @@ pub struct LoginSummary {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedLoginsResult {
     pub entries: Vec<LoginSummary>,
+    /// From `matches`: logins saved for another address of the same site
+    /// (`google.com` for `accounts.google.com`), to fill in only once the person
+    /// agrees, each with only its addresses of that site. Empty for a page that isn't
+    /// https.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related: Vec<LoginSummary>,
 }
 
 /// A whole login, as `get` gives it and as it's sealed in the vault.

@@ -362,7 +362,7 @@ impl Host {
             .as_ref()
             .and_then(crate::fill::origin_of)
             .ok_or_else(|| error(code::BAD_REQUEST, "this page can't be signed in to"))?;
-        let params = json!({ "id": p.login, "origin": origin });
+        let params = json!({ "id": p.login, "origin": origin, "related": p.related });
         let pending = Pending { req, caller: caller.to_owned(), page: p.id, origin, step: Step::Fill };
         self.call(pw::SERVICE, pw::method::GET, params, VAULT_WAIT, pending);
         Ok(())
@@ -400,10 +400,16 @@ impl Host {
                 match result {
                     Ok(v) => match serde_json::from_value::<SavedLoginsResult>(v) {
                         Ok(r) => {
-                            found.logins = r
-                                .entries
-                                .into_iter()
-                                .map(|e| LoginChoice { id: e.id, title: e.title, username: e.username })
+                            let exact = r.entries.into_iter().map(|e| (e, false));
+                            let related = r.related.into_iter().map(|e| (e, true));
+                            found.logins = exact
+                                .chain(related)
+                                .map(|(e, elsewhere)| LoginChoice {
+                                    id: e.id,
+                                    title: e.title,
+                                    username: e.username,
+                                    site: e.origins.into_iter().next().filter(|_| elsewhere),
+                                })
                                 .collect()
                         }
                         Err(e) => return respond(Err(error("unavailable", format!("the vault said: {e}")))),
