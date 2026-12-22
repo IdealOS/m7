@@ -29,6 +29,7 @@ const MOST_OFF: f64 = 0.01;
 const KNOWN: &[(&str, &str)] = &[
     ("stress/shadows", "the compositor's shadows are lighter, blended in linear light (#1074)"),
     ("stress/mixed", "its cards' and banners' shadows, as stress/shadows's (#1074)"),
+    ("stress/cjk", "the built-in fonts this draws with have no Chinese or Japanese"),
 ];
 
 fn root() -> PathBuf {
