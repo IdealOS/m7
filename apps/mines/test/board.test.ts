@@ -18,7 +18,7 @@ function drawn(picture: readonly string[]): { game: Game; board: Board } {
   const size = { id: "test", name: "Test", cols: topology.width, rows: topology.height, mines: count };
   const game: Game = { mode: classic, size, seed: 1, noGuess: false, date: null, start: null, piles: null, topology };
   const numbers = mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c)));
-  return { game, board: { ...emptyBoard(game), field: { mines, numbers, tea: [], sure: false } } };
+  return { game, board: { ...emptyBoard(game), field: { mines, numbers, tea: [], liars: [], sure: false } } };
 }
 const shown = (b: Board) => b.open.map((o) => (o ? "o" : ".")).join("").match(/.{5}/g);
 
@@ -103,7 +103,7 @@ test("opening and chording go across the edges of a board that wraps", () => {
   const topology = torus(5, 5);
   const { mines } = board.field!;
   const game: Game = { ...flat, topology };
-  const b: Board = { ...board, field: { mines, numbers: mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c))), tea: [], sure: false } };
+  const b: Board = { ...board, field: { mines, numbers: mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c))), tea: [], liars: [], sure: false } };
   // The column on the far side counts the mines too, and row 4 is next to row 0.
   assert.equal(b.field!.numbers[0], 2);
   assert.equal(b.field!.numbers[24], 1);
@@ -257,7 +257,7 @@ function drawnPiles(picture: readonly string[]): { game: Game; board: Board } {
   const mines = [...picture.join("")].map((c) => Number(c) || 0);
   const game: Game = { ...flat, mode: piled, piles: { most: 3, often: "some" }, size: { ...flat.size, mines: mines.reduce((a, b) => a + b, 0) } };
   const numbers = mines.map((m, c) => (m > 0 ? 0 : piled.number(game.topology, mines, c)));
-  return { game, board: { ...board, field: { mines, numbers, tea: [], sure: false }, left: mines.filter((m) => m === 0).length } };
+  return { game, board: { ...board, field: { mines, numbers, tea: [], liars: [], sure: false }, left: mines.filter((m) => m === 0).length } };
 }
 
 test("with piled mines, numbers and the mines left count every mine", () => {

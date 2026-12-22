@@ -109,7 +109,7 @@ export function newGameDialog(play: (choice: Choice) => void, today: () => strin
           select({ options: Object.keys(MOST), value: () => nameOf(MOST, piles().most), onChange: (v) => setPiles({ ...piles(), most: MOST[v] }) }),
           select({ options: Object.keys(OFTEN), value: () => nameOf(OFTEN, piles().often), onChange: (v) => setPiles({ ...piles(), often: OFTEN[v] }) }),
         ),
-        checkbox({ hidden: () => mode().fixed === true, label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
+        checkbox({ hidden: () => mode().fixed === true || mode().lies === true, label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
       ),
     ),
     hstack({ gap: 8, justify: "end" }, button({ label: "Cancel", onClick: close }), button({ label: "Play", class: "primary", onClick: go })),

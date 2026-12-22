@@ -9,6 +9,7 @@ export const RULES: readonly string[] = [
   "On a hexagonal board each cell has six cells round it instead of eight. The rest is the same.",
   "A wrap-around board has no edges: a number at one side also counts mines at the other. The faded strip round the board shows the cells that come next.",
   "On a multi-mine board a cell can hold two or three mines, and the numbers count every one. The mines left to find count them too, not the cells.",
+  "On a liar board, one number in each outlined block of 4 by 4 cells is a lie: one more than the mines round it, or one less. Blank cells are always true. A block with no numbers has no lie. When the game is over the liars are shown, each with the true number in its corner. These boards may need a guess, and there's no hint.",
   "The daily puzzle is one board a day, the same on every device, begun from the outlined cell. Your first finished try sets the day's result; more tries are practice. Solve it day after day, without help, for a run: a day missed or lost ends it.",
 ];
 
@@ -16,6 +17,7 @@ export const RULES: readonly string[] = [
 export const CONTROLS: readonly string[] = [
   "Click a cell to open it. Right-click one (or Control-click on a Mac) to put a flag on it or take it off.",
   "On a multi-mine board, flag a cell again for a second flag, and a third, and once more to clear it.",
+  "On a liar board, right-click a number to mark it as a suspect. Clicking a number still opens the rest round it when it has that many flags, so be sure it's telling the truth.",
   "Hint (or H) outlines a cell you could work out: green is safe to open, red is a mine.",
   "Click a number that has all its mines flagged (as many flags as mines) to open the rest of the cells round it at once. If a flag is wrong, that can open a mine.",
   "The face starts another game of the same size; New Game lets you choose the size, and whether boards may need a guess.",

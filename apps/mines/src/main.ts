@@ -36,6 +36,7 @@ import { keyAction } from "./cursor.ts";
 import { type Day, dayText } from "./daily.ts";
 import { CREATURES, creatureFile, fright, nextLevel, START, stillOut, TEA_FILE, TOP } from "./garden.ts";
 import { CONTROLS, GARDEN, RULES } from "./howto.ts";
+import { blockLines } from "./liars.ts";
 import { daily, MODES, sizeText } from "./modes.ts";
 import { type Choice, newGameDialog } from "./newgame.ts";
 import { dayOf, keyOf, keyText, runOfDays, type Stats, timeText, winRate } from "./stats.ts";
@@ -63,6 +64,8 @@ const [held, setHeld] = signal<number | null>(null);
 
 /** What's out, in Night Garden. */
 const night = memo(() => session().game.size.night ?? null);
+/** Whether a number in each block lies. */
+const lies = () => session().game.mode.lies === true;
 const now = () => status(session().board);
 const current = (): Stats | undefined => stats().find((x) => keyText(x) === keyText(keyOf(session())));
 
@@ -155,7 +158,7 @@ const win = await openWindow(
       { id: "redo", enabled: canRedo(), run: () => dispatch({ type: "redo" }) },
       { id: "mines.again", label: "Another Game", run: again },
       { id: "mines.flag", label: night() ? "Mark" : "Flag", run: flagHere },
-      { id: "mines.hint", label: "Hint", enabled: now() === "playing", run: () => dispatch({ type: "hint" }) },
+      { id: "mines.hint", label: "Hint", enabled: now() === "playing" && !lies(), run: () => dispatch({ type: "hint" }) },
       { id: "mines.tea", label: "Drink Tea", enabled: canDrink(), run: sip },
       { id: "mines.undo", label: undoOn() ? NO_UNDO : ALLOW_UNDO, run: () => setting.save(!undoOn()) },
       { id: "mines.help", label: "How to Play", run: () => setShowHelp(true) },
@@ -188,7 +191,7 @@ const win = await openWindow(
         const day = `${session().practice ? "Practice" : "Daily"}, ${dayText(game.date)}`;
         return board.field ? day : `${day} · start in green`;
       }
-      const guess = game.noGuess && !night() && board.field && !board.field.sure ? " · may need a guess" : "";
+      const guess = (game.noGuess || lies()) && !night() && board.field && !board.field.sure ? " · may need a guess" : "";
       return `${game.size.name} ${game.seed}${guess}`;
     };
     const bar = toolbar(
@@ -196,7 +199,7 @@ const win = await openWindow(
       button({ icon: "plus", label: "New Game", onClick: openNewGame }),
       button({ icon: face, label: "Again", onClick: again }),
       button({ icon: "undo-2", label: "Undo", hidden: () => !undoOn(), onClick: undo }),
-      button({ icon: "lightbulb", label: "Hint", onClick: () => dispatch({ type: "hint" }) }),
+      button({ icon: "lightbulb", label: "Hint", hidden: lies, onClick: () => dispatch({ type: "hint" }) }),
       button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
       button({ icon: "circle-help", label: "How to Play", onClick: () => setShowHelp(true) }),
       label({ grow: 1, align: "right", truncate: true, color: () => (problem() ? "$danger" : "$muted"), text: said }),
@@ -283,7 +286,7 @@ const win = await openWindow(
 
     const ground = (cell: number): string => {
       const l = look(session().board, cell);
-      if (l === "exploded") return "exploded";
+      if (l === "exploded" || l === "doubt" || l === "liar") return l;
       // The creatures never found stay in their closed cells.
       if (l === "mine" && night()) return "closed";
       if (l !== "closed" && l !== "flag" && l !== "wrong") return "sunk";
@@ -351,6 +354,16 @@ const win = await openWindow(
           const box = { x: () => px(m().x), y: () => px(m().y), w, h, align: "center", justify: "center" } as const;
           if (level !== null) return inGarden(l, n, level, box);
           const shown = ICONS[l];
+          if (l === "liar") {
+            // What it said, and in the corner, the truth.
+            const { game, board } = session();
+            const truth = game.mode.number(game.topology, board.field?.mines ?? [], m().cell);
+            return group(
+              { x: box.x, y: box.y, w, h },
+              vstack({ x: 0, y: 0, w, h, align: "center", justify: "center" }, label({ text: String(n), size: () => Math.round(at().cell * 0.5), class: "lie" })),
+              vstack({ x: 0, y: 0, w, h, padding: [0, 3, 1, 0], align: "end", justify: "end" }, label({ text: String(truth), size: () => Math.round(at().cell * 0.34), class: "lie" })),
+            );
+          }
           if (!shown) return vstack(box, label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
           if (n < 2) return vstack(box, icon({ name: shown[0], size, color: shown[1] }));
           // Flags or mines, and how many.
@@ -363,6 +376,19 @@ const win = await openWindow(
     const drawing = memo(() => tiles(topology(), pan()));
     const cells = drawn(() => drawing().inside);
     const strip = group({ opacity: 0.5, hidden: () => topology().period === null }, ...drawn(() => drawing().strip));
+
+    // The lines between a liar board's blocks.
+    const blocks = path({
+      hidden: () => !lies(),
+      x: () => px(0),
+      y: () => px(0),
+      w: () => topology().width * at().cell,
+      h: () => topology().height * at().cell,
+      d: () => (lies() ? blockLines(topology(), at().cell) : ""),
+      fill: "none",
+      stroke: "$block",
+      stroke_width: 2,
+    });
 
     // Outlines round a cell: paths, which are drawn over the cells.
     const outline = (cell: () => number | null, stroke: string | (() => string)) =>
@@ -428,6 +454,7 @@ const win = await openWindow(
       },
       strip,
       ...cells,
+      blocks,
       hint,
       begin,
       cursor,
