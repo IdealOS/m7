@@ -11,6 +11,7 @@ import {
   type KeyEvent,
   asset,
   button,
+  countText,
   dialog,
   each,
   effect,
@@ -132,8 +133,7 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
       text: () => {
         if (problem()) return `Not saved: ${problem()}`;
         const s = session();
-        const n = pairsFree();
-        return `${s.layout.name} ${s.seed} · ${tilesLeft(s.board)} tiles left · ${n} ${n === 1 ? "pair" : "pairs"} free`;
+        return `${s.layout.name} ${s.seed} · ${countText(tilesLeft(s.board), "tile", "tiles")} left · ${countText(pairsFree(), "pair", "pairs")} free`;
       },
     }),
   );
@@ -193,7 +193,7 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
       text: () => {
         const s = session();
         const shuffles = s.board.shuffles;
-        return `${s.layout.name} game ${s.seed}, ${shuffles === 0 ? "without a shuffle" : `with ${shuffles} ${shuffles === 1 ? "shuffle" : "shuffles"}`}.`;
+        return `${s.layout.name} game ${s.seed}, ${shuffles === 0 ? "without a shuffle" : `with ${countText(shuffles, "shuffle", "shuffles")}`}.`;
       },
     }),
     label({

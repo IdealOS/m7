@@ -38,9 +38,10 @@ test("writing states read plainly, with what went wrong", () => {
 
 test("sizes and errors", () => {
   assert.equal(sizeText(undefined), "");
-  assert.equal(sizeText(900), "900 B");
-  assert.equal(sizeText(4096), "4 KB");
-  assert.equal(sizeText(3 * 1024 * 1024), "3.0 MB");
+  assert.equal(sizeText(900, "en-US"), "900 B");
+  assert.equal(sizeText(4096, "en-US"), "4 KB");
+  assert.equal(sizeText(3 * 1024 * 1024, "en-US"), "3.0 MB");
+  assert.equal(sizeText(3 * 1024 * 1024, "de-DE"), "3,0 MB");
   assert.match(openProblem("auth_failed", "x"), /Manage Servers/);
   assert.match(openProblem("auth_failed", "x"), /password/);
   assert.match(openProblem("not_text", "x"), /isn't text/);

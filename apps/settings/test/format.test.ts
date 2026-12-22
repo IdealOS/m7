@@ -4,16 +4,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "../src/format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, momentText, ffplayCommand, hostAddress } from "../src/format.ts";
 
 test("counts group their thousands", () => {
-  assert.equal(count(0), "0");
-  assert.equal(count(999), "999");
-  assert.equal(count(1000), "1,000");
-  assert.equal(count(1234567), "1,234,567");
-  assert.equal(count(-45210), "-45,210");
-  assert.equal(count(12345.5), "12,345.5", "only the whole part");
-  assert.equal(count(Number.NaN), "NaN");
+  assert.equal(count(0, "en-US"), "0");
+  assert.equal(count(999, "en-US"), "999");
+  assert.equal(count(1000, "en-US"), "1,000");
+  assert.equal(count(1234567, "en-US"), "1,234,567");
+  assert.equal(count(-45210, "en-US"), "-45,210");
+  assert.equal(count(12345.5, "en-US"), "12,345.5", "only the whole part");
+  assert.equal(count(1234567.5, "de-DE"), "1.234.567,5");
+  assert.equal(count(Number.NaN, "en-US"), "NaN");
 });
 
 test("an address loses its prefix length", () => {
@@ -58,4 +59,10 @@ test("the ffplay command connects to this computer's port", () => {
     ffplayCommand("192.168.86.51", 5901),
     "ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://192.168.86.51:5901",
   );
+});
+
+test("a moment is in the device's time zone and the app's language", () => {
+  const at = new Date(2026, 11, 9, 19, 7).getTime();
+  assert.equal(momentText(at, "en-US").replace(/\u202f/g, " "), "Dec 9, 2026, 7:07 PM");
+  assert.equal(momentText(at, "de-DE"), "09.12.2026, 19:07");
 });

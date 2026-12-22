@@ -2,6 +2,8 @@
 // (modeld's write_sql), and dbd runs it over its read-only emails, contacts and
 // tracks views (dbd's sql). What's shown of the answer.
 
+import { isOne, numberText } from "../../../sdk/src/count.ts";
+
 /** What dbd's sql answers. */
 export interface SqlResult {
   columns: string[];
@@ -53,9 +55,9 @@ export function columnWidths(r: SqlResult): number[] {
 }
 
 /** A line about what was found. */
-export function summary(r: SqlResult, seconds: number): string {
+export function summary(r: SqlResult, seconds: number, locale?: string): string {
   const n = r.rows.length;
-  const found = n === 0 ? "Nothing found" : `${n}${r.truncated ? "+" : ""} ${n === 1 ? "row" : "rows"}`;
+  const found = n === 0 ? "Nothing found" : `${numberText(n, locale)}${r.truncated ? "+" : ""} ${isOne(n, locale) ? "row" : "rows"}`;
   return `${found} · ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
 }
 

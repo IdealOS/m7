@@ -5,6 +5,7 @@
 // never sees a token or a password beyond passing one to `connect_bluesky`.
 
 import type { Doc } from "@idealos/sdk";
+import { countText as counted } from "../../../sdk/src/count.ts";
 import { whenText } from "../../../sdk/src/date.ts";
 
 /** The most characters a Bluesky post may have (graphemes). */
@@ -273,15 +274,19 @@ export function contextLine(p: FeedPost): string {
 }
 
 /** Its pictures, as words until they can be shown: "2 pictures: Snow on…; A gull…". */
-export function imagesLine(p: FeedPost): string {
+export function imagesLine(p: FeedPost, locale?: string): string {
   const n = p.images.length;
   if (n === 0) return "";
   const alts = p.images.filter((a) => a.trim() !== "");
-  const head = n === 1 ? "1 picture" : `${n} pictures`;
+  const head = counted(n, "picture", "pictures", locale);
   return alts.length > 0 ? `${head}: ${alts.join("; ")}` : head;
 }
 
 /** Replies, reposts and likes, for the line under a post. */
-export function countsLine(p: FeedPost): string {
-  return `${p.replies} ${p.replies === 1 ? "reply" : "replies"} · ${p.reposts} ${p.reposts === 1 ? "repost" : "reposts"} · ${p.likes} ${p.likes === 1 ? "like" : "likes"}`;
+export function countsLine(p: FeedPost, locale?: string): string {
+  return [
+    counted(p.replies, "reply", "replies", locale),
+    counted(p.reposts, "repost", "reposts", locale),
+    counted(p.likes, "like", "likes", locale),
+  ].join(" · ");
 }

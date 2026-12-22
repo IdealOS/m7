@@ -7,6 +7,7 @@
 // and two windows can't race on one document.
 
 import type { Doc } from "@idealos/sdk";
+import { dateFormat, daysFrom, relativeDayText } from "../../../sdk/src/date.ts";
 import { comparable } from "./bookmarks.ts";
 
 export const VISIT = "PageVisit";
@@ -105,21 +106,12 @@ export function historyRows(visits: readonly Visit[], query: string, now: number
   return rows;
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
 /** What day `at` was, said from `now`: Today, Yesterday, a weekday this past
  * week, or a date. In local time. */
-export function dayLabel(at: number, now: number): string {
-  const day = (t: number) => {
-    const d = new Date(t);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  };
-  const days = Math.round((day(now) - day(at)) / DAY_MS);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  const d = new Date(at);
-  if (days < 7) return WEEKDAYS[d.getDay()];
-  const date = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  return d.getFullYear() === new Date(now).getFullYear() ? date : `${date}, ${d.getFullYear()}`;
+export function dayLabel(at: number, now: number, locale?: string): string {
+  const days = Math.min(0, daysFrom(at, now));
+  if (days >= -1) return relativeDayText(days, locale);
+  if (days > -7) return dateFormat(locale, { weekday: "long" }).format(at);
+  const thisYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return dateFormat(locale, { month: "long", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) }).format(at);
 }

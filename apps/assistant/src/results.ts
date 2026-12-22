@@ -7,6 +7,7 @@
 // into the one list the window shows.
 
 import type { Hit, WindowAction, WindowActionsResult } from "@idealos/sdk";
+import { daysFrom, relativeDay, whenText } from "../../../sdk/src/date.ts";
 import type { Match } from "./match.ts";
 
 /** The kinds of document searched, in the order their groups are listed,
@@ -116,15 +117,10 @@ export function shortened(text: string, max: number): string {
 }
 
 /** `ms` (since the epoch) as a short time: today's as "today", then
- * "yesterday", days ago within a week, else a date. */
-export function when(ms: number, now: number): string {
-  const day = (t: number) => Math.floor(t / 86_400_000);
-  const days = day(now) - day(ms);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return `${days} days ago`;
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+ * "yesterday", days ago within a week, else a date. By the device's calendar. */
+export function when(ms: number, now: number, locale?: string): string {
+  const days = Math.min(0, daysFrom(ms, now));
+  return days > -7 ? relativeDay(days, locale) : whenText(ms, now, locale);
 }
 
 /** No window behind the assistant, or none that says what it does. */

@@ -136,6 +136,7 @@ test("icon search: the name itself, then names starting with it, then a later wo
 test("a window's memory: its nodes, then the bytes it has, as Monitor shows bytes", () => {
   assert.equal(memoryLine({ nodes: 412, buffer: 8 * 2 ** 20, images: 1536, surfaces: 0 }), "412 nodes · buffer 8.0 MB · images 1.5 KB");
   assert.equal(memoryLine({ nodes: 7, buffer: 0, images: 0, surfaces: 0 }), "7 nodes");
+  assert.equal(memoryLine({ nodes: 1234, buffer: 1536, images: 0, surfaces: 0 }, "de-DE"), "1.234 nodes · buffer 1,5 KB");
   assert.equal(memoryLine({ nodes: 0, buffer: 0, images: 0, surfaces: 0 }), "", "not counted");
   assert.equal(memoryLine(undefined), "");
   assert.deepEqual([bytes(0), bytes(1023), bytes(10 * 2 ** 20), bytes(12_345_678)], ["0 B", "1023 B", "10 MB", "12 MB"]);

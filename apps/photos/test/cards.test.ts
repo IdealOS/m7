@@ -32,7 +32,7 @@ test("a card's new photos are the pictures under DCIM not imported yet", async (
   const found = await scanCard(drive, browse);
   assert.deepEqual(found?.paths, ["DCIM/100CANON/IMG_0002.JPG", "DCIM/101CANON/IMG_0100.JPG", "DCIM/101CANON/IMG_0101.HEIC"]);
   assert.ok(!asked.includes("MISC"), "only DCIM is looked in");
-  assert.equal(offerText(found!), "Import 3 new photos from CANON");
+  assert.equal(offerText(found!, "en-US"), "Import 3 new photos from CANON");
 });
 
 test("a drive without DCIM isn't a card, and one with nothing new offers nothing", async () => {
@@ -44,7 +44,7 @@ test("a drive without DCIM isn't a card, and one with nothing new offers nothing
 test("the offer and the import's progress in words", () => {
   const one: Card = { drive: { serial: "0000-0001", bytes: 1 }, paths: ["DCIM/a.jpg"] };
   const three: Card = { drive, paths: ["a", "b", "c"] };
-  assert.equal(offerText(one), "Import 1 new photo from your camera’s card", "a card with no label");
+  assert.equal(offerText(one, "en-US"), "Import 1 new photo from your camera’s card", "a card with no label");
   const running: ImportStatus = { running: true, total: 3, done: 1, imported: 1, skipped: 0, failed: 0, ignored: 0 };
   assert.equal(stateText(following(three, running)), "Importing 1 of 3 from CANON…");
   const finished = following(three, { ...running, running: false, done: 3, imported: 2, failed: 1, change_set: 42 });
@@ -52,4 +52,6 @@ test("the offer and the import's progress in words", () => {
   assert.equal(stateText(finished), "Imported 2 photos from CANON; 1 couldn’t be read");
   assert.equal(stateText({ kind: "failed", card: three, message: "an import is already running" }), "Couldn’t import from CANON: an import is already running");
   assert.equal(stateText({ kind: "none" }), "");
+  assert.equal(stateText({ kind: "imported", card: three, imported: 1234, failed: 0 }, "en-US"), "Imported 1,234 photos from CANON");
+  assert.equal(stateText({ kind: "imported", card: three, imported: 1234, failed: 0 }, "de-DE"), "Imported 1.234 photos from CANON");
 });

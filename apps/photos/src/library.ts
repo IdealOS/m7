@@ -6,7 +6,7 @@
 // The grid and the viewer follow the live queries, so a photo imported or
 // changed elsewhere shows at once.
 
-import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { batch, countText, db, memo, onCleanup, signal } from "@idealos/sdk";
 import { added, ALBUM, albumsOf, freshName, linksTo, moved, photosIn, without, type Album } from "./albums.ts";
 import { BACKGROUND_KEY, photoBackground } from "./background.ts";
 import { FIELDS, newestFirst, photoOf, stepped, turned, type Photo } from "./photos.ts";
@@ -122,7 +122,7 @@ export function createLibrary(): Library {
       .then((cs) => offer(text, cs))
       .catch(fail);
   };
-  const count = (n: number) => (n === 1 ? "a photo" : `${n} photos`);
+  const count = (n: number) => (n === 1 ? "a photo" : countText(n, "photo", "photos"));
 
   return {
     photos,

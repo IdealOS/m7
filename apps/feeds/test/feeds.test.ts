@@ -147,6 +147,7 @@ test("an import says what it did", () => {
   assert.equal(importedText({ found: 5, added: 2 }), "Subscribed to 2 feeds. You already followed the other 3.");
   assert.equal(importedText({ found: 4, added: 0 }), "You already follow all 4 of its feeds.");
   assert.equal(importedText({ found: 1, added: 0 }), "You already follow its feed.");
+  assert.equal(importedText({ found: 1200, added: 1200 }, "de-DE"), "Subscribed to 1.200 feeds.");
 });
 
 test("the subscription lists among the user's files are their XML text documents, by title", () => {

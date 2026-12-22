@@ -15,6 +15,7 @@ import style from "./style.css";
 import {
   button,
   checkbox,
+  countText,
   db,
   each,
   effect,
@@ -221,7 +222,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     setProblem("");
     const list = feeds();
     setClipboard(opmlOf(list)).then(
-      () => setNotice(`Copied ${list.length === 1 ? "1 subscription" : `${list.length} subscriptions`} as OPML, to paste into another reader.`),
+      () => setNotice(`Copied ${countText(list.length, "subscription", "subscriptions")} as OPML, to paste into another reader.`),
       (e: Error) => setProblem(`Couldn’t copy them: ${e.message}`),
     );
   };

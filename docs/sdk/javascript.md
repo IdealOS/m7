@@ -28,8 +28,11 @@ what an app can rely on today.
   what it doesn't do yet. The SDK's date helpers wrap it with the formatters
   kept: `whenText(ms, now)` ("9:05" today, "28 Nov" this year, "4 Mar 2025"),
   `dayText`, `timeText`, `dateTimeText`, `relativeDayText` ("Today",
-  "Tomorrow"), `agoText` ("5 minutes ago"), and `dateFormat(locale, options)`
-  for anything else.
+  "Tomorrow"), `relativeDay` (the same inside a sentence, "today"), `daysFrom`
+  (whole days between two times, by the calendar), `agoText` ("5 minutes ago"),
+  and `dateFormat(locale, options)` for anything else. For numbers there are
+  `numberText` ("2,000"), `countText(n, "email", "emails")` ("1 email",
+  "2,000 emails") and `byteText` ("1.2 MB").
 - `Temporal`, from app-host on [temporal_rs](https://github.com/boa-dev/temporal)
   (the engine Boa uses): `Temporal.Now`, `PlainDate`, `PlainTime`,
   `PlainDateTime`, `ZonedDateTime`, `Instant`, `Duration`, `PlainYearMonth`
@@ -69,6 +72,8 @@ what an app can rely on today.
 - English times put a narrow no-break space (U+202F) before AM/PM, as CLDR
   says; Chrome and Node patch it back to a plain space. Don't compare formatted
   strings with literals that have a plain space.
+- `weekday: "narrow"` gives the short name ("Mon", not "M"). For a letter, take
+  the short name's first.
 - `dateStyle` and `timeStyle` share one length (the date's wins).
 - `Date`'s own methods (`getHours`...) use the C library's time zone data (the
   device's zoneinfo); `Intl` and `toLocale*String` use app-host's built-in copy.

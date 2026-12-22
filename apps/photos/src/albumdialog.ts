@@ -1,7 +1,7 @@
 // The dialog that names a new album or renames one. It edits a draft; nothing
 // is saved until Create or Save.
 
-import { button, dialog, each, hstack, label, textControl, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, dialog, each, hstack, label, textControl, textField, vstack, type UiNode } from "@idealos/sdk";
 
 /** What's being named: a new album of `photos`, or album `id` renamed. */
 export type AlbumDraft = { kind: "new"; name: string; photos: string[] } | { kind: "rename"; id: string; name: string };
@@ -40,7 +40,7 @@ function form(props: AlbumDialogProps, close: () => void): UiNode {
   const count = () => {
     const now = d();
     return now?.kind === "new" && now.photos.length > 0
-      ? `With the ${now.photos.length === 1 ? "photo" : `${now.photos.length} photos`} picked.`
+      ? `With the ${now.photos.length === 1 ? "photo" : countText(now.photos.length, "photo", "photos")} picked.`
       : "";
   };
   return vstack(
