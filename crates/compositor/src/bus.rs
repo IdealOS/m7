@@ -369,6 +369,8 @@ pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// frame's fence. `true` or `false`; on without it, and only where the GPU's driver
 /// makes fences and the display takes them (see [`crate::backend::Options::gpu_overlap`]).
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
+/// The setting that has frames start as late as they can ([`crate::pacing`]).
+pub const LATE_INPUT_KEY: &str = "display.late_input";
 /// The setting that shows the desktop frame on an overlay plane, over the
 /// background on the primary plane (KMS only, #108): `true` or `false`; on
 /// without it (where the display can't, frames stay on the primary plane).
@@ -441,12 +443,13 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 12] = [
+const SWITCHES: [Switch; 13] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
     (GPU_OVERLAP_KEY, |on| Call::GpuOverlap { on }),
+    (LATE_INPUT_KEY, |on| Call::LateInput { on }),
     (COLOR_CORRECTION_KEY, |on| Call::ColorCorrection { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),

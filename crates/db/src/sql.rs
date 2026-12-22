@@ -70,7 +70,7 @@ pub const VIEWS: [(&str, &str, &str); 3] = [
 pub use protocol::db::SqlResult as SqlRows;
 
 /// Make the views, if this connection hasn't yet.
-fn make_views(conn: &Connection) -> Result<()> {
+pub(crate) fn make_views(conn: &Connection) -> Result<()> {
     for (name, _, select) in VIEWS {
         conn.execute_batch(&format!("CREATE TEMP VIEW IF NOT EXISTS {name} AS {select};"))?;
     }

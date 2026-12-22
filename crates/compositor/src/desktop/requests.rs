@@ -45,6 +45,13 @@ impl Desktop {
                 );
                 self.set_buffered_direct_resize(on);
             }
+            Call::LateInput { on } => {
+                log::info!(
+                    "desktop: frames start {}",
+                    if on { "as late as they can" } else { "as soon as something changes" }
+                );
+                self.set_late_input(on);
+            }
             Call::GpuOverlap { on } => {
                 log::info!(
                     "desktop: CPU and GPU work {}",

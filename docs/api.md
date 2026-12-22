@@ -91,7 +91,9 @@ the restore point methods need the `storage` capability.
 that made a document, and `$id` one document by its id (to follow it with
 `watch`) or a list of up to 10,000 ids; `{"$created": {"$gte": t}}` and `$updated`
 compare when a document was made or last changed (milliseconds since the epoch). `orderBy` takes field paths, and `$updated` and `$created` for when a
-document last changed and when it was made.
+document last changed and when it was made. Documents alike in every key go by
+when they were made, in the last key's direction: newest first after a `desc`
+key, and oldest first after an `asc` one, or with no `orderBy`.
 
 **Links and blobs** live in document data: `{"$link": "<id>"}` and `{"$blob":
 "<sha-256>"}`. A blob must be stored before a document refers to it.
@@ -1653,7 +1655,8 @@ own, sent with `open_window`. Layout stays in props.
   and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
   on without the document, only where the GPU's driver can give the display a fence
   to wait for, as on the Pi 4, and not while someone watches
-  the shared screen),
+  the shared screen), and `display.late_input` (start each frame just before it's due,
+  so it's drawn from newer input; off without the document, KMS only),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),

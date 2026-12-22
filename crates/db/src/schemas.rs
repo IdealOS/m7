@@ -341,14 +341,16 @@ pub fn wanted() -> Result<Vec<Index>> {
     Ok(indexes)
 }
 
+/// SQL listing the schema indexes there are, by name.
+pub(crate) const INDEX_NAMES: &str = "SELECT name FROM sqlite_master
+     WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'";
+
 /// Drop the schema indexes `wanted` doesn't list (cheap), and return the ones it
 /// lists that don't exist yet. Building those reads every document, so the caller
 /// decides when (see [`build_index`]).
 pub fn prune_indexes(conn: &Connection, wanted: &[Index]) -> Result<Vec<Index>> {
-    let existing: Vec<String> = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'")?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let existing: Vec<String> =
+        conn.prepare(INDEX_NAMES)?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for name in existing.iter().filter(|n| !wanted.iter().any(|i| &i.name == *n)) {
         conn.execute_batch(&format!("DROP INDEX \"{name}\""))?;
     }
