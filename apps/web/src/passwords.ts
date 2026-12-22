@@ -3,7 +3,7 @@
 // so Web sees titles and usernames, never a password. Kept apart from the window
 // so it can be tested on its own.
 
-import type { PageLogins } from "@idealos/sdk";
+import type { LoginChoice, PageLogins } from "@idealos/sdk";
 
 /** The key menu's item that asks for the vault's passphrase. */
 export const UNLOCK = "Unlock Passwords…";
@@ -13,26 +13,46 @@ export interface KeyMenu {
   /** The menu's items, in order. */
   options: string[];
   /** The login each item fills, by item; the unlock item has none. */
-  logins: Map<string, string>;
+  logins: Map<string, LoginChoice>;
+}
+
+/** A saved login picked for a page at another address of its site, to agree to. */
+export interface Asked {
+  login: LoginChoice;
+  /** The page's origin. */
+  origin: string;
 }
 
 /**
  * The key button's menu: the saved logins for the page's site, each as its
- * username (and title, where two share one), or an unlock item when the vault
- * is locked and the page has a form to fill. Null when there's nothing to offer.
+ * username and title (and where it was saved, if at another address of the
+ * site), or an unlock item when the vault is locked and the page has a form to
+ * fill. Null when there's nothing to offer.
  */
 export function keyMenu(found: PageLogins | null): KeyMenu | null {
   if (!found || !found.origin) return null;
   if (found.locked) return found.form ? { options: [UNLOCK], logins: new Map() } : null;
   if (found.logins.length === 0) return null;
-  const logins = new Map<string, string>();
+  const logins = new Map<string, LoginChoice>();
   for (const l of found.logins) {
-    const base = l.username ? `${l.username} (${l.title})` : l.title;
+    const name = l.username ? `${l.username} (${l.title})` : l.title;
+    const base = l.site ? `${name}, saved for ${placeText(l.site)}` : name;
     let label = base;
     for (let n = 2; logins.has(label); n++) label = `${base} ${n}`;
-    logins.set(label, l.id);
+    logins.set(label, l);
   }
   return { options: [...logins.keys()], logins };
+}
+
+/** An origin as people know it: its host, with `http://` kept, as that matters. */
+export function placeText(origin: string): string {
+  return origin.replace(/^https:\/\//, "");
+}
+
+/** What agreeing to `asked` means. */
+export function askText(asked: Asked): string {
+  const who = asked.login.username ? `The password for ${asked.login.username}` : `“${asked.login.title}”`;
+  return `${who} was saved for ${placeText(asked.login.site ?? "")}. This page is ${placeText(asked.origin)}, another address of the same site.`;
 }
 
 /** What to say after a fill put `fields` fields in. Empty when it went well. */

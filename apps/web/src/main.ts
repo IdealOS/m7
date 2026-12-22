@@ -19,17 +19,20 @@ import {
   opens,
   signal,
   surface,
+  textControl,
   textField,
   toolbar,
   vstack,
   web,
+  type AppAction,
+  type LoginChoice,
   type PageLogins,
 } from "@idealos/sdk";
 import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
 import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, recorder, VISIT, visitOf } from "./history.ts";
-import { filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
+import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
 import { gate } from "./ready.ts";
-import { clearDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
+import { clearDialog, fillDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
 import style from "./style.css";
 
 const START = "https://servo.org";
@@ -96,7 +99,18 @@ askLogins = () => {
     .catch((e: unknown) => console.error("Web couldn't ask for saved passwords:", e instanceof Error ? e.message : e));
 };
 
-const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+const win = await openWindow({
+  title: "Web",
+  width: 1024,
+  height: 720,
+  style,
+  menu: [{ action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
+  actions: () => actions(),
+}, () => {
   const docs = db.live({ type: BOOKMARK, orderBy: [["$created", "asc"]], limit: 1000 });
   onCleanup(() => docs.close());
   const bookmarks = memo(() => docs().flatMap((d) => bookmarkOf(d) ?? []));
@@ -124,6 +138,22 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
   const setNote = (text: string) => setNoted({ text, at: address() });
 
   const keys = memo(() => keyMenu(found()));
+  // A login from another address of the site, to agree to; only while the page
+  // is where it was when it was picked.
+  const [asked, setAsked] = signal<Asked | null>(null);
+  const toAgree = memo(() => {
+    const a = asked();
+    return a && a.origin === found()?.origin ? a : null;
+  });
+  const fill = (login: LoginChoice, related: boolean) => {
+    const plain = insecure(found());
+    write("fill in the password", () =>
+      page.fill(login.id, { related }).then((f) => {
+        const said = filledText(f.fields);
+        setNote(said || (plain ? "Filled in, but this page isn't secure: the password can be read on its way." : ""));
+      }),
+    );
+  };
   const chooseLogin = (option: string) => {
     setNote("");
     const menu = keys();
@@ -132,14 +162,10 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
       return;
     }
     const login = menu?.logins.get(option);
-    if (!login) return;
-    const plain = insecure(found());
-    write("fill in the password", () =>
-      page.fill(login).then((f) => {
-        const said = filledText(f.fields);
-        setNote(said || (plain ? "Filled in, but this page isn't secure: the password can be read on its way." : ""));
-      }),
-    );
+    const origin = found()?.origin;
+    if (!login || !origin) return;
+    if (login.site) setAsked({ login, origin });
+    else fill(login, false);
   };
 
   /** Run a write, saying so if it fails. */
@@ -166,6 +192,29 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
     });
   };
 
+  const addressField = textControl();
+  const showTab = (t: Tab) => {
+    setShowSidebar(true);
+    setTab(t);
+  };
+  actions = (): AppAction[] => [
+    {
+      id: "go-to-location",
+      label: "Go to Address",
+      run: () => {
+        addressField.focus();
+        // Selected, so typing replaces it.
+        addressField.select(0, Array.from(address()).length);
+      },
+    },
+    { id: "refresh", label: "Reload Page", run: () => void page.reload() },
+    { id: "back", run: () => void page.back() },
+    { id: "forward", run: () => void page.forward() },
+    { id: "web.bookmark", label: current() ? "Remove Bookmark" : "Add Bookmark", run: toggleStar },
+    { id: "show-view-1", label: "Show Bookmarks", run: () => showTab("bookmarks") },
+    { id: "show-view-2", label: "Show History", run: () => showTab("history") },
+  ];
+
   return vstack(
     { grow: 1 },
     toolbar(
@@ -180,6 +229,7 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
       button({ label: () => (loading() ? "…" : "↻"), onClick: () => void page.reload() }),
       textField({
         value: address,
+        control: addressField,
         placeholder: "Type an address",
         grow: 1,
         onSubmit: (typed) => void page.navigate(typed),
@@ -240,6 +290,14 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
         write("rename the bookmark", () => db.update(b.id, { title: name }));
       },
       onCancel: () => setRenaming(null),
+    }),
+    fillDialog({
+      asked: toAgree,
+      onFill: (a) => {
+        setAsked(null);
+        fill(a.login, true);
+      },
+      onCancel: () => setAsked(null),
     }),
     clearDialog({
       shown: clearing,

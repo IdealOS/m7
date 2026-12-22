@@ -29,11 +29,13 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use protocol::passwords::{
     LoginSummary, MAX_ENTRIES, MAX_FIELD_BYTES, MAX_NOTES_BYTES, MAX_ORIGINS, MAX_PASSPHRASE_BYTES,
-    MIN_PASSPHRASE_CHARS, SavedLogin,
+    MIN_PASSPHRASE_CHARS, SavedLogin, SavedLoginsResult,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
+
+use crate::site::related;
 
 #[derive(Debug)]
 pub enum Error {
@@ -416,6 +418,15 @@ impl Vault {
         Ok(hex(&random(16)?))
     }
 
+    /// Seal and store every one of `entries`, or if one can't be, none.
+    pub fn save_all<'a>(&mut self, entries: impl Iterator<Item = &'a SavedLogin>) -> Result<()> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        let saved = entries.into_iter().try_for_each(|e| self.save(e));
+        let end = if saved.is_ok() { "COMMIT" } else { "ROLLBACK" };
+        let ended = self.conn.execute_batch(end).map_err(Error::from);
+        saved.and(ended)
+    }
+
     /// Seal and store `entry`, replacing any login with its id.
     pub fn save(&mut self, entry: &SavedLogin) -> Result<()> {
         check_entry(entry)?;
@@ -480,9 +491,17 @@ impl Vault {
         Ok(summaries(self.all()?.into_iter()))
     }
 
-    /// The logins for exactly `origin` (already normalised), sorted by title.
-    pub fn matches(&self, origin: &str) -> Result<Vec<LoginSummary>> {
-        Ok(summaries(self.all()?.into_iter().filter(|e| e.origins.iter().any(|o| o == origin))))
+    /// The logins for exactly `origin` (already normalised), and those for another
+    /// address of its site ([`crate::site::related`]), with only those addresses.
+    /// Each is sorted by title.
+    pub fn matches(&self, origin: &str) -> Result<SavedLoginsResult> {
+        let (exact, others): (Vec<_>, Vec<_>) =
+            self.all()?.into_iter().partition(|e| e.origins.iter().any(|o| o == origin));
+        let related = others.into_iter().filter_map(|mut e| {
+            e.origins.retain(|o| related(o, origin));
+            (!e.origins.is_empty()).then_some(e)
+        });
+        Ok(SavedLoginsResult { entries: summaries(exact.into_iter()), related: summaries(related) })
     }
 
     /// Remove a login; removing one that isn't there is fine.
@@ -638,12 +657,13 @@ mod tests {
         v.save(&entry("3", "beta", "https://bsky.app", "p")).unwrap();
         let titles: Vec<String> = v.list().unwrap().into_iter().map(|s| s.title).collect();
         assert_eq!(titles, ["Alpha", "beta", "zeta"]);
-        let ids: Vec<String> = v.matches("https://bsky.app").unwrap().into_iter().map(|s| s.id).collect();
+        let ids: Vec<String> =
+            v.matches("https://bsky.app").unwrap().entries.into_iter().map(|s| s.id).collect();
         assert_eq!(ids, ["3", "1"]);
-        assert!(v.matches("http://bsky.app").unwrap().is_empty(), "the scheme is part of the origin");
+        assert!(v.matches("http://bsky.app").unwrap().entries.is_empty(), "the scheme is part of the origin");
         v.delete("3").unwrap();
         v.delete("missing").unwrap();
-        assert_eq!(v.matches("https://bsky.app").unwrap().len(), 1);
+        assert_eq!(v.matches("https://bsky.app").unwrap().entries.len(), 1);
     }
 
     #[test]

@@ -68,8 +68,13 @@ impl Desktop {
         c.mod_key || c.sys
     }
 
+    /// What the modifiers held now ask of a click or a drag.
+    pub(super) fn pointer_mods(&self) -> PointerMods {
+        self.pointer_keys.held(self.seat.mods().into(), self.mod_keys)
+    }
+
     /// What the focus is, to the keymap.
-    fn focus_context(&self) -> Option<Context> {
+    pub(super) fn focus_context(&self) -> Option<Context> {
         match self.kind(self.focus?)? {
             NodeKind::TextField | NodeKind::TextArea => Some(Context::Text),
             NodeKind::Terminal => Some(Context::Terminal),
@@ -216,10 +221,11 @@ impl Desktop {
         all.iter().filter_map(|v| AppAction::deserialize(v).ok()).find(|a| a.id == *action)
     }
 
-    /// Have the top window's app do `action`, if it says it can now.
+    /// Have the top window's app do `action`, if it says it can now. One that's held
+    /// isn't done here: only a key can hold it (see [`Desktop::hold`]).
     pub(super) fn app_action(&mut self, action: &Action) -> Option<By> {
-        let (node, _) = self.declared(action).filter(|(_, a)| a.enabled)?;
-        let reply = self.apps.action_event(node, action)?;
+        let (node, _) = self.declared(action).filter(|(_, a)| a.enabled && !a.held)?;
+        let reply = self.apps.action_event(node, action, None)?;
         self.send(Some(reply));
         Some(By::App)
     }

@@ -12,6 +12,7 @@
 //! copies a frame out and hands the buffer back; a frame drawn meanwhile waits.
 
 pub mod cache;
+pub mod malloc;
 pub mod shm;
 pub mod surface;
 pub mod worker;
@@ -20,6 +21,7 @@ use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::bus::code as bus_code;
@@ -48,6 +50,8 @@ pub struct Config {
     /// How many bytes of shared memory the attached pages' buffers may take, for
     /// every document together.
     pub buffer_bytes: u64,
+    /// How long a page may be on screen with nothing in it before it's said to be slow.
+    pub slow_after: Duration,
 }
 
 impl Config {
@@ -58,6 +62,7 @@ impl Config {
             cache_bytes: CACHE_BYTES,
             worker_memory: worker::WORKER_MEMORY,
             buffer_bytes: BUFFER_BYTES,
+            slow_after: SLOW_AFTER,
         }
     }
 }
@@ -67,6 +72,10 @@ pub const CACHE_BYTES: usize = 64 * 1024 * 1024;
 /// The attached pages' buffers' share of memory unless told otherwise: a dozen A4
 /// pages 1920 pixels wide, or four of the biggest surfaces (4096 on a side).
 pub const BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+
+/// [`Config::slow_after`] unless told otherwise: most pages are drawn sooner, and a
+/// sign that flashes by is worse than none.
+pub const SLOW_AFTER: Duration = Duration::from_millis(300);
 
 /// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service
 /// acting for an app (the compositor) says so with `"as"`, an app's id or
@@ -97,6 +106,8 @@ enum Event {
     Fetched { req: u64, result: Result<OwnedFd, BusError> },
     /// A document's thread said something.
     Doc { session: String, done: Done },
+    /// The page attached by request `req` has had [`Config::slow_after`] to be drawn.
+    Waited { session: String, page: u32, req: u64 },
 }
 
 /// An open document (or one opening).
@@ -166,6 +177,11 @@ impl Pdfd {
 
     async fn part(&self, id: u64, data: Value, fds: Vec<OwnedFd>) {
         let _ = self.bus.stream_with(id, data, fds).await;
+    }
+
+    /// Tell the app that made `open` request `open` about its document.
+    async fn tell(&self, open: u64, event: DocEvent) {
+        self.part(open, serde_json::to_value(event).expect("serializes"), Vec::new()).await;
     }
 
     async fn request(&mut self, id: u64, who: &str, method: &str, params: Value) {
@@ -242,6 +258,14 @@ impl Pdfd {
                 }
             }
             Event::Doc { session, done } => self.done(&session, done).await,
+            Event::Waited { session, page, req } => {
+                let Some(doc) = self.docs.get_mut(&session) else { return };
+                // Not if it's been drawn, or attached again, meanwhile.
+                if doc.surfaces.get_mut(&page).is_some_and(|s| s.req == req && s.slow()) {
+                    let open = doc.open;
+                    self.tell(open, DocEvent::Slow { page }).await;
+                }
+            }
         }
     }
 
@@ -296,11 +320,15 @@ impl Pdfd {
                 let key =
                     Key { session: session.to_owned(), page: job.page, width: job.width, height: job.height };
                 self.cache.put(key, frame.clone());
+                let open = doc.open;
                 if let Some(s) = doc.surfaces.get_mut(&job.page) {
                     match s.show(frame) {
                         Ok(Some(part)) => {
-                            let req = s.req;
+                            let (req, was_slow) = (s.req, s.settle());
                             self.part(req, part, Vec::new()).await;
+                            if was_slow {
+                                self.tell(open, DocEvent::Drawn { page: job.page }).await;
+                            }
                         }
                         Ok(None) => {}
                         Err(e) => log::warn!("pdfd: page {} of {session}: {e}", job.page),
@@ -310,8 +338,10 @@ impl Pdfd {
             Done::Rendered { job, result: Err(reason) } => {
                 log::warn!("pdfd: page {} of document {session} failed: {reason}", job.page);
                 let open = doc.open;
-                let part = DocEvent::Failed { page: job.page, reason };
-                self.part(open, serde_json::to_value(part).expect("serializes"), Vec::new()).await;
+                if let Some(s) = doc.surfaces.get_mut(&job.page) {
+                    s.settle();
+                }
+                self.tell(open, DocEvent::Failed { page: job.page, reason }).await;
             }
             Done::Text { page, result } => {
                 let result = match result {
@@ -365,13 +395,22 @@ impl Pdfd {
         let (s, part, fd) =
             Surface::new(req, w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
         // A page is shown in one place: a new attachment ends the old.
-        let old = doc.surfaces.insert(page, s).map(|s| s.req);
+        let old = doc.surfaces.insert(page, s).map(|mut s| (s.req, s.settle()));
+        let open = doc.open;
         let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
-        if let Some(old) = old {
+        if let Some((old, was_slow)) = old {
             self.respond(old, Ok(Value::Null)).await;
+            if was_slow {
+                self.tell(open, DocEvent::Drawn { page }).await;
+            }
         }
         self.part(req, part, vec![fd]).await;
         self.want(&session, page).await;
+        let (events, slow_after) = (self.events.clone(), self.config.slow_after);
+        tokio::spawn(async move {
+            tokio::time::sleep(slow_after).await;
+            let _ = events.send(Event::Waited { session, page, req });
+        });
         Ok(())
     }
 
@@ -434,11 +473,16 @@ impl Pdfd {
         let Some(doc) = self.docs.get_mut(session) else { return };
         let Some(s) = doc.surfaces.get_mut(&page) else { return };
         let key = Key { session: session.to_owned(), page, width: s.width, height: s.height };
+        let open = doc.open;
         match self.cache.get(&key) {
             Some(frame) => {
                 if let Ok(Some(part)) = s.show(frame) {
-                    let req = s.req;
+                    let (req, was_slow) = (s.req, s.settle());
                     self.part(req, part, Vec::new()).await;
+                    // Resized, before it was drawn, to a size it had been drawn at.
+                    if was_slow {
+                        self.tell(open, DocEvent::Drawn { page }).await;
+                    }
                 }
             }
             None => doc.jobs.want(Job { page, width: s.width, height: s.height }),
@@ -461,8 +505,12 @@ impl Pdfd {
                 waiting.retain(|&r| r != id);
             }
             if let Some(page) = doc.surfaces.iter().find(|(_, s)| s.req == id).map(|(p, _)| *p) {
-                doc.surfaces.remove(&page);
+                let was_slow = doc.surfaces.remove(&page).is_some_and(|mut s| s.settle());
                 doc.jobs.drop_page(page);
+                if was_slow {
+                    let open = doc.open;
+                    self.tell(open, DocEvent::Drawn { page }).await;
+                }
                 return;
             }
         }

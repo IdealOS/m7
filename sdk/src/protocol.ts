@@ -1303,6 +1303,17 @@ export type DocEvent =
   | { event: "opened"; id: string; pages: number; sizes: PageSizes[] }
   /** Page `page` (from 1) couldn't be drawn; its surface gets no frame. */
   | { event: "failed"; page: number; reason: string }
+  /**
+   * Page `page` (from 1) is on screen with nothing in it yet, and has been for a
+   * moment: it's still being drawn, or waiting its turn. `Drawn` or
+   * `Failed` follows, unless the document closes first.
+   */
+  | { event: "slow"; page: number }
+  /**
+   * Page `page`, said to be slow, isn't waited for any more: it's been drawn, or
+   * it's off the screen.
+   */
+  | { event: "drawn"; page: number }
   /** The document's worker kept failing; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
@@ -1452,9 +1463,10 @@ export type FieldChangeInfo = {
 
 /**
  * Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the
- * page's sign-in form.
+ * page's sign-in form. A login with a `site` is refused unless `related` says the
+ * person agreed to it.
  */
-export type FillParams = { id: string; login: string };
+export type FillParams = { id: string; login: string; related?: boolean };
 
 /** Result of `fill`. */
 export type Filled = {
@@ -1528,9 +1540,17 @@ export type FrameStats = {
 
 /**
  * Params of `get`. Web must name the page's `origin`, and gets the login only if
- * it's for that origin.
+ * it's for that origin (or, with `related`, for another address of its site).
  */
-export type GetLoginParams = { id: string; origin?: string | null };
+export type GetLoginParams = {
+  id: string;
+  origin?: string | null;
+  /**
+   * Web only: the person agreed to use a login saved for another address of the
+   * same site (one of `matches`' `related`) on this page.
+   */
+  related?: boolean;
+};
 
 /** Result of `get`. */
 export type GetResult = { value: string };
@@ -1697,6 +1717,23 @@ export type IdParams = { id: string };
 /** Params of `attach`. */
 export type IdParams2 = { id: string };
 
+/**
+ * Params of `import`: logins to add to the vault, all at once or not at all.
+ *
+ * One the vault has already (the same username for one of the same origins, or
+ * with no origins the same title) isn't added again. If its password differs, the
+ * one changed last stays. An export that doesn't say when leaves the vault's,
+ * unless `replace`. Either way the vault's login gains the origins, notes and
+ * one-time-code setup it lacked.
+ */
+export type ImportLoginsParams = {
+  logins: LoginToImport[];
+  /** Change nothing, only say what would happen. */
+  preview?: boolean;
+  /** Take the export's password where it can't be told which is newer. */
+  replace?: boolean;
+};
+
 /** Params of `import`: copy in `paths` of `source`, files and whole folders. */
 export type ImportParams = { source: Source; paths: string[] };
 
@@ -1726,6 +1763,26 @@ export type ImportStatus = {
   progress?: Progress | null;
   /** The source of the running (or last) import, as `name` gives it. */
   source?: string | null;
+};
+
+/** Result of `import`: every login given is counted in one of these. */
+export type ImportedLogins = {
+  added: number;
+  /** In the vault already, and given a newer password or details it lacked. */
+  updated: number;
+  /** In the vault already, and left as they were. */
+  same: number;
+  /**
+   * The titles of those with another password in the vault that was changed
+   * later, so it stayed.
+   */
+  older: string[];
+  /**
+   * The titles of those with another password in the vault, where the export
+   * doesn't say when: the vault's stayed, or with `replace` the export's was taken.
+   */
+  unsure: string[];
+  refused: RefusedLogin[];
 };
 
 /** Params of `jump` and `remove`: an index into the queue. */
@@ -2294,7 +2351,16 @@ export type Login = {
 };
 
 /** A saved login as `logins` offers it: no password. */
-export type LoginChoice = { id: string; title: string; username: string };
+export type LoginChoice = {
+  id: string;
+  title: string;
+  username: string;
+  /**
+   * The origin it was saved for, if that isn't the page's but another address
+   * of the same site. The person has to agree before it's filled in.
+   */
+  site?: string | null;
+};
 
 /** Params of `delete`. */
 export type LoginIdParams = { id: string };
@@ -2312,6 +2378,18 @@ export type LoginSummary = {
   /** Milliseconds since 1970. */
   modified: number;
   last_used?: number | null;
+};
+
+/** A login from another password manager's export. */
+export type LoginToImport = {
+  password: string;
+  /** When its password was last changed (ms since 1970), if the export says. */
+  modified?: number | null;
+  notes?: string;
+  origins?: string[];
+  otp?: string | null;
+  title?: string;
+  username?: string;
 };
 
 /**
@@ -3015,7 +3093,10 @@ export type PageLogins = {
   form: boolean;
   /** The vault is locked, so its logins aren't known: `unlock` to ask. */
   locked: boolean;
-  /** The saved logins for the origin, by title. Empty while locked. */
+  /**
+   * The saved logins for the origin, by title, and after them those for other
+   * addresses of the same site (with their `site`). Empty while locked.
+   */
   logins: LoginChoice[];
   /** The page's origin (`https://bsky.app`); none for a page that isn't http or https. */
   origin?: string | null;
@@ -3506,6 +3587,9 @@ export type Recognizer = {
 /** `recognizers`' answer: the recognizers, and the clips to try them on. */
 export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
 
+/** A login `import` couldn't take. */
+export type RefusedLogin = { title: string; why: string };
+
 /**
  * Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,
  * and the buffer may be drawn into. (The frame's number keeps a release that
@@ -3830,7 +3914,16 @@ export type SavedLogin = {
 };
 
 /** Result of `list` and `matches`, sorted by title (case ignored). */
-export type SavedLoginsResult = { entries: LoginSummary[] };
+export type SavedLoginsResult = {
+  entries: LoginSummary[];
+  /**
+   * From `matches`: logins saved for another address of the same site
+   * (`google.com` for `accounts.google.com`), to fill in only once the person
+   * agrees, each with only its addresses of that site. Empty for a page that isn't
+   * https.
+   */
+  related?: LoginSummary[];
+};
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
@@ -4178,9 +4271,10 @@ export type SurfaceInput =
   | { kind: "button"; x: number; y: number; button: Button; pressed: boolean }
   /**
    * The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-   * moves the view down the page, as the web's `deltaY` does.
+   * moves the view down the page, as the web's `deltaY` does. `mods` are the
+   * modifier keys held meanwhile (none, if left out).
    */
-  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number; mods?: Mods }
   /**
    * A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
    * character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).
@@ -4516,6 +4610,9 @@ export type TapEvent = {
    */
   bus_id?: number | null;
 };
+
+/** Result of `read_text`. */
+export type TextFile = { text: string };
 
 /** A line of a page's text and where it is. */
 export type TextLine = {
@@ -5022,7 +5119,9 @@ export type WindowEvent =
    * `choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,
    * `cut` and `paste` (to a node that listens for them: the editing shortcuts
    * where the focus isn't text; `{rows}` from a selectable list, or the
-   * clipboard's `{text, doc}`), `hover` (to a node that listens for it: the
+   * clipboard's `{text, doc}`), `secondary` (to a node that listens for it and
+   * has no `context_menu`: a secondary click, and where on it, as `{x, y, w,
+   * h}`), `hover` (to a node that listens for it: the
    * pointer came onto it, `true`, or left it, `false`), or `menu`
    * (on node 1, the content area: the label of the item chosen from the app
    * menu, which lists the content area's `app_menu` labels after About).

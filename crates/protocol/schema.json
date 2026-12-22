@@ -2594,6 +2594,44 @@
           "type": "object"
         },
         {
+          "description": "Page `page` (from 1) is on screen with nothing in it yet, and has been for a\nmoment: it's still being drawn, or waiting its turn. `Drawn` or\n`Failed` follows, unless the document closes first.",
+          "properties": {
+            "event": {
+              "const": "slow",
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event",
+            "page"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Page `page`, said to be slow, isn't waited for any more: it's been drawn, or\nit's off the screen.",
+          "properties": {
+            "event": {
+              "const": "drawn",
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event",
+            "page"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The document's worker kept failing; the stream ends after this.",
           "properties": {
             "event": {
@@ -3016,13 +3054,16 @@
       "type": "object"
     },
     "FillParams": {
-      "description": "Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the\npage's sign-in form.",
+      "description": "Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the\npage's sign-in form. A login with a `site` is refused unless `related` says the\nperson agreed to it.",
       "properties": {
         "id": {
           "type": "string"
         },
         "login": {
           "type": "string"
+        },
+        "related": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -3175,7 +3216,7 @@
       "type": "object"
     },
     "GetLoginParams": {
-      "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin.",
+      "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin (or, with `related`, for another address of its site).",
       "properties": {
         "id": {
           "type": "string"
@@ -3185,6 +3226,10 @@
             "string",
             "null"
           ]
+        },
+        "related": {
+          "description": "Web only: the person agreed to use a login saved for another address of the\nsame site (one of `matches`' `related`) on this page.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3587,6 +3632,31 @@
       ],
       "type": "object"
     },
+    "ImportLoginsParams": {
+      "description": "Params of `import`: logins to add to the vault, all at once or not at all.\n\nOne the vault has already (the same username for one of the same origins, or\nwith no origins the same title) isn't added again. If its password differs, the\none changed last stays. An export that doesn't say when leaves the vault's,\nunless `replace`. Either way the vault's login gains the origins, notes and\none-time-code setup it lacked.",
+      "properties": {
+        "logins": {
+          "items": {
+            "$ref": "#/$defs/LoginToImport"
+          },
+          "type": "array"
+        },
+        "preview": {
+          "default": false,
+          "description": "Change nothing, only say what would happen.",
+          "type": "boolean"
+        },
+        "replace": {
+          "default": false,
+          "description": "Take the export's password where it can't be told which is newer.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "logins"
+      ],
+      "type": "object"
+    },
     "ImportParams": {
       "description": "Params of `import`: copy in `paths` of `source`, files and whole folders.",
       "properties": {
@@ -3695,6 +3765,57 @@
         "skipped",
         "failed",
         "ignored"
+      ],
+      "type": "object"
+    },
+    "ImportedLogins": {
+      "description": "Result of `import`: every login given is counted in one of these.",
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "older": {
+          "description": "The titles of those with another password in the vault that was changed\nlater, so it stayed.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "refused": {
+          "items": {
+            "$ref": "#/$defs/RefusedLogin"
+          },
+          "type": "array"
+        },
+        "same": {
+          "description": "In the vault already, and left as they were.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unsure": {
+          "description": "The titles of those with another password in the vault, where the export\ndoesn't say when: the vault's stayed, or with `replace` the export's was taken.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "updated": {
+          "description": "In the vault already, and given a newer password or details it lacked.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "updated",
+        "same",
+        "older",
+        "unsure",
+        "refused"
       ],
       "type": "object"
     },
@@ -5305,6 +5426,13 @@
         "id": {
           "type": "string"
         },
+        "site": {
+          "description": "The origin it was saved for, if that isn't the page's but another address\nof the same site. The person has to agree before it's filled in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "title": {
           "type": "string"
         },
@@ -5389,6 +5517,51 @@
         "origins",
         "username",
         "modified"
+      ],
+      "type": "object"
+    },
+    "LoginToImport": {
+      "description": "A login from another password manager's export.",
+      "properties": {
+        "modified": {
+          "description": "When its password was last changed (ms since 1970), if the export says.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "origins": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otp": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        },
+        "username": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "password"
       ],
       "type": "object"
     },
@@ -7072,7 +7245,7 @@
           "type": "boolean"
         },
         "logins": {
-          "description": "The saved logins for the origin, by title. Empty while locked.",
+          "description": "The saved logins for the origin, by title, and after them those for other\naddresses of the same site (with their `site`). Empty while locked.",
           "items": {
             "$ref": "#/$defs/LoginChoice"
           },
@@ -8391,6 +8564,22 @@
       ],
       "type": "object"
     },
+    "RefusedLogin": {
+      "description": "A login `import` couldn't take.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "why"
+      ],
+      "type": "object"
+    },
     "ReleaseParams": {
       "description": "Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,\nand the buffer may be drawn into. (The frame's number keeps a release that\ncrossed a resize from freeing a new buffer of the same number.)",
       "properties": {
@@ -9289,6 +9478,13 @@
       "description": "Result of `list` and `matches`, sorted by title (case ignored).",
       "properties": {
         "entries": {
+          "items": {
+            "$ref": "#/$defs/LoginSummary"
+          },
+          "type": "array"
+        },
+        "related": {
+          "description": "From `matches`: logins saved for another address of the same site\n(`google.com` for `accounts.google.com`), to fill in only once the person\nagrees, each with only its addresses of that site. Empty for a page that isn't\nhttps.",
           "items": {
             "$ref": "#/$defs/LoginSummary"
           },
@@ -10553,7 +10749,7 @@
           "type": "object"
         },
         {
-          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does.",
+          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does. `mods` are the\nmodifier keys held meanwhile (none, if left out).",
           "properties": {
             "dx": {
               "format": "float",
@@ -10566,6 +10762,10 @@
             "kind": {
               "const": "wheel",
               "type": "string"
+            },
+            "mods": {
+              "$ref": "#/$defs/Mods",
+              "default": {}
             },
             "x": {
               "format": "float",
@@ -11576,6 +11776,18 @@
         "conn",
         "sender",
         "msg"
+      ],
+      "type": "object"
+    },
+    "TextFile": {
+      "description": "Result of `read_text`.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
       ],
       "type": "object"
     },
@@ -12890,7 +13102,7 @@
           "type": "object"
         },
         {
-          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,\n`cut` and `paste` (to a node that listens for them: the editing shortcuts\nwhere the focus isn't text; `{rows}` from a selectable list, or the\nclipboard's `{text, doc}`), `hover` (to a node that listens for it: the\npointer came onto it, `true`, or left it, `false`), or `menu`\n(on node 1, the content area: the label of the item chosen from the app\nmenu, which lists the content area's `app_menu` labels after About).",
+          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,\n`cut` and `paste` (to a node that listens for them: the editing shortcuts\nwhere the focus isn't text; `{rows}` from a selectable list, or the\nclipboard's `{text, doc}`), `secondary` (to a node that listens for it and\nhas no `context_menu`: a secondary click, and where on it, as `{x, y, w,\nh}`), `hover` (to a node that listens for it: the\npointer came onto it, `true`, or left it, `false`), or `menu`\n(on node 1, the content area: the label of the item chosen from the app\nmenu, which lists the content area's `app_menu` labels after About).",
           "properties": {
             "event": {
               "type": "string"

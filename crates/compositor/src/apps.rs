@@ -80,6 +80,10 @@ pub struct AppAction {
     pub label: Option<String>,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Done for as long as its keys are down: the app hears it begin and end. Only
+    /// keys ask for one. Only an action of the app's own may be.
+    #[serde(default)]
+    pub held: bool,
 }
 
 fn yes() -> bool {
@@ -299,6 +303,8 @@ pub struct Apps {
     states: HashSet<NodeId>,
     /// Nodes that listen for `track`: a press on one, and where it's dragged.
     tracks: HashSet<NodeId>,
+    /// Nodes that listen for `secondary`: a secondary click, and where.
+    secondaries: HashSet<NodeId>,
     /// Nodes whose apps listen for `hover`.
     hovers: HashSet<NodeId>,
     /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
@@ -693,9 +699,12 @@ impl Apps {
     }
 
     /// The event telling an app to do `action`, which `node` (a content area, or
-    /// a dialog) declares.
-    pub fn action_event(&self, node: NodeId, action: &Action) -> Option<Reply> {
-        let value = json!({"id": action});
+    /// a dialog) declares; for a held one, that it's to `begin` or `end` (`phase`).
+    pub fn action_event(&self, node: NodeId, action: &Action, phase: Option<&str>) -> Option<Reply> {
+        let mut value = json!({"id": action});
+        if let Some(phase) = phase {
+            value["phase"] = json!(phase);
+        }
         match self.windows.iter().find(|(_, w)| w.content == node) {
             Some((&window, _)) => self.content_event(window, "action", value),
             None => self.event(node, "action", Some(value)),
@@ -1130,6 +1139,11 @@ impl Apps {
                 } else {
                     self.tracks.remove(&global);
                 }
+                if events.iter().any(|e| e == "secondary") {
+                    self.secondaries.insert(global);
+                } else {
+                    self.secondaries.remove(&global);
+                }
                 if events.iter().any(|e| e == "hover") {
                     self.hovers.insert(global);
                 } else {
@@ -1299,6 +1313,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
         self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
     }
@@ -1329,6 +1344,11 @@ impl Apps {
         self.states.contains(&node)
     }
 
+    /// Whether `node`'s app listens for its `secondary` events.
+    pub fn listens_for_secondary(&self, node: NodeId) -> bool {
+        self.secondaries.contains(&node)
+    }
+
     /// Whether `node`'s app listens for its `hover` events.
     pub fn listens_for_hover(&self, node: NodeId) -> bool {
         self.hovers.contains(&node)
@@ -1351,6 +1371,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
         self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
@@ -1511,10 +1532,11 @@ impl Apps {
     }
 
     /// The pointer came up at (`x`, `y`). If it's still over the node it went down
-    /// on, that's a click: returns the event for the app. `modded` says Mod (or
-    /// Sys) was held, which the event's value says (`{mod: true}`), so a click
-    /// can do more (open a document in a new window).
-    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, modded: bool) -> Option<Reply> {
+    /// on, that's a click: returns the event for the app. The event's value says
+    /// which of `held` were (`{mod: true}`), so a click can do more (open a
+    /// document in a new window): `mod` is Mod or Sys, and the others are
+    /// [`protocol::keymap::PointerMods`].
+    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, held: &[&str]) -> Option<Reply> {
         let node = self.pressed.take()?;
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
@@ -1526,7 +1548,8 @@ impl Apps {
         scene.hit(w.frame, x, y, |id| id == node)?;
         let event = match target {
             Target::Node(_, app_id) => {
-                let value = modded.then(|| serde_json::json!({"mod": true}));
+                let held = held.iter().map(|&name| (name.to_owned(), Value::Bool(true)));
+                let value = Some(held.collect::<Props>()).filter(|v| !v.is_empty()).map(Value::Object);
                 WindowEvent::Event { node: app_id, event: "click".into(), value }
             }
             Target::Close(window) => {
@@ -1547,6 +1570,16 @@ impl Apps {
             }
         };
         Some(Reply { request: w.request, event })
+    }
+
+    /// A new scene node for a picture of node `of`, seen as the same app's (so it
+    /// may show what that one does). The app never hears of it.
+    pub fn stand_in(&mut self, of: NodeId) -> NodeId {
+        let id = self.alloc();
+        if let Some(&owner) = self.owners.get(&of) {
+            self.owners.insert(id, owner);
+        }
+        id
     }
 
     fn alloc(&mut self) -> NodeId {
@@ -1641,6 +1674,9 @@ fn check_actions(p: &Props) -> Result<(), String> {
     let actions = Vec::<AppAction>::deserialize(v).map_err(|e| format!("{ACTIONS}: {e}"))?;
     if actions.len() > MAX_ACTIONS {
         return Err(format!("{ACTIONS} is a list of at most {MAX_ACTIONS}"));
+    }
+    if let Some(a) = actions.iter().find(|a| a.held && !matches!(a.id, Action::App(_))) {
+        return Err(format!("{ACTIONS}: {} can't be held: only an app's own actions can", a.id));
     }
     match actions.iter().find(|a| !a.id.kind().is_apps()) {
         Some(a) => Err(format!("{ACTIONS}: {} is the system's, not an app's to do", a.id)),
@@ -1766,7 +1802,7 @@ mod tests {
         assert!(apps.press(&mut scene, frame, bx, by));
         let pressed = apps.windows[&w].ids[&4];
         assert_eq!(scene.node(pressed).unwrap().props["pressed"], true);
-        let reply = apps.release(&mut scene, bx, by, false).unwrap();
+        let reply = apps.release(&mut scene, bx, by, &[]).unwrap();
         assert_eq!(
             reply,
             Reply { request: 77, event: WindowEvent::Event { node: 4, event: "click".into(), value: None } }
@@ -1780,7 +1816,7 @@ mod tests {
 
         // A press dragged off the button before release is no click.
         assert!(apps.press(&mut scene, frame, bx, by));
-        assert_eq!(apps.release(&mut scene, 1.0, 1.0, false), None);
+        assert_eq!(apps.release(&mut scene, 1.0, 1.0, &[]), None);
         // Pressing the label (which doesn't listen) is no press at all.
         let label = apps.windows[&w].ids[&3];
         let list = scene.draw_list();
@@ -1800,7 +1836,7 @@ mod tests {
         // The close button is at the title bar's left end.
         let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
-        assert_eq!(apps.release(&mut scene, cx, cy, false), None);
+        assert_eq!(apps.release(&mut scene, cx, cy, &[]), None);
         assert!(apps.take_close().is_some());
         assert!(scene.node(frame).is_some(), "the app decides");
 

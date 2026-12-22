@@ -264,8 +264,16 @@ pub enum SurfaceInput {
     /// A button went down or up at (x, y).
     Button { x: f32, y: f32, button: Button, pressed: bool },
     /// The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-    /// moves the view down the page, as the web's `deltaY` does.
-    Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// moves the view down the page, as the web's `deltaY` does. `mods` are the
+    /// modifier keys held meanwhile (none, if left out).
+    Wheel {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        #[serde(default)]
+        mods: Mods,
+    },
     /// A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
     /// character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).
     Key { key: String, pressed: bool, mods: Mods },
@@ -350,5 +358,15 @@ mod tests {
             }
         );
         assert_eq!(serde_json::to_value(Mods::default()).unwrap(), json!({}));
+        let wheel = |mods| SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0, mods };
+        let i: SurfaceInput = serde_json::from_value(
+            json!({"kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 30, "mods": {"ctrl": true}}),
+        )
+        .unwrap();
+        assert_eq!(i, wheel(Mods { ctrl: true, ..Mods::default() }));
+        // A sender that says nothing about modifiers: none are held.
+        let i: SurfaceInput =
+            serde_json::from_value(json!({"kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 30})).unwrap();
+        assert_eq!(i, wheel(Mods::default()));
     }
 }

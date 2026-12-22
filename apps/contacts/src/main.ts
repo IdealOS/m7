@@ -26,9 +26,11 @@ import {
   signal,
   split,
   textArea,
+  textControl,
   textField,
   virtualList,
   vstack,
+  type AppAction,
   type UiNode,
 } from "@idealos/sdk";
 import {
@@ -75,7 +77,18 @@ function avatar(text: () => string, size: number): UiNode {
   );
 }
 
-await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+await openWindow({
+  title: "Contacts",
+  width: 980,
+  height: 680,
+  style,
+  menu: [{ action: "new-document" }, { action: "contacts.edit" }, { action: "delete" }],
+  actions: () => actions(),
+}, () => {
   const contactDocs = db.live({ type: "Contact", limit: 10_000 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
   onCleanup(() => {
@@ -148,6 +161,17 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
     }
   };
 
+  const searchField = textControl();
+  // Not while a contact is being edited, so a key can't throw away what's typed.
+  const canChange = () => opened() !== null && editing() === null;
+  actions = (): AppAction[] => [
+    { id: "new-document", label: "New Contact", enabled: editing() === null, run: startNew },
+    { id: "contacts.edit", label: "Edit Contact", enabled: canChange(), run: startEdit },
+    { id: "save", enabled: editing() !== null, run: () => void save() },
+    { id: "delete", label: "Delete Contact…", enabled: canChange(), run: () => setConfirming(true) },
+    { id: "find", label: "Find Contact", run: () => searchField.focus() },
+  ];
+
   // --- The list ------------------------------------------------------------------
 
   const row = (i: number) => {
@@ -177,7 +201,7 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
       label({ text: "Contacts", size: 20, weight: "bold", grow: 1 }),
       button({ icon: "user-plus", label: "New", class: "primary", onClick: startNew }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: contactDocs.loading, empty: emptiness }),
     virtualList(
       {

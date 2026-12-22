@@ -1,0 +1,8 @@
+Title,URL,Username,Password,Notes,OTPAuth
+accounts.google.com (rosa@example.com),https://accounts.google.com/,rosa@example.com,"Kx7#,""quoted""","Recovery codes are
+in the safe.",otpauth://totp/Google:rosa?secret=JBSWY3DPEHPK3PXP
+Wikipedia,https://en.wikipedia.org/,RosaM,mosaic-river-1907,,
+Wikipedia,https://www.wikipedia.org/,RosaM,mosaic-river-1907,,
+City Library,https://library.example/login,rosa,fern-harbor-22,,
+Radio Garden,https://radio.example/,rosa@example.com,cobalt-kite-91,,
+passkeys.example (rosa),https://passkeys.example/,rosa,,,

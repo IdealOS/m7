@@ -154,7 +154,10 @@ jobs:
       # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
       # are lavapipe's. Last, so a difference doesn't hold up the screenshots.
       # On a mismatch the expected, actual and difference pictures are kept as
-      # the "html-snapshots" artifact.
+      # the "html-snapshots" artifact. stress/cjk needs a font with Chinese and
+      # Japanese, which the runner lacks; it's installed only here, so the apps'
+      # screenshots don't depend on it.
+      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: HTML pixel snapshots
         run: cargo test -p compositor --test html_snapshots
         env:

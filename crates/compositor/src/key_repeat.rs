@@ -108,6 +108,11 @@ impl Repeater {
         self.held = None;
     }
 
+    /// The key held, if it repeats.
+    pub fn code(&self) -> Option<u32> {
+        self.held.map(|h| h.code)
+    }
+
     /// When the held key next repeats, if one is held.
     pub fn next_at(&self) -> Option<Instant> {
         self.held.map(|h| h.next)

@@ -1620,6 +1620,11 @@ impl Renderer {
         }
     }
 
+    /// The fonts text is drawn with: what to measure it with, by [`crate::fonts::like`].
+    pub fn fonts(&self) -> &FontSystem {
+        &self.font_system
+    }
+
     /// Show frames through the colour matrix `m` (see [`crate::night`]), or as they
     /// are. While there's one, frames are put together from layers' buffers, buffered
     /// or not. The target still holds the old colours, so it needs redrawing whole.
@@ -2846,7 +2851,12 @@ impl Renderer {
                 let border = q.border_gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
                 // A gradient under a solid border goes to the border pipeline, which
                 // can lay it out across the padding box and repeat it under the border.
-                let under = q.gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
+                // It draws one radius, so corners of their own go to the gradient
+                // pipeline, which lays the gradient across the whole box.
+                let under = q
+                    .gradient
+                    .as_ref()
+                    .filter(|_| q.border_width > 0.0 && !q.is_shadow() && q.corners.is_none());
                 let instance = if let Some(border) = border {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
@@ -4897,6 +4907,40 @@ mod background_tests {
         assert_eq!(packed_radius(&q, 2.0), 60.0 + 10.0 * CORNER_UNIT);
     }
 
+    /// Corners that differ, on a flat box and on a gradient one, both with a
+    /// border: each cuts off as much as its own radius does, and the border
+    /// follows it.
+    #[test]
+    fn differing_corners_draw_each_with_its_own_radius() {
+        let corners = Some(crate::scene::Radii::new([[40.0; 2], [40.0; 2], [8.0; 2], [0.0; 2]]));
+        let boxed = QuadItem {
+            corners,
+            radius: 40.0,
+            square: 0b1000,
+            border_width: 4.0,
+            border_color: GREEN,
+            ..quad(BOXED, GREY)
+        };
+        let gradient = Gradient::new(&[GREY, GREY], None, 90.0);
+        for (what, q) in [("flat", boxed.clone()), ("gradient", QuadItem { gradient, ..boxed })] {
+            let Some(img) = on_black(q) else { return };
+            let at = |x, y, want| {
+                let got = img.pixel(x, y);
+                assert!(near(got, want, 3), "{what} at {x}, {y}: {got:?}");
+            };
+            // 8 in from both sides: outside a corner of 40, inside one of 8.
+            at(28, 28, Rgba::BLACK);
+            at(171, 28, Rgba::BLACK);
+            at(171, 131, GREY);
+            at(28, 131, GREY);
+            // The corners themselves: only the square one is filled.
+            at(179, 139, Rgba::BLACK);
+            at(20, 139, GREEN);
+            // On the curve of the top left, 2 in from its edge: the border.
+            at(33, 33, GREEN);
+        }
+    }
+
     /// Dashed and dotted borders, and bars, have a shader of their own
     /// (fs_dashed): in fs_exact their code more than doubled it, and the Pi's
     /// GPU ran every quad with corners of its own on half the threads. Those
@@ -6372,6 +6416,49 @@ mod culling_tests {
         (pixels, stats)
     }
 
+    /// How far two frames `width` pixels wide are apart.
+    #[derive(Debug, Default, PartialEq)]
+    struct Apart {
+        /// Pixels that aren't the same.
+        pixels: usize,
+        /// The most any channel of any pixel is off by, of 255.
+        worst: u8,
+        /// The first pixel that far off (x, y), and its colour in each frame.
+        at: Option<([usize; 2], [u8; 4], [u8; 4])>,
+    }
+
+    fn apart(got: &[u8], want: &[u8], width: usize) -> Apart {
+        assert_eq!(got.len(), want.len());
+        let mut out = Apart::default();
+        for (i, (g, w)) in got.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0).enumerate() {
+            let off = g.iter().zip(w).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            out.pixels += usize::from(off > 0);
+            if off > out.worst {
+                out.worst = off;
+                out.at = Some(([i % width, i / width], *g, *w));
+            }
+        }
+        out
+    }
+
+    fn assert_same(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert_eq!(apart.pixels, 0, "{apart:?}");
+    }
+
+    /// The same but for rounding: no channel off by more than one step of 255.
+    ///
+    /// For text straight on a flat background. A whole frame clears to the
+    /// background's colour and a partial one paints it with the backdrop's shader.
+    /// On the Pi 4's GPU (V3D) glyphs' soft edges, blended over the two, come out a
+    /// step apart here and there. It isn't the damage's edge cutting glyphs: a
+    /// partial frame of the whole screen has it too, and text on a quad, which both
+    /// frames paint, has none of it (#297).
+    fn assert_same_but_rounding(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert!(apart.worst <= 1, "{apart:?}");
+    }
+
     /// A small damage over a busy layer draws only what overlaps it, and the
     /// same pixels as a whole frame.
     #[test]
@@ -6388,8 +6475,7 @@ mod culling_tests {
         assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
         let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
         let (want, _) = frame(&mut fresh, &list, None);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 400);
     }
 
     /// Text under an opaque window in front isn't prepared; text only partly under
@@ -6428,8 +6514,7 @@ mod culling_tests {
         let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
         let (got, partial) = frame(&mut t, &list, Some(&damage));
         assert_eq!(partial.texts, 1);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 300);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 20, "the uncovered text shows: {inked}");
     }
@@ -6462,7 +6547,6 @@ mod culling_tests {
         let (want, _) = frame(&mut fresh, &list(&all), None);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 1000, "the text is drawn: {inked}");
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 320);
     }
 }

@@ -97,15 +97,18 @@ struct Args {
 /// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
 ///
 /// `drive` lists files on the USB drive (empty ones, by path: a camera's card
-/// is `["DCIM/100CANON/IMG_0001.JPG", ...]`); with none, no drive is plugged in.
+/// is `["DCIM/100CANON/IMG_0001.JPG", ...]`), or `{"path": "a.csv", "file": "b.csv"}`
+/// for one that holds what `file`, beside the setup file, does; with none, no drive is
+/// plugged in.
 ///
 /// The password vault always holds a few made-up logins, unlocked;
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
     wakeups: Vec<Value>,
-    /// Files on the USB drive, by path; none: unplugged.
-    drive: Vec<String>,
+    /// Files on the USB drive, by path, each with the file it holds the contents of
+    /// (else it's empty); none: unplugged.
+    drive: Vec<(String, Option<String>)>,
     steps: Vec<Step>,
     mail: bool,
     vault: Vault,
@@ -257,9 +260,9 @@ impl Setup {
         }
         let drive = list("drive")?
             .into_iter()
-            .map(|f| match f.as_str() {
+            .map(|f| match f.as_str().or_else(|| f["path"].as_str()) {
                 Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => {
-                    Ok(p.to_owned())
+                    Ok((p.to_owned(), f["file"].as_str().map(str::to_owned)))
                 }
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
@@ -341,10 +344,17 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
-    for file in &setup.drive {
+    for (file, holds) in &setup.drive {
         let path = dir.join("drive").join(file);
         std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
-        std::fs::write(path, b"")?;
+        let bytes = match holds {
+            Some(f) => {
+                let from = setup.dir.join(f);
+                std::fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?
+            }
+            None => Vec::new(),
+        };
+        std::fs::write(path, bytes)?;
     }
     let socket = dir.join("bus.sock");
 

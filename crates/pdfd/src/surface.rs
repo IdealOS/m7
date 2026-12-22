@@ -60,6 +60,19 @@ pub struct Surface {
     seq: u64,
     /// A frame to put in the buffer once the compositor hands it back.
     waiting: Option<Arc<Frame>>,
+    /// Whether it has yet to show anything.
+    blank: Blank,
+}
+
+/// How long a surface has had nothing in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Blank {
+    /// Not long enough to say.
+    Briefly,
+    /// So long that the app was told its page is slow.
+    Slow,
+    /// It has shown a frame, or its page couldn't be drawn.
+    Over,
 }
 
 impl Surface {
@@ -67,7 +80,8 @@ impl Surface {
     /// its buffer, and the buffer's descriptor to send with that part.
     pub fn new(req: u64, width: u32, height: u32) -> io::Result<(Surface, Value, OwnedFd)> {
         let (buffer, part, fd) = new_buffer(width, height)?;
-        let s = Surface { req, width, height, buffer, held: None, seq: 0, waiting: None };
+        let s =
+            Surface { req, width, height, buffer, held: None, seq: 0, waiting: None, blank: Blank::Briefly };
         Ok((s, part, fd))
     }
 
@@ -95,6 +109,20 @@ impl Surface {
         self.seq += 1;
         self.held = Some(self.seq);
         Ok(Some(serde_json::to_value(SurfacePart::Frame { buffer: 0, seq: self.seq }).expect("serializes")))
+    }
+
+    /// It has been a moment: whether its page is only now slow, still waited for.
+    pub fn slow(&mut self) -> bool {
+        let slow = self.blank == Blank::Briefly;
+        if slow {
+            self.blank = Blank::Slow;
+        }
+        slow
+    }
+
+    /// Its page isn't waited for any more: whether it had been said to be slow.
+    pub fn settle(&mut self) -> bool {
+        std::mem::replace(&mut self.blank, Blank::Over) == Blank::Slow
     }
 
     /// The compositor has copied frame `seq` out of buffer `buffer`: a frame that
@@ -159,6 +187,18 @@ mod tests {
         assert_eq!(read(&fd, 8), [3; 8]);
         // A frame of another size isn't shown.
         assert_eq!(s.show(Arc::new(Frame { width: 1, height: 1, rgba: vec![0; 4] })).unwrap(), None);
+    }
+
+    #[test]
+    fn a_page_is_slow_once_and_only_while_its_waited_for() {
+        let (mut s, _, _) = Surface::new(7, 2, 1).unwrap();
+        assert!(s.slow());
+        assert!(!s.slow(), "said once");
+        assert!(s.settle());
+        assert!(!s.settle() && !s.slow(), "over");
+        // One drawn in good time was never slow.
+        let (mut s, _, _) = Surface::new(8, 2, 1).unwrap();
+        assert!(!s.settle() && !s.slow());
     }
 
     #[test]

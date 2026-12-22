@@ -42,8 +42,8 @@ pub struct Options {
     /// drawing it (see [`crate::overlay`]). On by default; `--video-plane off` draws
     /// every video on the GPU, to compare.
     pub video_plane: bool,
-    /// The KMS backend shows the window being dragged, or one animating, on an
-    /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
+    /// The KMS backend shows the window being dragged, or one opening or closing, on
+    /// an overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
     /// The KMS backend shows a canvas with many children on an overlay plane of its
@@ -53,8 +53,9 @@ pub struct Options {
     pub canvas_plane: bool,
     /// Start with the KMS backend flipping to a frame as soon as it's submitted,
     /// leaving the wait for the GPU to the kernel, so the next frame's CPU work
-    /// overlaps this one's GPU work (`--gpu-overlap on`; off by default). The
-    /// `display.gpu_overlap` setting, once read, decides.
+    /// overlaps this one's GPU work (on by default; `--gpu-overlap off`). The
+    /// `display.gpu_overlap` setting, once read, decides. Only where
+    /// [`kernel_holds_flips`], and not while the screen is shared.
     pub gpu_overlap: bool,
     /// Start with the KMS backend showing the frame on an overlay plane, over the
     /// background on the primary plane (on by default; `--background-plane off`).
@@ -111,7 +112,7 @@ impl Default for Options {
             video_plane: true,
             overlay_windows: true,
             canvas_plane: true,
-            gpu_overlap: false,
+            gpu_overlap: true,
             background_plane: true,
             buffered: false,
             buffered_opaque: false,
@@ -120,6 +121,14 @@ impl Default for Options {
             share: ShareOptions { port: crate::sharing::DEFAULT_PORT, fps: None },
         }
     }
+}
+
+/// Whether the kernel holds a flip until the GPU named `adapter` has drawn the
+/// buffer: so for the Pi's V3D, whose kernel driver puts a fence on every buffer a
+/// job uses. Other Vulkan drivers needn't, and a frame flipped to early on one could
+/// show half drawn.
+pub fn kernel_holds_flips(adapter: &str) -> bool {
+    adapter.contains("V3D")
 }
 
 /// How to share the screen, as the command line says. Sharing itself is off
@@ -218,6 +227,14 @@ mod tests {
         assert_eq!(Scanout::parse("direct"), Some(Scanout::Direct));
         assert_eq!(Scanout::parse("zero-copy"), None);
         assert_eq!(super::Options::default().scanout, Scanout::Auto);
+    }
+
+    #[test]
+    fn frames_overlap_by_default_only_where_the_kernel_holds_flips() {
+        assert!(super::Options::default().gpu_overlap);
+        assert!(super::kernel_holds_flips("V3D 4.2.14.0"));
+        assert!(!super::kernel_holds_flips("llvmpipe (LLVM 19.1.7, 128 bits)"));
+        assert!(!super::kernel_holds_flips("Virtio-GPU Venus (Apple M3)"));
     }
 
     #[test]

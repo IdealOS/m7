@@ -57,6 +57,27 @@ const RESIZE_NWSE: [&str; 11] = [
     "      XXXXX",
 ];
 
+/// An open hand, over a canvas that a drag moves. The hotspot is the middle.
+const HAND: [&str; 17] = [
+    "       XX        ",
+    "   XX XooXXX     ",
+    "  XooXXooXooX    ",
+    "  XooXXooXooX X  ",
+    "   XooXooXooXXoX ",
+    "   XooXooXooXooX ",
+    " XX XoooooooXooX ",
+    "XooXXoooooooooooX",
+    "XoooXoooooooooooX",
+    " XooooooooooooooX",
+    "  XoooooooooooooX",
+    "  XooooooooooooX ",
+    "   XoooooooooooX ",
+    "    XoooooooooX  ",
+    "     XooooooooX  ",
+    "     XooooooooX  ",
+    "      XXXXXXXX   ",
+];
+
 /// Which pointer image to show: the arrow, or one that says what dragging here
 /// does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -73,6 +94,8 @@ pub enum Shape {
     ResizeNesw,
     /// An I-beam: text that the pointer selects.
     Text,
+    /// An open hand: a canvas that a drag moves under the pointer.
+    Hand,
 }
 
 /// The bitmap for `shape`, for the KMS backend's cursor plane.
@@ -83,6 +106,7 @@ pub fn bitmap(shape: Shape) -> Bitmap {
         Shape::ResizeNs => transpose(&RESIZE_EW),
         Shape::ResizeNwse => RESIZE_NWSE.iter().map(|r| r.to_string()).collect(),
         Shape::ResizeNesw => RESIZE_NWSE.iter().map(|r| r.chars().rev().collect()).collect(),
+        Shape::Hand => HAND.iter().map(|r| r.to_string()).collect(),
         Shape::Text => TEXT.iter().map(|r| r.to_string()).collect(),
     };
     let mut b = from_art(&rows);
@@ -162,7 +186,8 @@ mod tests {
 
     #[test]
     fn resize_cursors_fit_and_point_both_ways_from_the_middle() {
-        for shape in [Shape::ResizeEw, Shape::ResizeNs, Shape::ResizeNwse, Shape::ResizeNesw, Shape::Text] {
+        use Shape::*;
+        for shape in [ResizeEw, ResizeNs, ResizeNwse, ResizeNesw, Text, Hand] {
             let b = bitmap(shape);
             assert!(b.width <= 64 && b.height <= 64, "{shape:?}");
             assert_eq!(b.pixels.len(), (b.width * b.height) as usize);
@@ -170,7 +195,7 @@ mod tests {
             assert_eq!(
                 at(b.hotspot.0, b.hotspot.1),
                 0xffff_ffff,
-                "{shape:?}: the middle is the arrow's (or the I-beam's) white shaft"
+                "{shape:?}: the middle is white: the arrow's or I-beam's shaft, or the palm"
             );
         }
         let ns = bitmap(Shape::ResizeNs);

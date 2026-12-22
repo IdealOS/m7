@@ -72,7 +72,10 @@ pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result
 
     // A tree the caller made (a tool's, a test's): as first-party as it says.
     let parsed = crate::html::parse_as(doc.clone(), true)?;
-    let mut fonts = crate::fonts::ui_only();
+    // Laid out with the fonts it's drawn with, so text takes the room it was given
+    // whichever font it's found in. How tall the target is comes from the layout.
+    let mut target = Offscreen::new(1, 1, wgpu::TextureFormat::Rgba8UnormSrgb)?;
+    let mut fonts = crate::fonts::like(target.fonts());
     let laid = crate::html::lay_out(
         &parsed,
         width as f32,
@@ -99,7 +102,7 @@ pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result
         SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
     ]);
     crate::layout::Layout::new(fonts).run(&mut scene);
-    let mut target = Offscreen::new(width, height, wgpu::TextureFormat::Rgba8UnormSrgb)?;
+    target.resize(width, height);
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
     target.render(&scene.draw_list(), 1.0, Rgba([255, 255, 255, 255]), None, |row| {
         pixels.extend_from_slice(row)
@@ -275,6 +278,11 @@ impl Offscreen {
         }
         readback.unmap();
         out
+    }
+
+    /// See [`Renderer::fonts`].
+    pub fn fonts(&self) -> &glyphon::FontSystem {
+        self.renderer.fonts()
     }
 
     /// Draw buffered from now on, or not: see [`Renderer::set_buffered`].

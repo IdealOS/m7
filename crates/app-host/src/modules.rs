@@ -73,6 +73,13 @@ impl Sources {
         }
         Ok(s)
     }
+
+    /// The app's own style sheet, as written: the `style.css` beside its entry.
+    pub fn style(&self) -> Option<&str> {
+        let folder = self.entry.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let path = if folder.is_empty() { "style.css".to_owned() } else { format!("{folder}/style.css") };
+        self.files.get(&path).map(String::as_str)
+    }
 }
 
 /// Where an app's files come from.
@@ -354,6 +361,18 @@ mod tests {
         assert!(normalize("../a.ts").is_err());
         assert!(normalize("/a.ts").is_err());
         assert!(normalize("a/..").is_err());
+    }
+
+    #[test]
+    fn an_apps_style_sheet_is_the_one_beside_its_entry() {
+        let style = |entry: &str, files: &[&str]| {
+            let files = files.iter().map(|f| (f.to_string(), format!("/* {f} */"))).collect();
+            Sources { entry: entry.into(), files, ..Sources::default() }.style().map(str::to_owned)
+        };
+        let files = ["apps/a/src/style.css", "sdk/src/style.css", "style.css"];
+        assert_eq!(style("apps/a/src/main.ts", &files).as_deref(), Some("/* apps/a/src/style.css */"));
+        assert_eq!(style("main.ts", &files).as_deref(), Some("/* style.css */"));
+        assert_eq!(style("apps/b/src/main.ts", &files), None);
     }
 
     #[test]

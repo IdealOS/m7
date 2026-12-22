@@ -1,0 +1,91 @@
+#!/bin/sh
+# Spike O on the Pi: build in the build VM, push to /data/<branch>/wasm-app, measure.
+# Needs this checkout's exclusive lease (tools/pi-claim). It replaces no binary and
+# restarts nothing. `sandbox` below does, and puts it back.
+#
+# Usage: tools/spike-wasm build            sizes; binaries in target/wasm-app
+#        tools/spike-wasm measure HOST     launches, memory, compiling, compute
+#        tools/spike-wasm sandbox HOST     as an installed app, started by session
+#        tools/spike-wasm restore HOST     undo what `sandbox` did
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$REPO/target/wasm-app"
+SRC="$REPO/spikes/wasm-app"
+# `measure` names them again, for tar.
+MODULES="markdown-0.31.1 typescript-0.104.2 biome-0.16.2"
+mkdir -p "$OUT"
+
+if [ "${1:-}" = build ]; then
+	. "$REPO/tools/_vm.sh"
+	vm_require
+	vm_sync_src
+	for f in none wasm compile; do
+		# A target directory of its own: other checkouts share the usual one.
+		vm_run "set -e; cd ~/$VM_SRC/spikes/wasm-app
+			export CARGO_TARGET_DIR=\$HOME/wasm-app-target
+			cargo build --release --locked --no-default-features $([ $f = none ] || echo "--features $f")
+			cp \$CARGO_TARGET_DIR/release/wasm-app ~/wasm-app-target/wasm-app-$f
+			strip -o ~/wasm-app-target/wasm-app-$f.stripped ~/wasm-app-target/wasm-app-$f
+			ls -l ~/wasm-app-target/wasm-app-$f ~/wasm-app-target/wasm-app-$f.stripped"
+		rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:wasm-app-target/wasm-app-$f" "$OUT/"
+	done
+	# Real modules written in Rust, of about 1, 4 and 11 MB, to time compiling.
+	for m in $MODULES; do
+		[ -f "$OUT/$m.wasm" ] && continue
+		(cd "$OUT" && npm pack "@dprint/${m%-*}@${m##*-}" --silent >/dev/null &&
+			tar xzf "dprint-$m.tgz" package/plugin.wasm && mv package/plugin.wasm "$m.wasm" &&
+			rm -r package "dprint-$m.tgz")
+	done
+	exit 0
+fi
+
+ACTION="${1:?usage: spike-wasm build|measure|sandbox [HOST]}"
+HOST="${2:?a HOST}"
+PORT=22
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+DIR="$(owner_dir)/wasm-app"
+
+case "$ACTION" in
+measure)
+	cpu_policy
+	remote "mkdir -p $DIR"
+	tar -C "$OUT" -cf - wasm-app-none wasm-app-wasm wasm-app-compile \
+		markdown-0.31.1.wasm typescript-0.104.2.wasm biome-0.16.2.wasm -C "$SRC" app.wasm js | remote "tar -C $DIR -xf -"
+	remote "cd $DIR && uptime && free -m | head -2 && ls -l
+		./wasm-app-compile --compile app.wasm app.cwasm
+		sync
+		for m in $MODULES; do ./wasm-app-compile --compile \$m.wasm; done
+		# Loaded without the compiler, as launches would be; then compiled at launch.
+		for cold in '' --cold; do
+			./wasm-app-wasm --launches 9 \$cold -- --wasm app.cwasm
+			./wasm-app-compile --launches 5 \$cold -- --wasm app.wasm
+			./wasm-app-none --launches 9 \$cold -- --bundle js/app.js
+			./wasm-app-wasm --launches 9 \$cold -- --bundle js/app.js
+		done
+		./wasm-app-wasm --wasm-bench app.cwasm
+		./wasm-app-wasm --bundle js/compute.js
+		./wasm-app-wasm --native-bench" 2>&1 | tee "$OUT/measure.txt"
+	;;
+sandbox)
+	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host
+		[ -f \$b ] && [ ! -f app-host.saved ] && cp -p \$b $DIR/app-host.saved
+		cp wasm-app-wasm \$b.new && chmod 755 \$b.new && mv \$b.new \$b
+		./wasm-app-wasm --install-wasm org.idealos.wasmspike 'Wasm Spike' $DIR/app.cwasm | tee installed.txt
+		osctl app launch org.idealos.wasmspike
+		sleep 4
+		p=\$(ps -o pid,args | awk '/[a]pp-host --app org.idealos.wasmspike/ { print \$1; exit }')
+		echo \"pid \$p\"; grep -E 'Uid|Seccomp:|NoNewPrivs' /proc/\$p/status
+		grep -E 'Rss|^Pss:|Anonymous' /proc/\$p/smaps_rollup
+		grep r-xp /proc/\$p/maps
+		osctl app logs org.idealos.wasmspike 2>&1 | tail -8" 2>&1 | tee "$OUT/sandbox.txt"
+	echo "Now take a picture (tools/pi-shot), then: spike-wasm restore $HOST"
+	;;
+restore)
+	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host
+		osctl app stop org.idealos.wasmspike
+		osctl db delete \$(sed -n 's/.*as document \([^ ]*\) .*/\1/p' installed.txt)
+		if [ -f app-host.saved ]; then cp -p app-host.saved \$b.new && mv \$b.new \$b; else rm -f \$b; fi
+		ls -l \$b"
+	;;
+esac

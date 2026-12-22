@@ -68,6 +68,10 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
+/// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
+///
+/// `read_text` is for the Passwords app only: it reads another password manager's
+/// export, which mustn't end up in the database (or its backups) as a blob would.
 ///
 /// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
 /// blob and imports nothing: Files copies it so it can be pasted (into Mail, as
@@ -104,6 +108,25 @@ pub mod method {
     pub const OPEN: &str = "open";
     pub const OPEN_FILE: &str = "open_file";
     pub const COPY_FILE: &str = "copy_file";
+    pub const READ_TEXT: &str = "read_text";
+}
+
+/// The largest file `read_text` reads, in bytes: it has to fit in one message
+/// ([`crate::bus::MAX_FRAME_BYTES`]) once its quotes are escaped.
+pub const MAX_READ_TEXT_BYTES: u64 = 2 * 1000 * 1000;
+
+/// Result of `read_text`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextFile {
+    pub text: String,
+}
+
+// It may be a file of passwords.
+impl std::fmt::Debug for TextFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "TextFile({} bytes)", self.text.len())
+    }
 }
 
 /// The largest file `copy_file` reads, in bytes: what Gmail sends.

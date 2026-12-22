@@ -17,7 +17,8 @@
 //! handed the document's bytes. A page that crashes the worker, takes too long or
 //! needs too much memory fails alone (a [`DocEvent::Failed`] part): the worker
 //! starts again for the next page. Only a worker that keeps failing closes the
-//! document ([`DocEvent::Crashed`]).
+//! document ([`DocEvent::Crashed`]). A page that's merely slow is said to be
+//! ([`DocEvent::Slow`]), so the app can show that it's coming.
 //!
 //! A document is opened as the app: pdfd reads it from `db` with `"as"` the app's
 //! id, so an app may open only a document it may read. A session belongs to the
@@ -120,6 +121,13 @@ pub enum DocEvent {
     Opened { id: String, pages: u32, sizes: Vec<PageSizes> },
     /// Page `page` (from 1) couldn't be drawn; its surface gets no frame.
     Failed { page: u32, reason: String },
+    /// Page `page` (from 1) is on screen with nothing in it yet, and has been for a
+    /// moment: it's still being drawn, or waiting its turn. [`DocEvent::Drawn`] or
+    /// [`DocEvent::Failed`] follows, unless the document closes first.
+    Slow { page: u32 },
+    /// Page `page`, said to be slow, isn't waited for any more: it's been drawn, or
+    /// it's off the screen.
+    Drawn { page: u32 },
     /// The document's worker kept failing; the stream ends after this.
     Crashed { reason: String },
 }

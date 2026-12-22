@@ -188,6 +188,17 @@ fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
         (wheel.len(), &wheel[0]["event"]["kind"], &wheel[0]["event"]["dy"]),
         (1, &json!("wheel"), &json!(6.0))
     );
+    assert_eq!(wheel[0]["event"]["mods"], json!({}));
+    // It says which modifier keys are held, and no longer once they're let go.
+    for (mods, sent) in [
+        (Mods { ctrl: true, ..Mods::default() }, json!({"ctrl": true})),
+        (Mods { shift: true, alt: true, ..Mods::default() }, json!({"shift": true, "alt": true})),
+        (Mods::default(), json!({})),
+    ] {
+        d.input(Input::Modifiers(mods));
+        let wheel = to_web(&d.input(Input::Scroll { dx: 0.0, dy: -3.0 }).1, "input");
+        assert_eq!((wheel.len(), &wheel[0]["event"]["mods"]), (1, &sent));
+    }
 
     // When the node goes, so does the attachment and its frame.
     let ops = json!([{"op": "destroy", "id": 2}]);

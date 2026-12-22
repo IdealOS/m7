@@ -21,6 +21,19 @@ impl Desktop {
             self.typing_on(device);
             return (Effect::default(), self.drain());
         }
+        // Nor is a key let go: whatever it held ends.
+        if let Input::KeyUp { key } = input {
+            self.key_up(key);
+            return (Effect::default(), self.drain());
+        }
+        if input == Input::KeysUp {
+            self.keys_up();
+            return (Effect::default(), self.drain());
+        }
+        // A held action's key repeating.
+        if matches!(input, Input::Key { key, .. } if self.holds(key)) {
+            return (Effect::default(), self.drain());
+        }
         // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
         match self.sleep.judge(&input, Instant::now()) {
             sleep::Verdict::Handle => {}
@@ -42,7 +55,13 @@ impl Desktop {
         }
         // The seat follows the modifier keys whatever's showing.
         if let Input::Modifiers(_) = input {
-            return (self.seat.handle(input, &mut self.scene, &mut self.wm), self.drain());
+            let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+            self.end_holds_without_mods();
+            // What's dragged goes by them at once, not when the pointer next moves.
+            if matches!(self.drag, Some(Drag::Canvas(_) | Drag::Track { .. })) {
+                self.motion();
+            }
+            return (effect, self.drain());
         }
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
@@ -97,8 +116,9 @@ impl Desktop {
             }
             Input::Modifiers(_) => Effect::default(), // handled above
             Input::PadButton { device, code } => self.pad_pressed(device, code),
-            Input::Keyboard { .. } => Effect::default(), // handled above
-            Input::Media(_) => Effect::default(),        // handled above
+            Input::KeyUp { .. } | Input::KeysUp => Effect::default(), // handled above
+            Input::Keyboard { .. } => Effect::default(),              // handled above
+            Input::Media(_) => Effect::default(),                     // handled above
         };
         (effect, self.drain())
     }
@@ -254,6 +274,11 @@ impl Desktop {
                 }
                 table::Hit::Title(_) => {}
             }
+            return Effect::default();
+        }
+        // A canvas with the hand tool moves under the pointer, whatever's on it.
+        if let Some(canvas) = self.panning_at(root, x, y) {
+            self.drag = Some(Drag::Pan { canvas, window, last: self.local(canvas, x, y) });
             return Effect::default();
         }
         // A canvas being edited takes presses on what's on it.
@@ -449,18 +474,23 @@ impl Desktop {
 
     /// Tell the app of `node`, which is held, where the pointer is on it, in its
     /// own coordinates (past its edges too, for one dragged off it), unless it
-    /// heard `last` already. Returns where it is.
-    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<(f32, f32)>) -> (f32, f32) {
+    /// heard `last` already. It hears which modifiers are held too. Returns what
+    /// it was told.
+    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<Tracked>) -> Tracked {
         let (x, y) = self.seat.cursor();
         let (x, y) = self.local(node, x, y);
         let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) else {
             return last.unwrap_or_default();
         };
-        let at = (x - r.x, y - r.y);
-        if last != Some(at) {
-            self.event(node, "track", json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h}));
+        let (at, mods) = ((x - r.x, y - r.y), self.pointer_mods());
+        if last != Some((at, mods)) {
+            let mut value = json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h});
+            for name in mods.names() {
+                value[name] = json!(true);
+            }
+            self.event(node, "track", value);
         }
-        at
+        (at, mods)
     }
 
     pub(super) fn release(&mut self) -> Effect {
@@ -499,8 +529,9 @@ impl Desktop {
             }
         }
         if self.apps.pressing() {
-            let modded = self.command_held(self.seat.mods());
-            let reply = self.apps.release(&mut self.scene, x, y, modded);
+            let command = self.command_held(self.seat.mods()).then_some("mod");
+            let held: Vec<&str> = command.into_iter().chain(self.pointer_mods().names()).collect();
+            let reply = self.apps.release(&mut self.scene, x, y, &held);
             self.send(reply);
             if let Some(window) = self.apps.take_close() {
                 self.ask_to_close(window, false);
@@ -766,6 +797,7 @@ impl Desktop {
             Drag::Reorder(_) => "reorder",
             Drag::Nodes(_) => "drag",
             Drag::Canvas(_) => "edit",
+            Drag::Pan { .. } => "pan",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -775,6 +807,7 @@ impl Desktop {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
+            Some(Drag::Pan { .. }) => Shape::Hand,
             Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
@@ -839,6 +872,9 @@ impl Desktop {
             return Over::Nothing;
         };
         let root = self.dialog_in(window).unwrap_or(window);
+        if self.panning_at(root, x, y).is_some() {
+            return Over::Editing(Shape::Hand);
+        }
         if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
             return Over::Editing(self.canvas_cursor(canvas, x, y));
         }
@@ -1111,6 +1147,13 @@ impl Desktop {
                 Drag::Slider(n)
             }
             Drag::Track { node, at } => Drag::Track { node, at: self.track(node, "move", Some(at)) },
+            Drag::Pan { canvas, window, last } => {
+                let at = self.local(canvas, x, y);
+                if let Some(r) = rects(self, canvas) {
+                    self.move_canvas(canvas, r, |v| v.panned(last.0 - at.0, last.1 - at.1));
+                }
+                Drag::Pan { canvas, window, last: at }
+            }
             Drag::Scrub(mut s) => {
                 let (x, _) = self.local(s.node, x, y);
                 let to = self.scene.node(s.node).and_then(|n| s.drag(&n.props, x));
@@ -1331,7 +1374,8 @@ impl Desktop {
         let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
         self.send(reply);
         let nodes = d.moving.iter().map(|m| m.node).collect();
-        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE, agree: false });
+        let until = Instant::now() + SETTLE;
+        self.settling = Some(Settling { window, nodes, until, agree: false, stand_ins: Vec::new() });
         self.hover();
     }
 
@@ -1388,8 +1432,11 @@ impl Desktop {
 
     /// Dropped nodes waiting for their app's answer stop waiting.
     pub(super) fn settle(&mut self) {
-        if let Some(s) = self.settling.take() {
+        let Some(mut s) = self.settling.take() else { return };
+        if s.stand_ins.is_empty() {
             self.put_down(s.nodes);
+        } else {
+            self.end_copy(s.nodes, &mut s.stand_ins);
         }
     }
 
@@ -1511,6 +1558,16 @@ impl Desktop {
             if let Some(n) = frame {
                 self.set(id, json!({"_zooming": n + 1}));
             }
+        }
+    }
+
+    /// Let go of a canvas being panned once its `pan` is off, it's gone, or its
+    /// window isn't on top.
+    pub(super) fn end_lapsed_pan(&mut self) {
+        let Some(&Drag::Pan { canvas, window, .. }) = self.drag.as_ref() else { return };
+        if !self.pans(canvas) || self.top_window() != Some(window) {
+            self.drag = None;
+            self.hover();
         }
     }
 

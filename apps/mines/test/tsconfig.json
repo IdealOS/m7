@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [".", "../src/random.ts", "../src/topology.ts", "../src/modes.ts", "../src/daily.ts", "../src/board.ts", "../src/solver.ts", "../src/session.ts", "../src/cursor.ts", "../src/save.ts", "../src/stats.ts", "../src/table.ts"]
+}

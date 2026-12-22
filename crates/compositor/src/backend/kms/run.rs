@@ -159,6 +159,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
+    let holds_flips = scanout.is_some() && super::super::kernel_holds_flips(&target.adapter.name);
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let mut share: Option<Share> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
@@ -341,9 +342,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
         // Overlapping (the display.gpu_overlap setting): a frame flips once it's
-        // submitted, and the kernel holds the flip until the GPU has drawn it.
-        if target.skip_gpu_wait != desktop.gpu_overlap() {
-            target.skip_gpu_wait = desktop.gpu_overlap();
+        // submitted, and the kernel holds the flip until the GPU has drawn it. Not
+        // while sharing: the video hardware reads the frame without that wait.
+        let overlap = desktop.gpu_overlap() && holds_flips && share.is_none();
+        if target.skip_gpu_wait != overlap {
+            target.skip_gpu_wait = overlap;
+            if !overlap {
+                target.wait_all()?;
+            }
             log::info!(
                 "kms: {}",
                 if target.skip_gpu_wait {
@@ -418,10 +424,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            // The window being dragged, or one animating, goes on a plane of its own
-            // while nothing covers it: drawn into the plane's buffer (once, unless it
-            // changes), and out of what's drawn. One the plane can't show is put
-            // back. Not with video on a plane (it may be in the window) or sharing.
+            // The window being dragged, or one opening or closing, goes on a plane of
+            // its own while nothing covers it: drawn into the plane's buffer (once,
+            // unless it changes), and out of what's drawn. One the plane can't show is
+            // put back. Not with video on a plane (it may be in the window) or sharing.
             // The background on a plane under the frame (#108), drawn into its own
             // buffers at its own rate (snow too, at half size: #716) and left out
             // of the frame.
@@ -447,8 +453,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 damage.invalidate();
                 log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
             }
+            let (dragged, may) = (desktop.wm.dragged(), |id| desktop.scene.animates_on_plane(id));
             let lifted = if opts.overlay_windows && video.is_none() && planes && display.has_window_plane() {
-                crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
+                crate::overlay::take_window(&mut list, dragged, may, 1.0).and_then(|lifted| {
                     let show = match display.prepare_window(&mut target, &lifted, 1.0) {
                         Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
                         Ok(_) => None,
@@ -670,8 +677,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // ticks lay out too), for the once-a-second phase line.
         timer.record_phases(desktop.take_phases());
 
-        // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
-        // those go back now, not after the next wake, so the service can draw on.
+        // A dma-buf a surface has replaced goes back once the last flip queued is done
+        // (the GPU has then drawn every frame that read it): now, if it is, not after
+        // the next wake, so the service can draw on.
         let (queued, done) = display.flips();
         held.push((queued, desktop.take_replaced()));
         let (free, kept): (Vec<_>, Vec<_>) = held.drain(..).partition(|(flip, _)| *flip <= done);
@@ -764,6 +772,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let window = desktop.key_window();
             if window != key_window {
                 key_window = window;
+                d.stop_repeat();
+            }
+            // Nor does a key repeat that's held for an action.
+            if d.repeating().is_some_and(|key| desktop.holds(key)) {
                 d.stop_repeat();
             }
             let shape = desktop.cursor_shape();

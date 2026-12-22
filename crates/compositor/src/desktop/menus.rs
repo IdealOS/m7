@@ -52,6 +52,8 @@ impl Desktop {
     /// On a row of a selectable list that isn't selected, it selects that row
     /// first, so the menu acts on what was clicked; on a selected row it keeps
     /// the selection, so the menu acts on all of it.
+    /// A node with no menu that listens for `secondary`, on top of any that has
+    /// one, hears the click instead, and where it was.
     pub(super) fn secondary_press(&mut self) -> Effect {
         let (x, y) = self.seat.cursor();
         self.close_menu();
@@ -65,7 +67,9 @@ impl Desktop {
         self.scene.raise(window);
         self.restack();
         let root = self.dialog_in(window).unwrap_or(window);
-        let context = self.scene.hit(root, x, y, |id| !menu_prop(self.prop(id, "context_menu")).is_empty());
+        let has_menu = |id| !menu_prop(self.prop(id, "context_menu")).is_empty();
+        let hit = self.scene.hit(root, x, y, |id| has_menu(id) || self.apps.listens_for_secondary(id));
+        let context = hit.filter(|&id| has_menu(id));
         // On text (a text field or area, a terminal, a web page, or read-only
         // text with something selected): its Edit commands first, acting where
         // the click was, so it takes the focus.
@@ -93,6 +97,12 @@ impl Desktop {
             return Effect::default();
         }
         let Some(node) = context else {
+            if let Some(node) = hit
+                && let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0)
+            {
+                let (x, y) = self.local(node, x, y);
+                self.event(node, "secondary", json!({"x": x - r.x, "y": y - r.y, "w": r.w, "h": r.h}));
+            }
             return Effect::default();
         };
         if let Some((list, Some(row))) = self.selectable_at(root, x, y)
@@ -139,7 +149,7 @@ impl Desktop {
         let enabled = match edit {
             Some(cmd) => self.edit_enabled(cmd),
             None if code => self.code_focus().is_some(),
-            None => here.as_ref().is_some_and(|a| a.enabled),
+            None => here.as_ref().is_some_and(|a| a.enabled && !a.held),
         };
         // Behind an open dialog it can't act, but it's still called what it is.
         let behind = || {

@@ -43,6 +43,7 @@ import {
   virtualList,
   vstack,
   weekdayNames,
+  type AppAction,
   type UiNode,
 } from "@idealos/sdk";
 import {
@@ -105,7 +106,18 @@ type View = "month" | "week" | "day" | "agenda";
 // The window's size, set once it's open: how many events a month's day has room for.
 const [winSize, setWinSize] = signal({ width: 1120, height: 740 });
 
-const win = await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+const win = await openWindow({
+  title: "Calendar",
+  width: 1120,
+  height: 740,
+  style,
+  menu: [{ action: "new-document" }, { action: "calendar.edit" }, { action: "calendar.today" }],
+  actions: () => actions(),
+}, () => {
   const calDocs = db.live({ type: "Calendar", limit: 500 });
   const eventDocs = db.live({ type: "Event", limit: 10_000 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -577,7 +589,7 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
   };
   const calName = (id: string) => nameOf().get(id) ?? id;
   const editor = dialog(
-    { hidden: () => draft() === null, onCancel: () => edit(null), gap: 12, padding: 18, w: 460 },
+    { hidden: () => draft() === null, onCancel: () => edit(null), gap: 12, padding: 18, w: 460, actions: [{ id: "save", run: () => void save() }] },
     label({ text: () => (draft()?.id ? "Edit event" : "New event"), size: 16, weight: "bold" }),
     textField({ value: () => draft()?.title ?? "", placeholder: "Title", onChange: (v) => change({ title: v }), onSubmit: () => void save() }),
     hstack(
@@ -759,6 +771,18 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
   };
 
   // --- The window ------------------------------------------------------------------
+  const paged = () => view() !== "agenda";
+  actions = (): AppAction[] => [
+    { id: "new-document", label: "New Event", enabled: writable().length > 0, run: () => newEvent() },
+    { id: "calendar.edit", label: "Edit Event", enabled: canEdit(opened()), run: () => edit(draftOf(opened()!, tz)) },
+    { id: "calendar.today", label: "Go to Today", run: goToday },
+    { id: "back", label: "Previous", enabled: paged(), run: () => step(-1) },
+    { id: "forward", label: "Next", enabled: paged(), run: () => step(1) },
+    { id: "show-view-1", label: "Month", run: () => showView("month") },
+    { id: "show-view-2", label: "Week", run: () => showView("week") },
+    { id: "show-view-3", label: "Day", run: () => showView("day") },
+    { id: "show-view-4", label: "Agenda", run: () => showView("agenda") },
+  ];
   const tab = (name: View, text: string) =>
     button({ label: text, class: () => (view() === name ? "primary" : ""), onClick: () => showView(name) });
   const title = () => {

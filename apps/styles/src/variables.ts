@@ -1,5 +1,5 @@
-// The theme section's variables: every `:root` variable, built in or the
-// sheet's own, with the value the screen uses in the theme showing. Changing
+// The theme section's variables: every `:root` variable, built in, from
+// the app's sheet or the edited one's own, with the value the screen uses in the theme showing. Changing
 // one writes it into the sheet (sheet.ts finds where), as typing it there would.
 
 import { each, memo, type UiNode } from "@idealos/sdk";
@@ -23,8 +23,9 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.join() === b.
 
 export function variables(e: Editing, pickers: Pickers): Variables {
   const builtin = memo(() => variableValues(e.builtin()));
+  const shipped = memo(() => variableValues(e.shipped()));
   const own = memo(() => variableValues(e.css()));
-  const names = memo(() => variableNames(builtin(), own()), sameList);
+  const names = memo(() => variableNames(builtin(), shipped(), own()), sameList);
   const lookup = (n: string) => e.cascade().variable(n, e.theme());
 
   const set = async (n: string, v: string, dragging?: boolean) => {

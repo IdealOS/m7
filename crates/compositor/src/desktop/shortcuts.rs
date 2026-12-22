@@ -198,12 +198,19 @@ impl Desktop {
     /// What window `frame`'s app says it does there (or in its open dialog), with
     /// the keys that ask for each where the focus is.
     pub(super) fn window_actions(&self, frame: NodeId) -> Vec<WindowAction> {
+        self.actions_in(frame, true)
+    }
+
+    /// `window_actions`, with or without those only held, which nothing but a key
+    /// can ask for.
+    fn actions_in(&self, frame: NodeId, held: bool) -> Vec<WindowAction> {
         let content = || self.apps.content_of(self.apps.window_of(frame)?);
         let Some(node) = self.dialog_in(frame).or_else(content) else { return Vec::new() };
         let all = self.prop(node, ACTIONS).and_then(Value::as_array);
         all.into_iter()
             .flatten()
             .filter_map(|v| AppAction::deserialize(v).ok())
+            .filter(|a| held || !a.held)
             .map(|a| WindowAction {
                 label: match (&a.label, &a.id) {
                     (Some(label), _) => label.clone(),
@@ -224,13 +231,14 @@ impl Desktop {
             .find(|&f| !self.apps.is_floating(f) && !self.apps.is_widget(f))
     }
 
-    /// `window_actions`, from the assistant: what the window it's shown over does.
+    /// `window_actions`, from the assistant: what the window it's shown over does,
+    /// but for what's only held.
     pub(super) fn actions_behind(&self) -> WindowActionsResult {
         let Some(frame) = self.window_behind() else { return WindowActionsResult::default() };
         WindowActionsResult {
             window: self.apps.window_of(frame),
             title: self.title_of(frame),
-            actions: self.window_actions(frame),
+            actions: self.actions_in(frame, false),
         }
     }
 

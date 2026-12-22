@@ -1,0 +1,4 @@
+{
+  "drive": [{ "path": "Passwords.csv", "file": "../../fixtures/passwords/apple.csv" }],
+  "steps": ["Import…", "USB drive", "Open", "Passwords.csv", "Open"]
+}
