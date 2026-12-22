@@ -2,7 +2,8 @@
 // no browser engine. weblited fetches a page and gives it as a tree; the
 // pictures are asked for after it's shown, and each appears as it comes.
 // Scripts don't run and forms aren't sent: "Open in Web" shows the page in the
-// Web app, which does both.
+// Web app, which does both. The bookmarks and history are the Web app's own
+// (apps/web/src/saved.ts), so both apps show the same ones.
 
 import style from "./style.css";
 import {
@@ -25,6 +26,8 @@ import {
   type WebLitePage,
   type WebLitePicture,
 } from "@idealos/sdk";
+import { comparable } from "../../web/src/bookmarks.ts";
+import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
 import {
   addressOf,
   canGoBack,
@@ -45,8 +48,10 @@ import {
  * signals they read. */
 let actions = (): AppAction[] => [];
 
+void forgetOld();
+
 await openWindow(
-  { title: "Web Lite", width: 1000, height: 760, style, menu: [{ action: "find" }, { action: "web-lite.open-in-web" }], actions: () => actions() },
+  { title: "Web Lite", width: 1000, height: 760, style, menu: [{ action: "find" }, { action: "web-lite.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }, { action: "web-lite.open-in-web" }], actions: () => actions() },
   () => {
     const [hist, setHist] = signal<History>(emptyHistory);
     const dispatch = (a: HistoryAction) => setHist(history(hist(), a));
@@ -107,7 +112,12 @@ await openWindow(
       }
     };
 
-    const load = (url: string) => {
+    /** The page last put in the history: going to it again adds nothing. */
+    let visited: string | undefined;
+
+    /** Get the page at `url` and show it: a `visit` to it goes in the history;
+     * going back to it or reloading it doesn't. */
+    const load = (url: string, visit = false) => {
       const mine = ++asked;
       setAddress(url);
       setProblem("");
@@ -117,6 +127,10 @@ await openWindow(
           if (mine !== asked) return;
           dispatch({ kind: "arrived", url: page.url });
           show({ page, images: {} });
+          if (visit && comparable(page.url) !== visited) {
+            visited = comparable(page.url);
+            keepVisit(page.url, page.title ?? undefined);
+          }
         },
         (e: Error) => {
           if (mine !== asked) return;
@@ -135,7 +149,7 @@ await openWindow(
         return;
       }
       dispatch({ kind: "visit", url });
-      load(url);
+      load(url, true);
     };
     const travel = (a: HistoryAction) => {
       const before = hist();
@@ -158,6 +172,16 @@ await openWindow(
     };
     const none = () => current(hist()) === undefined;
 
+    const saved = savedPages({
+      address: () => shown()?.page.url,
+      title: () => shown()?.page.title ?? undefined,
+      onOpen: go,
+      write: (what, change) => {
+        setProblem("");
+        change().catch((e: Error) => setProblem(`Couldn’t ${what}: ${e.message}`));
+      },
+    });
+
     actions = (): AppAction[] => [
       { id: "back", enabled: canGoBack(hist()), run: () => travel({ kind: "back" }) },
       { id: "forward", enabled: canGoForward(hist()), run: () => travel({ kind: "forward" }) },
@@ -167,6 +191,14 @@ await openWindow(
       { id: "zoom-in", run: () => setTextScale(stepScale(textScale(), 1)) },
       { id: "zoom-out", run: () => setTextScale(stepScale(textScale(), -1)) },
       { id: "zoom-reset", run: () => setTextScale(1) },
+      {
+        id: "web-lite.bookmark",
+        label: saved.current() ? "Remove Bookmark" : "Add Bookmark",
+        enabled: shown() !== null,
+        run: saved.toggleStar,
+      },
+      { id: "show-view-1", label: "Show Bookmarks", run: () => saved.showTab("bookmarks") },
+      { id: "show-view-2", label: "Show History", run: () => saved.showTab("history") },
       { id: "web-lite.open-in-web", label: "Open in Web", enabled: !none(), run: openInWeb },
     ];
 
@@ -174,10 +206,18 @@ await openWindow(
 
     const bar = toolbar(
       { gap: 6, padding: 8, align: "center" },
+      button({ icon: "panel-left", label: "", class: () => (saved.shown() ? "on" : ""), onClick: saved.toggleSidebar }),
       button({ icon: "arrow-left", label: "", onClick: () => travel({ kind: "back" }) }),
       button({ icon: "arrow-right", label: "", onClick: () => travel({ kind: "forward" }) }),
       button({ icon: "rotate-cw", label: "", onClick: reload }),
       textField({ value: address, control: addressField, placeholder: "Type an address", grow: 1, onSubmit: go }),
+      button({
+        icon: "star",
+        label: "",
+        class: () => (saved.current() ? "on" : ""),
+        onClick: saved.toggleStar,
+        hidden: () => shown() === null,
+      }),
       button({ label: "Open in Web", onClick: openInWeb, hidden: none }),
     );
 
@@ -226,27 +266,35 @@ await openWindow(
       { grow: 1 },
       bar,
       findBar,
-      vstack({ padding: [8, 16], hidden: () => problem() === "" }, label({ text: problem, class: "err" })),
-      start,
-      scroll(
-        { grow: 1, class: "page", control: pageScroll, hidden: () => shown() === null },
-        html({
-          doc: () => shown()?.page.htmlTree ?? null,
-          webPage: true,
-          images: () => ({ ...shown()?.images }),
-          source: () => `web-lite ${shown()?.page.url ?? ""}`,
-          textScale,
-          find: () => (finding() && query().trim() !== "" ? { text: query(), at: match() } : null),
-          onFound: setFound,
-          onLink: (l) => go(l.href),
-        }),
+      hstack(
+        { grow: 1, align: "stretch" },
+        saved.sidebar(),
+        vstack(
+          { grow: 1 },
+          vstack({ padding: [8, 16], hidden: () => problem() === "" }, label({ text: problem, class: "err" })),
+          start,
+          scroll(
+            { grow: 1, class: "page", control: pageScroll, hidden: () => shown() === null },
+            html({
+              doc: () => shown()?.page.htmlTree ?? null,
+              webPage: true,
+              images: () => ({ ...shown()?.images }),
+              source: () => `web-lite ${shown()?.page.url ?? ""}`,
+              textScale,
+              find: () => (finding() && query().trim() !== "" ? { text: query(), at: match() } : null),
+              onFound: setFound,
+              onLink: (l) => go(l.href),
+            }),
+          ),
+          // Holds the page's place while there's none.
+          vstack({ grow: 1, hidden: () => none() || shown() !== null }),
+        ),
       ),
-      // Holds the page's place while there's none.
-      vstack({ grow: 1, hidden: () => none() || shown() !== null }),
       hstack(
         { padding: [4, 12], class: "status", hidden: none },
         label({ text: status, size: 11, color: "$muted", truncate: true, grow: 1 }),
       ),
+      ...saved.dialogs(),
     );
   },
 );

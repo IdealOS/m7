@@ -17,7 +17,6 @@ import {
   label,
   memo,
   menu,
-  onCleanup,
   openWindow,
   opens,
   signal,
@@ -31,11 +30,12 @@ import {
   type LoginChoice,
   type PageLogins,
 } from "@idealos/sdk";
-import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
-import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, recorder, VISIT, visitOf } from "./history.ts";
+import { BOOKMARK, comparable, SEEDED_KEY, SEEDS } from "./bookmarks.ts";
+import { recorder } from "./history.ts";
 import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
 import { opening, type Refusal } from "./opening.ts";
-import { clearDialog, fillDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
+import { forgetOld, keepVisit, savedPages } from "./saved.ts";
+import { fillDialog } from "./sidebar.ts";
 import style from "./style.css";
 
 const START = "https://servo.org";
@@ -64,11 +64,7 @@ const loginsSoon = () => {
 };
 
 // Each page opened goes in the history once it has settled.
-const visits = recorder((url, title) => {
-  db.put(VISIT, title ? { url, title } : { url }).catch((e: unknown) =>
-    console.error("Web couldn't keep the visit:", e instanceof Error ? e.message : e),
-  );
-});
+const visits = recorder(keepVisit);
 
 // Addresses asked for go to the page once its first load has started (see
 // ready.ts), or open it if it was refused.
@@ -143,26 +139,6 @@ const win = await openWindow({
   menu: [{ action: "find" }, { action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
   actions: () => actions(),
 }, () => {
-  const docs = db.live({ type: BOOKMARK, orderBy: [["$created", "asc"]], limit: 1000 });
-  onCleanup(() => docs.close());
-  const bookmarks = memo(() => docs().flatMap((d) => bookmarkOf(d) ?? []));
-  const current = memo(() => bookmarkFor(bookmarks(), address()));
-
-  const history = db.live({ type: VISIT, orderBy: [["$created", "desc"]], limit: LIST_LIMIT });
-  onCleanup(() => history.close());
-  const [query, setQuery] = signal("");
-  // Day headings ("Today") move on at midnight.
-  const [now, setNow] = signal(Date.now());
-  const tick = setInterval(() => setNow(Date.now()), 60_000);
-  onCleanup(() => clearInterval(tick));
-  const allVisits = memo(() => history().flatMap((d) => visitOf(d) ?? []));
-  const rows = memo(() => historyRows(allVisits(), query(), now()));
-
-  const [showSidebar, setShowSidebar] = signal(true);
-  const [tab, setTab] = signal<Tab>("bookmarks");
-  const [clearing, setClearing] = signal(false);
-  const [clearBusy, setClearBusy] = signal(false);
-  const [renaming, setRenaming] = signal<Bookmark | null>(null);
   const [problem, setProblem] = signal("");
   // A word after filling a password, for the page it was said on.
   const [noted, setNoted] = signal({ text: "", at: "" });
@@ -206,30 +182,8 @@ const win = await openWindow({
     change().catch((e: unknown) => setProblem(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
   };
 
-  // A second click on the star before the live query shows the first one's
-  // bookmark would make another; this holds it until the write is done.
-  let starring = false;
-  const toggleStar = () => {
-    if (starring) return;
-    const url = address();
-    const had = current();
-    starring = true;
-    write(had ? "remove the bookmark" : "add the bookmark", async () => {
-      try {
-        if (had) await db.remove(had.id);
-        else await db.put(BOOKMARK, { url, title: titleFor(title(), url) });
-      } finally {
-        starring = false;
-      }
-    });
-  };
-
+  const saved = savedPages({ address, title, onOpen: go, write });
   const addressField = textControl();
-  const historySearch = textControl();
-  const showTab = (t: Tab) => {
-    setShowSidebar(true);
-    setTab(t);
-  };
   actions = (): AppAction[] => [
     {
       id: "go-to-location",
@@ -238,13 +192,13 @@ const win = await openWindow({
       run: () => addressField.focusAll(),
     },
     // Only while the history shows: otherwise the keys are the page's own.
-    findAction(historySearch, "Find in History", { enabled: showSidebar() && tab() === "history" }),
+    findAction(saved.search, "Find in History", { enabled: saved.shown() && saved.tab() === "history" }),
     { id: "refresh", label: "Reload Page", run: reload },
     { id: "back", run: () => void page()?.back() },
     { id: "forward", run: () => void page()?.forward() },
-    { id: "web.bookmark", label: current() ? "Remove Bookmark" : "Add Bookmark", run: toggleStar },
-    { id: "show-view-1", label: "Show Bookmarks", run: () => showTab("bookmarks") },
-    { id: "show-view-2", label: "Show History", run: () => showTab("history") },
+    { id: "web.bookmark", label: saved.current() ? "Remove Bookmark" : "Add Bookmark", run: saved.toggleStar },
+    { id: "show-view-1", label: "Show Bookmarks", run: () => saved.showTab("bookmarks") },
+    { id: "show-view-2", label: "Show History", run: () => saved.showTab("history") },
   ];
 
   return vstack(
@@ -253,8 +207,8 @@ const win = await openWindow({
       {},
       button({
         icon: "panel-left",
-        class: () => (showSidebar() ? "on" : ""),
-        onClick: () => setShowSidebar(!showSidebar()),
+        class: () => (saved.shown() ? "on" : ""),
+        onClick: saved.toggleSidebar,
       }),
       button({ label: "‹", onClick: () => void page()?.back() }),
       button({ label: "›", onClick: () => void page()?.forward() }),
@@ -272,7 +226,7 @@ const win = await openWindow({
         onChoose: chooseLogin,
         hidden: () => keys() === null,
       }),
-      button({ icon: "star", class: () => (current() ? "on" : ""), onClick: toggleStar }),
+      button({ icon: "star", class: () => (saved.current() ? "on" : ""), onClick: saved.toggleStar }),
     ),
     hstack(
       { padding: [6, 12], class: "notice", hidden: () => problem() === "" && note() === "" },
@@ -288,32 +242,7 @@ const win = await openWindow({
     ),
     hstack(
       { grow: 1, align: "stretch" },
-      sidebar({
-        shown: showSidebar,
-        tab,
-        onTab: setTab,
-        bookmarks: {
-          list: bookmarks,
-          current,
-          onOpen: (b) => go(b.url),
-          onRename: setRenaming,
-          onDelete: (b) => write("delete the bookmark", () => db.remove(b.id)),
-        },
-        history: {
-          rows,
-          any: () => allVisits().length > 0,
-          query,
-          search: historySearch,
-          onQuery: setQuery,
-          onOpen: (v) => go(v.url),
-          onBookmark: (v) => {
-            if (bookmarkFor(bookmarks(), v.url)) return;
-            write("add the bookmark", () => db.put(BOOKMARK, { url: v.url, title: titleFor(v.title, v.url) }));
-          },
-          onDelete: (v) => write("delete it from the history", () => forgetPage(v.url)),
-          onClear: () => setClearing(true),
-        },
-      }),
+      saved.sidebar(),
       vstack(
         { grow: 1, align: "center", justify: "center", gap: 12, padding: 24, hidden: () => refused() === null },
         label({ text: () => refused()?.title ?? "", weight: "bold", size: 16 }),
@@ -330,14 +259,7 @@ const win = await openWindow({
         { grow: 1, hidden: () => page() === null },
       ),
     ),
-    renameDialog({
-      target: renaming,
-      onSave: (b, name) => {
-        setRenaming(null);
-        write("rename the bookmark", () => db.update(b.id, { title: name }));
-      },
-      onCancel: () => setRenaming(null),
-    }),
+    ...saved.dialogs(),
     fillDialog({
       asked: toAgree,
       onFill: (a) => {
@@ -345,20 +267,6 @@ const win = await openWindow({
         fill(a.login, true);
       },
       onCancel: () => setAsked(null),
-    }),
-    clearDialog({
-      shown: clearing,
-      busy: clearBusy,
-      onClear: () => {
-        setClearBusy(true);
-        write("clear the history", () =>
-          removeAll({ type: VISIT }).finally(() => {
-            setClearBusy(false);
-            setClearing(false);
-          }),
-        );
-      },
-      onCancel: () => setClearing(false),
     }),
   );
 });
@@ -394,28 +302,5 @@ async function seedOnce(): Promise<void> {
     for (const s of SEEDS) await db.put(BOOKMARK, s);
   } catch (e) {
     console.error("Web couldn't make the first bookmarks:", e instanceof Error ? e.message : e);
-  }
-}
-
-/** Remove every document `q` finds, a batch at a time. */
-async function removeAll(q: { type: string; where?: Record<string, unknown> }): Promise<void> {
-  for (;;) {
-    const docs = await db.query({ ...q, limit: 200 });
-    if (docs.length === 0) return;
-    for (const d of docs) await db.remove(d.id);
-  }
-}
-
-/** Forget every visit to the page at `url`. */
-function forgetPage(url: string): Promise<void> {
-  return removeAll({ type: VISIT, where: { url } });
-}
-
-/** Forget visits older than {@link KEEP_DAYS}. A failure leaves them for next time. */
-async function forgetOld(): Promise<void> {
-  try {
-    await removeAll({ type: VISIT, where: { $created: { $lt: Date.now() - KEEP_DAYS * DAY_MS } } });
-  } catch (e) {
-    console.error("Web couldn't forget old history:", e instanceof Error ? e.message : e);
   }
 }

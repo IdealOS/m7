@@ -9,7 +9,9 @@
     "autostart": false,
     "permissions": [
       { "capability": "service:weblite" },
-      { "capability": "service:session" }
+      { "capability": "service:session" },
+      { "type": "Bookmark", "access": ["read", "write", "create"] },
+      { "type": "PageVisit", "access": ["read", "write", "create"] }
     ]
   },
   "scripts": {
