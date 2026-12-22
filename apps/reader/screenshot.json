@@ -5,12 +5,20 @@
       "data": {
         "blob": {
           "$blob": {
-            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+            "text": "%PDF-1.7\n% stands in for a PDF: the table shows only what the document says about it\n"
           }
         },
         "type": "application/pdf",
         "title": "Ideal OS Quick Start",
-        "pages": 3
+        "pages": 3,
+        "source": {
+          "path": "Documents/quick-start.pdf"
+        },
+        "created": 1794700800000,
+        "tags": [
+          "guide",
+          "start here"
+        ]
       }
     },
     {
@@ -18,12 +26,19 @@
       "data": {
         "blob": {
           "$blob": {
-            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+            "text": "%PDF-1.7\n% stands in for a PDF: the table shows only what the document says about it\n"
           }
         },
         "type": "application/pdf",
         "title": "Invoice 2026-0142",
-        "pages": 1
+        "pages": 1,
+        "source": {
+          "path": "Documents/Bills/invoice-2026-0142.pdf"
+        },
+        "created": 1793750400000,
+        "tags": [
+          "bills"
+        ]
       }
     },
     {
@@ -31,13 +46,39 @@
       "data": {
         "blob": {
           "$blob": {
-            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+            "text": "%PDF-1.7\n% stands in for a PDF: the table shows only what the document says about it\n"
           }
         },
         "type": "application/pdf",
         "title": "Ridge Loop Trail Guide",
-        "pages": 2
+        "pages": 2,
+        "source": {
+          "path": "Documents/ridge-loop-trail.pdf"
+        },
+        "created": 1781352000000,
+        "tags": [
+          "hiking",
+          "maps"
+        ]
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% another stand-in, for a PDF with no title, date or tags of its own\n"
+          }
+        },
+        "type": "application/pdf",
+        "pages": 12,
+        "source": {
+          "path": "Scans/scan-0007.pdf"
+        }
       }
     }
+  ],
+  "steps": [
+    "Invoice 2026-0142"
   ]
 }
