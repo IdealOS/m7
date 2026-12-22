@@ -9,12 +9,15 @@
 //    that fits the numbers near it, and near the end, the count of mines.
 //
 // It only asks the topology for neighbors, and numbers to be the sum of the mines
-// round a cell with at most one in each, so any shape of board works.
+// round a cell, so any shape of board works. A cell may hold more than one mine:
+// what's worked out of each cell is the fewest and the most it could, and the
+// rules above are the same reasoning with those in place of 0 and 1.
 
 import type { Topology } from "./topology.ts";
 
 const UNKNOWN = 0;
 const OPEN = 1;
+/** Mined, with a known number of mines. */
 const MINE = 2;
 /** Worked out to be safe, but not opened. */
 const SAFE = 3;
@@ -33,19 +36,32 @@ const HINTING: Work = { tries: 20_000 };
 
 export class Solver {
   readonly state: Uint8Array;
-  /** The cells worked out, in order: the easiest first. */
+  /** The fewest and the most mines each cell could hold. An unknown cell with a
+   * fewest above 0 is mined; only how many it holds is still to be found. */
+  readonly least: Int8Array;
+  readonly most: Int8Array;
+  /** The cells worked out to be safe or mined, in order: the easiest first. */
   readonly told: number[] = [];
   private readonly topology: Topology;
   private readonly numbers: ArrayLike<number>;
   private readonly work: Work;
   /** Whether cells worked out to be safe are opened, showing their numbers. */
   private readonly opens: boolean;
-  /** Of each cell's neighbors, how many are unknown, and how many are known mines. */
+  /** The most mines any cell may hold. */
+  private readonly cap: number;
+  /** Of each cell's neighbors: how many are unknown, the fewest and the most mines
+   * those could hold together, and how many mines are in the ones that are known. */
   private readonly unknown: Int16Array;
+  private readonly fewest: Int16Array;
+  private readonly fullest: Int16Array;
   private readonly found: Int16Array;
-  /** Cells and mines not yet worked out. */
+  /** Cells not yet worked out, those of them that may be safe, and the mines in them all. */
   left: number;
+  private unsure: number;
   minesLeft: number;
+  /** The fewest and the most mines the cells not worked out could hold. */
+  private leastLeft = 0;
+  private mostLeft: number;
   /** Numbers to look at again by rule 1, and by rule 2. */
   private readonly first: number[] = [];
   private readonly second: number[] = [];
@@ -54,20 +70,30 @@ export class Solver {
   private stamp = 0;
 
   /** `numbers` are read only for cells that are open. */
-  constructor(topology: Topology, numbers: ArrayLike<number>, mines: number, opens: boolean, work: Work = DEALING) {
+  constructor(topology: Topology, numbers: ArrayLike<number>, mines: number, opens: boolean, cap = 1, work: Work = DEALING) {
     const n = topology.count;
     this.topology = topology;
     this.numbers = numbers;
     this.work = work;
     this.opens = opens;
+    this.cap = cap;
     this.state = new Uint8Array(n);
     this.unknown = new Int16Array(n);
+    this.fewest = new Int16Array(n);
+    this.fullest = new Int16Array(n);
     this.found = new Int16Array(n);
+    this.least = new Int8Array(n);
+    this.most = new Int8Array(n).fill(cap);
     this.waiting = new Uint8Array(n);
     this.seen = new Int32Array(n);
     this.left = n;
+    this.unsure = n;
     this.minesLeft = mines;
-    for (let c = 0; c < n; c++) this.unknown[c] = topology.neighbors(c).length;
+    this.mostLeft = n * cap;
+    for (let c = 0; c < n; c++) {
+      this.unknown[c] = topology.neighbors(c).length;
+      this.fullest[c] = this.unknown[c] * cap;
+    }
   }
 
   /** `cell` is safe and its number shows. */
@@ -91,28 +117,67 @@ export class Solver {
     }
   }
 
-  private known(cell: number, as: number): void {
+  /** `cell` holds `mines`. */
+  private known(cell: number, as: number, mines = 0): void {
+    const [least, most] = [this.least[cell], this.most[cell]];
     this.state[cell] = as;
+    this.least[cell] = this.most[cell] = mines;
     this.left--;
-    if (as === MINE) this.minesLeft--;
+    if (least === 0) this.unsure--;
+    this.minesLeft -= mines;
+    this.leastLeft -= least;
+    this.mostLeft -= most;
     for (const n of this.topology.neighbors(cell)) {
       this.unknown[n]--;
-      if (as === MINE) this.found[n]++;
+      this.fewest[n] -= least;
+      this.fullest[n] -= most;
+      this.found[n] += mines;
       this.look(n);
     }
   }
 
-  private safe(cell: number): void {
-    if (this.state[cell] !== UNKNOWN) return;
-    this.told.push(cell);
-    if (this.opens) this.open(cell);
-    else this.known(cell, SAFE);
+  /** `cell` holds at least `from` and at most `to`. Returns whether that's news. */
+  private bound(cell: number, from: number, to: number): boolean {
+    const [least, most] = [this.least[cell], this.most[cell]];
+    const [lo, hi] = [Math.max(least, from), Math.min(most, to)];
+    if (this.state[cell] !== UNKNOWN || lo > hi || (lo === least && hi === most)) return false;
+    if (hi === 0) {
+      this.told.push(cell);
+      if (this.opens) this.open(cell);
+      else this.known(cell, SAFE);
+      return true;
+    }
+    if (least === 0 && lo > 0) this.told.push(cell);
+    if (lo === hi) {
+      this.known(cell, MINE, lo);
+      return true;
+    }
+    if (least === 0 && lo > 0) this.unsure--;
+    this.setBounds(cell, lo, hi);
+    return true;
   }
 
-  private mine(cell: number): void {
-    if (this.state[cell] !== UNKNOWN) return;
-    this.told.push(cell);
-    this.known(cell, MINE);
+  private setBounds(cell: number, lo: number, hi: number): void {
+    const [up, down] = [lo - this.least[cell], this.most[cell] - hi];
+    this.least[cell] = lo;
+    this.most[cell] = hi;
+    this.leastLeft += up;
+    this.mostLeft -= down;
+    for (const n of this.topology.neighbors(cell)) {
+      this.fewest[n] += up;
+      this.fullest[n] -= down;
+      this.look(n);
+    }
+  }
+
+  /** Drop what's only partly worked out: mines were moved among the unknown cells. */
+  forget(): void {
+    if (this.cap === 1) return;
+    for (let c = 0; c < this.state.length; c++) {
+      if (this.state[c] !== UNKNOWN || (this.least[c] === 0 && this.most[c] === this.cap)) continue;
+      if (this.least[c] > 0) this.unsure++;
+      this.setBounds(c, 0, this.cap);
+    }
   }
 
   /** The mines still to find round an open cell. */
@@ -121,19 +186,24 @@ export class Solver {
   }
 
   /** The numbers with something still to find round them. */
-  unfinished(): number[] {
+  private unfinished(): number[] {
     const out: number[] = [];
     for (let c = 0; c < this.state.length; c++) if (this.state[c] === OPEN && this.unknown[c] > 0) out.push(c);
     return out;
+  }
+
+  /** Those with a cell round them that may be safe. */
+  stuck(): number[] {
+    return this.unfinished().filter((c) => this.topology.neighbors(c).some((n) => this.state[n] === UNKNOWN && this.least[n] === 0));
   }
 
   unknownRound(cell: number): number[] {
     return this.topology.neighbors(cell).filter((c) => this.state[c] === UNKNOWN);
   }
 
-  /** Work out all that can be. Returns whether that's every cell. */
+  /** Work out all that can be. Returns whether that's which cells are safe, all of them. */
   run(): boolean {
-    while (this.left > 0) {
+    while (this.unsure > 0) {
       if (this.single() || this.count() || this.pairs() || this.whatIf()) continue;
       return false;
     }
@@ -145,27 +215,25 @@ export class Solver {
     while (this.first.length > 0) {
       const c = this.first.pop()!;
       this.waiting[c] &= ~1;
-      const unknown = this.unknown[c];
-      if (unknown === 0) continue;
-      const need = this.need(c);
-      if (need !== 0 && need !== unknown) continue;
+      if (this.unknown[c] === 0) continue;
+      // How many more than the fewest, and fewer than the most, the cells round it hold.
+      const more = this.need(c) - this.fewest[c];
+      const fewer = this.fullest[c] - this.need(c);
+      if (more >= this.cap && fewer >= this.cap) continue;
       for (const n of this.topology.neighbors(c)) {
-        if (this.state[n] !== UNKNOWN) continue;
-        if (need === 0) this.safe(n);
-        else this.mine(n);
+        if (this.state[n] === UNKNOWN) did = this.bound(n, this.most[n] - fewer, this.least[n] + more) || did;
       }
-      did = true;
     }
     return did;
   }
 
   private count(): boolean {
-    if (this.left === 0 || (this.minesLeft !== 0 && this.minesLeft !== this.left)) return false;
-    const mines = this.minesLeft > 0;
+    const { minesLeft, leastLeft, mostLeft } = this;
+    if (this.left === 0 || (minesLeft !== leastLeft && minesLeft !== mostLeft)) return false;
     for (let c = 0; c < this.state.length; c++) {
       if (this.state[c] !== UNKNOWN) continue;
-      if (mines) this.mine(c);
-      else this.safe(c);
+      const n = minesLeft === leastLeft ? this.least[c] : this.most[c];
+      this.bound(c, n, n);
     }
     return true;
   }
@@ -199,18 +267,20 @@ export class Solver {
     const onlyA = cells.filter((c) => !others.includes(c));
     const onlyB = others.filter((c) => !cells.includes(c));
     if (onlyA.length === 0 && onlyB.length === 0) return false;
+    // Those only round `a` hold this many more than those only round `b`.
     const more = this.need(a) - this.need(b);
-    if (more === onlyA.length) {
-      onlyA.forEach((c) => this.mine(c));
-      onlyB.forEach((c) => this.safe(c));
-      return true;
-    }
-    if (-more === onlyB.length) {
-      onlyB.forEach((c) => this.mine(c));
-      onlyA.forEach((c) => this.safe(c));
-      return true;
-    }
-    return false;
+    const sum = (of: Int8Array, cells: readonly number[]) => cells.reduce((n, c) => n + of[c], 0);
+    const [leastA, mostA, leastB, mostB] = [sum(this.least, onlyA), sum(this.most, onlyA), sum(this.least, onlyB), sum(this.most, onlyB)];
+    const overA = more + mostB - leastA;
+    const underA = mostA - more - leastB;
+    if (overA >= this.cap && underA >= this.cap) return false;
+    let did = false;
+    const tellA = () => onlyA.forEach((c) => (did = this.bound(c, this.most[c] - underA, this.least[c] + overA) || did));
+    const tellB = () => onlyB.forEach((c) => (did = this.bound(c, this.most[c] - overA, this.least[c] + underA) || did));
+    if (more < 0) tellB();
+    tellA();
+    if (more >= 0) tellB();
+    return did;
   }
 
   private whatIf(): boolean {
@@ -222,10 +292,10 @@ export class Solver {
     }
     let did = false;
     for (const group of joined(sums)) {
-      const { safe, mines } = forced(group, this.work.tries);
-      safe.forEach((c) => this.safe(c));
-      mines.forEach((c) => this.mine(c));
-      did ||= safe.length + mines.length > 0;
+      const told = forced(group, this.least, this.most, this.work.tries);
+      // The safe ones first.
+      for (const { cell, from, to } of told.filter((t) => t.to === 0)) did = this.bound(cell, from, to) || did;
+      for (const { cell, from, to } of told.filter((t) => t.to > 0)) did = this.bound(cell, from, to) || did;
     }
     return did;
   }
@@ -268,18 +338,21 @@ function joined(sums: readonly Sum[]): Sum[][] {
   return groups;
 }
 
-/** The cells of a group that are safe, or mines, in every arrangement that fits
- * its sums. For each cell and each way it could be, one arrangement is looked
- * for; each found settles the question for every cell in it. */
-function forced(sums: readonly Sum[], tries: number): { safe: number[]; mines: number[] } {
+/** The fewest and most mines the cells of a group hold in any arrangement that fits
+ * its sums, of those where that's less than the range given. For each cell and each
+ * number it could hold, one arrangement is looked for; each found settles the
+ * question for every cell in it. */
+function forced(sums: readonly Sum[], least: Int8Array, most: Int8Array, tries: number): { cell: number; from: number; to: number }[] {
   const cells = [...new Set(sums.flatMap((s) => s.cells))];
   const index = new Map(cells.map((c, i) => [c, i]));
   const of: number[][] = cells.map(() => []);
   sums.forEach((s, i) => s.cells.forEach((c) => of[index.get(c)!].push(i)));
   const need = sums.map((s) => s.need);
-  const free = sums.map((s) => s.cells.length);
+  // The fewest and the most the cells not filled in could hold.
+  const fewest = sums.map((s) => s.cells.reduce((n, c) => n + least[c], 0));
+  const fullest = sums.map((s) => s.cells.reduce((n, c) => n + most[c], 0));
   const value = new Int8Array(cells.length).fill(-1);
-  /** Bit 1: seen safe; bit 2: seen as a mine. */
+  /** Bit n: seen holding n. */
   const seen = new Uint8Array(cells.length);
   let budget = 0;
 
@@ -288,15 +361,17 @@ function forced(sums: readonly Sum[], tries: number): { safe: number[]; mines: n
     let ok = true;
     for (const s of of[i]) {
       need[s] -= v;
-      free[s]--;
-      if (need[s] < 0 || need[s] > free[s]) ok = false;
+      fewest[s] -= least[cells[i]];
+      fullest[s] -= most[cells[i]];
+      if (need[s] < fewest[s] || need[s] > fullest[s]) ok = false;
     }
     return ok;
   };
   const take = (i: number) => {
     for (const s of of[i]) {
       need[s] += value[i];
-      free[s]++;
+      fewest[s] += least[cells[i]];
+      fullest[s] += most[cells[i]];
     }
     value[i] = -1;
   };
@@ -304,62 +379,67 @@ function forced(sums: readonly Sum[], tries: number): { safe: number[]; mines: n
   const fill = (i: number): boolean | null => {
     while (i < cells.length && value[i] >= 0) i++;
     if (i === cells.length) {
-      for (let c = 0; c < cells.length; c++) seen[c] |= value[c] === 1 ? 2 : 1;
+      for (let c = 0; c < cells.length; c++) seen[c] |= 1 << value[c];
       return true;
     }
     if (budget-- <= 0) return null;
-    for (const v of [0, 1]) {
+    for (let v = least[cells[i]]; v <= most[cells[i]]; v++) {
       const r = put(i, v) ? fill(i + 1) : false;
       take(i);
       if (r !== false) return r;
     }
     return false;
   };
+  const possible = (i: number, v: number): boolean => {
+    if ((seen[i] & (1 << v)) !== 0) return true;
+    budget = tries;
+    const r = put(i, v) ? fill(0) : false;
+    take(i);
+    return r !== false;
+  };
 
-  const safe: number[] = [];
-  const mines: number[] = [];
-  for (let i = 0; i < cells.length; i++) {
-    for (const v of [0, 1]) {
-      if ((seen[i] & (v + 1)) !== 0) continue;
-      budget = tries;
-      const r = put(i, v) ? fill(0) : false;
-      take(i);
-      if (r !== false) continue;
-      (v === 1 ? safe : mines).push(cells[i]);
-      break;
-    }
-  }
-  return { safe, mines };
+  const told: { cell: number; from: number; to: number }[] = [];
+  cells.forEach((cell, i) => {
+    let [from, to] = [least[cell], most[cell]];
+    while (from < to && !possible(i, from)) from++;
+    while (to > from && !possible(i, to)) to--;
+    if (from > least[cell] || to < most[cell]) told.push({ cell, from, to });
+  });
+  return told;
 }
 
 /** A cell that can be told for certain, for the player to look at next. */
 export interface Hint {
   readonly cell: number;
   readonly mine: boolean;
+  /** How many mines it holds, if that can be told too. */
+  readonly count: number | null;
 }
 
 /** What can be told of a board with `open` cells showing `numbers`: a safe cell
- * to open if there is one, or a mine with no flag, the easiest to tell; null if
- * there's neither. */
+ * to open if there is one, or a mined one without its flags, the easiest to tell;
+ * null if there's neither. `cap` is the most mines a cell may hold. */
 export function findHint(
   topology: Topology,
   numbers: readonly number[],
   mines: number,
   open: readonly boolean[],
   flags: readonly number[],
+  cap = 1,
 ): Hint | null {
-  const solver = new Solver(topology, numbers, mines, false, HINTING);
+  const solver = new Solver(topology, numbers, mines, false, cap, HINTING);
   open.forEach((o, c) => o && solver.open(c));
   solver.run();
   const safe = solver.told.find((c) => solver.state[c] === SAFE);
-  if (safe !== undefined) return { cell: safe, mine: false };
-  const mine = solver.told.find((c) => solver.state[c] === MINE && flags[c] === 0);
-  return mine === undefined ? null : { cell: mine, mine: true };
+  if (safe !== undefined) return { cell: safe, mine: false, count: 0 };
+  const count = (c: number) => (solver.state[c] === MINE ? solver.least[c] : null);
+  const mine = solver.told.find((c) => solver.least[c] > 0 && (flags[c] === 0 || flags[c] !== (count(c) ?? flags[c])));
+  return mine === undefined ? null : { cell: mine, mine: true, count: count(mine) };
 }
 
 /** Whether the board can be cleared by logic alone, opening `first` first. */
-export function solvable(topology: Topology, numbers: readonly number[], mines: number, first: number): boolean {
-  const solver = new Solver(topology, numbers, mines, true);
+export function solvable(topology: Topology, numbers: readonly number[], mines: number, first: number, cap = 1): boolean {
+  const solver = new Solver(topology, numbers, mines, true, cap);
   solver.open(first);
   return solver.run();
 }
@@ -371,16 +451,16 @@ export function solvable(topology: Topology, numbers: readonly number[], mines: 
  * so a changed board is solved again from the start. Everything comes from `next`,
  * so the same board is always mended the same way. `effort` is taken from as it
  * works; returns false, the board left part way, if it's not coming right. */
-export function mend(topology: Topology, mines: number[], numbers: number[], first: number, next: () => number, effort: { left: number }): boolean {
+export function mend(topology: Topology, mines: number[], numbers: number[], first: number, next: () => number, effort: { left: number }, cap = 1): boolean {
   const total = mines.reduce((a, b) => a + b, 0);
   const pick = <T>(from: readonly T[]) => from[Math.floor(next() * from.length)];
   for (let round = 0; round < 20; round++) {
-    const solver = new Solver(topology, numbers, total, true);
+    const solver = new Solver(topology, numbers, total, true, cap);
     solver.open(first);
     let changed = false;
     for (let moves = 0; !solver.run(); moves++) {
       if (moves > 40 || effort.left-- <= 0) return false;
-      const stuck = solver.unfinished();
+      const stuck = solver.stuck();
       const hidden = mines.flatMap((_, c) => (solver.state[c] === UNKNOWN && !topology.neighbors(c).some((n) => solver.state[n] === OPEN) ? [c] : []));
       if (stuck.length === 0) return false;
       const near = solver.unknownRound(pick(stuck));
@@ -395,15 +475,17 @@ export function mend(topology: Topology, mines: number[], numbers: number[], fir
         const other = pick(outside);
         outside.splice(outside.indexOf(other), 1);
         const [from, to] = empty ? [cell, other] : [other, cell];
+        const moved = mines[from];
         mines[from] = 0;
-        mines[to] = 1;
-        for (const [at, by] of [[from, -1], [to, 1]]) {
+        mines[to] = moved;
+        for (const [at, by] of [[from, -moved], [to, moved]]) {
           for (const n of topology.neighbors(at)) {
             numbers[n] += by;
             solver.look(n);
           }
         }
       }
+      solver.forget();
       changed = true;
     }
     if (!changed) return true;

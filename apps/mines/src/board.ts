@@ -5,7 +5,7 @@
 // null when it does nothing.
 
 import { daySeed } from "./daily.ts";
-import type { Mode, Size } from "./modes.ts";
+import { type Mode, type Piles, SHARES, type Size } from "./modes.ts";
 import { random, shuffled } from "./random.ts";
 import { mend } from "./solver.ts";
 import type { Topology } from "./topology.ts";
@@ -21,12 +21,17 @@ export interface Game {
   /** The cell that must be opened first, or null for any: a daily puzzle's board
    * is laid round it, to be the same for everyone. */
   readonly start: number | null;
+  /** How mines pile up; null where a cell holds one at most. */
+  readonly piles: Piles | null;
   readonly topology: Topology;
 }
 
-export function makeGame(mode: Mode, size: Size, seed: number, noGuess: boolean): Game {
+/** The most mines a cell may hold. */
+export const mostIn = (game: Game): number => game.piles?.most ?? 1;
+
+export function makeGame(mode: Mode, size: Size, seed: number, noGuess: boolean, piles?: Piles | null): Game {
   const topology = mode.topology(size.cols, size.rows);
-  return { mode, size, seed, noGuess, date: null, start: null, topology };
+  return { mode, size, seed, noGuess, date: null, start: null, piles: mode.piles ? (piles ?? mode.piles) : null, topology };
 }
 
 /** The daily puzzle of `date`, in a mode that has one. */
@@ -55,7 +60,7 @@ export interface Board {
   readonly flags: readonly number[];
   /** The mine that was opened, which lost the game. */
   readonly exploded: number | null;
-  /** How many safe cells are still to open. */
+  /** How many safe cells are still to open (before the first is, with a mine to a cell). */
   readonly left: number;
 }
 
@@ -101,7 +106,12 @@ export function layField(game: Game, first: number): Field {
   const deal = (): number[] => {
     const order = shuffled(Array.from({ length: topology.count }, (_, i) => i), next);
     const mines = Array<number>(topology.count).fill(0);
-    for (const cell of order.filter((c) => !clear.has(c)).slice(0, size.mines)) mines[cell] = 1;
+    const free = order.filter((c) => !clear.has(c));
+    let left = size.mines;
+    for (let i = 0; left > 0; i++) {
+      mines[free[i]] = game.piles ? pile(game.piles, left, next) : 1;
+      left -= mines[free[i]];
+    }
     return mines;
   };
   const count = (mines: readonly number[]) => mines.map((_, cell) => mode.number(topology, mines, cell));
@@ -110,12 +120,18 @@ export function layField(game: Game, first: number): Field {
   if (game.noGuess) {
     const effort = { left: EFFORT };
     for (mines = [...dealt]; ; mines = deal(), numbers = count(mines)) {
-      sure = mend(topology, mines, numbers, first, next, effort);
+      sure = mend(topology, mines, numbers, first, next, effort, mostIn(game));
       if (sure || effort.left <= 0) break;
     }
     if (!sure) [mines, numbers] = [dealt, count(dealt)];
   }
   return { mines, numbers: numbers.map((n, cell) => (mines[cell] > 0 ? 0 : n)), sure };
+}
+
+/** How many mines the next mined cell gets, with `left` to go down. */
+function pile(piles: Piles, left: number, next: () => number): number {
+  if (next() >= SHARES[piles.often]) return 1;
+  return Math.min(left, piles.most === 3 && next() < 0.5 ? 3 : 2);
 }
 
 /** `b` with `cells` opened, and the cells round every 0 among them, and so on. */
@@ -142,13 +158,15 @@ const over = (b: Board) => b.exploded !== null || b.left === 0;
 export function reveal(game: Game, b: Board, cell: number): Board | null {
   if (over(b) || b.open[cell] || b.flags[cell] > 0) return null;
   if (!b.field && game.start !== null && cell !== game.start) return null;
-  return openCells(game, b, b.field ?? layField(game, cell), [cell]);
+  if (b.field) return openCells(game, b, b.field, [cell]);
+  const field = layField(game, cell);
+  return openCells(game, { ...b, left: field.mines.filter((m) => m === 0).length }, field, [cell]);
 }
 
-/** Put a flag on a closed cell, or take it off. */
-export function flag(b: Board, cell: number): Board | null {
+/** Put a flag on a closed cell, up to as many as it may hold mines, then take them off. */
+export function flag(game: Game, b: Board, cell: number): Board | null {
   if (over(b) || b.open[cell]) return null;
-  return { ...b, flags: b.flags.map((f, c) => (c === cell ? (f > 0 ? 0 : 1) : f)) };
+  return { ...b, flags: b.flags.map((f, c) => (c === cell ? (f + 1) % (mostIn(game) + 1) : f)) };
 }
 
 /** The closed, unflagged cells round `cell`. */
@@ -172,15 +190,25 @@ export function minesLeft(game: Game, b: Board): number {
 }
 
 /** What a cell shows. When the game is over, the mines show: flagged ones as
- * they are, and a flag with no mine under it crossed out. */
+ * they are, and a flag with no mine under it crossed out. (A cell flagged with
+ * the wrong number of mines shows its mines.) */
 export type Look = "closed" | "flag" | "wrong" | "mine" | "exploded" | "empty" | "number";
 
 export function look(b: Board, cell: number): Look {
   if (b.open[cell]) return b.field!.numbers[cell] === 0 ? "empty" : "number";
   if (b.exploded === cell) return "exploded";
   const mined = b.field !== null && b.field.mines[cell] > 0;
-  if (b.flags[cell] > 0) return b.exploded !== null && !mined ? "wrong" : "flag";
+  if (b.exploded !== null && b.flags[cell] > 0 && b.flags[cell] !== b.field!.mines[cell]) return mined ? "mine" : "wrong";
+  if (b.flags[cell] > 0) return "flag";
   if (!mined) return "closed";
   // A win flags the mines left.
   return b.exploded !== null ? "mine" : b.left === 0 ? "flag" : "closed";
+}
+
+/** How many flags or mines a cell shows, or its number. */
+export function amount(b: Board, cell: number): number {
+  const l = look(b, cell);
+  if (l === "number") return b.field!.numbers[cell];
+  if (l === "flag" && b.left > 0) return b.flags[cell];
+  return l === "flag" || l === "mine" || l === "exploded" ? b.field!.mines[cell] : 0;
 }

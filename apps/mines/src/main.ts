@@ -29,7 +29,7 @@ import {
   vstack,
 } from "@idealos/sdk";
 
-import { closedRound, look, minesLeft, status } from "./board.ts";
+import { amount, closedRound, look, minesLeft, status } from "./board.ts";
 import { keyAction } from "./cursor.ts";
 import { type Day, dayText } from "./daily.ts";
 import { CONTROLS, RULES } from "./howto.ts";
@@ -75,10 +75,10 @@ const dailyStats = () => stats().find((s) => s.mode === daily.id);
 
 /** Deal what was chosen; of the daily puzzle, today's. */
 function newGame(choice: Choice) {
-  const { mode, size, noGuess } = choice;
+  const { mode, size, noGuess, piles } = choice;
   const date = today();
   if (mode.daily) dispatch({ type: "daily", mode, date, practice: dayOf(dailyStats(), date) !== undefined });
-  else dispatch({ type: "new", seed: newSeed(), mode, size, noGuess });
+  else dispatch({ type: "new", seed: newSeed(), mode, size, noGuess, piles });
 }
 const again = () => newGame(session().game);
 
@@ -145,7 +145,7 @@ const win = await openWindow(
       if (now() === "lost") return undoOn() ? "A mine! Undo, or start again." : "That was a mine.";
       const { game, board, hint } = session();
       if (hint === "none") return "Nothing is certain here: take a guess.";
-      if (hint) return hint.mine ? "The cell in red is a mine." : "The cell in green is safe to open.";
+      if (hint) return hint.mine ? (game.piles === null ? "The cell in red is a mine." : hint.count ? `The cell in red holds ${countText(hint.count, "mine", "mines")}.` : "The cell in red holds a mine, or more.") : "The cell in green is safe to open.";
       if (game.date !== null) {
         const day = `${session().practice ? "Practice" : "Daily"}, ${dayText(game.date)}`;
         return board.field ? day : `${day} · start in green`;
@@ -237,7 +237,7 @@ const win = await openWindow(
         const { board } = session();
         return which().flatMap((t) => {
           const l = look(board, t.cell);
-          return l === "closed" || l === "empty" ? [] : [{ ...t, look: l, n: l === "number" ? board.field!.numbers[t.cell] : 0 }];
+          return l === "closed" || l === "empty" ? [] : [{ ...t, look: l, n: amount(board, t.cell) }];
         });
       });
       const contents = layers(
@@ -248,7 +248,11 @@ const win = await openWindow(
           const size = () => Math.round(at().cell * 0.56);
           const box = { x: () => px(m().x), y: () => px(m().y), w, h, align: "center", justify: "center" } as const;
           const shown = ICONS[l];
-          return vstack(box, shown ? icon({ name: shown[0], size, color: shown[1] }) : label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
+          if (!shown) return vstack(box, label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
+          if (n < 2) return vstack(box, icon({ name: shown[0], size, color: shown[1] }));
+          // Flags or mines, and how many.
+          const small = () => Math.round(at().cell * 0.42);
+          return hstack(box, icon({ name: shown[0], size: small, color: shown[1] }), label({ text: String(n), size: small, weight: "bold", color: shown[1] }));
         },
       );
       return [grounds, contents];
