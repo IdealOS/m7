@@ -6383,6 +6383,49 @@ mod culling_tests {
         (pixels, stats)
     }
 
+    /// How far two frames `width` pixels wide are apart.
+    #[derive(Debug, Default, PartialEq)]
+    struct Apart {
+        /// Pixels that aren't the same.
+        pixels: usize,
+        /// The most any channel of any pixel is off by, of 255.
+        worst: u8,
+        /// The first pixel that far off (x, y), and its colour in each frame.
+        at: Option<([usize; 2], [u8; 4], [u8; 4])>,
+    }
+
+    fn apart(got: &[u8], want: &[u8], width: usize) -> Apart {
+        assert_eq!(got.len(), want.len());
+        let mut out = Apart::default();
+        for (i, (g, w)) in got.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0).enumerate() {
+            let off = g.iter().zip(w).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            out.pixels += usize::from(off > 0);
+            if off > out.worst {
+                out.worst = off;
+                out.at = Some(([i % width, i / width], *g, *w));
+            }
+        }
+        out
+    }
+
+    fn assert_same(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert_eq!(apart.pixels, 0, "{apart:?}");
+    }
+
+    /// The same but for rounding: no channel off by more than one step of 255.
+    ///
+    /// For text straight on a flat background. A whole frame clears to the
+    /// background's colour and a partial one paints it with the backdrop's shader.
+    /// On the Pi 4's GPU (V3D) glyphs' soft edges, blended over the two, come out a
+    /// step apart here and there. It isn't the damage's edge cutting glyphs: a
+    /// partial frame of the whole screen has it too, and text on a quad, which both
+    /// frames paint, has none of it (#297).
+    fn assert_same_but_rounding(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert!(apart.worst <= 1, "{apart:?}");
+    }
+
     /// A small damage over a busy layer draws only what overlaps it, and the
     /// same pixels as a whole frame.
     #[test]
@@ -6399,8 +6442,7 @@ mod culling_tests {
         assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
         let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
         let (want, _) = frame(&mut fresh, &list, None);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 400);
     }
 
     /// Text under an opaque window in front isn't prepared; text only partly under
@@ -6439,8 +6481,7 @@ mod culling_tests {
         let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
         let (got, partial) = frame(&mut t, &list, Some(&damage));
         assert_eq!(partial.texts, 1);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 300);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 20, "the uncovered text shows: {inked}");
     }
@@ -6473,7 +6514,6 @@ mod culling_tests {
         let (want, _) = frame(&mut fresh, &list(&all), None);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 1000, "the text is drawn: {inked}");
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 320);
     }
 }
