@@ -757,8 +757,8 @@ and 4 of each five-window one. "Later" is every frame from the third on; "total"
 the median sum of one animation's frames; "on time" is one refresh after the frame
 before.
 
-**`display.buffered_windows` and `display.gpu_overlap` off, the defaults.** Frames
-wait for the GPU, so their times include it.
+**`display.buffered_windows` off, `display.gpu_overlap` off.** Frames wait for the
+GPU, so their times include it.
 
 | Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
 |---|---|---|---|---|---|---|---|
@@ -773,8 +773,8 @@ wait for the GPU, so their times include it.
 | open 5 | off | 66.9 ms | 43.4 ms | 52.1 / 105.7 ms | 538 ms | 11% | 0% |
 | open 5 | on | 62.0 ms | 67.3 ms | 46.1 / 140.8 ms | 526 ms | 11% | 46% |
 
-**Both on, as the Pi is set.** Frames flip once submitted, so their times leave out
-the GPU: don't compare them with the table above.
+**`display.buffered_windows` on, `display.gpu_overlap` on.** Frames flip once
+submitted, so their times leave out the GPU: don't compare them with the table above.
 
 | Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
 |---|---|---|---|---|---|---|---|
@@ -793,23 +793,44 @@ the GPU: don't compare them with the table above.
 
 A frame that only moves the plane costs under 1 ms, against about 10 ms to draw the
 window again without buffers, or 3 ms to composite its buffer. Drawing it into the
-plane's buffer comes first, and costs 7 to 30 ms of the first or second frame. So by
-default the plane saves an opening or closing window about half its frame time;
-buffered, it's about even. A minimizing window ends in the top bar, which is drawn
+plane's buffer comes first, and costs 7 to 30 ms of the first or second frame. So with
+both settings off the plane saves an opening or closing window about half its frame
+time; with both on, it's about even. A minimizing window ends in the top bar, which is drawn
 over it, so it leaves the plane partway and is drawn again on the GPU: that one frame
-took 40 to 89 ms in all 12 default runs. So **opening and closing go on the plane;
+took 40 to 89 ms in all 12 runs with both settings off. So **opening and closing go on the plane;
 minimizing and restoring stay on the GPU**. Zooming wasn't timed, and stays on the
 GPU too: it draws two pictures of the window, one over the other, and a plane could
 take only the top one (`winanim.rs`).
 
+**The change, timed: `display.buffered_windows` off, `display.gpu_overlap` on.** The
+same build, merged with main e0a40590, with every animation on the plane (before)
+against only opening and closing (after). Before, after, after, before, two rounds
+each: 12 runs of each case. These times leave out the GPU too.
+
+| Case | | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| minimize | before | 3.7 ms | 20.9 ms | 5.9 / 48.3 ms | 102 ms | 70% | 48% |
+| minimize | after | 4.0 ms | 19.9 ms | 7.0 / 14.7 ms | 105 ms | **85%** | 0% |
+| restore | before | 31.7 ms | 7.7 ms | 4.5 / 25.5 ms | 94 ms | 97% | 45% |
+| restore | after | 31.8 ms | 9.9 ms | 6.1 / 11.3 ms | 112 ms | 97% | 0% |
+| open | before | 37.1 ms | 14.8 ms | 0.6 / 7.8 ms | 60 ms | 97% | 89% |
+| open | after | 38.2 ms | 13.8 ms | 0.6 / 4.6 ms | 58 ms | 99% | 90% |
+| close | before | 30.6 ms | 0.8 ms | 0.8 / 7.3 ms | 36 ms | 100% | 100% |
+| close | after | 32.9 ms | 0.9 ms | 0.8 / 9.4 ms | 43 ms | 100% | 100% |
+
+Minimizing shows 12 frames instead of 10, and its slowest is 24 ms instead of 48.
+Restoring keeps its pace: it costs more in all, but loses the frame of up to 27 ms
+where it changed over. Opening and closing draw as before.
+
 Limits: only six widgets were under the animating windows, against #167's 20 app
-windows. The five-window cases have 4 runs each, and closing five by default managed
-only about two frames either way, so it's left out. One minimize without the plane
+windows. The five-window cases have 4 runs each, and closing five with both
+settings off managed only about two frames either way, so it's left out. One minimize without the plane
 wasn't logged. The compositor was a test build of PR 1150's source with each frame's
-time added to its log; for the defaults it also ignored those two saved settings. The
-rest of the system was what was installed at the time: for the defaults, main 8c7292e5
-with #213's build of the compositor and Inspector; for the other table, the one before
-it, whose commit wasn't recorded. Nobody watched the screen.
+time added to its log, and settings the saved ones couldn't change. The rest of the
+system was what was installed at the time: for the first table, main 8c7292e5 with
+#213's build of the compositor and Inspector; for the second, the one before it, whose
+commit wasn't recorded; for the last, whatever was there at 03:28 UTC (only its
+compositor, sha256 cbe03974, was noted, and it wasn't the one timed). Nobody watched the screen.
 
 ### R2 in the renderer: a small change drawn aside and copied in (#369)
 
