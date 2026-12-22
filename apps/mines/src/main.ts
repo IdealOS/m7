@@ -168,6 +168,18 @@ const win = await openWindow(
     const topology = () => session().game.topology;
     const at = memo(() => place(topology(), area()));
     const cells = memo(() => Array.from({ length: topology().count }, (_, cell) => cell));
+    /** How big a cell's box is. */
+    const w = () => topology().shape.w * at().cell;
+    const h = () => topology().shape.h * at().cell;
+    /** A cell's edge as path data, `inset` px in from it. */
+    const edge = (inset: number): string => {
+      const { corners } = topology().shape;
+      const s = at().cell;
+      const square = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => ({ x, y }));
+      const [cx, cy] = [w() / 2, h() / 2];
+      const k = 1 - (2 * inset) / s;
+      return `M${(corners ?? square).map((p) => `${(cx + (p.x * s - cx) * k).toFixed(2)} ${(cy + (p.y * s - cy) * k).toFixed(2)}`).join("L")}Z`;
+    };
     /** Where a cell's box is, on the board. */
     const x = (cell: number) => topology().at(cell).x * at().cell;
     const y = (cell: number) => topology().at(cell).y * at().cell;
@@ -186,8 +198,19 @@ const win = await openWindow(
       if (l === "empty" || l === "number" || l === "mine") return "sunk";
       return pressed().has(cell) ? "held" : "closed";
     };
-    const grounds = layers(cells, String, (c) => {
+    const FILLS: Record<string, [fill: string, stroke: string]> = {
+      closed: ["linear-gradient(180deg, var(--closed), var(--closed-end))", "$closed-edge"],
+      held: ["$closed-end", "$closed-edge"],
+      sunk: ["$sunk", "$sunk-edge"],
+      exploded: ["#e5484d", "#b42318"],
+    };
+    const cornered = () => topology().shape.corners !== null;
+    const inside = memo(() => edge(1.5));
+    const grounds = layers(cells, (cell) => `${cornered()}:${cell}`, (c) => {
       const cell = c();
+      if (cornered()) {
+        return path({ x: () => x(cell), y: () => y(cell), w, h, d: inside, fill: () => FILLS[ground(cell)][0], stroke: () => FILLS[ground(cell)][1], stroke_width: 1 });
+      }
       // A little gap between cells. (The shape of the board may change under a
       // cell on its way out.)
       return rect({ x: () => x(cell) + 1, y: () => y(cell) + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => ground(cell) });
@@ -213,7 +236,7 @@ const win = await openWindow(
       (m) => {
         const { cell, look: l, n } = m();
         const size = () => Math.round(at().cell * 0.56);
-        const box = { x: () => x(cell), y: () => y(cell), w: () => at().cell, h: () => at().cell, align: "center", justify: "center" } as const;
+        const box = { x: () => x(cell), y: () => y(cell), w, h, align: "center", justify: "center" } as const;
         const shown = ICONS[l];
         return vstack(box, shown ? icon({ name: shown[0], size, color: shown[1] }) : label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
       },
@@ -225,12 +248,9 @@ const win = await openWindow(
         hidden: () => cell() === null,
         x: () => x(cell() ?? 0),
         y: () => y(cell() ?? 0),
-        w: () => at().cell,
-        h: () => at().cell,
-        d: () => {
-          const s = at().cell - 1.5;
-          return `M1.5 1.5H${s}V${s}H1.5Z`;
-        },
+        w,
+        h,
+        d: () => edge(1.5),
         fill: "none",
         stroke,
         stroke_width: 3,

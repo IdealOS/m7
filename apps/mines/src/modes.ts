@@ -1,7 +1,7 @@
 // The modes: what shape the board is and what a number on it means. A mode's
 // sizes are the ones the New Game dialog offers, beside a custom one.
 
-import { square, type Topology } from "./topology.ts";
+import { hexagonal, square, type Topology } from "./topology.ts";
 
 export interface Size {
   readonly id: string;
@@ -37,6 +37,22 @@ export const classic: Mode = {
   number: (topology, mines, cell) => topology.neighbors(cell).reduce((n, c) => n + mines[c], 0),
 };
 
+/** With six cells round each instead of eight, numbers run lower: the mines are
+ * thicker, to leave about as few blank cells as the square game's sizes do. (Any
+ * more on Expert, and a few boards in a thousand can't be dealt with no guess.) */
+export const hexagons: Mode = {
+  ...classic,
+  id: "hexagonal",
+  name: "Hexagonal",
+  summary: "Six-sided cells, each with six round it, so the patterns you know from squares don't hold.",
+  sizes: [
+    { id: "beginner", name: "Beginner", cols: 9, rows: 9, mines: 13 },
+    { id: "intermediate", name: "Intermediate", cols: 16, rows: 16, mines: 50 },
+    { id: "expert", name: "Expert", cols: 30, rows: 16, mines: 115 },
+  ],
+  topology: hexagonal,
+};
+
 export const daily: Mode = {
   ...classic,
   id: "daily",
@@ -46,7 +62,7 @@ export const daily: Mode = {
   daily: true,
 };
 
-export const MODES: readonly Mode[] = [classic, daily];
+export const MODES: readonly Mode[] = [classic, hexagons, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;

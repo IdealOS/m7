@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { layField, makeGame } from "../src/board.ts";
-import { classic, customSize } from "../src/modes.ts";
+import { classic, customSize, hexagons, type Mode } from "../src/modes.ts";
 import { findHint, solvable } from "../src/solver.ts";
 import { square } from "../src/topology.ts";
 
@@ -50,10 +50,10 @@ test("the count of mines settles the end", () => {
   assert.deepEqual(hint(b), { cell: 0, mine: false });
 });
 
-test("1,000 seeded Expert deals, and the other sizes', are all solved by logic", () => {
-  for (const size of classic.sizes) {
+function allSolved(mode: Mode) {
+  for (const size of mode.sizes) {
     for (let seed = 1; seed <= 1000; seed++) {
-      const game = makeGame(classic, size, seed, true);
+      const game = makeGame(mode, size, seed, true);
       const first = (seed * 37) % game.topology.count;
       const { mines, numbers, sure } = layField(game, first);
       assert.ok(sure, `${size.id} ${seed}`);
@@ -62,7 +62,11 @@ test("1,000 seeded Expert deals, and the other sizes', are all solved by logic",
       assert.ok(solvable(game.topology, numbers, size.mines, first), `${size.id} ${seed} is solved from the start`);
     }
   }
-});
+}
+
+test("1,000 seeded Expert deals, and the other sizes', are all solved by logic", () => allSolved(classic));
+
+test("and so are as many of the hexagonal board's", () => allSolved(hexagons));
 
 test("a seed and first cell always deal the same board", () => {
   const field = () => layField(makeGame(classic, classic.sizes[2], 77, true), 200);
