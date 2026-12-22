@@ -232,6 +232,7 @@ await openWindow(
         { grow: 1, class: "page", control: pageScroll, hidden: () => shown() === null },
         html({
           doc: () => shown()?.page.htmlTree ?? null,
+          webPage: true,
           images: () => ({ ...shown()?.images }),
           source: () => `web-lite ${shown()?.page.url ?? ""}`,
           textScale,

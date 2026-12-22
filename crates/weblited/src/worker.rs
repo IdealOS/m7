@@ -99,10 +99,14 @@ pub enum Answer {
 /// What the worker does with a page's `body`.
 pub fn work(job: &Job, body: &[u8]) -> Answer {
     let text = text(body, job.charset.as_deref());
-    // Websites are laid out as simplehtml lays out any untrusted page. This is
-    // the one place that says so.
+    // Laid out as a page of its own, with flexbox, grid and positioning, which
+    // mail doesn't get. This is the one place that says so.
     let page = |html: &str| {
-        Answer::Page(Box::new(simplehtml::normalize_at(html, Some(&job.url), &simplehtml::Limits::default())))
+        Answer::Page(Box::new(simplehtml::normalize_web(
+            html,
+            Some(&job.url),
+            &simplehtml::Limits::default(),
+        )))
     };
     if job.plain {
         let text = text.replace('&', "&amp;").replace('<', "&lt;");
@@ -180,7 +184,8 @@ pub fn run(program: &Path, job: &Job, body: &[u8], sandboxed: bool) -> Result<An
     checked(&out)
 }
 
-/// The worker's answer, if it's one it may give: a valid, untrusted tree, or
+/// The worker's answer, if it's one it may give: a valid tree of a web page
+/// (never a first-party one), or
 /// no more sheets than allowed.
 pub fn checked(out: &[u8]) -> Result<Answer, String> {
     let mut answer: Answer =
@@ -191,7 +196,9 @@ pub fn checked(out: &[u8]) -> Result<Answer, String> {
         }
         Answer::Sheets(_) => {}
         Answer::Page(doc) => {
-            doc.demote();
+            if doc.profile != simplehtml::Profile::Web {
+                doc.demote();
+            }
             doc.validate(&simplehtml::Limits::default())
                 .map_err(|e| format!("weblite-worker's tree: {e}"))?;
             if let Some(t) = &mut doc.title {
@@ -268,5 +275,9 @@ mod tests {
         // A worker can't make a page first-party.
         let own = Answer::Page(Box::new(simplehtml::normalize_first_party("<p>x")));
         assert_eq!(doc(checked(&json(&own)).unwrap()).profile, simplehtml::Profile::Untrusted);
+        // One it makes from a website stays a web page.
+        let job = Job { url: "https://harbour.example/".into(), charset: None, plain: false, sheets: None };
+        let web = work(&job, b"<div style='display: flex'><p>a<p>b</div>");
+        assert_eq!(doc(checked(&json(&web)).unwrap()).profile, simplehtml::Profile::Web);
     }
 }

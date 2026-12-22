@@ -1264,6 +1264,11 @@ export interface HtmlProps extends Common {
    * page is taken as untrusted, whatever made it says. Never set it for mail,
    * feed items or anything else from outside the app. */
   firstParty?: boolean;
+  /** The page is a website's, shown as a page of its own (Web Lite), made by
+   * simplehtml's `normalize_web`: it's laid out with flexbox, grid and
+   * positioning too. Without it, such a page is laid out as mail is. It gets
+   * nothing else that first-party pages do, and wins over `firstParty`. */
+  webPage?: boolean;
   /** The page from outside the app follows the theme anyway: in a dark one
    * its colours are turned dark, as a help page's are, instead of it being
    * shown on white as a browser would. For pages that are mostly plain text

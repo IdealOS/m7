@@ -37,6 +37,7 @@ the compositor checks separately (simplehtml's CONTRIBUTING.md).
 | --- | --- |
 | `doc` | The page's tree, from the worker. `null` shows nothing. |
 | `firstParty` | The page comes with the app (help, the app store), so it may use what first-party pages may. Never for mail, feeds or anything else from outside. |
+| `webPage` | The page is a website's, shown as a page of its own (Web Lite), so it's laid out with flexbox, grid and positioning. It gets nothing else that first-party pages do, and wins over `firstParty`. |
 | `source` | Where it came from (`mail 1234`), named in the log if the page can't be laid out. |
 | `followTheme` | A page from outside follows the dark theme anyway (Feeds' articles). Colours only. |
 | `textScale` | Its text's size, 0.5 to 3. |
@@ -80,13 +81,16 @@ them:
 
 ## Profiles: what a page may use
 
-simplehtml lays out two kinds of page, and the node decides which is which.
-Only a node with `firstParty` gets a first-party page. A tree that only says
-it's first-party is still demoted.
+simplehtml lays out three kinds of page, and the node decides which is which.
+Only a node with `firstParty` gets a first-party page, and only one with
+`webPage` gets a web page. A tree that only says it's either is still demoted.
 
-- **Untrusted** (mail, feeds, the web): the CSS that email uses, within limits
+- **Untrusted** (mail, feeds): the CSS that email uses, within limits
   on size and depth. No script, forms, fixed positioning, animation or web
   fonts.
+- **Web** (Web Lite): also flexbox, grid and positioning, and with them
+  shadows and gradients, within the same limits. Nothing else that
+  first-party pages get.
 - **First-party** (help, the app store): also flexbox and the app-layout
   features listed in simplehtml's README, such as shadows, gradients,
   positioning and grid, and buttons that send commands.
