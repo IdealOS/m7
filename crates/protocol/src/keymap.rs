@@ -610,6 +610,122 @@ impl ModKeys {
     }
 }
 
+/// A modifier, as keymaps write it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Modifier {
+    Mod,
+    Sys,
+    Alt,
+    Shift,
+}
+
+impl Modifier {
+    const ALL: [(Modifier, &str); 4] =
+        [(Modifier::Mod, "Mod"), (Modifier::Sys, "Sys"), (Modifier::Alt, "Alt"), (Modifier::Shift, "Shift")];
+
+    /// Whether it's down, with `held` down and the user's choice of `keys`.
+    pub fn is_held(self, held: Held, keys: ModKeys) -> bool {
+        match self {
+            Modifier::Mod => held.has(keys.mod_key()),
+            Modifier::Sys => held.has(keys.sys()),
+            Modifier::Alt => held.has(keys.alt()),
+            Modifier::Shift => held.shift,
+        }
+    }
+}
+
+impl FromStr for Modifier {
+    type Err = String;
+
+    /// Reads `Shift`, in any case.
+    fn from_str(s: &str) -> Result<Modifier, String> {
+        let found = Modifier::ALL.iter().find(|(_, name)| name.eq_ignore_ascii_case(s));
+        found.map(|(m, _)| *m).ok_or_else(|| format!("{s:?} is not Mod, Sys, Alt or Shift"))
+    }
+}
+
+/// Which modifier, held as the pointer clicks and drags, asks for what. `None` is
+/// no key. One modifier may ask for several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerKeys {
+    /// `constrain`: a drag keeps to one way, a shape or steps of a turn.
+    pub constrain: Option<Modifier>,
+    /// `add-to-selection`: a click adds to what's selected, or takes away from it.
+    pub add_to_selection: Option<Modifier>,
+    /// `duplicate`: a drag moves a copy.
+    pub duplicate: Option<Modifier>,
+}
+
+impl Default for PointerKeys {
+    fn default() -> PointerKeys {
+        PointerKeys {
+            constrain: Some(Modifier::Shift),
+            add_to_selection: Some(Modifier::Shift),
+            duplicate: Some(Modifier::Alt),
+        }
+    }
+}
+
+impl PointerKeys {
+    /// What `held` asks of the pointer.
+    pub fn held(&self, held: Held, keys: ModKeys) -> PointerMods {
+        let on = |m: Option<Modifier>| m.is_some_and(|m| m.is_held(held, keys));
+        PointerMods {
+            constrain: on(self.constrain),
+            add_to_selection: on(self.add_to_selection),
+            duplicate: on(self.duplicate),
+        }
+    }
+
+    /// A profile's `pointer`, over the defaults: `{"constrain": "Alt"}`, with
+    /// `false` for no key. What it can't mean is left out, and said in `problems`.
+    fn read(value: Option<&serde_json::Value>, problems: &mut Vec<String>) -> PointerKeys {
+        let mut all = PointerKeys::default();
+        for (name, key) in value.and_then(serde_json::Value::as_object).into_iter().flatten() {
+            let slot = match name.as_str() {
+                "constrain" => &mut all.constrain,
+                "add-to-selection" => &mut all.add_to_selection,
+                "duplicate" => &mut all.duplicate,
+                _ => {
+                    problems.push(format!("no pointer modifier {name:?}"));
+                    continue;
+                }
+            };
+            match key {
+                serde_json::Value::Bool(false) => *slot = None,
+                serde_json::Value::String(key) => match key.parse() {
+                    Ok(m) => *slot = Some(m),
+                    Err(e) => problems.push(format!("{name}: {e}")),
+                },
+                other => problems.push(format!("{name}: {other} is not a modifier")),
+            }
+        }
+        all
+    }
+}
+
+/// What the modifiers held ask of a click or a drag, whichever keys they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PointerMods {
+    pub constrain: bool,
+    pub add_to_selection: bool,
+    pub duplicate: bool,
+}
+
+impl PointerMods {
+    /// Those held, as events name them.
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        [
+            ("constrain", self.constrain),
+            ("add_to_selection", self.add_to_selection),
+            ("duplicate", self.duplicate),
+        ]
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(name, _)| name)
+    }
+}
+
 /// How [`Chord::label`] names keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStyle {
@@ -791,6 +907,7 @@ pub struct Profile {
     pub mods: ModKeys,
     /// Its own bindings. `None` unbinds a chord.
     pub keys: Keymap,
+    pub pointer: PointerKeys,
 }
 
 impl Profile {
@@ -798,12 +915,18 @@ impl Profile {
     /// They can't be changed, only copied.
     pub fn shipped() -> Vec<Profile> {
         [("Default", ModKeys::MAC), ("PC-style", ModKeys::PC)]
-            .map(|(name, mods)| Profile { name: name.to_owned(), mods, keys: Keymap::default() })
+            .map(|(name, mods)| Profile {
+                name: name.to_owned(),
+                mods,
+                keys: Keymap::default(),
+                pointer: PointerKeys::default(),
+            })
             .into()
     }
 
     /// The profile stored as `value`: `{mod_key, sys_key, keys: {context: {chord:
-    /// action}}}`, with `false` for a chord it unbinds (db drops a `null`). What it
+    /// action}}, pointer: {name: modifier}}`, with `false` for a chord it unbinds, or
+    /// a pointer modifier it turns off (db drops a `null`). What it
     /// can't mean is left out, and said in the second part, so one bad line doesn't
     /// take the user's other keys away.
     pub fn read(name: &str, value: &serde_json::Value) -> (Profile, Vec<String>) {
@@ -829,7 +952,8 @@ impl Profile {
             }
         }
         let mods = ModKeys::from_settings(mod_key("mod_key"), mod_key("sys_key"));
-        (Profile { name: name.to_owned(), mods, keys }, problems)
+        let pointer = PointerKeys::read(value.get("pointer"), &mut problems);
+        (Profile { name: name.to_owned(), mods, keys, pointer }, problems)
     }
 }
 
@@ -991,6 +1115,29 @@ mod tests {
         assert_eq!(profile.keys.0[&Context::Global].0.len(), 1);
         assert_eq!(problems.len(), 5, "{problems:?}");
         assert_eq!(Profile::read("Mine", &serde_json::json!("x")).0.keys, Keymap::default());
+    }
+
+    #[test]
+    fn a_profile_says_what_modifiers_ask_of_the_pointer() {
+        let read = |v: serde_json::Value| Profile::read("Mine", &serde_json::json!({"pointer": v}));
+        let held = |p: &Profile, held: Held| p.pointer.held(held, p.mods).names().collect::<Vec<_>>();
+        let shift = Held { shift: true, ..Held::default() };
+        let alt = Held { alt: true, ..Held::default() };
+        let command = Held { command: true, ..Held::default() };
+        let (usual, problems) = Profile::read("Mine", &serde_json::json!({}));
+        assert!(problems.is_empty());
+        assert_eq!(held(&usual, shift), ["constrain", "add_to_selection"]);
+        assert_eq!(held(&usual, alt), ["duplicate"]);
+        assert!(held(&usual, command).is_empty());
+        let (own, problems) = read(serde_json::json!({"constrain": "mod", "duplicate": false}));
+        assert!(problems.is_empty());
+        assert_eq!(held(&own, command), ["constrain"]);
+        assert_eq!(held(&own, shift), ["add_to_selection"], "what it doesn't say stays");
+        assert!(held(&own, alt).is_empty());
+        // Whichever key Mod is.
+        assert_eq!(own.pointer.held(Held { ctrl: true, ..Held::default() }, ModKeys::PC).names().count(), 1);
+        let (bad, problems) = read(serde_json::json!({"constrain": "Hyper", "duplicate": 3, "spin": "Alt"}));
+        assert_eq!((bad.pointer, problems.len()), (PointerKeys::default(), 3), "{problems:?}");
     }
 
     #[test]

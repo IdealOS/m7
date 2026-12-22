@@ -31,12 +31,12 @@
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 // - Group effects: groups faded as one, cut to a path, masked and blended.
 // - SVG and PDF: a slide with an imported SVG file on it, exported as each.
-// - Editing: objects to select, drag, scale, turn and reshape, by pointer or
+// - Editing: objects to select, drag, copy, scale, turn and reshape, by pointer or
 //   keyboard, snapping to each other, guides and a grid, with undo.
 
 import style from "./style.css";
-import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
-import { edited, item, redo, start, undo, type Item } from "./drawing.ts";
+import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, untrack, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { duplicated, edited, item, redo, start, undo, type Item } from "./drawing.ts";
 import { POSTCARD } from "./postcard.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { curveFrom, DRAWN_BY, drawnBy, FAMILIES, ladder, proseLines, px, readout, sweepSize, THRESHOLD, type Frames } from "./type.ts";
@@ -91,6 +91,7 @@ const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten"] 
 /** What the Editing panel starts with. */
 const LEAF = "M10 190 C10 80 90 10 190 10 C190 120 120 190 10 190 Z";
 const WAVE = "M0 60 C40 0 80 0 120 60 C160 120 200 120 240 60";
+const CARD = "M16 0 H244 A16 16 0 0 1 260 16 V134 A16 16 0 0 1 244 150 H16 A16 16 0 0 1 0 134 V16 A16 16 0 0 1 16 0 Z";
 const DRAWING: readonly Item[] = [
   item("card", 80, 70, 260, 150),
   item("title", 420, 80, 330, 60),
@@ -731,20 +732,41 @@ function editing(): UiNode {
   const [grid, setGrid] = signal(false);
   const [guides, setGuides] = signal(true);
   const [last, setLast] = signal("Nothing changed yet.");
-  const of = (name: string) => drawing().now.find((i) => i.name === name)!;
-  const place = (name: string) => ({
-    object: name,
-    x: () => of(name).x,
-    y: () => of(name).y,
-    w: () => of(name).w,
-    h: () => of(name).h,
+  const place = (i: () => Item) => ({
+    object: untrack(i).name,
+    x: () => i().x,
+    y: () => i().y,
+    w: () => i().w,
+    h: () => i().h,
   });
-  const turns = (name: string) => ({
-    ...place(name),
-    scale_x: () => of(name).scale_x,
-    scale_y: () => of(name).scale_y,
-    rotate: () => of(name).rotate,
+  const turns = (i: () => Item) => ({
+    ...place(i),
+    scale_x: () => i().scale_x,
+    scale_y: () => i().scale_y,
+    rotate: () => i().rotate,
   });
+  const shape = (i: () => Item): UiNode => {
+    switch (untrack(i).looks) {
+      case "card":
+        return group(
+          turns(i),
+          path({ x: 0, y: 0, w: 260, h: 150, d: CARD, fill: "linear-gradient(120deg, #6366f1, #ec4899)" }),
+          label({ x: 24, y: 50, w: 220, h: 50, text: "A group", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
+        );
+      case "title":
+        return label({ ...place(i), text: "A label, resized", size: 36, color: "$text", class: "inter" });
+      case "leaf":
+        return group(turns(i), path({ x: 0, y: 0, w: 200, h: 200, d: () => i().d, fill: "#16a34a" }));
+      case "wave":
+        return path({ ...place(i), d: () => i().d, stroke: "#ea580c", stroke_width: 10, stroke_cap: "round" });
+      default:
+        return group(
+          turns(i),
+          rect({ x: 0, y: 0, w: 150, h: 110, color: "#fde047" }),
+          label({ x: 14, y: 14, w: 122, h: 80, text: "Turn me", size: 26, color: "#713f12", class: "inter" }),
+        );
+    }
+  };
   return vstack(
     { gap: 10 },
     hstack(
@@ -760,7 +782,7 @@ function editing(): UiNode {
       text: () =>
         points()
           ? "Drag a point, or Tab to one and use the arrows. Escape when you're done."
-          : "Click or Tab to select, drag or use the arrows to move, Alt and arrows to resize, [ and ] to turn. Double-click a shape for its points.",
+          : "Click or Tab to select, drag or use the arrows to move, Alt and drag to copy, Alt and arrows to resize, [ and ] to turn. Double-click a shape for its points.",
       class: "note",
     }),
     group(
@@ -779,6 +801,12 @@ function editing(): UiNode {
           points,
           onPoints: setPoints,
           onEdit: (e) => {
+            if (e.duplicate) {
+              const { history, names } = duplicated(drawing(), e.changes);
+              setDrawing(history);
+              setSelection(names);
+              return setLast(`copy: ${names.join(", ")}`);
+            }
             setDrawing(edited(drawing(), e.changes));
             setLast(`${e.by}: ${e.changes.map((c) => c.object).join(", ")}`);
           },
@@ -794,19 +822,7 @@ function editing(): UiNode {
           stroke_width: 0,
           hidden: () => !grid(),
         }),
-        group(
-          turns("card"),
-          path({ x: 0, y: 0, w: 260, h: 150, d: "M16 0 H244 A16 16 0 0 1 260 16 V134 A16 16 0 0 1 244 150 H16 A16 16 0 0 1 0 134 V16 A16 16 0 0 1 16 0 Z", fill: "linear-gradient(120deg, #6366f1, #ec4899)" }),
-          label({ x: 24, y: 50, w: 220, h: 50, text: "A group", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
-        ),
-        label({ ...place("title"), text: "A label, resized", size: 36, color: "$text", class: "inter" }),
-        group(turns("leaf"), path({ x: 0, y: 0, w: 200, h: 200, d: () => of("leaf").d, fill: "#16a34a" })),
-        path({ ...place("wave"), d: () => of("wave").d, stroke: "#ea580c", stroke_width: 10, stroke_cap: "round" }),
-        group(
-          turns("note"),
-          rect({ x: 0, y: 0, w: 150, h: 110, color: "#fde047" }),
-          label({ x: 14, y: 14, w: 122, h: 80, text: "Turn me", size: 26, color: "#713f12", class: "inter" }),
-        ),
+        layers(() => [...drawing().now], (i) => i.name, shape, { x: 0, y: 0, w: STAGE.w, h: STAGE.h }),
       ),
     ),
   );

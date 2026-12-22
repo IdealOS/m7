@@ -197,6 +197,12 @@ pub struct Typing {
     pub command_only: bool,
 }
 
+impl From<Mods> for Held {
+    fn from(m: Mods) -> Held {
+        Held { command: m.logo, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
+    }
+}
+
 impl Mods {
     /// The one place that says what each key does in text.
     pub fn typing(&self, keys: ModKeys) -> Typing {
@@ -252,8 +258,7 @@ pub fn chord(key: Key, mods: Mods, keys: ModKeys) -> Chord {
         Key::PageDown => ChordKey::PageDown,
         Key::Char(c) => ChordKey::Char(c),
     };
-    let held = Held { command: mods.logo, ctrl: mods.ctrl, alt: mods.alt, shift: mods.shift };
-    Chord::pressed(key, held, keys)
+    Chord::pressed(key, mods.into(), keys)
 }
 
 /// The [`Key`] for an XKB keysym, given the character it types (`utf32`, 0 if

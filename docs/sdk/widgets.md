@@ -764,7 +764,7 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it; a double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
+| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it. Shift constrains a drag and Alt drags a copy, unless the user's keymap has other keys for them. A double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
 | `selected` | `Prop<readonly string[]>` | The names of the objects selected. The user changes them without asking, and `onObjects` hears. |
 | `points` | `Prop<string \| null>` | The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. |
 | `onObjects` | `(selected: string[]) => void` | The user selected other objects: these. |

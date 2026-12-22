@@ -1340,6 +1340,11 @@ edges too) and an `end`, or a `cancel` if Escape is pressed, for the app to put
 back what it changed. It takes the focus when it's pressed. A `click` listener
 over it keeps its own presses.
 
+A `track` or a `click` event also says what the modifiers held ask of it, only
+those held: `"constrain": true`, `"add_to_selection": true`, `"duplicate": true`
+(see [keymap.md](keymap.md#pointer-modifiers)), and for a click `"mod": true`,
+Mod or Sys. A `track` hears a `move` when they change, in the same place too.
+
 A node that listens for `click` and has a `drag` prop, `{"group": "3", "rank":
 5}`, can be dragged. Moved more than 4 pixels while pressed, it lets go unclicked
 and takes the nodes of its group of that rank or higher with it (a card and the
@@ -1709,11 +1714,13 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   prop. The compositor does it all, handles included, with no round trip:
   - A click selects the object whose shape is under the pointer (a path by its
     fill or within 4 px of its line; what's in a group, as the outermost named
-    group), and on nothing, none. Shift adds or takes one away. The canvas's
+    group), and on nothing, none. With `add-to-selection` held (Shift: see
+    [keymap.md](keymap.md#pointer-modifiers)) it adds one, or takes it away. The canvas's
     `selected` lists their names, and an `objects` event, `{selected}`, says when
     the user changes it.
   - Dragging moves what's selected; its box's handles scale it, and the one above
-    turns it. Shift keeps to one direction, a shape or 15° steps. A `group` (which
+    turns it. `constrain` (Shift) keeps to one direction, a shape or 15° steps, and
+    `duplicate` (Alt) moves a copy: the compositor shows both meanwhile. A `group` (which
     needs a `w` and `h`) changes `scale_x`, `scale_y` and `rotate`; any other node
     changes `w` and `h` and doesn't turn. Several scale together from the corners.
   - A second click on an object with a path in it, or Enter, shows the path's
@@ -1729,6 +1736,8 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
     "end", by, changes}`: `by` is `move`, `scale`, `rotate` or `points`, and each
     change is an object's name and the props that changed. It sets them on its
     nodes; if it hasn't in 0.6 s, they go back. So each `end` is one step to undo.
+    With `duplicate: true` the changes are for copies of the objects named: the app
+    makes them, and leaves those as they are.
     With `live: true` it also hears `phase: "move"` at most every 50 ms during a
     drag, and `cancel` if it's put back.
   A canvas with something selected doesn't get a display plane of its own.

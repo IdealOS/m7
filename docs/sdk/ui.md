@@ -36,6 +36,21 @@ await win.closed;
 - A button's `onClick` hears `{mod}`: whether Mod was held, to do more with the
   click (open a document in a new window).
 
+### Modifiers on clicks and drags
+
+`onClick` and `onTrack` also hear what the modifier keys ask, by name: `constrain`
+(keep to one direction, a shape or even steps), `add_to_selection` and `duplicate`
+(drag a copy). They're Shift, Shift and Alt until the user's
+[keymap](../keymap.md#pointer-modifiers) says otherwise, so go by the names:
+
+```ts
+rect({ w: 200, h: 24, onTrack: (e) => setAngle(e.constrain ? Math.round(e.x / 15) * 15 : e.x) })
+```
+
+`onTrack` hears a `move` when they change while the node is held, even if the pointer
+doesn't move. A canvas with `edit` does all this itself, and its `onEdit` says
+`duplicate: true` when copies were dragged.
+
 ## Actions
 
 An app never handles shortcuts. It says what it does, by name, and the system asks:

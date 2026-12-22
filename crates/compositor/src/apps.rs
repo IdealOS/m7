@@ -1511,10 +1511,11 @@ impl Apps {
     }
 
     /// The pointer came up at (`x`, `y`). If it's still over the node it went down
-    /// on, that's a click: returns the event for the app. `modded` says Mod (or
-    /// Sys) was held, which the event's value says (`{mod: true}`), so a click
-    /// can do more (open a document in a new window).
-    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, modded: bool) -> Option<Reply> {
+    /// on, that's a click: returns the event for the app. The event's value says
+    /// which of `held` were (`{mod: true}`), so a click can do more (open a
+    /// document in a new window): `mod` is Mod or Sys, and the others are
+    /// [`protocol::keymap::PointerMods`].
+    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, held: &[&str]) -> Option<Reply> {
         let node = self.pressed.take()?;
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
@@ -1526,7 +1527,8 @@ impl Apps {
         scene.hit(w.frame, x, y, |id| id == node)?;
         let event = match target {
             Target::Node(_, app_id) => {
-                let value = modded.then(|| serde_json::json!({"mod": true}));
+                let held = held.iter().map(|&name| (name.to_owned(), Value::Bool(true)));
+                let value = Some(held.collect::<Props>()).filter(|v| !v.is_empty()).map(Value::Object);
                 WindowEvent::Event { node: app_id, event: "click".into(), value }
             }
             Target::Close(window) => {
@@ -1547,6 +1549,16 @@ impl Apps {
             }
         };
         Some(Reply { request: w.request, event })
+    }
+
+    /// A new scene node for a picture of node `of`, seen as the same app's (so it
+    /// may show what that one does). The app never hears of it.
+    pub fn stand_in(&mut self, of: NodeId) -> NodeId {
+        let id = self.alloc();
+        if let Some(&owner) = self.owners.get(&of) {
+            self.owners.insert(id, owner);
+        }
+        id
     }
 
     fn alloc(&mut self) -> NodeId {
@@ -1766,7 +1778,7 @@ mod tests {
         assert!(apps.press(&mut scene, frame, bx, by));
         let pressed = apps.windows[&w].ids[&4];
         assert_eq!(scene.node(pressed).unwrap().props["pressed"], true);
-        let reply = apps.release(&mut scene, bx, by, false).unwrap();
+        let reply = apps.release(&mut scene, bx, by, &[]).unwrap();
         assert_eq!(
             reply,
             Reply { request: 77, event: WindowEvent::Event { node: 4, event: "click".into(), value: None } }
@@ -1780,7 +1792,7 @@ mod tests {
 
         // A press dragged off the button before release is no click.
         assert!(apps.press(&mut scene, frame, bx, by));
-        assert_eq!(apps.release(&mut scene, 1.0, 1.0, false), None);
+        assert_eq!(apps.release(&mut scene, 1.0, 1.0, &[]), None);
         // Pressing the label (which doesn't listen) is no press at all.
         let label = apps.windows[&w].ids[&3];
         let list = scene.draw_list();
@@ -1800,7 +1812,7 @@ mod tests {
         // The close button is at the title bar's left end.
         let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
-        assert_eq!(apps.release(&mut scene, cx, cy, false), None);
+        assert_eq!(apps.release(&mut scene, cx, cy, &[]), None);
         assert!(apps.take_close().is_some());
         assert!(scene.node(frame).is_some(), "the app decides");
 
