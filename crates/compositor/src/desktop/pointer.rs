@@ -1056,7 +1056,10 @@ impl Desktop {
             .map_err(|e| refuse(code::BAD_REQUEST, &format!("bad params: {e}")))?;
         let fd = fd.ok_or_else(|| refuse(code::BAD_REQUEST, "send a file descriptor to write the PNG to"))?;
         let crop = self.screenshot_rect(p.app.as_deref())?;
-        Ok((Shot { id, crop, fd }, !p.drawn))
+        let place = self.shot_places.take().ok_or_else(|| {
+            refuse(code::LIMIT_EXCEEDED, "too many screenshots are still being written; try again shortly")
+        })?;
+        Ok((Shot { id, crop, fd, _place: place }, !p.drawn))
     }
 
     /// The backend reads screenshots back from the display: [`Desktop::take_shots`]
@@ -1068,39 +1071,6 @@ impl Desktop {
     /// Screenshots waiting for the backend.
     pub fn take_shots(&mut self) -> Vec<Shot> {
         std::mem::take(&mut self.shots)
-    }
-
-    /// Answer `shot`, cropped to an app's window if asked, as a PNG: `captured`, the
-    /// whole screen read back from the display, or without it drawn offscreen.
-    pub fn finish_shot(&mut self, shot: Shot, captured: Option<crate::headless::Image>) {
-        let id = shot.id;
-        let result = self
-            .write_shot(shot, captured)
-            .map_err(|message| BusError { code: "unavailable".into(), message });
-        self.outbox.push(Out::Respond { id, result });
-    }
-
-    fn write_shot(&mut self, shot: Shot, image: Option<crate::headless::Image>) -> Result<Value, String> {
-        let (w, h) = self.seat.bounds();
-        let captured = image.is_some();
-        let image = match image {
-            Some(i) => i,
-            None => {
-                let list = self.draw_list();
-                crate::headless::render(&list, w as u32, h as u32, self.pixel_scale)
-                    .map_err(|e| format!("rendering failed: {e}"))?
-            }
-        };
-        let image = match shot.crop {
-            Some(r) => {
-                // The display may show frames bigger than they're drawn.
-                let s = image.width as f32 / w;
-                image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
-            }
-            None => image,
-        };
-        image.write_png(std::fs::File::from(shot.fd)).map_err(|e| format!("writing the PNG failed: {e}"))?;
-        Ok(json!(protocol::scene::ScreenshotResult { width: image.width, height: image.height, captured }))
     }
 
     /// What `screenshot` crops to, in logical pixels: none for the whole screen,

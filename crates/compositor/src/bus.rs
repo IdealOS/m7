@@ -85,6 +85,8 @@ pub fn connect_with(
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
                 let woken = wake.clone();
+                // Held while a screenshot is written.
+                let writing = Arc::new(tokio::sync::Mutex::new(()));
                 // Terminal attachments in flight, by node.
                 let mut attached: std::collections::HashMap<protocol::NodeId, tokio::task::JoinHandle<()>> =
                     std::collections::HashMap::new();
@@ -113,6 +115,25 @@ pub fn connect_with(
                                     let result = export(&bus, job).await;
                                     if let Err(e) = bus.respond(id, result).await {
                                         log::warn!("bus: couldn't answer an export: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
+                            Out::Screenshot { id, job } => {
+                                let (bus, writing) = (sender.clone(), writing.clone());
+                                tokio::spawn(async move {
+                                    // One at a time, in the order they were taken.
+                                    let _turn = writing.lock().await;
+                                    let result = tokio::task::spawn_blocking(move || job.run())
+                                        .await
+                                        .unwrap_or_else(|e| {
+                                            Err(protocol::bus::BusError {
+                                                code: "unavailable".into(),
+                                                message: format!("writing the PNG failed: {e}"),
+                                            })
+                                        });
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer a screenshot: {e}");
                                     }
                                 });
                                 Ok(())

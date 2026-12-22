@@ -330,11 +330,42 @@ fn a_screenshot_is_what_the_display_showed_where_the_backend_reads_it_back() {
     let shown = crate::headless::Image { width: 2, height: 1, pixels: vec![255, 0, 0, 255, 0, 0, 0, 255] };
     d.finish_shot(shots.remove(0), Some(shown));
     let out = d.take_outs();
-    let [Out::Respond { id: 1, result: Ok(r) }] = &out[..] else { panic!("{out:?}") };
-    assert_eq!(r, &json!({"width": 2, "height": 1, "captured": true}));
+    let Ok([Out::Screenshot { id: 1, job }]) = <[Out; 1]>::try_from(out) else { panic!("written elsewhere") };
+    assert!(std::fs::read(&path).unwrap().is_empty(), "not on this thread");
+    assert_eq!(job.run().unwrap(), json!({"width": 2, "height": 1, "captured": true}));
     assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
     // Asked for drawn, it needs no backend.
     ask(&mut d, 2, json!({"drawn": true}));
     assert!(d.take_shots().is_empty());
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn only_so_many_screenshots_are_in_hand_at_once() {
+    let mut d = desk();
+    d.set_captures(true);
+    let ask = |d: &mut Desktop, id| {
+        let fd = Some(std::fs::File::options().write(true).open("/dev/null").unwrap().into());
+        let out = d.call(Call::Screenshot { id, from: Some(Sender::Conn(4)), params: json!({}), fd });
+        match &out[..] {
+            [] => None,
+            [Out::Respond { result: Err(e), .. }] => Some(e.code.clone()),
+            other => panic!("{other:?}"),
+        }
+    };
+    for id in 1..=4 {
+        assert_eq!(ask(&mut d, id), None);
+    }
+    assert_eq!(ask(&mut d, 5).as_deref(), Some("limit_exceeded"));
+    // Still being written, they count as much as waiting.
+    let mut jobs = Vec::new();
+    for shot in d.take_shots() {
+        let shown = crate::headless::Image { width: 1, height: 1, pixels: vec![255; 4] };
+        d.finish_shot(shot, Some(shown));
+        jobs.extend(d.take_outs());
+    }
+    assert_eq!(ask(&mut d, 6).as_deref(), Some("limit_exceeded"));
+    let Some(Out::Screenshot { id: 4, job }) = jobs.pop() else { panic!("in the order asked") };
+    job.run().unwrap();
+    assert_eq!(ask(&mut d, 7), None, "one was written");
 }
