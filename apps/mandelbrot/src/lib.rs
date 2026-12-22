@@ -70,6 +70,8 @@ struct Map {
     stale: bool,
     /// Where the pointer was last, while it drags the map.
     dragging: Option<(f64, f64)>,
+    /// What the toolbar says.
+    status: String,
 }
 
 thread_local! {
@@ -94,6 +96,7 @@ impl Guest for App {
             busy: false,
             stale: false,
             dragging: None,
+            status: String::new(),
         }));
     }
 
@@ -236,6 +239,7 @@ impl Map {
         self.view = view;
         self.stale = self.busy;
         let Some((w, h)) = self.size else { return };
+        self.say(status(view, None));
         if self.busy {
             return;
         }
@@ -251,8 +255,7 @@ impl Map {
         if done {
             // Whether or not the last frame's been taken: this one replaces it.
             self.show(&picture.pixels);
-            let text = format!("×{} · {}", large(self.view.magnification()), time(picture.spent));
-            self.commit(json!([{"op": "set", "id": STATUS, "props": {"text": text}}]));
+            self.say(status(self.view, Some(picture.spent)));
             return;
         }
         let show = !self.busy && shown.elapsed() >= PROGRESS;
@@ -263,9 +266,26 @@ impl Map {
         host::set_timer(SLICE, 0.0);
     }
 
+    /// Say `text` in the toolbar, if it doesn't already.
+    fn say(&mut self, text: String) {
+        if self.status != text {
+            self.commit(json!([{"op": "set", "id": STATUS, "props": {"text": text}}]));
+            self.status = text;
+        }
+    }
+
     fn show(&mut self, p: &Pixels) {
         self.busy = true;
         host::draw(MAP, p.width, p.height, &p.rgba);
+    }
+}
+
+/// How close `view` is, and how long it took to draw once it has been.
+fn status(view: View, took: Option<Duration>) -> String {
+    let close = format!("×{}", large(view.magnification()));
+    match took {
+        Some(took) => format!("{close} · {}", time(took)),
+        None => close,
     }
 }
 
@@ -291,6 +311,12 @@ fn time(t: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_time_is_only_given_once_its_drawn() {
+        assert_eq!(status(WHOLE, None), "×1");
+        assert_eq!(status(WHOLE, Some(Duration::from_millis(130))), "×1 · 130 ms");
+    }
 
     #[test]
     fn numbers_read_well() {
