@@ -21,8 +21,9 @@ export interface NewGameDialog {
   readonly node: UiNode;
 }
 
-/** The dialog; `play` is told what was chosen when Play is pressed. */
-export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
+/** The dialog; `play` is told what was chosen when Play is pressed, and `today`
+ * says how the daily puzzle stands. */
+export function newGameDialog(play: (choice: Choice) => void, today: () => string): NewGameDialog {
   const [shown, setShown] = signal(false);
   const [mode, setMode] = signal<Mode>(MODES[0]);
   const [sizeId, setSizeId] = signal("beginner");
@@ -33,8 +34,9 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
   const [mines, setMines] = signal("50");
 
   const custom = () => customSize(Number(cols()) || 0, Number(rows()) || 0, Number(mines()) || 0);
-  const size = (): Size => mode().sizes.find((s) => s.id === sizeId()) ?? custom();
-  const isCustom = () => size().id === "custom";
+  const size = (): Size => mode().sizes.find((s) => s.id === sizeId()) ?? (mode().daily ? mode().sizes[0] : custom());
+  const isDaily = () => mode().daily === true;
+  const isCustom = () => !isDaily() && size().id === "custom";
   const close = () => setShown(false);
   const go = () => {
     close();
@@ -74,7 +76,8 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
         { grow: 1, gap: 10 },
         label({ text: () => mode().name, size: 17, weight: "bold" }),
         label({ text: () => mode().summary }),
-        label({ text: "Size", weight: "bold" }),
+        label({ hidden: () => !isDaily(), text: today }),
+        label({ hidden: isDaily, text: "Size", weight: "bold" }),
         each(
           () => [...mode().sizes.map(({ id, name }) => ({ id, name })), { id: "custom", name: "Custom" }],
           (s) => s.id,
@@ -85,7 +88,7 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
               class: () => (s().id === size().id ? "primary" : ""),
               onClick: () => setSizeId(s().id),
             }),
-          { gap: 6, align: "start" },
+          { hidden: isDaily, gap: 6, align: "start" },
         ),
         hstack(
           { hidden: () => !isCustom(), gap: 12 },
@@ -94,7 +97,7 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
           field("Mines", mines, setMines, () => ({ min: 1, max: mostMines(custom().cols, custom().rows) })),
         ),
         label({ color: "$muted", text: () => sizeText(size()) }),
-        checkbox({ label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
+        checkbox({ hidden: isDaily, label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
       ),
     ),
     hstack({ gap: 8, justify: "end" }, button({ label: "Cancel", onClick: close }), button({ label: "Play", class: "primary", onClick: go })),
@@ -105,6 +108,7 @@ export function newGameDialog(play: (choice: Choice) => void): NewGameDialog {
       setMode(m);
       setNoGuess(sure);
       setSizeId(s.id);
+      if (m.daily) setSizeId("beginner");
       if (s.id === "custom") {
         setCols(String(s.cols));
         setRows(String(s.rows));

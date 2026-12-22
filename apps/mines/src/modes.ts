@@ -17,6 +17,8 @@ export interface Mode {
   /** A line on what it's like, for the New Game dialog. */
   readonly summary: string;
   readonly sizes: readonly Size[];
+  /** One board a day, at its one size, in place of any size and seed. */
+  readonly daily?: boolean;
   topology(cols: number, rows: number): Topology;
   /** The number a safe `cell` shows, with `mines[c]` mines in each cell c. */
   number(topology: Topology, mines: readonly number[], cell: number): number;
@@ -35,7 +37,16 @@ export const classic: Mode = {
   number: (topology, mines, cell) => topology.neighbors(cell).reduce((n, c) => n + mines[c], 0),
 };
 
-export const MODES: readonly Mode[] = [classic];
+export const daily: Mode = {
+  ...classic,
+  id: "daily",
+  name: "Daily",
+  summary: "One board a day, the same for everyone, that needs no guess. Your first finished try is the one that counts.",
+  sizes: [{ id: "daily", name: "Daily", cols: 16, rows: 16, mines: 40 }],
+  daily: true,
+};
+
+export const MODES: readonly Mode[] = [classic, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;

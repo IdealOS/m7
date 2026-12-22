@@ -15,7 +15,7 @@ function drawn(picture: readonly string[]): { game: Game; board: Board } {
   const count = mines.filter((m) => m > 0).length;
   const topology = square(picture[0].length, picture.length);
   const size = { id: "test", name: "Test", cols: topology.width, rows: topology.height, mines: count };
-  const game: Game = { mode: classic, size, seed: 1, noGuess: false, topology };
+  const game: Game = { mode: classic, size, seed: 1, noGuess: false, date: null, start: null, topology };
   const numbers = mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c)));
   return { game, board: { ...emptyBoard(game), field: { mines, numbers, sure: false } } };
 }

@@ -3,7 +3,11 @@
 // when it's won or lost, and when one that was neither is left for another (the
 // run of wins ends). A win with help (an opening taken back, or a hint) counts as won, but
 // not for the best time or the run.
+//
+// A daily puzzle counts once, when its day's first try is finished, and its run is
+// of days: a day missed ends it. The last days' results are kept too.
 
+import { type Day, dayBefore, isDay, KEPT } from "./daily.ts";
 import type { Session } from "./session.ts";
 
 export const MINES_STATS = "MinesStats";
@@ -19,6 +23,8 @@ export interface Stats {
   readonly best: number;
   readonly streak: number;
   readonly bestStreak: number;
+  /** For the daily puzzle: its days so far, the latest first. */
+  readonly days: readonly Day[];
 }
 
 export interface Key {
@@ -27,7 +33,7 @@ export interface Key {
 }
 
 export function empty(key: Key): Stats {
-  return { mode: key.mode, size: key.size, played: 0, won: 0, assisted: 0, best: 0, streak: 0, bestStreak: 0 };
+  return { mode: key.mode, size: key.size, played: 0, won: 0, assisted: 0, best: 0, streak: 0, bestStreak: 0, days: [] };
 }
 
 export const keyText = (k: Key): string => `${k.mode}/${k.size}`;
@@ -39,14 +45,19 @@ export function keyOf(s: Session): Key {
 
 /** What happened to the game under `key`, for the statistics. */
 export type Outcome = Key &
-  ({ readonly kind: "played" } | { readonly kind: "won"; readonly time: number; readonly assisted: boolean } | { readonly kind: "lost" });
+  ({ readonly kind: "played" } | { readonly kind: "won"; readonly time: number; readonly assisted: boolean } | { readonly kind: "lost" } | { readonly kind: "day"; readonly day: Day });
 
 /** What happened between session `a` and session `b`, in order; `time` is how
  * long the game took to get there, in ms. */
 export function outcomes(a: Session, b: Session, time: number): Outcome[] {
   if (a.game !== b.game) {
     // A new game: the one left ends a run of wins if it was played and not finished.
-    return a.played && !a.won && !a.lost ? [{ ...keyOf(a), kind: "lost" }] : [];
+    return a.game.date === null && a.played && !a.won && !a.lost ? [{ ...keyOf(a), kind: "lost" }] : [];
+  }
+  const { date } = b.game;
+  if (date !== null) {
+    const first = !b.practice && !a.won && !a.lost && (b.won || b.lost);
+    return first ? [{ ...keyOf(b), kind: "day", day: { date, won: b.won, time, assisted: b.assisted } }] : [];
   }
   const out: Outcome[] = [];
   const key = keyOf(b);
@@ -75,7 +86,32 @@ export function record(stats: Stats, o: Outcome): Stats {
     }
     case "lost":
       return { ...stats, streak: 0 };
+    case "day": {
+      const { day } = o;
+      const last = stats.days[0];
+      // Each day once, whatever was started when.
+      if (last && day.date <= last.date) return stats;
+      const next = { ...stats, streak: runOfDays(stats, day.date), played: stats.played + 1, days: [day, ...stats.days].slice(0, KEPT) };
+      return record(next, day.won ? { ...o, kind: "won", time: day.time, assisted: day.assisted } : { ...o, kind: "lost" });
+    }
   }
+}
+
+/** The daily puzzle's run of days as it stands on `today`: over, once a day has
+ * gone by without one. */
+export function runOfDays(stats: Stats, today: string): number {
+  const last = stats.days[0]?.date;
+  return last !== undefined && last >= dayBefore(today) ? stats.streak : 0;
+}
+
+/** How `date`'s puzzle went, if its first try is finished (and it's among those kept). */
+export const dayOf = (stats: Stats | undefined, date: string): Day | undefined => stats?.days.find((d) => d.date === date);
+
+function daysOf(x: unknown): Day[] | null {
+  if (x === undefined) return [];
+  const ok = (d: Record<string, unknown> | null) =>
+    typeof d === "object" && d !== null && isDay(d.date) && typeof d.won === "boolean" && typeof d.time === "number" && d.time >= 0 && typeof d.assisted === "boolean";
+  return Array.isArray(x) && x.every(ok) ? x : null;
 }
 
 /** A MinesStats document's `data` as Stats, or null if it isn't one. */
@@ -83,9 +119,10 @@ export function statsOf(data: Record<string, unknown>): Stats | null {
   const count = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
   const { mode, size } = data;
   const [played, won, assisted, best, streak, bestStreak] = [data.played, data.won, data.assisted, data.best, data.streak, data.bestStreak].map(count);
-  if (typeof mode !== "string" || typeof size !== "string") return null;
+  const days = daysOf(data.days);
+  if (days === null || typeof mode !== "string" || typeof size !== "string") return null;
   if (played === null || won === null || assisted === null || best === null || streak === null || bestStreak === null) return null;
-  return { mode, size, played, won, assisted, best, streak, bestStreak };
+  return { mode, size, played, won, assisted, best, streak, bestStreak, days };
 }
 
 /** A share of games won, as a whole percentage: "0%" with none played. */

@@ -6,7 +6,7 @@
 // Each change also records the step that made it, so a game can be saved as its
 // seed and steps, and rebuilt, undo history and all, by replaying them (`resume`).
 
-import { type Board, chord, emptyBoard, flag, type Game, makeGame, reveal, status } from "./board.ts";
+import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, middle, reveal, status } from "./board.ts";
 import type { Mode, Size } from "./modes.ts";
 import { findHint, type Hint } from "./solver.ts";
 import type { Direction } from "./topology.ts";
@@ -16,6 +16,8 @@ export type Step = readonly [kind: "reveal" | "flag" | "chord", cell: number];
 
 export interface Session {
   readonly game: Game;
+  /** A daily puzzle whose day has its result already: this try doesn't count. */
+  readonly practice: boolean;
   readonly board: Board;
   readonly past: readonly Board[];
   readonly future: readonly Board[];
@@ -49,12 +51,18 @@ export type Action =
   /** Show a cell that can be told for certain. */
   | { readonly type: "hint" }
   /** Another game: the same mode, size and dealing unless given others. */
-  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size; readonly noGuess?: boolean };
+  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size; readonly noGuess?: boolean }
+  /** The daily puzzle of `date`. */
+  | { readonly type: "daily"; readonly mode: Mode; readonly date: string; readonly practice: boolean };
 
 export function start(mode: Mode, size: Size, seed: number, noGuess: boolean): Session {
-  const game = makeGame(mode, size, seed, noGuess);
+  return begin(makeGame(mode, size, seed, noGuess));
+}
+
+export function begin(game: Game, practice = false): Session {
   return {
     game,
+    practice,
     board: emptyBoard(game),
     past: [],
     future: [],
@@ -73,7 +81,7 @@ export function start(mode: Mode, size: Size, seed: number, noGuess: boolean): S
  * and redo work as they did. Steps that don't apply (a saved game from another
  * version) end the replay there. */
 export function resume(game: Game, steps: readonly Step[], undone: readonly Step[] = []): Session {
-  let s = start(game.mode, game.size, game.seed, game.noGuess);
+  let s = begin(game);
   for (const step of steps) {
     const next = make(s, step);
     if (!next) return s;
@@ -122,7 +130,11 @@ function act(s: Session, a: Action): Session {
   switch (a.type) {
     case "new": {
       const next = start(a.mode ?? s.game.mode, a.size ?? s.game.size, a.seed, a.noGuess ?? s.game.noGuess);
-      return s.cursor === null ? next : { ...next, cursor: middle(next) };
+      return s.cursor === null ? next : { ...next, cursor: middle(next.game.topology) };
+    }
+    case "daily": {
+      const next = begin(makeDaily(a.mode, a.date), a.practice);
+      return s.cursor === null ? next : { ...next, cursor: next.game.start };
     }
     case "press":
       return { ...press(s, a.cell), cursor: null };
@@ -130,11 +142,11 @@ function act(s: Session, a: Action): Session {
       return { ...(make(s, ["flag", a.cell]) ?? s), cursor: null };
     case "cursor":
       // The first key shows the cursor; the next ones move it.
-      return { ...s, cursor: s.cursor === null ? middle(s) : s.game.topology.step(s.cursor, a.dir) };
+      return { ...s, cursor: s.cursor === null ? middle(s.game.topology) : s.game.topology.step(s.cursor, a.dir) };
     case "pressCursor":
-      return s.cursor === null ? { ...s, cursor: middle(s) } : press(s, s.cursor);
+      return s.cursor === null ? { ...s, cursor: middle(s.game.topology) } : press(s, s.cursor);
     case "flagCursor":
-      return s.cursor === null ? { ...s, cursor: middle(s) } : (make(s, ["flag", s.cursor]) ?? s);
+      return s.cursor === null ? { ...s, cursor: middle(s.game.topology) } : (make(s, ["flag", s.cursor]) ?? s);
     case "hint": {
       if (status(s.board) !== "playing") return s;
       const { field, open, flags } = s.board;
@@ -174,9 +186,3 @@ function act(s: Session, a: Action): Session {
 }
 
 const press = (s: Session, cell: number): Session => make(s, [s.board.open[cell] ? "chord" : "reveal", cell]) ?? s;
-
-/** Where the cursor starts: the middle of the board. */
-function middle(s: Session): number {
-  const t = s.game.topology;
-  return t.cellAt(t.width / 2, t.height / 2) ?? 0;
-}
