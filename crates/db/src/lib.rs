@@ -17,6 +17,7 @@
 pub mod access;
 pub mod blobs;
 mod cache;
+pub mod checkpoint;
 mod erase;
 pub mod export;
 pub mod find;
@@ -363,6 +364,8 @@ pub struct Store {
     guard: Option<Map<String, Value>>,
     /// Schema indexes left to build after opening (see [`Store::missing_indexes`]).
     missing_indexes: Vec<schemas::Index>,
+    /// Checkpoints the write-ahead log, once asked to (see [`checkpoint`]).
+    checkpointer: Option<checkpoint::Checkpointer>,
 }
 
 impl Store {
@@ -398,7 +401,7 @@ impl Store {
         sql::make_views(&conn)?;
         conn.pragma_update(None, "query_only", true)?;
         let peer = read_peer(&conn)?;
-        Ok(Store { conn, peer, guard: None, missing_indexes: Vec::new() })
+        Ok(Store { conn, peer, guard: None, missing_indexes: Vec::new(), checkpointer: None })
     }
 
     pub fn begin_read(&self) -> Result<()> {
@@ -419,9 +422,21 @@ impl Store {
             }
         }
         let peer = read_peer(&conn)?;
-        let store = Store { conn, peer, guard: None, missing_indexes: missing };
+        let store = Store { conn, peer, guard: None, missing_indexes: missing, checkpointer: None };
         store.optimize()?;
         Ok(store)
+    }
+
+    /// Checkpoint the write-ahead log on a thread of its own from now on, rather than
+    /// inside whichever commit fills it (see [`checkpoint`]). An in-memory store has
+    /// no log.
+    pub fn checkpoint_in_background(&mut self, limits: checkpoint::Limits) -> Result<()> {
+        let Some(path) = self.conn.path().filter(|p| !p.is_empty()) else { return Ok(()) };
+        let checkpointer = checkpoint::Checkpointer::start(Path::new(path), limits)
+            .map_err(|e| Error::Io(format!("starting the checkpoint thread: {e}")))?;
+        checkpointer.attach(&mut self.conn)?;
+        self.checkpointer = Some(checkpointer);
+        Ok(())
     }
 
     /// The schema indexes the database was too big to build as it opened. Until

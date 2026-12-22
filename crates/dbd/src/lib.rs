@@ -639,7 +639,11 @@ enum Part {
 
 /// Serve `store` on `bus`, which must already have claimed the `db` name, until
 /// the connection closes. Fails only if the blob directory can't be made.
-pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
+pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), String> {
+    // Without it SQLite checkpoints inside commits, as slow as that can be.
+    if let Err(e) = store.checkpoint_in_background(db::checkpoint::Limits::default()) {
+        log::error!("dbd: no background checkpoints: {e}");
+    }
     // Damaged restore points mustn't keep the database from being served.
     let db_file = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from);
     let points = db_file.clone().zip(config.points.as_ref()).and_then(|(db, dir)| {
