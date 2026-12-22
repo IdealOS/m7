@@ -850,6 +850,74 @@ frame is a plane-only commit: draw p50 1.0 ms, 70% of frames one refresh apart
 (40% off), input to screen 10.8 ms (31.3 off); the drag's first frame still costs
 about 50 ms. Resizes don't change with planes: the window is drawn every frame.
 
+### Live resizes, with and without `display.gpu_overlap` (#563)
+
+2026-12-21, the Pi's own session at 3440x1440 and 60 Hz: Mail at 1180x788 with an
+HTML email open, over the desktop's widgets, resized by its corner to 1780x1088 and
+back (`osctl inspect drag --steps 120 --pace 6`, the compositor restarted with
+`--inject`). The compositor was the one on the Pi, built that day (sha256
+530313fc3627; it doesn't record its commit, but has the `display.gpu_overlap`
+setting, so everything up to #705). Its settings were left as they were:
+**`display.buffered_windows` on**, globe background, grain 1, dark theme. Eight
+resizes a phase, four each way, phases in the order shown. The compositor's
+`drag (resize)` lines, the median of the eight:
+
+| | Overlap off | On | Off again | On again |
+|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.5 (27.1–28.2) | **11.0** (10.6–11.4) | 27.6 (27.3–27.7) | **11.0** (10.7–11.1) |
+| Draw p99, ms | 32.8 | 14.9 | 33.6 | 15.0 |
+| Encode p50 / p99, ms | 6.0 / 9.0 | 7.3 / 11.1 | 6.0 / 8.9 | 7.4 / 11.8 |
+| GPU p50 / p99, ms | 18.1 / 21.7 | not timed | 18.0 / 21.9 | not timed |
+| Draw list to commit, mean, ms | 28.1 | 16.0 | 27.9 | 16.0 |
+| Screen redrawn | 43–44% | 43–44% | 43–44% | 43–44% |
+| Frames one refresh after the last | 0% | 50% | 0% | 50% |
+| Frames three or more after | 37% | 1.5% | 36% | 1.1% |
+| Frames a second | 25 | 40 | 26 | 40 |
+| Input to screen p50, ms | 37.2 | 39.3 | 37.2 | 39.4 |
+
+`draw` is the draw list, encoding and, with overlap off, the wait for the GPU; layout
+isn't in it. With overlap on nothing waits for the GPU, so its time reads 0. "Draw
+list to commit" also has the wait for the last frame's flip.
+
+**With overlap off a live resize isn't under 16 ms, nor near it:** 27.5 ms, 18 of
+them the GPU's, so no frame makes the next refresh. With it on, the compositor's own
+work is 11 ms and half the frames do, 40 a second rather than 25. The GPU still needs
+about 18 ms a frame, so it now sets the pace. Input takes 2 ms longer to show.
+
+**Buffered windows cost a live resize 6 to 8 ms.** The first table is slower than
+2026-12-11, when the same drags took about 20 ms with overlap off, and 82% of frames
+were one refresh apart with it on (#705). `display.buffered_windows` was turned on
+here on 2026-12-19. The same build, window, email and drags straight after, changing
+only the two settings, eight resizes a phase in the order shown:
+
+| Buffered windows, overlap | On, off | Off, off | On, off | Off, off | **Off, on** |
+|---|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.6 (27.4–28.2) | 21.2 (21.0–21.3) | 29.4 (29.1–30.0) | 21.1 (20.9–21.3) | **9.2** (8.9–9.3) |
+| Draw p99, ms | 33.5 | 25.2 | 34.3 | 25.6 | 11.0 |
+| Encode p50 / p99, ms | 6.1 / 9.0 | 5.1 / 6.3 | 6.2 / 9.5 | 5.1 / 6.6 | 5.8 / 7.3 |
+| GPU p50 / p99, ms | 18.1 / 21.8 | 12.6 / 15.6 | 19.8 / 23.6 | 12.6 / 15.8 | not timed |
+| Draw list to commit, mean, ms | 28.3 | 21.6 | 29.7 | 21.7 | 11.3 |
+| Frames one refresh after the last | 0% | 11% | 0% | 12% | **83%** |
+| Frames three or more after | 39% | 6% | 47% | 7% | 0.4% |
+| Frames a second | 25 | 31 | 24 | 31 | **52** |
+| Input to screen p50, ms | 37.1 | 30.2 | 38.4 | 31.2 | **27.0** |
+
+(Redrawn: 43–44% throughout.) Without buffers and with overlap off, a resize is back
+within a millisecond of Dec 11 (21.1 against 20.3 ms), so buffering accounts for
+nearly all of that difference. With overlap on, as many frames are one refresh apart
+as then (83% against 82%), but the compositor's time is 9.2 ms against 6.6. The globe
+background is also new since then and wasn't changed here; it could be some of what's
+left. Even without buffers, 21 ms is over
+16 with overlap off. With overlap on it's the best of the four: 9 ms of the
+compositor's time, and the lowest input delay. The price is moves, which buffers make
+cheaper (7 to 8 ms against 11 to 12 in `drag-bench`, #189), though a window dragged
+on an overlay plane isn't drawn either way (#167).
+
+Nothing in dmesg from vc4 or v3d during any of these drags. The log has four slow
+frames, all with buffers on and overlap off: 62 ms in the first resize after Mail
+opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether the
+picture flickers or tears with overlap on is for someone watching the screen to say.
+
 ### Plain quads' insides through a fill-only path (#563)
 
 The quad breakdown above (4.5 ms) was shader work, not overdraw: occlusion
