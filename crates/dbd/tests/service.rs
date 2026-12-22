@@ -708,3 +708,62 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     let bad = call(&ca, "sync_sent", json!({"ids": ["x"], "versions": [], "through": 0})).await.unwrap_err();
     assert_eq!(bad.code(), "bad_request");
 }
+
+/// Counts until dbd gives up on it, a few seconds later.
+const SLOW_READ: &str =
+    "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n";
+
+#[tokio::test]
+async fn a_slow_read_holds_up_neither_reads_nor_writes() {
+    let s = Setup::start("slow-read").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    let slow = call(&c, "sql", json!({"sql": SLOW_READ}));
+    let quick = async {
+        for n in 1..20 {
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+            assert_eq!(doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data["n"], n);
+            let found = call(&c, "query", json!({"type": "Note", "where": {"n": n}})).await.unwrap();
+            assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+        }
+    };
+    tokio::select! {
+        biased;
+        r = slow => panic!("the slow read ended first: {r:?}"),
+        () = quick => {}
+    }
+}
+
+#[tokio::test]
+async fn a_read_sees_the_writes_sent_before_it_answered_or_not() {
+    let s = Setup::start("read-after").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..100 {
+        // Both are sent before either is answered, in this order.
+        let (written, read) = tokio::join!(
+            biased;
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})),
+            call(&c, "get", json!({"id": note.id})),
+        );
+        written.unwrap();
+        assert_eq!(doc(read.unwrap()).data["n"], n);
+    }
+}
+
+#[tokio::test]
+async fn vacuuming_waits_for_reads_and_they_go_on_after() {
+    let s = Setup::start("vacuum-reads").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..5 {
+        // Every reader has a connection open, and may be reading.
+        let get = || call(&c, "get", json!({"id": note.id}));
+        let (.., vacuumed) =
+            tokio::join!(get(), call(&c, "types", json!({})), get(), get(), call(&c, "vacuum", json!({})));
+        vacuumed.unwrap();
+        call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+        assert_eq!(doc(get().await.unwrap()).data["n"], n, "not the file from before");
+        assert_eq!(call(&c, "types", json!({})).await.unwrap(), json!({"types": {"Note": 1}}));
+    }
+}

@@ -1,8 +1,10 @@
 //! The `db` service: [`db::Store`] on the bus.
 //!
 //! The store is synchronous (SQLite), so it runs on its own thread; the bus side
-//! sends it one job per request and answers when the job is done. Requests are
-//! handled one at a time, in the order they arrive.
+//! sends it one job per request and answers when the job is done. Those are handled
+//! one at a time, in the order they arrive. Requests that only read go to threads
+//! with connections of their own instead ([`readers`]), and see every write sent
+//! before them; an in-memory store has none, and handles reads in turn too.
 //!
 //! Live queries (`watch`) are streamed requests. The store's thread keeps them in
 //! [`db::Watches`]; a write asks for a flush, which runs [`BATCH`] later, so every
@@ -30,7 +32,7 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use db::access::Scope;
 use db::{Blobs, Error, Store, Watches};
@@ -56,9 +58,11 @@ use tokio::sync::{Notify, mpsc, oneshot};
 
 mod backgrounds;
 mod disk;
+mod readers;
 pub mod restore_points;
 use bus_client::service::{error, parse, to_value};
 use disk::now_ms;
+use readers::{Pool, Readers, Writes};
 use restore_points::RestorePoints;
 
 /// Who a change is recorded as coming from.
@@ -579,6 +583,52 @@ enum Job {
     FillTitles(oneshot::Sender<bool>),
 }
 
+/// The way to the store's thread, counting the writes that go there for the reads
+/// that come after them.
+#[derive(Clone)]
+struct Jobs {
+    queue: mpsc::Sender<(Instant, Job)>,
+    writes: Arc<Writes>,
+}
+
+impl Jobs {
+    async fn send(&self, job: Job) -> Result<(), Gone> {
+        self.count(&job);
+        self.queue.send((Instant::now(), job)).await.map_err(|_| Gone)
+    }
+
+    fn blocking_send(&self, job: Job) -> Result<(), Gone> {
+        self.count(&job);
+        self.queue.blocking_send((Instant::now(), job)).map_err(|_| Gone)
+    }
+
+    fn count(&self, job: &Job) {
+        if readers::is_write(job) {
+            self.writes.sent();
+        }
+    }
+
+    fn downgrade(&self) -> WeakJobs {
+        WeakJobs { queue: self.queue.downgrade(), writes: self.writes.clone() }
+    }
+}
+
+/// [`Jobs`] that don't keep the store's thread running.
+#[derive(Clone)]
+struct WeakJobs {
+    queue: mpsc::WeakSender<(Instant, Job)>,
+    writes: Arc<Writes>,
+}
+
+impl WeakJobs {
+    fn upgrade(&self) -> Option<Jobs> {
+        self.queue.upgrade().map(|queue| Jobs { queue, writes: self.writes.clone() })
+    }
+}
+
+/// The store's thread has ended.
+struct Gone;
+
 /// What the store's thread sends back for a live query.
 enum Part {
     /// One part of its streamed answer.
@@ -592,7 +642,7 @@ enum Part {
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
     // Damaged restore points mustn't keep the database from being served.
     let db_file = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from);
-    let points = db_file.zip(config.points.as_ref()).and_then(|(db, dir)| {
+    let points = db_file.clone().zip(config.points.as_ref()).and_then(|(db, dir)| {
         RestorePoints::open(dir, db)
             .map(Arc::new)
             .inspect_err(|e| log::error!("dbd: no restore points: {e}"))
@@ -614,14 +664,26 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         false
     });
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let (jobs, queue) = mpsc::channel::<Job>(256);
+    let writes = Arc::new(Writes::default());
+    let (queue_tx, queue) = mpsc::channel(256);
+    let jobs = Jobs { queue: queue_tx, writes: writes.clone() };
+    // Without them the store's thread reads too.
+    let pool = db_file.and_then(|db| {
+        Pool::start(db, blobs.clone(), writes.clone())
+            .inspect_err(|e| log::error!("dbd: no connections for reads: {e}"))
+            .ok()
+    });
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
     let flush = Arc::new(Notify::new());
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
         let points = points.clone();
-        std::thread::spawn(move || work(Worker { store, points, blobs }, queue, parts_tx, &flush))
+        let readers = pool.as_ref().map(|p| p.readers.clone());
+        std::thread::spawn(move || {
+            work(Worker { store, points, blobs, readers }, queue, parts_tx, &flush, &writes);
+            writes.end();
+        })
     };
 
     // Indexes too slow to build before serving are built now, one at a time.
@@ -809,12 +871,25 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             // nobody wants; a live query stops.
             (Incoming::Cancel { id }, _) => Job::Unwatch { id },
         };
-        if jobs.send(job).await.is_err() {
-            break;
+        let reads = match &job {
+            Job::Call { method, .. } => readers::is_read(method),
+            Job::GetBlob { .. } => true,
+            _ => false,
+        };
+        match &pool {
+            Some(pool) if reads => pool.send(job).await,
+            _ if jobs.send(job).await.is_err() => break,
+            _ => {}
         }
     }
     drop(jobs);
-    let _ = tokio::task::spawn_blocking(move || worker.join()).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = worker.join();
+        if let Some(pool) = pool {
+            pool.finish();
+        }
+    })
+    .await;
     Ok(())
 }
 
@@ -825,6 +900,10 @@ fn may_store(caller: &Caller, grants: &Grants) -> bool {
         Caller::App(app) => scope(app, grants).has(perm::capability::STORAGE),
         Caller::ViewAs { .. } => false,
     }
+}
+
+fn cache_denied(method: &str) -> BusError {
+    denied(format!("only Settings (with the storage capability) may {method}"))
 }
 
 /// Aborts a task when dropped.
@@ -838,7 +917,7 @@ impl Drop for AbortOnDrop {
 
 /// Pass permd's grant tables to the store's thread: the current one, then each
 /// published change. Older tables than one already passed are skipped.
-async fn follow_grants(bus: Client, jobs: mpsc::WeakSender<Job>) {
+async fn follow_grants(bus: Client, jobs: WeakJobs) {
     let mut sub = match bus.subscribe(perm::GRANTS_TOPIC).await {
         Ok(s) => s,
         Err(e) => {
@@ -899,7 +978,7 @@ async fn respond(bus: &Client, id: u64, answer: Result<Value, BusError>, fds: Ve
 }
 
 /// Store the file passed with `put_blob` request `id`, then record it.
-async fn put_blob(bus: Client, jobs: mpsc::Sender<Job>, blobs: Arc<Blobs>, id: u64, fds: Vec<OwnedFd>) {
+async fn put_blob(bus: Client, jobs: Jobs, blobs: Arc<Blobs>, id: u64, fds: Vec<OwnedFd>) {
     let reply = answer_later(&bus, id);
     let mut fds = fds.into_iter();
     let (Some(fd), None) = (fds.next(), fds.next()) else {
@@ -935,15 +1014,44 @@ fn reply_err(e: Error) -> Result<Value, BusError> {
     reply::<()>(Err(e))
 }
 
-/// What the store's thread owns.
+/// What the store's thread owns, and each reader (without the restore points and
+/// the readers).
 struct Worker {
     store: Store,
     /// Restore points; none for an in-memory store, or if they couldn't be opened.
     points: Option<Arc<RestorePoints>>,
     blobs: Arc<Blobs>,
+    /// The connections reads have; none if it does those itself.
+    readers: Option<Arc<Readers>>,
 }
 
 impl Worker {
+    /// One of the methods that only read ([`readers::is_read`]).
+    fn read(
+        &mut self,
+        caller: &Caller,
+        grants: &Grants,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, BusError> {
+        match method {
+            method::STATS | method::USAGE if may_store(caller, grants) => self.storage_method(method, params),
+            method::CACHE_USAGE if may_store(caller, grants) => {
+                reply(self.store.cache_usage().map(|u| CacheUsageResult { blobs: u.blobs, bytes: u.bytes }))
+            }
+            method::CACHE_USAGE => Err(cache_denied(method)),
+            method::MISSING_BLOBS => self.missing_blobs(params),
+            _ => handle(&mut self.store, caller, grants, method, params),
+        }
+    }
+
+    /// Have the readers plan their queries with the statistics just gathered.
+    fn new_statistics(&self) {
+        if let Some(r) = &self.readers {
+            r.new_statistics();
+        }
+    }
+
     /// `stats` and `usage`.
     fn storage_method(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
@@ -1138,7 +1246,10 @@ impl Worker {
             }
         }
         let started = std::time::Instant::now();
-        let done = self.store.vacuum();
+        let done = {
+            let _closed = self.readers.as_ref().map(|r| r.close());
+            self.store.vacuum()
+        };
         if let Ok(v) = &done {
             log::info!(
                 "dbd: vacuumed the database from {} to {} MB in {:.0?}",
@@ -1264,13 +1375,16 @@ impl Worker {
     }
 }
 
-/// The store's thread: runs jobs in order until the queue closes.
-/// A job on the store's thread that takes longer than this is logged when it
-/// finishes: nothing else is answered meanwhile, so callers time out.
+/// A job that takes longer than this is logged as a warning when it finishes: on the
+/// store's thread nothing else is written meanwhile, so callers time out.
 const SLOW_JOB: Duration = Duration::from_secs(2);
 
+/// One that takes longer than this, with its wait, is logged for debugging: long
+/// enough to notice.
+const LATE_JOB: Duration = Duration::from_millis(100);
+
 /// Erase the mail deleted long enough ago, a batch at a time, logging what went.
-async fn purge(jobs: &mpsc::WeakSender<Job>) {
+async fn purge(jobs: &WeakJobs) {
     let started = tokio::time::Instant::now();
     let mut total = db::Purged::default();
     let mut after = 0;
@@ -1307,14 +1421,18 @@ async fn purge(jobs: &mpsc::WeakSender<Job>) {
     }
 }
 
-/// Logs the job it was started for if that took longer than [`SLOW_JOB`].
+/// Logs the job it was started for if that took longer than [`SLOW_JOB`] or
+/// [`LATE_JOB`].
 struct SlowJob {
-    started: std::time::Instant,
+    /// How long it waited its turn.
+    waited: Duration,
+    started: Instant,
     what: String,
 }
 
 impl SlowJob {
-    fn start(job: &Job) -> SlowJob {
+    fn start(job: &Job, sent: Instant) -> SlowJob {
+        let started = Instant::now();
         let short = |v: &Value| {
             let t = v.to_string();
             match t.char_indices().nth(300) {
@@ -1337,7 +1455,7 @@ impl SlowJob {
             Job::IndexBuilt(index) => format!("index {} built", index.name),
             Job::FillTitles(_) => "fill titles".into(),
         };
-        SlowJob { started: std::time::Instant::now(), what }
+        SlowJob { waited: started - sent, started, what }
     }
 }
 
@@ -1346,15 +1464,28 @@ impl Drop for SlowJob {
         let took = self.started.elapsed();
         if took >= SLOW_JOB {
             log::warn!("dbd: slow: {:.1} s on {}", took.as_secs_f64(), self.what);
+        } else if took + self.waited >= LATE_JOB {
+            log::debug!("dbd: {took:.0?} after waiting {:.0?} on {}", self.waited, self.what);
         }
     }
 }
 
+/// Counts a write as done when dropped.
+struct Done<'a>(&'a Writes);
+
+impl Drop for Done<'_> {
+    fn drop(&mut self) {
+        self.0.done();
+    }
+}
+
+/// The store's thread: runs jobs in order until the queue closes.
 fn work(
     mut w: Worker,
-    mut queue: mpsc::Receiver<Job>,
+    mut queue: mpsc::Receiver<(Instant, Job)>,
     parts: mpsc::UnboundedSender<(u64, Part)>,
     flush: &Notify,
+    writes: &Writes,
 ) {
     let mut grants = Grants::new();
     // The app behind each of its live queries, and the query it asked for.
@@ -1368,14 +1499,13 @@ fn work(
             return;
         }
     };
-    while let Some(job) = queue.blocking_recv() {
-        let _slow = SlowJob::start(&job);
+    while let Some((sent, job)) = queue.blocking_recv() {
+        let _slow = SlowJob::start(&job, sent);
+        let _done = readers::is_write(&job).then(|| Done(writes));
         match job {
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
-                    method::STATS | method::USAGE if may_store(&caller, &grants) => {
-                        w.storage_method(&method, params)
-                    }
+                    m if readers::is_read(m) => w.read(&caller, &grants, m, params),
                     method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
                         w.points_method(&method)
                     }
@@ -1403,14 +1533,8 @@ fn work(
                     }
                     method::VACUUM if matches!(caller, Caller::System(_)) => w.vacuum(),
                     method::CACHE_BLOB if matches!(caller, Caller::System(_)) => w.cache_blob(params),
-                    method::CACHE_USAGE if may_store(&caller, &grants) => crate::reply(
-                        w.store.cache_usage().map(|u| CacheUsageResult { blobs: u.blobs, bytes: u.bytes }),
-                    ),
                     method::CLEAR_CACHE if may_store(&caller, &grants) => w.clear_cache(),
-                    method::CACHE_USAGE | method::CLEAR_CACHE => {
-                        Err(denied(format!("only Settings (with the storage capability) may {method}")))
-                    }
-                    method::MISSING_BLOBS => w.missing_blobs(params),
+                    method::CLEAR_CACHE => Err(cache_denied(&method)),
                     method::SYNC_TYPES
                     | method::SET_SYNC_TYPES
                     | method::SYNC_OUTGOING
@@ -1431,6 +1555,7 @@ fn work(
                 if let Err(e) = w.store.optimize() {
                     log::error!("dbd: refreshing query statistics: {e}");
                 }
+                w.new_statistics();
             }
             Job::Purge { after, done } => {
                 let _ = done.send(w.purge(after));
@@ -1455,6 +1580,7 @@ fn work(
                 if let Err(e) = w.store.index_built(&index) {
                     log::error!("dbd: gathering statistics on index {}: {e}", index.name);
                 }
+                w.new_statistics();
             }
             Job::FillTitles(more) => {
                 let filled = w.store.fill_titles(db::find::FILL_BATCH).unwrap_or_else(|e| {
@@ -1473,6 +1599,9 @@ fn work(
                     .map(|(&id, (app, q))| (id, scope(app, &table).query(q)))
                     .collect();
                 grants = table;
+                if let Some(r) = &w.readers {
+                    r.set_grants(&grants);
+                }
                 // A reader that may no longer look stops.
                 viewers.retain(|&id, by| match may_view(by, &grants) {
                     Ok(()) => true,
@@ -1545,11 +1674,7 @@ const BUILD_RETRY: Duration = Duration::from_secs(10);
 /// as it takes the store can't write: writes fail fast as `busy`. Reads and live
 /// queries carry on (WAL readers don't wait for the writer), answered without the
 /// index until it's done.
-fn build_indexes(
-    builder: &db::schemas::IndexBuilder,
-    missing: Vec<db::schemas::Index>,
-    jobs: &mpsc::WeakSender<Job>,
-) {
+fn build_indexes(builder: &db::schemas::IndexBuilder, missing: Vec<db::schemas::Index>, jobs: &WeakJobs) {
     // Jobs for the store's thread, in order; false once it has gone.
     let send = |job| jobs.upgrade().is_some_and(|jobs| jobs.blocking_send(job).is_ok());
     for index in missing {

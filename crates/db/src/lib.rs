@@ -53,7 +53,7 @@ use std::path::Path;
 
 use loro::{ExportMode, Frontiers, LoroDoc};
 use protocol::db::{Doc, Query, valid_type};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde_json::{Map, Value};
 
 /// Updates logged per document before they're folded into its snapshot.
@@ -382,6 +382,31 @@ impl Store {
     /// always built as it opens: nothing else can reach it to build them later.
     pub fn open_in_memory() -> Result<Store> {
         Store::init(Connection::open_in_memory()?, &schemas::wanted()?, u64::MAX)
+    }
+
+    /// The database at `path`, which a store has open, on another connection that
+    /// can only read. For the time of [`Store::begin_read`] to [`Store::end_read`] it
+    /// reads the database as it was at the first of the reads, whatever is written.
+    pub fn open_reader(path: &Path) -> Result<Store> {
+        // Not created if it isn't there, but a reader writes to the log's index.
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        // Temporary, but writes all the same.
+        sql::make_views(&conn)?;
+        conn.pragma_update(None, "query_only", true)?;
+        let peer = read_peer(&conn)?;
+        Ok(Store { conn, peer, guard: None, missing_indexes: Vec::new() })
+    }
+
+    pub fn begin_read(&self) -> Result<()> {
+        Ok(self.conn.execute_batch("BEGIN")?)
+    }
+
+    pub fn end_read(&self) -> Result<()> {
+        Ok(self.conn.execute_batch("COMMIT")?)
     }
 
     fn init(conn: Connection, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
@@ -718,8 +743,9 @@ impl Store {
             .query_row("SELECT doc FROM documents WHERE id = ?1", [id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| Error::NotFound(id.into()))?;
-        let tx = self.conn.unchecked_transaction()?;
-        load(&tx, row, self.peer)
+        // One moment for all it reads, unless that's so already (`begin_read`).
+        let _tx = self.conn.is_autocommit().then(|| self.conn.unchecked_transaction()).transpose()?;
+        load(&self.conn, row, self.peer)
     }
 
     /// Refresh SQLite's statistics where they look stale (`PRAGMA optimize`), so the

@@ -2846,3 +2846,32 @@ fn email_rows_follow_every_change() {
         .collect();
     assert!(plan.iter().any(|p| p.contains("COVERING INDEX email_rows_read")), "{plan:?}");
 }
+
+#[test]
+fn a_reader_reads_one_moment_of_the_database_and_cannot_write() {
+    let dir = std::env::temp_dir().join(format!("db-reader-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut store = Store::open(&path).unwrap();
+    let data = |n: i64| json!({ "n": n }).as_object().unwrap().clone();
+    let id = store.create("Note", &data(1), "t").unwrap().id;
+
+    let mut reader = Store::open_reader(&path).unwrap();
+    let n = |r: &Store| r.get(&id).unwrap().data["n"].clone();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 1);
+    store.update(&id, &data(2), "t").unwrap();
+    assert_eq!(n(&reader), 1, "as it was when the reads began");
+    reader.end_read().unwrap();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 2);
+    let made = store.history(&id).unwrap()[0].change_set;
+    assert_eq!(reader.at(&id, made).unwrap()["n"], 1);
+    // The SQL views are there, though making them writes.
+    assert_eq!(reader.sql("SELECT count(*) FROM emails", &["emails"], 1).unwrap().rows.len(), 1);
+    reader.end_read().unwrap();
+    assert!(reader.update(&id, &data(3), "t").is_err());
+    assert_eq!(n(&store), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
