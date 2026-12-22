@@ -16,6 +16,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::os::fd::{OwnedFd, RawFd};
+use std::time::{Duration, Instant};
 
 use hevc::{Sequence, Sps};
 
@@ -41,6 +42,12 @@ pub const PIX_FMT_NC30: u32 = fourcc(b"NC30");
 const INPUT_BUFFERS: u32 = 3;
 /// A picture's data may take this much, or what the driver suggests if that's more.
 const INPUT_BYTES: u32 = 1 << 20;
+
+/// How long to let it finish what it has, when stopping it. A 4K picture takes about 16 ms,
+/// and it may have those of another video to do as well.
+const DRAIN: Duration = Duration::from_millis(500);
+/// How long it gets, closing it, before buffers the caller holds are used for that.
+const SOON: Duration = Duration::from_millis(100);
 
 /// Why the Pi can't decode this stream, if it can't.
 pub fn unsupported(sps: &Sps) -> Option<String> {
@@ -238,7 +245,10 @@ impl HevcDecoder {
         c.check(len).map_err(|e| e.to_string())?;
         let request = self.request()?;
         let sent = self.submit_in(&request, input, id, len, c);
-        // Kept if that failed too: emptying it takes back what was put in it.
+        if sent.is_err() {
+            // Take back what was put in it, the input buffer above all.
+            let _ = request.reinit();
+        }
         self.requests.push_back(request);
         sent
     }
@@ -334,12 +344,52 @@ impl HevcDecoder {
         self.stopping && !self.pictures.waiting() && self.pictures.in_decoder() == 0
     }
 
+    /// Have it finish what's queued with it, to be thrown away: whether it has, so far.
+    /// To be called until it has, before a [`HevcDecoder::seek`] (only that may follow).
+    /// It may need buffers the caller holds for that.
+    ///
+    /// The driver only half cancels a request that's queued when the stream stops: it
+    /// never reads as done, can't be used again, and closing the device then logs a kernel
+    /// warning for each and loses the memory it took. So none may be left.
+    pub fn settle(&mut self) -> Result<bool, String> {
+        self.pictures.abandon();
+        self.recycle()?;
+        self.collect()?;
+        for r in &self.requests {
+            if !r.reinit()? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// [`HevcDecoder::settle`], waiting up to `limit`. Returns whether it did.
+    fn drain(&mut self, limit: Duration) -> bool {
+        let give_up = Instant::now() + limit;
+        loop {
+            match self.settle() {
+                Ok(true) => return true,
+                Ok(false) if Instant::now() < give_up => std::thread::sleep(Duration::from_millis(1)),
+                Ok(false) => break,
+                Err(e) => {
+                    self.last_error = Some(e);
+                    return false;
+                }
+            }
+        }
+        self.last_error = Some("it didn't finish what it had before it was stopped".into());
+        false
+    }
+
     /// Start over from a random access point elsewhere in the stream. Pictures not yet
     /// given out are dropped; those the caller holds stay as they are.
     pub fn seek(&mut self) -> Result<(), String> {
+        let drained = self.drain(DRAIN);
         self.dev.stream_off(OUTPUT)?;
-        // Stopped, it has none of them. Those it hadn't begun would never read as done.
-        self.requests.clear();
+        if !drained {
+            // Stopped, it has none of them. Those it hadn't begun would never read as done.
+            self.requests.clear();
+        }
         self.free_inputs = (0..self.inputs.len() as u32).rev().collect();
         self.stream.restart();
         self.pictures.restart();
@@ -357,8 +407,17 @@ impl HevcDecoder {
 
 impl Drop for HevcDecoder {
     fn drop(&mut self) {
-        // Stopping waits for what's in the decoder, so the requests, dropped after this,
-        // aren't in use.
+        // Whoever shows the pictures may be holding every buffer there is to write to (the
+        // compositor, busy with something slow), and nothing comes back any more.
+        if !self.drain(SOON) {
+            self.pictures.take_back();
+            if !self.drain(DRAIN) {
+                let why = self.last_error.as_deref().unwrap_or_default();
+                log::warn!("the H.265 decoder was closed with pictures still in it: {why}");
+            }
+        }
+        // Stopping waits for what's in the decoder even so, so the requests, dropped after
+        // this, aren't in use.
         let _ = self.dev.stream_off(OUTPUT);
         let _ = self.dev.stream_off(CAPTURE);
     }

@@ -34,6 +34,11 @@
 //! with the colour matrix and range the layout names (BT.709, limited range, unless
 //! it says otherwise).
 //!
+//! The Pi 4's H.265 decoder writes its frames in columns 128 bytes wide, each its rows
+//! of luma and then its rows of chroma: [`DRM_FORMAT_NV12`], or [`DRM_FORMAT_P030`] for
+//! 10-bit video, with the modifier [`columns_modifier`]. `stride` is then a column's
+//! width, 128, and `chroma_offset` where the first column's chroma starts.
+//!
 //! **Pixels an app draws itself.** An app has no name on the bus to attach to, so it
 //! goes the other way: it asks the compositor to `offer_surface`
 //! ([`OfferSurfaceParams`]), a streamed request whose parts ([`SurfaceEvent`]) say
@@ -52,7 +57,7 @@ pub const MAX_SIDE: u32 = 4096;
 /// Most buffers one surface has at once. A drawn surface needs two or three; a
 /// hardware video decoder decodes into each of its own set in turn (videod's take
 /// the decoder's minimum and four more), and every one is shared.
-pub const MAX_BUFFERS: u32 = 8;
+pub const MAX_BUFFERS: u32 = 16;
 
 /// The methods every surface service has, beside its own.
 ///
@@ -234,8 +239,31 @@ pub enum Matrix {
 pub const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
 /// `NV12`: 8-bit luma, then 8-bit Cb and Cr interleaved at half size each way.
 pub const DRM_FORMAT_NV12: u32 = u32::from_le_bytes(*b"NV12");
+/// `P030`: as NV12 with 10-bit samples, three to a little-endian 32-bit word.
+pub const DRM_FORMAT_P030: u32 = u32::from_le_bytes(*b"P030");
 /// Pixels in rows, one after another, with no tiling.
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
+
+/// A column's width in bytes ([`columns_modifier`]).
+pub const COLUMN: u32 = 128;
+/// `DRM_FORMAT_MOD_BROADCOM_SAND128`, before the column's rows (bits 8 up).
+const SAND128: u64 = 7 << 56 | 4;
+
+/// The modifier for frames in columns [`COLUMN`] bytes wide, `rows` rows from the start
+/// of one to the next (`DRM_FORMAT_MOD_BROADCOM_SAND128_COL_HEIGHT`).
+pub const fn columns_modifier(rows: u32) -> u64 {
+    SAND128 | (rows as u64) << 8
+}
+
+/// A column's rows, if `modifier` is [`columns_modifier`]'s.
+pub const fn column_rows(modifier: u64) -> Option<u32> {
+    let rows = (modifier & !SAND128) >> 8;
+    if rows <= u32::MAX as u64 && modifier == columns_modifier(rows as u32) {
+        Some(rows as u32)
+    } else {
+        None
+    }
+}
 
 /// Params of `input`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -789,11 +789,13 @@ struct SharedImage {
 
 /// A dma-buf's planes as textures.
 #[derive(Clone)]
-enum Planes {
+pub(crate) enum Planes {
     /// RGBA, drawn as it is.
     Rgba(wgpu::TextureView),
     /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
     Nv12 { luma: wgpu::TextureView, chroma: wgpu::TextureView, colour: protocol::surface::Colour },
+    /// Video in columns, converted the same: each column's luma and chroma.
+    Columns(std::sync::Arc<[crate::yuv::Column]>, crate::surface::Columns),
 }
 
 /// A text item's paragraphs, kept across frames: a new text reshapes only the
@@ -913,13 +915,14 @@ pub struct Renderer {
     /// Surfaces' dma-bufs, by [`crate::surface::SharedBuffer::id`].
     shared: HashMap<u64, SharedImage>,
     /// Dma-bufs that wouldn't import, so it's said once each.
-    unshareable: std::collections::HashSet<u64>,
+    unshareable: HashMap<u64, std::sync::Weak<crate::surface::SharedBuffer>>,
     /// Each video surface's latest frame as RGBA, by buffer set: one target per
     /// surface rather than one per buffer, as the Pi's GPU memory is scarce.
     /// Converting the next frame into it is safe, as the queue runs in order.
     video_targets: HashMap<u64, wgpu::TextureView>,
     /// Converts video frames, made when the first one arrives.
     nv12: Option<crate::yuv::Nv12Converter>,
+    columns: Option<crate::yuv::ColumnConverter>,
 
     font_system: FontSystem,
     swash_cache: SwashCache,
@@ -1533,9 +1536,10 @@ impl Renderer {
             images: HashMap::new(),
             partial: HashMap::new(),
             shared: HashMap::new(),
-            unshareable: Default::default(),
+            unshareable: HashMap::new(),
             video_targets: HashMap::new(),
             nv12: None,
+            columns: None,
             font_system: crate::fonts::system(),
             swash_cache: SwashCache::new(),
             curves: crate::curves::Curves::new(device, &bgl, &paints.layout, format),
@@ -1984,6 +1988,21 @@ impl Renderer {
                     converter.convert(device, queue, &luma, &chroma, colour, &target);
                     (target, false)
                 }
+                Planes::Columns(columns, format) => {
+                    let target = self
+                        .video_targets
+                        .entry(buffer.set)
+                        .or_insert_with(|| {
+                            let (w, h) = crate::yuv::ColumnConverter::target_size(size, format.ten);
+                            crate::yuv::Nv12Converter::target(device, w, h)
+                                .create_view(&wgpu::TextureViewDescriptor::default())
+                        })
+                        .clone();
+                    let converter =
+                        self.columns.get_or_insert_with(|| crate::yuv::ColumnConverter::new(device));
+                    converter.convert(device, queue, &columns, &format, size, &target);
+                    (target, false)
+                }
             };
             let bind_group = self.image_bind_group("shared image", &view, device);
             self.images
@@ -2055,7 +2074,7 @@ impl Renderer {
         let planes = match shared_planes(device, buffer) {
             Ok(planes) => planes,
             Err(e) => {
-                if self.unshareable.insert(buffer.id) {
+                if self.unshareable.insert(buffer.id, std::sync::Arc::downgrade(buffer)).is_none() {
                     log::warn!("render: can't show a surface's dma-buf: {e}");
                 }
                 return None;
@@ -2219,7 +2238,7 @@ impl Renderer {
         // a few frames later.
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
         let shared = &self.shared;
-        self.unshareable.retain(|id| shared.contains_key(id));
+        self.unshareable.retain(|_, b| b.strong_count() > 0);
         self.video_targets.retain(|set, _| shared.values().any(|s| s.set == *set));
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
@@ -3530,7 +3549,7 @@ impl ImportedVideo {
     ) -> Result<ImportedVideo, String> {
         match shared_planes(device, buffer)? {
             Planes::Nv12 { luma, chroma, colour } => Ok(ImportedVideo { luma, chroma, colour }),
-            Planes::Rgba(_) => Err("an RGBA dma-buf, not video".into()),
+            Planes::Rgba(_) | Planes::Columns(..) => Err("not NV12 in rows".into()),
         }
     }
 
@@ -3549,8 +3568,12 @@ impl ImportedVideo {
 /// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
 /// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
 /// Vulkan only; the desktop offers dma-bufs only where the device can import them.
-fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -> Result<Planes, String> {
+pub(crate) fn shared_planes(
+    device: &wgpu::Device,
+    buffer: &crate::surface::SharedBuffer,
+) -> Result<Planes, String> {
     use crate::surface::SharedFormat;
+    use protocol::surface::COLUMN;
     use wgpu::TextureFormat as F;
     let (w, h) = (buffer.width, buffer.height);
     Ok(match buffer.format {
@@ -3563,11 +3586,28 @@ fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -
             chroma: import_plane(device, buffer, F::Rg8Unorm, w / 2, h / 2, chroma_offset)?,
             colour,
         },
+        SharedFormat::Columns(c) => {
+            // Three 10-bit samples to a texel, or an 8-bit one (and a Cb and Cr).
+            let (luma, chroma) =
+                if c.ten { (F::Rgb10a2Unorm, F::Rgb10a2Unorm) } else { (F::R8Unorm, F::Rg8Unorm) };
+            let (lw, cw) = if c.ten { (COLUMN / 4, COLUMN / 4) } else { (COLUMN, COLUMN / 2) };
+            let column = |n| {
+                Ok(crate::yuv::Column {
+                    luma: import_plane(device, buffer, luma, lw, h, c.start(n))?,
+                    chroma: import_plane(device, buffer, chroma, cw, h / 2, c.start(n) + c.chroma_offset)?,
+                })
+            };
+            Planes::Columns((0..c.count(w)).map(column).collect::<Result<_, String>>()?, c)
+        }
     })
 }
 
 /// One plane of dma-buf `buffer`: `width` x `height` texels of `format` from
 /// `offset`, `buffer.stride` bytes a row.
+///
+/// It's linear whatever the buffer's modifier: that says how a frame's columns are
+/// arranged, and within a column rows simply follow each other. Mesa's driver for the Pi
+/// takes any modifier but linear for its own tiling.
 #[cfg(target_os = "linux")]
 fn import_plane(
     device: &wgpu::Device,
@@ -3595,14 +3635,14 @@ fn import_plane(
         view_formats: Vec::new(),
     };
     // SAFETY: the device has VULKAN_EXTERNAL_MEMORY_DMA_BUF (checked above), and the
-    // surface checked the buffer: linear, in AB24 (8-bit RGBA) or NV12, `stride`
-    // bytes a row, big enough for every plane at its offset.
+    // surface checked the buffer: rows `stride` bytes apart (of the whole picture, or
+    // of a column), big enough for every plane at its offset.
     let hal_texture = unsafe {
         let device = device.as_hal::<hal::api::Vulkan>().ok_or("not a Vulkan device")?;
         device.texture_from_dmabuf_fd(
             fd,
             &hal_desc,
-            buffer.modifier,
+            protocol::surface::DRM_FORMAT_MOD_LINEAR,
             u64::from(buffer.stride),
             u64::from(offset),
         )

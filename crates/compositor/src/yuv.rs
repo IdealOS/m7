@@ -10,10 +10,16 @@
 //! Converting here, not in the Pi's ISP, keeps the frames NV12 end to end: no RGBA
 //! copy in CMA, which runs out first (docs/spikes.md, Spike L), and the same frames
 //! can go to an overlay plane as they are.
+//!
+//! The Pi 4's H.265 decoder writes columns 128 bytes wide instead ([`Columns`]), which
+//! its Vulkan driver has no format for. [`ColumnConverter`] samples each column as
+//! textures of its own and draws it as a strip of the picture.
 
 use std::collections::HashMap;
 
 use protocol::surface::{Colour, Matrix};
+
+use crate::surface::Columns;
 
 /// The texture format a converted frame is in: the one images use, so a frame
 /// looks the same either way.
@@ -206,10 +212,187 @@ impl Nv12Converter {
     }
 }
 
+/// A column of a video frame ([`Columns`]), as textures: rows of luma, and of chroma at
+/// half size each way.
+pub struct Column {
+    pub luma: wgpu::TextureView,
+    pub chroma: wgpu::TextureView,
+}
+
+/// The conversion pass for frames in columns: a strip of the target for each.
+pub struct ColumnConverter {
+    layout: wgpu::BindGroupLayout,
+    eight: wgpu::RenderPipeline,
+    ten: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
+    /// The latest frame's uniforms, and what they were made from.
+    params: Option<(Columns, (u32, u32), wgpu::Buffer)>,
+}
+
+impl ColumnConverter {
+    pub fn new(device: &wgpu::Device) -> ColumnConverter {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("columns"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("columns.wgsl").into()),
+        });
+        let entry =
+            |binding, visibility, ty| wgpu::BindGroupLayoutEntry { binding, visibility, ty, count: None };
+        let texture = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let uniform = wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let sampler = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("columns"),
+            entries: &[
+                entry(0, wgpu::ShaderStages::FRAGMENT, texture),
+                entry(1, wgpu::ShaderStages::FRAGMENT, texture),
+                entry(2, wgpu::ShaderStages::FRAGMENT, sampler),
+                entry(3, wgpu::ShaderStages::VERTEX_FRAGMENT, uniform),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("columns"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = |fragment| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("columns"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fragment),
+                    compilation_options: Default::default(),
+                    targets: &[Some(TARGET_FORMAT.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("columns"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        ColumnConverter {
+            eight: pipeline("fs_eight"),
+            ten: pipeline("fs_ten"),
+            layout,
+            sampler,
+            params: None,
+        }
+    }
+
+    /// The size to convert a `size` picture into. The Pi's GPU takes about 4 ms for each
+    /// 1280x720 of 8-bit video and 11 ms of 10-bit (docs/spikes.md), so more than it can
+    /// draw in time is made smaller, and scaled up again when it's shown.
+    pub fn target_size(size: (u32, u32), ten: bool) -> (u32, u32) {
+        let most = if ten { 1280.0 * 720.0 } else { 1920.0 * 1080.0 };
+        let (w, h) = (f64::from(size.0), f64::from(size.1));
+        let k = (most / (w * h)).sqrt().min(1.0);
+        ((w * k).round().max(1.0) as u32, (h * k).round().max(1.0) as u32)
+    }
+
+    /// Convert the frame in `columns`, laid out as `format` and `size` pixels, into
+    /// `target`, submitted now. New bind groups every time, as [`Nv12Converter::convert`]
+    /// says.
+    pub fn convert(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        columns: &[Column],
+        format: &Columns,
+        size: (u32, u32),
+        target: &wgpu::TextureView,
+    ) {
+        if !self.params.as_ref().is_some_and(|(f, s, _)| (f, *s) == (format, size)) {
+            let across = format.across() as f32;
+            let column = [across / size.0 as f32, across, size.1 as f32, 0.0];
+            let m = matrix(format.colour);
+            let bytes: Vec<u8> = m.iter().flatten().chain(&column).flat_map(|v| v.to_le_bytes()).collect();
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("columns params"),
+                size: bytes.len() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&buffer, 0, &bytes);
+            self.params = Some((*format, size, buffer));
+        }
+        let Some((_, _, params)) = &self.params else { return };
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("columns") });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("columns"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(if format.ten { &self.ten } else { &self.eight });
+            for (n, column) in (0..).zip(columns) {
+                let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("columns"),
+                    layout: &self.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&column.luma),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&column.chroma),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry { binding: 3, resource: params.as_entire_binding() },
+                    ],
+                });
+                pass.set_bind_group(0, &bind_group, &[]);
+                pass.draw(0..4, n..n + 1);
+            }
+        }
+        queue.submit([encoder.finish()]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::headless::Offscreen;
+    #[cfg(target_os = "linux")]
+    use crate::render::{Planes, shared_planes};
+    #[cfg(target_os = "linux")]
+    use crate::surface::SharedBuffer;
 
     /// R'G'B' (0..255) from 8-bit Y, Cb, Cr through [`matrix`], as the shader does.
     fn rgb(colour: Colour, y: u8, cb: u8, cr: u8) -> [f32; 3] {
@@ -369,5 +552,129 @@ mod tests {
             px601[i],
             px[i]
         );
+    }
+
+    /// A dma-buf holding `bytes`, if this machine lets us make one (`/dev/udmabuf`).
+    #[cfg(target_os = "linux")]
+    fn dma_buf(bytes: &[u8]) -> Option<std::os::fd::OwnedFd> {
+        use std::io::Write;
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        #[repr(C)]
+        struct Create {
+            memfd: u32,
+            flags: u32,
+            offset: u64,
+            size: u64,
+        }
+        const UDMABUF_CREATE: u64 = 0x4018_7542;
+        let dev = std::fs::OpenOptions::new().read(true).write(true).open("/dev/udmabuf").ok()?;
+        let size = bytes.len().next_multiple_of(4096) as u64;
+        // SAFETY: a valid name; the descriptor it returns is ours alone.
+        let mut memory = unsafe {
+            let fd = libc::memfd_create(c"frame".as_ptr(), libc::MFD_ALLOW_SEALING);
+            assert!(fd >= 0);
+            std::fs::File::from_raw_fd(fd)
+        };
+        memory.set_len(size).unwrap();
+        memory.write_all(bytes).unwrap();
+        let create = Create { memfd: memory.as_raw_fd() as u32, flags: 1, offset: 0, size };
+        // SAFETY: the seal it needs, then its one argument, which outlives the call.
+        unsafe {
+            assert_eq!(libc::fcntl(memory.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK), 0);
+            let fd = libc::ioctl(dev.as_raw_fd(), UDMABUF_CREATE as _, &create);
+            assert!(fd >= 0, "udmabuf: {}", std::io::Error::last_os_error());
+            Some(OwnedFd::from_raw_fd(fd))
+        }
+    }
+
+    #[test]
+    fn a_frame_too_big_to_draw_in_time_is_made_smaller() {
+        assert_eq!(ColumnConverter::target_size((1920, 1080), false), (1920, 1080));
+        assert_eq!(ColumnConverter::target_size((3840, 2160), false), (1920, 1080));
+        assert_eq!(ColumnConverter::target_size((1920, 1080), true), (1280, 720));
+        assert_eq!(ColumnConverter::target_size((640, 360), true), (640, 360));
+    }
+
+    #[test]
+    fn the_gpu_converts_a_frame_in_columns() {
+        let Ok(gpu) = Offscreen::new(4, 4, TARGET_FORMAT) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let (device, queue) = (gpu.device(), gpu.queue());
+        // Two whole columns and a part of one, in quadrants of white, red, blue and black.
+        let colours = [(235, 128, 128), (63, 102, 240), (32, 240, 118), (16, 128, 128)];
+        let (w, h) = (300, 16);
+        let pick = |x: u32, y: u32| colours[((y >= h / 2) as usize) * 2 + (x >= w / 2) as usize];
+        for ten in [false, true] {
+            let format = Columns { ten, rows: 24, chroma_offset: 16 * 128, colour: LIMITED_709 };
+            let across = format.across();
+            // The same frame as a decoder leaves it in memory.
+            let mut frame = Vec::new();
+            let columns: Vec<Column> = (0..format.count(w))
+                .map(|n| {
+                    let row = |sample: &dyn Fn(u32) -> u8| -> Vec<u8> {
+                        if !ten {
+                            return (0..across).map(sample).collect();
+                        }
+                        let word =
+                            |i: u32| (0..3).fold(0, |v, k| v | u32::from(sample(i * 3 + k)) << 2 << (10 * k));
+                        (0..across / 3).flat_map(|i| word(i).to_le_bytes()).collect()
+                    };
+                    let x = n * across;
+                    let luma: Vec<u8> = (0..h).flat_map(|y| row(&|i| pick(x + i, y).0)).collect();
+                    let chroma: Vec<u8> = (0..h / 2)
+                        .flat_map(|y| {
+                            row(&|i| {
+                                let c = pick(x + (i & !1), y * 2);
+                                if i & 1 == 0 { c.1 } else { c.2 }
+                            })
+                        })
+                        .collect();
+                    frame.extend(luma.iter().chain(&chroma));
+                    use wgpu::TextureFormat as F;
+                    if ten {
+                        Column {
+                            luma: plane(device, queue, F::Rgb10a2Unorm, 32, h, &luma),
+                            chroma: plane(device, queue, F::Rgb10a2Unorm, 32, h / 2, &chroma),
+                        }
+                    } else {
+                        Column {
+                            luma: plane(device, queue, F::R8Unorm, 128, h, &luma),
+                            chroma: plane(device, queue, F::Rg8Unorm, 64, h / 2, &chroma),
+                        }
+                    }
+                })
+                .collect();
+            let target = Nv12Converter::target(device, w, h);
+            let view = target.create_view(&Default::default());
+            ColumnConverter::new(device).convert(device, queue, &columns, &format, (w, h), &view);
+            let px = read(device, queue, &target, w, h);
+            #[cfg(target_os = "linux")]
+            if device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF)
+                && let Some(fd) = dma_buf(&frame)
+            {
+                let format = crate::surface::SharedFormat::Columns(format);
+                let buffer =
+                    SharedBuffer { id: 1, set: 1, fd, width: w, height: h, stride: 128, offset: 0, format };
+                let Ok(Planes::Columns(planes, c)) = shared_planes(device, &buffer) else {
+                    panic!("ten {ten}: {:?}", shared_planes(device, &buffer).err());
+                };
+                let target = Nv12Converter::target(device, w, h);
+                let view = target.create_view(&Default::default());
+                ColumnConverter::new(device).convert(device, queue, &planes, &c, (w, h), &view);
+                assert!(read(device, queue, &target, w, h) == px, "ten {ten}: in place it looks different");
+                eprintln!("ten {ten}: checked in a dma-buf too");
+            }
+            // Every pixel but those the filtering blends, either side of the middle.
+            for y in (0..h).filter(|y| !(h / 2 - 2..h / 2 + 2).contains(y)) {
+                for x in (0..w).filter(|x| !(w / 2 - 3..w / 2 + 3).contains(x)) {
+                    let i = ((y * w + x) * 4) as usize;
+                    let got = [0, 1, 2].map(|k| f32::from(px[i + k]));
+                    let (y8, cb, cr) = pick(x, y);
+                    let want = rgb(LIMITED_709, y8, cb, cr);
+                    assert!(close(got, want), "ten {ten} ({x}, {y}): {got:?}, wanted {want:?}");
+                }
+            }
+        }
     }
 }
