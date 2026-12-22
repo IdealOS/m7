@@ -196,6 +196,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
     g.subschema_for::<protocol::weather::Weather>();
+    g.subschema_for::<protocol::weblite::WebLiteParams>();
+    g.subschema_for::<protocol::weblite::WebLitePage>();
+    g.subschema_for::<protocol::weblite::WebLitePicture>();
     g.subschema_for::<protocol::zim::ArchivesResult>();
     g.subschema_for::<protocol::zim::ArchiveParams>();
     g.subschema_for::<protocol::zim::ZimSearchParams>();
@@ -401,6 +404,7 @@ fn document() -> Value {
         "AUDIO_ALARMS_AT_ZERO_KEY": constant(protocol::audio::ALARMS_AT_ZERO_KEY.into(), "The Setting that says whether alarms are heard at volume 0: true, or false (the default)."),
         "AUDIO_ALARM_FLOOR": constant(protocol::audio::ALARM_FLOOR.into(), "The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
+        "WEBLITE_SERVICE": constant(protocol::weblite::SERVICE.into(), "The name weblited claims."),
         "ZIM_SERVICE": constant(protocol::zim::SERVICE.into(), "The name zimd claims."),
         "MAX_ZIM_HITS": constant(protocol::zim::MAX_HITS.into(), "The most hits zimd's search answers with."),
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),

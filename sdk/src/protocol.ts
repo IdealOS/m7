@@ -285,6 +285,9 @@ export const VIDEO_SERVICE = "video";
 /** The name weatherd claims. */
 export const WEATHER_SERVICE = "weather";
 
+/** The name weblited claims. */
+export const WEBLITE_SERVICE = "weblite";
+
 /** The name browser-host claims. */
 export const WEB_SERVICE = "web";
 
@@ -5089,6 +5092,32 @@ export type WeatherParams = {
   latitude: number;
   /** Degrees east, from -180 to 180. */
   longitude: number;
+};
+
+/** A page, ready to show. */
+export type WebLitePage = {
+  /** Where it came from, redirects followed. */
+  url: string;
+  /**
+   * The page as a simple HTML tree, for an `html` node, its links and
+   * pictures as whole addresses.
+   */
+  htmlTree: unknown;
+  /** The pictures it shows, in order, each once: what to ask `picture` for. */
+  pictures: string[];
+  title?: string | null;
+};
+
+/** What to fetch. */
+export type WebLiteParams = {
+  /** An `https:` address; an `http:` one is fetched as `https:`. */
+  url: string;
+};
+
+/** A page's picture, kept for about a day. */
+export type WebLitePicture = {
+  /** Its blob, for the `html` node's `images`. */
+  hash: string;
 };
 
 /** What a `go_back` or `restore` did. */

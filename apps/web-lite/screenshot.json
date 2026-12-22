@@ -1,0 +1,4 @@
+{
+  "docs": [],
+  "steps": ["Type an address", { "type": "harbour.example" }, { "key": "enter" }]
+}
