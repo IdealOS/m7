@@ -15,10 +15,16 @@
 //! changed rows ([`crate::query::compile_probe`]), a few primary-key lookups
 //! instead of a scan, with exactly the query's semantics. A query with an offset
 //! always re-runs, since removing a document before its window shifts it.
+//!
+//! Re-running costs as much as the whole result, though, and most changes leave
+//! every document where it was: an email read, one of Mail's 10,000 threads
+//! archived. Those are patched into the last result instead ([`Watch::patch`]),
+//! reading only the documents that changed.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use protocol::db::{Doc, Query, WatchEvent};
+use protocol::db::{DEFAULT_QUERY_LIMIT, Doc, Query, WatchEvent};
+use serde_json::{Map, Value};
 
 use crate::{Result, Store};
 
@@ -29,6 +35,101 @@ pub type Changed = (Vec<i64>, HashSet<String>);
 struct Watch {
     query: Query,
     last: Vec<Doc>,
+}
+
+/// The most changed documents a result is patched for; more, and it re-runs.
+const MAX_PATCHED: usize = 200;
+
+impl Watch {
+    /// Bring the result in line with the changed documents without re-running the
+    /// query: the diff to report (`Some(None)`: nothing to). `None` if it has to
+    /// re-run, as a document may have joined the result or moved within it, or one
+    /// past the limit may have moved up into it.
+    fn patch(
+        &mut self,
+        store: &Store,
+        (rows, ids): &Changed,
+        as_of: Option<i64>,
+    ) -> Option<Option<WatchEvent>> {
+        let q = &self.query;
+        if q.offset.unwrap_or(0) > 0 || rows.len() > MAX_PATCHED || !order_shows(q) {
+            return None;
+        }
+        // If this fails, re-running reports the error.
+        let mut matching: HashMap<String, Doc> =
+            store.matching(q, rows).ok()?.into_iter().map(|d| (d.id.clone(), d)).collect();
+        // Each changed document in the result, and what it is now (none: it left).
+        let mut now = Vec::new();
+        for (at, was) in self.last.iter().enumerate().filter(|(_, d)| ids.contains(&d.id)) {
+            let doc = matching.remove(&was.id);
+            if doc.as_ref().is_some_and(|d| !same_place(q, was, d)) {
+                return None;
+            }
+            now.push((at, doc));
+        }
+        let full = self.last.len() >= q.limit.unwrap_or(DEFAULT_QUERY_LIMIT) as usize;
+        if !matching.is_empty() || (full && now.iter().any(|(_, d)| d.is_none())) {
+            return None;
+        }
+        let (mut changed, mut gone) = (Vec::new(), HashSet::new());
+        for (at, doc) in now {
+            match doc {
+                Some(d) if d != self.last[at] => {
+                    changed.push(d.clone());
+                    self.last[at] = d;
+                }
+                Some(_) => {}
+                None => {
+                    gone.insert(at);
+                }
+            }
+        }
+        let mut removed = Vec::new();
+        if !gone.is_empty() {
+            let mut at = 0;
+            self.last.retain(|d| {
+                let goes = gone.contains(&at);
+                at += 1;
+                if goes {
+                    removed.push(d.id.clone());
+                }
+                !goes
+            });
+        }
+        if changed.is_empty() && removed.is_empty() {
+            return Some(None);
+        }
+        Some(Some(WatchEvent::Diff { as_of, added: Vec::new(), changed, removed, order: None, more: false }))
+    }
+}
+
+/// Whether what `q` orders by can be read from its documents: `$updated` changes
+/// with every write, and a field it doesn't ask for isn't there.
+fn order_shows(q: &Query) -> bool {
+    q.order_by.iter().all(|key| match key.0.as_str() {
+        "$created" => true,
+        "$updated" => false,
+        field => q.fields.is_empty() || q.fields.iter().any(|f| Some(f.as_str()) == field.split('.').next()),
+    })
+}
+
+/// Whether `q` orders two versions of a document alike (ties go by row number,
+/// which stays). Lists and objects, which it orders as text, count as different.
+fn same_place(q: &Query, a: &Doc, b: &Doc) -> bool {
+    q.order_by.iter().filter(|key| !key.0.starts_with('$')).all(|key| {
+        let (a, b) = (field(&a.data, &key.0), field(&b.data, &key.0));
+        a == b && !matches!(a, Some(Value::Array(_) | Value::Object(_)))
+    })
+}
+
+/// The value at field path `path` (`from.name`, `items.0`).
+fn field<'a>(data: &'a Map<String, Value>, path: &str) -> Option<&'a Value> {
+    let mut parts = path.split('.');
+    let first = data.get(parts.next()?)?;
+    parts.try_fold(first, |v, part| match v {
+        Value::Array(items) => items.get(part.parse::<usize>().ok()?),
+        v => v.get(part),
+    })
 }
 
 /// Live queries, keyed by whatever the caller uses to tell them apart (dbd uses
@@ -66,7 +167,7 @@ impl Watches {
     }
 
     /// How many times a refresh considered a live query on a changed type, and how
-    /// many of those it re-ran (the rest were skipped as unaffected).
+    /// many of those it re-ran (the rest were patched or unaffected).
     pub fn stats(&self) -> (u64, u64) {
         (self.checked, self.reran)
     }
@@ -93,8 +194,8 @@ impl Watches {
         self.watches.remove(&key).is_some()
     }
 
-    /// Re-run the live queries that changes since the last refresh could affect,
-    /// and return a diff for each whose result changed. A query that fails is
+    /// Bring the live queries that changes since the last refresh could affect up
+    /// to date, and return a diff for each whose result changed. A query that fails is
     /// stopped and returned with its error.
     pub fn refresh(&mut self, store: &Store) -> Result<Vec<(u64, Result<WatchEvent>)>> {
         let newest = store.newest_version()?;
@@ -104,10 +205,16 @@ impl Watches {
         }
         let changed = store.docs_changed_between(self.seen, newest)?;
         self.seen = newest;
-        let mut keys = Vec::new();
-        for (&key, w) in &self.watches {
-            let Some((rows, ids)) = changed.get(&w.query.doc_type) else { continue };
+        let as_of = store.newest_change_set().ok();
+        let (mut keys, mut out) = (Vec::new(), Vec::new());
+        for (&key, w) in &mut self.watches {
+            let Some(these) = changed.get(&w.query.doc_type) else { continue };
             self.checked += 1;
+            if let Some(event) = w.patch(store, these, as_of) {
+                out.extend(event.map(|e| (key, Ok(e))));
+                continue;
+            }
+            let (rows, ids) = these;
             let affected = w.query.offset.unwrap_or(0) > 0
                 || w.last.iter().any(|d| ids.contains(&d.id))
                 // If the probe fails, re-run: that reports the error.
@@ -117,7 +224,9 @@ impl Watches {
             }
         }
         self.reran += keys.len() as u64;
-        Ok(self.rerun(store, keys))
+        out.extend(self.rerun(store, keys));
+        out.sort_unstable_by_key(|(key, _)| *key); // deterministic order for tests
+        Ok(out)
     }
 
     /// Re-run every live query, as after a restore replaced the database under
@@ -225,6 +334,12 @@ impl Store {
         let probe = crate::query::compile_probe(q, rows)?;
         let mut stmt = self.conn.prepare_cached(&probe.sql)?;
         Ok(stmt.exists(rusqlite::params_from_iter(&probe.params))?)
+    }
+
+    /// Which of documents `rows` match `q`'s type and filter now, as `q` gives them,
+    /// in no order.
+    fn matching(&self, q: &Query, rows: &[i64]) -> Result<Vec<Doc>> {
+        self.read_docs(&crate::query::compile_matching(q, rows)?, &q.fields)
     }
 
     /// The types of documents with versions written after version `after`, up to

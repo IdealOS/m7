@@ -73,6 +73,7 @@ import {
   fullDate,
   hasWebPictures,
   htmlImages,
+  htmlKey,
   inMailbox,
   labelBoxes,
   linkAction,
@@ -85,14 +86,15 @@ import {
   outboxEmail,
   printPage,
   relabeled,
+  refusedText,
   replyDraft,
   sizeText,
   statusText,
   storageText,
   textScaleFrom,
-  threadOf,
+  threadReader,
   toggleLabel,
-  unreadIn,
+  unreadCounts,
   who,
   words,
   type Draft,
@@ -173,6 +175,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   /** A live query that ended in an error, such as one too big to send. */
   const loaded = () => loadProblem([threadDocs.error(), labelDocs.error(), accountDocs.error()]);
   const account = () => accountDocs()[0];
+  // Gmail refused a change made since this window opened: maild put it back.
+  const [refusedSince, setRefusedSince] = signal(Date.now());
+  const refused = () => refusedText(account(), refusedSince());
   // How far a sync has got: maild tells it as it goes (it isn't kept in the account).
   const [syncProgress, setSyncProgress] = signal<Progress | null>(null);
   onCleanup(
@@ -193,6 +198,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   });
   // What's been archived, deleted or read here shows at once, ahead of the
   // threads in the database (see pending.ts).
+  const threadOf = threadReader();
   const saved = memo(() => threadDocs().map(threadOf));
   const [pending, setPending] = signal<Changes>(new Map());
   const threads = memo(() => withChanges(saved(), pending()));
@@ -208,14 +214,22 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     const ws = words(search());
     return threads().filter((t) => inMailbox(t, box()) && matches(t, ws));
   });
-  const opened = () => threads().find((t) => t.id === openId()) ?? null;
+  // Memos, as many labels and buttons read these: there can be 10,000 threads.
+  const opened = memo(() => {
+    const id = openId();
+    return id === null ? null : (threads().find((t) => t.id === id) ?? null);
+  });
+  const unread = memo(() => unreadCounts(threads(), boxes()));
   const labelName = (id: string) => userBoxes().find((b) => b.key === id)?.name;
 
   /** Change thread `t`'s labels: each of its emails', marked pending for maild
    * to tell Gmail. A failure shows above the threads. */
   const change = (t: Thread, add: string[], remove: string[]): Promise<string[]> => {
-    setProblem("");
-    setPending((all) => changed(all, t.threadId, add, remove, Date.now()));
+    batch(() => {
+      setProblem("");
+      setRefusedSince(Date.now());
+      setPending((all) => changed(all, t.threadId, add, remove, Date.now()));
+    });
     setTimeout(settle, WAIT + 100);
     return db
       .query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
@@ -318,10 +332,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   );
 
   /** Open thread `t`, reading it. */
-  const open = (t: Thread | undefined) => {
-    setOpenId(t?.id ?? null);
-    if (t && t.unread > 0) change(t, [], ["UNREAD"]);
-  };
+  const open = (t: Thread | undefined) =>
+    batch(() => {
+      setOpenId(t?.id ?? null);
+      if (t && t.unread > 0) change(t, [], ["UNREAD"]);
+    });
   /** After a thread leaves the list (archived, trashed), open the one after it. */
   const moveOn = (t: Thread) => {
     const list = shown();
@@ -329,14 +344,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     const next = list[i + 1] ?? list[i - 1];
     open(next && next.id !== t.id ? next : undefined);
   };
+  /** Change thread `t`'s labels so that it leaves the list, and open the one
+   * after it: at one go, so the list is worked out once. */
+  const takeOut = (t: Thread, add: string[], remove: string[]): Promise<string[]> =>
+    batch(() => {
+      moveOn(t);
+      return change(t, add, remove);
+    });
   const subjectOf = (t: Thread) => t.subject || "(no subject)";
   const archive = (t: Thread) => {
-    moveOn(t);
-    void change(t, [], ["INBOX"]).then((emails) => offerUndo(`Archived “${subjectOf(t)}”.`, t, [], ["INBOX"], emails));
+    void takeOut(t, [], ["INBOX"]).then((emails) => offerUndo(`Archived “${subjectOf(t)}”.`, t, [], ["INBOX"], emails));
   };
   const trash = (t: Thread) => {
-    moveOn(t);
-    void change(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
+    void takeOut(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
   };
   const [picking, setPicking] = signal<Picking | null>(null);
   const labelAs = (t: Thread, id: string) => {
@@ -346,8 +366,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   const moveTo = (t: Thread, id: string) => {
     const name = userBoxes().find((b) => b.key === id)?.name ?? id;
     const c = moveToLabel(id);
-    moveOn(t);
-    void change(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
+    void takeOut(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
   };
   // An email opened in Mail from elsewhere (the Database's Open with): its
   // thread opens, in a mailbox that has it, once the threads are loaded.
@@ -386,7 +405,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     const b = () => boxes()[i];
     const count = () => {
       const m = b();
-      return m && m.counted ? unreadIn(threads(), m) : 0;
+      return m && m.counted ? (unread().get(m.key) ?? 0) : 0;
     };
     return hstack(
       { gap: 10, align: "center", padding: [0, 8], hidden: () => b() === undefined },
@@ -506,7 +525,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
-    label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
+    label({ text: () => problem() || loaded() || refused(), class: "err", hidden: () => problem() === "" && loaded() === "" && refused() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
@@ -588,11 +607,14 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       req.result.then(done, done);
     });
     onCleanup(() => stopFollowing());
+    const key = memo(() => (e() ? htmlKey(e()!) : ""));
     effect(() => {
-      const id = e()?.id;
-      if (!id) return;
-      // Only a different email is loading; the same one changed (read,
-      // labelled) keeps showing while it's fetched again.
+      // Again only if its contents changed: a big tree takes long to fetch and
+      // lay out, and opening an email changes it twice more as it's marked read.
+      if (key() === "") return;
+      const id = untrack(e)!.id;
+      // Only a different email is loading; the same one changed (sent, say)
+      // keeps showing while it's fetched again.
       if (id !== fetched) setFetching(true);
       fetched = id;
       db.get(id).then(

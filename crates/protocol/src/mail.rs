@@ -17,7 +17,8 @@
 //!   and `read`, and `pending: true`. maild sends Gmail the difference from the
 //!   email's `gmailLabels` (what Gmail last said), then sets `gmailLabels` and
 //!   clears `pending`. Gmail's own changes meanwhile are merged, the app's made
-//!   again on top; a change Gmail refuses is put back. A thread's change is a
+//!   again on top; a change Gmail refuses is put back, and
+//!   `MailAccount.refused` says why (`at`, `subject`, `why`). A thread's change is a
 //!   change to each of its emails; maild sums up the `Thread` again at once.
 //! - **How much is stored**: `MailAccount.stored` (`emails`, `bytes`), and how
 //!   far back the backfill has reached, `MailAccount.backfill` (`before`,
