@@ -14,6 +14,12 @@ use tokio::sync::oneshot;
 
 use crate::wasm::{Shared, WorkerInstance};
 
+/// How far workers step back for everything else (as `nice` says it). They'd
+/// otherwise take turns with the compositor, whose frames would be late: with four
+/// busy on a Pi 4, moving another window dropped from 60 frames a second to 46.
+/// Whatever nobody else uses is still theirs.
+const NICE: i32 = 10;
+
 /// A job's answer, or why there's none.
 pub(crate) type Answer = Result<Vec<u8>, String>;
 
@@ -89,6 +95,9 @@ impl Drop for Workers {
 
 /// What a worker's thread does.
 fn work(shared: &Arc<Shared>, queue: &(Mutex<Queue>, Condvar)) {
+    if let Err(e) = step_back() {
+        log::warn!("a worker's priority: {e}");
+    }
     // Made for the first job, and again after one that broke it.
     let mut instance: Option<WorkerInstance> = None;
     while let Some(job) = next(queue) {
@@ -105,6 +114,19 @@ fn work(shared: &Arc<Shared>, queue: &(Mutex<Queue>, Condvar)) {
         }
         let _ = job.answer.send(answer);
     }
+}
+
+/// Lower this thread's priority. Linux has one for each thread; elsewhere it's the
+/// whole process's, so it's left alone.
+fn step_back() -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    // SAFETY: setpriority(2) takes only numbers; 0 is this thread.
+    if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = NICE;
+    Ok(())
 }
 
 /// The next job, once there is one; none when the app has ended.
@@ -125,4 +147,20 @@ fn next((queue, changed): &(Mutex<Queue>, Condvar)) -> Option<Job> {
 
 fn lock(queue: &Mutex<Queue>) -> MutexGuard<'_, Queue> {
     queue.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// Only the worker's own thread: the app's keeps up with its window.
+    #[test]
+    fn a_worker_steps_back_alone() {
+        // SAFETY: getpriority(2) takes only numbers.
+        let nice = || unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+        let before = nice();
+        let theirs = std::thread::spawn(move || step_back().map(|()| nice())).join().unwrap();
+        assert_eq!(theirs.unwrap(), NICE);
+        assert_eq!(nice(), before);
+    }
 }
