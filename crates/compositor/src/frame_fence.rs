@@ -147,7 +147,9 @@ pub fn wait(fence: &OwnedFd) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::headless::Offscreen;
-    use crate::scene::{DrawList, Rgba};
+    use crate::scene::{DrawList, Layer, QuadItem, Rect, Rgba};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn target() -> Offscreen {
         Offscreen::new(256, 256, wgpu::TextureFormat::Bgra8UnormSrgb).expect("a GPU")
@@ -179,6 +181,59 @@ mod tests {
         assert!(open() < before + 100, "fences closed: {before} files before, {} after", open());
     }
 
+    fn fill(rect: Rect, color: Rgba) -> QuadItem {
+        QuadItem {
+            rect,
+            color,
+            border_color: color,
+            border_width: 0.0,
+            radius: 0.0,
+            clip: rect,
+            gradient: None,
+            blur: 0.0,
+            border_gradient: None,
+            square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
+        }
+    }
+
+    /// Whether the GPU has finished all it was given.
+    fn idle(t: &Offscreen) -> bool {
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = done.clone();
+        t.queue().on_submitted_work_done(move || flag.store(true, Ordering::Release));
+        t.poll();
+        done.load(Ordering::Acquire)
+    }
+
+    /// The renderer submits each window's buffer by itself before the frame: the
+    /// fence is the frame's all the same.
+    #[test]
+    fn the_fence_is_the_last_submissions() {
+        let mut t = Offscreen::new(2048, 2048, wgpu::TextureFormat::Bgra8UnormSrgb).expect("a GPU");
+        if !t.fences_frames() {
+            eprintln!("skipped: {} can't export fences", t.adapter.name);
+            return;
+        }
+        t.set_buffered(true);
+        t.skip_gpu_wait = true;
+        let all = Rect { x: 0.0, y: 0.0, w: 2048.0, h: 2048.0 };
+        for colour in 0..5 {
+            let color = Rgba([colour * 40, 90, 120, 128]);
+            let window = |key| Layer { key: (key, 0), quads: vec![fill(all, color)], ..Layer::default() };
+            let list = DrawList { layers: (1..7).map(window).collect(), ..DrawList::default() };
+            t.draw(&list, 1.0, Rgba([10, 20, 30, 255]), None).expect("draws");
+            if let Some(fence) = t.take_fence() {
+                wait(&fence).expect("signalled");
+            }
+            // wgpu's own fence is signalled along with it, if a little after.
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            assert!(idle(&t), "still drawing after the fence");
+        }
+    }
+
     #[test]
     fn a_frame_drawn_without_a_fence_is_waited_for() {
         let mut t = target();
@@ -187,12 +242,7 @@ mod tests {
         assert!(!t.fences_frames());
         draw(&mut t);
         assert!(t.take_fence().is_none());
-        // Registered after the draw, so it only runs at once if nothing is left to do.
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let flag = done.clone();
-        t.queue().on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
-        t.poll();
-        assert!(done.load(std::sync::atomic::Ordering::Acquire), "the GPU is done with it");
+        assert!(idle(&t), "the GPU is done with it");
     }
 
     #[test]

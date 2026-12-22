@@ -591,8 +591,9 @@ impl Offscreen {
         damage: Option<&[Rect]>,
     ) -> Result<FrameStats, String> {
         let started = Instant::now();
+        let (stats, encoder) = self.encode_to(view, size, list, scale, clear, damage);
         self.stage_fence();
-        let (stats, index) = self.submit_to(view, size, list, scale, clear, damage);
+        let index = self.queue.submit(Some(encoder.finish()));
         let encoded = Instant::now();
         self.wait_unless_skipped(index)?;
         self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
@@ -805,7 +806,8 @@ impl Offscreen {
     }
 
     /// Have the submission about to be made signal the frame's fence, if it won't be
-    /// waited for.
+    /// waited for. Only right before the frame's last one: the renderer makes some of
+    /// its own while it encodes (window buffers, groups), and the first would take it.
     fn stage_fence(&mut self) {
         #[cfg(target_os = "linux")]
         {
@@ -848,6 +850,19 @@ impl Offscreen {
         clear: Rgba,
         damage: Option<&[Rect]>,
     ) -> (FrameStats, wgpu::SubmissionIndex) {
+        let (stats, encoder) = self.encode_to(view, size, list, scale, clear, damage);
+        (stats, self.queue.submit(Some(encoder.finish())))
+    }
+
+    fn encode_to(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+    ) -> (FrameStats, wgpu::CommandEncoder) {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.render(
             &self.device,
@@ -860,7 +875,7 @@ impl Offscreen {
             clear,
             damage,
         );
-        (stats, self.queue.submit(Some(encoder.finish())))
+        (stats, encoder)
     }
 
     /// Upload the pictures in `held` a strip at a time, in order, at most `budget`
