@@ -5,7 +5,8 @@
 // actions, which keymap.json gives those keys), and Escape goes back to the
 // library, closing the video.
 
-import { button, dialog, each, group, hstack, label, progress, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, group, hstack, label, progress, select, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
+import { labelOf, NO_SUBTITLES, trackLabels, trackOf } from "./jellyfin.ts";
 import type { Player } from "./player.ts";
 import { clock, fitted, PLAYER_ACTIONS, type Action } from "./videos.ts";
 
@@ -25,6 +26,12 @@ export function playerView(player: Player, title: () => string, size: () => { wi
     const s = player.session();
     const b = box();
     return s ? fitted(b.w, b.h, s.width, s.height) : b;
+  };
+  const audio = () => player.tracks()?.audio ?? [];
+  const subtitles = () => player.tracks()?.subtitles ?? [];
+  const choose = (what: { audio?: number | null; subtitle?: number | null }) => {
+    const t = player.tracks();
+    if (t) player.choose({ ...t.playing, ...what });
   };
   return dialog(
     {
@@ -62,6 +69,22 @@ export function playerView(player: Player, title: () => string, size: () => { wi
         label: () => (player.playing() ? "Pause" : "Play"),
         onClick: () => player.toggle(),
         hidden: () => player.session() === null,
+      }),
+      // Only when there's a choice to make.
+      select({
+        options: () => trackLabels(audio()),
+        value: () => labelOf(audio(), player.tracks()?.playing.audio ?? null),
+        icon: "volume-2",
+        max_w: 200,
+        onChange: (l) => choose({ audio: trackOf(audio(), l) }),
+        hidden: () => audio().length < 2,
+      }),
+      select({
+        options: () => [NO_SUBTITLES, ...trackLabels(subtitles())],
+        value: () => labelOf(subtitles(), player.tracks()?.playing.subtitle ?? null, NO_SUBTITLES),
+        max_w: 200,
+        onChange: (l) => choose({ subtitle: trackOf(subtitles(), l) }),
+        hidden: () => subtitles().length === 0,
       }),
       label({ text: title, weight: "bold", truncate: true, max_w: 320 }),
       label({ text: () => player.notice(), color: "$muted", size: 12, truncate: true, max_w: 280, hidden: () => player.notice() === "" }),
