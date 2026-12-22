@@ -12,16 +12,17 @@ pub mod worker;
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bus_client::service::{error, parse, put_blob, to_value};
 use bus_client::{Client, Incoming};
 use fetch::helper::Fetch;
 use fetch::{Fetched, Request, Response};
 use protocol::BusError;
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
+use protocol::db::{self, CacheBlobParams, DocsResult};
 use protocol::weblite::{MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, code, method};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
 use worker::{Answer, Job, MAX_SHEET_BYTES};
@@ -36,6 +37,8 @@ const SHEETS_TIME: Duration = Duration::from_secs(8);
 /// a process.
 const PAGES_AT_ONCE: usize = 3;
 const PICTURES_AT_ONCE: usize = 6;
+/// How long a page's pictures are kept, in ms: a day.
+const PICTURE_KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// Reads a page: the sandboxed worker, or (in tests) [`worker::work`] itself.
 pub type Read = Arc<dyn Fn(&Job, &[u8]) -> Result<Answer, String> + Send + Sync>;
@@ -58,7 +61,13 @@ impl Weblited {
         }
     }
 
-    async fn handle(&self, bus: &Client, method: &str, params: Value) -> Result<Value, BusError> {
+    async fn handle(
+        &self,
+        bus: &Client,
+        from: Option<&Sender>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, BusError> {
         let turn = match method {
             method::PAGE => &self.pages,
             method::PICTURE => &self.pictures,
@@ -75,8 +84,30 @@ impl Weblited {
         }
         let bytes = blocking(move || picture(&fetch, &url)).await??;
         let hash = put_blob(bus, bytes).await.map_err(|e| error(code::UNREADABLE, e))?;
+        if let Some(Sender::App { app, .. }) = from {
+            share(bus, &hash, app).await.map_err(|e| error(code::UNREADABLE, e))?;
+        }
         Ok(to_value(WebLitePicture { hash }))
     }
+}
+
+/// Let `app` read picture `hash`: an app reads a blob only through a document
+/// it may read, so it's kept for a while as a cached copy for the app's own
+/// `App` document, which every app may read. One that isn't installed (in
+/// app-shot) has none, and is left as it is.
+async fn share(bus: &Client, hash: &str, app: &str) -> Result<(), String> {
+    let query = json!({"type": "App", "where": {"id": app}, "fields": ["id"], "limit": 1});
+    let found = ask(bus, db::method::QUERY, query).await?;
+    let Some(doc) = parse::<DocsResult>(found).map_err(|e| e.message)?.docs.into_iter().next() else {
+        return Ok(());
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let keep = CacheBlobParams { hash: hash.into(), doc: doc.id, expires: now + PICTURE_KEEP_MS };
+    ask(bus, db::method::CACHE_BLOB, to_value(keep)).await.map(|_| ())
+}
+
+async fn ask(bus: &Client, method: &str, params: Value) -> Result<Value, String> {
+    bus.request(db::SERVICE, method, params).await.map_err(|e| format!("db: {e}"))
 }
 
 /// Run `f` off the bus's thread.
@@ -204,10 +235,10 @@ pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let weblited = Rc::new(weblited);
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, method, params, .. } = incoming {
+        if let Incoming::Request { id, from, method, params, .. } = incoming {
             let (w, bus) = (weblited.clone(), bus.clone());
             tokio::task::spawn_local(async move {
-                let answer = w.handle(&bus, &method, params).await;
+                let answer = w.handle(&bus, from.as_ref(), &method, params).await;
                 let _ = bus.respond(id, answer).await;
             });
         }
