@@ -71,7 +71,12 @@ impl Asked {
             .map_err(|e| e.to_string())
             .and_then(|m| m)
             .map_err(|why| error(code::UNPRINTABLE, format!("it can't be printed: {why}")))?;
-        Ok(pdfd::Fetched { blob, title: Some(title).filter(|t| !t.trim().is_empty()), pages: Some(pages) })
+        Ok(pdfd::Fetched {
+            blob,
+            hash: None,
+            title: Some(title).filter(|t| !t.trim().is_empty()),
+            pages: Some(pages),
+        })
     }
 
     fn talk(&self, sock: UnixStream, paper: Paper) -> Result<(OwnedFd, u32), Failed> {
