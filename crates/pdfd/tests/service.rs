@@ -504,6 +504,27 @@ async fn pages_are_ready_ahead_and_when_a_file_is_opened_again() {
     assert_eq!(event(&mut open).await, DocEvent::Slow { page: 3 });
 }
 
+/// Zooming draws nothing ahead, until another page is turned to.
+#[tokio::test]
+async fn nothing_is_drawn_ahead_while_zooming() {
+    let config = pdfd::Config { slow_after: Duration::ZERO, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("zoom", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 816, 1056).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 1 });
+    p1.frame().await;
+    assert_eq!(event(&mut open).await, DocEvent::Drawn { page: 1 });
+    let zoom = json!({"id": format!("{id}/1"), "width": 1224, "height": 1584});
+    tool.request(SERVICE, "resize", zoom).await.unwrap();
+    p1.frame().await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let _p2 = Page::attach(&tool, &format!("{id}/2"), 1224, 1584).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 2 }, "it wasn't ready");
+}
+
 /// A closed file's pages are kept only so long.
 #[tokio::test]
 async fn a_closed_files_pages_are_forgotten_in_time() {
