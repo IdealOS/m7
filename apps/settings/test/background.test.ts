@@ -23,6 +23,7 @@ import {
   recolor,
   removeStop,
   rowsOf,
+  savedAs,
   switchKind,
   takesGrain,
   type GradientValue,
@@ -110,6 +111,18 @@ test("the globe needs its maps, and keeps a place it's seen from", () => {
   assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, lat: 51.5, lon: 0 })), { kind: "globe", ...maps, lat: 51.5, lon: 0 });
   assert.deepEqual(backgroundOf(doc({ kind: "globe", day: HASH })), { kind: "theme" });
   assert.equal(takesGrain({ kind: "globe", ...maps }), false, "the globe covers the grain");
+});
+
+test("pictures are saved as references, which keep them, and read back either way", () => {
+  const night = "cd".repeat(32);
+  const globe = { kind: "globe", day: HASH, night, lat: 1, lon: 2 } as const;
+  const photo = { kind: "photo", blob: HASH, fit: "cover", fill: "#000000" } as const;
+  assert.deepEqual(savedAs(globe), { ...globe, day: { $blob: HASH }, night: { $blob: night }, blob: null });
+  assert.deepEqual(savedAs(photo), { ...photo, blob: { $blob: HASH }, day: null, night: null });
+  assert.deepEqual(savedAs({ kind: "theme" }), { kind: "theme", blob: null, day: null, night: null }, "none kept");
+  for (const b of [globe, photo]) assert.deepEqual(backgroundOf(doc(savedAs(b))), b);
+  assert.deepEqual(globeMapsOf(doc({ day: { $blob: HASH }, night })), { day: HASH, night });
+  assert.equal(globeMapsOf(doc({ day: { $link: HASH }, night })), undefined);
 });
 
 const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180, shape: "linear" };

@@ -14,8 +14,8 @@
 # 5400-wide JPEG would decode at half size, 2700).
 #
 # On a device it needs this checkout's exclusive lease (tools/pi-claim). The
-# blobs stay in the database until the setting no longer names them and the
-# database prunes them.
+# settings refer to the blobs ({"$blob": hash}), which keeps them: a bare hash
+# doesn't, and the database would prune them within days.
 #
 # Usage: tools/install-globe-imagery [--use] HOST [PORT]
 #        tools/install-globe-imagery [--use] --local
@@ -109,9 +109,10 @@ else
 	night="$(put_blob /tmp/globe/night.jpg)"
 	remote 'rm -rf /tmp/globe'
 fi
-set_setting desktop.globe_maps "{\"day\":\"$day\",\"night\":\"$night\"}"
+maps="\"day\":{\"\$blob\":\"$day\"},\"night\":{\"\$blob\":\"$night\"}"
+set_setting desktop.globe_maps "{$maps}"
 if $USE; then
-	set_setting desktop.background "{\"kind\":\"globe\",\"day\":\"$day\",\"night\":\"$night\"}"
+	set_setting desktop.background "{\"kind\":\"globe\",$maps}"
 fi
 echo "Globe maps stored: day $day, night $night"
 $USE && echo "The desktop shows the globe."

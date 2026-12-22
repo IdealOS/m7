@@ -1603,9 +1603,14 @@ own, sent with `open_window`. Layout stays in props.
   `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
   (a gradient moving through a palette, a few changes a second);
   `{"kind": "snow", "density": "light" | "medium" | "heavy", "speed": ...}`
-  (snow over a night sky, 30 times a second); or
-  `{"kind": "photo", "blob": "<sha-256>", "fit": "cover" | "contain", "fill": "#000000"}`
-  (a photo the compositor fetches itself, decoded at the screen's size). Without
+  (snow over a night sky, 30 times a second);
+  `{"kind": "photo", "blob": {"$blob": "<sha-256>"}, "fit": "cover" | "contain", "fill": "#000000"}`
+  (a photo the compositor fetches itself, decoded at the screen's size); or
+  `{"kind": "globe", "day": {"$blob": ...}, "night": {"$blob": ...}, "lat"?, "lon"?}`
+  (the Earth as the sun lights it, from the maps `tools/install-globe-imagery`
+  stores). The references keep the files from the database's clean-up. Older
+  settings hold bare hashes: they still work, and dbd makes them references before
+  it cleans up. If the database has lost a picture, the desktop is the theme's. Without
   the document, or with a value it can't use, the desktop is the theme's
   `--desktop` to `--desktop-end` gradient. The animated kinds pause while the
   screen sleeps, while windows cover the desktop, while a window is moved or
