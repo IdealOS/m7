@@ -159,11 +159,41 @@ pub fn take_window(
     scale: f32,
 ) -> Option<Lifted> {
     let mut candidates: Vec<NodeId> = dragged.into_iter().collect();
+    candidates.extend(animating(list).into_iter().filter(|w| Some(*w) != dragged));
+    lift(list, candidates, on_plane, scale, false)
+}
+
+/// Take a window that's about to fade in, still invisible, out of `list`, to be drawn
+/// into the plane's buffer ahead of the first frame that shows it: the topmost one
+/// `about_to_open` says yes to ([`crate::scene::Scene::about_to_open`]) that
+/// [`take_window`] would take once it shows. For when nothing visible is on the
+/// plane: there's one plane, so of several windows opening at once only this one is
+/// drawn ahead, and the others open as they would without it.
+pub fn take_ahead(list: &mut DrawList, about_to_open: impl Fn(NodeId) -> bool, scale: f32) -> Option<Lifted> {
+    let candidates = animating(list);
+    lift(list, candidates, about_to_open, scale, true)
+}
+
+/// The windows in `list` with an effect, topmost first.
+fn animating(list: &DrawList) -> Vec<NodeId> {
+    let mut found: Vec<NodeId> = Vec::new();
     for l in list.layers.iter().rev() {
-        if l.effect.is_some() && !candidates.contains(&l.key.0) {
-            candidates.push(l.key.0);
+        if l.effect.is_some() && !found.contains(&l.key.0) {
+            found.push(l.key.0);
         }
     }
+    found
+}
+
+/// Take the first of `candidates` a plane can show out of `list` (see
+/// [`take_window`]): one that's invisible if `ahead`, one that isn't if not.
+fn lift(
+    list: &mut DrawList,
+    candidates: Vec<NodeId>,
+    on_plane: impl Fn(NodeId) -> bool,
+    scale: f32,
+    ahead: bool,
+) -> Option<Lifted> {
     let (window, at, end, bounds, dest, opacity) = candidates.into_iter().find_map(|window| {
         let at = list.layers.iter().position(|l| l.key.0 == window)?;
         let end = at + list.layers[at..].iter().take_while(|l| l.key.0 == window).count();
@@ -189,7 +219,7 @@ pub fn take_window(
             Some(e) => (e.map(bounds), e.opacity),
             None => (bounds, 1.0),
         };
-        if dest.w < 1.0 || dest.h < 1.0 || opacity <= 0.0 {
+        if dest.w < 1.0 || dest.h < 1.0 || ahead != (opacity <= 0.0) {
             return None;
         }
         if list.layers[end..].iter().any(|l| drawn_over(l, dest)) {
@@ -531,6 +561,39 @@ mod tests {
         list.layers.insert(1, Layer { key: (4, 0), quads: vec![quad(at)], effect, ..Default::default() });
         let lifted = take_window(&mut list, None, |id| id == 4, 1.0).expect("on a plane");
         assert_eq!(lifted.window, 4);
+    }
+
+    /// A window about to fade in (#380): `take_window` leaves it, `take_ahead` takes it
+    /// as the next frame will show it, and nothing else.
+    #[test]
+    fn a_window_about_to_fade_in_is_lifted_to_be_drawn_ahead() {
+        let from = rect(100.0, 100.0, 400.0, 300.0);
+        let effect = |opacity, by: f32| {
+            let to = rect(100.0 + by, 100.0 + by, 400.0 - 2.0 * by, 300.0 - 2.0 * by);
+            Some(Effect { opacity, from, to, warp: None })
+        };
+        let mut list = windows();
+        list.layers[1].effect = effect(0.0, 10.0);
+        let before = list.clone();
+        assert_eq!(take_window(&mut list, None, |_| true, 1.0), None);
+        assert_eq!(take_ahead(&mut list, |_| false, 1.0), None, "not opening");
+        assert_eq!(list, before, "left as it was");
+        let ahead = take_ahead(&mut list, |id| id == 2, 1.0).expect("drawn ahead");
+        assert_eq!((ahead.window, ahead.opacity, list.layers.len()), (2, 0.0, 2));
+        let mut refused = list.clone();
+        ahead.clone().restore(&mut refused);
+        assert_eq!(refused, before, "put back if the plane refuses it");
+        // The next frame shows just what was drawn.
+        let mut next = windows();
+        next.layers[1].effect = effect(0.3, 7.0);
+        assert_eq!(take_ahead(&mut next, |_| true, 1.0), None, "no longer invisible");
+        let shown = take_window(&mut next, None, |_| true, 1.0).expect("on the plane");
+        assert_eq!((shown.layers, shown.bounds), (ahead.layers, ahead.bounds));
+        // Covered where it opens, it's left for the GPU.
+        let mut list = windows();
+        list.layers[1].quads[0].rect.y = 20.0;
+        list.layers[1].effect = effect(0.0, 0.0);
+        assert_eq!(take_ahead(&mut list, |_| true, 1.0), None);
     }
 
     /// A plane shows a rectangle: a window the genie bends would be a plain

@@ -203,8 +203,19 @@ struct Track {
     /// When it started; `None` until the next tick, which starts it (a window's
     /// track, so its first frame shows where it starts).
     start: Option<Instant>,
+    /// Its first frame was drawn ahead: see [`Animator::drawn_ahead`].
+    ahead: Option<Ahead>,
     duration: Duration,
     ease: Ease,
+}
+
+/// How the next tick moves the start of a window's track whose first frame was drawn
+/// ahead: to `frame` before that tick, but at most `most` later than it was. It ends
+/// when it would have.
+#[derive(Debug, Clone, Copy)]
+struct Ahead {
+    frame: Duration,
+    most: Duration,
 }
 
 impl Track {
@@ -258,7 +269,7 @@ impl Animator {
             self.stop(node, channel);
             return;
         }
-        self.insert(node, channel, Track { from, to, start: Some(self.now()), duration, ease });
+        self.insert(node, channel, Track { from, to, start: Some(self.now()), ahead: None, duration, ease });
     }
 
     /// Move a window's `channel` ([`Channel::Opacity`] or [`Channel::Morph`]) from
@@ -285,7 +296,7 @@ impl Animator {
         self.insert(
             node,
             channel,
-            Track { from: Val::Num(from), to: Val::Num(to), start: None, duration, ease },
+            Track { from: Val::Num(from), to: Val::Num(to), start: None, ahead: None, duration, ease },
         );
     }
 
@@ -293,6 +304,27 @@ impl Animator {
         if self.tracks.insert((node, channel), track).is_none() {
             *self.nodes.entry(node).or_default() += 1;
         }
+    }
+
+    /// The first frame of window `node`'s animation, the one just ticked, was spent
+    /// drawing it ready to animate, which can take longer than a frame. Rather than
+    /// skip what that took, go on from the next tick as if one `frame` had passed,
+    /// starting at most `most` later. It ends when it would have, so it runs that much
+    /// faster. Does nothing past the first frame.
+    pub fn drawn_ahead(&mut self, node: NodeId, frame: Duration, most: Duration) {
+        for channel in [Channel::Opacity, Channel::Morph] {
+            if let Some(t) = self.tracks.get_mut(&(node, channel))
+                && t.start.is_some()
+                && t.start == self.now
+            {
+                t.ahead = Some(Ahead { frame, most });
+            }
+        }
+    }
+
+    /// Whether `node`'s `channel` started with the last tick, so it's at its start.
+    pub fn starting(&self, node: NodeId, channel: Channel) -> bool {
+        self.tracks.get(&(node, channel)).is_some_and(|t| t.start.is_some() && t.start == self.now)
     }
 
     /// Stop `node`'s `channel` where it ends.
@@ -340,7 +372,13 @@ impl Animator {
     pub fn tick(&mut self, now: Instant) -> bool {
         self.now = Some(now);
         for t in self.tracks.values_mut() {
-            t.start.get_or_insert(now);
+            let start = *t.start.get_or_insert(now);
+            if let Some(Ahead { frame, most }) = t.ahead.take() {
+                let late = now.saturating_duration_since(start).saturating_sub(frame);
+                let late = late.min(most).min(t.duration);
+                t.start = Some(start + late);
+                t.duration -= late;
+            }
         }
         let done: Vec<(NodeId, Channel)> = self
             .tracks
