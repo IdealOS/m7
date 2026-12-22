@@ -22,6 +22,7 @@ import {
   button,
   datePicker,
   db,
+  findAction,
   MAIL_LOGIN_TIMEOUT_SECS,
   MAIL_SERVICE,
   dialog,
@@ -43,6 +44,7 @@ import {
   slider,
   split,
   stream,
+  textControl,
   textField,
   toggle,
   vstack,
@@ -51,6 +53,7 @@ import {
   nextSort,
   virtualList,
   type AboutResult,
+  type AppAction,
   type Column,
   type Sort,
   type AudioStatus,
@@ -179,7 +182,7 @@ import {
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
-import { keymapPart } from "./keyboard.ts";
+import { keymapPart, shortcutSearch } from "./keyboard.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
 
@@ -1076,8 +1079,8 @@ function mouseSection(shown: () => boolean): UiNode {
   );
 }
 
-/** The keyboard: Caps Lock, key repeat, and which keys do what. `window` is the
- * window's id. */
+/** The keyboard: Caps Lock, key repeat, which keys do what, and the modifiers for
+ * dragging and clicking. `window` is the window's id. */
 function keyboardSection(shown: () => boolean, window: () => number): UiNode {
   const settings = db.live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
@@ -1191,6 +1194,9 @@ function zoneList(
   );
 }
 
+/** The field that searches the time zones, to focus from code. */
+const zoneSearch = textControl();
+
 /** The time zone the clock and apps show. */
 function dateTimeSection(shown: () => boolean): UiNode {
   const settings = db.live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
@@ -1206,7 +1212,7 @@ function dateTimeSection(shown: () => boolean): UiNode {
     heading("Date & Time"),
     hstack({ gap: 10, align: "center" }, label({ text: "Time zone", w: 120 }), label({ text: () => zoneLine(zone()), grow: 1, truncate: true })),
     errorFor(TIME_ZONE_KEY),
-    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    textField({ control: zoneSearch, placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
     zoneList(shown, found, zone, (z) => void save(TIME_ZONE_KEY, z)),
     note(() => (found().length === 0 ? `No time zone matches “${query()}”.` : "")),
     hstack(
@@ -2126,8 +2132,16 @@ function aboutSection(shown: () => boolean): UiNode {
 
 /** The window's id, once it's open. */
 let windowId = 0;
-const opened = await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows the section shown. */
+let actions = (): AppAction[] => [];
+const opened = await openWindow({ title: "Settings", width: 760, height: 520, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [section, setSection] = signal<Section>("Network");
+  // Two sections have a search.
+  actions = () =>
+    section() === "Date & Time"
+      ? [findAction(zoneSearch, "Find Time Zone")]
+      : [findAction(shortcutSearch, "Find Shortcut", { enabled: section() === "Keyboard" })];
   // Links to a section (a help page's `settings:bluetooth`) open it here.
   opens.onOpen(
     () => {},

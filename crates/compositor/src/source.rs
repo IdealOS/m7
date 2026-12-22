@@ -39,7 +39,14 @@ pub async fn read(bus: &Client, app: &str, file: Option<&str>) -> Result<Inspect
             format!("{app} isn't installed here, so there's no source of it to show."),
         ));
     };
-    if doc.data.get("entry").and_then(|e| e.as_str()) != Some("sources.json") {
+    let entry = doc.data.get("entry").and_then(|e| e.as_str());
+    if entry == Some("app.wasm") {
+        return Err(error(
+            NO_SOURCE,
+            format!("{app} is compiled to WebAssembly, so its source isn't on the device."),
+        ));
+    }
+    if entry != Some("sources.json") {
         return Err(error(
             NO_SOURCE,
             format!(

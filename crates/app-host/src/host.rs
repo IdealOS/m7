@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::surface::{self, Frame, Next};
+
 /// Something for the app: what became of the timer, request or stream it calls `id`.
 pub(crate) struct Event {
     pub id: u64,
@@ -38,6 +40,8 @@ struct State {
     timer_due: HashMap<u64, Instant>,
     /// Requests and streams in flight, by the app's id.
     tasks: HashMap<u64, JoinHandle<()>>,
+    /// The surfaces among those: each one's next frame.
+    surfaces: HashMap<u64, Next>,
     exit: Option<i32>,
 }
 
@@ -52,6 +56,7 @@ impl Host {
             timers: BTreeSet::new(),
             timer_due: HashMap::new(),
             tasks: HashMap::new(),
+            surfaces: HashMap::new(),
             exit: None,
         };
         (Host(Rc::new(RefCell::new(state))), queue)
@@ -153,10 +158,39 @@ impl Host {
         self.answer(id, |_| html_string(html));
     }
 
+    /// Offer the compositor surface `name`, drawn with [`Host::draw`]: a stream
+    /// whose parts are [`protocol::surface::SurfaceEvent`]s, and `{"kind": "drawn"}`
+    /// when it's ready for another frame.
+    pub fn surface(&self, id: u64, name: String) {
+        let next = Next::default();
+        self.0.borrow_mut().surfaces.insert(id, next.clone());
+        self.spawn(id, |bus, events| async move {
+            let tell = |data| {
+                let _ = events.send(Event { id, kind: "part", data });
+            };
+            let event = match surface::offer(bus, name, next, tell).await {
+                Some(e) => Event { id, kind: "err", data: error_json(&e) },
+                None => Event { id, kind: "end", data: String::new() },
+            };
+            let _ = events.send(event);
+        });
+    }
+
+    /// Show `rgba`, a `width` × `height` picture, on surface `id`. A mistake is logged.
+    pub fn draw(&self, id: u64, width: u32, height: u32, rgba: Vec<u8>) {
+        match (Frame::new(width, height, rgba), self.0.borrow().surfaces.get(&id)) {
+            (Ok(frame), Some(next)) => next.put(frame),
+            (Err(e), _) => log::error!("draw: {e}"),
+            (_, None) => log::warn!("draw: {id} isn't a surface"),
+        }
+    }
+
     /// Stop request or stream `id`.
     pub fn cancel(&self, id: u64) {
         // Aborting drops the request or stream, which tells the broker.
-        if let Some(task) = self.0.borrow_mut().tasks.remove(&id) {
+        let mut h = self.0.borrow_mut();
+        h.surfaces.remove(&id);
+        if let Some(task) = h.tasks.remove(&id) {
             task.abort();
         }
     }
@@ -225,6 +259,7 @@ impl Host {
         for event in ready {
             if matches!(event.kind, "ok" | "err" | "end") {
                 h.tasks.remove(&event.id);
+                h.surfaces.remove(&event.id);
             }
         }
     }

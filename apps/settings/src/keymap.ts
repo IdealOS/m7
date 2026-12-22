@@ -20,7 +20,7 @@ export interface Profile {
   sys_key: string;
   /** By where they hold: `global`, `text`, `app:<id>`... */
   keys: Record<string, Bindings>;
-  /** Which modifiers ask what of a drag, as it's stored: nothing here changes it. */
+  /** Which modifiers ask what of a drag or a click, as it's stored (see `pointerKey`). */
   pointer?: Record<string, unknown>;
 }
 
@@ -48,6 +48,65 @@ export function modifierChoices(taken?: string): string[] {
 export function withMod(profile: Profile, key: string): Profile {
   const sys_key = profile.sys_key === key ? profile.mod_key : profile.sys_key;
   return { ...profile, mod_key: key, sys_key };
+}
+
+/** What a modifier held as the pointer clicks or drags can ask for. */
+export type PointerName = "constrain" | "add-to-selection" | "duplicate";
+
+/** The modifier that asks for it, as profiles name them, or `false` for none. */
+export type PointerKey = "Mod" | "Sys" | "Alt" | "Shift" | false;
+
+const POINTER_KEYS: readonly PointerKey[] = ["Mod", "Sys", "Alt", "Shift", false];
+
+/** The modifiers until a profile says otherwise, as the compositor has them. */
+const USUAL_POINTER: Record<PointerName, PointerKey> = { constrain: "Shift", "add-to-selection": "Shift", duplicate: "Alt" };
+
+/** The modifier that asks for `name` in a profile with `pointer`: the usual one if
+ * it doesn't say, or says what can't be read. The compositor takes any case. */
+export function pointerKey(pointer: Record<string, unknown> | undefined, name: PointerName): PointerKey {
+  const value = pointer?.[name];
+  if (value === false) return false;
+  const key = typeof value === "string" ? POINTER_KEYS.find((k) => k !== false && k.toLowerCase() === value.toLowerCase()) : undefined;
+  return key ?? USUAL_POINTER[name];
+}
+
+/** `profile` with `key` asking for `name`. The usual one is said by leaving it out. */
+export function withPointer(profile: Profile, name: PointerName, key: PointerKey): Profile {
+  const { pointer: before, ...rest } = profile;
+  const pointer = { ...before };
+  if (key === USUAL_POINTER[name]) delete pointer[name];
+  else pointer[name] = key;
+  return Object.keys(pointer).length === 0 ? rest : { ...rest, pointer };
+}
+
+/** Which keys Mod and Sys are. */
+type ModKeys = Pick<Profile, "mod_key" | "sys_key">;
+
+/** A pointer modifier as it's shown: `Main (Command)`. Alt is the key that's neither
+ * Mod nor Sys. */
+export function pointerLabel(key: PointerKey, { mod_key, sys_key }: ModKeys): string {
+  // Without what else the key is called, which is in brackets too.
+  const short = (name: string) => modifierLabel(name).replace(/ \(.*\)$/, "");
+  switch (key) {
+    case "Mod":
+      return `Main (${short(mod_key)})`;
+    case "Sys":
+      return `System (${short(sys_key)})`;
+    case "Alt":
+      return MODIFIERS.find(([n]) => n !== mod_key && n !== sys_key)?.[1] ?? "Alt";
+    case "Shift":
+      return "Shift";
+    case false:
+      return "None";
+  }
+}
+
+export function pointerChoices(keys: ModKeys): string[] {
+  return POINTER_KEYS.map((k) => pointerLabel(k, keys));
+}
+
+export function pointerNamed(text: string, keys: ModKeys): PointerKey | undefined {
+  return POINTER_KEYS.find((k) => pointerLabel(k, keys) === text);
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

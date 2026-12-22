@@ -40,9 +40,10 @@ import { newGameDialog } from "./newgame.ts";
 import { type Frame, frames } from "./playback.ts";
 import { type Stats, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
+import style from "./style.css";
 
-/** The toolbar's height, taken from the window to leave the table. */
-const BAR = 44;
+/** The toolbar's height; the table has the rest of the window. */
+const BAR = 38;
 /** How long a card takes to slide to its new place, in milliseconds. */
 const SLIDE = 180;
 /** How long after one card sets off for the foundations the next one does. */
@@ -109,7 +110,7 @@ const [playing, setPlaying] = signal(false);
 let actions: () => AppAction[] = () => [];
 const MENU = ["new-document", "cards.restart", "cards.help"].map((action) => ({ action }));
 
-const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: MENU, actions: () => actions() }, () => {
+const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, style, width: 1080, height: 620, menu: MENU, actions: () => actions() }, () => {
   const table = () => {
     const s = session();
     const f = shown();
@@ -137,7 +138,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
   };
 
   const bar = toolbar(
-    { gap: 8, padding: [6, 10], align: "center" },
+    { h: BAR, gap: 8, padding: [6, 10], align: "center" },
     button({ icon: "plus", label: "New Game", onClick: openNewGame }),
     button({ label: "Restart", onClick: () => dispatch({ type: "restart" }) }),
     button({ icon: "undo-2", label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
@@ -228,8 +229,6 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
     border_width: 3,
   });
 
-  const felt = rect({ w: () => area().width, h: () => area().height, gradient: ["#2f7a4f", "#1d5536"], gradient_angle: 160 });
-
   const done = dialog(
     { hidden: () => !won() || playing(), gap: 14, padding: 22, w: 320 },
     label({ text: "You won!", size: 22, weight: "bold" }),
@@ -306,8 +305,9 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
   return vstack(
     { grow: 1, onKey },
     bar,
-    // A Tab stop, so the keyboard can get back to the table from the toolbar.
-    group({ grow: 1, clip: true, onKey, focusable: true }, felt, slots, cards, highlight, cursor),
+    // Its green is its own background, so it always fills the window, even while
+    // that's being resized. A Tab stop, so the keyboard can get back to the table from the toolbar.
+    group({ grow: 1, clip: true, onKey, focusable: true, class: "felt" }, slots, cards, highlight, cursor),
     done,
     statsDialog,
     helpDialog,

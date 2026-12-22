@@ -602,13 +602,17 @@ impl Store {
     }
 
     pub fn query(&self, q: &Query) -> Result<Vec<Doc>> {
-        let compiled = query::compile(q)?;
+        self.read_docs(&query::compile(q)?, &q.fields)
+    }
+
+    /// The documents `compiled` selects, with only `fields` of their data (all, if none).
+    fn read_docs(&self, compiled: &query::Compiled, fields: &[String]) -> Result<Vec<Doc>> {
         let mut stmt = self.conn.prepare_cached(&compiled.sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(&compiled.params), doc_from_row)?;
         let mut docs: Vec<Doc> = rows.map(|r| r?).collect::<Result<_>>()?;
-        if !q.fields.is_empty() {
+        if !fields.is_empty() {
             for d in &mut docs {
-                d.data.retain(|k, _| q.fields.iter().any(|f| f == k));
+                d.data.retain(|k, _| fields.iter().any(|f| f == k));
             }
         }
         Ok(docs)

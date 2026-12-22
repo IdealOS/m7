@@ -19,6 +19,7 @@ import {
   db,
   each,
   effect,
+  findAction,
   hstack,
   html,
   icon,
@@ -37,6 +38,7 @@ import {
   textArea,
   signal,
   split,
+  textControl,
   textField,
   untrack,
   virtualList,
@@ -90,8 +92,10 @@ const LIST_FILES = 6;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
 
+const searchField = textControl();
+
 let win: AppWindow | null = null;
-win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
+win = await openWindow({ title: "Feeds", width: 1180, height: 760, style, menu: [{ action: "find" }], actions: () => [findAction(searchField, "Find Article")] }, () => {
   const feedDocs = db.live({ type: "Feed", limit: 1000 });
   const itemDocs = db.live({ type: "FeedItem", orderBy: [["date", "desc"]], limit: 5000, fields: ITEM_FIELDS });
   // Subscription lists among the user's files: imported .opml files.
@@ -417,7 +421,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
       button({ label: "Cancel", onClick: () => setConfirming(null) }),
     ),
     label({ text: () => chosenFeed()?.error ?? "", class: "err", hidden: () => !chosenFeed()?.error }),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
     listStatus({ loading: () => feedDocs.loading() || itemDocs.loading(), empty: emptiness }),
     virtualList(

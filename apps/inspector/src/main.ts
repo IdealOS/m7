@@ -27,7 +27,7 @@
 // source from the repository take `service:dev`, for devd's ui_save, source_read
 // and source_files.
 
-import { button, effect, hstack, label, memo, onCleanup, openWindow, select, signal, split, toolbar, vstack } from "@idealos/sdk";
+import { button, effect, findAction, hstack, label, memo, onCleanup, openWindow, select, signal, split, textControl, toolbar, vstack, type AppAction } from "@idealos/sdk";
 import { noBusReason } from "./bus.ts";
 import { busPane } from "./busPane.ts";
 import { createBusStore } from "./busStore.ts";
@@ -65,7 +65,11 @@ const data = createDataStore();
 const bus = createBusStore();
 const source = createSourceStore();
 
-const win = await openWindow({ title: "Inspector", width: 900, height: 600, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows the tab shown. */
+let actions = (): AppAction[] => [];
+
+const win = await openWindow({ title: "Inspector", width: 900, height: 600, style, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [tab, setTab] = signal<Tab>("Layout");
   const timer = setInterval(() => {
     void s.refresh();
@@ -100,6 +104,13 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     bus.watch(undefined);
     s.highlight(undefined, undefined);
   });
+  // Two tabs have a search, there while they have something to list.
+  const logSearch = textControl();
+  const busSearch = textControl();
+  actions = () =>
+    tab() === "Bus"
+      ? [findAction(busSearch, "Find Message", { enabled: noBusReason(chosen()) === "" })]
+      : [findAction(logSearch, "Find in Logs", { enabled: tab() === "Logs" && noLogsReason(chosen()) === "" })];
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);
   const background = () => backgroundLine(s.background());
@@ -161,9 +172,9 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     split({ ratio: 0.45, grow: 1, hidden: () => tab() !== "Layout" }, treePane(s), propsPane(s, icons.open)),
     vstack({ hidden: () => tab() !== "Layout" }, saveReport(s)),
     vstack({ grow: 1, hidden: () => tab() !== "Source" }, sourcePane(source, () => (chosen() ? "" : "No other windows are open."), () => hint(s.node()))),
-    vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()))),
+    vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()), logSearch)),
     vstack({ grow: 1, hidden: () => tab() !== "Data" }, dataPane(data, () => noDataReason(chosen()))),
-    vstack({ grow: 1, hidden: () => tab() !== "Bus" }, busPane(bus, () => noBusReason(chosen()))),
+    vstack({ grow: 1, hidden: () => tab() !== "Bus" }, busPane(bus, () => noBusReason(chosen()), busSearch)),
     // What the chosen window takes in the compositor, fetched with the tree.
     hstack(
       { padding: [4, 10], hidden: () => memory() === "" },

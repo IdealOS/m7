@@ -223,6 +223,101 @@ fn a_surface_naming_no_proper_service_isnt_attached() {
     assert!(!out.iter().any(|o| matches!(o, Out::AttachSurface { .. })), "{out:?}");
 }
 
+/// What request `id`, an `offer_surface`, was told.
+fn told(out: &[Out], id: u64) -> Vec<Value> {
+    out.iter()
+        .filter_map(|o| match o {
+            Out::Part { id: to, data } if *to == id => Some(data.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_app_draws_a_surface_it_offers() {
+    let mut d = desk();
+    let out = call(&mut d, 1, "open_window", json!({"title": "Own", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 4, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"id": "mine", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 4, "index": 0},
+        {"op": "insert", "parent": 4, "child": 2, "index": 0}
+    ]);
+    let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    assert!(!out.iter().any(|o| matches!(o, Out::AttachSurface { .. })), "no service to attach to: {out:?}");
+
+    // Offered, it's told its size at once. Another app's of the same name isn't it.
+    let other = Some(Sender::App { app: "org.example.other".into(), conn: 4 });
+    let offer = |id, from| Call::Request {
+        id,
+        from,
+        method: "offer_surface".into(),
+        params: json!({"id": "mine"}),
+        stream: true,
+    };
+    assert_eq!(told(&d.call(offer(8, other.clone())), 8), Vec::<Value>::new());
+    let me = Some(Sender::App { app: APP.into(), conn: 3 });
+    let size = told(&d.call(offer(9, me.clone())), 9);
+    let node = *d.surfaces.keys().next().unwrap();
+    let r = d.scene.screen_rects()[&node].0;
+    let (w, h) = (r.w.round() as u32, r.h.round() as u32);
+    assert_eq!(size, [json!({"kind": "size", "width": w, "height": h, "scale": 1.0})]);
+    let refused = d.call(offer(10, me.clone()));
+    assert!(
+        matches!(&refused[..], [Out::Respond { id: 10, result: Err(_) }]),
+        "offered already: {refused:?}"
+    );
+
+    // A frame is shown, and its memory given back by the answer.
+    let draw = |d: &mut Desktop, from: &Option<Sender>, w: u32, bytes: &[u8]| {
+        let params = json!({"id": "mine", "width": w, "height": 1});
+        let out = d.call(Call::DrawSurface { id: 11, from: from.clone(), params, fds: vec![buffer(bytes)] });
+        let [Out::Respond { id: 11, result }] = &out[..] else { panic!("{out:?}") };
+        result.clone().map_err(|e| e.message)
+    };
+    let shown = |d: &mut Desktop| {
+        let list = d.draw_list();
+        let i = list.layers.iter().flat_map(|l| &l.images).find(|i| i.node == node);
+        i.map(|i| i.pixels.as_ref().unwrap().rgba.clone())
+    };
+    assert_eq!(draw(&mut d, &me, 2, &[1; 8]), Ok(Value::Null));
+    assert_eq!(shown(&mut d), Some(vec![1; 8]));
+    assert_eq!(draw(&mut d, &me, 1, &[2; 8]), Ok(Value::Null));
+    assert_eq!(shown(&mut d), Some(vec![2; 4]), "another size, in memory with room to spare");
+    assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 1);
+    assert!(draw(&mut d, &me, 3, &[3; 8]).is_err(), "too short");
+    assert_eq!(draw(&mut d, &other, 2, &[4; 8]), Ok(Value::Null), "its own, which nothing shows");
+    let nobody = Some(Sender::App { app: "org.example.third".into(), conn: 5 });
+    assert!(draw(&mut d, &nobody, 2, &[4; 8]).is_err(), "never offered");
+    assert_eq!(shown(&mut d), Some(vec![2; 4]));
+
+    // What's done to it goes to the app.
+    let r = d.scene.screen_rects()[&node].0;
+    d.input(Input::MotionTo { x: r.x + 10.0, y: r.y + 20.0 });
+    let out = d.input(Input::Button { pressed: true }).1;
+    let kinds: Vec<Value> = told(&out, 9).iter().map(|e| e["event"]["kind"].clone()).collect();
+    assert_eq!(kinds, [json!("focus"), json!("button")], "{out:?}");
+    d.input(Input::Button { pressed: false });
+
+    // A newer node of that id shows it instead, and wants its size of it.
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "surface", "props": {"id": "mine", "grow": 1}},
+        {"op": "insert", "parent": 4, "child": 3, "index": 1}
+    ]);
+    let out = call(&mut d, 12, "commit", json!({"window": window, "ops": ops}), false);
+    assert_eq!(told(&out, 9).iter().filter(|e| e["kind"] == "size").count(), 1, "{out:?}");
+    assert_eq!((shown(&mut d), d.surfaces.len()), (None, 1));
+
+    // When the app stops offering it, its frame goes; offered again, it starts over.
+    assert_eq!(draw(&mut d, &me, 1, &[5; 4]), Ok(Value::Null));
+    d.call(Call::Cancel { id: 9 });
+    assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 0);
+    assert!(draw(&mut d, &me, 1, &[5; 4]).is_err());
+    assert_eq!(told(&d.call(offer(13, me)), 13).len(), 1);
+}
+
 /// A focused web page in a window: its surface node.
 fn focused_page(d: &mut Desktop) -> NodeId {
     let out = call(d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);

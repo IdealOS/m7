@@ -956,11 +956,15 @@ export interface TextControl {
   select(anchor: number, caret?: number): void;
   /** Take the keyboard focus (only within the frontmost window). */
   focus(): void;
+  /** Take the focus with all the text selected, so typing replaces it. */
+  focusAll(): void;
   /** For a bound widget: change sets the app made to its document (`db.splice`
    * and the like), undone together by Command-Z after the widget's own edits. */
   addUndo(changeSets: number[]): void;
 }
 
+/** Past the end of any text: the compositor stops a selection at the end. */
+const ALL_TEXT = 0x7fffffff;
 
 class Control implements TextControl {
   private target: { w: Win; id: number } | null = null;
@@ -969,6 +973,10 @@ class Control implements TextControl {
   }
   focus() {
     this.send({ focus: true });
+  }
+  focusAll() {
+    this.focus();
+    this.select(0, ALL_TEXT);
   }
   addUndo(changeSets: number[]) {
     if (changeSets.length > 0) this.send({ undo_group: changeSets });
@@ -983,6 +991,26 @@ class Control implements TextControl {
 
 export function textControl(): TextControl {
   return new Control();
+}
+
+/**
+ * The standard Find action, for a window with a search field: its keys (Command-F
+ * at first) put the keyboard in `field`, with what's there selected to type over.
+ * `label` says what it finds ("Find Contact"). `show` is called first, to bring a
+ * field that's hidden on screen.
+ *
+ * `actions: () => [findAction(search, "Find Contact")], menu: [{ action: "find" }]`
+ */
+export function findAction(field: TextControl, label: string, more: { enabled?: boolean; show?: () => void } = {}): AppAction & { run: () => void } {
+  return {
+    id: "find",
+    label,
+    enabled: more.enabled ?? true,
+    run: () => {
+      more.show?.();
+      field.focusAll();
+    },
+  };
 }
 
 function textNode(kind: "text_field" | "text_area", props: TextProps): UiNode {
@@ -1587,9 +1615,9 @@ export function terminal(props: TerminalProps): UiNode {
 }
 
 export interface SurfaceProps extends Common {
-  /** The service drawing it (`"web"`). */
-  service: string;
-  /** The app's session there (a page's id, from `web.open`). */
+  /** The service drawing it (`"web"`). None if the app draws it itself (`ownSurface`). */
+  service?: string;
+  /** The app's session there (a page's id, from `web.open`), or its own surface's name. */
   id: string;
   /**
    * `false` for pixels to look at only, such as a PDF page: the pointer, the
@@ -1600,9 +1628,9 @@ export interface SurfaceProps extends Common {
 }
 
 /**
- * Pixels another process draws: a web page, say. The compositor shows the
- * service's frames at the node's size and sends it the pointer and keys; the app
- * sees none of it.
+ * Pixels a service draws: a web page, say. The compositor shows the service's
+ * frames at the node's size and sends it the pointer and keys; the app sees none
+ * of it. Without a `service`, pixels the app draws itself: see `ownSurface`.
  */
 export function surface(props: SurfaceProps): UiNode {
   return node("surface", { ...props });
@@ -2227,7 +2255,9 @@ function keyed<T>(list: UiNode, items: () => T[], key: (item: T) => string, rend
 }
 
 export interface WindowOptions {
-  title: string;
+  /** What the title bar and lists of windows call it. A function makes it follow
+   * signals (the document it shows, say). */
+  title: Prop<string>;
   /** Content size in logical pixels. */
   width?: number;
   height?: number;
@@ -2338,6 +2368,17 @@ function followStyle(style: () => string, sent: string, setStyle: (css: string) 
   });
 }
 
+/** Retitle window `w` each time `title` changes from `sent`. */
+function followTitle(w: Win, title: () => string, sent: string) {
+  let last = sent;
+  effect(() => {
+    const now = title();
+    if (now === last) return;
+    last = now;
+    w.send({ op: "set", id: CONTENT, props: { title: now } });
+  });
+}
+
 /** Say what actions node `id` does, following them if they're a function, and run
  * each as it's asked for. */
 function declare(w: Win, id: number, actions: Prop<readonly AppAction[]>) {
@@ -2406,7 +2447,8 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     let ended = () => {};
     const closed = new Promise<void>((r) => (ended = r));
     const [size, setSize] = signal({ width: options.width ?? 0, height: options.height ?? 0 });
-    const { style } = options;
+    const { style, title } = options;
+    const firstTitle = typeof title === "function" ? untrack(title) : title;
     const firstStyle = typeof style === "function" ? untrack(style) : style;
     const finish = () => {
       if (w) w.closed = true;
@@ -2416,7 +2458,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
+      { title: firstTitle, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
       (event) => {
         if (event.kind === "opened") {
           logStyleErrors(event.style_errors ?? []);
@@ -2438,6 +2480,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
               if (options.actions !== undefined) declare(opened, CONTENT, options.actions);
               appMenu(opened, options);
+              if (typeof title === "function") followTitle(opened, title, firstTitle);
               if (typeof style === "function") followStyle(style, firstStyle ?? "", setStyle);
             } finally {
               building = previous;

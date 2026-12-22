@@ -547,6 +547,16 @@ export function checklistWith(list: ChecklistItem[], id: string, change: Partial
   return list.map((c) => (c.id === id ? { ...c, ...change } : c));
 }
 
+/** A checklist with what's been typed and not yet saved: items' new texts by
+ * their ids, and the text of one being added, which gets `id`. Null when that
+ * changes nothing. */
+export function checklistTyped(list: ChecklistItem[], typed: ReadonlyMap<string, string>, adding: string, id: string): ChecklistItem[] | null {
+  const text = adding.trim();
+  if (text === "" && !list.some((c) => (typed.get(c.id) ?? c.text) !== c.text)) return null;
+  const now = list.map((c) => ({ ...c, text: typed.get(c.id) ?? c.text }));
+  return text === "" ? now : [...now, { id, text, done: false }];
+}
+
 /** "2/5" for a checklist with some of five done, or "" without one. */
 export function checklistText(list: ChecklistItem[]): string {
   return list.length === 0 ? "" : `${list.filter((c) => c.done).length}/${list.length}`;

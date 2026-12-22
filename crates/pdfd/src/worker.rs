@@ -30,7 +30,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pdf::Sheet;
 use protocol::pdf::{MAX_SIZE_RUNS, MAX_TEXT_CHARS, PageSizes, TextLine, TextResult, size_runs};
@@ -281,15 +281,20 @@ pub struct Opened {
 impl Opened {
     /// The size of page `page` (from 1), in points.
     pub fn page_size(&self, page: u32) -> Option<(f32, f32)> {
-        let mut first = 1;
-        for run in &self.sizes {
-            if page < first + run.count {
-                return (page >= first).then_some((run.width, run.height));
-            }
-            first += run.count;
-        }
-        None
+        page_size(&self.sizes, page)
     }
+}
+
+/// The size of page `page` (from 1), in points, from a document's runs of sizes.
+pub fn page_size(sizes: &[PageSizes], page: u32) -> Option<(f32, f32)> {
+    let mut first = 1;
+    for run in sizes {
+        if page < first + run.count {
+            return (page >= first).then_some((run.width, run.height));
+        }
+        first += run.count;
+    }
+    None
 }
 
 /// Why a document didn't open.
@@ -600,13 +605,16 @@ pub struct Job {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
     Draw(Job),
+    /// Draw a page nobody has asked for yet.
+    Ahead(Job),
     /// Read page `n`'s (from 1) text.
     Text(u32),
 }
 
 /// What a document's thread is to do: read a page's text, asked for by someone
 /// selecting, first; then draw pages, the newest wanted first, as that's the one
-/// just scrolled to. A page is wanted at one size at a time.
+/// just scrolled to; then, with nothing else to do, draw pages ahead. A page is
+/// wanted at one size at a time.
 #[derive(Default)]
 pub struct Jobs {
     state: Mutex<JobState>,
@@ -616,17 +624,37 @@ pub struct Jobs {
 #[derive(Default)]
 struct JobState {
     draws: Vec<Job>,
+    /// Pages to draw ahead, soonest needed first.
+    ahead: Vec<Job>,
+    /// The page being drawn.
+    drawing: Option<Job>,
     texts: Vec<u32>,
     closed: bool,
 }
 
 impl Jobs {
-    /// Draw `job` next, instead of its page at any other size.
+    /// Draw `job` next, instead of its page at any other size, and nothing ahead: the
+    /// reader has moved. If it's being drawn already, that one will do.
     pub fn want(&self, job: Job) {
         let mut state = self.state.lock().expect("jobs");
         state.draws.retain(|j| j.page != job.page);
-        state.draws.push(job);
+        state.ahead.clear();
+        if state.drawing != Some(job) {
+            state.draws.push(job);
+        }
         self.ready.notify_one();
+    }
+
+    /// Draw `jobs` once there's nothing else to do, instead of any set before.
+    pub fn draw_ahead(&self, jobs: Vec<Job>) {
+        self.state.lock().expect("jobs").ahead = jobs;
+        self.ready.notify_one();
+    }
+
+    /// The page being drawn is done. Said before its frame is handed on, so a page
+    /// wanted from then on is drawn again rather than waiting for one already sent.
+    fn drawn(&self) {
+        self.state.lock().expect("jobs").drawing = None;
     }
 
     /// Read page `page`'s (from 1) text, unless that's asked for already.
@@ -660,7 +688,13 @@ impl Jobs {
                 return Some(Work::Text(state.texts.remove(0)));
             }
             if let Some(job) = state.draws.pop() {
+                state.drawing = Some(job);
                 return Some(Work::Draw(job));
+            }
+            if !state.ahead.is_empty() {
+                let job = state.ahead.remove(0);
+                state.drawing = Some(job);
+                return Some(Work::Ahead(job));
             }
             state = self.ready.wait(state).expect("jobs");
         }
@@ -675,6 +709,8 @@ pub enum Done {
     Rendered {
         job: Job,
         result: Result<Frame, String>,
+        /// How long it took.
+        took: Duration,
     },
     /// Page `page`'s (from 1) text, or why it couldn't be read.
     Text {
@@ -695,19 +731,27 @@ pub fn run(mut worker: Worker, jobs: &Jobs, done: impl Fn(Done)) {
     }
     let mut failures = 0;
     while let Some(work) = jobs.next() {
-        let job = match work {
-            Work::Draw(job) => job,
+        let (job, ahead) = match work {
+            Work::Draw(job) => (job, false),
+            Work::Ahead(job) => (job, true),
             Work::Text(page) => {
                 // Reading text that fails is no reason to give up on the pages.
                 done(Done::Text { page, result: worker.text(page - 1) });
                 continue;
             }
         };
+        let started = Instant::now();
         let result = worker
             .render(job.page - 1, job.width, job.height)
             .map(|(w, h, rgba)| Frame::centred(job.width, job.height, w, h, &rgba));
-        failures = if result.is_ok() { 0 } else { failures + 1 };
-        done(Done::Rendered { job, result });
+        failures = match &result {
+            Ok(_) => 0,
+            // Nobody asked for it: no reason to give up on the document.
+            Err(_) if ahead => failures,
+            Err(_) => failures + 1,
+        };
+        jobs.drawn();
+        done(Done::Rendered { job, result, took: started.elapsed() });
         if failures >= MAX_FAILURES {
             done(Done::Crashed(format!("{MAX_FAILURES} pages in a row failed")));
             return;
@@ -782,6 +826,27 @@ mod tests {
         assert_eq!(jobs.next(), Some(Work::Text(5)), "text first, asked for once");
         assert_eq!(jobs.next(), Some(Work::Draw(job(1, 20))));
         assert_eq!(jobs.next(), Some(Work::Draw(job(2, 10))));
+        jobs.close();
+        assert_eq!(jobs.next(), None);
+    }
+
+    #[test]
+    fn pages_are_drawn_ahead_only_when_theres_nothing_else_to_do() {
+        let jobs = Jobs::default();
+        let job = |page| Job { page, width: 10, height: 10 };
+        jobs.want(job(1));
+        jobs.draw_ahead(vec![job(2), job(3)]);
+        assert_eq!(jobs.next(), Some(Work::Draw(job(1))));
+        assert_eq!(jobs.next(), Some(Work::Ahead(job(2))));
+        // Scrolled to while it's being drawn: not drawn twice. Page 3 isn't next now.
+        jobs.want(job(2));
+        jobs.want(job(7));
+        jobs.drawn();
+        assert_eq!(jobs.next(), Some(Work::Draw(job(7))));
+        jobs.drawn();
+        // Wanted once its frame is on its way: drawn again.
+        jobs.want(job(7));
+        assert_eq!(jobs.next(), Some(Work::Draw(job(7))));
         jobs.close();
         assert_eq!(jobs.next(), None);
     }

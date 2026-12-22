@@ -14,6 +14,7 @@ mail/email-boilerplate
 mail/hybrid
 mail/konsav-promotional
 mail/leemunroe-responsive
+mail/long-link
 mail/mailgun-alert
 mail/mailgun-billing
 mail/newsletter

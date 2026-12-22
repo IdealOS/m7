@@ -20,6 +20,7 @@ import {
   dialog,
   each,
   effect,
+  findAction,
   hstack,
   image,
   label,
@@ -32,6 +33,7 @@ import {
   setClipboard,
   signal,
   split,
+  textControl,
   textField,
   virtualList,
   vstack,
@@ -48,7 +50,9 @@ const picture = (c: () => Clip | null | undefined) => () => {
   return i ? [i] : [];
 };
 
-await openWindow({ title: "Clipboard", width: 860, height: 600, style }, () => {
+const searchField = textControl();
+
+await openWindow({ title: "Clipboard", width: 860, height: 600, style, menu: [{ action: "find" }], actions: () => [findAction(searchField, "Find in Clipboard")] }, () => {
   const clipDocs = db.live({ type: CLIP_TYPE, orderBy: [["$created", "desc"]], limit: CLIP_HISTORY * 2 });
   const appDocs = db.live({ type: "App", limit: 200, fields: ["id", "name"] });
   onCleanup(() => {
@@ -156,7 +160,7 @@ await openWindow({ title: "Clipboard", width: 860, height: 600, style }, () => {
       label({ text: "Clipboard", size: 20, weight: "bold", grow: 1 }),
       button({ icon: "trash-2", label: "Clear History", onClick: () => setConfirming(true), hidden: () => all().length === 0 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: clipDocs.loading, empty: emptiness, padding: [8, 12] }),
     virtualList(
       {

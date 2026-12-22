@@ -1137,6 +1137,23 @@ impl Display {
         Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
     }
 
+    /// Draw `lifted`, a window about to open and still invisible, into a buffer of the
+    /// window plane's for the next frame to show. Returns whether the plane will take
+    /// it; if not, or it can't be drawn, it opens as it would have.
+    pub fn prepare_ahead(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lifted: &crate::overlay::Lifted,
+        scale: f32,
+    ) -> Result<bool, String> {
+        let mode = self.video_scale();
+        // As in prepare_window: the buffer may be going off screen.
+        self.wait_for_flip()?;
+        let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
+        let show = w.prepare_ahead(&self.card, target, lifted, scale, mode)?;
+        Ok(w.fits(&self.card, &show))
+    }
+
     /// Whether the driver takes `show` on the window plane (a test commit, asked
     /// once for each size and place).
     pub fn window_fits(&mut self, show: &WindowShow) -> bool {

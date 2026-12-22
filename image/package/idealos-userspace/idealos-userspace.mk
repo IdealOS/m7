@@ -80,9 +80,12 @@ define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 			$(TARGET_DIR)/usr/bin/$(bin)
 	)
 	for d in $(IDEALOS_USERSPACE_APP_DIRS); do \
-		[ -f $$d/manifest.json ] && [ -f $$d/sources.json ] || continue; \
+		[ -f $$d/manifest.json ] || continue; \
+		if [ -f $$d/sources.json ]; then code=sources.json; \
+		elif [ -f $$d/app.wasm ]; then code=app.wasm; \
+		else continue; fi; \
 		name=$$(basename $$(dirname $$d)); \
-		$(INSTALL) -D -m 0644 $$d/sources.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/sources.json; \
+		$(INSTALL) -D -m 0644 $$d/$$code $(TARGET_DIR)/usr/share/idealos/apps/$$name/$$code; \
 		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/manifest.json; \
 		for a in $$d/assets/*; do \
 			[ -f $$a ] || continue; \

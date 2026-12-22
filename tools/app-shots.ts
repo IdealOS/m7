@@ -18,13 +18,14 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build } from "./build-app.ts";
+import { build, codeFile } from "./build-app.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Apps left out unless named: the web browser needs Servo's browser-host,
- * which app-shot doesn't run. */
-export const SKIPPED = ["web"];
+ * which app-shot doesn't run; and Mandelbrot shows how long its picture took,
+ * which is different every time. */
+export const SKIPPED = ["mandelbrot", "web"];
 
 export interface Options {
   out: string;
@@ -105,7 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     build(dir);
     for (const { name, setup } of shotsOf(app, readdirSync(dir))) {
       const out = join(options.out, `${name}.png`);
-      const args = [join(dir, "dist", "sources.json"), out, "--scale", options.scale, "--theme", options.theme];
+      const args = [codeFile(dir)!, out, "--scale", options.scale, "--theme", options.theme];
       if (setup) args.push("--setup", join(dir, setup));
       try {
         // The same language and time zone everywhere, so dates read the same on

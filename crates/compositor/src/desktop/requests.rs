@@ -162,14 +162,14 @@ impl Desktop {
             Call::SurfaceEnd { node } => {
                 if let Some(view) = self.surfaces.remove(&node) {
                     log::info!("surface: {} session {} ended", view.service, view.session);
-                    if let Some(key) = view.key {
-                        self.images.remove(&key);
-                    }
-                    if self.scene.node(node).is_some() {
-                        self.set(node, json!({"_frame": Value::Null}));
-                    }
+                    self.clear_surface(node, view.key);
                 }
             }
+            Call::DrawSurface { id, from, params, fds } => {
+                let result = self.draw_surface(from.as_ref(), params, fds).map_err(bad_request);
+                self.outbox.push(Out::Respond { id, result: result.map(|()| Value::Null) });
+            }
+            Call::Cancel { id } if self.withdraw_surface(id) => {}
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
             Call::Cancel { id } if self.cancel_capture(id) || self.cancel_devices(id) => {}
@@ -378,6 +378,14 @@ impl Desktop {
                 }
                 Err(e) => self.outbox.push(fail(e)),
             },
+            method::OFFER_SURFACE if !stream => {
+                self.outbox.push(fail("offer_surface must be sent as a streamed request".into()))
+            }
+            method::OFFER_SURFACE => {
+                if let Err(e) = parse(params).and_then(|p| self.offer_surface(id, &from, p)) {
+                    self.outbox.push(fail(e));
+                }
+            }
             method::ACTIVATE | method::WINDOW_ACTIONS | method::RUN_ACTION => {
                 let from_assistant =
                     matches!(&from, Sender::App { app, .. } if app == protocol::scene::ASSISTANT_APP);
@@ -493,6 +501,9 @@ impl Desktop {
                         }
                         self.catch_up_focus();
                         self.refresh_menu();
+                        if self.apps.take_retitled() {
+                            self.show_minimized();
+                        }
                         let value = if style_errors.is_empty() {
                             Value::Null
                         } else {

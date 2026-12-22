@@ -3,14 +3,14 @@
 // dropped on a row move to it. Projects and areas are dragged to new places
 // in the tree (a project into another area, too), or moved with their menu.
 
-import { button, hstack, icon, label, memo, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, hstack, icon, label, memo, textField, virtualList, vstack, type TextControl, type UiNode } from "@idealos/sdk";
 import type { Store } from "./store.ts";
 import { counts, LISTS, progress, sameView, tree, treeMove, type TreeRow, type View } from "./todo.ts";
 
 const ROW = 32;
 const TREE_MENU = ["Move up", "Move down", "Delete"];
 
-export function sidebar(s: Store): UiNode {
+export function sidebar(s: Store, search: TextControl): UiNode {
   const n = memo(() => counts(s.todos(), s.today()));
   const rows = memo(() => tree(s.areas(), s.projects()));
   const rowView = (r: TreeRow): View => (r.kind === "area" ? { kind: "area", id: r.area.id } : { kind: "project", id: r.project.id });
@@ -80,7 +80,7 @@ export function sidebar(s: Store): UiNode {
 
   return vstack(
     { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", value: s.search, onChange: s.setSearch }),
+    textField({ placeholder: "Search", control: search, value: s.search, onChange: s.setSearch }),
     virtualList(
       {
         count: LISTS.length,
