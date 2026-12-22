@@ -10,6 +10,9 @@
   --flag: #d92d20;
   --safe: #12a150;
   --mine: #27313c;
+  --block: #4f6b87;
+  --suspect: #ffe08a;
+  --suspect-edge: #d9a400;
   --n1: #1d5fd1;
   --n2: #1f7a3d;
   --n3: #c62828;
@@ -30,6 +33,9 @@
     --flag: #ff7a6b;
     --safe: #4ade80;
     --mine: #dbe3eb;
+    --block: #9fb6cc;
+    --suspect: #5c4a12;
+    --suspect-edge: #b98d14;
     --n1: #7fb0ff;
     --n2: #6fd08c;
     --n3: #ff8a80;
@@ -46,6 +52,9 @@
 .held { background: var(--closed-end); border: 1px solid var(--closed-edge); border-radius: 4px; }
 .sunk { background: var(--sunk); border: 1px solid var(--sunk-edge); border-radius: 4px; }
 .exploded { background: #e5484d; border: 1px solid #b42318; border-radius: 4px; }
+.doubt { background: var(--suspect); border: 1px solid var(--suspect-edge); border-radius: 4px; }
+.liar { background: #7c3aed; border: 1px solid #5b21b6; border-radius: 4px; }
+.lie { color: #ffffff; font-weight: bold; }
 .count { font-weight: bold; font-size: 16px; }
 .n1 { color: var(--n1); font-weight: bold; }
 .n2 { color: var(--n2); font-weight: bold; }

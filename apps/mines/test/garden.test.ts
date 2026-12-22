@@ -22,7 +22,7 @@ function drawn(rows: readonly string[], you: Partial<You> = {}): { game: Game; b
   const size: Size = { ...normal, cols: rows[0].length, rows: rows.length, mines: mines.filter((m) => m > 0).length, night: { counts, xp: normal.night!.xp } };
   const game = makeGame(garden, size, 1, false);
   const tea = [...cells].flatMap((c, i) => (c === "T" ? [i] : []));
-  const field: Field = { mines, numbers: mines.map((_, c) => garden.number(game.topology, mines, c)), tea, sure: false };
+  const field: Field = { mines, numbers: mines.map((_, c) => garden.number(game.topology, mines, c)), tea, liars: [], sure: false };
   return { game, board: { ...emptyBoard(game), field, left: size.mines, you: { ...START, ...you } }, at: (x, y) => y * rows[0].length + x };
 }
 

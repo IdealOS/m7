@@ -463,6 +463,9 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if setup.fit {
         bridge.send(desktop.fit_window_to_content(window));
     }
+    // Drawn once, it restyles for the click (a list that had the focus loses
+    // it) and starts its fades, which then finish while it settles.
+    desktop.draw_list();
     serve_until_quiet(&mut desktop, &bridge, started)?;
     // A screen big enough for the window, before any hover: the pointer stays
     // on the screen, so text below its first size couldn't be hovered.
