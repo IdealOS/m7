@@ -350,7 +350,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Overlapping (the display.gpu_overlap setting): a frame is handed over once
         // it's submitted, with a fence the kernel holds the flip for until the GPU has
         // drawn it (crate::frame_fence). Only where the driver makes one and the
-        // display takes it: a flip without either could show it half drawn. Not while a viewer watches: the video hardware reads the frame without that wait.
+        // display takes it: a flip without either could show it half drawn. Not while
+        // a viewer watches: the video hardware reads the frame without that wait.
         // One is let in by `sync_share` below, so the wait here comes before the first
         // frame it's sent (`Share::service`).
         let watched = share.as_ref().is_some_and(Share::watched);
