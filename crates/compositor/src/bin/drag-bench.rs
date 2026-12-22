@@ -1771,8 +1771,9 @@ fn main() {
                 d.tick(t0 + Duration::from_millis(16 * i));
             }
         }
-        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
-            .expect("renders");
+        let (list, w, h) = (d.draw_list(), a.w as u32, a.h as u32);
+        let tint = a.tint.map(compositor::night::warm);
+        let img = compositor::headless::render_tinted(&list, w, h, 1.0, a.buffered, tint).expect("renders");
         img.save_png(std::path::Path::new(path)).expect("saves");
         println!("saved the desktop to {path}");
     }
