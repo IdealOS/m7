@@ -106,6 +106,8 @@ export class Win {
   private readonly send: Send;
   private readonly db: MemDb;
   private observer: ResizeObserver;
+  /** The held actions going on, by the `code` of the key down for each. */
+  private readonly held = new Map<string, { id: string; node: number }>();
 
   constructor(params: OpenParams, send: Send, db: MemDb, desktop: HTMLElement) {
     this.id = nextWindow++;
@@ -142,6 +144,11 @@ export class Win {
     desktop.append(this.frame);
     this.frame.addEventListener("pointerdown", () => this.raise(), true);
     this.frame.addEventListener("keydown", (e) => this.key(e));
+    this.frame.addEventListener("keyup", (e) => this.letGo(e.code));
+    // Another window, or another page: whatever was held ends.
+    this.frame.addEventListener("focusout", (e) => {
+      if (!this.frame.contains(e.relatedTarget as globalThis.Node | null)) for (const code of [...this.held.keys()]) this.letGo(code);
+    });
     let first = true;
     this.observer = new ResizeObserver(() => {
       if (first) return void (first = false);
@@ -463,6 +470,32 @@ export class Win {
           },
           { passive: false },
         );
+        // The hand tool: a drag moves the view, and what's on it hears nothing.
+        el.addEventListener(
+          "pointerdown",
+          (e) => {
+            if (n.props.pan !== true || n.props.page || e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            let at = { x: e.clientX, y: e.clientY };
+            const stop = () => {
+              removeEventListener("pointermove", move);
+              removeEventListener("pointerup", stop);
+            };
+            const move = (m: PointerEvent) => {
+              if (n.props.pan !== true) return stop();
+              const v = this.view(n);
+              const next = { x: v.x - (m.clientX - at.x) / v.zoom, y: v.y - (m.clientY - at.y) / v.zoom, zoom: v.zoom };
+              at = { x: m.clientX, y: m.clientY };
+              n.props.view = next;
+              this.render(n, ["view"]);
+              this.event(id, "view", next);
+            };
+            addEventListener("pointermove", move);
+            addEventListener("pointerup", stop);
+          },
+          true,
+        );
         break;
     }
   }
@@ -671,26 +704,40 @@ export class Win {
     if (typeof i === "string") return { label: i, value: i, enabled: true };
     const action = String((i as { action?: unknown })?.action ?? "");
     const declared = this.actions().find((a) => a.id === action);
-    return { label: declared?.label ?? action, value: { action }, enabled: declared?.enabled !== false };
+    return { label: declared?.label ?? action, value: { action }, enabled: declared?.enabled !== false && !declared?.held };
   }
 
   /** The actions declared now: an open dialog's first, then the window's. */
-  private actions(): { id: string; label?: string; enabled?: boolean; node: number }[] {
-    const out: { id: string; label?: string; enabled?: boolean; node: number }[] = [];
+  private actions(): { id: string; label?: string; enabled?: boolean; held?: boolean; node: number }[] {
+    const out: { id: string; label?: string; enabled?: boolean; held?: boolean; node: number }[] = [];
     const dialogs = [...this.nodes.values()].filter((n) => n.kind === "dialog" && n.el.isConnected && !n.props.hidden);
     for (const n of [...dialogs, this.nodes.get(CONTENT)!]) {
-      for (const a of (n.props.actions as { id: string; label?: string; enabled?: boolean }[] | undefined) ?? []) out.push({ ...a, node: n.id });
+      for (const a of (n.props.actions as { id: string; label?: string; enabled?: boolean; held?: boolean }[] | undefined) ?? []) out.push({ ...a, node: n.id });
       if (n.kind === "dialog") break;
     }
     return out;
   }
 
   /** Ask for action `id`: true if something declared it. */
-  private runAction(id: string): boolean {
+  private runAction(id: string, code?: string): boolean {
     const a = this.actions().find((x) => x.id === id);
     if (!a || a.enabled === false) return false;
+    if (a.held) {
+      // Only a key can hold one.
+      if (code === undefined) return false;
+      if (![...this.held.values()].some((h) => h.id === id)) this.event(a.node, "action", { id, phase: "begin" });
+      this.held.set(code, { id, node: a.node });
+      return true;
+    }
     this.event(a.node, "action", { id });
     return true;
+  }
+
+  /** The key `code` came up: what it held ends, unless another key holds it too. */
+  private letGo(code: string) {
+    const h = this.held.get(code);
+    this.held.delete(code);
+    if (h && ![...this.held.values()].some((o) => o.id === h.id)) this.event(h.node, "action", { id: h.id, phase: "end" });
   }
 
   private appMenu(anchor: HTMLElement) {
@@ -715,6 +762,8 @@ export class Win {
 
   /** Keys: the keymap's actions first, then copy and paste, then `onKey`. */
   private key(e: KeyboardEvent) {
+    // A held action's key, repeating.
+    if (this.held.has(e.code)) return e.preventDefault();
     const target = e.target as HTMLElement;
     const inText = target.matches("input:not([type=checkbox]):not([type=range]), textarea, select");
     if (e.key === "Escape") {
@@ -729,7 +778,7 @@ export class Win {
     const bare = !(e.metaKey || e.ctrlKey || e.altKey);
     const widgets = bare && (target.matches("button") ? [" ", "Enter"] : target.matches("input[type=range]") ? ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] : []);
     const widgetsKey = widgets && widgets.includes(e.key);
-    if (action && (!inText || e.metaKey || e.ctrlKey) && !widgetsKey && this.runAction(action)) {
+    if (action && (!inText || e.metaKey || e.ctrlKey) && !widgetsKey && this.runAction(action, e.code)) {
       e.preventDefault();
       return;
     }
@@ -1077,6 +1126,7 @@ export class Win {
       case "canvas": {
         const v = this.view(n);
         const page = p.page as [number, number] | null | undefined;
+        el.style.cursor = p.pan === true ? "grab" : "";
         if (page) {
           const scale = Math.min(el.clientWidth / page[0], el.clientHeight / page[1]) || 1;
           box.style.width = `${page[0]}px`;

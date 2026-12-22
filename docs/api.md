@@ -1744,7 +1744,10 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   `zoom_min` and `zoom_max` bound the zoom (0.1 and 32). With `page: [w, h]` it
   shows that page scaled to fit and centred, and doesn't pan or zoom: a slide.
   Children wholly out of view aren't drawn, and moving the view changes only
-  the transform the rest are drawn through.
+  the transform the rest are drawn through. With `pan: true` it has the hand tool: a
+  drag anywhere on it moves the view, and what's on it isn't pressed, selected or
+  focused. The drag ends with the button, when `pan` goes off, or when another window
+  comes to the top.
 - **Editing a canvas**: with `edit: true`, or `{grid, guides: {x, y}, snap,
   live}`, the user can select and change the nodes on it named by an `object`
   prop. The compositor does it all, handles included, with no round trip:
@@ -1860,9 +1863,11 @@ SDK, give `openWindow` `menu` (a list, or a function returning one) and
 
 An app says what [actions](keymap.md) it does in `actions`, a prop of node 1 or of a
 `dialog` (whose own replace the window's while it's open): a list of at most 128
-`{"id", "label"?, "enabled"?}`, of the standard editing and app actions and its own
+`{"id", "label"?, "enabled"?, "held"?}`, of the standard editing and app actions and its own
 (`notes.archive`). When a key, a menu or anything else asks for one that's enabled, the
-node gets an `action` event with `{"id"}`. `app_menu` and `actions` are the only props
+node gets an `action` event with `{"id"}`. One of its own with `held: true` lasts as long as
+its keys are down: the event has a `phase`, `begin` or `end`, and every `begin` is followed by
+one `end` ([keymap.md](keymap.md#held-actions)). `app_menu` and `actions` are the only props
 an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
 
 ## The app SDK

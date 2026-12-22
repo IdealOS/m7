@@ -774,6 +774,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 key_window = window;
                 d.stop_repeat();
             }
+            // Nor does a key repeat that's held for an action.
+            if d.repeating().is_some_and(|key| desktop.holds(key)) {
+                d.stop_repeat();
+            }
             let shape = desktop.cursor_shape();
             if shape != shown_cursor && !first {
                 match display.show_cursor(&cursor::bitmap(shape).tinted(tint.as_ref())) {

@@ -22,8 +22,14 @@ pub enum Input {
     /// The secondary (right) button, or a two-finger click on a touchpad, or
     /// Control-click on a Mac: it opens a node's context menu.
     Secondary { pressed: bool },
-    /// A key press (or a repeat). Releases aren't reported.
+    /// A key press (or a repeat).
     Key { key: Key, mods: Mods },
+    /// A key let go: the same `key` its press was, whatever modifiers changed
+    /// meanwhile (see [`KeysDown`]).
+    KeyUp { key: Key },
+    /// Every key counts as let go: the keyboard went somewhere else (another
+    /// window of the system the desktop is a window of).
+    KeysUp,
     /// Scrolling, in pixels: positive `dy` moves content up (a wheel turned
     /// toward you), as on every desktop.
     Scroll { dx: f32, dy: f32 },
@@ -163,6 +169,43 @@ pub enum Key {
     PageDown,
     /// A key that types this character, with Shift applied (`A`, `!`, ` `).
     Char(char),
+}
+
+/// The keys down, by the backend's code for each, and what each was as it was
+/// pressed: let go, it's that key again, though Shift came up first.
+#[derive(Debug)]
+pub struct KeysDown<C>(Vec<(C, Key)>);
+
+impl<C> Default for KeysDown<C> {
+    fn default() -> Self {
+        KeysDown(Vec::new())
+    }
+}
+
+impl<C: PartialEq> KeysDown<C> {
+    /// `code` was pressed (not a repeat), and is `key`. Returns what it was
+    /// before, if its release was never seen: that's let go first.
+    pub fn press(&mut self, code: C, key: Key) -> Option<Key> {
+        let lost = self.release(&code);
+        self.0.push((code, key));
+        lost
+    }
+
+    /// `code` was let go: the key it was, if it was down.
+    pub fn release(&mut self, code: &C) -> Option<Key> {
+        let at = self.0.iter().position(|(c, _)| c == code)?;
+        Some(self.0.swap_remove(at).1)
+    }
+
+    /// The key `code` is, if it's down.
+    pub fn get(&self, code: &C) -> Option<Key> {
+        self.0.iter().find(|(c, _)| c == code).map(|&(_, key)| key)
+    }
+
+    /// None is down any more.
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
 }
 
 /// Modifier keys held during a key press.
@@ -374,6 +417,8 @@ impl Seat {
             Input::Button { pressed: false } => Effect { dropped: wm.pointer_up(), ..Effect::default() },
             // The desktop handles keys, scrolling and context menus before the seat sees input.
             Input::Key { .. }
+            | Input::KeyUp { .. }
+            | Input::KeysUp
             | Input::Scroll { .. }
             | Input::Pinch { .. }
             | Input::Keyboard { .. }
@@ -667,5 +712,19 @@ mod tests {
         assert!(ctrl.control_character(ChordKey::Char('c')));
         assert!(!ctrl.control_character(ChordKey::Left));
         assert!(!Mods { shift: true, ..ctrl }.control_character(ChordKey::Char('c')));
+    }
+
+    #[test]
+    fn a_key_comes_up_as_what_it_was_pressed_as() {
+        let mut down = KeysDown::default();
+        assert_eq!(down.press(45, Key::Char('K')), None);
+        assert_eq!(down.press(65, Key::Char(' ')), None);
+        assert_eq!(down.get(&45), Some(Key::Char('K')));
+        assert_eq!(down.release(&45), Some(Key::Char('K')), "though Shift is up by now");
+        assert_eq!(down.release(&45), None);
+        // Its release was lost: it comes up as it's pressed again.
+        assert_eq!(down.press(65, Key::Char(' ')), Some(Key::Char(' ')));
+        down.clear();
+        assert_eq!(down.release(&65), None);
     }
 }

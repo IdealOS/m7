@@ -21,6 +21,19 @@ impl Desktop {
             self.typing_on(device);
             return (Effect::default(), self.drain());
         }
+        // Nor is a key let go: whatever it held ends.
+        if let Input::KeyUp { key } = input {
+            self.key_up(key);
+            return (Effect::default(), self.drain());
+        }
+        if input == Input::KeysUp {
+            self.keys_up();
+            return (Effect::default(), self.drain());
+        }
+        // A held action's key repeating.
+        if matches!(input, Input::Key { key, .. } if self.holds(key)) {
+            return (Effect::default(), self.drain());
+        }
         // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
         match self.sleep.judge(&input, Instant::now()) {
             sleep::Verdict::Handle => {}
@@ -43,6 +56,7 @@ impl Desktop {
         // The seat follows the modifier keys whatever's showing.
         if let Input::Modifiers(_) = input {
             let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+            self.end_holds_without_mods();
             // What's dragged goes by them at once, not when the pointer next moves.
             if matches!(self.drag, Some(Drag::Canvas(_) | Drag::Track { .. })) {
                 self.motion();
@@ -102,8 +116,9 @@ impl Desktop {
             }
             Input::Modifiers(_) => Effect::default(), // handled above
             Input::PadButton { device, code } => self.pad_pressed(device, code),
-            Input::Keyboard { .. } => Effect::default(), // handled above
-            Input::Media(_) => Effect::default(),        // handled above
+            Input::KeyUp { .. } | Input::KeysUp => Effect::default(), // handled above
+            Input::Keyboard { .. } => Effect::default(),              // handled above
+            Input::Media(_) => Effect::default(),                     // handled above
         };
         (effect, self.drain())
     }
@@ -259,6 +274,11 @@ impl Desktop {
                 }
                 table::Hit::Title(_) => {}
             }
+            return Effect::default();
+        }
+        // A canvas with the hand tool moves under the pointer, whatever's on it.
+        if let Some(canvas) = self.panning_at(root, x, y) {
+            self.drag = Some(Drag::Pan { canvas, window, last: self.local(canvas, x, y) });
             return Effect::default();
         }
         // A canvas being edited takes presses on what's on it.
@@ -777,6 +797,7 @@ impl Desktop {
             Drag::Reorder(_) => "reorder",
             Drag::Nodes(_) => "drag",
             Drag::Canvas(_) => "edit",
+            Drag::Pan { .. } => "pan",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -786,6 +807,7 @@ impl Desktop {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
+            Some(Drag::Pan { .. }) => Shape::Hand,
             Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
@@ -850,6 +872,9 @@ impl Desktop {
             return Over::Nothing;
         };
         let root = self.dialog_in(window).unwrap_or(window);
+        if self.panning_at(root, x, y).is_some() {
+            return Over::Editing(Shape::Hand);
+        }
         if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
             return Over::Editing(self.canvas_cursor(canvas, x, y));
         }
@@ -1122,6 +1147,13 @@ impl Desktop {
                 Drag::Slider(n)
             }
             Drag::Track { node, at } => Drag::Track { node, at: self.track(node, "move", Some(at)) },
+            Drag::Pan { canvas, window, last } => {
+                let at = self.local(canvas, x, y);
+                if let Some(r) = rects(self, canvas) {
+                    self.move_canvas(canvas, r, |v| v.panned(last.0 - at.0, last.1 - at.1));
+                }
+                Drag::Pan { canvas, window, last: at }
+            }
             Drag::Scrub(mut s) => {
                 let (x, _) = self.local(s.node, x, y);
                 let to = self.scene.node(s.node).and_then(|n| s.drag(&n.props, x));
@@ -1526,6 +1558,16 @@ impl Desktop {
             if let Some(n) = frame {
                 self.set(id, json!({"_zooming": n + 1}));
             }
+        }
+    }
+
+    /// Let go of a canvas being panned once its `pan` is off, it's gone, or its
+    /// window isn't on top.
+    pub(super) fn end_lapsed_pan(&mut self) {
+        let Some(&Drag::Pan { canvas, window, .. }) = self.drag.as_ref() else { return };
+        if !self.pans(canvas) || self.top_window() != Some(window) {
+            self.drag = None;
+            self.hover();
         }
     }
 

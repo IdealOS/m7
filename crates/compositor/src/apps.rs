@@ -80,6 +80,10 @@ pub struct AppAction {
     pub label: Option<String>,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Done for as long as its keys are down: the app hears it begin and end. Only
+    /// keys ask for one. Only an action of the app's own may be.
+    #[serde(default)]
+    pub held: bool,
 }
 
 fn yes() -> bool {
@@ -695,9 +699,12 @@ impl Apps {
     }
 
     /// The event telling an app to do `action`, which `node` (a content area, or
-    /// a dialog) declares.
-    pub fn action_event(&self, node: NodeId, action: &Action) -> Option<Reply> {
-        let value = json!({"id": action});
+    /// a dialog) declares; for a held one, that it's to `begin` or `end` (`phase`).
+    pub fn action_event(&self, node: NodeId, action: &Action, phase: Option<&str>) -> Option<Reply> {
+        let mut value = json!({"id": action});
+        if let Some(phase) = phase {
+            value["phase"] = json!(phase);
+        }
         match self.windows.iter().find(|(_, w)| w.content == node) {
             Some((&window, _)) => self.content_event(window, "action", value),
             None => self.event(node, "action", Some(value)),
@@ -1667,6 +1674,9 @@ fn check_actions(p: &Props) -> Result<(), String> {
     let actions = Vec::<AppAction>::deserialize(v).map_err(|e| format!("{ACTIONS}: {e}"))?;
     if actions.len() > MAX_ACTIONS {
         return Err(format!("{ACTIONS} is a list of at most {MAX_ACTIONS}"));
+    }
+    if let Some(a) = actions.iter().find(|a| a.held && !matches!(a.id, Action::App(_))) {
+        return Err(format!("{ACTIONS}: {} can't be held: only an app's own actions can", a.id));
     }
     match actions.iter().find(|a| !a.id.kind().is_apps()) {
         Some(a) => Err(format!("{ACTIONS}: {} is the system's, not an app's to do", a.id)),

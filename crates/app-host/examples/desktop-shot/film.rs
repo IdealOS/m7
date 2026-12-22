@@ -261,8 +261,15 @@ fn develop(
 }
 
 /// The pointer's shapes, each a node of its own.
-const SHAPES: [Shape; 6] =
-    [Shape::Arrow, Shape::Text, Shape::ResizeEw, Shape::ResizeNs, Shape::ResizeNwse, Shape::ResizeNesw];
+const SHAPES: [Shape; 7] = [
+    Shape::Arrow,
+    Shape::Text,
+    Shape::ResizeEw,
+    Shape::ResizeNs,
+    Shape::ResizeNwse,
+    Shape::ResizeNesw,
+    Shape::Hand,
+];
 
 /// `shape`'s outline about its hotspot, in px, and whether it's a line to stroke.
 fn outline(shape: Shape) -> (&'static str, bool) {
@@ -273,6 +280,13 @@ fn outline(shape: Shape) -> (&'static str, bool) {
         Shape::ResizeNs => ("M0 -9 L0 9 M-4 -5 L0 -9 L4 -5 M-4 5 L0 9 L4 5", true),
         Shape::ResizeNwse => ("M-6 -6 L6 6 M-6 -1 L-6 -6 L-1 -6 M6 1 L6 6 L1 6", true),
         Shape::ResizeNesw => ("M6 -6 L-6 6 M6 -1 L6 -6 L1 -6 M-6 1 L-6 6 L-1 6", true),
+        // Four fingers, then the palm and the thumb.
+        Shape::Hand => (
+            "M-4.6 1 L-4.6 -6 A1.3 1.3 0 0 1 -2 -6 L-2 -1 L-1.2 -1 L-1.2 -8 A1.3 1.3 0 0 1 1.4 -8 L1.4 -1 \
+             L2.2 -1 L2.2 -6.6 A1.3 1.3 0 0 1 4.8 -6.6 L4.8 -0.5 L5.6 -0.5 L5.6 -4 A1.1 1.1 0 0 1 7.8 -4 \
+             L7.8 3 C7.8 7 5.5 9.5 1.5 9.5 C-2 9.5 -4 8 -5.5 5.5 L-8.6 1.2 C-9.6 -0.4 -7.6 -1.8 -6.4 -0.6 Z",
+            false,
+        ),
     }
 }
 

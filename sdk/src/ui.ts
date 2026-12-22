@@ -54,14 +54,27 @@ export function isCommand(e: KeyEvent, letter: string): boolean {
  * ones are in docs/keymap.md), or one of its own, named `app.name-of-action`
  * (`mail.archive`). The app never hears which key, menu or script asked.
  */
-export interface AppAction {
+export type AppAction = {
   id: string;
   /** What menus call it. A standard action has a name of its own without one. */
   label?: string;
   /** Whether it can be done now: it's dimmed in menus when it can't. */
   enabled?: boolean;
-  run: () => void;
-}
+} & (
+  | { run: () => void; hold?: undefined }
+  | {
+      /**
+       * Instead of `run`, for something done as long as its keys are down (a hand
+       * tool): called with `true` as they go down and `false` once they're up. The
+       * `false` always comes, and once: also when the window stops being the one on
+       * top, a dialog or menu opens, or the action's turned off or taken away. A key
+       * that repeats doesn't call it again. Only for an action of the app's own, and
+       * only keys ask for it, so there's no use putting it in a menu.
+       */
+      hold: (held: boolean) => void;
+      run?: undefined;
+    }
+);
 
 /** An item of a menu: a label the app hears, or one of its `actions`, shown with
  * its name there and the keys that ask for it. */
@@ -2118,6 +2131,12 @@ export interface CanvasProps extends Common {
   /** How far it zooms in (32 unless set). */
   zoom_max?: Prop<number>;
   /**
+   * The hand tool: a drag anywhere on it moves the view, and nothing on it hears the
+   * press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For
+   * a key that pans while it's held, turn it on and off from an action's `hold`.
+   */
+  pan?: Prop<boolean>;
+  /**
    * A page `[w, h]` in document units, shown scaled to fit and centred (a
    * slide), clipped to it. A canvas with a page doesn't pan or zoom; `null`
    * takes the page away.
@@ -2324,15 +2343,30 @@ function followStyle(style: () => string, sent: string, setStyle: (css: string) 
 function declare(w: Win, id: number, actions: Prop<readonly AppAction[]>) {
   let now: readonly AppAction[] = [];
   let last = "";
+  // What's held now, by its action's name, as it was when it began: it ends though
+  // the action is off, or gone, by then.
+  const held = new Map<string, (held: boolean) => void>();
+  const letGo = (id: string) => {
+    const hold = held.get(id);
+    held.delete(id);
+    hold?.(false);
+  };
   w.on(id, "action", (value) => {
-    const asked = (value as { id?: unknown } | null)?.id;
+    const { id: asked, phase } = (value ?? {}) as { id?: unknown; phase?: unknown };
+    if (phase === "end") return letGo(String(asked));
     const action = now.find((a) => a.id === asked);
     // One turned off since it was asked for isn't run.
-    if (action && action.enabled !== false) action.run();
+    if (!action || action.enabled === false) return;
+    if (action.run) return action.run();
+    if (phase !== "begin" || held.has(action.id)) return;
+    held.set(action.id, action.hold);
+    action.hold(true);
   });
+  // The dialog or window went, so no more events come.
+  onCleanup(() => [...held.keys()].forEach(letGo));
   effect(() => {
     now = typeof actions === "function" ? actions() : actions;
-    const shown = now.map(({ id, label, enabled }) => ({ id, label, enabled }));
+    const shown = now.map(({ id, label, enabled, hold }) => ({ id, label, enabled, held: hold ? true : undefined }));
     const seen = JSON.stringify(shown);
     if (seen === last) return;
     last = seen;

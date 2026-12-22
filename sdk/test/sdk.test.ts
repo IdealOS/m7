@@ -367,6 +367,41 @@ test("a window's actions follow signals, and run when asked for while enabled", 
   assert.deepEqual(ran, ["new", "dialog", "print"]);
 });
 
+test("a held action begins and always ends, once each", async () => {
+  const host = fresh();
+  const [on, setOn] = signal(true);
+  const [open, setOpen] = signal(true);
+  const heard: string[] = [];
+  const hold = (what: string) => (held: boolean) => heard.push(`${what} ${held}`);
+  const opened = openWindow({ title: "Held", actions: () => (on() ? [{ id: "x.pan", label: "Pan", hold: hold("pan") }] : []) }, () =>
+    vstack({}, each(() => (open() ? ["only"] : []), (k) => k, () => dialog({ actions: [{ id: "x.peek", hold: hold("peek") }] }))),
+  );
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  const sets = host.commits()[0].flatMap((op) => (op.op === "set" && "actions" in op.props ? [op] : []));
+  assert.deepEqual(sets.find((op) => op.id === 1)?.props, { actions: [{ id: "x.pan", label: "Pan", held: true }] });
+  const ask = (node: number, id: string, phase: string) => s.part({ kind: "event", node, event: "action", value: { id, phase } });
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "end");
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"]);
+  ask(1, "x.pan", "begin");
+  setOn(false);
+  await tick();
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"], "though it's gone by then");
+  ask(1, "x.pan", "begin");
+  assert.deepEqual(heard, [], "and not begun");
+  const peek = sets.find((op) => op.id !== 1)!;
+  ask(peek.id, "x.peek", "begin");
+  setOpen(false);
+  await tick();
+  assert.deepEqual(heard, ["peek true", "peek false"], "its dialog went");
+});
+
 test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {
   const host = fresh();
   const warnings: string[] = [];

@@ -70,6 +70,7 @@ mod find;
 mod floating;
 mod focus;
 mod frames;
+mod holds;
 mod html;
 mod images;
 mod keymaps;
@@ -626,6 +627,13 @@ enum Drag {
     /// A press on a canvas being edited, then dragging its objects, a handle or a
     /// path's point (see `objects`).
     Canvas(Box<objects::CanvasDrag>),
+    /// A canvas with `pan` held, moving its view with the pointer, which was last at
+    /// `last` (on the canvas), while it's in the top window (`window`).
+    Pan {
+        canvas: NodeId,
+        window: NodeId,
+        last: (f32, f32),
+    },
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
     /// `from` (the pointer's x then), with the columns as they were then.
     Column {
@@ -1077,6 +1085,8 @@ pub struct Desktop {
     /// `input.pointer_acceleration`); the KMS backend reads it, as it sets up
     /// the devices.
     pointer_motion: crate::input::PointerMotion,
+    /// The actions held, by the keys down for them (see `holds`).
+    holds: Vec<holds::Hold>,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1194,6 +1204,7 @@ impl Desktop {
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),
+            holds: Vec::new(),
             drag: None,
             settling: None,
             exports: Vec::new(),
@@ -1558,6 +1569,8 @@ impl Desktop {
     }
 
     fn drain(&mut self) -> Vec<Out> {
+        self.end_lapsed_holds();
+        self.end_lapsed_pan();
         if self.sharing.take_changed() {
             shell::set_sharing(&mut self.scene, self.sharing.indicator());
         }
