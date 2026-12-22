@@ -105,13 +105,20 @@ pub fn icon_font(size: f32) -> Font {
         weight: 400,
         italic: false,
         icon_gap: None,
+        letter_spacing: 0.0,
     }
 }
 
 /// Shaping attributes for `font`.
 pub fn attrs<'a>(db: &Database, font: &'a Font) -> Attrs<'a> {
     let attrs = Attrs::new().family(family(db, &font.families)).weight(Weight(font.weight));
-    if font.italic { attrs.style(glyphon::Style::Italic) } else { attrs }
+    let attrs = if font.italic { attrs.style(glyphon::Style::Italic) } else { attrs };
+    // (In ems.)
+    if font.letter_spacing != 0.0 && font.size > 0.0 {
+        attrs.letter_spacing(font.letter_spacing / font.size)
+    } else {
+        attrs
+    }
 }
 
 #[cfg(test)]
@@ -246,8 +253,13 @@ mod tests {
         weight: u16,
         italic: bool,
     ) -> Vec<(String, bool, u16)> {
-        let font =
-            Font { families: Arc::from(vec![family.to_owned()]), size: 16.0, weight, italic, icon_gap: None };
+        let font = Font {
+            families: Arc::from(vec![family.to_owned()]),
+            size: 16.0,
+            weight,
+            italic,
+            ..Font::default()
+        };
         let mut buffer = Buffer::new(fonts, Metrics::new(16.0, 20.0));
         buffer.set_size(Some(400.0), None);
         let attrs = attrs(fonts.db(), &font);
@@ -286,7 +298,7 @@ mod tests {
             size: 16.0,
             weight: 400,
             italic: false,
-            icon_gap: None,
+            ..Font::default()
         };
         let a = attrs(fonts.db(), &font);
         buffer.set_text("iiWW", &a, Shaping::Advanced, None);

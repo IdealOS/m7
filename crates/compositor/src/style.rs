@@ -1735,6 +1735,8 @@ pub struct Font {
     /// sets `gap` on the widget (a button's); otherwise a space character's.
     /// Not inherited: set on the font a widget's label is drawn and measured in.
     pub icon_gap: Option<f32>,
+    /// Space added after each letter, in px (an html node's `letter-spacing`).
+    pub letter_spacing: f32,
 }
 
 impl Default for Font {
@@ -1745,6 +1747,7 @@ impl Default for Font {
             weight: 400,
             italic: false,
             icon_gap: None,
+            letter_spacing: 0.0,
         }
     }
 }
