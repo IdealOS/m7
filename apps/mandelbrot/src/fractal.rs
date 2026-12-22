@@ -60,6 +60,10 @@ impl View {
 
 /// How many steps of z² + c it takes the point (`cx`, `cy`) to leave, with the
 /// fraction that makes neighbours differ smoothly. `None` if it hasn't by `most`.
+///
+/// Kept out of the loop over pixels: folded into it, it takes 1.5 times as long on a
+/// Pi 4.
+#[inline(never)]
 pub fn escape(cx: f64, cy: f64, most: u32) -> Option<f64> {
     // The two largest parts, which take the longest to find out about, are shapes
     // with formulas.
