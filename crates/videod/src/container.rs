@@ -163,10 +163,13 @@ impl Container {
         if !nals.is_keyframe(&first.data) {
             return Err("its video doesn't start with a keyframe".into());
         }
+        let dur = first.dur;
+        // A file cut from a longer one can start with a keyframe like that.
+        c.leave_out_leading(0)?;
         let times: Vec<f64> = c.ahead.iter().map(|p| c.secs(p.pts)).collect();
         c.frame_rate = frame_rate(&times)
             .or_else(|| {
-                let d = c.secs(Timestamp::from(first.dur.get() as i64));
+                let d = c.secs(Timestamp::from(dur.get() as i64));
                 (d > 0.0).then(|| 1.0 / d)
             })
             .filter(|r| (1.0..=120.0).contains(r))
@@ -676,6 +679,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// h265.mkv from its second keyframe on, so its first leading pictures can't be decoded.
+    #[test]
+    fn an_h265_file_cut_from_another_leaves_out_what_cant_be_decoded() {
+        let mut c = clip("h265-cut.mkv");
+        let units = all(&mut c);
+        let rasl = |u: &Vec<u8>| {
+            let kinds = hevc::nal::in_stream(u).into_iter().map(|r| hevc::nal::Header::of(&u[r]).unwrap());
+            kinds.into_iter().any(|h| h.is_rasl())
+        };
+        assert!(units.len() > 20 && !units[..5].iter().any(rasl), "{}", units.len());
+        let times = c.times().unwrap();
+        assert_eq!(std::iter::from_fn(|| times.pop()).count(), units.len(), "a time for each");
     }
 
     #[test]
