@@ -9,7 +9,7 @@
 //! round a pixel the other way.
 //!
 //! The pictures are drawn on Mesa's software Vulkan (lavapipe), as in CI's
-//! screenshots job, which runs this with `HTML_SNAPSHOTS=require`. Elsewhere
+//! html-snapshots job, which runs this with `HTML_SNAPSHOTS=require`. Elsewhere
 //! (another GPU, or none) the test skips itself unless that variable is set,
 //! since a GPU's anti-aliasing differs. On a mismatch, the expected, actual
 //! and difference pictures go to `target/html-snapshots/`, which CI keeps as
