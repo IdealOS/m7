@@ -10544,7 +10544,7 @@
           "type": "object"
         },
         {
-          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does.",
+          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does. `mods` are the\nmodifier keys held meanwhile (none, if left out).",
           "properties": {
             "dx": {
               "format": "float",
@@ -10557,6 +10557,10 @@
             "kind": {
               "const": "wheel",
               "type": "string"
+            },
+            "mods": {
+              "$ref": "#/$defs/Mods",
+              "default": {}
             },
             "x": {
               "format": "float",
