@@ -1,15 +1,16 @@
 // The Printers section's wording, apart from the widgets so it can be tested.
 
 import type { PrinterDetails, PrinterInfo, PrintersResult, PrintJob } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** What a printer said when asked about itself, if it answered. */
 export type Checked = PrinterDetails | "unreachable";
 
 /** A line about the search. */
-export function summary(found: PrintersResult | null, looking: boolean): string {
+export function summary(found: PrintersResult | null, looking: boolean, locale?: string): string {
   if (looking) return "Looking for printers…";
   const n = found?.printers.length ?? 0;
-  return n === 0 ? "No printers found on this network." : n === 1 ? "1 printer found." : `${n} printers found.`;
+  return n === 0 ? "No printers found on this network." : `${countText(n, "printer", "printers", locale)} found.`;
 }
 
 /** The default printer, when it's not on the network. */

@@ -5,10 +5,16 @@
 
 import type { Connection as NetConnection, WifiBand, WifiNetwork } from "@idealos/sdk";
 import { numberText } from "../../../sdk/src/count.ts";
+import { dateFormat } from "../../../sdk/src/date.ts";
 
 /** `12,345,678`: a count with its thousands grouped, as `locale` (the app's language without it) does. */
 export function count(n: number, locale?: string): string {
   return numberText(n, locale);
+}
+
+/** `Dec 9, 2026, 7:07 PM`: a moment, short enough for a table's cell, in the device's time zone. */
+export function momentText(ms: number, locale?: string): string {
+  return dateFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(ms);
 }
 
 /** An IPv4 address without its prefix length: `192.168.86.51/24` is `192.168.86.51`. */

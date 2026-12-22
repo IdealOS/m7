@@ -114,7 +114,7 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
@@ -258,10 +258,6 @@ const bytes = (n: number) => byteText(n, { base: 1024, decimals: "one", to: "GB"
 /** `Memory: 3.7 GB, 2.4 GB free`; no free part where it isn't known (0). */
 function spaceLine(what: string, s: Space): string {
   return `${what}: ${bytes(s.total)}${s.free > 0 ? `, ${bytes(s.free)} free` : ""}`;
-}
-
-function since(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 16);
 }
 
 /** A grant, in words (as permd describes rules). */
@@ -597,7 +593,7 @@ function permissionsSection(shown: () => boolean): UiNode {
     each(
       audit,
       (a) => String(a.id),
-      (a) => muted(() => `${since(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
+      (a) => muted(() => `${momentText(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
       { gap: 2 },
     ),
   );
@@ -2080,7 +2076,7 @@ function aboutSection(shown: () => boolean): UiNode {
           { align: "center" },
           label({ text: () => b()?.name ?? "", size: 13, truncate: true }),
           label({ text: () => (b() ? builtFrom(b()!.build) : ""), size: 13, truncate: true }),
-          label({ text: () => (b()?.modified ? since(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
+          label({ text: () => (b()?.modified ? momentText(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
           label({ text: () => (b() ? bytes(b()!.bytes ?? 0) : ""), size: 13, color: "$muted", align: "right", truncate: true }),
           label({ text: () => (b()?.deployed ? "Deployed" : ""), size: 13, color: "$muted", truncate: true }),
         );
