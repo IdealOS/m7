@@ -1,0 +1,21 @@
+package idealos:app@0.1.0;
+
+/// What app-host gives an app: `__host`, one for one. Answers to `request` and
+/// `stream`, and timers, come back through the app's `dispatch`.
+interface host {
+    log: func(level: string, message: string);
+    set-timer: func(id: u64, ms: f64);
+    clear-timer: func(id: u64);
+    request: func(id: u64, to: string, method: string, params: string);
+    %stream: func(id: u64, to: string, method: string, params: string);
+    cancel: func(id: u64);
+    exit: func(code: s32);
+    /// Milliseconds since 1970 (WASI's clocks, in the real thing).
+    now: func() -> f64;
+}
+
+world app {
+    import host;
+    export start: func(app: option<string>);
+    export dispatch: func(id: u64, kind: string, data: string);
+}

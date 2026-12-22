@@ -1,0 +1,30 @@
+[package]
+name = "wasm-app"
+description = "Spike O: app-host with Wasmtime beside QuickJS, and what it costs on the Pi"
+publish = false
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[features]
+default = ["compile"]
+# Runs compiled components (.cwasm) only.
+wasm = ["dep:wasmtime"]
+# Compiles .wasm too, with Cranelift.
+compile = ["wasm", "wasmtime/cranelift", "wasmtime/parallel-compilation"]
+
+[dependencies]
+app-host = { path = "../../crates/app-host" }
+bus-client = { path = "../../crates/bus-client" }
+protocol = { path = "../../crates/protocol" }
+serde_json = "1"
+tokio = { version = "1.54", features = ["rt", "net", "io-util", "sync", "time", "macros", "signal"] }
+log = "0.4"
+env_logger = "0.11"
+libc = "0.2"
+# 48 is a long-term support release; it needs Rust 1.95.
+wasmtime = { version = "48.0.12", optional = true, default-features = false, features = ["runtime", "std", "component-model", "backtrace"] }
+
+# On its own, so the workspace's lock file and Buildroot's vendoring don't get
+# Wasmtime's crates while this is a spike.
+[workspace]
