@@ -11,6 +11,8 @@ import {
   addressOf,
   computerKey,
   driveName,
+  failedText,
+  openFailed,
   fileType,
   iconOf,
   loginFor,
@@ -112,6 +114,20 @@ test("entries and progress read plainly", () => {
   assert.equal(progress(s), "Importing 10 of 30 · 7 imported, 3 already here");
   assert.equal(progress({ ...s, running: false, done: 30, imported: 27, failed: 1 }), "Done: 30 files · 27 imported, 3 already here, 1 failed");
   assert.equal(progress({ running: false, total: 0, done: 0, imported: 0, skipped: 0, failed: 0, ignored: 0 }), "");
+});
+
+test("a failed import or open says why", () => {
+  const s: ImportStatus = { running: false, source: "USB drive", total: 9, done: 9, imported: 8, skipped: 0, failed: 1, ignored: 0, errors: ["Papers/a.pdf: not a PDF that can be read"] };
+  assert.equal(failedText(s), "Couldn't import Papers/a.pdf: not a PDF that can be read");
+  const errors = ["a: 1", "b: 2", "c: 3", "d: 4"];
+  assert.equal(failedText({ ...s, failed: 6, errors }), "Couldn't import b: 2; c: 3; d: 4; and 3 more", "the last few");
+  assert.equal(failedText({ ...s, running: true }), "", "not while it runs");
+  assert.equal(failedText({ ...s, source: undefined }), "", "a refresh doesn't import");
+  assert.equal(failedText({ ...s, failed: 0, errors: undefined }), "");
+
+  const item = { path: "Papers/a.pdf", entry: { name: "a.pdf", kind: "pdf" as const, size: 16 } };
+  assert.equal(openFailed(item, "Papers/a.pdf: not a PDF that can be read"), "a.pdf couldn't be opened: not a PDF that can be read");
+  assert.equal(openFailed(item, "an import is already running"), "a.pdf couldn't be opened: an import is already running");
 });
 
 test("modified dates read short", () => {
