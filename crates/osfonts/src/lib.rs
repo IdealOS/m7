@@ -24,7 +24,8 @@
 use std::sync::{Arc, OnceLock};
 
 use cosmic_text::fontdb::{Database, Source};
-use cosmic_text::{Family, FontSystem};
+use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, Weight};
+use simplehtml::layout::Font as HtmlFont;
 use simplehtml::style::Family as HtmlFamily;
 
 const INTER: &[u8] = include_bytes!("../fonts/InterVariable.ttf");
@@ -127,6 +128,27 @@ pub fn html_families(family: HtmlFamily) -> &'static [&'static str] {
     simplehtml_fonts::families(family)
 }
 
+/// How high a line is that says `line-height: normal`, in an HTML page's
+/// `font`: the font's own ascent, descent and line gap, each rounded to a
+/// pixel, as Chrome has it.
+pub fn html_line_height(fonts: &mut FontSystem, font: &HtmlFont) -> f32 {
+    let size = font.size.max(0.1);
+    let attrs =
+        Attrs::new().family(family(fonts.db(), html_families(font.family))).weight(Weight(font.weight));
+    let attrs = if font.italic { attrs.style(Style::Italic) } else { attrs };
+    let mut buffer = Buffer::new(fonts, Metrics::new(size, size));
+    buffer.set_text("x", &attrs, Shaping::Advanced, None);
+    buffer.shape_until_scroll(fonts, false);
+    let used = buffer.layout_runs().flat_map(|r| r.glyphs).map(|g| (g.font_id, g.font_weight)).next();
+    let height = used.and_then(|(id, weight)| fonts.get_font(id, weight)).map(|f| {
+        let m = f.metrics();
+        let px = |units: f32| (units.abs() * size / m.units_per_em as f32).round();
+        px(m.ascent) + px(m.descent) + px(m.leading)
+    });
+    // No font, or one that says nothing of its lines.
+    height.filter(|h| h.is_finite() && *h > 0.0).unwrap_or(size * 1.2)
+}
+
 /// Another font system with `fonts`' fonts and locale, for shaping on another
 /// thread: it shapes text as `fonts` does. Its fonts' data is shared, not
 /// copied, so it's quick to make.
@@ -152,4 +174,20 @@ pub fn add_ui_font(db: &mut Database) {
     }
     db.set_sans_serif_family(UI_FAMILY);
     db.set_monospace_family(MONO_FAMILY);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_normal_line_height_is_the_fonts_own() {
+        // Arial's and Times' stand-ins, as high as Chrome has the real ones.
+        let mut fonts = ui_only();
+        let mut height = |family, size| {
+            html_line_height(&mut fonts, &HtmlFont { family, size, weight: 400, italic: false })
+        };
+        assert_eq!([12.0, 13.0, 16.0, 24.0].map(|s| height(HtmlFamily::Arial, s)), [14.0, 15.0, 18.0, 28.0]);
+        assert_eq!(height(HtmlFamily::Times, 16.0), 18.0);
+    }
 }

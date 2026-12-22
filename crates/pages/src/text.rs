@@ -53,4 +53,8 @@ impl Measure for Measurer<'_> {
         self.widths.entry(key).or_default().insert(text.to_owned(), w);
         w
     }
+
+    fn normal_line_height(&mut self, font: &Font) -> f32 {
+        osfonts::html_line_height(self.fonts, font)
+    }
 }
