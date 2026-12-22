@@ -1,5 +1,5 @@
 // The sidebar: the videos on this device, then the Jellyfin server's
-// libraries (with Continue watching first, when something is started), or a
+// libraries (with Continue watching and Next up first, when there's something in them), or a
 // row to sign in. Headings can't be chosen.
 
 import { hstack, icon, label, virtualList, type UiNode } from "@idealos/sdk";
