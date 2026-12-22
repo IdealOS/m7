@@ -1654,7 +1654,8 @@ own, sent with `open_window`. Layout stays in props.
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
   on without the document, on the Pi 4 only, and not while someone watches
-  the shared screen),
+  the shared screen), and `display.late_input` (start each frame just before it's due,
+  so it's drawn from newer input; off without the document, KMS only),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),

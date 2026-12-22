@@ -15,7 +15,7 @@
 //! commit ([`Display::flip_with`]).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
 use super::canvas_plane::{CanvasShow, Choice};
@@ -654,6 +654,14 @@ impl Display {
     /// A page flip is queued and has not completed.
     pub fn flip_pending(&self) -> bool {
         self.pending
+    }
+
+    /// Whether a page flip is pending and hasn't happened yet, though nobody has read
+    /// that it did ([`Display::dispatch_events`]).
+    pub fn still_flipping(&self) -> bool {
+        let mut fd = libc::pollfd { fd: self.fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: `fd` is one valid pollfd for the whole call, which doesn't wait.
+        self.pending && unsafe { libc::poll(&mut fd, 1, 0) } == 0
     }
 
     /// Read the DRM events waiting on [`Display::fd`]. Blocks if there are none, so

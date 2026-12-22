@@ -282,6 +282,17 @@ fn the_window_shadows_setting_turns_them_off_and_on_at_once() {
 }
 
 #[test]
+fn the_late_input_setting_is_off_until_turned_on_and_redraws_nothing() {
+    let mut d = desk();
+    assert!(!d.late_input(), "off unless turned on");
+    d.relayout();
+    d.scene.clear_dirty();
+    d.call(Call::LateInput { on: true });
+    assert!(d.late_input());
+    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
+}
+
+#[test]
 fn the_gpu_overlap_setting_is_on_until_turned_off_and_redraws_nothing() {
     let mut d = desk();
     assert!(d.gpu_overlap(), "on unless turned off");

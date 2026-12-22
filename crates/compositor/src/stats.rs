@@ -196,6 +196,10 @@ pub struct DragStats {
     /// Of frames the GPU drew: draw list, encode and GPU ms, and the share of the
     /// screen redrawn.
     parts: Vec<[f64; 4]>,
+    /// Frames that waited to be drawn from newer input ([`crate::pacing`]).
+    waited: usize,
+    /// Those of them that missed the vblank they waited for.
+    missed: usize,
 }
 
 impl DragStats {
@@ -211,6 +215,8 @@ impl DragStats {
             on_plane: 0,
             plane_draws: 0,
             parts: Vec::new(),
+            waited: 0,
+            missed: 0,
         }
     }
 
@@ -226,6 +232,16 @@ impl DragStats {
     pub fn queued(&mut self, cost: Duration, pointer: (f32, f32), input_at: Instant) {
         self.draws.push(cost);
         self.queued = Some((pointer, input_at));
+    }
+
+    /// The frame just queued was started late, for newer input.
+    pub fn waited(&mut self) {
+        self.waited += 1;
+    }
+
+    /// A frame that was started late missed its vblank.
+    pub fn missed(&mut self) {
+        self.missed += 1;
     }
 
     /// The frame just queued was drawn by the GPU: its draw list, encoding and GPU
@@ -276,8 +292,13 @@ impl DragStats {
         } else {
             String::new()
         };
+        let late = if self.waited > 0 {
+            format!(" · started late ×{} (missed ×{})", self.waited, self.missed)
+        } else {
+            String::new()
+        };
         Some(format!(
-            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}{}",
+            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}{}{}",
             self.what,
             self.shown.len(),
             (*last - *first).as_secs_f64(),
@@ -293,6 +314,7 @@ impl DragStats {
             percentile(&gaps, 1.0),
             parts,
             plane,
+            late,
         ))
     }
 }
@@ -473,6 +495,8 @@ mod tests {
         s.on_plane(false);
         let line = s.summary().unwrap();
         assert!(line.ends_with(" · on a plane ×3 (drawn into it ×1)"), "{line}");
+        s.waited();
+        assert!(s.summary().unwrap().ends_with(" · started late ×1 (missed ×0)"));
         // Pointers 10, 16, 22, 28 against cursors 10, 13, 20, 26: off by 0, 3, 2, 2.
         assert!(line.contains("cursor off by p50 2.0 max 3.0 px"), "{line}");
     }

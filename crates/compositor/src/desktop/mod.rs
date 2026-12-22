@@ -153,6 +153,10 @@ pub enum Call {
     Background {
         value: Option<Value>,
     },
+    /// The `display.late_input` setting changed.
+    LateInput {
+        on: bool,
+    },
     /// The `display.gpu_overlap` setting changed.
     GpuOverlap {
         on: bool,
@@ -1140,6 +1144,9 @@ pub struct Desktop {
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
     /// `--gpu-overlap` until it's read.
     gpu_overlap: bool,
+    /// The KMS backend starts a frame as late as it can, to draw it from newer input:
+    /// the `display.late_input` setting, or `--late-input` until it's read.
+    late_input: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
     /// `display.background_plane` setting, or `--background-plane` until it's read;
     /// on by default).
@@ -1319,6 +1326,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: true,
+            late_input: false,
             background_plane: true,
             curve_overlay: false,
             night: crate::night::NightShift::default(),
@@ -1516,6 +1524,15 @@ impl Desktop {
     /// The picture is the same, so nothing is redrawn for it.
     pub fn set_gpu_overlap(&mut self, on: bool) {
         self.gpu_overlap = on;
+    }
+
+    /// Start frames as late as they can be (see [`crate::pacing`]).
+    pub fn set_late_input(&mut self, on: bool) {
+        self.late_input = on;
+    }
+
+    pub fn late_input(&self) -> bool {
+        self.late_input
     }
 
     /// Whether the KMS backend flips to a frame once it's submitted.
