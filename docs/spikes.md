@@ -1440,6 +1440,50 @@ decode-probe clip.h264 --dump f.yuv                  # the 30th frame, raw, then
 ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.png
 ```
 
+### The HEVC decoder's frames (#487)
+
+`decode-probe --hevc-formats [--null]`
+([hevc.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc.rs)).
+
+**Question.** H.265 has a decoder of its own on the Pi 4 (`rpi-hevc-dec`, `/dev/video19`),
+which writes only column-tiled frames. Do the display and the GPU take them, 10-bit too?
+
+**Answer: the display planes take them all; the GPU can draw them, but 10-bit full screen
+is too slow.** The probe has the decoder allocate its own buffers, paints colour bars in
+them, flips between 8 of them on an overlay plane 180 times, reads the screen back to
+check the colours, and times the GPU drawing one. Nothing is decoded yet.
+
+On the Pi (kernel 6.18.65, 2560x1440 of a 60 Hz display; a window is 1100x619):
+
+| Frames | Buffer | Plane, either size | GPU, window | GPU, full screen | GPU import |
+| --- | --- | --- | --- | --- | --- |
+| 1080p 8-bit | 3.1 MB | 60 a second, no underruns | 3.5 ms | 14.8 ms | 2.3 to 4.3 ms |
+| 1080p 10-bit | 4.2 MB | 60 a second, no underruns | 10.6 ms | 50.2 ms | 2.7 to 2.8 ms |
+| 4K 8-bit | 12.4 MB | 60 a second, no underruns | 4.2 ms | 15.7 ms | 4.1 to 8.1 ms |
+| 4K 10-bit | 16.6 MB | 60 a second, no underruns | 12.0 ms | 51.7 ms | 5.3 to 9.9 ms |
+
+GPU times are medians; the 99th percentile is within 1 ms. Bars came back at most 2 of
+255 off on the plane and 1 on the GPU.
+
+**The format.** A column is 128 bytes wide and holds its luma rows, then its chroma rows
+(`NC12`). 10-bit (`NC30`) packs three samples in each 32-bit word, so a column is 96 pixels.
+The driver's `bytesperline` is a column's rows, not a pitch.
+
+- **Display:** `NV12` and `P030` framebuffers with the modifier
+  `DRM_FORMAT_MOD_BROADCOM_SAND128_COL_HEIGHT(rows)`. The `drm` crate doesn't know `P030`,
+  so the probe calls `ADDFB2` itself.
+- **GPU:** Mesa's Vulkan driver has no such modifier. Each column is imported as an ordinary
+  linear texture (luma and chroma apart) and drawn as a strip. 10-bit filters by hand
+  in the shader, which is what makes it slow.
+
+**What it means for the player:**
+
+- Video on its plane is fine at any size and depth. Drawn (Night Shift, colour
+  correction), 10-bit needs a smaller target scaled up, or a faster shader.
+- 8 buffers of 4K 10-bit take 133 MB of CMA. With the desktop up about 180 to 230 MB of
+  the 512 is free.
+- HDR isn't covered: the planes know BT.2020's matrix but not its brightness curve.
+
 ## Spike M: small language models on the Pi 4, for the PDF indexer
 
 `tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's

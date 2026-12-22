@@ -87,7 +87,7 @@ fn cpu_time() -> (Duration, Duration) {
 }
 
 /// CMA (contiguous memory, which the codec and the display allocate from), free of total.
-fn cma() -> String {
+pub fn cma() -> String {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let field = |name: &str| {
         info.lines().find_map(|l| l.strip_prefix(name)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
