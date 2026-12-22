@@ -96,9 +96,13 @@ import {
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
+import { NIGHT_KEY } from "./night.ts";
+import { nightShift } from "./night-part.ts";
 import { rowTotal, usageRows } from "./storage.ts";
 import {
   CANDY_CANE_KEY,
+  COLOR_CORRECTION_KEY,
+  correctionNote,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
   backgroundPlaneOn,
@@ -603,7 +607,7 @@ function permissionsSection(shown: () => boolean): UiNode {
 
 /** The settings the compositor follows: the light or dark theme, reduce motion,
  * window shadows (`WINDOW_SHADOWS_KEY`), candy-cane title bars (`CANDY_CANE_KEY`), how long
- * before the display sleeps by itself (`SLEEP_AFTER_KEY`), and whether windows are drawn
+ * before the display sleeps by itself (`SLEEP_AFTER_KEY`), Night Shift (`NIGHT_KEY`), and whether windows are drawn
  * into buffers of their own. */
 const THEME_KEY = "appearance.theme";
 const MOTION_KEY = "appearance.reduce_motion";
@@ -628,6 +632,8 @@ function displaySection(shown: () => boolean): UiNode {
           WINDOW_SHADOWS_KEY,
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
+          NIGHT_KEY,
+          COLOR_CORRECTION_KEY,
           BUFFERED_KEY,
           OPAQUE_KEY,
           DIRECT_RESIZE_KEY,
@@ -685,6 +691,19 @@ function displaySection(shown: () => boolean): UiNode {
     }),
     errorFor(CANDY_CANE_KEY),
     muted("Red and white stripes across every window's title bar."),
+    nightShift(() => setting(NIGHT_KEY)?.data.value, save, errorFor(NIGHT_KEY)),
+    // Only where the compositor drives the monitor itself, and could read what it is.
+    toggle({
+      label: "Correct colours for the monitor",
+      checked: on(COLOR_CORRECTION_KEY),
+      onChange: (v) => void save(COLOR_CORRECTION_KEY, v),
+      hidden: () => !screen()?.monitor?.correctable,
+    }),
+    errorFor(COLOR_CORRECTION_KEY),
+    muted(() => {
+      const m = screen()?.monitor;
+      return m ? correctionNote(m.name, m.correctable) : "";
+    }),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Sleep after", w: 90 }),

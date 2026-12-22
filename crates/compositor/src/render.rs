@@ -37,6 +37,8 @@ struct ParticleUniform {
     time: f32,
     scale: f32,
     _pad: [f32; 2],
+    /// The flakes' colour, linear: white, but for the screen's tint.
+    color: [f32; 4],
 }
 
 /// Snow is culled ([`Renderer::place_particles`]) when drawn in this many
@@ -583,7 +585,7 @@ impl BorderInstance {
 
 /// What a backdrop mesh is made from: its rect (physical pixels), the display
 /// scale, its colour and its gradient.
-type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
+type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>, Option<crate::night::Matrix>);
 
 /// A still gradient backdrop drawn whole, once, into a texture the frame's size,
 /// which every frame after copies from: one texel load a pixel, in place of the
@@ -864,7 +866,9 @@ pub struct Renderer {
     /// The time, scale and frame size [`Renderer::prepare_particles`] got ready.
     particle_frame: (f32, f32, (u32, u32)),
     /// The time and scale in `particles_uniform`.
-    particle_uniform: Option<(f32, f32)>,
+    particle_uniform: Option<(f32, f32, Option<crate::night::Matrix>)>,
+    /// See [`Renderer::set_tint`].
+    tint: Option<crate::night::Matrix>,
     /// Flake numbers, in runs: all of them, then those meeting each rectangle
     /// [`Renderer::place_particles`] was given this frame (`particle_runs`), as
     /// `particle_list` holds them.
@@ -1323,7 +1327,7 @@ impl Renderer {
             label: Some("particles"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -1505,6 +1509,7 @@ impl Renderer {
             particle_count: 0,
             particle_frame: (0.0, 1.0, (1, 1)),
             particle_uniform: None,
+            tint: None,
             particle_ids: Self::particle_buffer(device, 1024),
             particle_capacity: 1024,
             particle_list: Vec::new(),
@@ -1609,6 +1614,32 @@ impl Renderer {
         if !on {
             self.layers = None;
         }
+    }
+
+    /// Show frames through the colour matrix `m` (see [`crate::night`]), or as they
+    /// are. While there's one, frames are put together from layers' buffers, buffered
+    /// or not. The target still holds the old colours, so it needs redrawing whole.
+    pub fn set_tint(&mut self, m: Option<crate::night::Matrix>) {
+        self.tint = m;
+    }
+
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        self.tint
+    }
+
+    /// Draw without the tint until it's set again: layers into their buffers.
+    pub(crate) fn take_tint(&mut self) -> Option<crate::night::Matrix> {
+        self.tint.take()
+    }
+
+    /// Whether frames are put together from layers' buffers; when not, those kept
+    /// are freed.
+    fn layered(&mut self) -> bool {
+        let layered = self.buffered || self.tint.is_some();
+        if !layered {
+            self.layers = None;
+        }
+        layered
     }
 
     /// Draw only what opaque quads leave showing (the default), or every quad
@@ -2069,7 +2100,7 @@ impl Renderer {
         damage: Option<&[Rect]>,
     ) -> FrameStats {
         self.begin_frame();
-        let stats = if self.buffered {
+        let stats = if self.layered() {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
             let stats = layers.render(
@@ -2126,7 +2157,7 @@ impl Renderer {
     ) -> FrameStats {
         self.begin_frame();
         let target = Target::Aliases(aliases);
-        let stats = if self.buffered {
+        let stats = if self.layered() {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
             let stats =
@@ -2251,9 +2282,9 @@ impl Renderer {
         let clear = if elsewhere { Rgba::TRANSPARENT } else { background.map_or(clear, |q| q.color) };
         let key: Option<BackdropKey> = match background {
             Some(q) if q.gradient.is_some() && !elsewhere => {
-                Some((phys(q.rect, scale), scale, q.color, q.gradient.clone()))
+                Some((phys(q.rect, scale), scale, q.color, q.gradient.clone(), self.tint))
             }
-            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
+            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None, self.tint)),
             _ => None,
         };
         // Kept when there's none: a layer drawn into its own buffer has none.
@@ -2267,8 +2298,15 @@ impl Renderer {
             }
         } else {
             self.backdrop_cache = BackdropCache::default();
-            let (rect, scale, color, gradient) = key.clone();
-            let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
+            let (rect, scale, color, gradient, tint) = key.clone();
+            let mut mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
+            // The corners are linear light and so is what's drawn between them, so
+            // tinting them tints it all.
+            if let Some(m) = &tint {
+                for v in &mut mesh {
+                    v.color = crate::night::apply(m, v.color);
+                }
+            }
             if mesh.len() > self.backdrop_capacity {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
                 self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
@@ -2465,12 +2503,14 @@ impl Renderer {
         self.particle_frame = (time, scale, size);
         // Paused snow is the same time frame after frame: an upload costs the Pi
         // more than drawing the few flakes a drag uncovers.
-        if self.particle_uniform != Some((time, scale)) {
-            self.particle_uniform = Some((time, scale));
+        if self.particle_uniform != Some((time, scale, self.tint)) {
+            self.particle_uniform = Some((time, scale, self.tint));
+            let white = [1.0; 4];
+            let color = self.tint.map_or(white, |m| crate::night::apply(&m, white));
             queue.write_buffer(
                 &self.particles_uniform,
                 0,
-                bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2] }),
+                bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2], color }),
             );
         }
     }

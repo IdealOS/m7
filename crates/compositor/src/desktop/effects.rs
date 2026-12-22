@@ -22,6 +22,17 @@ impl Desktop {
         self.apply_background();
     }
 
+    /// The database has no blob `hash`: if the background shows it, show the theme's
+    /// instead of an empty screen, until the setting changes.
+    pub(super) fn background_missing(&mut self, hash: &str) {
+        let photo = self.background.photo().is_some_and(|(blob, _)| blob == hash);
+        let map = self.background.globe_maps().is_some_and(|(day, night)| day == hash || night == hash);
+        if photo || map {
+            log::warn!("desktop: the {}'s picture is gone from the database", self.background.kind());
+            self.set_background(Background::Theme);
+        }
+    }
+
     /// Put `grain` (0 to 1, the `desktop.grain` setting) over the background from now on.
     pub(super) fn set_background_grain(&mut self, grain: f32) {
         if grain == self.background_grain {
@@ -74,12 +85,16 @@ impl Desktop {
     /// The globe's effect parameters now, while the background is the globe.
     fn globe_params(&self) -> Option<Value> {
         let now = self.wall_clock();
-        let home = background::Home {
+        self.background.globe_params(now, self.home(now))
+    }
+
+    /// What's known of where the user is, at `now`.
+    pub(super) fn home(&self, now: SystemTime) -> background::Home {
+        background::Home {
             place: self.home_place,
             zone_city: self.zone_city,
             utc_offset: crate::shell::utc_offset(now, self.time_zone.as_ref()),
-        };
-        self.background.globe_params(now, home)
+        }
     }
 
     /// Where the user is changed: the globe, if it shows, turns to face them now.

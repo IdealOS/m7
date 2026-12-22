@@ -61,6 +61,20 @@ fn a_server_that_isnt_there_says_so_without_its_key() {
 }
 
 #[test]
+fn it_says_how_much_of_a_servers_film_is_here() {
+    let url = common::serve(std::fs::read(testdata("clip.mp4")).unwrap());
+    let film = Container::open_from(Origin::Http { url, waiting: httpfile::Waiting::default() }).unwrap();
+    let ahead = film.ahead().expect("it's from a server");
+    // It's a small file: soon the rest of it.
+    let t = Instant::now();
+    while ahead().unwrap() < 1.0 {
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", ahead());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(Container::open(File::open(testdata("clip.mp4")).unwrap()).unwrap().ahead().is_none());
+}
+
+#[test]
 fn a_films_late_sound_is_noticed() {
     let film = Container::open(File::open(testdata("late-sound.mkv")).unwrap()).unwrap();
     assert!(film.has_sound());

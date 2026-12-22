@@ -245,6 +245,14 @@ pub enum Call {
     SleepAfter {
         after: Option<Duration>,
     },
+    /// The `display.night_shift` setting changed (see [`crate::night`]).
+    NightShift {
+        setting: crate::night::Setting,
+    },
+    /// The `display.color_correction` setting changed (see [`crate::monitor`]).
+    ColorCorrection {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -1100,6 +1108,12 @@ pub struct Desktop {
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
     curve_overlay: bool,
+    night: crate::night::NightShift,
+    /// The monitor and the matrix that corrects for it, once the backend has read
+    /// its EDID; the matrix is used with `color_correction` on.
+    monitor: Option<crate::monitor::Monitor>,
+    correction: Option<crate::night::Matrix>,
+    color_correction: bool,
     /// Text from this many physical px up is drawn from its curves.
     curve_threshold: f32,
     /// The frames of the last whole second, for the `screen` method.
@@ -1262,6 +1276,10 @@ impl Desktop {
             gpu_overlap: false,
             background_plane: true,
             curve_overlay: false,
+            night: crate::night::NightShift::default(),
+            monitor: None,
+            correction: None,
+            color_correction: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
             gpu_memory: Default::default(),
@@ -1358,6 +1376,31 @@ impl Desktop {
 
     pub fn buffered_windows(&self) -> bool {
         self.buffered
+    }
+
+    /// The colour matrix the screen shows through now, if any: Night Shift's, then
+    /// the monitor's correction.
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        let correction = self.correction.filter(|_| self.color_correction);
+        match (self.night.matrix(), correction) {
+            (Some(n), Some(c)) => Some(crate::monitor::then(&n, &c)),
+            (n, c) => n.or(c),
+        }
+    }
+
+    /// The monitor the backend shows this on.
+    pub fn set_monitor(&mut self, monitor: Option<crate::monitor::Monitor>) {
+        self.correction = monitor.as_ref().and_then(crate::monitor::Monitor::correction);
+        self.monitor = monitor;
+        self.scene.mark_dirty();
+    }
+
+    /// Correct colours for the monitor, or not.
+    pub fn set_color_correction(&mut self, on: bool) {
+        if on != self.color_correction {
+            self.color_correction = on;
+            self.scene.mark_dirty();
+        }
     }
 
     /// Whether text is tinted by how it's drawn (see [`crate::curves`]).
