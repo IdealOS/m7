@@ -17,6 +17,7 @@ rustc-hash = "2"
 protocol = { path = "crates/protocol" }
 bus-client = { path = "crates/bus-client" }
 v4l2 = { path = "crates/v4l2" }
+hevc = { path = "crates/hevc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wgpu = "30"
