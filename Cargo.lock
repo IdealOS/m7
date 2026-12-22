@@ -8881,6 +8881,7 @@ dependencies = [
 name = "v4l2"
 version = "0.1.0"
 dependencies = [
+ "hevc",
  "libc",
 ]
 

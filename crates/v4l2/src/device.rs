@@ -34,6 +34,8 @@ pub const BUF_FLAG_KEYFRAME: u32 = 0x0008;
 pub const BUF_FLAG_ERROR: u32 = 0x0040;
 /// The last buffer a decoder fills after a stop command (`V4L2_BUF_FLAG_LAST`).
 pub const BUF_FLAG_LAST: u32 = 0x0010_0000;
+/// The buffer goes with a media request (`V4L2_BUF_FLAG_REQUEST_FD`).
+const BUF_FLAG_REQUEST_FD: u32 = 0x0080_0000;
 
 /// Events a decoder raises: the end of the stream after a stop, and a new coded
 /// size or format, which the CAPTURE queue then has to be set up for.
@@ -321,6 +323,46 @@ pub struct Control {
     pub value: i32,
 }
 
+/// `v4l2_ext_control`, one that points to its value.
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct ExtControl {
+    pub id: u32,
+    pub size: u32,
+    pub reserved: u32,
+    pub ptr: u64,
+}
+
+/// `v4l2_ext_controls`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct ExtControls {
+    /// `CTRL_WHICH_CUR_VAL` or `CTRL_WHICH_REQUEST_VAL`.
+    pub which: u32,
+    pub count: u32,
+    pub error_idx: u32,
+    pub request_fd: i32,
+    pub reserved: u32,
+    pub controls: u64,
+}
+
+const CTRL_WHICH_CUR_VAL: u32 = 0;
+const CTRL_WHICH_REQUEST_VAL: u32 = 0x0f01_0000;
+
+/// `media_device_info`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MediaDeviceInfo {
+    pub driver: [u8; 16],
+    pub model: [u8; 32],
+    pub serial: [u8; 40],
+    pub bus_info: [u8; 32],
+    pub media_version: u32,
+    pub hw_revision: u32,
+    pub driver_version: u32,
+    pub reserved: [u32; 31],
+}
+
 /// `v4l2_event_subscription`.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -411,6 +453,10 @@ const IOC_READ: u64 = 2;
 const fn ioc(dir: u64, nr: u64, size: usize) -> u64 {
     dir << 30 | (size as u64) << 16 | (b'V' as u64) << 8 | nr
 }
+/// `_IOC(dir, '|', nr, size)`: a media device's.
+const fn media_ioc(dir: u64, nr: u64, size: usize) -> u64 {
+    dir << 30 | (size as u64) << 16 | (b'|' as u64) << 8 | nr
+}
 const fn ior<T>(nr: u64) -> u64 {
     ioc(IOC_READ, nr, size_of::<T>())
 }
@@ -435,16 +481,104 @@ pub const VIDIOC_STREAMOFF: u64 = iow::<i32>(19);
 pub const VIDIOC_S_PARM: u64 = iowr::<StreamParm>(22);
 pub const VIDIOC_G_CTRL: u64 = iowr::<Control>(27);
 pub const VIDIOC_S_CTRL: u64 = iowr::<Control>(28);
+pub const VIDIOC_S_EXT_CTRLS: u64 = iowr::<ExtControls>(72);
 pub const VIDIOC_DQEVENT: u64 = ior::<Event>(89);
 pub const VIDIOC_SUBSCRIBE_EVENT: u64 = iow::<EventSubscription>(90);
 pub const VIDIOC_G_SELECTION: u64 = iowr::<Selection>(94);
 pub const VIDIOC_DECODER_CMD: u64 = iowr::<DecoderCmd>(96);
+pub const MEDIA_IOC_DEVICE_INFO: u64 = media_ioc(IOC_READ | IOC_WRITE, 0, size_of::<MediaDeviceInfo>());
+pub const MEDIA_IOC_REQUEST_ALLOC: u64 = media_ioc(IOC_READ, 5, size_of::<i32>());
+pub const MEDIA_REQUEST_IOC_QUEUE: u64 = media_ioc(0, 0x80, 0);
 
 // --- Device ------------------------------------------------------------------------
 
 fn c_str(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+fn raw_ioctl<T>(fd: RawFd, request: u64, arg: &mut T) -> std::io::Result<()> {
+    loop {
+        // SAFETY: `request` encodes `size_of::<T>()`, and `arg` is a live `T`.
+        let r = unsafe { libc::ioctl(fd, request as _, arg as *mut T) };
+        if r >= 0 {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(e);
+        }
+    }
+}
+
+/// The bytes of a control's value: one of the kernel's structures, or an array of them.
+#[derive(Clone, Copy)]
+pub struct ControlValue<'a> {
+    id: u32,
+    ptr: *const u8,
+    size: usize,
+    value: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a> ControlValue<'a> {
+    /// `value` as control `id`'s. The kernel checks that the size is what `id` takes.
+    pub fn new<T: Copy>(id: u32, value: &'a [T]) -> ControlValue<'a> {
+        ControlValue { id, ptr: value.as_ptr().cast(), size: size_of_val(value), value: Default::default() }
+    }
+}
+
+/// A media device: what allocates requests for a decoder that has to be told about
+/// each frame (its controls and its data travel together, in a request).
+pub struct Media {
+    file: File,
+    path: String,
+}
+
+/// A request: controls set in it and the buffer queued with it take effect together,
+/// once it's queued itself. It can be dropped then; the kernel keeps what it needs.
+pub struct Request(OwnedFd);
+
+impl Media {
+    /// The first media device whose model is `model`.
+    pub fn find(model: &str) -> Result<Media, String> {
+        let names = std::fs::read_dir("/dev")
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok());
+        let mut paths: Vec<String> =
+            names.filter(|n| n.starts_with("media")).map(|n| format!("/dev/{n}")).collect();
+        paths.sort();
+        for path in paths {
+            let open = OpenOptions::new().read(true).write(true).custom_flags(libc::O_CLOEXEC).open(&path);
+            let Ok(file) = open else { continue };
+            let mut info = zeroed!(MediaDeviceInfo);
+            let known = raw_ioctl(file.as_raw_fd(), MEDIA_IOC_DEVICE_INFO, &mut info).is_ok();
+            if known && c_str(&info.model) == model {
+                return Ok(Media { file, path });
+            }
+        }
+        Err(format!("no media device named {model}"))
+    }
+
+    pub fn request(&self) -> Result<Request, String> {
+        let mut fd = -1i32;
+        raw_ioctl(self.file.as_raw_fd(), MEDIA_IOC_REQUEST_ALLOC, &mut fd)
+            .map_err(|e| format!("{}: MEDIA_IOC_REQUEST_ALLOC: {e}", self.path))?;
+        // SAFETY: the kernel just created this fd for us.
+        Ok(Request(unsafe { OwnedFd::from_raw_fd(fd) }))
+    }
+}
+
+impl Request {
+    /// Hand it to the decoder.
+    pub fn queue(self) -> Result<(), String> {
+        // SAFETY: the ioctl takes no argument.
+        let r = unsafe { libc::ioctl(self.0.as_raw_fd(), MEDIA_REQUEST_IOC_QUEUE as _) };
+        if r < 0 {
+            return Err(format!("MEDIA_REQUEST_IOC_QUEUE: {}", std::io::Error::last_os_error()));
+        }
+        Ok(())
+    }
 }
 
 /// An open V4L2 device node, non-blocking.
@@ -532,17 +666,7 @@ impl Device {
     }
 
     fn raw_ioctl<T>(&self, request: u64, arg: &mut T) -> std::io::Result<()> {
-        loop {
-            // SAFETY: `request` encodes `size_of::<T>()`, and `arg` is a live `T`.
-            let r = unsafe { libc::ioctl(self.file.as_raw_fd(), request as _, arg as *mut T) };
-            if r >= 0 {
-                return Ok(());
-            }
-            let e = std::io::Error::last_os_error();
-            if e.kind() != std::io::ErrorKind::Interrupted {
-                return Err(e);
-            }
-        }
+        raw_ioctl(self.file.as_raw_fd(), request, arg)
     }
 
     fn ioctl<T>(&self, request: u64, arg: &mut T, name: &str) -> Result<(), String> {
@@ -703,6 +827,27 @@ impl Device {
         self.ioctl(VIDIOC_S_CTRL, &mut c, &format!("VIDIOC_S_CTRL {id:#x}"))
     }
 
+    /// Set structured controls, all or none: at once, or in `request`.
+    pub fn set_controls(&self, values: &[ControlValue], request: Option<&Request>) -> Result<(), String> {
+        let mut list: Vec<ExtControl> = values
+            .iter()
+            .map(|v| ExtControl { id: v.id, size: v.size as u32, reserved: 0, ptr: v.ptr as u64 })
+            .collect();
+        let mut c = ExtControls {
+            which: if request.is_some() { CTRL_WHICH_REQUEST_VAL } else { CTRL_WHICH_CUR_VAL },
+            count: list.len() as u32,
+            request_fd: request.map_or(0, |r| r.0.as_raw_fd()),
+            controls: list.as_mut_ptr() as u64,
+            ..Default::default()
+        };
+        self.raw_ioctl(VIDIOC_S_EXT_CTRLS, &mut c).map_err(|e| {
+            // Which one, if the kernel got as far as looking at them.
+            let which =
+                values.get(c.error_idx as usize).map_or(String::new(), |v| format!(" (control {:#x})", v.id));
+            format!("{}: VIDIOC_S_EXT_CTRLS{which}: {e}", self.path)
+        })
+    }
+
     /// The frame rate an encoder's rate control assumes (on its OUTPUT queue).
     pub fn set_frame_rate(&self, fps: u32) -> Result<(), String> {
         let mut p = zeroed!(StreamParm);
@@ -769,6 +914,29 @@ impl Device {
             bytesused,
             field: FIELD_NONE,
             timestamp: stamp_to_timeval(stamp),
+            ..Default::default()
+        };
+        self.buffer(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
+    }
+
+    /// Queue an MMAP buffer of data as part of `request`.
+    pub fn queue_in_request(
+        &self,
+        type_: u32,
+        index: u32,
+        bytesused: u32,
+        stamp: u64,
+        request: &Request,
+    ) -> Result<(), String> {
+        let mut b = Buffer {
+            index,
+            type_,
+            memory: MEMORY_MMAP,
+            bytesused,
+            flags: BUF_FLAG_REQUEST_FD,
+            field: FIELD_NONE,
+            timestamp: stamp_to_timeval(stamp),
+            request_fd: request.0.as_raw_fd(),
             ..Default::default()
         };
         self.buffer(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
@@ -844,7 +1012,7 @@ pub fn find(card: &str) -> Result<Device, String> {
         .into_iter()
         .flatten()
         .find(|d| d.card == card && d.is_m2m())
-        .ok_or_else(|| format!("no V4L2 memory-to-memory device named {card} (is bcm2835-codec loaded?)"))
+        .ok_or_else(|| format!("no V4L2 memory-to-memory device named {card} (is its driver loaded?)"))
 }
 
 /// The size in bytes of a dma-buf.
@@ -883,6 +1051,10 @@ mod tests {
         assert_eq!(VIDIOC_SUBSCRIBE_EVENT, 0x4020_565a);
         assert_eq!(VIDIOC_G_SELECTION, 0xc040_565e);
         assert_eq!(VIDIOC_DECODER_CMD, 0xc048_5660);
+        assert_eq!(VIDIOC_S_EXT_CTRLS, 0xc020_5648);
+        assert_eq!(MEDIA_IOC_DEVICE_INFO, 0xc100_7c00);
+        assert_eq!(MEDIA_IOC_REQUEST_ALLOC, 0x8004_7c05);
+        assert_eq!(MEDIA_REQUEST_IOC_QUEUE, 0x7c80);
     }
 
     #[test]
@@ -919,6 +1091,14 @@ mod tests {
         assert_eq!(size_of::<Selection>(), 0x40);
         assert_eq!(offset_of!(Selection, r), 12);
         assert_eq!(size_of::<DecoderCmd>(), 0x48);
+        assert_eq!(offset_of!(Buffer, request_fd), 80);
+        assert_eq!(size_of::<ExtControl>(), 20);
+        assert_eq!(offset_of!(ExtControl, ptr), 12);
+        assert_eq!(size_of::<ExtControls>(), 32);
+        assert_eq!(offset_of!(ExtControls, request_fd), 12);
+        assert_eq!(offset_of!(ExtControls, controls), 24);
+        assert_eq!(size_of::<MediaDeviceInfo>(), 256);
+        assert_eq!(offset_of!(MediaDeviceInfo, model), 16);
     }
 
     #[test]
