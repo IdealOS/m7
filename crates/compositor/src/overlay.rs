@@ -277,16 +277,7 @@ mod tests {
         static ID: AtomicU64 = AtomicU64::new(1);
         let id = ID.fetch_add(1, Ordering::Relaxed);
         let fd = std::fs::File::open("/dev/null").unwrap().into();
-        Arc::new(SharedBuffer {
-            id,
-            set: id,
-            fd,
-            width: 1920,
-            height: 1080,
-            stride: 1920,
-            offset: 0,
-            format,
-        })
+        Arc::new(SharedBuffer { id, set: id, fd, width: 1920, height: 1080, stride: 1920, offset: 0, format })
     }
 
     fn nv12() -> SharedFormat {
