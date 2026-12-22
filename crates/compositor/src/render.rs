@@ -1616,6 +1616,11 @@ impl Renderer {
         }
     }
 
+    /// The fonts text is drawn with: what to measure it with, by [`crate::fonts::like`].
+    pub fn fonts(&self) -> &FontSystem {
+        &self.font_system
+    }
+
     /// Show frames through the colour matrix `m` (see [`crate::night`]), or as they
     /// are. While there's one, frames are put together from layers' buffers, buffered
     /// or not. The target still holds the old colours, so it needs redrawing whole.

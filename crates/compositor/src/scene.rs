@@ -86,8 +86,9 @@ pub struct Scene {
     style_work: Cell<crate::stats::Work>,
     /// App windows and menus cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
-    /// What each animating window (or ghost) morphs toward ([`Channel::Morph`]).
-    toward: HashMap<NodeId, Toward>,
+    /// How each animating window (or ghost) is: what it morphs toward
+    /// ([`Channel::Morph`]), and whether it may on a plane.
+    window_anims: HashMap<NodeId, WindowAnim>,
     /// Windows not drawn yet: opened, waiting for their app's first frame.
     held: HashSet<NodeId>,
     /// Closed and minimized windows' last layers, and zooming windows' snapshots,
@@ -237,6 +238,9 @@ pub struct WindowAnim {
     pub toward: Toward,
     pub duration: std::time::Duration,
     pub ease: Ease,
+    /// Whether a display plane may show the window while it animates, moved, scaled
+    /// and faded by the display (see [`crate::overlay::take_window`]).
+    pub plane: bool,
 }
 
 /// The id a window `id`'s [`Scene::snapshot`] goes by: never a node's, since
@@ -1469,7 +1473,7 @@ impl Scene {
             style_work: Cell::new(crate::stats::Work::default()),
             shadows: true,
             draw_cache: RefCell::new(DrawCache::default()),
-            toward: HashMap::default(),
+            window_anims: HashMap::default(),
             held: HashSet::default(),
             ghosts: Vec::new(),
             generation: 0,
@@ -1552,7 +1556,7 @@ impl Scene {
         // Ghosts and morph targets go when their animations end.
         let anim = self.anim.get_mut();
         self.ghosts.retain(|g| anim.moving(g.id));
-        self.toward.retain(|id, _| anim.moving(*id));
+        self.window_anims.retain(|id, _| anim.moving(*id));
         running
     }
 
@@ -1568,7 +1572,7 @@ impl Scene {
         if on {
             anim.clear();
             self.ghosts.clear();
-            self.toward.clear();
+            self.window_anims.clear();
         }
         self.dirty = true;
         self.draw_cache.get_mut().all = true;
@@ -1586,7 +1590,7 @@ impl Scene {
         anim.start_window(id, Channel::Opacity, a.opacity.0, a.opacity.1, a.duration, a.ease);
         anim.start_window(id, Channel::Morph, a.morph.0, a.morph.1, a.duration, a.ease);
         if anim.moving(id) {
-            self.toward.insert(id, a.toward);
+            self.window_anims.insert(id, a);
         }
         self.dirty = true;
     }
@@ -1597,14 +1601,20 @@ impl Scene {
         let anim = self.anim.get_mut();
         anim.stop(id, Channel::Opacity);
         anim.stop(id, Channel::Morph);
-        self.toward.remove(&id);
+        self.window_anims.remove(&id);
         self.drop_ghost(id);
         self.dirty = true;
     }
 
     /// Whether any window (or ghost) is opening, closing, minimizing or restoring.
     pub fn windows_animating(&self) -> bool {
-        !self.toward.is_empty()
+        !self.window_anims.is_empty()
+    }
+
+    /// Whether root child `id` (or its ghost) is in an animation a display plane may
+    /// show: opening or closing (see [`WindowAnim::plane`]).
+    pub fn animates_on_plane(&self, id: NodeId) -> bool {
+        self.window_anims.get(&id).is_some_and(|a| a.plane)
     }
 
     /// Whether root child `id` (or its ghost) is animating as a whole window.
@@ -1705,10 +1715,10 @@ impl Scene {
         }
         let morph = morph.unwrap_or(0.0);
         let mut opacity = opacity.unwrap_or(1.0);
-        let (to, warp) = match self.toward.get(&id) {
+        let (to, warp) = match self.window_anims.get(&id).map(|a| a.toward) {
             Some(Toward::Genie(into)) if morph != 0.0 => {
                 opacity *= crate::winanim::genie_opacity(morph);
-                (frame, Some(Genie { into: *into, t: morph }))
+                (frame, Some(Genie { into, t: morph }))
             }
             Some(t) if morph != 0.0 => (lerp_rect(frame, t.rect(frame), morph), None),
             _ => (frame, None),
@@ -3113,7 +3123,7 @@ impl Scene {
         self.styles.inner.remove(&id);
         self.shadowed.remove(&id);
         self.anim.get_mut().forget(id);
-        self.toward.remove(&id);
+        self.window_anims.remove(&id);
         self.held.remove(&id);
         if let Some(parent) = node.parent
             && let Some(p) = self.nodes.get_mut(&parent)

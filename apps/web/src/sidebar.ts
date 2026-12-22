@@ -5,6 +5,7 @@
 import { button, buttonGroup, dialog, each, effect, hstack, label, scroll, signal, textField, vstack, type UiNode } from "@idealos/sdk";
 import { renamedTo, type Bookmark } from "./bookmarks.ts";
 import { type HistoryRow, type Visit } from "./history.ts";
+import { type Asked, askText } from "./passwords.ts";
 
 const RENAME = "Rename…";
 const DELETE = "Delete";
@@ -154,6 +155,27 @@ export function renameDialog(p: RenameProps): UiNode {
       { gap: 8, justify: "end" },
       button({ label: "Cancel", onClick: p.onCancel }),
       button({ label: "Rename", class: "primary", onClick: () => save(typed()) }),
+    ),
+  );
+}
+
+export interface FillProps {
+  /** The login to agree to, or null to hide the question. */
+  asked: () => Asked | null;
+  onFill: (asked: Asked) => void;
+  onCancel: () => void;
+}
+
+/** Asks before filling in a login saved for another address of the page's site. */
+export function fillDialog(p: FillProps): UiNode {
+  return dialog(
+    { hidden: () => p.asked() === null, onCancel: p.onCancel, gap: 12, padding: 18, w: 400 },
+    label({ text: "Fill in this password here?", size: 16, weight: "bold" }),
+    label({ text: () => (p.asked() ? askText(p.asked()!) : ""), max_w: 364 }),
+    hstack(
+      { gap: 8, justify: "end" },
+      button({ label: "Cancel", onClick: p.onCancel }),
+      button({ label: "Fill In", class: "primary", onClick: () => p.asked() && p.onFill(p.asked()!) }),
     ),
   );
 }

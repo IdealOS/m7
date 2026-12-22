@@ -1,7 +1,7 @@
 //! A window on an overlay plane (#167, `--overlay-windows on`): the window being
-//! dragged, or one fading or scaling in an animation, drawn once into a buffer the
-//! display scans out, and moved, scaled and faded by the plane's position, size and
-//! `alpha`. Moving a 1280x800 window so cost ~0.1 ms of CPU a frame and no GPU on
+//! dragged, or one fading and scaling as it opens or closes, drawn once into a
+//! buffer the display scans out, and moved, scaled and faded by the plane's position,
+//! size and `alpha`. Moving a 1280x800 window so cost ~0.1 ms of CPU a frame and no GPU on
 //! a Pi 4, against 17 to 24 ms of GPU to composite it (docs/pi4-gpu-measurements.md,
 //! B4).
 //!

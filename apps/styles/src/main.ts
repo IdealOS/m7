@@ -48,6 +48,8 @@ const { css: builtin, fonts, icons } = await request<SystemStyleResult>("composi
 
 await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () => {
   const sheets = db.live({ type: TYPE, limit: 200 });
+  // Followed, so an app installed again shows the sheet it has now.
+  const installed = db.live({ type: "App", limit: 500 });
   const theme = stored(THEME_KEY, (v) => (v === "dark" ? "dark" : "light"));
   const [target, setTarget] = signal("system");
   const current = () => newest(sheets()).get(target());
@@ -55,6 +57,7 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
     target,
     doc: current,
     system: () => String(newest(sheets()).get("system")?.data.css ?? ""),
+    shipped: () => String(installed().find((a) => `app:${a.data.id}` === target())?.data.style ?? ""),
     builtin,
     theme: () => theme.value(),
     editor: textControl(),

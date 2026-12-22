@@ -8,6 +8,7 @@
 
 import { type Board, chord, emptyBoard, flag, type Game, makeGame, reveal, status } from "./board.ts";
 import type { Mode, Size } from "./modes.ts";
+import { findHint, type Hint } from "./solver.ts";
 import type { Direction } from "./topology.ts";
 
 /** What made a change, to replay it, and the cell it was made on. */
@@ -27,10 +28,12 @@ export interface Session {
   readonly played: boolean;
   readonly won: boolean;
   readonly lost: boolean;
-  /** Whether the player had help: took back an opening. */
+  /** Whether the player had help: took back an opening, or was given a hint. */
   readonly assisted: boolean;
   /** The keyboard's cursor, shown once a key is used and hidden by a click. */
   readonly cursor: number | null;
+  /** What Hint shows, until the board changes: `none` if nothing can be told. */
+  readonly hint: Hint | "none" | null;
 }
 
 export type Action =
@@ -43,11 +46,13 @@ export type Action =
   | { readonly type: "flagCursor" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
-  /** Another game: the same mode and size unless given others. */
-  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size };
+  /** Show a cell that can be told for certain. */
+  | { readonly type: "hint" }
+  /** Another game: the same mode, size and dealing unless given others. */
+  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size; readonly noGuess?: boolean };
 
-export function start(mode: Mode, size: Size, seed: number): Session {
-  const game = makeGame(mode, size, seed);
+export function start(mode: Mode, size: Size, seed: number, noGuess: boolean): Session {
+  const game = makeGame(mode, size, seed, noGuess);
   return {
     game,
     board: emptyBoard(game),
@@ -60,14 +65,15 @@ export function start(mode: Mode, size: Size, seed: number): Session {
     lost: false,
     assisted: false,
     cursor: null,
+    hint: null,
   };
 }
 
-/** The game rebuilt by making `steps`, then making and undoing `undone`, so undo
+/** `game` rebuilt by making `steps`, then making and undoing `undone`, so undo
  * and redo work as they did. Steps that don't apply (a saved game from another
  * version) end the replay there. */
-export function resume(mode: Mode, size: Size, seed: number, steps: readonly Step[], undone: readonly Step[] = []): Session {
-  let s = start(mode, size, seed);
+export function resume(game: Game, steps: readonly Step[], undone: readonly Step[] = []): Session {
+  let s = start(game.mode, game.size, game.seed, game.noGuess);
   for (const step of steps) {
     const next = make(s, step);
     if (!next) return s;
@@ -108,9 +114,14 @@ function reached(s: Session, board: Board): Pick<Session, "played" | "won" | "lo
 }
 
 export function reduce(s: Session, a: Action): Session {
+  const next = act(s, a);
+  return next.hint !== null && next.board !== s.board ? { ...next, hint: null } : next;
+}
+
+function act(s: Session, a: Action): Session {
   switch (a.type) {
     case "new": {
-      const next = start(a.mode ?? s.game.mode, a.size ?? s.game.size, a.seed);
+      const next = start(a.mode ?? s.game.mode, a.size ?? s.game.size, a.seed, a.noGuess ?? s.game.noGuess);
       return s.cursor === null ? next : { ...next, cursor: middle(next) };
     }
     case "press":
@@ -124,6 +135,12 @@ export function reduce(s: Session, a: Action): Session {
       return s.cursor === null ? { ...s, cursor: middle(s) } : press(s, s.cursor);
     case "flagCursor":
       return s.cursor === null ? { ...s, cursor: middle(s) } : (make(s, ["flag", s.cursor]) ?? s);
+    case "hint": {
+      if (status(s.board) !== "playing") return s;
+      const { field, open, flags } = s.board;
+      const hint = findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags);
+      return hint ? { ...s, hint, assisted: true } : { ...s, hint: "none" };
+    }
     case "undo": {
       const before = s.past[s.past.length - 1];
       const step = s.steps[s.steps.length - 1];

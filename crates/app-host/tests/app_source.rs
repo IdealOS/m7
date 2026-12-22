@@ -138,3 +138,24 @@ async fn only_an_inspector_reads_an_installed_apps_source() {
     }
     assert!(refused, "revoked");
 }
+
+#[tokio::test]
+async fn installing_keeps_the_sheet_an_app_came_with() {
+    let dir = Dir(std::env::temp_dir().join(format!("ah-style-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&dir.0);
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let test_bus = TestBus::start(&dir.0.join("bus.sock"), Box::new(busd::policy::Grants::new())).await;
+    let db = test_bus.system().await;
+    db.claim("db").await.unwrap();
+    let db_path = dir.0.join("db.sqlite");
+    tokio::spawn(dbd::serve(db, db::Store::open(&db_path).unwrap(), dbd::Config::beside(&db_path)));
+    let tool = test_bus.system().await;
+    let sheet = "button { color: red }\n";
+    let with = json!({"entry": MAIN, "files": {MAIN: "hello();\n", "apps/notes/src/style.css": sheet}});
+    let without = json!({"entry": MAIN, "files": {MAIN: "hello();\n"}});
+    for (sources, style) in [(&with, Some(sheet)), (&without, None)] {
+        install(&tool, &dir.0, NOTES, "sources.json", &sources.to_string()).await;
+        let found = tool.request("db", "query", json!({"type": "App"})).await.unwrap();
+        assert_eq!(found["docs"][0]["data"]["style"].as_str(), style, "{found}");
+    }
+}

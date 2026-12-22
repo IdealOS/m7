@@ -18,7 +18,7 @@ const [beginner, intermediate, expert] = classic.sizes;
 const run = (s: Session, ...actions: Action[]) => actions.reduce(reduce, s);
 const cells = (s: Session) => Array.from({ length: s.game.topology.count }, (_, c) => c);
 const mined = (s: Session) => cells(s).filter((c) => s.board.field!.mines[c] > 0);
-const began = (seed = 5, size = beginner) => run(start(classic, size, seed), { type: "press", cell: 40 });
+const began = (seed = 5, size = beginner) => run(start(classic, size, seed, true), { type: "press", cell: 40 });
 /** Open every safe cell. */
 const win = (s: Session) => cells(s).filter((c) => !s.board.field!.mines[c] && !s.board.open[c]).reduce((n, cell) => (n.board.open[cell] ? n : run(n, { type: "press", cell })), s);
 
@@ -45,7 +45,7 @@ test("the keys: arrows show and move the cursor, Space opens, F flags", () => {
   assert.deepEqual(keyAction(key("Enter")), { type: "pressCursor" });
   assert.equal(keyAction(key("ArrowUp", { logo: true })), null);
   assert.equal(keyAction(key("f")), null, "Flag is an action (keymap.json)");
-  let s = run(start(classic, beginner, 5), { type: "cursor", dir: "up" });
+  let s = run(start(classic, beginner, 5, true), { type: "cursor", dir: "up" });
   assert.equal(s.cursor, 40, "it starts in the middle");
   s = run(s, { type: "cursor", dir: "up" }, { type: "flagCursor" });
   assert.equal(s.cursor, 31);
@@ -67,8 +67,23 @@ test("undo and redo, and what counts as help", () => {
   const saved = run(lost, { type: "undo" });
   assert.equal(status(saved.board), "playing");
   assert.ok(saved.assisted && saved.lost);
-  const start0 = start(classic, beginner, 5);
+  const start0 = start(classic, beginner, 5, true);
   assert.equal(run(start0, { type: "undo" }), start0);
+});
+
+test("a hint shows a cell that can be told, until the board changes, and counts as help", () => {
+  const ready = start(classic, beginner, 5, true);
+  assert.equal(run(ready, { type: "hint" }), ready, "nothing to tell before the first cell");
+  let s = began();
+  for (let i = 0; i < 100 && status(s.board) === "playing"; i++) {
+    s = run(s, { type: "hint" });
+    assert.ok(s.hint && s.hint !== "none", "there's always one on a board that needs no guess");
+    assert.equal(s.hint.mine, s.board.field!.mines[s.hint.cell] > 0, "and it's right");
+    s = run(s, { type: s.hint.mine ? "flag" : "press", cell: s.hint.cell });
+    assert.equal(s.hint, null);
+  }
+  assert.equal(status(s.board), "won", "following the hints wins");
+  assert.ok(s.assisted);
 });
 
 test("a new game keeps the mode and size unless given others", () => {
@@ -77,6 +92,9 @@ test("a new game keeps the mode and size unless given others", () => {
   assert.equal(s.game.seed, 9);
   assert.equal(s.board.field, null);
   assert.equal(run(s, { type: "new", seed: 9, size: expert }).game.size, expert);
+  const guessing = run(s, { type: "new", seed: 9, noGuess: false });
+  assert.equal(guessing.game.noGuess, false);
+  assert.equal(run(guessing, { type: "new", seed: 10 }).game.noGuess, false);
 });
 
 test("a saved game comes back with its board, undo history and redo", () => {
@@ -94,6 +112,10 @@ test("a saved game comes back with its board, undo history and redo", () => {
     assert.equal(timeOf(data), 12_345);
     assert.ok(JSON.stringify(data).length < 400, "it's small");
   }
+  // One saved before there was a choice was dealt without it.
+  const { noGuess, ...old } = saved(run(start(classic, expert, 3, false), { type: "press", cell: 40 }));
+  assert.equal(noGuess, false);
+  assert.equal(restore({ ...old }, MODES)!.game.noGuess, false);
   // Undoing only flags isn't help, though restoring undoes them again.
   const flags = run(began(), { type: "flag", cell: 0 }, { type: "undo" });
   assert.equal(restore({ ...saved(flags) }, MODES)!.assisted, flags.assisted);
@@ -109,7 +131,7 @@ test("a damaged saved game isn't restored", () => {
 });
 
 test("statistics: played, won, best time, and the run of wins", () => {
-  const fresh = start(classic, beginner, 5);
+  const fresh = start(classic, beginner, 5, true);
   const one = run(fresh, { type: "press", cell: 40 });
   let stats: Stats = empty(keyOf(fresh));
   const go = (a: Session, b: Session, time = 0) => outcomes(a, b, time).forEach((o) => (stats = record(stats, o)));
@@ -138,7 +160,7 @@ test("statistics: played, won, best time, and the run of wins", () => {
 test("a game left unfinished ends the run; one not begun, or finished, doesn't", () => {
   const next = (s: Session) => outcomes(s, run(s, { type: "new", seed: 6 }), 0).map((o) => o.kind);
   assert.deepEqual(next(began()), ["lost"]);
-  assert.deepEqual(next(start(classic, beginner, 5)), []);
+  assert.deepEqual(next(start(classic, beginner, 5, true)), []);
   assert.deepEqual(next(win(began())), []);
 });
 

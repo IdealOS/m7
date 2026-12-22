@@ -3016,13 +3016,16 @@
       "type": "object"
     },
     "FillParams": {
-      "description": "Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the\npage's sign-in form.",
+      "description": "Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the\npage's sign-in form. A login with a `site` is refused unless `related` says the\nperson agreed to it.",
       "properties": {
         "id": {
           "type": "string"
         },
         "login": {
           "type": "string"
+        },
+        "related": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -3175,7 +3178,7 @@
       "type": "object"
     },
     "GetLoginParams": {
-      "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin.",
+      "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin (or, with `related`, for another address of its site).",
       "properties": {
         "id": {
           "type": "string"
@@ -3185,6 +3188,10 @@
             "string",
             "null"
           ]
+        },
+        "related": {
+          "description": "Web only: the person agreed to use a login saved for another address of the\nsame site (one of `matches`' `related`) on this page.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5305,6 +5312,13 @@
         "id": {
           "type": "string"
         },
+        "site": {
+          "description": "The origin it was saved for, if that isn't the page's but another address\nof the same site. The person has to agree before it's filled in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "title": {
           "type": "string"
         },
@@ -7072,7 +7086,7 @@
           "type": "boolean"
         },
         "logins": {
-          "description": "The saved logins for the origin, by title. Empty while locked.",
+          "description": "The saved logins for the origin, by title, and after them those for other\naddresses of the same site (with their `site`). Empty while locked.",
           "items": {
             "$ref": "#/$defs/LoginChoice"
           },
@@ -9293,6 +9307,13 @@
             "$ref": "#/$defs/LoginSummary"
           },
           "type": "array"
+        },
+        "related": {
+          "description": "From `matches`: logins saved for another address of the same site\n(`google.com` for `accounts.google.com`), to fill in only once the person\nagrees, each with only its addresses of that site. Empty for a page that isn't\nhttps.",
+          "items": {
+            "$ref": "#/$defs/LoginSummary"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -10553,7 +10574,7 @@
           "type": "object"
         },
         {
-          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does.",
+          "description": "The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`\nmoves the view down the page, as the web's `deltaY` does. `mods` are the\nmodifier keys held meanwhile (none, if left out).",
           "properties": {
             "dx": {
               "format": "float",
@@ -10566,6 +10587,10 @@
             "kind": {
               "const": "wheel",
               "type": "string"
+            },
+            "mods": {
+              "$ref": "#/$defs/Mods",
+              "default": {}
             },
             "x": {
               "format": "float",

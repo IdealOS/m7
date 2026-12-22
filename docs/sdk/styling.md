@@ -271,7 +271,8 @@ back. The Style Editor app does the
 same with a live preview: it has a section for each kind of element with the
 properties it reads, where each value comes from, and a control to change it
 (for both themes or one); every variable, with a swatch or an icon to pick; and the sheet's text,
-with each mistake marked as you type. Copy what you settle on into
+with each mistake marked as you type. It finds the sheet your app came with if
+that's `src/style.css`, as saved when the app was installed. Copy what you settle on into
 `src/style.css`.
 
 In the Style Editor, what can have several layers is a list of them, the first
@@ -294,6 +295,7 @@ keeps it in the sheet in a comment, with its place in the list:
 ```
 
 `transition` is a line for each property that fades, with how long it takes and
-its easing. Classes of your own go under **Your classes**, which lists every
-selector in the sheet that isn't one of the built-in elements. With the code
+its easing. Classes of your own go under **Your classes** (**The app's classes**
+for an app's sheet), which lists every selector in the sheet that isn't one of
+the built-in elements. With the code
 open, what a control changes is flashed there.

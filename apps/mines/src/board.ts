@@ -6,17 +6,20 @@
 
 import type { Mode, Size } from "./modes.ts";
 import { random, shuffled } from "./random.ts";
+import { mend } from "./solver.ts";
 import type { Topology } from "./topology.ts";
 
 export interface Game {
   readonly mode: Mode;
   readonly size: Size;
   readonly seed: number;
+  /** Deal only boards that can be cleared by logic, without a guess. */
+  readonly noGuess: boolean;
   readonly topology: Topology;
 }
 
-export function makeGame(mode: Mode, size: Size, seed: number): Game {
-  return { mode, size, seed, topology: mode.topology(size.cols, size.rows) };
+export function makeGame(mode: Mode, size: Size, seed: number, noGuess: boolean): Game {
+  return { mode, size, seed, noGuess, topology: mode.topology(size.cols, size.rows) };
 }
 
 /** Where the mines are, and the number each safe cell shows. */
@@ -24,6 +27,8 @@ export interface Field {
   /** How many mines are in each cell. */
   readonly mines: readonly number[];
   readonly numbers: readonly number[];
+  /** Whether it's known that it can be cleared without a guess. */
+  readonly sure: boolean;
 }
 
 export interface Board {
@@ -57,18 +62,44 @@ export function status(b: Board): Status {
   return b.field ? "playing" : "ready";
 }
 
+/** How many times a board may be moved on from where the solver is stuck before
+ * a deal that needs no guess is given up on. Only a custom board packed with
+ * mines comes near it. */
+const EFFORT = 120;
+
 /** The mines of `game` when `first` is opened first. The seed puts the cells in
  * an order and the mines go in the earliest, passing over `first` and the cells
  * round it (or `first` alone, on a board too full for that), so a seed's board is
- * the same wherever it's started but for the mines near the start. */
+ * the same wherever it's started but for the mines near the start.
+ *
+ * With no guessing, a board that can't be cleared by logic from there is mended
+ * (solver.ts), or if that fails dealt again, all from the same seed. So the
+ * same seed and first cell always give the same board, but another first cell may
+ * give quite another. A saved game counts on that: a change to the solver or to
+ * this can change the board of a game saved before it. */
 export function layField(game: Game, first: number): Field {
   const { topology, mode, size } = game;
-  const order = shuffled(Array.from({ length: topology.count }, (_, i) => i), random(game.seed));
+  const next = random(game.seed);
   let clear = new Set([first, ...topology.neighbors(first)]);
   if (topology.count - clear.size < size.mines) clear = new Set([first]);
-  const mines = Array<number>(topology.count).fill(0);
-  for (const cell of order.filter((c) => !clear.has(c)).slice(0, size.mines)) mines[cell] = 1;
-  return { mines, numbers: mines.map((m, cell) => (m > 0 ? 0 : mode.number(topology, mines, cell))) };
+  const deal = (): number[] => {
+    const order = shuffled(Array.from({ length: topology.count }, (_, i) => i), next);
+    const mines = Array<number>(topology.count).fill(0);
+    for (const cell of order.filter((c) => !clear.has(c)).slice(0, size.mines)) mines[cell] = 1;
+    return mines;
+  };
+  const count = (mines: readonly number[]) => mines.map((_, cell) => mode.number(topology, mines, cell));
+  const dealt = deal();
+  let [mines, numbers, sure] = [dealt, count(dealt), false];
+  if (game.noGuess) {
+    const effort = { left: EFFORT };
+    for (mines = [...dealt]; ; mines = deal(), numbers = count(mines)) {
+      sure = mend(topology, mines, numbers, first, next, effort);
+      if (sure || effort.left <= 0) break;
+    }
+    if (!sure) [mines, numbers] = [dealt, count(dealt)];
+  }
+  return { mines, numbers: numbers.map((n, cell) => (mines[cell] > 0 ? 0 : n)), sure };
 }
 
 /** `b` with `cells` opened, and the cells round every 0 among them, and so on. */
