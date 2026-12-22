@@ -1,17 +1,17 @@
 //! A video's poster frame, for importd: one picture decoded a little way in,
 //! made small and encoded as a JPEG.
 //!
-//! The decoder writes NV12 into its own buffers; one is mapped and read once,
+//! The decoder writes NV12 (or columns of it) into its own buffers; one is mapped and read once,
 //! box-filtered down to at most [`POSTER_SIZE`] on its long side and turned into
 //! RGB by the matrix and range the decoder says the stream is in.
 
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use protocol::surface::{Colour, Matrix};
+use protocol::surface::{COLUMN, Colour, Matrix};
 use protocol::video::POSTER_SIZE;
 
-use crate::source::{Layout, MakeSource, Polled};
+use crate::source::{Columns, Layout, MakeSource, Polled};
 use crate::stream::{Demux, Mapped};
 
 /// How long decoding a poster may take before it's given up on.
@@ -62,12 +62,21 @@ pub struct Rgb {
 
 /// Buffer `fd`'s frame, small, as RGB.
 fn frame_rgb(layout: &Layout, fd: &OwnedFd) -> Result<Rgb, String> {
-    let len = layout.chroma_offset as usize + layout.stride as usize * layout.height.div_ceil(2) as usize;
-    let map = Mapped::map(fd, len)?;
+    let end = layout.chroma_offset as usize + layout.stride as usize * layout.height.div_ceil(2) as usize;
+    let Some(c) = layout.columns else {
+        let map = Mapped::map(fd, end)?;
+        sync(fd, true);
+        let rgb = nv12_small(&map, layout);
+        sync(fd, false);
+        return Ok(rgb);
+    };
+    let last = (layout.width.max(1) - 1) / across(c);
+    let map = Mapped::map(fd, last as usize * c.rows as usize * COLUMN as usize + end)?;
     sync(fd, true);
-    let rgb = nv12_small(&map, layout);
+    // The memory isn't cached: one copy of it all is far quicker than a read a sample.
+    let copy = map.to_vec();
     sync(fd, false);
-    Ok(rgb)
+    Ok(columns_small(&copy, layout, c))
 }
 
 /// Tell the kernel the CPU starts (or ends) reading a dma-buf the decoder wrote,
@@ -104,10 +113,37 @@ pub fn fitted(w: u32, h: u32) -> (u32, u32) {
 /// An NV12 frame in `src`, laid out as `layout` says, box-filtered down to
 /// [`fitted`] and turned into RGB.
 pub fn nv12_small(src: &[u8], layout: &Layout) -> Rgb {
+    let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
+    let at = |start: usize, x: u32, y: u32| {
+        src.get(start + y as usize * stride + x as usize).copied().unwrap_or(128)
+    };
+    small(layout, |x, y| at(0, x, y), |x, y| at(chroma, x, y))
+}
+
+/// Samples across a column.
+fn across(c: Columns) -> u32 {
+    if c.ten { COLUMN / 4 * 3 } else { COLUMN }
+}
+
+/// As [`nv12_small`], a frame in columns.
+pub fn columns_small(src: &[u8], layout: &Layout, c: Columns) -> Rgb {
+    let at = |start: u32, x: u32, y: u32| {
+        let (column, x) = (x / across(c), x % across(c));
+        let row = start as usize + (column as usize * c.rows as usize + y as usize) * COLUMN as usize;
+        if !c.ten {
+            return src.get(row + x as usize).copied().unwrap_or(128);
+        }
+        let word = src.get(row + x as usize / 3 * 4..).and_then(|b| b.first_chunk());
+        word.map_or(128, |w| (u32::from_le_bytes(*w) >> (10 * (x % 3) + 2) & 0xff) as u8)
+    };
+    small(layout, |x, y| at(0, x, y), |x, y| at(layout.chroma_offset, x, y))
+}
+
+/// The frame whose samples of luma are `luma(x, y)`, and of chroma (Cb and Cr in turn
+/// along a row) `chroma(x, y)`.
+fn small(layout: &Layout, luma_at: impl Fn(u32, u32) -> u8, chroma_at: impl Fn(u32, u32) -> u8) -> Rgb {
     let (w, h) = (layout.width.max(1), layout.height.max(1));
     let (ow, oh) = fitted(w, h);
-    let (stride, chroma) = (layout.stride as usize, layout.chroma_offset as usize);
-    let at = |i: usize| src.get(i).copied().unwrap_or(128);
     let mut data = Vec::with_capacity((ow * oh * 3) as usize);
     for oy in 0..oh {
         let (y0, y1) = (oy * h / oh, ((oy + 1) * h / oh).max(oy * h / oh + 1));
@@ -116,15 +152,14 @@ pub fn nv12_small(src: &[u8], layout: &Layout) -> Rgb {
             let (mut sum, mut n) = (0u32, 0u32);
             for y in y0..y1 {
                 for x in x0..x1 {
-                    sum += u32::from(at(y as usize * stride + x as usize));
+                    sum += u32::from(luma_at(x, y));
                     n += 1;
                 }
             }
             let luma = (sum / n) as u8;
             // Chroma from the middle of the box: it's half size each way already.
             let (cx, cy) = ((x0 + x1) / 4, (y0 + y1) / 4);
-            let c = chroma + cy as usize * stride + 2 * cx as usize;
-            data.extend(rgb(luma, at(c), at(c + 1), layout.colour));
+            data.extend(rgb(luma, chroma_at(2 * cx, cy), chroma_at(2 * cx + 1, cy), layout.colour));
         }
     }
     Rgb { width: ow, height: oh, data }
@@ -181,6 +216,7 @@ mod tests {
             stride: 4,
             chroma_offset: 8,
             colour: Colour { matrix: Matrix::Bt709, full_range: false },
+            columns: None,
         };
         let mut f = vec![235, 235, 63, 63, 235, 235, 63, 63];
         f.extend([128, 128, 102, 240]);
@@ -189,6 +225,45 @@ mod tests {
         assert_eq!(&img.data[..3], &[255, 255, 255], "white");
         let red = &img.data[6..9];
         assert!(red[0] > 240 && red[1] < 20 && red[2] < 20, "red: {red:?}");
+    }
+
+    #[test]
+    fn a_frame_in_columns_is_read_as_the_same_one_in_rows() {
+        let (w, h) = (300u32, 4u32);
+        let luma = |x: u32, y: u32| (16 + (x * 7 + y * 31) % 200) as u8;
+        let chroma = |x: u32, y: u32| (40 + (x * 3 + y * 50) % 180) as u8;
+        let mut layout = Layout {
+            width: w,
+            height: h,
+            stride: w,
+            chroma_offset: w * h,
+            colour: Colour::default(),
+            columns: None,
+        };
+        let samples = |f: &dyn Fn(u32, u32) -> u8, h: u32| -> Vec<u8> {
+            (0..h).flat_map(|y| (0..w).map(move |x| f(x, y))).collect()
+        };
+        let rows = nv12_small(&[samples(&luma, h), samples(&chroma, h / 2)].concat(), &layout);
+        for ten in [false, true] {
+            // Columns of 8 rows: the picture's 4, one unused, then 2 of chroma.
+            let c = Columns { ten, rows: 8 };
+            (layout.stride, layout.chroma_offset, layout.columns) = (COLUMN, 5 * COLUMN, Some(c));
+            let mut src = vec![0u8; (w.div_ceil(across(c)) * 8 * COLUMN) as usize];
+            for (first, rows, f) in [(0, h, &luma as &dyn Fn(u32, u32) -> u8), (5, h / 2, &chroma)] {
+                for (y, x) in (0..rows).flat_map(|y| (0..w).map(move |x| (y, x))) {
+                    let row = ((x / across(c) * 8 + first + y) * COLUMN) as usize;
+                    let i = x % across(c);
+                    if ten {
+                        let v = u32::from(f(x, y)) << 2 << (10 * (i % 3));
+                        let at = row + i as usize / 3 * 4;
+                        (0..4).for_each(|k| src[at + k] |= v.to_le_bytes()[k]);
+                    } else {
+                        src[row + i as usize] = f(x, y);
+                    }
+                }
+            }
+            assert_eq!(columns_small(&src, &layout, c).data, rows.data, "ten {ten}");
+        }
     }
 
     #[test]

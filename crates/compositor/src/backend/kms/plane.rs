@@ -12,7 +12,7 @@
 //! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it.
 
 use std::collections::HashMap;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::sync::{Arc, Weak};
 
 use drm::Device as _;
@@ -21,11 +21,11 @@ use drm::control::atomic::AtomicModeReq;
 use drm::control::{
     AtomicCommitFlags, Device as ControlDevice, FbCmd2Flags, crtc, framebuffer, plane, property,
 };
-use protocol::surface::Matrix;
+use protocol::surface::{COLUMN, DRM_FORMAT_NV12, DRM_FORMAT_P030, Matrix, columns_modifier};
 
 use super::display::Card;
 use crate::overlay::Placement;
-use crate::surface::{SharedBuffer, SharedFormat};
+use crate::surface::{Columns, SharedBuffer, SharedFormat};
 
 /// A DRM object's properties by name, with their values now.
 pub(super) struct Props(HashMap<String, (property::Info, u64)>);
@@ -248,9 +248,21 @@ struct Imported {
 /// has limits, which only the driver knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Shape {
+    /// In columns, and 10-bit; or neither.
+    columns: Option<bool>,
     size: (u32, u32),
     dest: (i32, i32, u32, u32),
     src: (u32, u32, u32, u32),
+}
+
+impl Shape {
+    fn of(p: &Placement, s: Shown) -> Shape {
+        let columns = match p.buffer.format {
+            SharedFormat::Columns(c) => Some(c.ten),
+            SharedFormat::Rgba | SharedFormat::Nv12 { .. } => None,
+        };
+        Shape { columns, size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }
+    }
 }
 
 /// The overlay plane video frames go on.
@@ -337,7 +349,7 @@ impl VideoPlane {
     /// placing a frame (a test commit).
     pub fn fits(&mut self, card: &Card, p: &Placement, scale: (f64, f64)) -> bool {
         let s = Self::shown(p, scale);
-        let shape = Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src };
+        let shape = Shape::of(p, s);
         if let Some(&ok) = self.tested.get(&shape) {
             return ok;
         }
@@ -364,8 +376,7 @@ impl VideoPlane {
     /// Say that `p` doesn't fit after all (a real commit with it failed).
     pub fn refuse(&mut self, p: &Placement, scale: (f64, f64)) {
         let s = Self::shown(p, scale);
-        self.tested
-            .insert(Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }, false);
+        self.tested.insert(Shape::of(p, s), false);
     }
 
     /// A request putting `p` on the plane, or taking what's there off.
@@ -410,7 +421,7 @@ impl VideoPlane {
         req.add_raw_property(id, v.src_y, u64::from(s.src.1) << 16);
         req.add_raw_property(id, v.src_w, u64::from(s.src.2) << 16);
         req.add_raw_property(id, v.src_h, u64::from(s.src.3) << 16);
-        if let SharedFormat::Nv12 { colour, .. } = p.buffer.format {
+        if let Some(colour) = p.buffer.format.colour() {
             if let Some((h, bt601, bt709)) = v.encoding {
                 req.add_raw_property(id, h, if colour.matrix == Matrix::Bt601 { bt601 } else { bt709 });
             }
@@ -442,18 +453,22 @@ impl VideoPlane {
         if let Some(imp) = self.fbs.get(&buffer.id) {
             return Ok(imp.fb);
         }
-        let SharedFormat::Nv12 { chroma_offset, .. } = buffer.format else {
-            return Err("only NV12 frames go on the video plane".into());
-        };
+        if buffer.format.colour().is_none() {
+            return Err("only video frames go on the video plane".into());
+        }
         let gem =
             card.prime_fd_to_buffer(buffer.fd.as_fd()).map_err(|e| format!("import a video frame: {e}"))?;
-        let planar = Nv12 {
-            size: (buffer.width, buffer.height),
-            stride: buffer.stride,
-            offsets: [buffer.offset, chroma_offset],
-            gem,
+        let size = (buffer.width, buffer.height);
+        let fb = match buffer.format {
+            SharedFormat::Columns(c) => columns_framebuffer(card, size, c, gem),
+            SharedFormat::Nv12 { chroma_offset, .. } => {
+                let offsets = [buffer.offset, chroma_offset];
+                let planar = Nv12 { size, stride: buffer.stride, offsets, gem };
+                card.add_planar_framebuffer(&planar, FbCmd2Flags::empty())
+            }
+            SharedFormat::Rgba => unreachable!("checked above"),
         };
-        let fb = match card.add_planar_framebuffer(&planar, FbCmd2Flags::empty()) {
+        let fb = match fb {
             Ok(fb) => fb,
             Err(e) => {
                 let _ = card.close_buffer(gem);
@@ -471,6 +486,56 @@ impl VideoPlane {
             let _ = card.close_buffer(imp.gem);
         }
     }
+}
+
+/// `drm_mode_fb_cmd2`.
+#[repr(C)]
+#[derive(Default)]
+struct FbCmd2 {
+    fb_id: u32,
+    width: u32,
+    height: u32,
+    pixel_format: u32,
+    flags: u32,
+    handles: [u32; 4],
+    pitches: [u32; 4],
+    offsets: [u32; 4],
+    modifiers: [u64; 4],
+}
+
+const _: () = assert!(std::mem::size_of::<FbCmd2>() == 104);
+
+/// A framebuffer of a frame `size` in columns laid out as `c`, in the buffer `gem`. By
+/// hand, since the drm crate's list of formats has no P030.
+pub fn columns_framebuffer(
+    card: &Card,
+    size: (u32, u32),
+    c: Columns,
+    gem: GemHandle,
+) -> std::io::Result<framebuffer::Handle> {
+    /// `DRM_IOCTL_MODE_ADDFB2`: `_IOWR('d', 0xb8, struct drm_mode_fb_cmd2)`.
+    const ADDFB2: u32 = 0xc068_64b8;
+    /// `DRM_MODE_FB_MODIFIERS`.
+    const MODIFIERS: u32 = 2;
+    let modifier = columns_modifier(c.rows);
+    let (handle, pitch) = (u32::from(gem), c.count(size.0) * COLUMN);
+    let mut cmd = FbCmd2 {
+        width: size.0,
+        height: size.1,
+        pixel_format: if c.ten { DRM_FORMAT_P030 } else { DRM_FORMAT_NV12 },
+        flags: MODIFIERS,
+        handles: [handle, handle, 0, 0],
+        pitches: [pitch, pitch, 0, 0],
+        offsets: [0, c.chroma_offset, 0, 0],
+        modifiers: [modifier, modifier, 0, 0],
+        ..Default::default()
+    };
+    // SAFETY: the ioctl's own structure, on an open DRM device.
+    if unsafe { libc::ioctl(card.as_fd().as_raw_fd(), ADDFB2 as _, &mut cmd) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let id = std::num::NonZeroU32::new(cmd.fb_id);
+    id.map(framebuffer::Handle::from).ok_or_else(|| std::io::Error::other("framebuffer 0"))
 }
 
 /// An NV12 frame in one buffer, as DRM sees it: luma at one offset, chroma at

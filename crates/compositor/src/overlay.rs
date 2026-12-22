@@ -2,8 +2,8 @@
 //! to an overlay plane above the desktop, scanned out and scaled by the display
 //! hardware, and the GPU draws nothing for it (#229).
 //!
-//! [`take`] looks through a frame's draw list for an NV12 frame (a video surface,
-//! [`crate::surface::SharedFormat::Nv12`]) that is drawn square, whole, unmoved and
+//! [`take`] looks through a frame's draw list for a video frame (a surface's, in
+//! [`crate::surface::SharedFormat::Nv12`] or `Columns`) that is drawn square, whole, unmoved and
 //! with nothing over it, and takes it out of the list: the backend shows it on the
 //! plane instead. Anything drawn over it (a later layer, a menu, a shadow, text in
 //! its own layer) leaves it in the list, so the GPU draws it as before, in the same
@@ -24,7 +24,7 @@ use std::sync::Arc;
 use protocol::NodeId;
 
 use crate::scene::{DrawList, ImageItem, Layer, Rect};
-use crate::surface::{SharedBuffer, SharedFormat};
+use crate::surface::SharedBuffer;
 
 /// A video frame to show on the plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,11 +61,7 @@ pub fn take(
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
     let buffer = item.shared.as_ref()?;
-    if !matches!(buffer.format, SharedFormat::Nv12 { .. })
-        || layer.effect.is_some()
-        || item.radius > 0.0
-        || item.turn != 0
-    {
+    if buffer.format.colour().is_none() || layer.effect.is_some() || item.radius > 0.0 || item.turn != 0 {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -228,6 +224,7 @@ pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
 mod tests {
     use super::*;
     use crate::scene::{Effect, QuadItem, Rgba, TextItem};
+    use crate::surface::SharedFormat;
     use protocol::surface::Colour;
     use std::sync::atomic::{AtomicU64, Ordering};
 

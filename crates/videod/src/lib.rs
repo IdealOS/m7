@@ -34,7 +34,8 @@ use protocol::bus::code as bus_code;
 use protocol::bus::valid_app_id;
 use protocol::db::{self, Doc};
 use protocol::surface::{
-    self as wire, AttachParams, DRM_FORMAT_NV12, DmabufLayout, ReleaseParams, SizeParams, SurfacePart,
+    self as wire, AttachParams, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_NV12, DRM_FORMAT_P030, DmabufLayout,
+    ReleaseParams, SizeParams, SurfacePart, columns_modifier,
 };
 use protocol::video::{
     self, DEFAULT_FRAME_RATE, MAX_SESSIONS, OpenVideoParams, ProbeResult, SeekParams, SessionParams,
@@ -60,7 +61,7 @@ impl Config {
     /// The device's decoder: the Pi 4's hardware. Elsewhere, none.
     pub fn device() -> Config {
         #[cfg(target_os = "linux")]
-        let make_source: MakeSource = Arc::new(source::Hardware::open);
+        let make_source: MakeSource = Arc::new(source::hardware);
         #[cfg(not(target_os = "linux"))]
         let make_source: MakeSource = Arc::new(|_| Err("video decoding needs the device's hardware".into()));
         Config { make_source }
@@ -158,8 +159,16 @@ impl Session {
     fn buffers_part(&self) -> Option<(Value, Vec<OwnedFd>)> {
         let (l, fds) = self.buffers.as_ref()?;
         let fds = fds.iter().map(|f| f.try_clone()).collect::<Result<Vec<_>, _>>().ok()?;
+        let (fourcc, modifier) = match l.columns {
+            None => (DRM_FORMAT_NV12, DRM_FORMAT_MOD_LINEAR),
+            Some(c) => {
+                let fourcc = if c.ten { DRM_FORMAT_P030 } else { DRM_FORMAT_NV12 };
+                (fourcc, columns_modifier(c.rows))
+            }
+        };
         let dmabuf = DmabufLayout {
-            fourcc: DRM_FORMAT_NV12,
+            fourcc,
+            modifier,
             chroma_offset: l.chroma_offset,
             colour: l.colour,
             ..DmabufLayout::default()
