@@ -49,6 +49,7 @@ import {
   signal,
   textArea,
   textControl,
+  findAction,
   textField,
   virtualList,
   table,
@@ -693,6 +694,27 @@ test("text widgets report selections to apps that listen, and a control selects 
     { op: "set", id: area.id, props: { focus: true } },
     { op: "set", id: area.id, props: { undo_group: [7, 8] } },
   ], "each call is sent, repeats too (an empty undo group isn't)");
+});
+
+test("the Find action shows its field, then focuses it with all its text selected", async () => {
+  const host = fresh();
+  const field = textControl();
+  const did: string[] = [];
+  const opened = openWindow({ title: "Contacts" }, () => textField({ value: "ann", control: field }));
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const { id } = host.commits()[0].find((op) => op.op === "create") as { id: number };
+  const find = findAction(field, "Find Contact", { show: () => did.push("shown") });
+  assert.deepEqual([find.id, find.label, find.enabled], ["find", "Find Contact", true]);
+  find.run();
+  await tick();
+  assert.deepEqual(did, ["shown"]);
+  assert.deepEqual(host.commits()[1], [
+    { op: "set", id, props: { focus: true } },
+    { op: "set", id, props: { selection: [0, 0x7fffffff] } },
+  ]);
+  assert.equal(findAction(field, "Find Contact", { enabled: false }).enabled, false);
 });
 
 test("a node with onKey asks for key events, hears them, and may be a Tab stop", async () => {

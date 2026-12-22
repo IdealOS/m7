@@ -225,7 +225,7 @@ export function documentPane(p: PaneProps): UiNode {
   const openFind = () => {
     setGoing(false);
     setFinding(true);
-    findField.focus();
+    findField.focusAll();
   };
 
   // Go to Line: a line, or line:column, typed into a small field.

@@ -11,6 +11,7 @@ import {
   request,
   select,
   signal,
+  textControl,
   textField,
   untrack,
   vstack,
@@ -58,6 +59,9 @@ interface Taking {
 }
 
 const muted = (text: () => string) => label({ text, color: "$muted", size: 13, hidden: () => text() === "" });
+
+/** The field that searches the shortcuts, to focus from code. */
+export const shortcutSearch = textControl();
 
 /** The keymap part of the section. `window` is Settings' window, whose keys are heard. */
 export function keymapPart(shown: () => boolean, window: () => number): UiNode {
@@ -296,7 +300,7 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
       "For windows and workspaces.",
     ),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
-    hstack({ padding: [8, 0, 0, 0] }, textField({ placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
+    hstack({ padding: [8, 0, 0, 0] }, textField({ control: shortcutSearch, placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
     muted(() => (waiting() === null ? "" : "Press the keys, or Escape to stop.")),
     each(
       list,

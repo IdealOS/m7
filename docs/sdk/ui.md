@@ -86,6 +86,21 @@ await openWindow({
   ```
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
+- A window with a search field answers `find`, so the same keys (`Mod+F`) search in
+  every app. `findAction` makes the action: it focuses the field with its text selected,
+  to type over. Put it in the `menu` too:
+
+  ```ts
+  const search = textControl();
+  // in openWindow's options:
+  actions: () => [findAction(search, "Find Book")],
+  menu: [{ action: "find" }],
+  // and the field:
+  textField({ control: search, placeholder: "Search", value: query, onChange: setQuery })
+  ```
+
+  Pass `{ enabled }` when the field isn't always there, and `{ show }` to bring it on
+  screen first.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
   so it follows signals.
 - A `dialog` takes `actions` too. While it's open, the window's own wait.
@@ -173,7 +188,8 @@ A text widget given a `control` can be told to select and focus:
 const find = textControl();
 textField({ control: find, value: query, onChange: setQuery });
 find.focus();
-find.select(0, query().length);
+find.select(0, 5);
+find.focusAll(); // the focus, with all its text selected
 ```
 
 A text widget given `bind: { doc, path }` edits a document's text field

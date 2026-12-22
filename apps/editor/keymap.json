@@ -1,4 +1,5 @@
 {
   "Mod+L": "editor.go-to-line",
+  "Mod+Shift+F": "editor.find-document",
   "Mod+Shift+O": "editor.symbols"
 }

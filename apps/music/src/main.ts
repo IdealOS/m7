@@ -9,7 +9,7 @@
 // `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
+import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack } from "@idealos/sdk";
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
@@ -65,7 +65,9 @@ const WIDTH = 1120;
 const [width, setWidth] = signal(WIDTH);
 const [ratio, setRatio] = signal(0.2);
 
-const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style }, () => {
+const searchField = textControl();
+
+const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style, menu: [{ action: "find" }], actions: () => [findAction(searchField, "Find Music")] }, () => {
   const docs = db.live({ type: TYPE, limit: 10_000 });
   const p = player();
   const c = collection();
@@ -199,7 +201,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   };
   const sidebar = vstack(
     { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", value: search, onChange: setSearch }),
+    textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch }),
     label({ text: "Library", size: 12, color: "$muted", weight: "bold" }),
     virtualList(
       {

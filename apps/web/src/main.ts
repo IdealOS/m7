@@ -10,6 +10,7 @@
 import {
   button,
   db,
+  findAction,
   hstack,
   label,
   memo,
@@ -108,7 +109,7 @@ const win = await openWindow({
   width: 1024,
   height: 720,
   style,
-  menu: [{ action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
+  menu: [{ action: "find" }, { action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
   actions: () => actions(),
 }, () => {
   const docs = db.live({ type: BOOKMARK, orderBy: [["$created", "asc"]], limit: 1000 });
@@ -193,6 +194,7 @@ const win = await openWindow({
   };
 
   const addressField = textControl();
+  const historySearch = textControl();
   const showTab = (t: Tab) => {
     setShowSidebar(true);
     setTab(t);
@@ -201,12 +203,11 @@ const win = await openWindow({
     {
       id: "go-to-location",
       label: "Go to Address",
-      run: () => {
-        addressField.focus();
-        // Selected, so typing replaces it.
-        addressField.select(0, Array.from(address()).length);
-      },
+      // Selected, so typing replaces it.
+      run: () => addressField.focusAll(),
     },
+    // Only while the history shows: otherwise the keys are the page's own.
+    findAction(historySearch, "Find in History", { enabled: showSidebar() && tab() === "history" }),
     { id: "refresh", label: "Reload Page", run: () => void page.reload() },
     { id: "back", run: () => void page.back() },
     { id: "forward", run: () => void page.forward() },
@@ -271,6 +272,7 @@ const win = await openWindow({
           rows,
           any: () => allVisits().length > 0,
           query,
+          search: historySearch,
           onQuery: setQuery,
           onOpen: (v) => void page.navigate(v.url),
           onBookmark: (v) => {
