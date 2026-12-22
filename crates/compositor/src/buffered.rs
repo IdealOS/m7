@@ -42,6 +42,7 @@ use std::collections::{HashMap, HashSet};
 use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
+use crate::night::Matrix;
 use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
 use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, PathItem, QuadItem, Rect, Rgba, TextItem};
 
@@ -98,14 +99,10 @@ impl Buffer {
 
 /// The layers' buffers, and how the frame is put together from them.
 pub(crate) struct LayerBuffers {
-    /// Copies a buffer over what's beneath, blending.
-    blended: wgpu::RenderPipeline,
-    /// Copies a buffer's opaque middle over what's beneath without reading it.
-    opaque: wgpu::RenderPipeline,
-    /// Copies a buffer drawn scaled, blending.
-    scaled: wgpu::RenderPipeline,
-    /// Draws a buffer bent by the genie effect, as a grid, blending.
-    genie: wgpu::RenderPipeline,
+    pipes: Pipes,
+    /// The same four, through the screen's colour matrix: made for the first frame
+    /// that has one.
+    tinted: Option<Tinted>,
     /// Nearest, for buffers shown pixel for pixel: the cheapest sampling, which the
     /// Pi's GPU feels in every frame.
     sampler: wgpu::Sampler,
@@ -118,6 +115,27 @@ pub(crate) struct LayerBuffers {
     /// every buffer, grown as needed (each layer's update is submitted before the
     /// next one's is recorded, so they queue up behind each other).
     scratch: Option<Scratch>,
+}
+
+/// The composite's pipelines, however they colour what they copy.
+struct Pipes {
+    /// Copies a buffer over what's beneath, blending.
+    blended: wgpu::RenderPipeline,
+    /// Copies a buffer's opaque middle over what's beneath without reading it.
+    opaque: wgpu::RenderPipeline,
+    /// Copies a buffer drawn scaled, blending.
+    scaled: wgpu::RenderPipeline,
+    /// Draws a buffer bent by the genie effect, as a grid, blending.
+    genie: wgpu::RenderPipeline,
+}
+
+/// What draws layers through a colour matrix (see [`crate::night`]).
+struct Tinted {
+    pipes: Pipes,
+    uniform: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    /// The matrix in `uniform`.
+    matrix: Option<Matrix>,
 }
 
 /// A texture a change is drawn into, then copied into a layer's buffer.
@@ -155,15 +173,17 @@ enum Plan {
     Full,
 }
 
-impl LayerBuffers {
-    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
+impl Pipes {
+    /// `tint` is the matrix's bind group layout, for the tinted ones.
+    fn new(device: &wgpu::Device, r: &Renderer, tint: Option<&wgpu::BindGroupLayout>) -> Pipes {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("composite"),
             source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
         });
+        let groups = [Some(r.globals_layout()), Some(r.sampler_layout()), tint];
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("composite"),
-            bind_group_layouts: &[Some(r.globals_layout()), Some(r.sampler_layout())],
+            bind_group_layouts: &groups[..if tint.is_some() { 3 } else { 2 }],
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![
@@ -200,16 +220,25 @@ impl LayerBuffers {
                 cache: None,
             })
         };
-        let plain = ("vs_main", "fs_main");
+        let (main, smooth) =
+            if tint.is_some() { ("fs_main_tinted", "fs_scaled_tinted") } else { ("fs_main", "fs_scaled") };
+        let plain = ("vs_main", main);
         let blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         let strip = wgpu::PrimitiveTopology::TriangleStrip;
         let blended = pipeline("composite", blend, plain, strip);
-        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"), strip);
+        let scaled = pipeline("composite scaled", blend, ("vs_scaled", smooth), strip);
         let list = wgpu::PrimitiveTopology::TriangleList;
-        let genie = pipeline("composite genie", blend, ("vs_genie", "fs_scaled"), list);
+        let genie = pipeline("composite genie", blend, ("vs_genie", smooth), list);
         // Where the buffer is opaque, blending gives the buffer's pixel exactly
         // (alpha 1 keeps none of what's beneath), so replacing gives the same.
         let opaque = pipeline("composite opaque", None, plain, strip);
+        Pipes { blended, opaque, scaled, genie }
+    }
+}
+
+impl LayerBuffers {
+    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
+        let pipes = Pipes::new(device, r, None);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
             mag_filter: wgpu::FilterMode::Nearest,
@@ -224,16 +253,51 @@ impl LayerBuffers {
         });
         let capacity = 16;
         LayerBuffers {
-            blended,
-            opaque,
-            scaled,
-            genie,
+            pipes,
+            tinted: None,
             sampler,
             smooth,
             instances: instance_buffer(device, capacity),
             capacity,
             buffers: HashMap::new(),
             scratch: None,
+        }
+    }
+
+    /// Get ready to copy layers through `matrix`.
+    fn prepare_tint(&mut self, r: &Renderer, device: &wgpu::Device, queue: &wgpu::Queue, matrix: Matrix) {
+        let t = self.tinted.get_or_insert_with(|| {
+            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("tint"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+            let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("tint"),
+                size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("tint"),
+                layout: &layout,
+                entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }],
+            });
+            Tinted { pipes: Pipes::new(device, r, Some(&layout)), uniform, group, matrix: None }
+        });
+        if t.matrix != Some(matrix) {
+            t.matrix = Some(matrix);
+            // A vec4 a row, as WGSL lays them out.
+            let rows = matrix.map(|[r, g, b]| [r, g, b, 0.0]);
+            queue.write_buffer(&t.uniform, 0, bytemuck::cast_slice(&rows));
         }
     }
 
@@ -281,7 +345,12 @@ impl LayerBuffers {
         let screen = Rect { x: 0.0, y: 0.0, w: size.0 as f32 / scale, h: size.1 as f32 / scale };
         let mut stats = FrameStats { layers: list.layers.len(), ..FrameStats::default() };
         let background = crate::render::backdrop(list, size, scale).is_some();
-        let direct = r.buffering().direct.clone();
+        // The tint goes on as the frame is put together, never into a layer's buffer
+        // (so it can change without drawing them again), and every layer goes through
+        // one, as only copying a buffer tints.
+        let tint = r.take_tint();
+        let effects_only = effects_only && tint.is_none();
+        let direct = if tint.is_some() { Vec::new() } else { r.buffering().direct.clone() };
         let mut repeats: HashMap<(NodeId, u32), usize> = HashMap::new();
         let mut shown: Vec<Shown> = Vec::with_capacity(list.layers.len());
         let mut live: HashSet<LayerId> = HashSet::new();
@@ -333,6 +402,10 @@ impl LayerBuffers {
             shown.push(Shown::Buffer(id, layer.effect));
         }
         self.buffers.retain(|id, _| live.contains(id));
+        r.set_tint(tint);
+        if let Some(m) = tint {
+            self.prepare_tint(r, device, queue, m);
+        }
         let drawn = match target {
             Target::Whole(view) => self
                 .composite(r, device, queue, encoder, view, None, size, scale, list, clear, damage, &shown),
@@ -629,7 +702,11 @@ impl LayerBuffers {
         }
         let partial = scissors.is_some();
         let scissors = scissors.unwrap_or_else(|| vec![[0, 0, size.0, size.1]]);
-        let [cr, cg, cb, ca] = clear.to_linear();
+        let tint = r.tint();
+        let [cr, cg, cb, ca] = match &tint {
+            Some(m) => crate::night::apply(m, clear.to_linear()),
+            None => clear.to_linear(),
+        };
         // The first pass clears a whole frame or an alias; every pass after loads
         // what's there.
         let mut load = if partial && alias.is_none() {
@@ -744,6 +821,8 @@ impl LayerBuffers {
             pass.set_viewport(-(ox as f32), -(oy as f32), size.0 as f32, size.1 as f32, 0.0, 1.0);
         }
         let globals = r.globals_at(origin, size);
+        let tinted = self.tinted.as_ref().filter(|_| r.tint().is_some());
+        let pipes = tinted.map_or(&self.pipes, |t| &t.pipes);
         for &[sx, sy, sw, sh] in scissors {
             pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
             if let Some(count) = backdrop {
@@ -777,12 +856,15 @@ impl LayerBuffers {
                     };
                     if bound != Some(kind) {
                         pass.set_pipeline(match kind {
-                            Pipe::Genie => &self.genie,
-                            Pipe::Scaled => &self.scaled,
-                            Pipe::Opaque => &self.opaque,
-                            Pipe::Blended => &self.blended,
+                            Pipe::Genie => &pipes.genie,
+                            Pipe::Scaled => &pipes.scaled,
+                            Pipe::Opaque => &pipes.opaque,
+                            Pipe::Blended => &pipes.blended,
                         });
                         pass.set_bind_group(0, globals, &[]);
+                        if let Some(t) = tinted {
+                            pass.set_bind_group(2, &t.group, &[]);
+                        }
                         pass.set_vertex_buffer(0, self.instances.slice(..));
                         bound = Some(kind);
                         grouped = false;
@@ -1441,6 +1523,90 @@ mod tests {
             800,
             &[&|s| move_to(s, id, -50.0, 300.0), &|s| move_to(s, id, -20.0, 300.0)],
         );
+    }
+
+    /// `pixels` through `m`, worked out here.
+    fn through(m: &Matrix, pixels: &[u8]) -> Vec<u8> {
+        let encode = |v: f32| {
+            let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            (v * 255.0).round() as u8
+        };
+        let (pixels, _) = pixels.as_chunks::<4>();
+        pixels
+            .iter()
+            .flat_map(|p| {
+                let c = crate::night::apply(m, Rgba([p[0], p[1], p[2], p[3]]).to_linear());
+                [encode(c[0]), encode(c[1]), encode(c[2]), p[3]]
+            })
+            .collect()
+    }
+
+    /// A matrix with something off the diagonal, as a monitor's correction has, and
+    /// no row over 1.
+    const MIXING: Matrix = [[0.8, 0.15, 0.05], [0.1, 0.7, 0.0], [0.0, 0.05, 0.4]];
+
+    #[test]
+    fn a_tinted_frame_is_the_plain_one_through_the_matrix_buffered_or_not() {
+        let (w, h) = (800, 600);
+        let Some(mut t) = target(w, h) else { return };
+        let scene = demo(w as f32, h as f32);
+        let mut lists = vec![scene.draw_list()];
+        // A window faded and scaled, over a plain backdrop with snow falling on it.
+        for effect in [None, Some(genie_at(0.4))] {
+            let mut list = faded(effect);
+            list.particles = Some(crate::background::Particles { time: 3.0, per_megapixel: 200.0 });
+            lists.push(list);
+        }
+        for buffered in [false, true] {
+            t.set_buffered(buffered);
+            for (i, list) in lists.iter().enumerate() {
+                for m in [crate::night::warm(2700.0), MIXING] {
+                    t.set_tint(None);
+                    let plain = shot(&mut t, list, None);
+                    t.set_tint(Some(m));
+                    let tinted = shot(&mut t, list, None);
+                    let (off, most) = compare(&tinted, &through(&m, &plain));
+                    // Rounded to 8 bits before the matrix or after it: a few levels, in
+                    // the darkest colours.
+                    assert!(most <= 6, "list {i}, buffered {buffered}: {off} differ, by up to {most}");
+                    // Redrawn by damage, it's the same again.
+                    let part = shot(&mut t, list, Some(&[rect(100.0, 80.0, 300.0, 200.0)]));
+                    assert_eq!(compare(&part, &tinted).1, 0, "list {i}, buffered {buffered}: by damage");
+                }
+            }
+            t.set_tint(None);
+            let plain = shot(&mut t, &lists[0], None);
+            assert_ne!(plain, through(&MIXING, &plain));
+            t.set_tint(Some(MIXING));
+            shot(&mut t, &lists[0], None);
+            t.set_tint(None);
+            assert_eq!(shot(&mut t, &lists[0], None), plain, "as before once it's off");
+        }
+    }
+
+    #[test]
+    fn an_opaque_layer_filling_its_buffer_is_tinted_once() {
+        // Its buffer's own size, so its quad would pass for a background there.
+        let (w, h) = (4 * STEP, 2 * STEP);
+        let Some(mut t) = target(w, h) else { return };
+        let mut filled = window(0.0, 0.0);
+        // A gradient, which as a background is a mesh of tinted corners.
+        use crate::scene::{ColorStop, GradientShape};
+        let stops = [[255, 128, 0, 255], [64, 192, 255, 255]].map(|c| ColorStop::new(Rgba(c), None));
+        filled.quads = vec![QuadItem {
+            radius: 0.0,
+            gradient: Gradient::from_stops(&stops, GradientShape::Linear { angle: 90.0 }),
+            ..quad(rect(0.0, 0.0, w as f32, h as f32))
+        }];
+        let behind = Layer { quads: filled.quads.clone(), ..Layer::default() };
+        let list = DrawList { layers: vec![behind, filled], ..DrawList::default() };
+        // On a target of its own, whose buffers weren't drawn while there was a tint.
+        let Some(mut untinted) = target(w, h) else { return };
+        let plain = shot(&mut untinted, &list, None);
+        t.set_tint(Some(MIXING));
+        let tinted = shot(&mut t, &list, None);
+        let (_, most) = compare(&tinted, &through(&MIXING, &plain));
+        assert!(most <= 3, "off by {most}");
     }
 
     #[test]

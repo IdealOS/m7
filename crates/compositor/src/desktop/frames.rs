@@ -82,6 +82,10 @@ impl Desktop {
         if melting {
             self.melt_snow_caps(dt);
         }
+        let clock = self.wall_clock();
+        if self.night.tick(now, clock, &self.home(clock), self.scene.reduce_motion()) {
+            self.scene.mark_dirty();
+        }
         if self.idle_sleep_at().is_some_and(|t| now >= t) {
             log::info!("desktop: no input for a while");
             self.sleep();
@@ -194,6 +198,7 @@ impl Desktop {
             _ => wake,
         };
         let wake = self.idle_sleep_at().map_or(wake, |t| t.min(wake));
+        let wake = self.night.next_wake().map_or(wake, |t| t.min(wake));
         self.inspector.next_wake().map_or(wake, |t| t.min(wake))
     }
 

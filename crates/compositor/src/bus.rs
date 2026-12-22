@@ -448,6 +448,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         crate::background::KEY,
         crate::background::GRAIN_KEY,
         SLEEP_AFTER_KEY,
+        crate::night::KEY,
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
         KEY_REPEAT_DELAY_KEY,
@@ -492,6 +493,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_pointer_motion: Option<crate::input::PointerMotion> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_place: Option<Option<(f32, f32)>> = None;
+        let mut last_night: Option<crate::night::Setting> = None;
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
@@ -603,6 +605,14 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_place != Some(place) {
                 last_place = Some(place);
                 sent.push(Call::Location { at: place });
+            }
+            // After the zone and the place, which its schedule goes by.
+            let night = crate::night::Setting::from_value(
+                latest(crate::night::KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_night != Some(night) {
+                last_night = Some(night);
+                sent.push(Call::NightShift { setting: night });
             }
             // Only session needs this one.
             let language = name_setting(latest(LANGUAGE_KEY).and_then(|d| d.data.get("value")));
