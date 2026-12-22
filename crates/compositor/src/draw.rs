@@ -17,9 +17,9 @@ use serde_json::Value;
 use crate::layout::DIVIDER;
 use crate::scene::{
     Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length,
-    MAX_STOPS, Node, QuadItem, Rect, Rgba, TextFill, TextItem, color, num,
+    MAX_STOPS, Node, QuadItem, Radii, Rect, Rgba, TextFill, TextItem, color, num,
 };
-use crate::style::{Font, Style};
+use crate::style::{Font, Rounding, Style};
 use crate::theme;
 
 /// The font a node's text is drawn and measured in: its style's, with the
@@ -101,6 +101,11 @@ fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gra
     let grain = num(p, &format!("{prefix}gradient_grain"), 0.0);
     Gradient::new(&colors, at.as_deref(), 180.0)
         .map(|g| g.with_shape(gradient_shape(p, prefix)).with_grain(grain))
+}
+
+/// Give `quad` the corners `r`.
+fn round(quad: &mut QuadItem, r: Rounding) {
+    (quad.radius, quad.square, quad.corners) = (r.radius, r.square, r.corners);
 }
 
 /// `quad` with `grain` (0 to 1) over its fill ([`Gradient::grain`]): its
@@ -256,9 +261,6 @@ impl Out<'_> {
         radius: f32,
         clip: Rect,
     ) -> usize {
-        // Corners with their own radius: the largest rounds, a 0 is square.
-        let radius = style.round(radius);
-        let square = style.square_corners();
         // Its outer shadows first, under it.
         self.layer.quads.extend(outer_shadows(rect, style, radius, clip));
         let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
@@ -271,7 +273,7 @@ impl Out<'_> {
         if let Some(quad) = self.layer.quads.last_mut() {
             quad.gradient = style.background_image.as_deref().map(|g| g.clone().over(fill));
             quad.border_gradient = style.border_gradient.as_deref().cloned();
-            quad.square = square;
+            round(quad, style.rounding(radius, 0.0, &rect));
         }
         // Its grain goes over the top of its background: the top layer if it
         // has two, which covers the first inside the border.
@@ -285,24 +287,26 @@ impl Out<'_> {
                 w: (rect.w - 2.0 * border_width).max(0.0),
                 h: (rect.h - 2.0 * border_width).max(0.0),
             };
-            let r = (radius - border_width).max(0.0);
-            self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
+            self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, 0.0, clip);
             if let Some(quad) = self.layer.quads.last_mut() {
                 quad.gradient = Some(top.clone());
-                quad.square = square;
+                round(quad, style.rounding(radius, -border_width, &inner));
                 with_grain(quad, grain);
             }
         } else if let Some(quad) = self.layer.quads.get_mut(own) {
             with_grain(quad, grain);
         }
         // Its inset shadows over the background, inside the border (CSS's
-        // padding box, keeping its corners' curve), the last listed lowest.
+        // padding box, keeping its corners' curve), the last listed lowest. The
+        // shader draws them with one radius: the largest, so none shows past
+        // the box's corners.
         let inner = Rect {
             x: rect.x + border_width,
             y: rect.y + border_width,
             w: (rect.w - 2.0 * border_width).max(0.0),
             h: (rect.h - 2.0 * border_width).max(0.0),
         };
+        let Rounding { radius: inner_radius, square, .. } = style.rounding(radius, -border_width, &inner);
         for sh in shadows.iter().rev().filter(|sh| sh.inset && sh.color.0[3] > 0) {
             if inner.w > 0.0 && inner.h > 0.0 {
                 self.layer.quads.push(QuadItem {
@@ -310,7 +314,7 @@ impl Out<'_> {
                     color: sh.color,
                     border_color: Rgba::TRANSPARENT,
                     border_width: 0.0,
-                    radius: (radius - border_width).max(0.0),
+                    radius: inner_radius,
                     clip,
                     gradient: None,
                     blur: sh.blur / 2.0,
@@ -778,6 +782,10 @@ pub fn draw(
             if flag(p, "_square_bottom") {
                 for quad in &mut o.layer.quads[first..] {
                     quad.square |= QuadItem::SQUARE_BOTTOM;
+                    quad.corners = quad.corners.map(|c| {
+                        let [tl, tr, ..] = c.get();
+                        Radii::new([tl, tr, [0.0; 2], [0.0; 2]])
+                    });
                 }
             }
         }
@@ -1568,10 +1576,9 @@ pub fn draw(
         let at = Rect { x: rect.x - out, y: rect.y - out, w: rect.w + 2.0 * out, h: rect.h + 2.0 * out };
         if at.w > 0.0 && at.h > 0.0 {
             let color = style.outline_color.unwrap_or_else(|| style.var("focus"));
-            let r = (style.round(style.radius.unwrap_or(theme::radius::M)) + out).max(0.0);
-            o.quad(at, Rgba::TRANSPARENT, color, w, r);
+            o.quad(at, Rgba::TRANSPARENT, color, w, 0.0);
             if let Some(ring) = o.layer.quads.last_mut() {
-                ring.square = style.square_corners();
+                round(ring, style.rounding(style.radius.unwrap_or(theme::radius::M), out, &at));
             }
         }
     }
@@ -1609,32 +1616,33 @@ pub(crate) fn radius(p: &Props, style: &Style, default: f32) -> f32 {
 }
 
 /// The quads of `style`'s outer shadows round a box at `rect` with corners of
-/// `radius` (before [`Style::round`]), in drawing order: the last listed
+/// `radius` (where none has its own: [`Style::rounding`]), in drawing order: the last listed
 /// lowest, each the shape offset and spread, its edge fading over the blur
 /// (half either side, as CSS's). A window's and a menu's are cast this way too
 /// (`Scene::cast_shadow`).
 pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) -> Vec<QuadItem> {
-    let radius = style.round(radius);
-    let square = style.square_corners();
     let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
     let mut out = Vec::new();
     for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
         let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
         let blur = (sh.blur / 2.0).max(0.5);
         if shape.w > 0.0 && shape.h > 0.0 {
+            let Rounding { radius, square, corners } = style.rounding(radius, sh.spread, &shape);
+            // A gradient border draws its box with one radius: so its shadow.
+            let corners = corners.filter(|_| style.border_gradient.is_none());
             out.push(QuadItem {
                 rect: shape.expand(blur),
                 color: sh.color,
                 border_color: Rgba::TRANSPARENT,
                 border_width: 0.0,
-                radius: (radius + sh.spread).max(0.0),
+                radius,
                 clip,
                 gradient: None,
                 blur,
                 border_gradient: None,
                 square,
                 inset: None,
-                corners: None,
+                corners,
                 dash: crate::scene::Dash::Solid,
             });
         }
@@ -2082,6 +2090,46 @@ mod tests {
         draw(1, &node, Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 }, Rect::INFINITE, &style, None, &mut layer);
         let [shadow, own, ..] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
         assert_eq!((shadow.square, own.square, own.radius), (0b1001, 0b1001, 3.0));
+        assert_eq!((shadow.corners, own.corners), (None, None), "drawn by the plain shader");
+    }
+
+    /// Round corners that differ go to the box, its shadow, its second
+    /// background and its outline, each as far out or in as it is.
+    #[test]
+    fn a_boxs_differing_corners_reach_its_quads() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css =
+            "rect { background: linear-gradient(#ffffff80, #ffffff00), linear-gradient(#ff0000, #0000ff);
+            border: 1px solid #555555; border-radius: 12px 12px 4px 0;
+            box-shadow: 0 1px 2px 3px #00000040, inset 0 1px 2px #00000040; outline: 2px solid #ff0000 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let run = |p: serde_json::Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+            let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(
+                1,
+                &node,
+                Rect { x: 0.0, y: 0.0, w: 90.0, h: 40.0 },
+                Rect::INFINITE,
+                &style,
+                None,
+                &mut layer,
+            );
+            layer.quads
+        };
+        let each = |c: [f32; 4]| Some(Radii::new(c.map(|r| [r; 2])));
+        let quads = run(json!({}));
+        let [shadow, own, top, inset, outline] = &quads[..] else { panic!("{quads:?}") };
+        assert_eq!(shadow.corners, each([15.0, 15.0, 7.0, 0.0]));
+        assert_eq!((own.corners, own.radius), (each([12.0, 12.0, 4.0, 0.0]), 12.0));
+        assert_eq!(top.corners, each([11.0, 11.0, 3.0, 0.0]));
+        assert_eq!((inset.corners, inset.radius, inset.square), (None, 11.0, 0b1000), "one radius");
+        assert_eq!(outline.corners, each([15.0, 15.0, 7.0, 0.0]));
+        // A title bar keeps only its top ones.
+        let bar = run(json!({"_square_bottom": true}));
+        assert_eq!(bar[1].corners, each([12.0, 12.0, 0.0, 0.0]));
     }
 
     #[test]
