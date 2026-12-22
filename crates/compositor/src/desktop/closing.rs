@@ -5,7 +5,8 @@
 use super::actions::{Acted, By};
 use super::*;
 use protocol::scene::{
-    ActionDone, AnswerCloseParams, CloseAnswer, CloseOutcome, InspectInputResult, RaiseWindowParams,
+    ActionDone, AnswerCloseParams, CloseAnswer, CloseOutcome, InspectInputResult, RaiseAppParams,
+    RaiseWindowParams,
 };
 
 /// How soon after the user's last key or press an app may raise a window of
@@ -133,6 +134,27 @@ impl Desktop {
         }
         self.bring_forward(frame);
         Ok(true)
+    }
+
+    /// `raise_app`, from session: bring app `p.app`'s topmost window forward for
+    /// app `p.asker`, only while the asker's window is on top (unlike
+    /// `raise_window`, a recent key or click isn't enough, as it may have been
+    /// meant for another app). An app with no window is left alone, not launched
+    /// as `activate` would: it's running, so that would restart it. Whether one was
+    /// raised.
+    pub(super) fn raise_app(&mut self, p: &RaiseAppParams) -> bool {
+        let app_of = |d: &Desktop, f: NodeId| d.apps.session_app(d.apps.window_of(f)?);
+        if self.top_window().and_then(|f| app_of(self, f)).as_ref() != Some(&p.asker) {
+            return false;
+        }
+        let frame = self.scene.top_level().iter().rev().copied().find(|&f| {
+            app_of(self, f).as_ref() == Some(&p.app)
+                && !self.apps.is_floating(f)
+                && !wm::is_desktop_widget(&self.scene, f)
+        });
+        let Some(frame) = frame else { return false };
+        self.bring_forward(frame);
+        true
     }
 
     /// Close the windows whose apps ran out of time at `now`.

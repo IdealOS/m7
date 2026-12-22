@@ -8055,6 +8055,22 @@
       ],
       "type": "object"
     },
+    "RaiseAppParams": {
+      "description": "Params of `raise_app`: bring app `app`'s topmost window forward (restored if\nminimized, on its workspace) for app `asker`, which asked session to `launch` it\nwhile it was running. Only while `asker`'s window is on top, so an app behind\ncan't rearrange the user's windows. Nothing happens if `app` has no window (it\nmay still be starting). Only session may ask.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "asker": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "asker"
+      ],
+      "type": "object"
+    },
     "RaiseWindowParams": {
       "description": "Params of `raise_window`: bring the asking app's window `window` forward\n(restored if minimized, on its workspace). Only while one of the app's\nwindows is on top, or within a few seconds of the user's last key or press,\nso an app behind can't take the keyboard: the answer says whether it was.",
       "properties": {
@@ -8070,10 +8086,10 @@
       "type": "object"
     },
     "RaiseWindowResult": {
-      "description": "Result of `raise_window`.",
+      "description": "Result of `raise_window` and `raise_app`.",
       "properties": {
         "raised": {
-          "description": "False if it wasn't the time for it (see `RaiseWindowParams`).",
+          "description": "False if it wasn't the time for it, or the app had no window (see\n`RaiseWindowParams` and `RaiseAppParams`).",
           "type": "boolean"
         }
       },

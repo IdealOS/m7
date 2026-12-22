@@ -190,6 +190,9 @@ enum Action {
     None,
     /// Signal this running service's process to exit.
     Terminate(usize),
+    /// Ask the compositor to bring running app `app`'s window forward for the
+    /// app `asker`.
+    Raise { app: String, asker: String },
     /// Stop everything and end session, then turn the device off if init
     /// started it (`shutdown`).
     ShutDown,
@@ -215,10 +218,15 @@ fn apply_request(
     }
     // Apps may not stop each other, nor start one again; system services and
     // tools may. An app (that may reach session at all, which the broker
-    // checks: `service:session`) may only start an app that isn't running, as
-    // Settings opens Documents.
-    let is_app = matches!(from, Some(Sender::App { .. }));
-    if !matches!(from, Some(Sender::Service(_) | Sender::Conn(_))) && !(is_app && method == method::LAUNCH) {
+    // checks: `service:session`) may only start an app that isn't running, or
+    // have a running one's window brought forward, as Settings opens Database.
+    let asker = match from {
+        Some(Sender::App { app, .. }) => Some(app),
+        _ => None,
+    };
+    if !matches!(from, Some(Sender::Service(_) | Sender::Conn(_)))
+        && !(asker.is_some() && method == method::LAUNCH)
+    {
         return refuse(code::PERMISSION_DENIED, "only system services and tools may manage apps".into());
     }
     let find = |services: &[Service], app: &str| {
@@ -242,11 +250,14 @@ fn apply_request(
             }
             let found = find(services, &app);
             match (method, found) {
-                // Left as it is for an app: it's running already.
-                (method::LAUNCH, Some(i)) if is_app && services[i].child.is_some() => {
-                    (Ok(Value::Null), Action::None)
-                }
                 (method::LAUNCH, Some(i)) => {
+                    // Never started again for an app: its window comes forward,
+                    // if it has one yet and the compositor finds the asker on top.
+                    if let Some(asker) = asker
+                        && services[i].child.is_some()
+                    {
+                        return (Ok(Value::Null), Action::Raise { app, asker: asker.clone() });
+                    }
                     let svc = &mut services[i];
                     svc.backoff = Duration::ZERO;
                     svc.next_start = now;
@@ -971,6 +982,15 @@ fn main() {
                     // SAFETY: plain kill(2) on a pid we spawned and have not yet reaped.
                     unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
                 }
+                if let Action::Raise { app, asker } = action {
+                    let params = json!(protocol::scene::RaiseAppParams { app, asker });
+                    // Its answer, whether the window was raised, changes nothing here.
+                    if let Err(e) =
+                        l.call(protocol::scene::SERVICE, protocol::scene::method::RAISE_APP, params)
+                    {
+                        say!("cannot ask the compositor to raise an app: {e}");
+                    }
+                }
                 if let Err(e) = &answer {
                     say!("refused {} from {:?}: {}", req.method, req.from, e.message);
                 }
@@ -1260,14 +1280,16 @@ mod tests {
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
         let (r, _) = apply_request(&mut services, app.as_ref(), "apps", Value::Null, &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
-        // An app may start one that isn't running (Settings opens Documents)...
+        // An app may start one that isn't running (Settings opens Database)...
         let (r, a) = apply_request(&mut services, app.as_ref(), "launch", notes.clone(), &host, now);
         assert_eq!((r, a), (Ok(Value::Null), Action::None));
         assert_eq!(services.len(), 1);
-        // ...but not start a running one again, which would close it.
+        // ...but not start a running one again, which would close it: its window
+        // is brought forward instead.
         services[0].child = Some(Command::new("true").spawn().unwrap());
         let (r, a) = apply_request(&mut services, app.as_ref(), "launch", notes, &host, now);
-        assert_eq!((r, a), (Ok(Value::Null), Action::None));
+        let raise = Action::Raise { app: "org.idealos.notes".into(), asker: "org.x.evil".into() };
+        assert_eq!((r, a), (Ok(Value::Null), raise));
         assert!(!services[0].relaunch);
         let _ = services[0].child.take().unwrap().wait();
         services.clear();
