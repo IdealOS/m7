@@ -7,7 +7,7 @@
 //! draws pages; pdfd itself never parses a PDF. A page attached at a size is drawn
 //! once and kept in the [`cache`], so scrolling back to it, or showing it again at
 //! a size it had, costs nothing; the pages wanted most recently are drawn first,
-//! and with nothing else to do, the next ones the reader will come to ([`ahead`]).
+//! and once the reader has stayed put a moment, the next ones the reader will come to ([`ahead`]).
 //!
 //! Each page's surface has one shared-memory buffer ([`surface`]). The compositor
 //! copies a frame out and hands the buffer back; a frame drawn meanwhile waits.
@@ -137,6 +137,10 @@ struct Document {
     sizes: Vec<PageSizes>,
     /// The page attached last.
     newest: u32,
+    /// Whether the reader is turning pages, not zooming: that a page has been attached
+    /// since one was resized. While they zoom, pages drawn ahead would be at a size
+    /// they're leaving, and push the sizes they may go back to out of the cache.
+    turning: bool,
     /// Pages that couldn't be drawn: not to try ahead.
     failed: HashSet<u32>,
     /// How long the last page took to draw.
@@ -336,6 +340,7 @@ impl Pdfd {
                 pages: 0,
                 sizes: Vec::new(),
                 newest: 1,
+                turning: false,
                 failed: HashSet::new(),
                 took: Duration::ZERO,
                 jobs,
@@ -451,6 +456,7 @@ impl Pdfd {
         let old = doc.surfaces.insert(page, s).map(|mut s| (s.req, s.settle()));
         let open = doc.open;
         doc.newest = page;
+        doc.turning = true;
         let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
         if let Some((old, was_slow)) = old {
             self.respond(old, Ok(Value::Null)).await;
@@ -483,6 +489,7 @@ impl Pdfd {
         let (part, fd) =
             s.resize(w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
         let req = s.req;
+        doc.turning = false;
         let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
         self.part(req, part, vec![fd]).await;
         self.want(&session, page).await;
@@ -530,6 +537,7 @@ impl Pdfd {
         let open = doc.open;
         match self.cache.get(&key) {
             Some(frame) => {
+                doc.jobs.moved();
                 if let Ok(Some(part)) = s.show(frame) {
                     let (req, was_slow) = (s.req, s.settle());
                     self.part(req, part, Vec::new()).await;
@@ -548,7 +556,7 @@ impl Pdfd {
     /// there's nothing else to do.
     fn draw_ahead(&self, session: &str) {
         let Some(doc) = self.docs.get(session) else { return };
-        if doc.took > TOO_SLOW_AHEAD {
+        if !doc.turning || doc.took > TOO_SLOW_AHEAD {
             return;
         }
         let attached: Vec<Job> =
