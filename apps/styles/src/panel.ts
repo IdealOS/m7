@@ -13,7 +13,7 @@ import { inPieces } from "./pieces.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { addable, explainProperty, filtered, mistakeIn, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
-import { fits, locate, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff, type State } from "./rules.ts";
+import { fits, locate, parseSelector, printSelector, removeDeclaration, rules, type Scope, type Selector, setDeclaration, splitOff, type State } from "./rules.ts";
 import type { Variables } from "./variables.ts";
 
 const SCOPES: readonly [string, Scope][] = [
@@ -86,8 +86,9 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
     });
   });
 
+  const shipped = memo(() => rules(e.shipped()));
   // (Most edits leave the sections as they were.)
-  const all = memo(() => sections(e.rules(), e.target(), added()), sameJson);
+  const all = memo(() => sections([...shipped(), ...e.rules()], e.target(), added()), sameJson);
   const section = (id: string) => all().find((s) => s.id === id);
   const found = memo(() => new Map(all().map((s) => [s.id, filtered(s, vars.names(), filter())])));
   const shown = (id: string) => found().get(id) ?? null;
@@ -145,11 +146,11 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   // The sheet a rule is in. An app's is over the built-in one with the
   // system's edits after it, all one text here.
   const sheetOf = (s: NonNullable<Row["source"]>) =>
-    s.from === "sheet" ? "this sheet" : s.rule.open < builtinLength ? "the built-in sheet" : "the system's edits";
+    s.from === "sheet" ? "this sheet" : s.from === "app" ? "the sheet the app came with" : s.rule.open < builtinLength ? "the built-in sheet" : "the system's edits";
   const ruleText = (row: Row): string | null => {
     if (!row.source) return null;
     const { rule, from } = row.source;
-    const lines = Array.from(from === "sheet" ? e.css() : e.builtin())
+    const lines = Array.from(from === "sheet" ? e.css() : from === "app" ? e.shipped() : e.builtin())
       .slice(rule.selectors[0]!.start, rule.close + 1)
       .join("")
       .split("\n");

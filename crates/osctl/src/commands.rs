@@ -50,6 +50,8 @@ pub enum Command {
     Screenshot {
         out: std::path::PathBuf,
         app: Option<String>,
+        /// Drawn again offscreen, not read back from the display.
+        drawn: bool,
     },
     PutBlob {
         file: std::path::PathBuf,
@@ -240,9 +242,10 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             let app = crate::apps::open(bus, &doc).await?;
             writeln!(out, "opened in {app}").map_err(w)
         }
-        Command::Screenshot { out: path, app } => {
+        Command::Screenshot { out: path, app, drawn } => {
             let f = std::fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let params = serde_json::to_value(protocol::scene::ScreenshotParams { app }).expect("serializes");
+            let params =
+                serde_json::to_value(protocol::scene::ScreenshotParams { app, drawn }).expect("serializes");
             let reply = bus
                 .request_with(
                     protocol::scene::SERVICE,

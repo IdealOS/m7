@@ -16,6 +16,9 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     if o.planes {
         return planes(&display);
     }
+    if let Some(count) = o.writeback {
+        return writeback(&mut display, count);
+    }
     let mode = display.mode_size();
     let scaling = o.render_height.map(|rows| scale(&mut display, rows, o.filter));
     let (w, h) = display.size();
@@ -164,6 +167,39 @@ fn scale(display: &mut Display, rows: u32, filter: Option<&str>) -> String {
         Some((f, Err(e))) => line.push_str(&format!("; SCALING_FILTER {f} not set: {e}")),
     }
     line
+}
+
+/// The `--writeback` report: what reading `count` frames back through the writeback
+/// connector costs, and whether each has the picture put on screen.
+fn writeback(display: &mut Display, count: usize) -> Result<Vec<String>, String> {
+    let (w, h) = display.mode_size();
+    let color = 0x0030_6090_u32;
+    display.fill_buffer(display.back_index(), color)?;
+    display.flip()?;
+    let (mut commit, mut written, mut read) = (Vec::new(), Vec::new(), Vec::new());
+    let started = Instant::now();
+    let image = display.capture_frames(count, |_, t| {
+        commit.push(t.commit);
+        written.push(t.written);
+        read.push(t.read);
+    })?;
+    let took = started.elapsed();
+    let same = image.pixels.as_chunks::<4>().0.iter().filter(|p| **p == [0x30, 0x60, 0x90, 255]).count();
+    let row = |name: &str, v: &[Duration]| {
+        format!("| {name} | {:.2} ms | {:.2} ms |", crate::pct(v, 0.5), crate::pct(v, 0.99))
+    };
+    Ok(vec![
+        format!("Writeback of {w}x{h} @ {} Hz, {count} frames in a row", display.refresh_hz()),
+        String::new(),
+        "| Stage | p50 | p99 |".into(),
+        "| --- | --- | --- |".into(),
+        row("Commit", &commit),
+        row("Then until it's written", &written),
+        row("Read out of the buffer (CPU)", &read),
+        String::new(),
+        format!("{:.1} ms in all, turning it on and off too", took.as_secs_f64() * 1000.0),
+        format!("{same} of {} pixels are the colour on screen", image.pixels.len() / 4),
+    ])
 }
 
 /// The `--planes` report: each plane the card has, its formats and properties.

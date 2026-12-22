@@ -12,6 +12,14 @@
 //! composite's vertex shader (`vs_genie` in composite.wgsl, which does the same
 //! sums).
 //!
+//! On a display with planes, a window opening or closing goes on one (see
+//! [`WindowAnim::plane`] and [`crate::overlay::take_window`]): it's drawn once, and
+//! the display fades and scales it. The others stay on the GPU (#380). Minimizing
+//! and restoring move under the top bar, where the window drops off its plane and
+//! has to be drawn again partway, which made them less smooth on the Pi. Zooming
+//! has two pictures of the window over each other, of which a plane could take only
+//! the top one, and ends against the top bar too.
+//!
 //! To see them frame by frame (a screenshot mid-animation), set
 //! `IDEALOS_SLOW_ANIMATIONS` to how many times slower they should run, as macOS's
 //! slow motion does.
@@ -59,7 +67,7 @@ fn slowed(d: Duration) -> Duration {
     d.mul_f32(*factor)
 }
 
-/// A crossfade, from opacity `from` to `to`.
+/// A crossfade, from opacity `from` to `to`, on the GPU.
 fn fade(from: f32, to: f32) -> WindowAnim {
     WindowAnim {
         opacity: (from, to),
@@ -67,13 +75,14 @@ fn fade(from: f32, to: f32) -> WindowAnim {
         toward: Toward::Scale(1.0),
         duration: slowed(WINDOW_FADE),
         ease: Ease::Out,
+        plane: false,
     }
 }
 
 /// A window opening (once its app's first frame is in).
 pub fn open(reduce_motion: bool) -> WindowAnim {
     if reduce_motion {
-        return fade(0.0, 1.0);
+        return WindowAnim { plane: true, ..fade(0.0, 1.0) };
     }
     WindowAnim {
         opacity: (0.0, 1.0),
@@ -81,13 +90,14 @@ pub fn open(reduce_motion: bool) -> WindowAnim {
         toward: Toward::Scale(OPEN_SCALE),
         duration: slowed(WINDOW_OPEN),
         ease: Ease::Out,
+        plane: true,
     }
 }
 
 /// A closed window's ghost going away.
 pub fn close(reduce_motion: bool) -> WindowAnim {
     if reduce_motion {
-        return fade(1.0, 0.0);
+        return WindowAnim { plane: true, ..fade(1.0, 0.0) };
     }
     WindowAnim {
         opacity: (1.0, 0.0),
@@ -95,6 +105,7 @@ pub fn close(reduce_motion: bool) -> WindowAnim {
         toward: Toward::Scale(OPEN_SCALE),
         duration: slowed(WINDOW_CLOSE),
         ease: Ease::Out,
+        plane: true,
     }
 }
 
@@ -114,6 +125,7 @@ pub fn minimize(reduce_motion: bool, how: MinimizeEffect, entry: Option<Rect>) -
             // Its phases ease themselves (see `genie`): easing time too would
             // crowd it all into the middle.
             ease: Ease::Linear,
+            plane: false,
         };
     }
     WindowAnim {
@@ -122,6 +134,7 @@ pub fn minimize(reduce_motion: bool, how: MinimizeEffect, entry: Option<Rect>) -
         toward: entry.map_or(Toward::Scale(0.0), Toward::Rect),
         duration: slowed(WINDOW_MINIMIZE),
         ease: Ease::InOut,
+        plane: false,
     }
 }
 
@@ -231,6 +244,7 @@ pub fn zoom(reduce_motion: bool, from: Rect, to: Rect) -> (WindowAnim, Option<Wi
         toward: Toward::Rect(to),
         duration: slowed(WINDOW_ZOOM),
         ease: Ease::InOut,
+        plane: false,
     };
     let window =
         WindowAnim { opacity: (1.0, 1.0), morph: (1.0, 0.0), toward: Toward::Rect(from), ..snapshot };
@@ -240,6 +254,23 @@ pub fn zoom(reduce_motion: bool, from: Rect, to: Rect) -> (WindowAnim, Option<Wi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #380: planes made minimizing less smooth, and helped opening and closing.
+    #[test]
+    fn only_opening_and_closing_go_on_a_display_plane() {
+        let rect = Rect { x: 10.0, y: 3.0, w: 120.0, h: 24.0 };
+        for reduce in [false, true] {
+            assert!(open(reduce).plane && close(reduce).plane, "reduce motion {reduce}");
+            for how in [MinimizeEffect::Scale, MinimizeEffect::Genie] {
+                for entry in [None, Some(rect)] {
+                    assert!(!minimize(reduce, how, entry).plane, "{how:?} {entry:?} {reduce}");
+                    assert!(!restore(reduce, how, entry).plane, "{how:?} {entry:?} {reduce}");
+                }
+            }
+            let (snapshot, window) = zoom(reduce, rect, Rect { w: 400.0, ..rect });
+            assert!(!snapshot.plane && !window.is_some_and(|w| w.plane), "reduce motion {reduce}");
+        }
+    }
 
     #[test]
     fn reduce_motion_makes_every_window_animation_a_short_fade_in_place() {

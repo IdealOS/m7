@@ -225,7 +225,7 @@ fn describe_property(prop: &property::Info, raw: property::RawValue) -> String {
 }
 
 /// A fourcc pixel format code as its four characters, e.g. `XR24`.
-fn fourcc_name(code: u32) -> String {
+pub(super) fn fourcc_name(code: u32) -> String {
     code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
 }
 
@@ -458,6 +458,46 @@ impl Display {
         self.card
             .set_property(plane, prop.handle(), choice.value())
             .map_err(|e| format!("set SCALING_FILTER to {name}: {e}"))
+    }
+
+    /// What the monitor shows now, every plane of it, read back through the display
+    /// hardware (see [`super::writeback`]).
+    pub fn capture(&mut self) -> Result<crate::headless::Image, String> {
+        self.capture_frames(1, |_, _| ())
+    }
+
+    /// [`Display::capture`] `count` frames in a row, keeping writeback on between
+    /// them: `each` gets a frame's number and what it took. Returns the last.
+    pub fn capture_frames(
+        &mut self,
+        count: usize,
+        mut each: impl FnMut(usize, super::writeback::Timing),
+    ) -> Result<crate::headless::Image, String> {
+        self.wait_for_flip()?;
+        if self.atomic.is_none() {
+            return Err("the display doesn't take atomic commits".into());
+        }
+        let started = Instant::now();
+        let mut wb = super::writeback::Writeback::open(&self.card, self.output.crtc, self.output.mode)?;
+        let mut last = Err("no frames asked for".to_owned());
+        for i in 0..count {
+            last = wb.frame(&self.card);
+            if last.is_err() {
+                break;
+            }
+            each(i, wb.timing);
+        }
+        let t = wb.timing;
+        wb.close(&self.card);
+        log::info!(
+            "kms: captured the screen's {} planes in {:.1} ms (the last frame: commit {:.1}, written {:.1}, read {:.1})",
+            t.planes,
+            started.elapsed().as_secs_f64() * 1000.0,
+            t.commit.as_secs_f64() * 1000.0,
+            t.written.as_secs_f64() * 1000.0,
+            t.read.as_secs_f64() * 1000.0
+        );
+        last
     }
 
     /// The DRM device and the CRTC this display drives, for planes of a probe's own.

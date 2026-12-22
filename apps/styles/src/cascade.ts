@@ -5,10 +5,17 @@
 import { applies, type Decl, printSelector, propName, resets, type Rule, rules, type Scope, type Selector } from "./rules.ts";
 import { resolve, variableValues, type VarValues } from "./sheet.ts";
 
+/** A sheet a value can be from: the built-in one, the one an app came with, or
+ * the one being edited. */
+export type From = "builtin" | "app" | "sheet";
+
 /** The built-in sheet and the one being edited over it. */
 export interface Sheets {
   /** The built-in sheet. For an app's, with any edits to the system's after it. */
   builtin: string;
+  /** The sheet the app came with, for an app's. The edited one is as if written
+   * at its end. */
+  app?: string;
   sheet: string;
   /**
    * What the edited sheet is. An app's beats the built-in one however specific
@@ -23,10 +30,10 @@ export interface Computed {
   decl: Decl;
   rule: Rule;
   /** Which sheet it's in. */
-  from: "builtin" | "sheet";
+  from: From;
   /** That, or `normal-state` for a selector with a state where the rule is for
    * the widget in any state. */
-  origin: "builtin" | "sheet" | "normal-state";
+  origin: From | "normal-state";
   /** Its value with each `var()` followed, where it's set. */
   value: string;
 }
@@ -48,7 +55,7 @@ export interface Cascade {
 
 export interface VariableSource {
   value: string;
-  from: "builtin" | "sheet";
+  from: From;
   scope: Scope;
 }
 
@@ -94,7 +101,7 @@ export function resolveAll(value: string, lookup: (name: string) => string | und
 /** A rule that applies to what's asked about, and how it weighs against others. */
 interface Match {
   rule: Rule;
-  from: "builtin" | "sheet";
+  from: From;
   layer: number;
   order: number;
   stateful: boolean;
@@ -119,21 +126,22 @@ function matching(
   });
 }
 
-export function cascade({ builtin, sheet, target }: Sheets): Cascade {
+export function cascade({ builtin, app = "", sheet, target }: Sheets): Cascade {
   if (read?.css !== builtin) read = { css: builtin, rules: rules(builtin), names: variableValues(builtin), matches: new Map() };
   const { rules: under, names: base, matches } = read;
+  const shipped = rules(app);
   const over = rules(sheet);
-  const mine = variableValues(sheet);
+  const values: Record<From, Map<string, VarValues>> = { builtin: base, app: variableValues(app), sheet: variableValues(sheet) };
 
   const variableSource = (name: string, theme: "light" | "dark"): VariableSource | undefined => {
-    const at = (from: "builtin" | "sheet", scope: Scope) => {
-      const value = (from === "sheet" ? mine : base).get(name)?.[scope];
+    const at = (from: From, scope: Scope) => {
+      const value = values[from].get(name)?.[scope];
       return value === undefined ? undefined : { value, from, scope };
     };
+    // Within one sheet, either part's value for the theme alone beats either's for both.
     return target === "app"
-      ? (at("sheet", theme) ?? at("sheet", "both") ?? at("builtin", theme) ?? at("builtin", "both"))
-      : // One sheet: either's value for the theme alone beats either's for both.
-        (at("sheet", theme) ?? at("builtin", theme) ?? at("sheet", "both") ?? at("builtin", "both"));
+      ? (at("sheet", theme) ?? at("app", theme) ?? at("sheet", "both") ?? at("app", "both") ?? at("builtin", theme) ?? at("builtin", "both"))
+      : (at("sheet", theme) ?? at("builtin", theme) ?? at("sheet", "both") ?? at("builtin", "both"));
   };
   const variable = (name: string, theme: "light" | "dark") => variableSource(name, theme)?.value;
 
@@ -141,9 +149,11 @@ export function cascade({ builtin, sheet, target }: Sheets): Cascade {
     const key = [theme, printSelector(selector), ...classes].join(" ");
     let known = matches.get(key);
     if (!known) matches.set(key, (known = matching(under, selector, theme, classes, { from: "builtin", layer: 0, order: 0 })));
+    const layer = target === "app" ? 1 : 0;
     const matched = [
       ...known,
-      ...matching(over, selector, theme, classes, { from: "sheet", layer: target === "app" ? 1 : 0, order: under.length }),
+      ...matching(shipped, selector, theme, classes, { from: "app", layer, order: under.length }),
+      ...matching(over, selector, theme, classes, { from: "sheet", layer, order: under.length + shipped.length }),
     ];
     matched.sort((a, b) => a.layer - b.layer || a.weight - b.weight || a.order - b.order);
     const out = new Map<string, Computed>();

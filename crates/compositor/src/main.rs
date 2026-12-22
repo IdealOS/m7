@@ -45,11 +45,13 @@
 //!                                    # draw videos on the GPU, never on an overlay
 //!                                    # plane ("on", the default, when nothing covers one)
 //! compositor --backend kms --overlay-windows off
-//! compositor --backend kms --canvas-plane off
-//!                                    # draw the window being dragged, or one opening,
-//!                                    # closing or minimizing, on the GPU, never on an
-//!                                    # overlay plane ("on", the default, while nothing
+//!                                    # draw the window being dragged, or one opening
+//!                                    # or closing, on the GPU, never on an overlay
+//!                                    # plane ("on", the default, while nothing
 //!                                    # covers it)
+//! compositor --backend kms --canvas-plane off
+//!                                    # draw a canvas with many children on the GPU,
+//!                                    # never on an overlay plane ("on", the default)
 //! compositor --buffered on           # draw each window into a buffer of its own and
 //!                                    # put the screen together from them, so moving
 //!                                    # a window draws nothing again; "off" (the

@@ -702,7 +702,7 @@ makes it worth a change now.
 ### R6 on the real desktop: windows on an overlay plane (#167)
 
 `compositor --overlay-windows on` (off by default until #563 turned it on) takes the dragged window, or one
-opening, closing, minimizing or restoring, out of the frame, draws it once into a
+opening, closing, minimizing or restoring (the last two until #380), out of the frame, draws it once into a
 scannable ARGB buffer (premultiplied, shadow included) and shows it on overlay
 plane 290 (zpos 16, above video's), with its place and alpha set in the atomic
 commit. Each new size and place is asked with a TEST_ONLY commit first; a
@@ -744,9 +744,93 @@ Animations don't gain yet. The window was on the plane in 22 of 32, but an
 animation is 3 or 4 frames here, and its first frame pays for everything: the
 window drawn into the plane, the desktop around it redrawn, and a new window's
 first content. The rest stayed on the GPU, mostly closes where several windows
-animate at once (one plane) or one is covered. Follow-up: #380 (use the buffered
-window's own buffer as the plane's, more planes, start the animation after the
-first draw).
+animate at once (one plane) or one is covered. #380 timed them again, below.
+
+### Which window animations go on the plane (#380)
+
+`--overlay-windows` on and off again, with every animation on the plane when it's on.
+The Pi's own session, 3440x1440 at 60 Hz, kernel 6.18.65, the globe background on its
+own plane, on 2026-12-22 (UTC). Clock, Calendar and Contacts opened, minimized,
+restored and closed one at a time; then those with Files and Tasks opened at once and
+closed at once. On, off, on, off, two rounds each: 12 runs of each single-window case
+and 4 of each five-window one. "Later" is every frame from the third on; "total" is
+the median sum of one animation's frames; "on time" is one refresh after the frame
+before.
+
+**`display.buffered_windows` off, `display.gpu_overlap` off.** Frames wait for the
+GPU, so their times include it.
+
+| Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| open | off | 52.9 ms | 15.4 ms | 10.0 / 45.3 ms | 137 ms | 85% | 0% |
+| open | on | 54.1 ms | 16.4 ms | 0.6 / 41.9 ms | **77 ms** | 89% | 88% |
+| close | off | 49.8 ms | 13.4 ms | 10.4 / 17.3 ms | 95 ms | 93% | 0% |
+| close | on | 32.1 ms | 0.8 ms | 0.7 / 9.9 ms | **38 ms** | 100% | 100% |
+| minimize | off | 20.1 ms | 37.3 ms | 10.5 / 43.6 ms | 156 ms | 77% | 0% |
+| minimize | on | 21.3 ms | 18.8 ms | 21.5 / 89.4 ms | 170 ms | **44%** | 43% |
+| restore | off | 44.0 ms | 10.4 ms | 11.0 / 19.5 ms | 153 ms | 96% | 0% |
+| restore | on | 44.1 ms | 10.8 ms | 8.3 / 35.4 ms | 120 ms | 90% | 36% |
+| open 5 | off | 66.9 ms | 43.4 ms | 52.1 / 105.7 ms | 538 ms | 11% | 0% |
+| open 5 | on | 62.0 ms | 67.3 ms | 46.1 / 140.8 ms | 526 ms | 11% | 46% |
+
+**`display.buffered_windows` on, `display.gpu_overlap` on.** Frames flip once
+submitted, so their times leave out the GPU: don't compare them with the table above.
+
+| Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| open | off | 18.8 ms | 4.3 ms | 2.6 / 5.3 ms | 48 ms | 97% | 0% |
+| open | on | 21.8 ms | 13.4 ms | 0.6 / 21.4 ms | 42 ms | 96% | 90% |
+| close | off | 4.8 ms | 5.3 ms | 3.1 / 6.4 ms | 29 ms | 98% | 0% |
+| close | on | 28.4 ms | 0.7 ms | 0.7 / 6.6 ms | 34 ms | 100% | 100% |
+| minimize | off | 17.7 ms | 3.5 ms | 3.3 / 5.7 ms | 64 ms | 100% | 0% |
+| minimize | on | 18.4 ms | 15.2 ms | 3.2 / 37.4 ms | 76 ms | **88%** | 29% |
+| restore | off | 25.6 ms | 4.7 ms | 3.0 / 7.0 ms | 66 ms | 100% | 0% |
+| restore | on | 23.8 ms | 4.5 ms | 2.7 / 27.2 ms | 62 ms | 96% | 37% |
+| open 5 | off | 35.9 ms | 16.1 ms | 5.7 / 52.2 ms | 223 ms | 65% | 0% |
+| open 5 | on | 24.6 ms | 35.3 ms | 7.8 / 50.0 ms | 285 ms | 55% | 59% |
+| close 5 | off | 6.2 ms | 6.6 ms | 4.3 / 8.8 ms | 42 ms | 65% | 0% |
+| close 5 | on | 6.3 ms | 31.4 ms | 6.3 / 10.3 ms | 69 ms | 68% | 85% |
+
+A frame that only moves the plane costs under 1 ms, against about 10 ms to draw the
+window again without buffers, or 3 ms to composite its buffer. Drawing it into the
+plane's buffer comes first, and costs 7 to 30 ms of the first or second frame. So with
+both settings off the plane saves an opening or closing window about half its frame
+time; with both on, it's about even. A minimizing window ends in the top bar, which is drawn
+over it, so it leaves the plane partway and is drawn again on the GPU: that one frame
+took 40 to 89 ms in all 12 runs with both settings off. So **opening and closing go on the plane;
+minimizing and restoring stay on the GPU**. Zooming wasn't timed, and stays on the
+GPU too: it draws two pictures of the window, one over the other, and a plane could
+take only the top one (`winanim.rs`).
+
+**The change, timed: `display.buffered_windows` off, `display.gpu_overlap` on.** The
+same build, merged with main e0a40590, with every animation on the plane (before)
+against only opening and closing (after). Before, after, after, before, two rounds
+each: 12 runs of each case. These times leave out the GPU too.
+
+| Case | | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| minimize | before | 3.7 ms | 20.9 ms | 5.9 / 48.3 ms | 102 ms | 70% | 48% |
+| minimize | after | 4.0 ms | 19.9 ms | 7.0 / 14.7 ms | 105 ms | **85%** | 0% |
+| restore | before | 31.7 ms | 7.7 ms | 4.5 / 25.5 ms | 94 ms | 97% | 45% |
+| restore | after | 31.8 ms | 9.9 ms | 6.1 / 11.3 ms | 112 ms | 97% | 0% |
+| open | before | 37.1 ms | 14.8 ms | 0.6 / 7.8 ms | 60 ms | 97% | 89% |
+| open | after | 38.2 ms | 13.8 ms | 0.6 / 4.6 ms | 58 ms | 99% | 90% |
+| close | before | 30.6 ms | 0.8 ms | 0.8 / 7.3 ms | 36 ms | 100% | 100% |
+| close | after | 32.9 ms | 0.9 ms | 0.8 / 9.4 ms | 43 ms | 100% | 100% |
+
+Minimizing shows 12 frames instead of 10, and its slowest is 24 ms instead of 48.
+Restoring keeps its pace: it costs more in all, but loses the frame of up to 27 ms
+where it changed over. Opening and closing draw as before.
+
+Limits: only six widgets were under the animating windows, against #167's 20 app
+windows. The five-window cases have 4 runs each, and closing five with both
+settings off managed only about two frames either way, so it's left out. One minimize without the plane
+wasn't logged. The compositor was a test build of PR 1150's source with each frame's
+time added to its log, and settings the saved ones couldn't change. The rest of the
+system was what was installed at the time: for the first table, main 8c7292e5 with
+#213's build of the compositor and Inspector; for the second, the one before it, whose
+commit wasn't recorded; for the last, whatever was there at 03:28 UTC (only its
+compositor, sha256 cbe03974, was noted, and it wasn't the one timed). Nobody watched the screen.
 
 ### R2 in the renderer: a small change drawn aside and copied in (#369)
 
@@ -917,6 +1001,12 @@ Nothing in dmesg from vc4 or v3d during any of these drags. The log has four slo
 frames, all with buffers on and overlap off: 62 ms in the first resize after Mail
 opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether the
 picture flickers or tears with overlap on is for someone watching the screen to say.
+
+2026-12-22: Josh resized windows on the Pi with buffers off and overlap on, and the
+picture stayed clean. `display.gpu_overlap` is now on by default, on V3D only (its
+kernel driver fences every buffer a job uses, which other drivers needn't), and not
+while the screen is shared, as the video hardware reads frames without waiting for the
+GPU. With it on, the live drag line's GPU time reads 0: turn it off to time the GPU.
 
 ### Plain quads' insides through a fill-only path (#563)
 

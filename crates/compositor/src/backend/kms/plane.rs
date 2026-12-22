@@ -53,6 +53,11 @@ impl Props {
             .is_some_and(|(_, value)| self.0.get(name).is_some_and(|(_, now)| *now == value))
     }
 
+    /// The properties a commit may set, with their values now.
+    pub(super) fn settable(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.0.iter().filter(|(_, (info, _))| info.mutable()).map(|(name, (_, now))| (name.as_str(), *now))
+    }
+
     /// Property `name`'s value now, if it has one.
     pub(super) fn value(&self, name: &str) -> Option<u64> {
         self.0.get(name).map(|(_, now)| *now)
