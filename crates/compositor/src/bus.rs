@@ -370,6 +370,15 @@ pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
 pub const KEY_REPEAT_DELAY_KEY: &str = "input.key_repeat_delay";
 /// The setting for how many times a second a held key repeats.
 pub const KEY_REPEAT_RATE_KEY: &str = "input.key_repeat_rate";
+/// The setting for how fast a mouse moves the pointer: a number from
+/// [`crate::input::POINTER_SPEEDS`]'s least to its most, 0 being usual. Each
+/// device's own without it. On a device only (the OS moves the hosted window's
+/// pointer).
+pub const POINTER_SPEED_KEY: &str = "input.pointer_speed";
+/// The setting for whether moving a mouse faster moves the pointer further:
+/// `"adaptive"` (it does) or `"flat"`. Each device's own without it. On a device
+/// only, as the pointer's speed is.
+pub const POINTER_ACCELERATION_KEY: &str = "input.pointer_acceleration";
 /// The setting for the time zone the clock shows: an IANA name, such as
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
@@ -431,6 +440,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SCROLL_SPEED_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
+        POINTER_SPEED_KEY,
+        POINTER_ACCELERATION_KEY,
         CLOSE_GRACE_KEY,
         MINIMIZE_EFFECT_KEY,
         TIME_ZONE_KEY,
@@ -466,6 +477,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_close_grace = None;
         let mut last_minimize = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
+        let mut last_pointer_motion: Option<crate::input::PointerMotion> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_place: Option<Option<(f32, f32)>> = None;
         let mut last_language: Option<Option<String>> = None;
@@ -540,6 +552,14 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_key_repeat != Some(repeat) {
                 last_key_repeat = Some(repeat);
                 sent.push(Call::KeyRepeat { delay: repeat.0, rate: repeat.1 });
+            }
+            let motion = crate::input::PointerMotion::from_settings(
+                latest(POINTER_SPEED_KEY).and_then(|d| d.data.get("value")),
+                latest(POINTER_ACCELERATION_KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_pointer_motion != Some(motion) {
+                last_pointer_motion = Some(motion);
+                sent.push(Call::PointerMotion { motion });
             }
             let grace =
                 crate::desktop::close_grace_from(latest(CLOSE_GRACE_KEY).and_then(|d| d.data.get("value")));

@@ -15,11 +15,11 @@ use input::event::gesture::{GesturePinchEvent, GesturePinchEventTrait};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
 use input::event::pointer::{Axis, ButtonState, PointerScrollEvent};
 use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, PointerEvent};
-use input::{DeviceCapability, Libinput, LibinputInterface};
+use input::{AccelProfile, DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
 use crate::desktop::Connected;
-use crate::input::{Input, Mods, key_from_keysym, media_from_keysym};
+use crate::input::{Input, Mods, PointerAcceleration, PointerMotion, key_from_keysym, media_from_keysym};
 use crate::key_repeat::Repeater;
 
 /// Pixels one wheel click scrolls.
@@ -74,6 +74,11 @@ pub struct Devices {
     /// The number the next one gets, and the one last typed on.
     next: u32,
     typed_on: Option<u32>,
+    /// The devices whose motion libinput accelerates (mice, touchpads), to set up
+    /// again when the user changes how they move the pointer.
+    pointers: Vec<input::Device>,
+    /// How they're to, for those plugged in later too.
+    motion: PointerMotion,
 }
 
 impl Devices {
@@ -97,6 +102,8 @@ impl Devices {
             pads: Vec::new(),
             next: 0,
             typed_on: None,
+            pointers: Vec::new(),
+            motion: PointerMotion::default(),
         })
     }
 
@@ -142,6 +149,17 @@ impl Devices {
         }
     }
 
+    /// How mice and touchpads move the pointer (`input.pointer_speed`,
+    /// `input.pointer_acceleration`): those there are now, and any plugged in later.
+    pub fn set_pointer_motion(&mut self, motion: PointerMotion) {
+        if motion != self.motion {
+            self.motion = motion;
+            for device in &mut self.pointers {
+                set_motion(device, motion);
+            }
+        }
+    }
+
     /// When the key held next repeats, if one is: wake by then.
     pub fn next_repeat(&self) -> Option<Instant> {
         self.repeat.next_at()
@@ -177,8 +195,15 @@ impl Devices {
         for event in &mut self.libinput {
             match event {
                 input::Event::Device(DeviceEvent::Added(e)) => {
-                    let device = e.device();
+                    let mut device = e.device();
                     log::info!("input: added {} ({})", device.name(), capabilities(&device));
+                    if device.config_accel_is_available() {
+                        // Unset, it's as libinput set it up already.
+                        if self.motion != PointerMotion::default() {
+                            set_motion(&mut device, self.motion);
+                        }
+                        self.pointers.push(device.clone());
+                    }
                     if device.has_capability(DeviceCapability::Keyboard) && !is_tv(&device) {
                         let found = Connected {
                             number: self.next,
@@ -193,6 +218,7 @@ impl Devices {
                 input::Event::Device(DeviceEvent::Removed(e)) => {
                     let device = e.device();
                     log::info!("input: removed {}", device.name());
+                    self.pointers.retain(|d| *d != device);
                     let before = self.connected.len();
                     self.connected.retain(|(sysname, _)| sysname != device.sysname());
                     self.changed |= self.connected.len() != before;
@@ -304,6 +330,55 @@ fn modifier(keyboard: &xkb::State, name: &str) -> bool {
     keyboard.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE)
 }
 
+/// Set how `device` moves the pointer, its own way for what `motion` leaves to it.
+/// What it can't do is logged, and stays as it was.
+fn set_motion(device: &mut input::Device, motion: PointerMotion) {
+    let profile = profile_for(
+        motion.acceleration,
+        &device.config_accel_profiles(),
+        device.config_accel_default_profile(),
+    );
+    // The profile first: changing it makes libinput's motion filter anew.
+    match profile {
+        Some(p) if device.config_accel_profile() != Some(p) => {
+            if let Err(e) = device.config_accel_set_profile(p) {
+                log::warn!("input: cannot make {}'s acceleration {p:?}: {e:?}", device.name());
+            }
+        }
+        Some(_) => {}
+        None => {
+            if let Some(wanted) = motion.acceleration {
+                log::info!("input: {} has no {wanted:?} acceleration", device.name());
+            }
+        }
+    }
+    let speed = motion.speed.unwrap_or_else(|| device.config_accel_default_speed());
+    if let Err(e) = device.config_accel_set_speed(speed) {
+        log::warn!("input: cannot set {}'s pointer speed to {speed}: {e:?}", device.name());
+    }
+    log::info!(
+        "input: {} moves the pointer at speed {}, acceleration {:?}",
+        device.name(),
+        device.config_accel_speed(),
+        device.config_accel_profile()
+    );
+}
+
+/// The libinput profile for the acceleration `wanted`, or a device's `usual` one
+/// if the user hasn't said. `None` if the device doesn't have it among those it `has`.
+fn profile_for(
+    wanted: Option<PointerAcceleration>,
+    has: &[AccelProfile],
+    usual: Option<AccelProfile>,
+) -> Option<AccelProfile> {
+    let profile = match wanted {
+        Some(PointerAcceleration::Adaptive) => Some(AccelProfile::Adaptive),
+        Some(PointerAcceleration::Flat) => Some(AccelProfile::Flat),
+        None => usual,
+    };
+    profile.filter(|p| has.contains(p))
+}
+
 /// Whether `device` is an HDMI port, which sends the keys of the TV's remote: to the
 /// kernel that's a keyboard, but there's none to set up.
 fn is_tv(device: &input::Device) -> bool {
@@ -332,4 +407,20 @@ fn capabilities(device: &input::Device) -> String {
     let found: Vec<&str> =
         names.iter().filter(|(cap, _)| device.has_capability(*cap)).map(|(_, name)| *name).collect();
     if found.is_empty() { "no capabilities the compositor uses".into() } else { found.join(", ") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_gets_the_profile_asked_for_if_it_has_it() {
+        use AccelProfile::{Adaptive, Flat};
+        let both = [Flat, Adaptive];
+        assert_eq!(profile_for(Some(PointerAcceleration::Flat), &both, Some(Adaptive)), Some(Flat));
+        assert_eq!(profile_for(Some(PointerAcceleration::Adaptive), &both, Some(Flat)), Some(Adaptive));
+        assert_eq!(profile_for(None, &both, Some(Adaptive)), Some(Adaptive), "unset: its own");
+        assert_eq!(profile_for(Some(PointerAcceleration::Flat), &[Adaptive], Some(Adaptive)), None);
+        assert_eq!(profile_for(None, &[], None), None);
+    }
 }

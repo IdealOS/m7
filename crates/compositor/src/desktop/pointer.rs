@@ -731,6 +731,12 @@ impl Desktop {
         self.key_repeat
     }
 
+    /// How a mouse moves the pointer (`input.pointer_speed`,
+    /// `input.pointer_acceleration`), which the KMS backend sets on each device.
+    pub fn pointer_motion(&self) -> crate::input::PointerMotion {
+        self.pointer_motion
+    }
+
     /// The window the keyboard types into: the topmost. A key stops repeating
     /// when this changes.
     pub fn key_window(&self) -> Option<protocol::NodeId> {
