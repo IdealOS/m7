@@ -2018,7 +2018,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
 const PROGRAM_COLUMNS: Column[] = [
   { key: "name", title: "Program", width: 110, sortable: true },
   { key: "from", title: "Built from", width: 140, grow: 1, sortable: true },
-  { key: "built", title: "Built", width: 135, sortable: true },
+  { key: "built", title: "Built", width: 165, sortable: true },
   { key: "size", title: "Size", width: 70, align: "right", sortable: true },
   { key: "deployed", title: "", width: 70 },
 ];
