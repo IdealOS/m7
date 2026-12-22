@@ -18,6 +18,8 @@
 //! [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`,
 //! or `decode-probe --hevc-formats [--null]` for the HEVC decoder's frames (hevc.rs), and
 //! `decode-probe FILE.h265` to play H.265 (hevc_play.rs).
+//! `decode-probe --guard COMMAND…` runs a command under the hardware watchdog, which
+//! reboots the machine if the command hangs it (guard.rs).
 //! `--dump` writes the 30th decoded frame as the decoder laid it out (pitch and
 //! padded rows as the report says), to check the pictures are right.
 //!
@@ -29,6 +31,8 @@ use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 mod gpu;
+#[cfg(target_os = "linux")]
+mod guard;
 #[cfg(target_os = "linux")]
 mod hevc;
 #[cfg(target_os = "linux")]
@@ -219,6 +223,15 @@ fn run(o: &Options) -> Result<Vec<String>, String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).is_some_and(|a| a == "--guard") {
+        let command: Vec<String> = std::env::args().skip(2).collect();
+        if let Err(e) = guard::run(&command) {
+            eprintln!("decode-probe: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     match Options::parse(std::env::args().skip(1)).and_then(|o| run(&o)) {
         Ok(lines) => println!("{}", lines.join("\n")),
         Err(e) => {
