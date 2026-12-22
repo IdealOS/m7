@@ -52,10 +52,11 @@ pub struct Options {
     /// on the GPU, to compare.
     pub canvas_plane: bool,
     /// Start with the KMS backend flipping to a frame as soon as it's submitted,
-    /// leaving the wait for the GPU to the kernel, so the next frame's CPU work
+    /// with a fence the kernel waits for, so the next frame's CPU work
     /// overlaps this one's GPU work (on by default; `--gpu-overlap off`). The
-    /// `display.gpu_overlap` setting, once read, decides. Only where
-    /// [`kernel_holds_flips`], and not while a viewer watches the shared screen.
+    /// `display.gpu_overlap` setting, once read, decides. Only where the GPU's driver
+    /// exports fences ([`crate::frame_fence`]) and the display takes them, and not
+    /// while a viewer watches the shared screen.
     pub gpu_overlap: bool,
     /// Start with the KMS backend waiting to draw a frame until just before its vblank,
     /// so it's drawn from newer input (off by default; `--late-input on`). The
@@ -127,14 +128,6 @@ impl Default for Options {
             share: ShareOptions { port: crate::sharing::DEFAULT_PORT, fps: None },
         }
     }
-}
-
-/// Whether the kernel holds a flip until the GPU named `adapter` has drawn the
-/// buffer: so for the Pi's V3D, whose kernel driver puts a fence on every buffer a
-/// job uses. Other Vulkan drivers needn't, and a frame flipped to early on one could
-/// show half drawn.
-pub fn kernel_holds_flips(adapter: &str) -> bool {
-    adapter.contains("V3D")
 }
 
 /// How to share the screen, as the command line says. Sharing itself is off
@@ -236,11 +229,8 @@ mod tests {
     }
 
     #[test]
-    fn frames_overlap_by_default_only_where_the_kernel_holds_flips() {
+    fn frames_overlap_by_default() {
         assert!(super::Options::default().gpu_overlap);
-        assert!(super::kernel_holds_flips("V3D 4.2.14.0"));
-        assert!(!super::kernel_holds_flips("llvmpipe (LLVM 19.1.7, 128 bits)"));
-        assert!(!super::kernel_holds_flips("Virtio-GPU Venus (Apple M3)"));
     }
 
     #[test]

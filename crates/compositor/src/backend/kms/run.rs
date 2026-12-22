@@ -160,7 +160,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
-    let holds_flips = scanout.is_some() && super::super::kernel_holds_flips(&target.adapter.name);
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let mut share: Option<Share> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
@@ -354,13 +353,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         desktop.relayout();
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
-        // Overlapping (the display.gpu_overlap setting): a frame flips once it's
-        // submitted, and the kernel holds the flip until the GPU has drawn it. Not
-        // while a viewer watches: the video hardware reads the frame without that wait.
+        // Overlapping (the display.gpu_overlap setting): a frame is handed over once
+        // it's submitted, with a fence the kernel holds the flip for until the GPU has
+        // drawn it (crate::frame_fence). Only where the driver makes one and the
+        // display takes it: a flip without either could show it half drawn. Not while
+        // a viewer watches: the video hardware reads the frame without that wait.
         // One is let in by `sync_share` below, so the wait here comes before the first
         // frame it's sent (`Share::service`).
         let watched = share.as_ref().is_some_and(Share::watched);
-        let overlap = desktop.gpu_overlap() && holds_flips && !watched;
+        let can = scanout.is_some() && target.fences_frames() && display.takes_fences();
+        let overlap = desktop.gpu_overlap() && can && !watched;
         if target.skip_gpu_wait != overlap {
             target.skip_gpu_wait = overlap;
             if !overlap {
@@ -369,7 +371,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             log::info!(
                 "kms: {}",
                 if target.skip_gpu_wait {
-                    "frames flip once submitted; the kernel waits for the GPU"
+                    "frames flip once submitted; the kernel waits for their fences"
                 } else {
                     "frames flip once the GPU has drawn them"
                 }
@@ -614,7 +616,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                let fence = target.take_fence();
+                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref(), fence)?;
                 let took = ms(started.elapsed());
                 busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
                 if new_video {
