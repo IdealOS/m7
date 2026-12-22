@@ -5,7 +5,7 @@ import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from ".
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
-import { usePhone } from "./device.ts";
+import { usePhone, useStillPage } from "./device.ts";
 import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -27,6 +27,7 @@ export function App({ backend, now = Date.now }: Props) {
   const [joining, setJoining] = useState(false);
   // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
   const phone = usePhone();
+  useStillPage(phone);
   const [browsing, setBrowsing] = useState(false);
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);

@@ -1,7 +1,7 @@
 // What the window runs on: a Mac, or a phone, whose screen has room for one part
 // of the app at a time.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /** Narrower than the Mac window can be (tauri.conf.json's minWidth). styles.css has the same query. */
 export const PHONE = "(max-width: 639px)";
@@ -16,6 +16,33 @@ export function usePhone(): boolean {
     },
     () => window.matchMedia(PHONE).matches,
   );
+}
+
+/**
+ * On a phone, keep the page still under the keyboard. iOS leaves the page its full
+ * height and scrolls it to show a field, taking the top bar under the clock. This
+ * gives styles.css the height that's left as `--visible-height`, and scrolls back.
+ */
+export function useStillPage(phone: boolean): void {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!phone || !viewport) return;
+    const root = document.documentElement;
+    const fit = () => {
+      root.style.setProperty("--visible-height", `${viewport.height}px`);
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    window.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      window.removeEventListener("scroll", fit);
+      root.style.removeProperty("--visible-height");
+    };
+  }, [phone]);
 }
 
 /** What to call this device: "Mac", "iPhone" or "iPad". */

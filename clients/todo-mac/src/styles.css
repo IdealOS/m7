@@ -472,11 +472,21 @@ button {
     border-left: 0;
     background: var(--page);
     gap: 16px;
-    padding: env(safe-area-inset-top) 20px calc(16px + env(safe-area-inset-bottom));
+    bottom: auto;
+    height: var(--visible-height, 100dvh);
+    padding: 0 20px calc(16px + env(safe-area-inset-bottom));
+    /* A field scrolled to stops below the bar. */
+    scroll-padding-top: calc(60px + env(safe-area-inset-top));
   }
   .detail-bar {
     justify-content: flex-start;
     margin: 0 -20px -8px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    padding-top: env(safe-area-inset-top);
+    background: var(--page);
   }
   .field label,
   .field .react-aria-Label {
@@ -501,6 +511,8 @@ button {
     bottom: auto;
     height: var(--visual-viewport-height, 100dvh);
     place-items: stretch;
+    padding-top: env(safe-area-inset-top);
+    background: var(--side);
   }
   .dialog {
     width: 100%;
@@ -508,7 +520,7 @@ button {
     height: 100%;
     overflow-y: auto;
     border-radius: 0;
-    padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));
+    padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
   }
   .dialog h2 {
     font-size: 22px;
