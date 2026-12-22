@@ -57,6 +57,10 @@ pub struct Options {
     /// `display.gpu_overlap` setting, once read, decides. Only where
     /// [`kernel_holds_flips`], and not while a viewer watches the shared screen.
     pub gpu_overlap: bool,
+    /// Start with the KMS backend waiting to draw a frame until just before its vblank,
+    /// so it's drawn from newer input (off by default; `--late-input on`). The
+    /// `display.late_input` setting, once read, decides (see [`crate::pacing`]).
+    pub late_input: bool,
     /// Start with the KMS backend showing the frame on an overlay plane, over the
     /// background on the primary plane (on by default; `--background-plane off`).
     /// The `display.background_plane` setting, once read, decides (#108).
@@ -88,6 +92,7 @@ impl Options {
         desktop.set_buffered_opaque(self.buffered_opaque);
         desktop.set_buffered_direct_resize(self.buffered_direct_resize);
         desktop.set_gpu_overlap(self.gpu_overlap);
+        desktop.set_late_input(self.late_input);
         desktop.set_background_plane(self.background_plane);
     }
 }
@@ -113,6 +118,7 @@ impl Default for Options {
             overlay_windows: true,
             canvas_plane: true,
             gpu_overlap: true,
+            late_input: false,
             background_plane: true,
             buffered: false,
             buffered_opaque: false,

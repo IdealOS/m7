@@ -55,6 +55,7 @@ pub mod node_drag;
 pub mod objects;
 pub mod occlusion;
 pub mod overlay;
+pub mod pacing;
 pub mod paragraphs;
 pub mod paths;
 pub mod printing;
