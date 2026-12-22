@@ -14,6 +14,10 @@
 // exactly, extension and all (`./view.ts`), and the only bare one is
 // `@idealos/sdk`.
 //
+// An app written in Rust has a Cargo.toml and no src/main.ts: it's compiled to
+// WebAssembly with cargo (against sdk/wit/app.wit), and dist/app.wasm takes the
+// place of sources.json. rustup fetches the target the first time.
+//
 // Files in the app's assets/ folder (the images it ships with) are copied to
 // dist/assets/, which installing stores as blobs, and each one's SHA-256 goes in
 // sources.json, so the SDK's `asset("back.png")` gives the hash an `image` node
@@ -26,10 +30,12 @@
 // Its keymap.json, if it has one, gives its actions their first keys. It goes in
 // the manifest, for the compositor: the app's own code never sees it.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Settings: the only app that may show `settings:` links. */
@@ -370,6 +376,47 @@ export function importsOf(js: string): string[] {
   return out;
 }
 
+/** The files that can hold an app's code in dist/, as app-host looks for them. */
+const CODE_FILES = ["sources.json", "app.wasm"];
+
+/** The file of the app in `dir` that holds its built code (dist/sources.json, or
+ * dist/app.wasm for WebAssembly), or undefined if it isn't built. */
+export function codeFile(dir: string): string | undefined {
+  return CODE_FILES.map((f) => join(dir, "dist", f)).find((f) => existsSync(f));
+}
+
+/** Whether the app in `dir` is Rust, built to WebAssembly. */
+export function isRust(dir: string): boolean {
+  return existsSync(join(dir, "Cargo.toml")) && !existsSync(join(dir, "src", "main.ts"));
+}
+
+/** The library a Cargo.toml's crate builds: its name, with `_` for `-`. */
+export function crateName(cargoToml: string): string {
+  const name = /^\[package\][^[]*?^name\s*=\s*"([^"]+)"/ms.exec(cargoToml)?.[1];
+  if (!name) throw new Error("Cargo.toml has no package name");
+  return name.replaceAll("-", "_");
+}
+
+/** Compile the Rust app in `dir` to `out`. */
+function compile(dir: string, out: string): void {
+  const target = "wasm32-wasip2";
+  // Where rustup puts cargo, which a job run by launchd may not have on its PATH.
+  const env = { ...process.env, PATH: `${process.env.PATH}${delimiter}${join(homedir(), ".cargo", "bin")}` };
+  let installed: string | undefined;
+  try {
+    installed = execFileSync("rustup", ["target", "list", "--installed"], { cwd: dir, env, encoding: "utf8" });
+  } catch {
+    // A Rust without rustup: it has the target, or cargo says it hasn't.
+  }
+  if (installed !== undefined && !installed.split("\n").includes(target)) {
+    execFileSync("rustup", ["target", "add", target], { cwd: dir, env, stdio: "inherit" });
+  }
+  // Where this app's cargo puts things, wherever another's was told to.
+  const into = join(dir, "target");
+  execFileSync("cargo", ["build", "--quiet", "--release", "--locked", "--target", target, "--target-dir", into], { cwd: dir, env, stdio: "inherit" });
+  copyFileSync(join(into, target, "release", `${crateName(readFileSync(join(dir, "Cargo.toml"), "utf8"))}.wasm`), out);
+}
+
 export function build(dir: string): Manifest {
   const m = manifest(readFileSync(join(dir, "package.json"), "utf8"));
   const keys = join(dir, "keymap.json");
@@ -386,8 +433,14 @@ export function build(dir: string): Manifest {
   if (files.length > 0) mkdirSync(join(dir, "dist", "assets"));
   for (const f of files) copyFileSync(f.path, join(dir, "dist", "assets", f.name));
   const hashes = Object.fromEntries(files.map((f) => [f.name, f.hash]));
-  const sources = gather(join(dir, "src", "main.ts"), join(REPO, "sdk", "src", "index.ts"), hashes);
-  writeFileSync(join(dir, "dist", "sources.json"), JSON.stringify(sources) + "\n");
+  if (isRust(dir)) {
+    compile(dir, join(dir, "dist", "app.wasm"));
+    rmSync(join(dir, "dist", "sources.json"), { force: true });
+  } else {
+    const sources = gather(join(dir, "src", "main.ts"), join(REPO, "sdk", "src", "index.ts"), hashes);
+    writeFileSync(join(dir, "dist", "sources.json"), JSON.stringify(sources) + "\n");
+    rmSync(join(dir, "dist", "app.wasm"), { force: true });
+  }
   // What esbuild used to write, which would otherwise be installed instead.
   for (const old of ["app.js", "app.js.map"]) rmSync(join(dir, "dist", old), { force: true });
   writeFileSync(join(dir, "dist", "manifest.json"), JSON.stringify(m, null, 2) + "\n");
@@ -402,6 +455,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   for (const dir of dirs) {
     const m = build(resolve(dir));
-    console.log(`built ${m.id} -> ${relative(process.cwd(), join(resolve(dir), "dist"))}/sources.json`);
+    console.log(`built ${m.id} -> ${relative(process.cwd(), codeFile(resolve(dir))!)}`);
   }
 }
