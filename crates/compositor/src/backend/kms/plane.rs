@@ -12,7 +12,7 @@
 //! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it.
 
 use std::collections::HashMap;
-use std::os::fd::{AsFd, AsRawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::sync::{Arc, Weak};
 
 use drm::Device as _;
@@ -79,6 +79,8 @@ pub struct Atomic {
     /// The primary plane's source and destination properties, where it has them:
     /// to show a background smaller than the screen, scaled up (#716).
     primary_size: Option<SizeProps>,
+    /// The primary plane's `IN_FENCE_FD`, if it has one.
+    primary_fence: Option<property::Handle>,
     /// `None` where no overlay plane on this display reads NV12.
     pub video: Option<VideoPlane>,
     /// The plane a window goes on (`--overlay-windows on`), where there's one.
@@ -107,6 +109,7 @@ impl Atomic {
         let primary_props = Props::of(card, primary)?;
         let primary_fb = primary_props.handle("FB_ID")?;
         let primary_size = SizeProps::of(&primary_props).ok();
+        let primary_fence = primary_props.handle(IN_FENCE).ok();
         let video = match VideoPlane::find(card, crtc, &planes) {
             Ok(v) => v,
             Err(e) => {
@@ -132,7 +135,7 @@ impl Atomic {
                 log::warn!("kms: no canvas plane ({e})");
                 None
             });
-        Ok(Atomic { primary, primary_fb, primary_size, video, window, frame, canvas })
+        Ok(Atomic { primary, primary_fb, primary_size, primary_fence, video, window, frame, canvas })
     }
 
     /// The bytes of the planes' own buffers: the window's, the background's and the
@@ -150,7 +153,13 @@ impl Atomic {
 
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
-        PrimaryPlane(self.primary, self.primary_fb, self.primary_size)
+        PrimaryPlane(self.primary, self.primary_fb, self.primary_size, self.primary_fence)
+    }
+
+    /// Whether a commit can be told to wait for a frame's fence, on whichever plane
+    /// the frame goes.
+    pub fn takes_fences(&self) -> bool {
+        self.primary_fence.is_some() && self.frame.as_ref().is_none_or(|f| f.takes_fences())
     }
 }
 
@@ -170,14 +179,36 @@ impl SizeProps {
     }
 }
 
-/// The primary plane, its `FB_ID` property, and its size properties if it has them.
+/// The property of a plane that takes a sync file: the commit waits for it before it
+/// shows the plane's buffer. It's for that one commit, and the file stays the caller's.
+pub(super) const IN_FENCE: &str = "IN_FENCE_FD";
+
+/// Have `req` wait for `fence` before showing what it puts on `plane`.
+pub(super) fn add_fence(
+    req: &mut AtomicModeReq,
+    plane: plane::Handle,
+    prop: Option<property::Handle>,
+    fence: Option<BorrowedFd<'_>>,
+) {
+    if let (Some(prop), Some(fence)) = (prop, fence) {
+        req.add_raw_property(plane.into(), prop, fence.as_raw_fd() as u64);
+    }
+}
+
+/// The primary plane, its `FB_ID` property, and its size and fence properties if it
+/// has them.
 #[derive(Clone, Copy)]
-pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>);
+pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>, Option<property::Handle>);
 
 impl PrimaryPlane {
     /// Show `fb` on it, in `req`.
     pub fn show(self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
         req.add_raw_property(self.0.into(), self.1, u64::from(u32::from(fb)));
+    }
+
+    /// Have `req` wait for `fence` before showing the buffer it puts on it.
+    pub fn fence(self, req: &mut AtomicModeReq, fence: Option<BorrowedFd<'_>>) {
+        add_fence(req, self.0, self.3, fence);
     }
 
     /// Whether it can show a buffer smaller than the screen, scaled up.

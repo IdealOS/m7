@@ -796,7 +796,7 @@ impl Display {
     /// fail with the video anyway, the frame goes without it, and that placement is
     /// refused from then on (the caller draws it on the GPU).
     pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
-        self.flip_with_planes(video, None, None)
+        self.flip_with_planes(video, None, None, None)
     }
 
     /// [`Display::flip_with`], also showing a window on the window plane (or nothing
@@ -805,13 +805,27 @@ impl Display {
     /// the frame goes without it (one frame without the window, which was taken out
     /// of the frame), and that placement is refused from then on. The same goes
     /// for a canvas on the canvas plane ([`Display::prepare_canvas`]).
+    ///
+    /// `fence`: the frame's, if the GPU may still be drawing it. The kernel holds the
+    /// flip until it's signalled, or it's waited for here where the display can't take
+    /// it ([`Display::takes_fences`]). What goes on the other planes has been waited for.
     pub fn flip_with_planes(
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
         canvas: Option<&CanvasShow>,
+        fence: Option<OwnedFd>,
     ) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
+        // Closed on the way out, whatever happens: the kernel keeps the fence itself.
+        let fence = match fence {
+            Some(f) if !self.takes_fences() => {
+                crate::frame_fence::wait(&f)?;
+                None
+            }
+            f => f,
+        };
+        let fence = fence.as_ref().map(AsFd::as_fd);
         let fb = self.buffers[self.back].fb;
         let scale = self.video_scale();
         let (mode, frame_size) = (self.mode_size(), self.render);
@@ -827,6 +841,7 @@ impl Display {
                 Some(_) => primary.show_sized(&mut primary_only, fb, frame_size, mode),
                 None => primary.show(&mut primary_only, fb),
             }
+            primary.fence(&mut primary_only, fence);
             if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
                 f.add(&mut primary_only, None, frame_size, mode);
             }
@@ -838,6 +853,7 @@ impl Display {
                 req = drm::control::atomic::AtomicModeReq::new();
                 primary.show_sized(&mut req, bg, bg_size, mode);
                 f.add(&mut req, Some(alpha), frame_size, mode);
+                f.fence(&mut req, fence);
                 frame_on = true;
             }
             let mut video = video;
@@ -942,6 +958,12 @@ impl Display {
             }
             Err(e) => log::info!("kms: page flips the legacy way ({e}); video is drawn on the GPU"),
         }
+    }
+
+    /// Whether a flip can be given a frame's fence to wait for: with atomic commits (so
+    /// not the first frame), where the planes frames go on take one.
+    pub fn takes_fences(&self) -> bool {
+        self.atomic.as_ref().is_some_and(Atomic::takes_fences)
     }
 
     /// How many times bigger the mode is than the frames, each way: placements are

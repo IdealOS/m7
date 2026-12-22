@@ -366,8 +366,8 @@ pub const BUFFERED_OPAQUE_KEY: &str = "display.buffered_opaque";
 pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// The setting that lets the next frame's CPU work overlap this one's GPU work: the
 /// KMS backend flips to a frame once it's submitted, and the kernel waits for the
-/// GPU. `true` or `false`; on without it, and only where the kernel does wait (see
-/// [`crate::backend::kernel_holds_flips`]).
+/// frame's fence. `true` or `false`; on without it, and only where the GPU's driver
+/// makes fences and the display takes them (see [`crate::backend::Options::gpu_overlap`]).
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
 /// The setting that shows the desktop frame on an overlay plane, over the
 /// background on the primary plane (KMS only, #108): `true` or `false`; on

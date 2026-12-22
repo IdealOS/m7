@@ -158,9 +158,16 @@ pub struct Offscreen {
     /// The device can import dma-bufs, so it can render into scanout buffers.
     pub dmabuf_import: bool,
     /// Return from [`Offscreen::render_to`] and [`Offscreen::render_aliased`]
-    /// once the frame is submitted, not drawn: for a scanout buffer whose flip the
-    /// kernel holds until the GPU is done with it. Their gpu timing is then 0.
+    /// once the frame is submitted, not drawn, leaving a fence to give the display
+    /// with it ([`Offscreen::take_fence`]). Their gpu timing is then 0, or as long as
+    /// the driver took to submit it. Where [`Offscreen::fences_frames`] says no, they
+    /// wait all the same.
     pub skip_gpu_wait: bool,
+    #[cfg(target_os = "linux")]
+    fence: Option<crate::frame_fence::FrameFence>,
+    /// The last frame's fence, until taken.
+    #[cfg(target_os = "linux")]
+    frame_fence: Option<std::os::fd::OwnedFd>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     texture: wgpu::Texture,
@@ -198,22 +205,27 @@ impl Offscreen {
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await
             .map_err(|e| format!("no GPU adapter: {e}"))?;
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                // Rendering straight into KMS scanout buffers (direct scanout) needs
-                // dma-buf import; ask for it wherever the driver has it.
-                required_features: adapter.features() & wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF,
-                // lavapipe, V3DV and virgl all need the conservative limits.
-                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-                // Small memory blocks (8 to 64 MB, not 128 to 256): on a Pi 4 the driver
-                // takes ~200 ms to hand over a big new one, which froze a resize drag
-                // when the buffered compositor made a window a bigger texture. A small
-                // one takes ~20 ms, and frames cost the same.
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| format!("request_device: {e}"))?;
+        let desc = wgpu::DeviceDescriptor {
+            // Rendering straight into KMS scanout buffers (direct scanout) needs
+            // dma-buf import; ask for it wherever the driver has it.
+            required_features: adapter.features() & wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF,
+            // lavapipe, V3DV and virgl all need the conservative limits.
+            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            // Small memory blocks (8 to 64 MB, not 128 to 256): on a Pi 4 the driver
+            // takes ~200 ms to hand over a big new one, which froze a resize drag
+            // when the buffered compositor made a window a bigger texture. A small
+            // one takes ~20 ms, and frames cost the same.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        };
+        #[cfg(target_os = "linux")]
+        let opened = crate::frame_fence::open_device(&adapter, &desc);
+        #[cfg(not(target_os = "linux"))]
+        let opened = None;
+        let (device, queue) = match opened {
+            Some(opened) => opened,
+            None => adapter.request_device(&desc).await.map_err(|e| format!("request_device: {e}"))?,
+        };
         let (texture, view, readback, padded_row) = Self::target(&device, width, height, format);
         let renderer = Renderer::new(&device, &queue, format);
         Ok(Offscreen {
@@ -222,6 +234,10 @@ impl Offscreen {
             aside_timing: FrameTiming::default(),
             dmabuf_import: device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF),
             skip_gpu_wait: false,
+            #[cfg(target_os = "linux")]
+            fence: crate::frame_fence::FrameFence::new(&device),
+            #[cfg(target_os = "linux")]
+            frame_fence: None,
             device,
             queue,
             texture,
@@ -575,6 +591,7 @@ impl Offscreen {
         damage: Option<&[Rect]>,
     ) -> Result<FrameStats, String> {
         let started = Instant::now();
+        self.stage_fence();
         let (stats, index) = self.submit_to(view, size, list, scale, clear, damage);
         let encoded = Instant::now();
         self.wait_unless_skipped(index)?;
@@ -757,6 +774,7 @@ impl Offscreen {
             list,
             clear,
         );
+        self.stage_fence();
         let index = self.queue.submit(Some(encoder.finish()));
         let encoded = Instant::now();
         self.wait_unless_skipped(index)?;
@@ -764,13 +782,61 @@ impl Offscreen {
         Ok(stats)
     }
 
-    /// [`Offscreen::wait`], or with [`Offscreen::skip_gpu_wait`] only let wgpu
-    /// tidy up what earlier frames finished with.
-    fn wait_unless_skipped(&self, index: wgpu::SubmissionIndex) -> Result<(), String> {
-        if !self.skip_gpu_wait {
-            return self.wait(index);
+    /// Whether a frame can leave a fence rather than be waited for: the driver
+    /// exports them ([`crate::frame_fence`]).
+    pub fn fences_frames(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.fence.is_some();
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
+    /// The fence of the frame just drawn with [`Offscreen::skip_gpu_wait`]: the GPU
+    /// may be drawing it until that's signalled. `None` if it's drawn.
+    #[cfg(target_os = "linux")]
+    pub fn take_fence(&mut self) -> Option<std::os::fd::OwnedFd> {
+        self.frame_fence.take()
+    }
+
+    /// Tests: as with a driver that can't export fences.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn stop_fencing(&mut self) {
+        self.fence = None;
+    }
+
+    /// Have the submission about to be made signal the frame's fence, if it won't be
+    /// waited for.
+    fn stage_fence(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.frame_fence = None;
+            if let Some(f) = self.fence.as_ref().filter(|_| self.skip_gpu_wait) {
+                f.stage(&self.queue);
+            }
         }
-        self.device.poll(wgpu::PollType::Poll).map(|_| ()).map_err(|e| format!("poll: {e}"))
+    }
+
+    /// [`Offscreen::wait`], or with [`Offscreen::skip_gpu_wait`] take the frame's
+    /// fence and let wgpu tidy up what earlier frames finished with. Without a fence
+    /// the frame is waited for, and all after one that couldn't be exported.
+    fn wait_unless_skipped(&mut self, index: wgpu::SubmissionIndex) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if let Some(f) = self.fence.as_ref().filter(|_| self.skip_gpu_wait) {
+            match f.export(&self.queue) {
+                Ok(fence) => {
+                    self.frame_fence = fence;
+                    self.poll();
+                    return Ok(());
+                }
+                Err(e) => {
+                    log::warn!("gpu: {e}; frames wait for the GPU from now on");
+                    self.wait(index)?;
+                    self.fence = None;
+                    return Ok(());
+                }
+            }
+        }
+        self.wait(index)
     }
 
     pub fn submit_to(

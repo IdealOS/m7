@@ -39,6 +39,8 @@ pub mod draw;
 pub mod export;
 pub mod follow;
 pub mod fonts;
+#[cfg(target_os = "linux")]
+pub mod frame_fence;
 pub mod groups;
 pub mod headless;
 pub mod html;
