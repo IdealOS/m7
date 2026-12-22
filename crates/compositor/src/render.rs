@@ -6339,6 +6339,36 @@ mod culling_tests {
         (pixels, stats)
     }
 
+    /// How far two frames `width` pixels wide are apart.
+    #[derive(Debug, Default, PartialEq)]
+    struct Apart {
+        /// Pixels that aren't the same.
+        pixels: usize,
+        /// The most any channel of any pixel is off by, of 255.
+        worst: u8,
+        /// The first pixel that far off (x, y), and its colour in each frame.
+        at: Option<([usize; 2], [u8; 4], [u8; 4])>,
+    }
+
+    fn apart(got: &[u8], want: &[u8], width: usize) -> Apart {
+        assert_eq!(got.len(), want.len());
+        let mut out = Apart::default();
+        for (i, (g, w)) in got.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0).enumerate() {
+            let off = g.iter().zip(w).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            out.pixels += usize::from(off > 0);
+            if off > out.worst {
+                out.worst = off;
+                out.at = Some(([i % width, i / width], *g, *w));
+            }
+        }
+        out
+    }
+
+    fn assert_same(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert_eq!(apart.pixels, 0, "{apart:?}");
+    }
+
     /// A small damage over a busy layer draws only what overlaps it, and the
     /// same pixels as a whole frame.
     #[test]
@@ -6355,8 +6385,7 @@ mod culling_tests {
         assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
         let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
         let (want, _) = frame(&mut fresh, &list, None);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 400);
     }
 
     /// Text under an opaque window in front isn't prepared; text only partly under
@@ -6395,8 +6424,7 @@ mod culling_tests {
         let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
         let (got, partial) = frame(&mut t, &list, Some(&damage));
         assert_eq!(partial.texts, 1);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 300);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 20, "the uncovered text shows: {inked}");
     }
@@ -6429,7 +6457,64 @@ mod culling_tests {
         let (want, _) = frame(&mut fresh, &list(&all), None);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 1000, "the text is drawn: {inked}");
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 320);
+    }
+
+    /// TEMPORARY (#297): which part of a partial frame differs from a whole one.
+    /// `all` is a partial frame of everything: the background painted, not cleared,
+    /// and no glyph cut.
+    #[test]
+    fn issue_297_probe() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 320.0, h: 240.0 };
+        let words: Vec<String> = (0..300).map(|i| format!("word{i}")).collect();
+        let body = Rect { x: 8.0, y: 8.0, w: 300.0, h: 224.0 };
+        let damage =
+            [Rect { x: 40.0, y: 70.0, w: 200.0, h: 25.0 }, Rect { x: 0.0, y: 151.5, w: 320.0, h: 9.0 }];
+        for grey in [250u8, 240, 255] {
+            // Straight on the background, then on a card painted in both frames.
+            for card in [false, true] {
+                let Ok(mut t) = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+                    return eprintln!("no GPU adapter: skipped");
+                };
+                let mut quads = vec![quad(screen, Rgba([grey, grey, grey, 255]))];
+                if card {
+                    quads.push(quad(
+                        Rect { x: 1.0, y: 1.0, w: 318.0, h: 238.0 },
+                        Rgba([grey, grey, grey, 255]),
+                    ));
+                }
+                let list = DrawList {
+                    layers: vec![Layer {
+                        key: (1, 0),
+                        quads,
+                        texts: vec![text(1, body, words.join(" "))],
+                        ..Layer::default()
+                    }],
+                    ..DrawList::default()
+                };
+                let (whole, _) = frame(&mut t, &list, None);
+                let (again, _) = frame(&mut t, &list, None);
+                let (all, _) = frame(&mut t, &list, Some(&[screen]));
+                frame(&mut t, &list, None);
+                let (part, _) = frame(&mut t, &list, Some(&damage));
+                eprintln!("probe {} grey {grey} card {card}", t.adapter.name);
+                eprintln!("  whole/whole {:?}", apart(&again, &whole, 320));
+                eprintln!("  all/whole   {:?}", apart(&all, &whole, 320));
+                eprintln!("  part/whole  {:?}", apart(&part, &whole, 320));
+                // Only inside the damage: outside it `part` is the whole frame's.
+                let inside = |p: &[u8]| -> Vec<u8> {
+                    [&p[70 * 1280..95 * 1280], &p[151 * 1280..161 * 1280]]
+                        .concat()
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| i / 320 >= 25 || (40..240).contains(&(i % 320)))
+                        .flat_map(|(_, c)| *c)
+                        .collect()
+                };
+                eprintln!("  part/all    {:?} (inside)", apart(&inside(&part), &inside(&all), 1));
+            }
+        }
     }
 }
