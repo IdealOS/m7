@@ -156,6 +156,12 @@ impl Share {
         self.send(packets)
     }
 
+    /// Whether a viewer the user allowed is watching: only then does the video
+    /// hardware read frames.
+    pub fn watched(&self) -> bool {
+        self.sink.watched()
+    }
+
     /// A frame was drawn and flipped.
     pub fn drew(&mut self) {
         self.pending = true;
