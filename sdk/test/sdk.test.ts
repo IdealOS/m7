@@ -330,6 +330,23 @@ test("a window's app menu items follow a signal, and choosing one calls onMenu",
   assert.deepEqual(chosen, ["Export"]);
 });
 
+test("a window's title may follow a signal", async () => {
+  const host = fresh();
+  const [game, setGame] = signal("Klondike");
+  const opened = openWindow({ title: () => `Cards - ${game()}` }, () => label({ text: "hi" }));
+  assert.equal((host.streams[0].params as { title: string }).title, "Cards - Klondike");
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  assert.ok(!host.commits()[0].some((op) => op.op === "set" && op.id === 1), "it opened with that title");
+  setGame("FreeCell");
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { title: "Cards - FreeCell" } }]);
+  setGame("FreeCell");
+  await tick();
+  assert.equal(host.commits().length, 2);
+});
+
 test("a window's actions follow signals, and run when asked for while enabled", async () => {
   const host = fresh();
   const [on, setOn] = signal(false);

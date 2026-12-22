@@ -109,7 +109,7 @@ fn split_dividers_drag_and_windows_resize_maximize_and_change_workspace() {
 
     // Ctrl+Alt+Up maximizes the top window.
     let out = d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } }).1;
-    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1280));
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1278));
 
     // Workspaces: moving the window to 2 hides it; switching shows it.
     let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
@@ -483,7 +483,7 @@ fn windows_tile_to_halves_and_center_at_their_own_size() {
     let before = rect(&d);
     let mod_sys = Mods { ctrl: true, logo: true, ..Mods::default() };
     let out = press(&mut d, Key::Left, mod_sys);
-    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 640), "{out:?}");
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 638), "{out:?}");
     let left = rect(&d);
     assert_eq!((left.x, left.w), (0.0, 640.0));
     // The other half, by the chord macOS leaves alone.

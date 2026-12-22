@@ -208,6 +208,7 @@ export class Win {
         if (!n) return;
         Object.assign(n.props, op.props);
         for (const [k, v] of Object.entries(op.props)) if (v === null) delete n.props[k];
+        if (op.id === CONTENT && typeof op.props.title === "string") this.title.textContent = op.props.title;
         this.render(n, Object.keys(op.props));
         break;
       }

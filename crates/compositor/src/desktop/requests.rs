@@ -501,6 +501,9 @@ impl Desktop {
                         }
                         self.catch_up_focus();
                         self.refresh_menu();
+                        if self.apps.take_retitled() {
+                            self.show_minimized();
+                        }
                         let value = if style_errors.is_empty() {
                             Value::Null
                         } else {
