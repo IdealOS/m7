@@ -54,6 +54,11 @@ pub trait Source {
     fn poll(&mut self, wait: Duration) -> Result<Polled, String>;
     /// Give buffer `index` back to decode into.
     fn requeue(&mut self, index: u32) -> Result<(), String>;
+    /// Get ready to [`Source::seek`], which is to follow: whether it is, and if not, to be
+    /// asked again. It may need buffers given back first.
+    fn settle(&mut self) -> Result<bool, String> {
+        Ok(true)
+    }
     /// Go on from the keyframe at or before frame `frame`: frames decoded before
     /// never come out. The number of the frame it landed on.
     fn seek(&mut self, frame: u32) -> Result<u32, String>;
@@ -375,6 +380,10 @@ mod h265 {
 
         fn requeue(&mut self, index: u32) -> Result<(), String> {
             self.dec.requeue(index)
+        }
+
+        fn settle(&mut self) -> Result<bool, String> {
+            if self.ready { self.dec.settle() } else { Ok(true) }
         }
 
         fn seek(&mut self, frame: u32) -> Result<u32, String> {

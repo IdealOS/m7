@@ -1506,18 +1506,27 @@ reuses them, and the same clip ran 51 times without trouble. Use
 `decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
 reboot the Pi.
 
-**On screen.** Videos, playing 24 pictures a second in its window on the overlay plane, as
-a share of one core over 8 to 10 s, one run each. No pictures were skipped.
+**On screen.** Videos, playing 24 pictures a second in its window, as a share of one core
+over 8 to 10 s, one run each. On its plane the decoder's picture goes straight to the
+display; with Night Shift on, the GPU draws it.
 
-| Clip | videod | compositor |
-| --- | --- | --- |
-| 1080p H.264 | 7% | 20% |
-| 1080p H.265 | 14% | 12% |
-| 1080p H.265 10-bit | 15% | 11% |
-| 4K H.265 | 22% | 12% |
-| 4K H.265 10-bit | 31% | 13% |
+| Clip | On its plane: videod | compositor | Night Shift: videod | compositor |
+| --- | --- | --- | --- | --- |
+| 1080p H.264 | 7% | 22% | 5% | 30% |
+| 1080p H.265 | 14% | 12% | 12% | 29% |
+| 1080p H.265 10-bit | 17% | 12% | 13% | 32% |
+| 4K H.265 | 26% | 17% | 20% | 36% |
+| 4K H.265 10-bit | 38% | 22% | 29% | 47% |
 
-Not tested yet: seeking, two videos, full screen, and drawing by the GPU.
+videod skipped no pictures in any of these. Maximized on the 3440x1440 display, video on
+its plane is as smooth, but with Night Shift the compositor draws only 11 to 12 frames a
+second, 8-bit or 10-bit, so about half the pictures aren't seen. (videod doesn't count
+those: it had sent them.) H.264 wasn't measured that way.
+
+A seek lands in about 30 ms at 1080p and 100 ms at 4K.
+
+Not tested yet: two videos at once, posters, another window over the video, stopping
+videod while it plays, and the large clips' pixels.
 
 **A kernel warning.** Closing a 4K video logged this, once for each picture still queued
 with the decoder:
@@ -1534,8 +1543,16 @@ bytes, until a restart. It isn't the path that hung the Pi, which needs a reques
 from the interrupt handler.
 
 `v4l2` now has the decoder finish what it has (three pictures at most) before it stops, on
-closing, seeking and errors, and videod closes its videos on SIGTERM. A videod killed
-outright (SIGKILL, a crash) can still cause it: only a fix in the driver would help.
+closing, seeking and errors, and videod closes its videos on SIGTERM. That got rid of the
+warning in 11 closes out of 12. The last came just after a screenshot, which stops the
+compositor for more than a second. Most likely it held every spare buffer by then, so the
+decoder had nowhere to write and couldn't finish: a test reproduces that, though the log
+doesn't prove it's what happened. Closing now reuses the pictures the compositor holds but
+will never show, and a seek waits for it to give them back. Those two haven't run on the Pi.
+
+A videod killed outright (SIGKILL, a crash) can still cause it: only a fix in the driver
+would help. Raspberry Pi's `rpi-6.18.y` branch has one (its `hevc_d_queue_cleanup` completes
+the request too); `stable_20261127`, which the image uses, doesn't.
 
 ## Spike M: small language models on the Pi 4, for the PDF indexer
 
