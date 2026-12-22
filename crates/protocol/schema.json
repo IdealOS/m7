@@ -9593,6 +9593,10 @@
             "string",
             "null"
           ]
+        },
+        "drawn": {
+          "description": "Draw the desktop again offscreen, rather than read back what the monitor\nshows: without the cursor, or colours changed for the monitor.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -9600,6 +9604,11 @@
     "ScreenshotResult": {
       "description": "Result of `screenshot`: the PNG's size, in pixels.",
       "properties": {
+        "captured": {
+          "default": false,
+          "description": "It's what the monitor showed, the cursor and all, not drawn again offscreen.",
+          "type": "boolean"
+        },
         "height": {
           "format": "uint32",
           "minimum": 0,

@@ -13,10 +13,11 @@ impl Desktop {
             }
             Call::Cancel { id } if self.sharing.cancel(id) => {}
             Call::Grants(table) => self.take_grants(table),
-            Call::Screenshot { id, from, params, fd } => {
-                let result = self.screenshot(from.as_ref(), params, fd);
-                self.outbox.push(Out::Respond { id, result });
-            }
+            Call::Screenshot { id, from, params, fd } => match self.shot(id, from.as_ref(), params, fd) {
+                Ok((shot, true)) if self.captures => self.shots.push(shot),
+                Ok((shot, _)) => self.finish_shot(shot, None),
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+            },
             Call::Theme { dark } => {
                 log::info!("desktop: {} theme", if dark { "dark" } else { "light" });
                 self.scene.set_dark(dark);

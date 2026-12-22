@@ -3874,10 +3874,22 @@ export type ScreenInfo = {
  * Params of `screenshot`: the whole screen, or with `app` that app's frontmost
  * window and a little of the desktop around it.
  */
-export type ScreenshotParams = { app?: string | null };
+export type ScreenshotParams = {
+  app?: string | null;
+  /**
+   * Draw the desktop again offscreen, rather than read back what the monitor
+   * shows: without the cursor, or colours changed for the monitor.
+   */
+  drawn?: boolean;
+};
 
 /** Result of `screenshot`: the PNG's size, in pixels. */
-export type ScreenshotResult = { width: number; height: number };
+export type ScreenshotResult = {
+  width: number;
+  height: number;
+  /** It's what the monitor showed, the cursor and all, not drawn again offscreen. */
+  captured?: boolean;
+};
 
 /** Params of `search`: documents containing every word of `text`, best first. */
 export type SearchParams = {

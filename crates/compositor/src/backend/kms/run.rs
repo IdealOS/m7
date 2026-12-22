@@ -205,6 +205,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
+    // Screenshots are read back from the display, where it can (writeback.rs).
+    desktop.set_captures(true);
     desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
@@ -617,6 +619,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         display.draw_background(&mut target);
+        // Screenshots asked for since, now what they show is on its way to the screen.
+        // Where it can't be read back (or is off), they're drawn offscreen.
+        for shot in desktop.take_shots() {
+            let image = if dark || first { Err("nothing is on screen".into()) } else { display.capture() };
+            if let Err(e) = &image {
+                log::info!("kms: the screenshot is drawn offscreen: {e}");
+            }
+            desktop.finish_shot(shot, image.ok());
+        }
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
         if !dark && follow.frame() {
