@@ -39,6 +39,13 @@
 //! 10-bit video, with the modifier [`columns_modifier`]. `stride` is then a column's
 //! width, 128, and `chroma_offset` where the first column's chroma starts.
 //!
+//! **Pixels an app draws itself.** An app has no name on the bus to attach to, so it
+//! goes the other way: it asks the compositor to `offer_surface`
+//! ([`OfferSurfaceParams`]), a streamed request whose parts ([`SurfaceEvent`]) say
+//! how big it's shown and what's done to it, and sends each frame with
+//! `draw_surface` ([`DrawSurfaceParams`]). A `surface` node of the app's with that
+//! `id` and no `service` shows it. app-host does this for apps (`crates/app-host/src/surface.rs`).
+//!
 //! The service checks that the session is the app's: an app may only show its own,
 //! and only a system service may act for an app (`"as"`: the app's id, or
 //! `conn:N` for a tool's connection, as an app run with `app-host --bundle` is).
@@ -133,6 +140,44 @@ pub enum SurfacePart {
     Frame { buffer: u32, seq: u64 },
     /// Something in the surface was copied or cut: put `text` on the clipboard.
     Clipboard { text: String },
+}
+
+/// Most surfaces one app offers at once.
+pub const MAX_OFFERED: usize = 16;
+
+/// Params of the compositor's `offer_surface`, a streamed request: a surface the
+/// app draws, shown by its `surface` node with this `id` and no `service`. (The
+/// newest such node, if there are several.) It lasts as long as the request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OfferSurfaceParams {
+    pub id: String,
+}
+
+/// A part of `offer_surface`'s streamed answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SurfaceEvent {
+    /// A node shows it, this many pixels big, `scale` of which make a logical one:
+    /// time to draw it. Again when the size changes, or another node shows it.
+    Size { width: u32, height: u32, scale: f32 },
+    /// Whether it can be seen now (see [`VisibleParams`]).
+    Visible { visible: bool },
+    /// The user did something to it.
+    Input { event: SurfaceInput },
+}
+
+/// Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top
+/// first and packed, in the shared memory whose descriptor comes with the request.
+/// It's shown at the node's size, whatever its own. The answer (null) comes once
+/// it's been copied out, and the memory may be drawn into again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DrawSurfaceParams {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is

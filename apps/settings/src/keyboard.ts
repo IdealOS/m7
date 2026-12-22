@@ -1,5 +1,6 @@
 // The Keyboard section's keymaps: which one is in use, which keys Mod and Sys
-// are, and every action with its keys, to change by pressing others.
+// are, which modifiers ask what of a drag or a click, and every action with its
+// keys, to change by pressing others.
 
 import {
   button,
@@ -11,6 +12,7 @@ import {
   request,
   select,
   signal,
+  textControl,
   textField,
   untrack,
   vstack,
@@ -36,12 +38,18 @@ import {
   nameProblem,
   originText,
   placeText,
+  pointerChoices,
+  pointerKey,
+  pointerLabel,
+  pointerNamed,
   PROFILE_PREFIX,
   profileFrom,
   putBack,
   removeKeys,
   rows,
   withMod,
+  withPointer,
+  type PointerName,
   type Profile,
   type Row,
 } from "./keymap.ts";
@@ -58,6 +66,9 @@ interface Taking {
 }
 
 const muted = (text: () => string) => label({ text, color: "$muted", size: 13, hidden: () => text() === "" });
+
+/** The field that searches the shortcuts, to focus from code. */
+export const shortcutSearch = textControl();
 
 /** The keymap part of the section. `window` is Settings' window, whose keys are heard. */
 export function keymapPart(shown: () => boolean, window: () => number): UiNode {
@@ -224,6 +235,23 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
       }),
       muted(() => about),
     );
+  const modKeys = () => described() ?? { mod_key: "command", sys_key: "ctrl" };
+  /** What the profile in use says of the pointer. The shipped ones say nothing. */
+  const pointer = () => profileFrom(isShipped() ? undefined : stored(current()), modKeys()).pointer;
+  const pointerModifier = (text: string, name: PointerName, about: string) =>
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text, w: 120 }),
+      select({
+        options: () => pointerChoices(modKeys()),
+        value: () => pointerLabel(pointerKey(pointer(), name), modKeys()),
+        onChange: (l) => {
+          const key = pointerNamed(l, untrack(modKeys));
+          if (key !== undefined) change((p) => withPointer(p, name, key));
+        },
+      }),
+      muted(() => about),
+    );
   const rename = (name: string) => {
     const old = untrack(current);
     const to = name.trim();
@@ -295,8 +323,12 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
       (key) => change((p) => ({ ...p, sys_key: key })),
       "For windows and workspaces.",
     ),
+    hstack({ padding: [8, 0, 0, 0] }, label({ text: "While Dragging and Clicking", weight: "bold", size: 13, color: "$muted" })),
+    pointerModifier("Keep straight", "constrain", "In one direction, or in proportion."),
+    pointerModifier("Add to selection", "add-to-selection", "Clicks add to it, or take away."),
+    pointerModifier("Drag a copy", "duplicate", "Leaves the original where it was."),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
-    hstack({ padding: [8, 0, 0, 0] }, textField({ placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
+    hstack({ padding: [8, 0, 0, 0] }, textField({ control: shortcutSearch, placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
     muted(() => (waiting() === null ? "" : "Press the keys, or Escape to stop.")),
     each(
       list,

@@ -188,13 +188,13 @@ export function sourceMetrics(rev: string): Metrics {
   return m;
 }
 
-/** The size of each app's built code: apps/<name>/dist/sources.json, or the
- * bundle (dist/app.js) older commits built. */
+/** The size of each app's built code: apps/<name>/dist/sources.json (or
+ * app.wasm), or the bundle (dist/app.js) older commits built. */
 export function bundleMetrics(appsDir = join(REPO, "apps")): Metrics {
   const m: Metrics = {};
   let total = 0;
   for (const name of readdirSync(appsDir).sort()) {
-    const f = ["sources.json", "app.js"].map((file) => join(appsDir, name, "dist", file)).find((p) => existsSync(p));
+    const f = ["sources.json", "app.wasm", "app.js"].map((file) => join(appsDir, name, "dist", file)).find((p) => existsSync(p));
     if (f === undefined) continue;
     const size = statSync(f).size;
     m[`bundle.${name}_bytes`] = size;

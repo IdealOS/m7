@@ -10,7 +10,7 @@ exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.90"
+rust-version = "1.95"
 
 [workspace.dependencies]
 rustc-hash = "2"
@@ -30,9 +30,9 @@ cosmic-text = "0.19"
 osfonts = { path = "crates/osfonts" }
 # The HTML renderer, its fonts and its CPU painter, from their own repository
 # (IdealOS/simplehtml), pinned to a commit: move the rev to take changes.
-simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
-simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
-simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
+simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "1be8856ea01fe66a9f68df9288725b35b86ffe80" }
+simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "1be8856ea01fe66a9f68df9288725b35b86ffe80" }
+simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "1be8856ea01fe66a9f68df9288725b35b86ffe80" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to

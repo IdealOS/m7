@@ -27,6 +27,14 @@
             "depth": 0,
             "page": 3
           }
+        ],
+        "source": {
+          "path": "Documents/quick-start.pdf"
+        },
+        "created": 1794700800000,
+        "tags": [
+          "guide",
+          "start here"
         ]
       }
     },
@@ -35,12 +43,19 @@
       "data": {
         "blob": {
           "$blob": {
-            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+            "text": "%PDF-1.7\n% stands in for a PDF: the table shows only what the document says about it\n"
           }
         },
         "type": "application/pdf",
         "title": "Invoice 2026-0142",
-        "pages": 1
+        "pages": 1,
+        "source": {
+          "path": "Documents/Bills/invoice-2026-0142.pdf"
+        },
+        "created": 1793750400000,
+        "tags": [
+          "bills"
+        ]
       }
     },
     {
@@ -48,17 +63,28 @@
       "data": {
         "blob": {
           "$blob": {
-            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+            "text": "%PDF-1.7\n% stands in for a PDF: the table shows only what the document says about it\n"
           }
         },
         "type": "application/pdf",
         "title": "Ridge Loop Trail Guide",
-        "pages": 2
+        "pages": 2,
+        "source": {
+          "path": "Documents/ridge-loop-trail.pdf"
+        },
+        "created": 1781352000000,
+        "tags": [
+          "hiking",
+          "maps"
+        ]
       }
     }
   ],
   "steps": [
-    "Ideal OS Quick Start"
+    "Ideal OS Quick Start",
+    {
+      "key": "enter"
+    }
   ],
   "window": "last",
   "fit": false

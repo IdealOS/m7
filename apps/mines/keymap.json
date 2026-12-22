@@ -1,5 +1,6 @@
 {
   "F": "mines.flag",
   "H": "mines.hint",
-  "N": "mines.again"
+  "N": "mines.again",
+  "T": "mines.tea"
 }

@@ -7,7 +7,7 @@
 // the lists follow the database as it changes, from here or anywhere else.
 
 import style from "./style.css";
-import { openWindow, split, textControl, vstack, type AppAction } from "@idealos/sdk";
+import { findAction, openWindow, split, textControl, vstack, type AppAction } from "@idealos/sdk";
 import { detailPane } from "./detail.ts";
 import { listPane } from "./list.ts";
 import { sidebar } from "./sidebar.ts";
@@ -16,12 +16,14 @@ import { createStore } from "./store.ts";
 /** What Tasks does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
-await openWindow({ title: "Tasks", width: 1120, height: 720, style, menu: [{ action: "new-document" }], actions: () => actions() }, () => {
+await openWindow({ title: "Tasks", width: 1120, height: 720, style, menu: [{ action: "new-document" }, { action: "find" }], actions: () => actions() }, () => {
   const s = createStore();
   const title = textControl();
+  const search = textControl();
   const list = listPane(s, { editTitle: () => title.focus() });
   actions = () => [
     { id: "new-document", label: "New Task", run: s.newTodo },
+    findAction(search, "Find Task"),
     { id: "undo", enabled: s.undoable() !== null, run: s.undo },
     ...list.actions(),
   ];
@@ -29,7 +31,7 @@ await openWindow({ title: "Tasks", width: 1120, height: 720, style, menu: [{ act
     { grow: 1 },
     split(
       { ratio: 0.22, grow: 1 },
-      sidebar(s),
+      sidebar(s, search),
       split({ ratio: 0.58, grow: 1 }, list.node, detailPane(s, title)),
     ),
   );

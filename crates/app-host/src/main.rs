@@ -4,10 +4,11 @@
 //! app-host --app ID        run installed app ID (what session's `launch` starts)
 //! app-host --source DIR    run the app in DIR straight from its TypeScript
 //!                          sources, read as they're imported (development)
-//! app-host --bundle FILE   run a packed app (dist/sources.json) or a JavaScript
-//!                          bundle (app.js) directly
+//! app-host --bundle FILE   run a packed app (dist/sources.json), a WebAssembly
+//!                          component (app.wasm) or a JavaScript bundle (app.js)
+//!                          directly
 //! app-host --install DIR   install each DIR/*/{manifest.json,sources.json}
-//!                          (or app.js), launching the ones marked autostart;
+//!                          (or app.wasm, or app.js), launching the ones marked autostart;
 //!                          then exit
 //! ```
 //!
@@ -99,6 +100,10 @@ async fn run(mode: Mode) -> Result<ExitCode, String> {
         Exit::Idle => ExitCode::SUCCESS,
         Exit::Failed(e) => {
             log::error!("app-host: {name} failed to load: {e}");
+            ExitCode::FAILURE
+        }
+        Exit::Crashed(e) => {
+            log::error!("app-host: {name} crashed: {e}");
             ExitCode::FAILURE
         }
     })

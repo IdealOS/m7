@@ -40,6 +40,17 @@ class FakeHost {
   exit() {}
 }
 
+/** The nodes `host` was asked to make, with the props they have now. */
+function nodesOf(host: FakeHost): { id: number; type?: string; props: Record<string, unknown> }[] {
+  const nodes = new Map<number, { id: number; type?: string; props: Record<string, unknown> }>();
+  for (const op of host.commits.flat()) {
+    if (op.id === undefined) continue;
+    if (op.op === "create") nodes.set(op.id, { id: op.id, type: op.type, props: { ...op.props } });
+    else if (op.op === "set") Object.assign(nodes.get(op.id)?.props ?? {}, op.props);
+  }
+  return [...nodes.values()];
+}
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("the album grid keeps its list and its rows when the columns change", async () => {
@@ -113,4 +124,51 @@ test("the album grid keeps the album first in view on top when the columns chang
   assert.ok(ops.some((op) => op.op === "set" && op.id === list.id && op.props?.scroll_to_row === 10));
   const rowsMade = ops.filter((op) => op.op === "set" && typeof op.props?.index === "number").map((op) => op.props?.index);
   assert.deepEqual(rowsMade, [10, 11, 12, 13, 14, 15]);
+});
+
+test("clicking an album's cover opens it, picture or not, as its title does", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  const albums = [
+    { key: "with", title: "With", artist: "Someone", artwork: "abc", tracks: [] },
+    { key: "without", title: "Without", artist: "Someone", tracks: [] },
+  ];
+  const opened: string[] = [];
+  const window = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, () => 2, (a) => opened.push(a.key)));
+  host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
+  await window;
+  await tick();
+  const made = (type: string, props: Record<string, unknown> = {}) =>
+    nodesOf(host)
+      .filter((n) => n.type === type && Object.entries(props).every(([k, v]) => n.props[k] === v))
+      .map((n) => n.id);
+  host.streams[0].part({ kind: "event", node: made("vlist")[0], event: "range", value: [0, 0] });
+  await tick();
+  const click = (node: number | undefined) => {
+    assert.ok(node !== undefined, "it was made");
+    host.streams[0].part({ kind: "event", node, event: "click" });
+  };
+  click(made("image", { blob: "abc" })[0]);
+  click(made("button", { label: "W", hidden: false })[0]);
+  click(made("button", { label: "With" })[0]);
+  assert.deepEqual(opened, ["with", "without", "with"]);
+});
+
+test("an album's title and artist take one line each, however long, so tiles are the same height", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  const artist = "Pyotr Ilyich Tchaikovsky; Berliner Philharmoniker, Sir Simon Rattle";
+  const albums = [{ key: "n", title: "The Nutcracker, Op. 71 (Complete Ballet in Two Acts)", artist, tracks: [] }];
+  const window = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, () => 1, () => {}));
+  host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
+  await window;
+  await tick();
+  const created = (type: string) => nodesOf(host).filter((n) => n.type === type);
+  host.streams[0].part({ kind: "event", node: created("vlist")[0].id, event: "range", value: [0, 0] });
+  await tick();
+  const label = created("label").find((n) => n.props.text === artist);
+  assert.equal(label?.props.truncate, true);
+  // A button's label is always one line, cut off at its widest.
+  const title = created("button").find((n) => n.props.label === albums[0].title);
+  assert.equal(title?.props.max_w, 150);
 });

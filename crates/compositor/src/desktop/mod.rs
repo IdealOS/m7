@@ -275,6 +275,14 @@ pub enum Call {
         part: Value,
         fds: Vec<std::os::fd::OwnedFd>,
     },
+    /// A frame of a surface the app draws itself, in the shared memory that came
+    /// with it ([`protocol::surface::DrawSurfaceParams`]).
+    DrawSurface {
+        id: u64,
+        from: Option<Sender>,
+        params: Value,
+        fds: Vec<std::os::fd::OwnedFd>,
+    },
     /// Surface node `node`'s attachment ended (or couldn't be made).
     SurfaceEnd {
         node: NodeId,
@@ -1096,6 +1104,9 @@ pub struct Desktop {
     term_click: Option<(NodeId, terminal::Place, u8, Instant)>,
     /// Surface nodes' sessions and buffers.
     surfaces: HashMap<NodeId, surface::View>,
+    /// The surfaces apps draw themselves, by app ([`crate::apps::owner_name`]) and
+    /// id: the `offer_surface` request each is, whose parts tell the app about it.
+    offers: HashMap<(String, String), u64>,
     /// The bytes of each root child's buffers (a window's frame's) as last drawn,
     /// which the backend passes on from its renderer: for the inspector.
     buffer_bytes: HashMap<NodeId, u64>,
@@ -1295,6 +1306,7 @@ impl Desktop {
             terms: HashMap::new(),
             term_click: None,
             surfaces: HashMap::new(),
+            offers: HashMap::new(),
             buffer_bytes: HashMap::new(),
             surface_press: None,
             pixel_scale: 1.0,

@@ -43,7 +43,7 @@ pub const ATTACHMENT_DOCS: &str = "attachmentDocs";
 /// An email's fields for knowing what's stored and merging labels: what bulk
 /// queries ask for, since whole emails (up to 512 KB of text and HTML each) would
 /// overflow a bus message (4 MiB).
-const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "date", "labels", "gmailLabels", "pending"];
+const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "date", "subject", "labels", "gmailLabels", "pending"];
 /// An email's fields a `Thread` is summed up from.
 const THREAD_FIELDS: &[&str] = &["threadId", "subject", "snippet", "from", "date", "labels", "attachments"];
 
@@ -1084,6 +1084,10 @@ impl<D: Docs> Engine<D> {
                 }
                 Err(e) => {
                     log::warn!("maild: Gmail refused a change ({e}); putting the labels back");
+                    // Mail shows it: the thread comes back to its list.
+                    let subject = text(&emails[0], "subject").unwrap_or_default();
+                    let why = json!({"at": (self.clock)(), "subject": subject, "why": e.to_string()});
+                    self.note(json!({"refused": why})).await?;
                     for e in &emails {
                         let base = gmail_labels_of(e);
                         let patch = changes(e, label_fields(&base, &base, false));
@@ -1594,6 +1598,12 @@ mod tests {
             (email.data["labels"].clone(), email.data.get("pending")),
             (json!(["INBOX", "IMPORTANT", "STARRED"]), None)
         );
+        // The thread is as it was too, and Mail can say why.
+        let t = e.one(THREAD, json!({"$id": photos.id})).await.unwrap().unwrap();
+        assert!(!t.data["labels"].as_array().unwrap().contains(&json!("Label_99")));
+        let refused = &e.account().await.unwrap().unwrap().data["refused"];
+        assert_eq!(refused["subject"], "Photos from the hike");
+        assert!(refused["at"].is_i64() && refused["why"].is_string(), "{refused}");
     }
 
     #[tokio::test]

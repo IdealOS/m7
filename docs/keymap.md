@@ -124,8 +124,12 @@ or `false` for none, and one it doesn't name keeps its default:
 An app hears the names in its [click and track events](sdk/ui.md#modifiers-on-clicks-and-drags),
 never the keys. The compositor goes by them too where it does the dragging: on a canvas
 that's [edited](api.md). The keys that go with the arrows there (`Shift` for further, `Alt`
-to resize), and those that select rows in lists and text, are still fixed. Settings keeps
-a profile's `pointer` but doesn't show it yet.
+to resize), and those that select rows in lists and text, are still fixed. `Mod` or `Sys`
+held also stops what's dragged there from snapping, so if one of them asks for something
+here, it does both.
+
+Settings > Keyboard sets them under "While Dragging and Clicking". It shows `Mod` and `Sys`
+with the keys they are now, and leaves out of the profile what has its default.
 
 ## Devices
 
@@ -224,7 +228,10 @@ With several, it's the simplest one. The Edit menu's items are the editing actio
 
 ### App
 
-The focused app's, if it has them. One it doesn't have does nothing.
+The focused app's, if it has them. One it doesn't have does nothing. `find` goes to the
+search field in every app that has one. In the Editor it finds words in the document, and
+`Mod+Shift+F` searches the list of documents; in Web, Settings and the Inspector it works
+while a part with a search shows.
 
 | Action | Does | Keys |
 |---|---|---|

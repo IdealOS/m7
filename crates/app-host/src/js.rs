@@ -11,11 +11,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rquickjs::function::Opt;
-use rquickjs::{CatchResultExt, Context, Function, Module, Object, Runtime, promise::PromiseState};
+use rquickjs::{
+    ArrayBuffer, CatchResultExt, Context, Function, Module, Object, Runtime, promise::PromiseState,
+};
 
 use crate::host::{Event, Host, MAX_STORED};
 use crate::modules::{App, AppLoader};
-use crate::runtime::{Engine, LoadStats, MEMORY_LIMIT};
+use crate::runtime::{Engine, Exit, LoadStats, MEMORY_LIMIT};
 
 const PRELUDE: &str = include_str!("prelude.js");
 
@@ -116,7 +118,7 @@ impl JsEngine {
 
 impl Engine for JsEngine {
     /// Run the pending jobs (promise reactions).
-    fn settle(&mut self) -> Result<(), String> {
+    fn settle(&mut self) -> Result<(), Exit> {
         loop {
             match self.runtime.execute_pending_job() {
                 Ok(true) => {}
@@ -132,7 +134,7 @@ impl Engine for JsEngine {
         }
         // A module whose top level threw (or rejected) failed to load.
         match self.context.with(|ctx| load_failure(&ctx)) {
-            Some(failure) => Err(failure),
+            Some(failure) => Err(Exit::Failed(failure)),
             None => Ok(()),
         }
     }
@@ -259,6 +261,17 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Host) -> rquickjs::Result<
     obj.set("htmlPage", Function::new(ctx.clone(), move |id: u64, hash: String| h.html_page(id, hash))?)?;
     let h = host.clone();
     obj.set("htmlString", Function::new(ctx.clone(), move |id: u64, html: String| h.html_string(id, html))?)?;
+    let h = host.clone();
+    obj.set("surface", Function::new(ctx.clone(), move |id: u64, name: String| h.surface(id, name))?)?;
+    let h = host.clone();
+    obj.set(
+        "draw",
+        Function::new(ctx.clone(), move |id: u64, width: u32, height: u32, pixels: ArrayBuffer| {
+            // SAFETY: copied at once, before any JavaScript could change or free them.
+            let rgba = unsafe { pixels.as_bytes() }.unwrap_or_default().to_vec();
+            h.draw(id, width, height, rgba);
+        })?,
+    )?;
     let h = host.clone();
     obj.set("cancel", Function::new(ctx.clone(), move |id: u64| h.cancel(id))?)?;
     let h = host.clone();

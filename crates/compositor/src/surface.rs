@@ -11,6 +11,11 @@
 //! the desktop hands a buffer back only once a newer frame has been drawn. Video
 //! comes this way as NV12 ([`SharedFormat::Nv12`]), which the renderer converts to
 //! RGB on the GPU.
+//!
+//! A node with no `service` shows pixels its own app draws: the app offers the
+//! surface and hears of its size and input as parts of that request
+//! ([`protocol::surface::OfferSurfaceParams`]).
+//!
 //! The node's size, in screen pixels, is sent as the surface's size, and the
 //! pointer and keys go to the service in those pixels.
 
@@ -33,6 +38,7 @@ use crate::input::{Key, Mods};
 /// One surface node's session and its latest frame.
 #[derive(Debug)]
 pub struct View {
+    /// Empty for a surface the app draws itself.
     pub service: String,
     pub session: String,
     /// Who it's shown for, which the compositor acts as: an app's id, or `conn:N`
@@ -55,6 +61,8 @@ pub struct View {
     /// Whether the service was last told the surface can be seen (see
     /// [`protocol::surface::VisibleParams`]): yes until told otherwise.
     pub visible: bool,
+    /// Frames shown of a surface the app draws itself, which numbers them here.
+    pub drawn: u64,
 }
 
 #[derive(Debug)]
@@ -208,7 +216,13 @@ impl View {
             key: None,
             shown: None,
             visible: true,
+            drawn: 0,
         }
+    }
+
+    /// Whether the app draws it itself, rather than a service.
+    pub fn is_own(&self) -> bool {
+        self.service.is_empty()
     }
 
     /// Params for a request about this session, made as its app.

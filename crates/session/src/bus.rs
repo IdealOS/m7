@@ -415,7 +415,13 @@ mod tests {
         assert!(link.has_network("org.example.web"));
         assert!(!link.has_network("org.example.notes"));
         drop(broker);
-        assert!(!link.poll());
+        // Another test starting a program can hold a copy of the broker's end for
+        // a moment, between fork and exec, so the link may not close at once.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while link.poll() {
+            assert!(Instant::now() < deadline, "the link is still up after the broker closed");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// At boot the adopt requests wait in session's socket until busd starts

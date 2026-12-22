@@ -1,7 +1,8 @@
 //! Running an app: its engine, timers and the bus, on one thread.
 //!
-//! An [`Engine`] runs the app's code; JavaScript's is QuickJS ([`crate::js`]). What
-//! the app starts, it starts on its [`Host`], and hears back about as events.
+//! An [`Engine`] runs the app's code: QuickJS for JavaScript ([`crate::js`]),
+//! Wasmtime for WebAssembly ([`crate::wasm`]). What the app starts, it starts on its
+//! [`Host`], and hears back about as events.
 //!
 //! The loop lets the engine finish what it's doing (promise reactions, in
 //! JavaScript), then waits for the next bus answer or timer, delivers it, and
@@ -17,15 +18,16 @@ use tokio::sync::mpsc;
 use crate::host::{Event, Host};
 use crate::js::{Code, JsEngine};
 use crate::modules::App;
+use crate::wasm::{self, WasmEngine};
 
-/// Most memory an app may use: its QuickJS heap.
+/// Most memory an app may use: its QuickJS heap, or its WebAssembly memory.
 pub const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 
 /// What runs an app's code, once it has started.
 pub(crate) trait Engine {
     /// Finish everything the last events started, before the loop waits. An error
     /// is why the app can't go on, such as a module that threw while loading.
-    fn settle(&mut self) -> Result<(), String>;
+    fn settle(&mut self) -> Result<(), Exit>;
 
     /// Hand the app `events`, in order. Its mistakes in handling one are logged.
     fn dispatch(&mut self, events: Vec<Event>);
@@ -38,8 +40,10 @@ pub enum Exit {
     Code(i32),
     /// Nothing left to wait for.
     Idle,
-    /// The bundle threw while loading.
+    /// It didn't load: why. A bundle threw while loading, say.
     Failed(String),
+    /// It stopped at a mistake it can't go on after: a WebAssembly trap, and the stack.
+    Crashed(String),
 }
 
 /// What to run.
@@ -48,6 +52,8 @@ pub enum Program {
     Bundle { name: String, source: String },
     /// The app's sources, a module each.
     Sources(App),
+    /// A WebAssembly component (see `sdk/wit/app.wit`).
+    Wasm(Vec<u8>),
 }
 
 /// How loading went: the time from a fresh runtime to the app's modules all
@@ -79,16 +85,26 @@ pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -
 }
 
 impl Program {
-    /// The app in file `path`: packed sources (a `sources.json`), or else a bundle.
+    /// The app in file `path`: a WebAssembly component, packed sources (a
+    /// `sources.json`), or else a bundle.
     pub fn read(path: &std::path::Path) -> Result<Program, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let name = path.display().to_string();
-        if path.file_name().and_then(|n| n.to_str()) == Some(crate::install::SOURCES_FILE) {
-            let sources = crate::modules::Sources::parse(&text).map_err(|e| format!("{name}: {e}"))?;
-            Ok(Program::Sources(App::packed(sources)))
-        } else {
-            Ok(Program::Bundle { name, source: text })
+        let code = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let sources = path.file_name().and_then(|n| n.to_str()) == Some(crate::install::SOURCES_FILE);
+        Program::of(path.display().to_string(), code, sources)
+    }
+
+    /// The app called `name` whose code is `code`: WebAssembly if it starts as that
+    /// does, else packed `sources`, or a bundle.
+    pub(crate) fn of(name: String, code: Vec<u8>, sources: bool) -> Result<Program, String> {
+        if code.starts_with(wasm::MAGIC) {
+            return Ok(Program::Wasm(code));
         }
+        let text = String::from_utf8(code).map_err(|e| format!("{name}: {e}"))?;
+        if !sources {
+            return Ok(Program::Bundle { name, source: text });
+        }
+        let sources = crate::modules::Sources::parse(&text).map_err(|e| format!("{name}: {e}"))?;
+        Ok(Program::Sources(App::packed(sources)))
     }
 }
 
@@ -98,7 +114,8 @@ pub async fn run_program(bus: Client, program: Program, app: Option<&str>) -> Re
 }
 
 /// [`run_program`], running script `preamble` before the app (after the
-/// prelude): the picture-taking examples stop the clock with one.
+/// prelude): the picture-taking examples stop the clock with one. A WebAssembly
+/// app has no use for it.
 pub async fn run_program_with(
     bus: Client,
     program: Program,
@@ -106,10 +123,16 @@ pub async fn run_program_with(
     preamble: Option<&str>,
 ) -> Result<Exit, String> {
     let (host, queue) = Host::new(bus);
-    match JsEngine::start(&host, program.into(), app, preamble)? {
-        Err(e) => Ok(Exit::Failed(e)),
-        Ok(mut engine) => Ok(run_engine(&mut engine, host, queue).await),
-    }
+    Ok(match program.code() {
+        Ok(js) => match JsEngine::start(&host, js, app, preamble)? {
+            Err(e) => Exit::Failed(e),
+            Ok(mut engine) => run_engine(&mut engine, host, queue).await,
+        },
+        Err(wasm) => match WasmEngine::start(&host, &wasm, app)? {
+            Err(e) => Exit::Failed(e),
+            Ok(mut engine) => run_engine(&mut engine, host, queue).await,
+        },
+    })
 }
 
 /// Load `program` and stop once its modules have been evaluated, saying how long
@@ -117,14 +140,17 @@ pub async fn run_program_with(
 pub fn load(bus: Client, program: Program) -> Result<Result<LoadStats, String>, String> {
     let started = Instant::now();
     let (host, _queue) = Host::new(bus);
-    Ok(JsEngine::start(&host, program.into(), None, None)?.and_then(|engine| engine.load_only(started)))
+    let Ok(js) = program.code() else { return Err("only JavaScript apps can be timed loading".into()) };
+    Ok(JsEngine::start(&host, js, None, None)?.and_then(|engine| engine.load_only(started)))
 }
 
-impl From<Program> for Code {
-    fn from(program: Program) -> Code {
-        match program {
-            Program::Bundle { name, source } => Code::Bundle { name, source },
-            Program::Sources(app) => Code::Sources(app),
+impl Program {
+    /// Its JavaScript, or else its WebAssembly.
+    fn code(self) -> Result<Code, Vec<u8>> {
+        match self {
+            Program::Bundle { name, source } => Ok(Code::Bundle { name, source }),
+            Program::Sources(app) => Ok(Code::Sources(app)),
+            Program::Wasm(code) => Err(code),
         }
     }
 }
@@ -133,8 +159,8 @@ impl From<Program> for Code {
 async fn run_engine(engine: &mut impl Engine, host: Host, mut queue: mpsc::UnboundedReceiver<Event>) -> Exit {
     loop {
         // First, so everything a turn started has happened.
-        if let Err(failure) = engine.settle() {
-            return Exit::Failed(failure);
+        if let Err(ended) = engine.settle() {
+            return ended;
         }
         if let Some(code) = host.exit_code() {
             return Exit::Code(code);
