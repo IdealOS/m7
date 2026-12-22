@@ -21,6 +21,7 @@ import {
   button,
   each,
   effect,
+  findAction,
   group,
   hstack,
   icon,
@@ -34,6 +35,7 @@ import {
   shader,
   signal,
   slider,
+  textControl,
   textField,
   toggle,
   virtualList,
@@ -108,7 +110,7 @@ const [winSize, setWinSize] = signal(WINDOW);
 /** What Shader Lab does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
-const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, actions: () => actions() }, () => {
+const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, menu: [{ action: "find" }, { action: "shader-lab.flip" }], actions: () => actions() }, () => {
   const [selected, setSelected] = signal(FIRST);
   const [values, setValues] = signal<Readonly<Record<string, Readonly<Record<string, ParamValue>>>>>({});
   const [windowPic, setWindowPic] = signal("Music");
@@ -118,6 +120,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, actions: (
   const [paused, setPaused] = signal(false);
   const [progress, setProgress] = signal(1);
   const [query, setQuery] = signal("");
+  const filterField = textControl();
 
   const running = () => SOURCES[selected()];
   const meta = memo(() => parseMeta(running()));
@@ -159,7 +162,10 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, actions: (
       setView("Original");
     }
   };
-  actions = () => [{ id: "shader-lab.flip", label: "Flip Effect and Original", run: flip }];
+  actions = () => [
+    findAction(filterField, "Find Effect"),
+    { id: "shader-lab.flip", label: "Flip Effect and Original", run: flip },
+  ];
 
   // A list for each category, under its name, of the effects the filter lets
   // through: the selection is the effect running, in whichever list has it.
@@ -199,7 +205,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, actions: (
 
   const effectList = vstack(
     { w: SIDEBAR_W, class: "sidebar" },
-    hstack({ padding: [10, 8, 4, 8] }, textField({ w: "fill", placeholder: "Filter effects", value: query, onChange: setQuery })),
+    hstack({ padding: [10, 8, 4, 8] }, textField({ w: "fill", placeholder: "Filter effects", control: filterField, value: query, onChange: setQuery })),
     scroll(
       { grow: 1 },
       vstack(

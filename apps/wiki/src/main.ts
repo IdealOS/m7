@@ -11,6 +11,7 @@
 import style from "./style.css";
 import {
   button,
+  findAction,
   html,
   hstack,
   label,
@@ -57,7 +58,7 @@ const RESULT_ROW = 30;
  * function, so they follow the signals they read. */
 let actions = (): AppAction[] => [];
 
-await openWindow({ title: "Wiki", width: 1100, height: 760, style, actions: () => actions() }, () => {
+await openWindow({ title: "Wiki", width: 1100, height: 760, style, menu: [{ action: "find" }, { action: "wiki.random" }], actions: () => actions() }, () => {
   const [archives, setArchives] = signal<ArchiveInfo[] | null>(null);
   const [archive, setArchive] = signal<string | null>(null);
   const [problem, setProblem] = signal("");
@@ -189,8 +190,8 @@ await openWindow({ title: "Wiki", width: 1100, height: 760, style, actions: () =
   actions = (): AppAction[] => [
     { id: "back", enabled: canGoBack(hist()), run: () => go({ kind: "back" }) },
     { id: "forward", enabled: canGoForward(hist()), run: () => go({ kind: "forward" }) },
-    { id: "find", label: "Find Article", run: () => search.focus() },
-    { id: "go-to-location", label: "Find Article", run: () => search.focus() },
+    findAction(search, "Find Article"),
+    { id: "go-to-location", label: "Find Article", run: () => search.focusAll() },
     { id: "zoom-in", run: () => setTextScale(stepScale(textScale(), 1)) },
     { id: "zoom-out", run: () => setTextScale(stepScale(textScale(), -1)) },
     { id: "zoom-reset", run: () => setTextScale(1) },

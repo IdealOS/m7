@@ -18,6 +18,7 @@ import {
   db,
   each,
   effect,
+  findAction,
   group,
   hstack,
   html,
@@ -41,6 +42,7 @@ import {
   split,
   stored,
   stream,
+  textControl,
   textField,
   toolbar,
   untrack,
@@ -139,7 +141,7 @@ const SMALLER = "Smaller Text";
 const NORMAL = "Normal Text Size";
 const HELP = "Help";
 const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
-const MENU: MenuItem[] = ["new-document", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "mail.help"].map((action) => ({ action }));
+const MENU: MenuItem[] = ["new-document", "find", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "mail.help"].map((action) => ({ action }));
 /** What Mail does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
 
@@ -495,6 +497,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       ),
     );
   }
+  const searchField = textControl();
   const THREAD_MENU: MenuItem[] = ["mail.archive", "mail.mark-read", "mail.mark-unread", "mail.star", "mail.unstar", "delete"].map((action) => ({ action }));
   const middle = vstack(
     { grow: 1 },
@@ -502,7 +505,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       { gap: 8, padding: 10, align: "center" },
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
@@ -871,6 +874,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     };
     return [
       { id: "new-document", label: NEW_MAIL, run: () => write(newDraft()) },
+      findAction(searchField, "Find Mail"),
       onThread("print", "Print…", true, () => printers.get(newest()?.id ?? "")?.()),
       onThread("mail.reply", "Reply", true, answer((e) => replyDraft(e, me(), false))),
       onThread("mail.reply-all", "Reply All", true, answer((e) => replyDraft(e, me(), true))),

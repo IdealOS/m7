@@ -956,11 +956,15 @@ export interface TextControl {
   select(anchor: number, caret?: number): void;
   /** Take the keyboard focus (only within the frontmost window). */
   focus(): void;
+  /** Take the focus with all the text selected, so typing replaces it. */
+  focusAll(): void;
   /** For a bound widget: change sets the app made to its document (`db.splice`
    * and the like), undone together by Command-Z after the widget's own edits. */
   addUndo(changeSets: number[]): void;
 }
 
+/** Past the end of any text: the compositor stops a selection at the end. */
+const ALL_TEXT = 0x7fffffff;
 
 class Control implements TextControl {
   private target: { w: Win; id: number } | null = null;
@@ -969,6 +973,10 @@ class Control implements TextControl {
   }
   focus() {
     this.send({ focus: true });
+  }
+  focusAll() {
+    this.focus();
+    this.select(0, ALL_TEXT);
   }
   addUndo(changeSets: number[]) {
     if (changeSets.length > 0) this.send({ undo_group: changeSets });
@@ -983,6 +991,26 @@ class Control implements TextControl {
 
 export function textControl(): TextControl {
   return new Control();
+}
+
+/**
+ * The standard Find action, for a window with a search field: its keys (Command-F
+ * at first) put the keyboard in `field`, with what's there selected to type over.
+ * `label` says what it finds ("Find Contact"). `show` is called first, to bring a
+ * field that's hidden on screen.
+ *
+ * `actions: () => [findAction(search, "Find Contact")], menu: [{ action: "find" }]`
+ */
+export function findAction(field: TextControl, label: string, more: { enabled?: boolean; show?: () => void } = {}): AppAction & { run: () => void } {
+  return {
+    id: "find",
+    label,
+    enabled: more.enabled ?? true,
+    run: () => {
+      more.show?.();
+      field.focusAll();
+    },
+  };
 }
 
 function textNode(kind: "text_field" | "text_area", props: TextProps): UiNode {

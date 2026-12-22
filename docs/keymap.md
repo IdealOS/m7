@@ -228,7 +228,10 @@ With several, it's the simplest one. The Edit menu's items are the editing actio
 
 ### App
 
-The focused app's, if it has them. One it doesn't have does nothing.
+The focused app's, if it has them. One it doesn't have does nothing. `find` goes to the
+search field in every app that has one. In the Editor it finds words in the document, and
+`Mod+Shift+F` searches the list of documents; in Web, Settings and the Inspector it works
+while a part with a search shows.
 
 | Action | Does | Keys |
 |---|---|---|

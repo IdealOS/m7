@@ -8,7 +8,8 @@
 
 import style from "./style.css";
 import {
-  button, db, effect, hstack, label, openWindow, request, select, signal, split, stored, textControl, toggle, toolbar, vstack,
+  button, db, effect, findAction, hstack, label, openWindow, request, select, signal, split, stored, textControl, toggle, toolbar, vstack,
+  type AppAction,
   type Doc, type SystemStyleResult,
 } from "@idealos/sdk";
 import { CLASSES, SECTIONS } from "./catalog.ts";
@@ -46,7 +47,10 @@ const name = (t: string) => (t === "system" ? "System" : (apps.find((a) => `app:
 // The built-in system sheet: what there is to change.
 const { css: builtin, fonts, icons } = await request<SystemStyleResult>("compositor", "system_style", null);
 
-await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () => {
+/** What the window does by name: set once it's built. */
+let actions = (): AppAction[] => [];
+
+await openWindow({ title: "Style Editor", width: 1120, height: 720, style, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const sheets = db.live({ type: TYPE, limit: 200 });
   // Followed, so an app installed again shows the sheet it has now.
   const installed = db.live({ type: "App", limit: 500 });
@@ -73,6 +77,7 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
   const picks = pickers(e, fonts ?? [], icons ?? []);
   const vars = variables(e, picks);
   const elements = panel(e, vars, picks, Array.from(builtin).length);
+  actions = () => [findAction(elements.filter, "Find Element")];
   const samples = [...SECTIONS, { id: CLASSES, title: "Effects" }];
 
   return vstack(
