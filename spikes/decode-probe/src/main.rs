@@ -16,7 +16,10 @@
 //!
 //! `decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers]
 //! [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`,
-//! or `decode-probe --hevc-formats [--null]` for the HEVC decoder's frames (hevc.rs).
+//! or `decode-probe --hevc-formats [--null]` for the HEVC decoder's frames (hevc.rs), and
+//! `decode-probe FILE.h265` to play H.265 (hevc_play.rs).
+//! `decode-probe --guard COMMAND…` runs a command under the hardware watchdog, which
+//! reboots the machine if the command hangs it (guard.rs).
 //! `--dump` writes the 30th decoded frame as the decoder laid it out (pitch and
 //! padded rows as the report says), to check the pictures are right.
 //!
@@ -29,7 +32,11 @@ use std::time::Duration;
 #[cfg(target_os = "linux")]
 mod gpu;
 #[cfg(target_os = "linux")]
+mod guard;
+#[cfg(target_os = "linux")]
 mod hevc;
+#[cfg(target_os = "linux")]
+mod hevc_play;
 #[cfg(target_os = "linux")]
 mod run;
 
@@ -56,6 +63,8 @@ pub struct Options {
     pub list: bool,
     /// Check the HEVC decoder's frames on the display and the GPU (see hevc.rs).
     pub hevc_formats: bool,
+    /// Write each H.265 picture's checksum here (see hevc_play.rs).
+    pub crc: Option<String>,
     /// Write the 30th decoded frame here, raw.
     pub dump: Option<String>,
     /// Convert the 30th frame on the GPU as the compositor would; write it here.
@@ -64,7 +73,8 @@ pub struct Options {
 
 const USAGE: &str = "decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers] \
                      [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH] | decode-probe --list | \
-                     decode-probe --hevc-formats [--null]";
+                     decode-probe --hevc-formats [--null] | \
+                     decode-probe FILE.h265 [--fps N] [--repeat N] [--window WxH] [--null] [--crc FILE]";
 
 fn parse_size(flag: &str, s: &str) -> Result<(u32, u32), String> {
     let (w, h) = s.split_once('x').ok_or_else(|| format!("{flag} is WxH, not {s}"))?;
@@ -90,6 +100,7 @@ impl Options {
             mode: None,
             list: false,
             hevc_formats: false,
+            crc: None,
             dump: None,
             gpu: None,
         };
@@ -122,6 +133,7 @@ impl Options {
                 "--mode" => o.mode = Some(parse_size("--mode", &value()?)?),
                 "--list" => o.list = true,
                 "--hevc-formats" => o.hevc_formats = true,
+                "--crc" => o.crc = Some(value()?),
                 "--dump" => o.dump = Some(value()?),
                 "--gpu" => o.gpu = Some(value()?),
                 "-h" | "--help" => {
@@ -185,7 +197,9 @@ pub fn pct(v: &[Duration], p: f64) -> f64 {
 
 #[cfg(target_os = "linux")]
 fn run(o: &Options) -> Result<Vec<String>, String> {
-    if o.hevc_formats {
+    if let Some(file) = o.file.as_deref().filter(|f| f.ends_with(".h265")) {
+        hevc_play::run(o, file)
+    } else if o.hevc_formats {
         hevc::run(o)
     } else if o.list {
         run::list(o)
@@ -209,6 +223,15 @@ fn run(o: &Options) -> Result<Vec<String>, String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).is_some_and(|a| a == "--guard") {
+        let command: Vec<String> = std::env::args().skip(2).collect();
+        if let Err(e) = guard::run(&command) {
+            eprintln!("decode-probe: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     match Options::parse(std::env::args().skip(1)).and_then(|o| run(&o)) {
         Ok(lines) => println!("{}", lines.join("\n")),
         Err(e) => {

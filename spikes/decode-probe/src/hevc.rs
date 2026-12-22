@@ -17,17 +17,13 @@ use compositor::backend::kms::display::{Card, Display};
 use compositor::headless::Offscreen;
 use drm::buffer::Handle as GemHandle;
 use drm::control::{Device as _, framebuffer, plane};
+use v4l2::columns::{COLUMN, Layout};
+use v4l2::hevc_decoder::{DECODER_CARD as CARD, PIX_FMT_NC12 as NC12, PIX_FMT_NC30 as NC30};
 use v4l2::{BUF_TYPE_VIDEO_CAPTURE as CAPTURE, Device, MEMORY_MMAP, PixFormat, fourcc};
 
 use crate::run::cma;
 use crate::{Options, fit, ms, pct};
 
-const CARD: &str = "rpi-hevc-dec";
-/// `V4L2_PIX_FMT_NV12_COL128` and `V4L2_PIX_FMT_NV12_10_COL128`.
-const NC12: u32 = fourcc(b"NC12");
-const NC30: u32 = fourcc(b"NC30");
-/// A column's width in bytes.
-const COLUMN: u32 = 128;
 /// As many frames as a player would have: a full set of references and some to show.
 const BUFFERS: u32 = 8;
 
@@ -42,60 +38,50 @@ const BARS: [([u16; 3], [u8; 3]); 7] = [
     ([32, 240, 118], [0, 0, 255]),
 ];
 
-/// One size and depth of frame, as the decoder lays it out.
-struct Layout {
-    size: (u32, u32),
-    ten: bool,
-    /// Rows from one column to the next, luma and chroma.
-    column_rows: u32,
-    /// Luma rows in a column, padding included.
-    luma_rows: u32,
-    columns: u32,
+/// The frame layout of the decoder's format `f`: its `bytesperline` is a column's rows.
+fn layout(size: (u32, u32), ten: bool, f: &PixFormat) -> Layout {
+    Layout {
+        width: size.0,
+        height: size.1,
+        visible: (0, 0, size.0, size.1),
+        ten,
+        columns: f.sizeimage / (f.bytesperline * COLUMN),
+        column_rows: f.bytesperline,
+        luma_rows: f.height,
+        bytes: f.sizeimage,
+    }
 }
 
-impl Layout {
-    /// From the decoder's format: its `bytesperline` is a column's rows.
-    fn of(size: (u32, u32), ten: bool, f: &PixFormat) -> Layout {
-        let columns = f.sizeimage / (f.bytesperline * COLUMN);
-        Layout { size, ten, column_rows: f.bytesperline, luma_rows: f.height, columns }
-    }
-
-    /// Samples across a column.
-    fn across(&self) -> u32 {
-        if self.ten { 96 } else { COLUMN }
-    }
-
-    /// Paint the bars, moved right by `shift` pixels so that flips are visible.
-    fn paint(&self, out: &mut [u8], shift: u32) {
-        let (w, h) = self.size;
-        let bar = |x: u32| BARS[(((x + shift) % w) * 7 / w) as usize].0;
-        for column in 0..self.columns {
-            let mut luma = [0u8; COLUMN as usize];
-            let mut chroma = luma;
-            let x0 = column * self.across();
-            if self.ten {
-                // Each 32-bit word is three samples, the first in the low bits.
-                let words = |v: &dyn Fn(u32) -> u16, row: &mut [u8]| {
-                    for (i, word) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                        let i = i as u32 * 3;
-                        let n = (0..3).fold(0, |n, k| n | u32::from(v(i + k) * 4) << (10 * k));
-                        *word = n.to_le_bytes();
-                    }
-                };
-                words(&|i| bar(x0 + i)[0], &mut luma);
-                words(&|i| bar(x0 + (i & !1))[1 + (i & 1) as usize], &mut chroma);
-            } else {
-                for i in 0..COLUMN {
-                    luma[i as usize] = bar(x0 + i)[0] as u8;
-                    chroma[i as usize] = bar(x0 + (i & !1))[1 + (i & 1) as usize] as u8;
+/// Paint the bars, moved right by `shift` pixels so that flips are visible.
+fn paint(l: &Layout, out: &mut [u8], shift: u32) {
+    let (w, h) = (l.width, l.height);
+    let bar = |x: u32| BARS[(((x + shift) % w) * 7 / w) as usize].0;
+    for column in 0..l.columns {
+        let mut luma = [0u8; COLUMN as usize];
+        let mut chroma = luma;
+        let x0 = column * l.across();
+        if l.ten {
+            // Each 32-bit word is three samples, the first in the low bits.
+            let words = |v: &dyn Fn(u32) -> u16, row: &mut [u8]| {
+                for (i, word) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    let i = i as u32 * 3;
+                    let n = (0..3).fold(0, |n, k| n | u32::from(v(i + k) * 4) << (10 * k));
+                    *word = n.to_le_bytes();
                 }
+            };
+            words(&|i| bar(x0 + i)[0], &mut luma);
+            words(&|i| bar(x0 + (i & !1))[1 + (i & 1) as usize], &mut chroma);
+        } else {
+            for i in 0..COLUMN {
+                luma[i as usize] = bar(x0 + i)[0] as u8;
+                chroma[i as usize] = bar(x0 + (i & !1))[1 + (i & 1) as usize] as u8;
             }
-            let start = (column * self.column_rows * COLUMN) as usize;
-            for row in 0..h + h / 2 {
-                let (at, line) = if row < h { (row, &luma) } else { (self.luma_rows + row - h, &chroma) };
-                let at = start + (at * COLUMN) as usize;
-                out[at..at + COLUMN as usize].copy_from_slice(line);
-            }
+        }
+        let start = (column * l.column_rows * COLUMN) as usize;
+        for row in 0..h + h / 2 {
+            let (at, line) = if row < h { (row, &luma) } else { (l.luma_rows + row - h, &chroma) };
+            let at = start + (at * COLUMN) as usize;
+            out[at..at + COLUMN as usize].copy_from_slice(line);
         }
     }
 }
@@ -122,14 +108,14 @@ const MODIFIERS: u32 = 2;
 
 /// A framebuffer of a frame laid out as `l` in the buffer `handle`. By hand, since the
 /// drm crate's list of formats has no P030.
-fn framebuffer(card: &Card, l: &Layout, handle: GemHandle) -> Result<framebuffer::Handle, String> {
+pub fn framebuffer(card: &Card, l: &Layout, handle: GemHandle) -> Result<framebuffer::Handle, String> {
     // DRM_FORMAT_MOD_BROADCOM_SAND128_COL_HEIGHT(rows): vendor 7, the column's rows
     // from bit 8, SAND128 (4) below.
     let modifier = 7 << 56 | u64::from(l.column_rows) << 8 | 4;
     let (handle, pitch) = (u32::from(handle), l.columns * COLUMN);
     let mut c = FbCmd2 {
-        width: l.size.0,
-        height: l.size.1,
+        width: l.width,
+        height: l.height,
         pixel_format: fourcc(if l.ten { b"P030" } else { b"NV12" }),
         flags: MODIFIERS,
         handles: [handle, handle, 0, 0],
@@ -195,7 +181,7 @@ fn one(
         return Err(format!("the decoder offers {} instead", v4l2::fourcc_name(f.pixelformat)));
     }
     let count = dev.request_buffers(CAPTURE, MEMORY_MMAP, BUFFERS)?;
-    let l = Layout::of(size, ten, &f);
+    let l = layout(size, ten, &f);
     out.push(format!(
         "- {count} of {BUFFERS} buffers of {:.1} MB: {} columns of {} rows, chroma after {}; CMA {}",
         f64::from(f.sizeimage) / 1e6,
@@ -206,7 +192,7 @@ fn one(
     ));
     let mut fds = Vec::new();
     for i in 0..count {
-        l.paint(dev.map(CAPTURE, i)?.bytes_mut(), i * 8);
+        paint(&l, dev.map(CAPTURE, i)?.bytes_mut(), i * 8);
         fds.push(dev.export(CAPTURE, i)?);
     }
     if let Some(d) = display {
@@ -249,7 +235,7 @@ fn show(d: &mut Display, l: &Layout, fds: &[OwnedFd], dest: Dest) -> Result<Stri
             let handle = card.prime_fd_to_buffer(fd.as_fd()).map_err(|e| format!("import: {e}"))?;
             fbs.push(framebuffer(card, l, handle)?);
         }
-        let src = (0, 0, l.size.0 << 16, l.size.1 << 16);
+        let src = (0, 0, l.width << 16, l.height << 16);
         let before = underruns();
         let (mut took, start) = (Vec::new(), Instant::now());
         for i in 0..180 {
@@ -377,14 +363,14 @@ fn draw(gpu: &Offscreen, l: &Layout, fd: &OwnedFd, target: (u32, u32)) -> Result
         let (luma, chroma) =
             if l.ten { (F::Rgb10a2Unorm, F::Rgb10a2Unorm) } else { (F::R8Unorm, F::Rg8Unorm) };
         let (lw, cw) = if l.ten { (32, 32) } else { (128, 64) };
-        let luma = import(device, fd, luma, (lw, l.size.1), start)?;
-        let chroma = import(device, fd, chroma, (cw, l.size.1 / 2), start + l.luma_rows * COLUMN)?;
+        let luma = import(device, fd, luma, (lw, l.height), start)?;
+        let chroma = import(device, fd, chroma, (cw, l.height / 2), start + l.luma_rows * COLUMN)?;
         // Where the column goes: its left and right in 0..1 of the picture, and the
         // picture's size in samples.
         let across = l.across() as f32;
-        let place = [c as f32 * across / l.size.0 as f32, (c + 1) as f32 * across / l.size.0 as f32];
+        let place = [c as f32 * across / l.width as f32, (c + 1) as f32 * across / l.width as f32];
         let params: Vec<u8> =
-            [place[0], place[1], across, l.size.1 as f32].iter().flat_map(|v| v.to_le_bytes()).collect();
+            [place[0], place[1], across, l.height as f32].iter().flat_map(|v| v.to_le_bytes()).collect();
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("column"),
             size: 16,
