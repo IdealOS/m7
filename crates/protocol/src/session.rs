@@ -4,8 +4,12 @@
 //! session claims the name `session`. `launch` starts an installed app (an `App`
 //! document in the database) in its own `app-host` process, with a bus connection
 //! that identifies it by its app id, or restarts it if it's running. Only trusted
-//! connections (system services and tools) may call these. `info`, which says
-//! what's running, is for anyone that reaches session (apps need `service:session`).
+//! connections (system services and tools) may call these, except that an app with
+//! `service:session` may `launch` another: that starts it if it isn't running, and
+//! never restarts it. If it is running, session has the compositor bring its window
+//! forward (`raise_app`), which it does only while the asking app is on top. `info`,
+//! which says what's running, is for anyone that reaches session (apps need
+//! `service:session`).
 //!
 //! `open` shows a document in the app that opens its type (the `opens` of its
 //! manifest), starting the app if it isn't running. The app is granted read
