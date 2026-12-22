@@ -1196,6 +1196,20 @@ pub struct ScreenInfo {
     /// How the compositor drew over the last whole second.
     #[serde(default)]
     pub frames: FrameStats,
+    /// The monitor, where the compositor drives it itself and it says what it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<MonitorInfo>,
+}
+
+/// A monitor, as its EDID describes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct MonitorInfo {
+    /// Its name, such as `LG HDR WQHD`, or its maker's code and product number.
+    pub name: String,
+    /// It says its colours are far enough from sRGB's for the
+    /// `display.color_correction` setting to change anything.
+    pub correctable: bool,
 }
 
 fn one() -> f32 {

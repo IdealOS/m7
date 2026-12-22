@@ -355,3 +355,34 @@ fn night_shift_tints_the_screen_and_redraws_it_until_it_settles() {
     d.tick(start + Duration::from_secs(3));
     assert!(!d.scene.is_dirty());
 }
+
+#[test]
+fn the_monitors_correction_is_off_until_asked_for_and_joins_night_shift() {
+    use crate::monitor::{Monitor, Primaries, SRGB, then};
+    let mut d = desk();
+    let wide = Primaries { red: [0.68, 0.32], green: [0.265, 0.69], ..SRGB };
+    let monitor = Monitor {
+        maker: "GSM".into(),
+        product: 1,
+        serial: 0,
+        name: Some("Wide".into()),
+        primaries: Some(wide),
+        gamma: None,
+        bt2020: false,
+        hdr: None,
+    };
+    let correction = monitor.correction().unwrap();
+    d.set_monitor(Some(monitor));
+    let out = d.call(request(1, "screen", Value::Null, false));
+    let [Out::Respond { result: Ok(info), .. }] = &out[..] else { panic!("{out:?}") };
+    assert_eq!(info["monitor"], json!({"name": "Wide", "correctable": true}));
+    assert_eq!(d.tint(), None);
+    d.scene.clear_dirty();
+    d.call(Call::ColorCorrection { on: true });
+    assert_eq!(d.tint(), Some(correction));
+    assert!(d.scene.is_dirty());
+    let warm = crate::night::Setting::from_value(Some(&json!({"schedule": "always", "kelvin": 3000})));
+    d.call(Call::NightShift { setting: warm });
+    d.tick(Instant::now());
+    assert_eq!(d.tint(), Some(then(&crate::night::warm(3000.0), &correction)));
+}

@@ -1563,7 +1563,9 @@ own, sent with `open_window`. Layout stays in props.
   "from": 1320, "to": 420}`, `kelvin` from 2700, the warmest, to 6000, and `from`
   and `to` in minutes after midnight, for `times`; `sunset` goes by
   `location.place`, or without it the time zone's city; off without the
-  document), all of
+  document), and `display.color_correction` (`true` corrects sRGB's colours for the
+  monitor's own primaries, from its EDID; `screen`'s `monitor` says whether that
+  changes anything; off without the document), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what

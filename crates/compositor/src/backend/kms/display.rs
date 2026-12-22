@@ -464,6 +464,17 @@ impl Display {
         self.output.mode.vrefresh()
     }
 
+    /// The monitor's EDID, from the connector's property of that name: none from a
+    /// virtual display, or a monitor that sends none.
+    pub fn edid(&self) -> Option<Vec<u8>> {
+        let values = self.card.get_properties(self.output.connector).ok()?;
+        let blob = values.iter().find_map(|(&p, &value)| {
+            let info = self.card.get_property(p).ok()?;
+            (info.name().to_bytes() == b"EDID" && value != 0).then_some(value)
+        })?;
+        self.card.get_property_blob(blob).ok()
+    }
+
     /// Connector name, e.g. `Virtual-1` or `HDMIA-1`.
     /// The DRM card number and the connector's id, as a CEC adapter names its
     /// connector.

@@ -2345,6 +2345,17 @@ export type Mods = {
   shift?: boolean;
 };
 
+/** A monitor, as its EDID describes it. */
+export type MonitorInfo = {
+  /** Its name, such as `LG HDR WQHD`, or its maker's code and product number. */
+  name: string;
+  /**
+   * It says its colours are far enough from sRGB's for the
+   * `display.color_correction` setting to change anything.
+   */
+  correctable: boolean;
+};
+
 /** Params of `claim` and `release`. */
 export type NameParams = {
   /** A service name: lowercase letters, digits, `-` and `.`. */
@@ -3723,6 +3734,8 @@ export type ScreenInfo = {
   workspace: number;
   /** How the compositor drew over the last whole second. */
   frames?: FrameStats;
+  /** The monitor, where the compositor drives it itself and it says what it is. */
+  monitor?: MonitorInfo | null;
   /** Screen pixels per logical pixel: 2 on a Retina display. */
   scale?: number;
 };

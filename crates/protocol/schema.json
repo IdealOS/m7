@@ -5712,6 +5712,24 @@
       },
       "type": "object"
     },
+    "MonitorInfo": {
+      "description": "A monitor, as its EDID describes it.",
+      "properties": {
+        "correctable": {
+          "description": "It says its colours are far enough from sRGB's for the\n`display.color_correction` setting to change anything.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Its name, such as `LG HDR WQHD`, or its maker's code and product number.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "correctable"
+      ],
+      "type": "object"
+    },
     "NameParams": {
       "description": "Params of `claim` and `release`.",
       "properties": {
@@ -9305,6 +9323,17 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "monitor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MonitorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The monitor, where the compositor drives it itself and it says what it is."
         },
         "scale": {
           "default": 1.0,

@@ -334,6 +334,10 @@ pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
 /// background on the primary plane (KMS only, #108): `true` or `false`; on
 /// without it (where the display can't, frames stay on the primary plane).
 pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
+/// The setting that shows sRGB's colours right on a monitor whose own are others (see
+/// [`crate::monitor`]): `true` or `false`. Off without it, as it keeps video, dragged
+/// windows and the background off their display planes.
+pub const COLOR_CORRECTION_KEY: &str = "display.color_correction";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
@@ -398,12 +402,13 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 11] = [
+const SWITCHES: [Switch; 12] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
     (GPU_OVERLAP_KEY, |on| Call::GpuOverlap { on }),
+    (COLOR_CORRECTION_KEY, |on| Call::ColorCorrection { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
