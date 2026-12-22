@@ -28,8 +28,8 @@ use protocol::audio::SoundParams;
 use protocol::bus::code as bus_code;
 use protocol::db::{Doc, Query};
 use protocol::jellyfin::{
-    ITEM_TYPE, ItemParams, LoginParams, PlayResult, ProgressParams, RedeemParams, RedeemResult, SERVER_TYPE,
-    SYNC_SECS, Status, TICKET_SECS, code, method,
+    ITEM_TYPE, Live, LoginParams, PlayParams, PlayResult, ProgressParams, RedeemParams, RedeemResult,
+    SERVER_TYPE, SYNC_SECS, Status, TICKET_SECS, code, method,
 };
 use protocol::progress::Progress;
 use protocol::secrets;
@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, Notify, watch};
 
-use crate::api::{Api, Report, Session};
+use crate::api::{Api, Convert, Report, Session};
 use crate::docs::{BusDocs, Docs};
 use crate::sync::{Stop, blocking};
 
@@ -74,11 +74,18 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
+/// The session the server gave for playing, or one made up.
+fn play_session(given: Option<String>) -> String {
+    given.unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string())
+}
+
 /// A ticket from `play`, until videod redeems it.
 struct Ticket {
     url: String,
     /// The sound converted, when the file's can't be played.
     sound: Option<SoundParams>,
+    /// The picture converted too.
+    live: Option<Live>,
     until: Instant,
 }
 
@@ -86,8 +93,10 @@ struct Ticket {
 struct Playing {
     media_source: String,
     play_session: String,
-    /// The server converts its sound.
+    /// The server converts its sound, or its picture.
     converted: bool,
+    audio: Option<i64>,
+    subtitle: Option<i64>,
     /// The server has been told it started.
     started: bool,
 }
@@ -335,38 +344,80 @@ impl Shared {
     }
 
     /// `play`: a ticket for videod to open item `p.item` with.
-    async fn play(&self, p: ItemParams) -> Result<PlayResult, BusError> {
+    async fn play(&self, p: PlayParams) -> Result<PlayResult, BusError> {
         let kept = self.kept()?;
         let doc =
             self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
         let (a, s, id) = (self.api.clone(), kept.session(), p.item.clone());
         let info = blocking(move || a.playback_info(&s, &id)).await.map_err(api_error)?;
-        let api::Playable { source, convert } =
-            api::playable(&info).map_err(|why| error(code::NOT_PLAYABLE, why))?;
-        let play_session =
-            info.play_session_id.clone().unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string());
-        let url = self.api.stream_url(&kept.session(), &p.item, &source.id, &play_session);
-        let sound = convert.map(|index| {
-            let (url, start) = self.api.sound_url(&kept.session(), &p.item, &source.id, &play_session, index);
-            // videod says where the sound starts: it reads the file's header.
+        let how = api::playable(&info, p.audio, p.subtitle).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        let source = how.source;
+        let start = p.start.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(0.0);
+        let (url, play_session, live) = if how.convert {
+            let c =
+                Convert { media_source: source.id.clone(), audio: how.audio, subtitle: how.subtitle, start };
+            let (url, session) = self.converted(&kept, &p.item, c).await?;
+            (url, session, Some(Live { start, sound: how.audio.is_some() }))
+        } else {
+            let session = play_session(info.play_session_id.clone());
+            (self.api.stream_url(&kept.session(), &p.item, &source.id, &session), session, None)
+        };
+        let sound = how.audio.filter(|_| how.convert_sound).map(|index| {
+            // A session of its own beside a converted picture: the server stops every
+            // conversion of a session when a seek has it start the picture over.
+            let session = if live.is_some() { format!("{play_session}-sound") } else { play_session.clone() };
+            let (url, start) = self.api.sound_url(&kept.session(), &p.item, &source.id, &session, index);
+            // videod says where the sound starts: it reads the picture's stream.
             SoundParams { url, start: Some(start), first: None }
         });
         let ticket = uuid::Uuid::now_v7().simple().to_string();
         let now = Instant::now();
-        let mut tickets = self.tickets.borrow_mut();
-        tickets.retain(|_, t| t.until > now);
-        tickets.insert(ticket.clone(), Ticket { url, sound, until: now + Duration::from_secs(TICKET_SECS) });
+        let converted = live.is_some();
         self.playing.borrow_mut().insert(
             p.item.clone(),
             Playing {
                 media_source: source.id.clone(),
                 play_session,
-                converted: convert.is_some(),
+                converted: converted || sound.is_some(),
+                audio: how.audio,
+                subtitle: how.subtitle,
                 started: false,
             },
         );
+        let mut tickets = self.tickets.borrow_mut();
+        tickets.retain(|_, t| t.until > now);
+        let until = now + Duration::from_secs(TICKET_SECS);
+        tickets.insert(ticket.clone(), Ticket { url, sound, live, until });
         let position = doc.data.get("position").and_then(Value::as_f64).filter(|&p| p > 0.0);
-        Ok(PlayResult { ticket, position, warning: None })
+        Ok(PlayResult {
+            ticket,
+            position,
+            warning: None,
+            audio_tracks: source.tracks("Audio"),
+            subtitle_tracks: source.tracks("Subtitle"),
+            audio: how.audio,
+            subtitle: how.subtitle,
+            converted,
+        })
+    }
+
+    /// Have the server convert `item` as `c` says: the playlist's address, and the
+    /// session it's played in.
+    async fn converted(&self, kept: &Kept, item: &str, c: Convert) -> Result<(String, String), BusError> {
+        let (a, s, id) = (self.api.clone(), kept.session(), item.to_owned());
+        let info = blocking(move || a.convert(&s, &id, &c)).await.map_err(api_error)?;
+        let path = info.media_sources.iter().find_map(|m| m.transcoding_url.as_deref());
+        match path.filter(|p| p.starts_with('/') && !p.starts_with("//")) {
+            Some(path) => Ok((format!("{}{path}", kept.address), play_session(info.play_session_id))),
+            None => {
+                log::info!("jellyfind: the server won't convert an item: {:?}", info.error_code);
+                let why = match info.error_code.as_deref() {
+                    Some("NotAllowed") => "the server doesn't let this user have videos converted",
+                    _ => "the server can't convert it",
+                };
+                Err(error(code::NOT_PLAYABLE, format!("This device can't play it as it is, and {why}.")))
+            }
+        }
     }
 
     /// `redeem`: the stream's address for a ticket, for videod alone.
@@ -375,7 +426,9 @@ impl Shared {
             return Err(error(bus_code::PERMISSION_DENIED, "tickets are redeemed by videod"));
         }
         match self.tickets.borrow_mut().remove(&p.ticket) {
-            Some(t) if t.until > Instant::now() => Ok(RedeemResult { url: t.url, sound: t.sound }),
+            Some(t) if t.until > Instant::now() => {
+                Ok(RedeemResult { url: t.url, sound: t.sound, live: t.live })
+            }
             _ => Err(error(bus_code::BAD_REQUEST, "That ticket has run out: ask for another.")),
         }
     }
@@ -394,8 +447,10 @@ impl Shared {
                 "PlaySessionId": pl.play_session,
                 "PositionTicks": (p.position.max(0.0) * 10_000_000.0) as i64,
                 "IsPaused": p.paused,
-                // The picture still comes as it is; only the sound is converted.
+                // (The picture may still come as it is, and only the sound be converted.)
                 "PlayMethod": if pl.converted { "Transcode" } else { "DirectPlay" },
+                "AudioStreamIndex": pl.audio,
+                "SubtitleStreamIndex": pl.subtitle,
                 "CanSeek": true,
             });
             let what = if stopped {
