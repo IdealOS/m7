@@ -3,13 +3,15 @@
 // the pointer and keys, so the app only has the address bar, the buttons, and a
 // sidebar of the bookmarks (`Bookmark` documents) and the history (a `PageVisit`
 // document for each page opened). A key button fills the page's sign-in form
-// from the password vault, through browser-host (passwords.ts). Other apps open addresses
-// in it (session's `open_url`, for the `schemes` in its manifest): each one
-// opened goes to the page.
+// from the password vault, through browser-host (passwords.ts). Other apps open
+// addresses in it (session's `open_url`, for the `schemes` in its manifest):
+// each one opened goes to the page. When there's no memory for a page, the
+// window says so and offers to try again (opening.ts).
 
 import {
   button,
   db,
+  each,
   findAction,
   hstack,
   label,
@@ -32,7 +34,7 @@ import {
 import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
 import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, recorder, VISIT, visitOf } from "./history.ts";
 import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
-import { gate } from "./ready.ts";
+import { opening, type Refusal } from "./opening.ts";
 import { clearDialog, fillDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
 import style from "./style.css";
 
@@ -42,10 +44,12 @@ const [address, setAddress] = signal(START);
 const [title, setTitle] = signal<string | undefined>(undefined);
 const [loading, setLoading] = signal(true);
 
-// Addresses other apps open go to the page once its first load has started
-// (see ready.ts); `navigate` is set once the page is open.
-let navigate: (url: string) => void = () => {};
-const opened = gate((url) => navigate(url), 10_000);
+// The page, once it's open, and why there's none if it was refused.
+const [page, setPage] = signal<web.Page | null>(null);
+const [refused, setRefused] = signal<Refusal | null>(null);
+// The page closed: crashed, or browser-host went.
+let pageClosed = () => {};
+const pageGone = new Promise<void>((r) => (pageClosed = r));
 
 // What the vault has for the page shown, asked again as the page moves on.
 const [found, setFound] = signal<PageLogins | null>(null);
@@ -66,39 +70,66 @@ const visits = recorder((url, title) => {
   );
 });
 
+// Addresses asked for go to the page once its first load has started (see
+// ready.ts), or open it if it was refused.
+const pages = opening<web.Page>({
+  open: (url, ready) =>
+    web.open(url, {
+      onUrl: (url) => {
+        // Another page's title isn't this one's (a link within the page keeps it).
+        if (comparable(url) !== comparable(address())) {
+          setTitle(undefined);
+          setFound(null);
+        }
+        setAddress(url);
+        visits.seen(url, title());
+        ready();
+      },
+      onTitle: (t) => {
+        setTitle(t);
+        visits.seen(address(), t);
+      },
+      onLoad: (load) => {
+        setLoading(load !== "complete");
+        if (load === "complete") loginsSoon();
+        ready();
+      },
+    }),
+  onPage: (p) => {
+    setPage(p);
+    void p.closed.then(pageClosed);
+  },
+  onRefused: (why) => {
+    setRefused(why);
+    if (why) setLoading(false);
+  },
+  onFailed: (url, e) => console.error("Web couldn't open", url, e),
+  fallbackMs: 10_000,
+});
+const go = (url: string) => {
+  // With no page to say where it is, the address bar keeps what was asked for.
+  if (!page()) setAddress(url);
+  pages.go(url);
+};
+const reload = () => (page() ? void page()?.reload() : pages.retry());
+
 // Seeding waits on nothing the page needs, so the two go together.
-const [page] = await Promise.all([
-  web.open(START, {
-    onUrl: (url) => {
-      // Another page's title isn't this one's (a link within the page keeps it).
-      if (comparable(url) !== comparable(address())) {
-        setTitle(undefined);
-        setFound(null);
-      }
-      setAddress(url);
-      visits.seen(url, title());
-      opened.ready();
-    },
-    onTitle: (t) => {
-      setTitle(t);
-      visits.seen(address(), t);
-    },
-    onLoad: (load) => {
-      setLoading(load !== "complete");
-      if (load === "complete") loginsSoon();
-      opened.ready();
-    },
-  }),
-  seedOnce(),
-]);
+await Promise.all([pages.start(START), seedOnce()]);
 void forgetOld();
 askLogins = () => {
   const at = address();
-  page
-    .logins()
+  page()
+    ?.logins()
     .then((f) => address() === at && setFound(f))
     .catch((e: unknown) => console.error("Web couldn't ask for saved passwords:", e instanceof Error ? e.message : e));
 };
+
+/** The page, for what only an open one offers (its logins). */
+function requirePage(): web.Page {
+  const p = page();
+  if (!p) throw new Error("no page is open");
+  return p;
+}
 
 /** What the window does by name, set once it's built: a function, so it
  * follows what's shown. */
@@ -149,7 +180,7 @@ const win = await openWindow({
   const fill = (login: LoginChoice, related: boolean) => {
     const plain = insecure(found());
     write("fill in the password", () =>
-      page.fill(login.id, { related }).then((f) => {
+      requirePage().fill(login.id, { related }).then((f) => {
         const said = filledText(f.fields);
         setNote(said || (plain ? "Filled in, but this page isn't secure: the password can be read on its way." : ""));
       }),
@@ -159,7 +190,7 @@ const win = await openWindow({
     setNote("");
     const menu = keys();
     if (option === UNLOCK) {
-      write("unlock the passwords", () => page.logins({ unlock: true }).then(setFound));
+      write("unlock the passwords", () => requirePage().logins({ unlock: true }).then(setFound));
       return;
     }
     const login = menu?.logins.get(option);
@@ -208,9 +239,9 @@ const win = await openWindow({
     },
     // Only while the history shows: otherwise the keys are the page's own.
     findAction(historySearch, "Find in History", { enabled: showSidebar() && tab() === "history" }),
-    { id: "refresh", label: "Reload Page", run: () => void page.reload() },
-    { id: "back", run: () => void page.back() },
-    { id: "forward", run: () => void page.forward() },
+    { id: "refresh", label: "Reload Page", run: reload },
+    { id: "back", run: () => void page()?.back() },
+    { id: "forward", run: () => void page()?.forward() },
     { id: "web.bookmark", label: current() ? "Remove Bookmark" : "Add Bookmark", run: toggleStar },
     { id: "show-view-1", label: "Show Bookmarks", run: () => showTab("bookmarks") },
     { id: "show-view-2", label: "Show History", run: () => showTab("history") },
@@ -225,15 +256,15 @@ const win = await openWindow({
         class: () => (showSidebar() ? "on" : ""),
         onClick: () => setShowSidebar(!showSidebar()),
       }),
-      button({ label: "‹", onClick: () => void page.back() }),
-      button({ label: "›", onClick: () => void page.forward() }),
-      button({ label: () => (loading() ? "…" : "↻"), onClick: () => void page.reload() }),
+      button({ label: "‹", onClick: () => void page()?.back() }),
+      button({ label: "›", onClick: () => void page()?.forward() }),
+      button({ label: () => (loading() ? "…" : "↻"), onClick: reload }),
       textField({
         value: address,
         control: addressField,
         placeholder: "Type an address",
         grow: 1,
-        onSubmit: (typed) => void page.navigate(typed),
+        onSubmit: go,
       }),
       menu({
         icon: "key-round",
@@ -264,7 +295,7 @@ const win = await openWindow({
         bookmarks: {
           list: bookmarks,
           current,
-          onOpen: (b) => void page.navigate(b.url),
+          onOpen: (b) => go(b.url),
           onRename: setRenaming,
           onDelete: (b) => write("delete the bookmark", () => db.remove(b.id)),
         },
@@ -274,7 +305,7 @@ const win = await openWindow({
           query,
           search: historySearch,
           onQuery: setQuery,
-          onOpen: (v) => void page.navigate(v.url),
+          onOpen: (v) => go(v.url),
           onBookmark: (v) => {
             if (bookmarkFor(bookmarks(), v.url)) return;
             write("add the bookmark", () => db.put(BOOKMARK, { url: v.url, title: titleFor(v.title, v.url) }));
@@ -283,7 +314,21 @@ const win = await openWindow({
           onClear: () => setClearing(true),
         },
       }),
-      surface({ service: "web", id: page.id, grow: 1 }),
+      vstack(
+        { grow: 1, align: "center", justify: "center", gap: 12, padding: 24, hidden: () => refused() === null },
+        label({ text: () => refused()?.title ?? "", weight: "bold", size: 16 }),
+        label({ text: () => refused()?.text ?? "" }),
+        button({ label: "Try Again", onClick: pages.retry }),
+      ),
+      each(
+        () => {
+          const p = page();
+          return p ? [p.id] : [];
+        },
+        (id) => id,
+        (id) => surface({ service: "web", id: id(), grow: 1 }),
+        { grow: 1, hidden: () => page() === null },
+      ),
     ),
     renameDialog({
       target: renaming,
@@ -320,19 +365,18 @@ const win = await openWindow({
 
 // Addresses other apps open here (Feeds' "Open in Web"), the one it was
 // started for first. Without session (run by hand), there are none.
-navigate = (url) => void page.navigate(url).catch((e: unknown) => console.error("Web couldn't open", url, e));
 const stopOpens = opens.onOpen(
   () => {},
   () => {},
-  (url) => opened.send(url),
+  go,
 );
 
 // Whichever ends first ends both: closing the window closes the page, and a page
 // that crashed closes the window.
-await Promise.race([win.closed, page.closed]);
+await Promise.race([win.closed, pageGone]);
 stopOpens();
 visits.stop();
-page.close();
+page()?.close();
 win.close();
 
 /** Make the first bookmarks, once ever: the Setting is written first, so a

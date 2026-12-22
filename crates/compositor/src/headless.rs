@@ -42,11 +42,15 @@ impl Image {
 
     /// Write it as a PNG to `out`.
     pub fn write_png(&self, out: impl std::io::Write) -> Result<(), Box<dyn std::error::Error>> {
-        let file = std::io::BufWriter::new(out);
-        let mut enc = png::Encoder::new(file, self.width, self.height);
+        let mut file = std::io::BufWriter::new(out);
+        let mut enc = png::Encoder::new(&mut file, self.width, self.height);
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
-        enc.write_header()?.write_image_data(&self.pixels)?;
+        // Finished and flushed here, as errors are lost when they're dropped.
+        let mut png = enc.write_header()?;
+        png.write_image_data(&self.pixels)?;
+        png.finish()?;
+        std::io::Write::flush(&mut file)?;
         Ok(())
     }
 }

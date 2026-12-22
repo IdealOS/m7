@@ -139,7 +139,7 @@ export function installText(install: Install, missing: boolean): string {
       return `Installing the voices failed: ${install.message}`;
     case "idle":
       return missing
-        ? "The voices aren't installed. Install them from GitHub: about 300 MB to fetch, 340 MB kept."
+        ? "Piper, Kitten and the recognizers aren't installed. Install them from GitHub: about 300 MB to fetch, 340 MB kept."
         : "The voices are installed.";
   }
 }

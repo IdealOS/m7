@@ -84,6 +84,7 @@ mod readtext;
 mod requests;
 mod richcopy;
 mod shortcuts;
+mod shots;
 mod surfaces;
 mod system;
 mod text;
@@ -92,6 +93,7 @@ mod workspaces;
 pub use devices::{Connected, DEVICE_PREFIX};
 pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
+pub use shots::{Job as ShotJob, Shot};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
 /// compositor sent.
@@ -440,6 +442,9 @@ pub enum Out {
     /// Write a file off this thread, store it in `db`, and answer request `id` with
     /// where it is.
     Export { id: u64, job: Box<exports::Job> },
+    /// Write a screenshot off this thread, after those before it, and answer request
+    /// `id` once it's whole.
+    Screenshot { id: u64, job: Box<shots::Job> },
     /// Read the source app `app` was installed with, and answer request `id` with
     /// its files' names and the text of `file`, if given (see [`crate::source`]).
     ReadSource { id: u64, app: String, file: Option<String> },
@@ -871,15 +876,6 @@ const SCROLL_STEP: f32 = 40.0;
 /// double-click, which activates the row.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
-/// A screenshot asked for: request `id`, cropped to `crop` (logical pixels), written
-/// to `fd` as a PNG.
-#[derive(Debug)]
-pub struct Shot {
-    id: u64,
-    crop: Option<Rect>,
-    fd: std::os::fd::OwnedFd,
-}
-
 pub struct Desktop {
     pub scene: Scene,
     /// Building draw lists since [`Desktop::take_phases`] last took it.
@@ -1013,6 +1009,8 @@ pub struct Desktop {
     /// Screenshots waiting for the backend, where it reads them back from the display
     /// (`captures`).
     shots: Vec<Shot>,
+    /// How many screenshots are waiting or being written.
+    shot_places: shots::Place,
     captures: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
@@ -1262,6 +1260,7 @@ impl Desktop {
             muted_from: None,
             outbox: Vec::new(),
             shots: Vec::new(),
+            shot_places: shots::Place::default(),
             captures: false,
             images: HashMap::new(),
             shader_epoch: Instant::now(),

@@ -3,7 +3,7 @@
 //! Loading a voice takes seconds on a Pi 4 (more than making a sentence does), so
 //! speechd doesn't start a program for every utterance. It runs itself again as
 //! `speechd --engine VOICE VOICES` ([`serve_if_asked`]), which opens sherpa-onnx's
-//! C library from the voices directory, loads the voice once, and then makes
+//! C library from the voices directory (or, for the voice built in, [`Heart`]), loads the voice once, and then makes
 //! speech for each line of text it reads, until its input closes. speechd's end
 //! of it is [`Engine`].
 //!
@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::heart::{self, Heart};
 use crate::synth::{Failed, MAX_WAV, RUNTIME_MEMORY, RUNTIME_TIME, RUNTIME_USER, last_lines, spawn};
 use crate::voices::{self, Known, Model, NICE, THREADS};
 
@@ -96,13 +97,19 @@ impl Engine {
         if sandboxed {
             use sandbox::{Limit, Sandbox, Spec};
             let limits = vec![
-                (Limit::Memory, RUNTIME_MEMORY),
+                (
+                    Limit::Memory,
+                    if voice.model == Model::Heart { heart::ADDRESS_SPACE } else { RUNTIME_MEMORY },
+                ),
                 (Limit::FileSize, 0),
                 (Limit::OpenFiles, 64),
                 (Limit::CoreSize, 0),
             ];
             let mut spec = Spec::for_helper(program, RUNTIME_USER, limits);
-            spec.read_exec.push(voices.to_path_buf());
+            // One built in needs none of them, and they may not be there.
+            if voice.model != Model::Heart {
+                spec.read_exec.push(voices.to_path_buf());
+            }
             let sb =
                 Sandbox::prepare(&spec).map_err(|e| Failed::Runtime(format!("can't sandbox it: {e}")))?;
             use std::os::unix::process::CommandExt;
@@ -246,17 +253,37 @@ fn serve(voice: &str, dir: &Path) -> Result<(), String> {
     if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } < 0 {
         eprintln!("can't stand back for other programs: {}", std::io::Error::last_os_error());
     }
-    let tts = Tts::load(voice, dir)?;
+    let mut speaker = if voice.model == Model::Heart {
+        Speaker::Heart(Heart::load()?)
+    } else {
+        Speaker::Sherpa(Tts::load(voice, dir)?)
+    };
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
         let started = Instant::now();
-        let (rate, pcm) = tts.generate(&line)?;
+        let (rate, pcm) = speaker.generate(&line)?;
         let generate = started.elapsed().as_secs_f64();
         let reply = json!({ "rate": rate, "samples": pcm.len() / 2, "generate": generate });
         let sent = writeln!(out, "{reply}").and_then(|()| out.write_all(&pcm));
         sent.map_err(|e| format!("can't hand over the speech: {e}"))?;
     }
     Ok(())
+}
+
+/// A voice loaded.
+enum Speaker {
+    Sherpa(Tts),
+    Heart(Heart),
+}
+
+impl Speaker {
+    /// Say `text`: the samples per second, and the 16-bit samples.
+    fn generate(&mut self, text: &str) -> Result<(u32, Vec<u8>), String> {
+        match self {
+            Speaker::Sherpa(tts) => tts.generate(text),
+            Speaker::Heart(heart) => Ok((heart::RATE, pcm16(&heart.generate(text)?))),
+        }
+    }
 }
 
 /// A voice loaded by sherpa-onnx's C library.
@@ -304,6 +331,7 @@ impl Tts {
                 (k.tokens, k.data_dir, k.model, k.voices) = (file(0), file(1), file(2), file(3));
                 k.length_scale = 1.0;
             }
+            Model::Heart => return Err("Heart isn't one of the speech library's voices".into()),
         }
         // SAFETY: the signatures are those of sherpa-onnx 1.13.8's c-api.h, the
         // release `install` fetches, as is the configuration's layout; `create`
@@ -327,7 +355,7 @@ impl Tts {
     }
 
     /// Say `text`: the samples per second, and the 16-bit samples.
-    fn generate(&self, text: &str) -> Result<(i32, Vec<u8>), String> {
+    fn generate(&self, text: &str) -> Result<(u32, Vec<u8>), String> {
         let text = cstring(text)?;
         // SAFETY: `tts` is loaded, the text NUL-terminated; the audio is checked
         // for null, read within the length it gives, and freed once.
@@ -339,7 +367,7 @@ impl Tts {
                 _ => &[],
             };
             let pcm = pcm16(samples);
-            let rate = a.sample_rate;
+            let rate = u32::try_from(a.sample_rate).unwrap_or(0);
             (self.free)(audio);
             Ok((rate, pcm))
         }

@@ -633,17 +633,20 @@ the `speak` with `failed` after the ones before it have been heard.
 One utterance at a time: a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
 whose request ends with `stopped`.
 
-The voices are neural models run on the CPU by the sherpa-onnx runtime (1.13.8,
-the last with a phonemizer built in). speechd speaks with its engine, itself run
-again as `speechd --engine`, which opens sherpa-onnx's C library and keeps one
-voice loaded: the first utterance waits for that, later ones don't. It's let go
+The voices are neural models run on the CPU. `heart` is built into speechd, so
+it's always installed: Heart v4 (US English, 24 kHz, 1.3 MB with all it needs),
+about 30x faster than it's spoken on a Pi 4. Its WebAssembly runs in Wasmtime, and
+its scripts, which turn text into sounds, in QuickJS (`third_party/heart/M7.md`).
+The others are run by the sherpa-onnx runtime (1.13.8, the last with a phonemizer
+built in). speechd speaks with its engine, itself run again as `speechd --engine`,
+which loads Heart or opens sherpa-onnx's C library, and keeps one voice loaded: the first utterance waits for that, later ones don't. It's let go
 after 5 minutes unused. It's sandboxed: no network, its own Unix user, and
 nowhere to write (the speech comes back over a pipe). A `stop` while speech is
 being made ends it, and the next `speak` loads the voice again.
 `piper-lessac-medium` is Piper (VITS) at 22 kHz, about 2.3x faster than it's
 spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
 little faster than it's spoken there (int8 models are slower still on a Pi 4).
-They aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
+These two, the runtime and the recognizers aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
 Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
 `/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`
 (`tools/install-voices --local` too). It streams the same archives from the

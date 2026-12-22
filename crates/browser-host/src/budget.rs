@@ -1,13 +1,20 @@
 //! How much memory browser-host may hold: a budget it keeps to by refusing new
-//! pages once over it, and logs when pages push it over. The Pi 4 has 1.8 GB and
-//! no swap, and one heavy page can take 250 MB.
+//! pages once over it, and logs when pages push it over. It also refuses new
+//! pages while the whole system is short of memory, whoever holds it. The Pi 4 has
+//! 1.8 GB and no swap, about 1 GB of it free with the desktop up; one heavy page
+//! can take 250 MB, and pages already open keep growing (four took 737 MB, which
+//! left the Pi about 100 MB; #519).
 //!
-//! `BROWSER_HOST_MEMORY_MB` sets the budget (1024 by default).
+//! `BROWSER_HOST_MEMORY_MB` sets the budget (500 by default).
 
 use std::time::{Duration, Instant};
 
 /// The budget unless `BROWSER_HOST_MEMORY_MB` says otherwise.
-const DEFAULT_MB: u64 = 1024;
+const DEFAULT_MB: u64 = 500;
+
+/// A new page needs at least this much memory available in the whole system: room
+/// for one heavy page, and some left for everything else.
+const SYSTEM_MIN: u64 = 300 << 20;
 
 /// How often resident memory is read while pages are open.
 const CHECK_EVERY: Duration = Duration::from_secs(2);
@@ -26,12 +33,16 @@ impl Budget {
         Budget { limit: mb * 1024 * 1024, checked: None, over: false }
     }
 
-    /// Whether a new page may open now: not while over the budget.
+    /// Whether a new page may open now, from what's in use at this moment: not
+    /// while over the budget, nor while the system is short of memory. Before
+    /// saying no, memory freed by pages just closed is handed back. An error says
+    /// which limit it was.
     pub fn room(&self) -> Result<(), String> {
-        match resident() {
-            Some(r) if r > self.limit => Err(format!("{} MB in use, over {} MB", r >> 20, self.limit >> 20)),
-            _ => Ok(()),
-        }
+        let now = || fits(resident(), available(), self.limit);
+        now().or_else(|_| {
+            crate::malloc::trim();
+            now()
+        })
     }
 
     /// Read resident memory every [`CHECK_EVERY`]: when it first goes over the
@@ -53,6 +64,30 @@ impl Budget {
     }
 }
 
+/// Whether a page fits with `resident` bytes held here, of a budget of `limit`,
+/// and `available` in the system. What isn't known (not on Linux) isn't checked.
+fn fits(resident: Option<u64>, available: Option<u64>, limit: u64) -> Result<(), String> {
+    if let Some(r) = resident.filter(|r| *r > limit) {
+        return Err(format!("{} MB in use, over the {} MB budget", r >> 20, limit >> 20));
+    }
+    if let Some(a) = available.filter(|a| *a < SYSTEM_MIN) {
+        return Err(format!("the system has {} MB available, under {} MB", a >> 20, SYSTEM_MIN >> 20));
+    }
+    Ok(())
+}
+
+/// Memory the whole system could still give out, in bytes, from /proc/meminfo.
+fn available() -> Option<u64> {
+    mem_available(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+/// `MemAvailable` in the text of /proc/meminfo, in bytes.
+fn mem_available(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    let kb: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb * 1024)
+}
+
 /// This process's resident memory in bytes, from /proc/self/statm.
 pub fn resident() -> Option<u64> {
     let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
@@ -66,13 +101,43 @@ pub fn resident() -> Option<u64> {
 mod tests {
     use super::*;
 
+    const MB: u64 = 1 << 20;
+
     #[test]
-    fn a_page_may_open_under_the_budget_and_not_over_it() {
-        let Some(r) = resident() else { return }; // Not Linux.
-        let roomy = Budget { limit: r * 4, checked: None, over: false };
-        assert!(roomy.room().is_ok());
-        let tight = Budget { limit: 1, checked: None, over: false };
-        assert!(tight.room().unwrap_err().contains("over 0 MB"));
+    fn a_page_fits_under_the_budget_with_the_system_not_short() {
+        assert_eq!(fits(Some(500 * MB), Some(300 * MB), 500 * MB), Ok(()), "at both limits");
+        assert_eq!(fits(None, None, 500 * MB), Ok(()), "nothing known: not Linux");
+    }
+
+    #[test]
+    fn a_refusal_says_which_limit_it_was() {
+        assert_eq!(
+            fits(Some(501 * MB), Some(1000 * MB), 500 * MB).unwrap_err(),
+            "501 MB in use, over the 500 MB budget"
+        );
+        assert_eq!(
+            fits(Some(100 * MB), Some(299 * MB), 500 * MB).unwrap_err(),
+            "the system has 299 MB available, under 300 MB"
+        );
+    }
+
+    #[test]
+    fn available_memory_is_read_from_meminfo() {
+        let text = "MemTotal:        1885444 kB\nMemFree:          691200 kB\nMemAvailable:    1065984 kB\n";
+        assert_eq!(mem_available(text), Some(1_065_984 * 1024));
+        assert_eq!(mem_available("MemTotal: 1885444 kB\n"), None);
+        assert_eq!(available().is_some(), cfg!(target_os = "linux"));
+    }
+
+    #[test]
+    fn room_is_asked_of_the_memory_in_use_now() {
+        let Some(_) = resident() else { return }; // Not Linux.
+        let mut b = Budget { limit: 1, checked: None, over: false };
+        assert!(b.room().unwrap_err().contains("over the 0 MB budget"));
+        // Whatever the last check found, room again is room.
+        b.over = true;
+        b.limit = u64::MAX;
+        assert_eq!(b.room(), fits(None, available(), b.limit));
     }
 
     #[test]
