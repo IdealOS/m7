@@ -38,7 +38,8 @@ import { type Choice, newGameDialog } from "./newgame.ts";
 import { dayOf, keyOf, keyText, runOfDays, type Stats, timeText, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
-import { place } from "./table.ts";
+import { cellUnder, follow, framed, place, stripOf, type Tile, tiles } from "./table.ts";
+import { type Point, wrap } from "./topology.ts";
 
 /** The toolbar's height, taken from the window to leave the board. */
 const BAR = 44;
@@ -133,6 +134,8 @@ const win = await openWindow(
 
     const onKey = (e: KeyEvent) => {
       const a = keyAction(e);
+      const { cursor } = session();
+      if (a?.type === "cursor" && cursor !== null) setPan(follow(topology(), pan(), cursor, a.dir));
       if (a) dispatch(a);
     };
 
@@ -167,7 +170,13 @@ const win = await openWindow(
 
     const topology = () => session().game.topology;
     const at = memo(() => place(topology(), area()));
-    const cells = memo(() => Array.from({ length: topology().count }, (_, cell) => cell));
+    const [pan, setPan] = signal<Point>({ x: 0, y: 0 });
+    // Another game starts with the board as it comes.
+    const game = memo(() => session().game);
+    effect(() => {
+      game();
+      setPan({ x: 0, y: 0 });
+    });
     /** How big a cell's box is. */
     const w = () => topology().shape.w * at().cell;
     const h = () => topology().shape.h * at().cell;
@@ -180,9 +189,8 @@ const win = await openWindow(
       const k = 1 - (2 * inset) / s;
       return `M${(corners ?? square).map((p) => `${(cx + (p.x * s - cx) * k).toFixed(2)} ${(cy + (p.y * s - cy) * k).toFixed(2)}`).join("L")}Z`;
     };
-    /** Where a cell's box is, on the board. */
-    const x = (cell: number) => topology().at(cell).x * at().cell;
-    const y = (cell: number) => topology().at(cell).y * at().cell;
+    /** A place in cells from the frame's top left, in px on the board. */
+    const px = (cells: number) => (cells + stripOf(topology())) * at().cell;
 
     /** The cells that look pressed: the one held, or the ones a chord would open. */
     const pressed = memo<ReadonlySet<number>>(() => {
@@ -198,6 +206,12 @@ const win = await openWindow(
       if (l === "empty" || l === "number" || l === "mine") return "sunk";
       return pressed().has(cell) ? "held" : "closed";
     };
+    const ICONS: Record<string, [name: string, color: string]> = {
+      flag: ["flag", "$flag"],
+      wrong: ["x", "$flag"],
+      mine: ["bomb", "$mine"],
+      exploded: ["bomb", "#ffffff"],
+    };
     const FILLS: Record<string, [fill: string, stroke: string]> = {
       closed: ["linear-gradient(180deg, var(--closed), var(--closed-end))", "$closed-edge"],
       held: ["$closed-end", "$closed-edge"],
@@ -206,48 +220,49 @@ const win = await openWindow(
     };
     const cornered = () => topology().shape.corners !== null;
     const inside = memo(() => edge(1.5));
-    const grounds = layers(cells, (cell) => `${cornered()}:${cell}`, (c) => {
-      const cell = c();
-      if (cornered()) {
-        return path({ x: () => x(cell), y: () => y(cell), w, h, d: inside, fill: () => FILLS[ground(cell)][0], stroke: () => FILLS[ground(cell)][1], stroke_width: 1 });
-      }
-      // A little gap between cells. (The shape of the board may change under a
-      // cell on its way out.)
-      return rect({ x: () => x(cell) + 1, y: () => y(cell) + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => ground(cell) });
-    });
-
-    // What's on the cells: only those with something to show have a node.
-    const marks = memo(() => {
-      const { board } = session();
-      return cells().flatMap((cell) => {
-        const l = look(board, cell);
-        return l === "closed" || l === "empty" ? [] : [{ cell, look: l, n: l === "number" ? board.field!.numbers[cell] : 0 }];
+    /** Some of the cells, as they look now. */
+    const drawn = (which: () => readonly Tile[]) => {
+      const grounds = layers(() => [...which()], (t) => `${cornered()}:${t.key}`, (t) => {
+        const { cell } = t();
+        const x = () => px(t().x);
+        const y = () => px(t().y);
+        if (cornered()) {
+          return path({ x, y, w, h, d: inside, fill: () => FILLS[ground(cell)][0], stroke: () => FILLS[ground(cell)][1], stroke_width: 1 });
+        }
+        // A little gap between cells.
+        return rect({ x: () => x() + 1, y: () => y() + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => ground(cell) });
       });
-    });
-    const ICONS: Record<string, [name: string, color: string]> = {
-      flag: ["flag", "$flag"],
-      wrong: ["x", "$flag"],
-      mine: ["bomb", "$mine"],
-      exploded: ["bomb", "#ffffff"],
+      // What's on the cells: only those with something to show have a node.
+      const marks = memo(() => {
+        const { board } = session();
+        return which().flatMap((t) => {
+          const l = look(board, t.cell);
+          return l === "closed" || l === "empty" ? [] : [{ ...t, look: l, n: l === "number" ? board.field!.numbers[t.cell] : 0 }];
+        });
+      });
+      const contents = layers(
+        marks,
+        (m) => `${m.key}:${m.look}:${m.n}`,
+        (m) => {
+          const { look: l, n } = m();
+          const size = () => Math.round(at().cell * 0.56);
+          const box = { x: () => px(m().x), y: () => px(m().y), w, h, align: "center", justify: "center" } as const;
+          const shown = ICONS[l];
+          return vstack(box, shown ? icon({ name: shown[0], size, color: shown[1] }) : label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
+        },
+      );
+      return [grounds, contents];
     };
-    const contents = layers(
-      marks,
-      (m) => `${m.cell}:${m.look}:${m.n}`,
-      (m) => {
-        const { cell, look: l, n } = m();
-        const size = () => Math.round(at().cell * 0.56);
-        const box = { x: () => x(cell), y: () => y(cell), w, h, align: "center", justify: "center" } as const;
-        const shown = ICONS[l];
-        return vstack(box, shown ? icon({ name: shown[0], size, color: shown[1] }) : label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
-      },
-    );
+    const drawing = memo(() => tiles(topology(), pan()));
+    const cells = drawn(() => drawing().inside);
+    const strip = group({ opacity: 0.5, hidden: () => topology().period === null }, ...drawn(() => drawing().strip));
 
     // Outlines round a cell: paths, which are drawn over the cells.
     const outline = (cell: () => number | null, stroke: string | (() => string)) =>
       path({
         hidden: () => cell() === null,
-        x: () => x(cell() ?? 0),
-        y: () => y(cell() ?? 0),
+        x: () => px(framed(topology(), pan(), cell() ?? 0).x),
+        y: () => px(framed(topology(), pan(), cell() ?? 0).y),
         w,
         h,
         d: () => edge(1.5),
@@ -264,13 +279,24 @@ const win = await openWindow(
     const begin = outline(() => (session().board.field ? null : session().game.start), "$safe");
     const cursor = outline(() => session().cursor, "$accent");
 
-    const cellAt = (e: { x: number; y: number }) => topology().cellAt(e.x / at().cell, e.y / at().cell);
-    let from: number | null = null;
+    /** Where the pointer is, in cells from the frame's top left. */
+    const under = (e: Point): Point => ({ x: e.x / at().cell - stripOf(topology()), y: e.y / at().cell - stripOf(topology()) });
+    const cellAt = (e: Point) => cellUnder(topology(), pan(), under(e).x, under(e).y);
+    let from: { cell: number | null; at: Point; pan: Point; moved: boolean } | null = null;
     const onTrack = (e: TrackEvent) => {
-      const cell = cellAt(e);
-      if (e.phase === "start") from = cell;
+      if (e.phase === "start") from = { cell: cellAt(e), at: under(e), pan: pan(), moved: false };
+      if (!from) return;
+      const { period } = topology();
+      if (period && e.phase === "move") {
+        // Dragged, a board that wraps moves round, a whole cell at a time.
+        const [dx, dy] = [Math.round(under(e).x - from.at.x), Math.round(under(e).y - from.at.y)];
+        from.moved ||= dx !== 0 || dy !== 0;
+        if (from.moved) setPan({ x: wrap(from.pan.x - dx, period.x), y: wrap(from.pan.y - dy, period.y) });
+      }
+      if (from.moved && e.phase === "cancel") setPan(from.pan);
       // Dragged off the cell it was pressed on, it isn't a click.
-      const on = cell !== null && cell === from ? cell : null;
+      const cell = cellAt(e);
+      const on = !from.moved && cell === from.cell ? cell : null;
       setHeld(e.phase === "start" || e.phase === "move" ? on : null);
       if (e.phase === "end" && on !== null) dispatch({ type: "press", cell: on });
     };
@@ -282,15 +308,15 @@ const win = await openWindow(
       {
         x: () => at().x,
         y: () => at().y,
-        w: () => topology().width * at().cell,
-        h: () => topology().height * at().cell,
+        w: () => (topology().width + 2 * stripOf(topology())) * at().cell,
+        h: () => (topology().height + 2 * stripOf(topology())) * at().cell,
         onTrack,
         onSecondaryClick,
         onKey,
         focusable: true,
       },
-      grounds,
-      contents,
+      strip,
+      ...cells,
       hint,
       begin,
       cursor,
