@@ -8,21 +8,27 @@
 //!
 //! A trap (a panic, a bad access, too long in one call) ends the app, with the
 //! guest's stack in its log: a component can't be called again after one.
+//!
+//! It may have more instances of itself work out things on other cores:
+//! [`crate::workers`].
 
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wasmtime::component::types::ComponentItem;
-use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable, ResourceType};
-use wasmtime::{Config, ResourceLimiter, Store, format_err};
+use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable, ResourceType, TypedFunc};
+use wasmtime::{Config, ResourceLimiter, Store, UpdateDeadline, format_err};
 
 use crate::host::{Event, Host};
 use crate::runtime::{Engine, Exit, MEMORY_LIMIT};
+use crate::workers::{Answer, Workers};
 
 /// What a WebAssembly file starts with.
 pub(crate) const MAGIC: &[u8] = b"\0asm";
 
-/// Longest one call into an app may run. Nothing else in the app happens meanwhile:
+/// Longest one call into an app may run, or one of its jobs. Nothing else in the app happens meanwhile:
 /// its window doesn't hear clicks, or that it should close.
 const CALL_LIMIT: Duration = Duration::from_secs(10);
 
@@ -36,7 +42,11 @@ const LINE_LIMIT: usize = 8 * 1024;
 const RANDOM_LIMIT: u64 = 1 << 20;
 
 mod app {
-    wasmtime::component::bindgen!({ world: "app", path: "../../sdk/wit" });
+    wasmtime::component::bindgen!({
+        world: "app",
+        path: "../../sdk/wit",
+        imports: { default: trappable },
+    });
 }
 
 mod wasi {
@@ -56,11 +66,22 @@ mod wasi {
     });
 }
 
+/// What every instance of an app has in common, on whatever thread.
+pub(crate) struct Shared {
+    component: Component,
+    watchdog: Watchdog,
+    /// The most a call may take.
+    limit: Duration,
+    /// What the instances have between them.
+    used: Used,
+}
+
 /// An app loaded into Wasmtime.
 pub(crate) struct WasmEngine {
     store: Store<Guest>,
     app: app::App,
-    watchdog: Watchdog,
+    host: Host,
+    shared: Arc<Shared>,
     /// Why the app can't go on, once it can't.
     crashed: Option<String>,
 }
@@ -81,33 +102,23 @@ impl WasmEngine {
         let mut config = Config::new();
         config.epoch_interruption(true);
         let engine = wasmtime::Engine::new(&config).map_err(|e| format!("{e:#}"))?;
-        let watchdog = Watchdog::start(engine.clone(), limit).map_err(|e| e.to_string())?;
+        let watchdog = Watchdog::start(engine.clone()).map_err(|e| e.to_string())?;
         let began = Instant::now();
         let component = match Component::from_binary(&engine, code) {
             Ok(c) => c,
             Err(e) => return Ok(Err(format!("{e:#}"))),
         };
         log::debug!("app-host: compiled {} bytes in {:?}", code.len(), began.elapsed());
-        let linker = linker(&component).map_err(|e| format!("{e:#}"))?;
-        let guest = Guest {
-            host: host.clone(),
-            table: ResourceTable::new(),
-            out: Default::default(),
-            began,
-            limit,
-            limits: Limits::default(),
-        };
-        let mut store = Store::new(&engine, guest);
-        store.limiter(|guest| &mut guest.limits);
-        store.set_epoch_deadline(1);
-        let running = watchdog.watch();
-        let instance = app::App::instantiate(&mut store, &component, &linker);
-        drop(running);
-        let instance = match instance {
-            Ok(i) => i,
-            Err(e) => return Ok(Err(explain(&e, limit))),
-        };
-        let mut this = WasmEngine { store, app: instance, watchdog, crashed: None };
+        let shared = Arc::new(Shared { component, watchdog, limit, used: Used::default() });
+        let linker = linker(&shared.component).map_err(|e| format!("{e:#}"))?;
+        let outside = Outside { host: host.clone(), workers: Workers::new(shared.clone()) };
+        let mut store = shared.store(Some(outside));
+        let instance =
+            match shared.call(&mut store, |store| app::App::instantiate(store, &shared.component, &linker)) {
+                Ok(i) => i,
+                Err(e) => return Ok(Err(explain(&e, limit))),
+            };
+        let mut this = WasmEngine { store, app: instance, host: host.clone(), shared, crashed: None };
         this.call(|guest, store| guest.call_start(store, app));
         Ok(match this.crashed.take() {
             Some(e) => Err(e),
@@ -120,17 +131,80 @@ impl WasmEngine {
         if self.crashed.is_some() {
             return;
         }
-        self.store.set_epoch_deadline(1);
-        let running = self.watchdog.watch();
-        let done = call(&self.app, &mut self.store);
-        drop(running);
-        self.store.data_mut().flush();
-        if let Err(e) = done {
+        if let Err(e) = self.shared.call(&mut self.store, |store| call(&self.app, store)) {
             // Exiting is a trap too: WASI's exit doesn't return to its caller.
-            if self.store.data().host.exit_code().is_none() {
-                self.crashed = Some(explain(&e, self.watchdog.limit));
+            if self.host.exit_code().is_none() {
+                self.crashed = Some(explain(&e, self.shared.limit));
             }
         }
+    }
+}
+
+impl Shared {
+    /// A store for one more instance; `outside` is for the app's own.
+    fn store(self: &Arc<Shared>, outside: Option<Outside>) -> Store<Guest> {
+        let now = Instant::now();
+        let guest = Guest {
+            outside,
+            table: ResourceTable::new(),
+            out: Default::default(),
+            began: now,
+            deadline: now,
+            limits: Limits { shared: self.clone(), mine: [0; 2] },
+        };
+        let mut store = Store::new(self.component.engine(), guest);
+        store.limiter(|guest| &mut guest.limits);
+        // The epoch is every instance's, so its end may be another's.
+        store.epoch_deadline_callback(|store| {
+            Ok(match Instant::now() >= store.data().deadline {
+                true => UpdateDeadline::Interrupt,
+                false => UpdateDeadline::Continue(1),
+            })
+        });
+        store
+    }
+
+    /// Make `call` into a guest, for as long as one may take.
+    fn call<T>(
+        &self,
+        store: &mut Store<Guest>,
+        call: impl FnOnce(&mut Store<Guest>) -> wasmtime::Result<T>,
+    ) -> wasmtime::Result<T> {
+        let deadline = Instant::now() + self.limit;
+        store.data_mut().deadline = deadline;
+        store.set_epoch_deadline(1);
+        let running = self.watchdog.watch(deadline);
+        let done = call(store);
+        drop(running);
+        store.data_mut().flush();
+        done
+    }
+}
+
+/// An instance of an app that does its jobs, on a worker's thread.
+pub(crate) struct WorkerInstance {
+    store: Store<Guest>,
+    work: TypedFunc<(Vec<u8>,), (Vec<u8>,)>,
+    shared: Arc<Shared>,
+}
+
+impl WorkerInstance {
+    pub fn start(shared: &Arc<Shared>) -> Result<WorkerInstance, String> {
+        let mut store = shared.store(None);
+        let started = linker(&shared.component)
+            .and_then(|linker| shared.call(&mut store, |s| linker.instantiate(s, &shared.component)));
+        let instance = started.map_err(|e| explain(&e, shared.limit))?;
+        let work = instance
+            .get_typed_func(&mut store, "work")
+            .map_err(|_| "the app has no `work` for its workers to do".to_owned())?;
+        Ok(WorkerInstance { store, work, shared: shared.clone() })
+    }
+
+    /// Do a job. After an error, this can't do another.
+    pub fn work(&mut self, job: &[u8]) -> Answer {
+        let work = &self.work;
+        let done = self.shared.call(&mut self.store, |store| work.call(store, (job.to_vec(),)));
+        done.map(|(answer,)| answer).map_err(|e| explain(&e, self.shared.limit))
     }
 }
 
@@ -145,10 +219,12 @@ impl Engine for WasmEngine {
 
     fn dispatch(&mut self, events: Vec<Event>) {
         for event in events {
-            if self.store.data().host.exit_code().is_some() {
+            if self.host.exit_code().is_some() {
                 return;
             }
             self.call(|guest, store| guest.call_dispatch(store, event.id, event.kind, &event.data));
+            // The app had its chance to take what a job came to.
+            self.host.output(event.id);
         }
     }
 }
@@ -214,49 +290,89 @@ fn refuse_the_rest(linker: &mut Linker<Guest>, component: &Component) -> wasmtim
     Ok(())
 }
 
-/// What the store holds: the app's host, and what it has open.
+/// What the store holds: what the guest can reach, and what it has open.
 struct Guest {
-    host: Host,
+    /// None for a worker.
+    outside: Option<Outside>,
     table: ResourceTable,
     /// Printed, but not yet a whole line: stdout's and stderr's.
     out: [Vec<u8>; 2],
     began: Instant,
-    limit: Duration,
+    /// When the call that's running, or was last, has to end.
+    deadline: Instant,
     limits: Limits,
 }
 
-/// How much the guest has, held to [`MEMORY_LIMIT`] and [`TABLE_LIMIT`].
+/// What an app can reach and its workers can't.
+struct Outside {
+    host: Host,
+    workers: Workers,
+}
+
+/// What an app's instances have between them: bytes of linear memory, and table
+/// entries.
 #[derive(Default)]
+struct Used([AtomicUsize; 2]);
+
+/// The most of each.
+const LIMITS: [usize; 2] = [MEMORY_LIMIT, TABLE_LIMIT];
+
+/// One instance's part of that, which it gives back when it's dropped.
 struct Limits {
-    /// Bytes of linear memory.
-    memory: usize,
-    /// Table entries.
-    tables: usize,
+    shared: Arc<Shared>,
+    mine: [usize; 2],
+}
+
+impl Limits {
+    /// Take `more` of `what`, if that's within the app's limit.
+    fn take(&mut self, what: usize, more: usize) -> bool {
+        let used = &self.shared.used.0[what];
+        let taken = used.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
+            now.checked_add(more).filter(|total| *total <= LIMITS[what])
+        });
+        if taken.is_ok() {
+            self.mine[what] += more;
+        }
+        taken.is_ok()
+    }
+}
+
+impl Drop for Limits {
+    fn drop(&mut self) {
+        for (used, mine) in self.shared.used.0.iter().zip(self.mine) {
+            used.fetch_sub(mine, Ordering::Relaxed);
+        }
+    }
 }
 
 impl ResourceLimiter for Limits {
     fn memory_growing(&mut self, now: usize, wanted: usize, _: Option<usize>) -> wasmtime::Result<bool> {
-        let total = self.memory + (wanted - now);
-        if total > MEMORY_LIMIT {
+        let fits = self.take(0, wanted - now);
+        if !fits {
             log::warn!("out of memory: an app may use {} MB", MEMORY_LIMIT >> 20);
-            return Ok(false);
         }
-        self.memory = total;
-        Ok(true)
+        Ok(fits)
     }
 
     fn table_growing(&mut self, now: usize, wanted: usize, _: Option<usize>) -> wasmtime::Result<bool> {
-        let total = self.tables + (wanted - now);
-        if total > TABLE_LIMIT {
-            return Ok(false);
-        }
-        self.tables = total;
-        Ok(true)
+        Ok(self.take(1, wanted - now))
+    }
+}
+
+type Done = wasmtime::Result<()>;
+
+impl Guest {
+    fn outside(&self) -> wasmtime::Result<&Outside> {
+        self.outside.as_ref().ok_or_else(|| format_err!("a worker can only compute, and log"))
+    }
+
+    fn host(&self) -> wasmtime::Result<&Host> {
+        Ok(&self.outside()?.host)
     }
 }
 
 impl app::idealos::app::host::Host for Guest {
-    fn log(&mut self, level: app::idealos::app::host::Level, message: String) {
+    fn log(&mut self, level: app::idealos::app::host::Level, message: String) -> Done {
         use app::idealos::app::host::Level;
         let level = match level {
             Level::Debug => "debug",
@@ -265,38 +381,61 @@ impl app::idealos::app::host::Host for Guest {
             Level::Error => "error",
         };
         Host::log(level, &message);
+        Ok(())
     }
 
-    fn set_timer(&mut self, id: u64, ms: f64) {
-        self.host.set_timer(id, ms);
+    fn set_timer(&mut self, id: u64, ms: f64) -> Done {
+        self.host()?.set_timer(id, ms);
+        Ok(())
     }
 
-    fn clear_timer(&mut self, id: u64) {
-        self.host.clear_timer(id);
+    fn clear_timer(&mut self, id: u64) -> Done {
+        self.host()?.clear_timer(id);
+        Ok(())
     }
 
-    fn request(&mut self, id: u64, to: String, method: String, params: String, timeout: Option<f64>) {
-        self.host.request(id, to, method, params, timeout);
+    fn request(&mut self, id: u64, to: String, method: String, params: String, timeout: Option<f64>) -> Done {
+        self.host()?.request(id, to, method, params, timeout);
+        Ok(())
     }
 
-    fn stream(&mut self, id: u64, to: String, method: String, params: String) {
-        self.host.stream(id, to, method, params);
+    fn stream(&mut self, id: u64, to: String, method: String, params: String) -> Done {
+        self.host()?.stream(id, to, method, params);
+        Ok(())
     }
 
-    fn surface(&mut self, id: u64, name: String) {
-        self.host.surface(id, name);
+    fn surface(&mut self, id: u64, name: String) -> Done {
+        self.host()?.surface(id, name);
+        Ok(())
     }
 
-    fn draw(&mut self, id: u64, width: u32, height: u32, pixels: Vec<u8>) {
-        self.host.draw(id, width, height, pixels);
+    fn draw(&mut self, id: u64, width: u32, height: u32, pixels: Vec<u8>) -> Done {
+        self.host()?.draw(id, width, height, pixels);
+        Ok(())
     }
 
-    fn cancel(&mut self, id: u64) {
-        self.host.cancel(id);
+    fn cores(&mut self) -> wasmtime::Result<u32> {
+        Ok(self.outside()?.workers.most() as u32)
     }
 
-    fn exit(&mut self, code: i32) {
-        self.host.exit(code);
+    fn job(&mut self, id: u64, input: Vec<u8>) -> Done {
+        let Outside { host, workers } = self.outside()?;
+        host.job(id, workers.run(input));
+        Ok(())
+    }
+
+    fn output(&mut self, id: u64) -> wasmtime::Result<Vec<u8>> {
+        Ok(self.host()?.output(id).unwrap_or_default())
+    }
+
+    fn cancel(&mut self, id: u64) -> Done {
+        self.host()?.cancel(id);
+        Ok(())
+    }
+
+    fn exit(&mut self, code: i32) -> Done {
+        self.host()?.exit(code);
+        Ok(())
     }
 }
 
@@ -358,7 +497,7 @@ impl Guest {
     /// nothing else meanwhile, so it's held to the time a call may take.
     fn sleep(&self, until: Option<Instant>) -> wasmtime::Result<()> {
         let wait = until.map_or(Duration::ZERO, |t| t.saturating_duration_since(Instant::now()));
-        if wait > self.limit {
+        if wait > self.limits.shared.limit {
             return Err(format_err!("it slept for {wait:?}, which stops the whole app; set a timer instead"));
         }
         std::thread::sleep(wait);
@@ -546,7 +685,7 @@ mod subset {
     }
     impl cli::exit::Host for Guest {
         fn exit(&mut self, status: std::result::Result<(), ()>) -> Result<()> {
-            self.host.exit(i32::from(status.is_err()));
+            self.host()?.exit(i32::from(status.is_err()));
             Err(format_err!("the app exited"))
         }
     }
@@ -607,34 +746,33 @@ mod subset {
     }
 }
 
-/// Interrupts a call into the guest that runs too long, from a thread that sleeps
+/// Interrupts calls into the guests that run too long, from a thread that sleeps
 /// while the app does: it's woken by an app's first call after a quiet spell, not
 /// by a tick.
-struct Watchdog {
-    shared: Arc<(Mutex<Watch>, Condvar)>,
-    limit: Duration,
-}
+struct Watchdog(Arc<(Mutex<Watch>, Condvar)>);
 
 #[derive(Default)]
 struct Watch {
-    /// When the call that's running has to end.
-    deadline: Option<Instant>,
+    /// When each call that's running has to end, and its number.
+    calls: BTreeSet<(Instant, u64)>,
+    /// Calls so far.
+    count: u64,
     /// The thread is waiting for a call, not for a time.
     parked: bool,
     done: bool,
 }
 
 /// A call being watched, until it's dropped.
-struct Watching<'a>(&'a Mutex<Watch>);
+struct Watching<'a>(&'a Mutex<Watch>, (Instant, u64));
 
 impl Drop for Watching<'_> {
     fn drop(&mut self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).deadline = None;
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).calls.remove(&self.1);
     }
 }
 
 impl Watchdog {
-    fn start(engine: wasmtime::Engine, limit: Duration) -> std::io::Result<Watchdog> {
+    fn start(engine: wasmtime::Engine) -> std::io::Result<Watchdog> {
         let shared = Arc::new((Mutex::new(Watch::default()), Condvar::new()));
         let theirs = shared.clone();
         std::thread::Builder::new().name("watchdog".into()).stack_size(64 * 1024).spawn(move || {
@@ -642,38 +780,43 @@ impl Watchdog {
             let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
             while !w.done {
                 let now = Instant::now();
-                w = match w.deadline {
+                w = match w.calls.first().copied() {
                     None => {
                         w.parked = true;
                         changed.wait(w).unwrap_or_else(|e| e.into_inner())
                     }
-                    Some(t) if t <= now => {
+                    Some((t, _)) if t <= now => {
+                        // Every guest looks at its own deadline now.
                         engine.increment_epoch();
-                        w.deadline = None;
+                        w.calls.pop_first();
                         w
                     }
-                    Some(t) => changed.wait_timeout(w, t - now).unwrap_or_else(|e| e.into_inner()).0,
+                    Some((t, _)) => changed.wait_timeout(w, t - now).unwrap_or_else(|e| e.into_inner()).0,
                 };
             }
         })?;
-        Ok(Watchdog { shared, limit })
+        Ok(Watchdog(shared))
     }
 
-    fn watch(&self) -> Watching<'_> {
-        let (watch, changed) = &*self.shared;
+    /// Watch a call that has to end by `deadline`. (All have as long, so a new one's
+    /// is the last: the thread needn't hear of it unless it's waiting for one.)
+    fn watch(&self, deadline: Instant) -> Watching<'_> {
+        let (watch, changed) = &*self.0;
         let mut w = watch.lock().unwrap_or_else(|e| e.into_inner());
-        w.deadline = Some(Instant::now() + self.limit);
+        w.count += 1;
+        let call = (deadline, w.count);
+        w.calls.insert(call);
         if std::mem::take(&mut w.parked) {
             changed.notify_one();
         }
-        Watching(watch)
+        Watching(watch, call)
     }
 }
 
 impl Drop for Watchdog {
     fn drop(&mut self) {
-        self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).done = true;
-        self.shared.1.notify_one();
+        self.0.0.lock().unwrap_or_else(|e| e.into_inner()).done = true;
+        self.0.1.notify_one();
     }
 }
 
@@ -708,6 +851,45 @@ mod tests {
             assert!(began.elapsed() >= limit, "{:?}", began.elapsed());
             let Err(Exit::Crashed(why)) = app.settle() else { panic!("still going") };
             assert!(why.starts_with("stopped: one call into it ran for more than 0.2 s"), "{why}");
+        })
+        .await;
+    }
+
+    /// One job's time running out stops that job and no other, and its worker goes on.
+    #[tokio::test]
+    async fn a_job_that_never_returns_is_stopped_alone() {
+        with_host("wasm-job-loop", async |host| {
+            let limit = Duration::from_millis(400);
+            let app = WasmEngine::start_with(&host, GUEST, Some("jobs-idle"), limit).unwrap().unwrap();
+            let workers = &app.store.data().outside.as_ref().unwrap().workers;
+            let began = Instant::now();
+            let stuck = workers.run(b"loop".to_vec());
+            // Running when the other's time is up, but not for as long.
+            std::thread::sleep(limit / 2);
+            let slow = workers.run(b"wait 300".to_vec());
+            let why = stuck.await.unwrap().unwrap_err();
+            assert!(why.starts_with("stopped: one call into it ran for more than 0.4 s"), "{why}");
+            assert!(began.elapsed() >= limit);
+            assert_eq!(slow.await.unwrap(), Ok(b"waited".to_vec()));
+            assert_eq!(workers.run(b"double ab".to_vec()).await.unwrap(), Ok(b"abab".to_vec()));
+        })
+        .await;
+    }
+
+    /// Instances share the app's memory limit, and give theirs back.
+    #[tokio::test]
+    async fn workers_memory_is_the_apps() {
+        with_host("wasm-job-memory", async |host| {
+            let app = WasmEngine::start_with(&host, GUEST, Some("jobs-idle"), CALL_LIMIT).unwrap().unwrap();
+            let used = || app.shared.used.0[0].load(Ordering::Relaxed);
+            let before = used();
+            let workers = &app.store.data().outside.as_ref().unwrap().workers;
+            // As much as there is, then a panic: the worker's memory goes with it.
+            let why = workers.run(b"memory".to_vec()).await.unwrap().unwrap_err();
+            assert!(why.contains("unreachable"), "{why}");
+            assert_eq!(used(), before);
+            assert_eq!(workers.run(b"double a".to_vec()).await.unwrap(), Ok(b"aa".to_vec()));
+            assert!(used() > before);
         })
         .await;
     }

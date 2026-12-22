@@ -300,6 +300,13 @@ async fn a_webassembly_apps_memory_is_limited() {
     assert_eq!(run_wasm(&bus, "memory").await, Exit::Code(15));
 }
 
+/// Jobs run on workers: other instances, which can't reach the bus.
+#[tokio::test]
+async fn a_webassembly_app_has_workers() {
+    let bus = Bus::start("wasm-jobs");
+    assert_eq!(run_wasm(&bus, "jobs").await, Exit::Code(0));
+}
+
 /// A panic is a trap, which says where: the guest's own functions.
 #[tokio::test]
 async fn a_webassembly_app_that_panics_ends_with_its_stack() {
