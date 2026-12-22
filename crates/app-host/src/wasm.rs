@@ -283,6 +283,14 @@ impl app::idealos::app::host::Host for Guest {
         self.host.stream(id, to, method, params);
     }
 
+    fn surface(&mut self, id: u64, name: String) {
+        self.host.surface(id, name);
+    }
+
+    fn draw(&mut self, id: u64, width: u32, height: u32, pixels: Vec<u8>) {
+        self.host.draw(id, width, height, pixels);
+    }
+
     fn cancel(&mut self, id: u64) {
         self.host.cancel(id);
     }

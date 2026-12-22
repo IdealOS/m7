@@ -1328,6 +1328,14 @@ export type DocsResult = { docs: Doc[] };
 
 export type Doing = "backing_up" | "restoring";
 
+/**
+ * Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top
+ * first and packed, in the shared memory whose descriptor comes with the request.
+ * It's shown at the node's size, whatever its own. The answer (null) comes once
+ * it's been copied out, and the memory may be drawn into again.
+ */
+export type DrawSurfaceParams = { id: string; width: number; height: number };
+
 /** A drive backupd can use: a plugged-in exFAT drive. */
 export type Drive = {
   /** How methods name it: its block device (`sda1`). */
@@ -2684,7 +2692,9 @@ export type NodeKind =
    * Pixels drawn by service `service` for its session `id` (a web page from
    * `web`, say), which the app opened. The compositor attaches to the session
    * as the app (see `surface`), shows its frames at the node's size, and
-   * sends it the pointer and, while focused, the keyboard.
+   * sends it the pointer and, while focused, the keyboard. Without a `service`,
+   * the app draws the pixels itself, as the surface it offers as `id`
+   * (`OfferSurfaceParams`).
    */
   | "surface"
   /**
@@ -2776,6 +2786,13 @@ export type NodeStyleErrors = {
   node: number;
   errors: StyleError[];
 };
+
+/**
+ * Params of the compositor's `offer_surface`, a streamed request: a surface the
+ * app draws, shown by its `surface` node with this `id` and no `service`. (The
+ * newest such node, if there are several.) It lasts as long as the request.
+ */
+export type OfferSurfaceParams = { id: string };
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds
@@ -4271,6 +4288,18 @@ export type StatsResult = {
 
 /** A mistake in a style sheet, and where it is (1-based). */
 export type StyleError = { line: number; col: number; message: string };
+
+/** A part of `offer_surface`'s streamed answer. */
+export type SurfaceEvent =
+  /**
+   * A node shows it, this many pixels big, `scale` of which make a logical one:
+   * time to draw it. Again when the size changes, or another node shows it.
+   */
+  | { kind: "size"; width: number; height: number; scale: number }
+  /** Whether it can be seen now (see `VisibleParams`). */
+  | { kind: "visible"; visible: boolean }
+  /** The user did something to it. */
+  | { kind: "input"; event: SurfaceInput };
 
 /**
  * Something the user did to a surface. Positions are in the surface's pixels,

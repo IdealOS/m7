@@ -1587,9 +1587,9 @@ export function terminal(props: TerminalProps): UiNode {
 }
 
 export interface SurfaceProps extends Common {
-  /** The service drawing it (`"web"`). */
-  service: string;
-  /** The app's session there (a page's id, from `web.open`). */
+  /** The service drawing it (`"web"`). None if the app draws it itself (`ownSurface`). */
+  service?: string;
+  /** The app's session there (a page's id, from `web.open`), or its own surface's name. */
   id: string;
   /**
    * `false` for pixels to look at only, such as a PDF page: the pointer, the
@@ -1600,9 +1600,9 @@ export interface SurfaceProps extends Common {
 }
 
 /**
- * Pixels another process draws: a web page, say. The compositor shows the
- * service's frames at the node's size and sends it the pointer and keys; the app
- * sees none of it.
+ * Pixels a service draws: a web page, say. The compositor shows the service's
+ * frames at the node's size and sends it the pointer and keys; the app sees none
+ * of it. Without a `service`, pixels the app draws itself: see `ownSurface`.
  */
 export function surface(props: SurfaceProps): UiNode {
   return node("surface", { ...props });

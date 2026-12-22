@@ -64,9 +64,7 @@ fn shows(shared: &Shared, text: &str) -> bool {
 /// Click the middle of the button labelled `text`, as a pointer would.
 /// Click the button labelled `text`, or showing the icon named `text`.
 fn click(shared: &Shared, text: &str) {
-    let mut s = shared.lock().unwrap();
-    let (desktop, bridge) = &mut *s;
-    let list = desktop.draw_list();
+    let list = shared.lock().unwrap().0.draw_list();
     let icon = compositor::fonts::icon(text);
     let t = list
         .layers
@@ -74,7 +72,13 @@ fn click(shared: &Shared, text: &str) {
         .flat_map(|l| &l.texts)
         .find(|t| t.text == text || (icon.is_some() && t.icon == icon))
         .expect("the button is on screen");
-    let (x, y) = (t.rect.x + t.rect.w / 2.0, t.rect.y + t.rect.h / 2.0);
+    press(shared, t.rect.x + t.rect.w / 2.0, t.rect.y + t.rect.h / 2.0);
+}
+
+/// Click at (x, y).
+fn press(shared: &Shared, x: f32, y: f32) {
+    let mut s = shared.lock().unwrap();
+    let (desktop, bridge) = &mut *s;
     for input in [Input::MotionTo { x, y }, Input::Button { pressed: true }, Input::Button { pressed: false }]
     {
         let (_, outs) = desktop.input(input);
@@ -119,12 +123,87 @@ async fn so_does_a_webassembly_apps() {
     .await;
 }
 
-/// Runs an app with `run`: its window, called `title`, counts Notes and adds them.
-async fn round_trip<F>(title: &str, run: impl FnOnce(Client) -> F + Send + 'static)
+/// An app that draws its own pixels: one colour, and another once it's been clicked.
+const PAINT: &str = r#"
+const mine = __idealos.surface("mine", (ev) => {
+  if (ev.kind === "size") mine.draw(2, 1, new Uint8Array([10, 20, 30, 255, 10, 20, 30, 255]));
+  // Part of a bigger array: only that part is drawn.
+  if (ev.kind === "input" && ev.event.pressed) mine.draw(1, 1, new Uint8Array([0, 40, 50, 60, 255, 0]).subarray(1, 5));
+}, (err) => err && console.error(err.message));
+const cancel = __idealos.stream("compositor", "open_window", { title: "Paint", width: 300, height: 160 }, (ev) => {
+  if (ev.kind === "opened") {
+    __idealos.request("compositor", "commit", { window: ev.window, ops: [
+      { op: "create", id: 2, type: "vstack", props: { grow: 1 } },
+      { op: "create", id: 3, type: "surface", props: { id: "mine", grow: 1 } },
+      { op: "insert", parent: 1, child: 2, index: 0 },
+      { op: "insert", parent: 2, child: 3, index: 0 },
+    ] });
+  } else if (ev.kind === "close") {
+    mine.close();
+    cancel();
+  }
+});
+"#;
+
+#[tokio::test]
+async fn an_app_draws_its_own_pixels_and_hears_whats_done_to_them() {
+    paints("js", |client| async move { app_host::runtime::run(client, "paint.js", PAINT).await }).await;
+}
+
+#[tokio::test]
+async fn so_does_a_webassembly_app_that_draws() {
+    paints("wasm", |client| async move {
+        let guest = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm");
+        let program = app_host::runtime::Program::read(std::path::Path::new(guest)).unwrap();
+        app_host::runtime::run_program(client, program, Some("paint")).await
+    })
+    .await;
+}
+
+/// The frames shown of surfaces: each one's pixels, and the middle of where it is.
+fn frames(shared: &Shared) -> Vec<(Vec<u8>, (f32, f32))> {
+    let mut s = shared.lock().unwrap();
+    let list = s.0.draw_list();
+    let images = list.layers.iter().flat_map(|l| &l.images).filter(|i| i.blob.starts_with("surface:"));
+    images
+        .filter_map(|i| {
+            let middle = (i.rect.x + i.rect.w / 2.0, i.rect.y + i.rect.h / 2.0);
+            Some((i.pixels.as_ref()?.rgba.clone(), middle))
+        })
+        .collect()
+}
+
+/// Runs an app with `run` whose window is all its own pixels.
+async fn paints<F>(name: &str, run: impl FnOnce(Client) -> F + Send + 'static)
 where
     F: Future<Output = Result<app_host::runtime::Exit, String>>,
 {
-    let dir = Dir(std::env::temp_dir().join(format!("ah-e2e-{title}-{}", std::process::id())));
+    let Running { shared, app, _dir, .. } = start(&format!("paint-{name}"), run).await;
+    let one = [10, 20, 30, 255, 10, 20, 30, 255];
+    until("the first frame", || frames(&shared).iter().any(|f| f.0 == one)).await;
+    let (_, (x, y)) = frames(&shared).remove(0);
+    press(&shared, x, y);
+    until("the next frame", || frames(&shared).iter().any(|f| f.0 == [40, 50, 60, 255])).await;
+    assert_eq!(frames(&shared).len(), 1, "in place of the first");
+    click(&shared, "x");
+    until("the window to go", || shared.lock().unwrap().0.apps.is_empty()).await;
+    assert_eq!(app.join().unwrap().unwrap(), app_host::runtime::Exit::Idle);
+}
+
+/// An app running against a broker, db and a compositor with no display.
+struct Running {
+    shared: Shared,
+    app: std::thread::JoinHandle<Result<app_host::runtime::Exit, String>>,
+    socket: PathBuf,
+    _dir: Dir,
+}
+
+/// Runs an app with `run`, in a folder named for `name`.
+async fn start<F>(name: &str, run: impl FnOnce(Client) -> F + Send + 'static) -> Running
+where
+    F: Future<Output = Result<app_host::runtime::Exit, String>>,
+{
+    let dir = Dir(std::env::temp_dir().join(format!("ah-e2e-{name}-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     std::fs::create_dir_all(&dir.0).unwrap();
     let socket = dir.0.join("bus.sock");
@@ -171,7 +250,15 @@ where
             run(client).await
         })
     });
+    Running { shared, app, socket, _dir: dir }
+}
 
+/// Runs an app with `run`: its window, called `title`, counts Notes and adds them.
+async fn round_trip<F>(title: &str, run: impl FnOnce(Client) -> F + Send + 'static)
+where
+    F: Future<Output = Result<app_host::runtime::Exit, String>>,
+{
+    let Running { shared, app, socket, _dir } = start(title, run).await;
     until("the app's window", || shows(&shared, "Notes: 0")).await;
     assert_eq!(shared.lock().unwrap().0.apps.len(), 1);
     assert!(shows(&shared, title), "the compositor drew the title");
