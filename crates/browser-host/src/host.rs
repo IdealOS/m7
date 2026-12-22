@@ -192,6 +192,8 @@ pub struct Host {
     trim_at: Option<Instant>,
     budget: crate::budget::Budget,
     runaway: crate::runaway::Watch,
+    /// The modifier keys Servo takes to be held: one state for all its pages.
+    held: Modifiers,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -217,6 +219,7 @@ impl Host {
             trim_at: None,
             budget,
             runaway: Default::default(),
+            held: Modifiers::empty(),
         }
     }
 
@@ -270,10 +273,20 @@ impl Host {
                 Ok(Value::Null)
             }),
             wire::method::INPUT => parse::<InputParams>(params).and_then(|p| {
+                let mut held = self.held;
                 let page = self.page(caller, &p.id)?;
                 match input(p.event) {
                     Steer::Event(e) => {
+                        if let InputEvent::Keyboard(k) = &e {
+                            held = held_after(k);
+                        }
                         page.view.notify_input_event(e);
+                    }
+                    Steer::Wheel(wheel, mods) => {
+                        for e in wheel_with_modifiers(wheel, mods, held) {
+                            page.view.notify_input_event(e);
+                        }
+                        held = Modifiers::empty();
                     }
                     Steer::Focus(on) => page.view.set_focused(on),
                     Steer::Paste(text) => {
@@ -281,6 +294,7 @@ impl Host {
                         page.view.notify_input_event(InputEvent::EditingAction(ClipboardAction::Paste));
                     }
                 }
+                self.held = held;
                 Ok(Value::Null)
             }),
             web::method::NAVIGATE => parse::<NavigateParams>(params).and_then(|p| {
@@ -709,6 +723,8 @@ fn paint(page: &mut Page) -> Option<Painted> {
 /// What a surface's input does to its page.
 enum Steer {
     Event(InputEvent),
+    /// Scroll with these modifier keys held (see [`wheel_with_modifiers`]).
+    Wheel(WheelEvent, Modifiers),
     Focus(bool),
     /// Paste this text where the page's caret is.
     Paste(String),
@@ -717,6 +733,72 @@ enum Steer {
 /// The modifier the page's own shortcuts take for Command: Servo reads Command
 /// on a Mac and Ctrl elsewhere.
 const SHORTCUT: Modifiers = if cfg!(target_os = "macos") { Modifiers::META } else { Modifiers::CONTROL };
+
+fn modifiers(mods: wire::Mods) -> Modifiers {
+    let mut m = Modifiers::empty();
+    m.set(Modifiers::SHIFT, mods.shift);
+    m.set(Modifiers::CONTROL, mods.ctrl);
+    m.set(Modifiers::ALT, mods.alt);
+    m.set(Modifiers::META, mods.logo);
+    m
+}
+
+/// The modifier keys, as Servo names them.
+const MODIFIER_KEYS: [(Modifiers, NamedKey, Code); 4] = [
+    (Modifiers::SHIFT, NamedKey::Shift, Code::ShiftLeft),
+    (Modifiers::CONTROL, NamedKey::Control, Code::ControlLeft),
+    (Modifiers::ALT, NamedKey::Alt, Code::AltLeft),
+    (Modifiers::META, NamedKey::Meta, Code::MetaLeft),
+];
+
+/// The modifier keys Servo takes to be held once it has had key event `k`: those
+/// the event says are held, then the key itself if it's one of them (as Servo's
+/// `Constellation::update_active_keybord_modifiers`).
+fn held_after(k: &KeyboardEvent) -> Modifiers {
+    let mut held = k.event.modifiers;
+    if let Some((m, ..)) = MODIFIER_KEYS.iter().find(|(_, name, _)| k.event.key == Key::Named(*name)) {
+        held.set(*m, k.event.state == KeyState::Down);
+    }
+    held
+}
+
+/// The key events that take Servo from holding `held` to holding `want`.
+fn modifier_keys(mut held: Modifiers, want: Modifiers) -> Vec<InputEvent> {
+    let mut events = Vec::new();
+    for (m, name, code) in MODIFIER_KEYS {
+        if held.contains(m) == want.contains(m) {
+            continue;
+        }
+        held.toggle(m);
+        let state = if want.contains(m) { KeyState::Down } else { KeyState::Up };
+        events.push(InputEvent::Keyboard(KeyboardEvent::new_without_event(
+            state,
+            Key::Named(name),
+            code,
+            Location::Left,
+            held,
+            false,
+            false,
+        )));
+    }
+    events
+}
+
+/// What to send Servo to scroll by `wheel` with `mods` held, when it takes `held`
+/// to be: the page's wheel event says which modifiers are held, but Servo knows
+/// that only from key events, and a [`WheelEvent`] can't say.
+///
+/// So we press and release the modifier keys ourselves: the compositor doesn't
+/// tell surfaces when one goes down or up, only what's held with a key or the
+/// wheel. For the same reason they're released again straight after, or a later
+/// click would look like a Ctrl+click. Once surfaces get real key releases
+/// (issue #124), this should send those on instead.
+fn wheel_with_modifiers(wheel: WheelEvent, mods: Modifiers, held: Modifiers) -> Vec<InputEvent> {
+    let mut events = modifier_keys(held, mods);
+    events.push(InputEvent::Wheel(wheel));
+    events.extend(modifier_keys(mods, Modifiers::empty()));
+    events
+}
 
 fn input(event: SurfaceInput) -> Steer {
     let at = |x: f32, y: f32| WebViewPoint::Device(DevicePoint::new(x, y));
@@ -733,10 +815,12 @@ fn input(event: SurfaceInput) -> Steer {
         }
         // Servo's positive deltas reveal what's above and to the left: the other
         // way to the web's.
-        SurfaceInput::Wheel { x, y, dx, dy } => {
+        SurfaceInput::Wheel { x, y, dx, dy, mods } => {
             let delta =
                 WheelDelta { x: -f64::from(dx), y: -f64::from(dy), z: 0.0, mode: WheelMode::DeltaPixel };
-            InputEvent::Wheel(WheelEvent::new(delta, at(x, y), Modifiers::empty()))
+            let mods = modifiers(mods);
+            // With Shift, this turns a wheel's up and down into left and right.
+            return Steer::Wheel(WheelEvent::new(delta, at(x, y), mods), mods);
         }
         SurfaceInput::Key { key, pressed, mods } => {
             let state = if pressed { KeyState::Down } else { KeyState::Up };
@@ -745,17 +829,12 @@ fn input(event: SurfaceInput) -> Steer {
             } else {
                 Key::Named(key.parse::<NamedKey>().unwrap_or(NamedKey::Unidentified))
             };
-            let mut m = Modifiers::empty();
-            m.set(Modifiers::SHIFT, mods.shift);
-            m.set(Modifiers::CONTROL, mods.ctrl);
-            m.set(Modifiers::ALT, mods.alt);
-            m.set(Modifiers::META, mods.logo);
             InputEvent::Keyboard(KeyboardEvent::new_without_event(
                 state,
                 key,
                 Code::Unidentified,
                 Location::Standard,
-                m,
+                modifiers(mods),
                 false,
                 false,
             ))
@@ -785,12 +864,13 @@ mod tests {
 
     #[test]
     fn surface_input_becomes_servo_input() {
-        let Steer::Event(InputEvent::Wheel(w)) =
-            input(SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0 })
-        else {
-            panic!()
-        };
-        assert_eq!(w.delta.y, -30.0, "down the page is Servo's negative y");
+        let (w, m) = wheel(wire::Mods::default());
+        assert_eq!((w.delta.x, w.delta.y), (0.0, -30.0), "down the page is Servo's negative y");
+        assert_eq!(m, Modifiers::empty());
+        let (w, m) = wheel(wire::Mods { ctrl: true, ..wire::Mods::default() });
+        assert_eq!((w.delta.x, w.delta.y, m), (0.0, -30.0, Modifiers::CONTROL));
+        let (w, m) = wheel(wire::Mods { shift: true, ..wire::Mods::default() });
+        assert_eq!((w.delta.x, w.delta.y, m), (-30.0, 0.0, Modifiers::SHIFT), "Shift scrolls sideways");
         let Steer::Event(InputEvent::Keyboard(k)) = input(SurfaceInput::Key {
             key: "ArrowLeft".into(),
             pressed: true,
@@ -807,6 +887,112 @@ mod tests {
         };
         assert_eq!((k.event.key, k.event.state), (Key::Character("é".into()), KeyState::Up));
         assert!(matches!(input(SurfaceInput::Focus { on: true }), Steer::Focus(true)));
+    }
+
+    /// The wheel turned down the page with `mods` held.
+    fn wheel(mods: wire::Mods) -> (WheelEvent, Modifiers) {
+        match input(SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0, mods }) {
+            Steer::Wheel(w, m) => (w, m),
+            _ => panic!(),
+        }
+    }
+
+    /// What Servo gets for a wheel turn with `mods` held, when it takes `held` to
+    /// be: each event's name, and the modifiers the page sees with it.
+    fn scrolled(mods: wire::Mods, held: Modifiers) -> Vec<(String, Modifiers)> {
+        let (w, m) = wheel(mods);
+        let mut now = held;
+        let sent = wheel_with_modifiers(w, m, held)
+            .iter()
+            .map(|e| match e {
+                InputEvent::Keyboard(k) => {
+                    now = held_after(k);
+                    assert_eq!(k.event.modifiers, now, "a key event says what's held once it's done");
+                    let Key::Named(name) = k.event.key else { panic!() };
+                    (format!("{name} {}", if k.event.state == KeyState::Down { "down" } else { "up" }), now)
+                }
+                InputEvent::Wheel(_) => ("wheel".to_owned(), now),
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(now, Modifiers::empty(), "nothing is left held");
+        sent
+    }
+
+    #[test]
+    fn a_wheel_event_reaches_servo_with_its_modifiers_held() {
+        let none = Modifiers::empty();
+        let sent = |events: &[(&str, Modifiers)]| -> Vec<(String, Modifiers)> {
+            events.iter().map(|(e, m)| ((*e).to_owned(), *m)).collect()
+        };
+        let ctrl = wire::Mods { ctrl: true, ..wire::Mods::default() };
+        let shift = wire::Mods { shift: true, ..wire::Mods::default() };
+        // A plain wheel is only that.
+        assert_eq!(scrolled(wire::Mods::default(), none), sent(&[("wheel", none)]));
+        assert_eq!(
+            scrolled(ctrl, none),
+            sent(&[
+                ("Control down", Modifiers::CONTROL),
+                ("wheel", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+        assert_eq!(
+            scrolled(shift, none),
+            sent(&[("Shift down", Modifiers::SHIFT), ("wheel", Modifiers::SHIFT), ("Shift up", none)])
+        );
+        // Several at once go down and up one at a time.
+        let both = Modifiers::SHIFT | Modifiers::CONTROL;
+        assert_eq!(
+            scrolled(wire::Mods { shift: true, ..ctrl }, none),
+            sent(&[
+                ("Shift down", Modifiers::SHIFT),
+                ("Control down", both),
+                ("wheel", both),
+                ("Shift up", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+        // One held already isn't pressed again; one that shouldn't be is let go.
+        assert_eq!(
+            scrolled(ctrl, Modifiers::CONTROL),
+            sent(&[("wheel", Modifiers::CONTROL), ("Control up", none)])
+        );
+        assert_eq!(
+            scrolled(ctrl, Modifiers::SHIFT),
+            sent(&[
+                ("Shift up", none),
+                ("Control down", Modifiers::CONTROL),
+                ("wheel", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+    }
+
+    #[test]
+    fn a_plain_wheel_after_a_shortcut_or_a_capital_is_plain() {
+        // Servo goes on taking what a key event said was held to be, as no event
+        // says it was released.
+        let last_key = |event| match input(event) {
+            Steer::Event(InputEvent::Keyboard(k)) => held_after(&k),
+            _ => panic!(),
+        };
+        let shift = wire::Mods { shift: true, ..wire::Mods::default() };
+        let held = last_key(SurfaceInput::Key { key: "A".into(), pressed: false, mods: shift });
+        assert_eq!(held, Modifiers::SHIFT);
+        let sent = scrolled(wire::Mods::default(), held);
+        assert_eq!(
+            sent,
+            [("Shift up".to_owned(), Modifiers::empty()), ("wheel".to_owned(), Modifiers::empty())]
+        );
+        let held = last_key(SurfaceInput::Edit { action: EditAction::SelectAll, text: None });
+        assert_eq!(held, SHORTCUT);
+        let sent = scrolled(wire::Mods::default(), held);
+        assert_eq!((sent.len(), &sent[1]), (2, &("wheel".to_owned(), Modifiers::empty())));
+        // A modifier key itself, should one be sent.
+        let key = |pressed| SurfaceInput::Key { key: "Shift".into(), pressed, mods: wire::Mods::default() };
+        assert_eq!(last_key(key(true)), Modifiers::SHIFT);
+        assert_eq!(last_key(key(false)), Modifiers::empty());
     }
 
     #[test]

@@ -4178,9 +4178,10 @@ export type SurfaceInput =
   | { kind: "button"; x: number; y: number; button: Button; pressed: boolean }
   /**
    * The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-   * moves the view down the page, as the web's `deltaY` does.
+   * moves the view down the page, as the web's `deltaY` does. `mods` are the
+   * modifier keys held meanwhile (none, if left out).
    */
-  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number; mods?: Mods }
   /**
    * A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
    * character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).
