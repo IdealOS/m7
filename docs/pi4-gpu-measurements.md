@@ -822,6 +822,45 @@ Minimizing shows 12 frames instead of 10, and its slowest is 24 ms instead of 48
 Restoring keeps its pace: it costs more in all, but loses the frame of up to 27 ms
 where it changed over. Opening and closing draw as before.
 
+**Drawing an opening window ahead: `display.buffered_windows` off,
+`display.gpu_overlap` on.** An opening window's first frame is invisible, so that's
+when it's drawn into the plane's buffer, and its animation goes on from there, put off
+by one refresh at most (`overlay::take_ahead`, `Animator::drawn_ahead`). One test
+build, with this off (before), on (after), and on with no such limit. Two batches of
+two rounds each, in the order before, after, no limit, no limit, after, before: 12
+openings of each, 4 each of Clock, Calendar and Contacts. Times are from the window's
+first content being ready to the page flip that showed the frame, so they include the
+GPU.
+
+| Median (worst) | Before | After | No limit |
+|---|---|---|---|
+| First visible frame | 82 ms (118) | **52 ms** (102) | 54 ms (87) |
+| Its opacity | 42% (70%) | **23%** (42%) | 23% (23%) |
+| Biggest step in opacity | 44% | **23%** | 23% |
+| Visible frames before it's fully open | 8 | 10 | 11 |
+| Longest wait between two of them | 17 ms (83) | 25 ms (100) | 34 ms (100) |
+| Fully open | **217 ms** (300) | 248 ms (306) | 261 ms (321) |
+
+The compositor's own frame times for the same openings, without the GPU:
+
+| | First, median | Second, median | Later, p50 / p99 | Slowest after the first, median | Total | On time |
+|---|---|---|---|---|---|---|
+| Before | 36.7 ms | 19.2 ms | 0.7 / 8.1 ms | 19.2 ms | 61 ms | 96% |
+| After | 1.1 ms | 1.1 ms | 0.6 / 34.8 ms | 10.0 ms | 25 ms | 97% |
+
+The drawing ahead isn't always counted in the second table, so its totals flatter the
+change: go by the first. Windows show 30 ms sooner and fade in rather than pop in, and
+are fully open 31 ms later: 7 ms for Clock, 35 ms for Contacts, none for Calendar. The
+longest waits (66 to 100 ms) are all Calendar's, before and after. Without the limit
+nothing more is gained and they're open later still, so the limit stays.
+
+There's one plane: of several windows opening at once, the top one is drawn ahead, and
+the others open on the GPU as before. That's tested, but wasn't timed.
+
+Closing didn't change. Its first frame took a median of 31.0 and 30.8 ms in the two
+batches before, and 31.8 and 37.5 ms in the two after: the same build with the same
+settings varies by 6 ms, so the 31 to 33 ms in the table before this is no change.
+
 Limits: only six widgets were under the animating windows, against #167's 20 app
 windows. The five-window cases have 4 runs each, and closing five with both
 settings off managed only about two frames either way, so it's left out. One minimize without the plane
