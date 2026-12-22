@@ -42,7 +42,7 @@ use crate::headless::Offscreen;
 use crate::input::{Effect, Seat};
 use crate::render::{Alias, FrameStats, scissor};
 use crate::scene::{DrawList, Rect, Rgba, Scene};
-use crate::stats::{DragStats, FrameTimer};
+use crate::stats::{DragStats, FrameTimer, PointerLag};
 use crate::{cursor, demo};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
@@ -277,6 +277,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
+    // How far the cursor trailed the mouse this second.
+    let mut lag = PointerLag::default();
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -320,6 +322,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             busy = (0, 0, 0.0, 0.0);
+            // A cursor that visibly trails the mouse is logged; the rest is for
+            // timing it (RUST_LOG=compositor=debug).
+            if let Some((line, seen)) = lag.take() {
+                log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
+            }
             if let Some(line) = display.canvas_report() {
                 log::info!("kms: {line}");
             }
@@ -788,6 +795,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
+            }
+            // While something is dragged the cursor waits for the frame, which
+            // DragStats times.
+            if let Some(behind) = d.take_moved()
+                && desktop.holding().is_none()
+            {
+                lag.record(behind);
             }
             // A key opening, closing or raising a window, or a click on another,
             // ends the repeats: they'd go where the key wasn't pressed.

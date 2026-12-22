@@ -340,6 +340,41 @@ impl BackgroundMeter {
     }
 }
 
+/// How far the cursor trails the mouse: for each batch of moves, the time from the
+/// kernel's stamp on the oldest one to the hardware cursor having moved. The loop
+/// that draws also moves the cursor, so whatever holds it up (a slow frame, a flip
+/// waited for, no CPU to run on) shows up here, whichever it is.
+#[derive(Debug, Default)]
+pub struct PointerLag {
+    lags: Vec<f64>,
+}
+
+/// A cursor this far behind the mouse, in milliseconds, is one to see, so worth a
+/// line in the log: about three frames.
+const POINTER_LAG_SEEN: f64 = 50.0;
+
+impl PointerLag {
+    pub fn record(&mut self, lag: Duration) {
+        self.lags.push(lag.as_secs_f64() * 1000.0);
+    }
+
+    /// What was recorded since last asked, and whether any of it was enough to see.
+    pub fn take(&mut self) -> Option<(String, bool)> {
+        let lags = std::mem::take(&mut self.lags);
+        if lags.is_empty() {
+            return None;
+        }
+        let max = lags.iter().copied().fold(0.0, f64::max);
+        let line = format!(
+            "pointer: {} moves, behind the mouse by {:.1} ms (median), {:.1} ms (p95), {max:.1} ms (most)",
+            lags.len(),
+            percentile(&lags, 0.5),
+            percentile(&lags, 0.95),
+        );
+        Some((line, max >= POINTER_LAG_SEEN))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -466,5 +501,20 @@ mod tests {
         // A second after the first, it's gone; long after, all are.
         assert_eq!(m.last_second(at(1000)).0, 3);
         assert_eq!(m.last_second(at(5000)), (0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn pointer_lag_is_summed_up_once_and_says_when_it_shows() {
+        let mut lag = PointerLag::default();
+        assert_eq!(lag.take(), None, "the mouse didn't move");
+        for ms in [1, 2, 3] {
+            lag.record(Duration::from_millis(ms));
+        }
+        let (line, seen) = lag.take().expect("moves");
+        assert!(line.starts_with("pointer: 3 moves, behind the mouse by 2.0 ms (median)"), "{line}");
+        assert!(line.ends_with("3.0 ms (most)") && !seen, "{line}");
+        lag.record(Duration::from_millis(80));
+        assert!(lag.take().is_some_and(|(_, seen)| seen));
+        assert_eq!(lag.take(), None, "each move counts once");
     }
 }
