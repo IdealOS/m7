@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  COLOR_CORRECTION_KEY,
+  correctionNote,
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
@@ -89,7 +91,12 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
+});
+
+test("a monitor's note says whether there's anything to correct", () => {
+  assert.match(correctionNote("LG HDR WQHD", true), /LG HDR WQHD/);
+  assert.match(correctionNote("Dell", false), /nothing to correct/);
 });

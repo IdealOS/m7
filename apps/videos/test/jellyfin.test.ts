@@ -9,15 +9,19 @@ import {
   continuing,
   episodeTitle,
   itemOf,
+  labelOf,
   libraries,
   loginProblem,
   mixedTitle,
+  NO_SUBTITLES,
   nextUp,
   placeKey,
   progressOf,
   seasons,
   serverOf,
   shelf,
+  trackLabels,
+  trackOf,
   sidebarRows,
   subtitle,
   syncText,
@@ -140,4 +144,16 @@ test("the sidebar has this device, then the server's libraries or a sign-in", ()
   assert.deepEqual(texts(rows), ["# This device", "Videos", "# Den", "Continue watching", "Next up", "Movies"]);
   const last = rows.at(-1)!;
   assert.ok("place" in last && placeKey(last.place) === "library:L1" && last.icon === "film");
+});
+
+test("tracks are told apart by their labels, and found by them", () => {
+  const tracks = [
+    { index: 3, label: "English - SUBRIP" },
+    { index: 4, label: "English - SUBRIP" },
+    { index: 7, label: "Norwegian" },
+  ];
+  assert.deepEqual(trackLabels(tracks), ["English - SUBRIP", "English - SUBRIP (2)", "Norwegian"]);
+  for (const t of tracks) assert.equal(trackOf(tracks, labelOf(tracks, t.index)), t.index);
+  assert.equal(labelOf(tracks, null, NO_SUBTITLES), NO_SUBTITLES);
+  assert.equal(trackOf(tracks, NO_SUBTITLES), null);
 });
