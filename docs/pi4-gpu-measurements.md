@@ -850,6 +850,74 @@ frame is a plane-only commit: draw p50 1.0 ms, 70% of frames one refresh apart
 (40% off), input to screen 10.8 ms (31.3 off); the drag's first frame still costs
 about 50 ms. Resizes don't change with planes: the window is drawn every frame.
 
+### Live resizes, with and without `display.gpu_overlap` (#563)
+
+2026-12-21, the Pi's own session at 3440x1440 and 60 Hz: Mail at 1180x788 with an
+HTML email open, over the desktop's widgets, resized by its corner to 1780x1088 and
+back (`osctl inspect drag --steps 120 --pace 6`, the compositor restarted with
+`--inject`). The compositor was the one on the Pi, built that day (sha256
+530313fc3627; it doesn't record its commit, but has the `display.gpu_overlap`
+setting, so everything up to #705). Its settings were left as they were:
+**`display.buffered_windows` on**, globe background, grain 1, dark theme. Eight
+resizes a phase, four each way, phases in the order shown. The compositor's
+`drag (resize)` lines, the median of the eight:
+
+| | Overlap off | On | Off again | On again |
+|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.5 (27.1–28.2) | **11.0** (10.6–11.4) | 27.6 (27.3–27.7) | **11.0** (10.7–11.1) |
+| Draw p99, ms | 32.8 | 14.9 | 33.6 | 15.0 |
+| Encode p50 / p99, ms | 6.0 / 9.0 | 7.3 / 11.1 | 6.0 / 8.9 | 7.4 / 11.8 |
+| GPU p50 / p99, ms | 18.1 / 21.7 | not timed | 18.0 / 21.9 | not timed |
+| Draw list to commit, mean, ms | 28.1 | 16.0 | 27.9 | 16.0 |
+| Screen redrawn | 43–44% | 43–44% | 43–44% | 43–44% |
+| Frames one refresh after the last | 0% | 50% | 0% | 50% |
+| Frames three or more after | 37% | 1.5% | 36% | 1.1% |
+| Frames a second | 25 | 40 | 26 | 40 |
+| Input to screen p50, ms | 37.2 | 39.3 | 37.2 | 39.4 |
+
+`draw` is the draw list, encoding and, with overlap off, the wait for the GPU; layout
+isn't in it. With overlap on nothing waits for the GPU, so its time reads 0. "Draw
+list to commit" also has the wait for the last frame's flip.
+
+**With overlap off a live resize isn't under 16 ms, nor near it:** 27.5 ms, 18 of
+them the GPU's, so no frame makes the next refresh. With it on, the compositor's own
+work is 11 ms and half the frames do, 40 a second rather than 25. The GPU still needs
+about 18 ms a frame, so it now sets the pace. Input takes 2 ms longer to show.
+
+**Buffered windows cost a live resize 6 to 8 ms.** The first table is slower than
+2026-12-11, when the same drags took about 20 ms with overlap off, and 82% of frames
+were one refresh apart with it on (#705). `display.buffered_windows` was turned on
+here on 2026-12-19. The same build, window, email and drags straight after, changing
+only the two settings, eight resizes a phase in the order shown:
+
+| Buffered windows, overlap | On, off | Off, off | On, off | Off, off | **Off, on** |
+|---|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.6 (27.4–28.2) | 21.2 (21.0–21.3) | 29.4 (29.1–30.0) | 21.1 (20.9–21.3) | **9.2** (8.9–9.3) |
+| Draw p99, ms | 33.5 | 25.2 | 34.3 | 25.6 | 11.0 |
+| Encode p50 / p99, ms | 6.1 / 9.0 | 5.1 / 6.3 | 6.2 / 9.5 | 5.1 / 6.6 | 5.8 / 7.3 |
+| GPU p50 / p99, ms | 18.1 / 21.8 | 12.6 / 15.6 | 19.8 / 23.6 | 12.6 / 15.8 | not timed |
+| Draw list to commit, mean, ms | 28.3 | 21.6 | 29.7 | 21.7 | 11.3 |
+| Frames one refresh after the last | 0% | 11% | 0% | 12% | **83%** |
+| Frames three or more after | 39% | 6% | 47% | 7% | 0.4% |
+| Frames a second | 25 | 31 | 24 | 31 | **52** |
+| Input to screen p50, ms | 37.1 | 30.2 | 38.4 | 31.2 | **27.0** |
+
+(Redrawn: 43–44% throughout.) Without buffers and with overlap off, a resize is back
+within a millisecond of Dec 11 (21.1 against 20.3 ms), so buffering accounts for
+nearly all of that difference. With overlap on, as many frames are one refresh apart
+as then (83% against 82%), but the compositor's time is 9.2 ms against 6.6. The globe
+background is also new since then and wasn't changed here; it could be some of what's
+left. Even without buffers, 21 ms is over
+16 with overlap off. With overlap on it's the best of the four: 9 ms of the
+compositor's time, and the lowest input delay. The price is moves, which buffers make
+cheaper (7 to 8 ms against 11 to 12 in `drag-bench`, #189), though a window dragged
+on an overlay plane isn't drawn either way (#167).
+
+Nothing in dmesg from vc4 or v3d during any of these drags. The log has four slow
+frames, all with buffers on and overlap off: 62 ms in the first resize after Mail
+opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether the
+picture flickers or tears with overlap on is for someone watching the screen to say.
+
 ### Plain quads' insides through a fill-only path (#563)
 
 The quad breakdown above (4.5 ms) was shader work, not overdraw: occlusion
@@ -1052,3 +1120,65 @@ bars and small widgets here. Back to back, two rounds each (reports
 Within a percent either way. A page or app that fills big areas with gradients
 or gradient borders is where the threads would show; the stock desktop has
 none.
+
+### A resized window drawn directly, or from its buffer (#189)
+
+2026-12-21, main at 6cc49cff, one build (`drag-bench` 06662b3f1bb1), the Pi at
+3440x1440, V3D at 550 MHz: `drag-bench --size 3440x1440 --aliases`, with
+`--desktop mail` and `--desktop real`, plain, with `--buffered`, and with
+`--buffered --direct-resize` (the `display.buffered_direct_resize` setting). Two
+rounds of two runs, the second in the opposite order. Reports
+`drag-bench-192.168.86.51-20261221-153708` to `-154743`. As before, the driver
+refused the bench's dma-buf, so each damaged rectangle is a texture of its own.
+
+In these drags the `gpu` column is the wait after the last submit, for the layer
+updates still running and the composite together; what overlaps the CPU's encoding
+is in `encode`. So the frame total has both, but the bench can't split them for a
+drag (only `--edit` times layer updates apart).
+
+p50 / p99, ms, runs 1 and 2 of round 1, then runs 1 and 2 of round 2:
+
+| Resize | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.40 / 10.78, 8.34 / 10.97, 8.33 / 11.02, 8.38 / 10.79 | 15.66 / 25.13, 15.89 / 22.63, 16.18 / 23.67, 16.38 / 22.35 |
+| mail, buffered | 13.23 / 17.23, 13.24 / 17.19, 13.33 / 17.27, 13.30 / 16.97 | 22.80 / 33.84, 22.52 / 31.79, 22.77 / 33.36, 22.77 / 33.35 |
+| mail, buffered, direct resize | 10.81 / 13.74, 10.76 / 13.86, 10.94 / 13.95, 10.80 / 13.71 | **19.61** / 27.03, **19.67** / 26.96, **19.69** / 26.43, **19.87** / 26.62 |
+| real, unbuffered | 8.17 / 10.45, 8.21 / 10.45, 8.20 / 10.51, 8.21 / 10.43 | 12.31 / 15.97, 12.32 / 16.04, 12.19 / 16.03, 12.22 / 15.57 |
+| real, buffered | 13.89 / 18.46, 14.05 / 18.56, 13.82 / 18.45, 14.06 / 18.81 | **19.44** / 25.07, **19.37** / 25.08, **19.31** / 25.14, **19.49** / 25.20 |
+| real, buffered, direct resize | 15.35 / 21.61, 15.43 / 21.56, 15.29 / 21.51, 15.47 / 21.55 | 21.66 / 28.48, 21.40 / 28.19, 21.40 / 28.25, 21.33 / 28.33 |
+
+| Move | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.22 / 9.59, 8.20 / 9.29, 8.22 / 9.25, 8.22 / 9.59 | 11.55 / 13.33, 11.53 / 13.26, 11.58 / 12.91, 11.60 / 13.19 |
+| mail, buffered | 5.21 / 6.26, 5.23 / 6.21, 5.25 / 6.29, 5.22 / 6.48 | 7.17 / 9.43, 7.20 / 9.44, 7.25 / 9.55, 7.22 / 9.77 |
+| mail, buffered, direct resize | 5.22 / 6.27, 5.25 / 6.24, 5.24 / 6.25, 5.20 / 6.39 | 7.24 / 9.64, 7.20 / 10.01, 7.24 / 9.62, 7.20 / 9.73 |
+| real, unbuffered | 8.06 / 9.25, 8.04 / 9.21, 8.09 / 9.27, 8.04 / 9.01 | 11.28 / 14.22, 11.35 / 13.43, 11.36 / 13.75, 11.26 / 13.32 |
+| real, buffered | 6.01 / 7.14, 6.01 / 7.09, 6.00 / 7.11, 6.03 / 7.18 | 7.82 / 10.34, 7.82 / 10.34, 7.81 / 10.37, 7.87 / 10.43 |
+| real, buffered, direct resize | 6.03 / 7.15, 6.03 / 7.16, 6.00 / 7.14, 6.00 / 7.33 | 7.83 / 10.41, 7.85 / 10.25, 7.82 / 10.24, 7.82 / 10.32 |
+
+**The two desktops disagree.** Drawing the resized window directly takes about
+3 ms (13%) off a buffered resize on the mail desktop, and adds about 2 ms (11%) on
+the real one. The old figure of 20 ms worse no longer holds on either. The worst
+frame is better directly on both: 30 to 33 ms against 38 to 40 on mail, 28 to 29
+against 36 to 38 on real.
+
+**What's behind the window decides it.** The mail desktop has one window, the real
+one three. Mail again with three demo windows behind it (`--windows 3`, one round
+of two runs, reports `-154848` and `-154950`), resize p50:
+
+| Mail, three windows behind | GPU | Whole frame |
+|---|---|---|
+| buffered | 13.65, 13.60 | **23.69**, **23.68** |
+| buffered, direct resize | 15.17, 15.26 | 25.64, 25.27 |
+
+The windows add 0.4 ms of GPU to the buffered resize and 4.4 ms to the direct one.
+That fits how `buffered.rs` puts the frame together: with no buffers beneath it, a
+window drawn directly shares its pass with the background; with some, they need a
+pass of their own first, which stores the damage's tiles for the window's pass to
+load again. The passes weren't timed apart.
+
+So `display.buffered_direct_resize` stays, off by default: it helps a window with
+nothing behind it and costs one that has. Either way a buffered resize is dearer
+than an unbuffered one (by about 4 to 9 ms), and a buffered move about 4 ms cheaper.
+Drawing the resized window inside the one compositing pass, not built yet, would
+save the extra passes whatever is behind it.
