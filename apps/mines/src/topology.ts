@@ -25,6 +25,8 @@ export interface Topology {
   readonly width: number;
   readonly height: number;
   readonly shape: Shape;
+  /** How far on, across and down, the board comes round to itself; null for one with edges. */
+  readonly period: Point | null;
   /** The cells next to `cell`. */
   neighbors(cell: number): readonly number[];
   /** The top left of the box `cell` is drawn in. */
@@ -34,6 +36,12 @@ export interface Topology {
   /** The cell an arrow key goes to from `cell`: itself at an edge. */
   step(cell: number, dir: Direction): number;
 }
+
+/** `n` brought round into 0 up to `size`. */
+export const wrap = (n: number, size: number): number => ((n % size) + size) % size;
+
+/** Which way each arrow goes, across and down. */
+export const MOVES: Record<Direction, readonly [dx: number, dy: number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 /** A grid of squares, each next to the eight round it. */
 export function square(cols: number, rows: number): Topology {
@@ -53,6 +61,7 @@ export function square(cols: number, rows: number): Topology {
     width: cols,
     height: rows,
     shape: { w: 1, h: 1, corners: null },
+    period: null,
     neighbors: (cell) => neighbors[cell],
     at: (cell) => ({ x: cell % cols, y: Math.floor(cell / cols) }),
     cellAt(x, y) {
@@ -66,6 +75,23 @@ export function square(cols: number, rows: number): Topology {
       if (dir === "up") return y > 0 ? cell - cols : cell;
       return y < rows - 1 ? cell + cols : cell;
     },
+  };
+}
+
+/** A grid of squares whose left edge meets its right, and its top its bottom, so
+ * every cell is next to eight. (At least 3 by 3, or a cell would meet another twice.) */
+export function torus(cols: number, rows: number): Topology {
+  const flat = square(cols, rows);
+  const cellOf = (x: number, y: number) => wrap(y, rows) * cols + wrap(x, cols);
+  const beside = (cell: number, dx: number, dy: number) => cellOf((cell % cols) + dx, Math.floor(cell / cols) + dy);
+  const neighbors = Array.from({ length: flat.count }, (_, cell) =>
+    [-1, 0, 1].flatMap((dy) => [-1, 0, 1].filter((dx) => dx !== 0 || dy !== 0).map((dx) => beside(cell, dx, dy))),
+  );
+  return {
+    ...flat,
+    period: { x: cols, y: rows },
+    neighbors: (cell) => neighbors[cell],
+    step: (cell, dir) => beside(cell, ...MOVES[dir]),
   };
 }
 
@@ -104,6 +130,7 @@ export function hexagonal(cols: number, rows: number): Topology {
     width: cols + 0.5,
     height: (rows - 1) * HEX_ROW + HEX_HEIGHT,
     shape: HEXAGON,
+    period: null,
     neighbors: (cell) => neighbors[cell],
     at(cell) {
       const row = Math.floor(cell / cols);

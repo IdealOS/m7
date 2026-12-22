@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { layField, makeGame } from "../src/board.ts";
-import { classic, customSize, hexagons, type Mode } from "../src/modes.ts";
+import { classic, customSize, hexagons, type Mode, wrapped } from "../src/modes.ts";
 import { findHint, solvable } from "../src/solver.ts";
 import { square } from "../src/topology.ts";
 
@@ -67,6 +67,8 @@ function allSolved(mode: Mode) {
 test("1,000 seeded Expert deals, and the other sizes', are all solved by logic", () => allSolved(classic));
 
 test("and so are as many of the hexagonal board's", () => allSolved(hexagons));
+
+test("and of the ones that wrap round", () => allSolved(wrapped));
 
 test("a seed and first cell always deal the same board", () => {
   const field = () => layField(makeGame(classic, classic.sizes[2], 77, true), 200);
