@@ -3594,6 +3594,31 @@
       ],
       "type": "object"
     },
+    "ImportLoginsParams": {
+      "description": "Params of `import`: logins to add to the vault, all at once or not at all.\n\nOne the vault has already (the same username for one of the same origins, or\nwith no origins the same title) isn't added again. If its password differs, the\none changed last stays. An export that doesn't say when leaves the vault's,\nunless `replace`. Either way the vault's login gains the origins, notes and\none-time-code setup it lacked.",
+      "properties": {
+        "logins": {
+          "items": {
+            "$ref": "#/$defs/LoginToImport"
+          },
+          "type": "array"
+        },
+        "preview": {
+          "default": false,
+          "description": "Change nothing, only say what would happen.",
+          "type": "boolean"
+        },
+        "replace": {
+          "default": false,
+          "description": "Take the export's password where it can't be told which is newer.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "logins"
+      ],
+      "type": "object"
+    },
     "ImportParams": {
       "description": "Params of `import`: copy in `paths` of `source`, files and whole folders.",
       "properties": {
@@ -3702,6 +3727,57 @@
         "skipped",
         "failed",
         "ignored"
+      ],
+      "type": "object"
+    },
+    "ImportedLogins": {
+      "description": "Result of `import`: every login given is counted in one of these.",
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "older": {
+          "description": "The titles of those with another password in the vault that was changed\nlater, so it stayed.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "refused": {
+          "items": {
+            "$ref": "#/$defs/RefusedLogin"
+          },
+          "type": "array"
+        },
+        "same": {
+          "description": "In the vault already, and left as they were.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unsure": {
+          "description": "The titles of those with another password in the vault, where the export\ndoesn't say when: the vault's stayed, or with `replace` the export's was taken.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "updated": {
+          "description": "In the vault already, and given a newer password or details it lacked.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "updated",
+        "same",
+        "older",
+        "unsure",
+        "refused"
       ],
       "type": "object"
     },
@@ -5403,6 +5479,51 @@
         "origins",
         "username",
         "modified"
+      ],
+      "type": "object"
+    },
+    "LoginToImport": {
+      "description": "A login from another password manager's export.",
+      "properties": {
+        "modified": {
+          "description": "When its password was last changed (ms since 1970), if the export says.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "origins": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otp": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        },
+        "username": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "password"
       ],
       "type": "object"
     },
@@ -8402,6 +8523,22 @@
       "required": [
         "recognizers",
         "clips"
+      ],
+      "type": "object"
+    },
+    "RefusedLogin": {
+      "description": "A login `import` couldn't take.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "why"
       ],
       "type": "object"
     },
@@ -11601,6 +11738,18 @@
         "conn",
         "sender",
         "msg"
+      ],
+      "type": "object"
+    },
+    "TextFile": {
+      "description": "Result of `read_text`.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
       ],
       "type": "object"
     },

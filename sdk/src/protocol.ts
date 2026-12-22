@@ -1706,6 +1706,23 @@ export type IdParams = { id: string };
 /** Params of `attach`. */
 export type IdParams2 = { id: string };
 
+/**
+ * Params of `import`: logins to add to the vault, all at once or not at all.
+ *
+ * One the vault has already (the same username for one of the same origins, or
+ * with no origins the same title) isn't added again. If its password differs, the
+ * one changed last stays. An export that doesn't say when leaves the vault's,
+ * unless `replace`. Either way the vault's login gains the origins, notes and
+ * one-time-code setup it lacked.
+ */
+export type ImportLoginsParams = {
+  logins: LoginToImport[];
+  /** Change nothing, only say what would happen. */
+  preview?: boolean;
+  /** Take the export's password where it can't be told which is newer. */
+  replace?: boolean;
+};
+
 /** Params of `import`: copy in `paths` of `source`, files and whole folders. */
 export type ImportParams = { source: Source; paths: string[] };
 
@@ -1735,6 +1752,26 @@ export type ImportStatus = {
   progress?: Progress | null;
   /** The source of the running (or last) import, as `name` gives it. */
   source?: string | null;
+};
+
+/** Result of `import`: every login given is counted in one of these. */
+export type ImportedLogins = {
+  added: number;
+  /** In the vault already, and given a newer password or details it lacked. */
+  updated: number;
+  /** In the vault already, and left as they were. */
+  same: number;
+  /**
+   * The titles of those with another password in the vault that was changed
+   * later, so it stayed.
+   */
+  older: string[];
+  /**
+   * The titles of those with another password in the vault, where the export
+   * doesn't say when: the vault's stayed, or with `replace` the export's was taken.
+   */
+  unsure: string[];
+  refused: RefusedLogin[];
 };
 
 /** Params of `jump` and `remove`: an index into the queue. */
@@ -2330,6 +2367,18 @@ export type LoginSummary = {
   /** Milliseconds since 1970. */
   modified: number;
   last_used?: number | null;
+};
+
+/** A login from another password manager's export. */
+export type LoginToImport = {
+  password: string;
+  /** When its password was last changed (ms since 1970), if the export says. */
+  modified?: number | null;
+  notes?: string;
+  origins?: string[];
+  otp?: string | null;
+  title?: string;
+  username?: string;
 };
 
 /**
@@ -3527,6 +3576,9 @@ export type Recognizer = {
 /** `recognizers`' answer: the recognizers, and the clips to try them on. */
 export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
 
+/** A login `import` couldn't take. */
+export type RefusedLogin = { title: string; why: string };
+
 /**
  * Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,
  * and the buffer may be drawn into. (The frame's number keeps a release that
@@ -4547,6 +4599,9 @@ export type TapEvent = {
    */
   bus_id?: number | null;
 };
+
+/** Result of `read_text`. */
+export type TextFile = { text: string };
 
 /** A line of a page's text and where it is. */
 export type TextLine = {

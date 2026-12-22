@@ -9,6 +9,7 @@
     "autostart": false,
     "permissions": [
       { "capability": "service:passwords" },
+      { "capability": "service:import" },
       { "capability": "clipboard" }
     ]
   },

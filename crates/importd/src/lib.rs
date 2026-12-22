@@ -51,14 +51,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bus_client::{CallError, Client, Incoming};
 use mdns::browse::{Browse, SMB, browse};
 use protocol::BusError;
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
     BrowseParams, BrowseResult, Computer, ComputersResult, CopiedFile, DrivesResult, Entry, FindCoversParams,
     FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams, LoginsResult,
-    LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES, MAX_TEXT_BYTES,
-    OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare, SOURCE_FIELD, SharesParams,
-    SharesResult, Source, UsbDrive, code, method,
+    LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES,
+    MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare,
+    SOURCE_FIELD, SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -124,6 +124,15 @@ struct Service {
 
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Who may see what's in a file without importing it: the Passwords app, and tools.
+fn may_read_text(from: Option<&Sender>) -> bool {
+    match from {
+        Some(Sender::App { app, .. }) => app == protocol::passwords::APP,
+        Some(Sender::Conn(_)) => true,
+        _ => false,
+    }
 }
 
 /// The secret a share's password is kept as.
@@ -258,6 +267,28 @@ impl Service {
                 let name = p.path.rsplit('/').next().unwrap_or(&p.path).to_owned();
                 let mime = protocol::import::mime_of(&name).to_owned();
                 Ok(to_value(CopiedFile { name, mime, size, blob }))
+            }
+            method::READ_TEXT => {
+                let p: OpenPathParams = parse(params)?;
+                let opened = self.open(&p.source).await?;
+                let text = tokio::task::spawn_blocking(move || {
+                    let file = opened
+                        .open(&p.path)
+                        .map_err(|e| error(code::NOT_FOUND, format!("{}: {e}", p.path)))?;
+                    let mut bytes = Vec::new();
+                    file.take(MAX_READ_TEXT_BYTES + 1)
+                        .read_to_end(&mut bytes)
+                        .map_err(|e| error(code::UNREACHABLE, format!("{}: {e}", p.path)))?;
+                    if bytes.len() as u64 > MAX_READ_TEXT_BYTES {
+                        let mb = MAX_READ_TEXT_BYTES / 1_000_000;
+                        return Err(error(bus_code::BAD_REQUEST, format!("{} is over {mb} MB", p.path)));
+                    }
+                    String::from_utf8(bytes)
+                        .map_err(|_| error(bus_code::BAD_REQUEST, format!("{} isn't a text file", p.path)))
+                })
+                .await
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))??;
+                Ok(to_value(TextFile { text }))
             }
             method::UNDO => {
                 // Apps may only undo their own change sets; an import's are importd's.
@@ -1637,6 +1668,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                     };
                     let _ = bus.respond(id, answer).await;
                 });
+            }
+            Incoming::Request { id, method, from, .. }
+                if method == method::READ_TEXT && !may_read_text(from.as_ref()) =>
+            {
+                let refused =
+                    error(bus_code::PERMISSION_DENIED, "only the Passwords app may read a file's text");
+                let _ = bus.respond(id, Err(refused)).await;
             }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());

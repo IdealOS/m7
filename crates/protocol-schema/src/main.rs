@@ -137,6 +137,8 @@ fn document() -> Value {
     g.subschema_for::<passwords::SavedLogin>();
     g.subschema_for::<passwords::PutLoginParams>();
     g.subschema_for::<passwords::PutLoginResult>();
+    g.subschema_for::<passwords::ImportLoginsParams>();
+    g.subschema_for::<passwords::ImportedLogins>();
     g.subschema_for::<pty::OpenParams>();
     g.subschema_for::<pty::SessionEvent>();
     g.subschema_for::<pty::IdParams>();
@@ -295,6 +297,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::OpenFileParams>();
     g.subschema_for::<protocol::import::OpenResult>();
     g.subschema_for::<protocol::import::CopiedFile>();
+    g.subschema_for::<protocol::import::TextFile>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();
