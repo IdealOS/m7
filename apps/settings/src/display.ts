@@ -31,6 +31,17 @@ export function minimizeEffect(value: unknown): "scale" | "genie" {
   return value === "genie" ? "genie" : "scale";
 }
 
+/** Whether the compositor corrects sRGB's colours for the monitor's own. Off with no
+ * document; on only for the value `true`. */
+export const COLOR_CORRECTION_KEY = "display.color_correction";
+
+/** What to say of the correction for monitor `name`, which it does something for or not. */
+export function correctionNote(name: string, correctable: boolean): string {
+  return correctable
+    ? `Shows colours as they were meant on the ${name}, going by what it says of itself. Moving windows and playing video take more work with this on.`
+    : `The ${name} says its colours are already close to what apps draw in, so there's nothing to correct.`;
+}
+
 /** Whether the compositor overlaps the next frame's CPU work with this one's GPU
  * work (flipping to a frame once it's submitted). Off with no document; on only
  * for the value `true`. */
