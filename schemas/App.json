@@ -47,6 +47,7 @@
       "description": "The keys its actions have to begin with (its package's keymap.json): chords such as Mod+Shift+A, and an action's id. Only the compositor uses them.",
       "additionalProperties": { "type": "string" }
     },
+    "style": { "type": "string", "description": "The style sheet the app came with: the style.css beside its entry module, as written. The Style Editor shows it; the app's windows send their own." },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
   },
   "x-indexes": ["id"]

@@ -218,3 +218,18 @@ test("a row is as it was when only its place in the text changed, or another's v
   assert.ok(!alike(gap!, row(view(css.replace("gap: 4px;", "")), "button", "gap")!));
   assert.ok(!alike(gap!, row(view(css.replace("button", "button, label")), "button", "gap")!));
 });
+
+test("a value from the sheet an app came with is marked and explained as that", () => {
+  const app = ":root { --accent: teal } button { color: teal }";
+  const v = (sheet: string): View => ({
+    cascade: cascade({ builtin: SYSTEM, app, sheet, target: "app" }), rules: rules(sheet), scope: "both", theme: "light",
+  });
+  const color = row(v(""), "button", "color")!;
+  assert.deepEqual([color.value, color.origin, color.own], ["teal", "app", null]);
+  assert.equal(explainProperty(color, "both", (s) => s.from), "From button in app.");
+  assert.equal(row(v(""), "button", "border-width")!.origin, "builtin");
+  assert.equal(row(v("button { color: red }"), "button", "color")!.origin, "here");
+  const accent = variable(v(""), "--accent");
+  assert.equal(accent.origin, "app");
+  assert.equal(explainVariable(accent, "both", v("").cascade.variableSource("--accent", "light")), "From the sheet the app came with.");
+});
