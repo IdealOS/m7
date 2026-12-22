@@ -1076,8 +1076,8 @@ function mouseSection(shown: () => boolean): UiNode {
   );
 }
 
-/** The keyboard: Caps Lock, key repeat, and which keys do what. `window` is the
- * window's id. */
+/** The keyboard: Caps Lock, key repeat, which keys do what, and the modifiers for
+ * dragging and clicking. `window` is the window's id. */
 function keyboardSection(shown: () => boolean, window: () => number): UiNode {
   const settings = db.live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
