@@ -679,6 +679,23 @@ mod tests {
     }
 
     #[test]
+    fn a_live_stream_that_says_its_length_is_nothing_plays() {
+        // What a Jellyfin server sends of an MP3 it's still making: its header has
+        // room for the length, filled in at the end.
+        let body =
+            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone-unfinished.mp3")).unwrap();
+        let (url, _) = serve_live(body);
+        let live = Input::Live { url, start: "StartTimeTicks".into(), first: 0.0 };
+        let (mut t, _) = live.open_at(0.0).unwrap();
+        assert_eq!(t.duration(), None, "it isn't known");
+        let mut frames = 0;
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+        }
+        assert!((47_000..51_000).contains(&frames), "about a second: {frames}");
+    }
+
+    #[test]
     fn a_films_sound_starts_where_it_says() {
         let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../videod/testdata/late-sound.mkv");
         let file = || Input::File(File::open(film).unwrap());
