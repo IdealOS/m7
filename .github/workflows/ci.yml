@@ -24,7 +24,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Only main saves its cache, and every branch starts from it. GitHub keeps
+      # about 10 GB of caches for a repository and drops the least recently used,
+      # and a run's three Rust jobs save about 4 GB: with every branch saving its
+      # own, main's were pushed out, and runs built everything again.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       # The crates outside the workspace keep their own Cargo.lock, and nothing
       # else here builds them: fail when one is stale (as when a workspace crate
@@ -107,6 +113,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libasound2-dev ffmpeg
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # as in the rust job
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -169,6 +177,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers fonts-noto-cjk
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # as in the rust job
       - name: HTML pixel snapshots
         run: cargo test -p compositor --test html_snapshots
         env:
