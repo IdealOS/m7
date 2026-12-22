@@ -53,6 +53,8 @@ type Tell = Box<dyn Fn(bool) + Send>;
 struct Watch {
     waiting: bool,
     tell: Option<Tell>,
+    /// The latest file watched, and its length.
+    file: Option<(Shared, u64)>,
 }
 
 impl Waiting {
@@ -69,6 +71,26 @@ impl Waiting {
     /// Whether a read is waiting now.
     pub fn is_waiting(&self) -> bool {
         self.0.lock().expect("httpfile waiting").waiting
+    }
+
+    /// Say whether a read is waiting: for a reader of a kind of its own.
+    pub fn tell(&self, waiting: bool) {
+        self.set(waiting);
+    }
+
+    /// How much of the file watched has been read ahead of its reader, as a part of
+    /// all of it; 1 if that's the rest. `None` before there's a file.
+    pub fn ahead(&self) -> Option<f64> {
+        let (shared, len) = self.0.lock().expect("httpfile waiting").file.clone()?;
+        let s = shared.0.lock().expect("httpfile state");
+        if s.restart.is_some() {
+            return Some(0.0);
+        }
+        if s.eof {
+            return Some(1.0);
+        }
+        let end = s.start + s.buf.len() as u64;
+        Some(end.saturating_sub(s.want) as f64 / len.max(1) as f64)
     }
 
     fn set(&self, waiting: bool) {
@@ -173,6 +195,30 @@ fn get_from(agent: &ureq::Agent, url: &str, from: u64) -> Result<ureq::http::Res
     }
 }
 
+/// Read all of `url`, no more than `most` bytes of it, from a server that may take
+/// `patience` to start answering (it's making what's asked for).
+pub fn get(url: &str, most: u64, patience: Duration) -> Result<Vec<u8>, String> {
+    let config = Config { connect: patience, ..Config::default() };
+    let failed = |e: &dyn std::fmt::Display| format!("reading {}: {e}", shown(url));
+    let resp = agent(&config, Config::default().connect)
+        .get(url)
+        .config()
+        .timeout_recv_body(Some(patience))
+        .build()
+        .call()
+        .map_err(|e| failed(&e))?;
+    let status = resp.status().as_u16();
+    if status != 200 {
+        return Err(format!("{} answered {status}", shown(url)));
+    }
+    let mut out = Vec::new();
+    resp.into_body().into_reader().take(most + 1).read_to_end(&mut out).map_err(|e| failed(&e))?;
+    if out.len() as u64 > most {
+        return Err(format!("{} is too big", shown(url)));
+    }
+    Ok(out)
+}
+
 /// The file's length, from a `Content-Range: bytes a-b/LEN` or a `Content-Length`.
 fn length_of(resp: &ureq::http::Response<ureq::Body>) -> Option<u64> {
     let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok());
@@ -207,6 +253,7 @@ impl HttpFile {
 
     /// Tell `waiting` when this file's reads are kept waiting on the network.
     pub fn watched_by(mut self, waiting: Waiting) -> HttpFile {
+        waiting.0.lock().expect("httpfile waiting").file = Some((self.shared.clone(), self.len));
         self.waiting = waiting;
         self
     }

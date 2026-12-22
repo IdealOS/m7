@@ -290,7 +290,8 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
       close: () => setOpened(null),
       play: (it, resume) => {
         setOpened(null);
-        player.openItem(it.jid, it.seriesName ? `${it.seriesName}: ${it.name}` : it.name, resume);
+        const name = it.seriesName ? `${it.seriesName}: ${it.name}` : it.name;
+        player.openItem(it.jid, name, resume ? (it.position ?? 0) : 0);
       },
     }),
     playerView(player, playerTitle, size),

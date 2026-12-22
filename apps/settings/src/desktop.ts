@@ -50,6 +50,7 @@ import {
   presetOf,
   previewOf,
   rowsOf,
+  savedAs,
   recolor,
   removeStop,
   switchKind,
@@ -164,7 +165,8 @@ export function desktopSection(shown: () => boolean): UiNode {
     }, SAVE_AFTER_MS);
   };
 
-  const save = async (value: Background) => {
+  const save = async (b: Background) => {
+    const value = savedAs(b);
     try {
       const doc = settings()[0];
       if (doc) await db.update(doc.id, { value });

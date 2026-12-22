@@ -440,6 +440,56 @@ async fn pinning_and_compacting_over_the_bus() {
 }
 
 #[tokio::test]
+async fn compacting_keeps_the_desktop_backgrounds_pictures_however_the_settings_name_them() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let old = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+        - 2 * DAY_MS;
+    let mut hashes = Vec::new();
+    let open = |db: &std::path::Path| {
+        let mut store = db::Store::open(db).unwrap();
+        let blobs = db::Blobs::new(db.with_file_name("blobs")).unwrap();
+        for bytes in ["day", "night", "photo", "unused"] {
+            let (hash, size) = blobs.write(&mut bytes.as_bytes(), 1000).unwrap();
+            store.add_blob(&hash, size).unwrap();
+            let sql = "UPDATE blobs SET created = ?2 WHERE hash = ?1";
+            store.connection().execute(sql, rusqlite::params![hash, old]).unwrap();
+            hashes.push(hash);
+        }
+        store
+    };
+    let s = Setup::start_with("backgrounds", open).await;
+    let [day, night, photo, unused] = hashes.try_into().unwrap();
+    let c = s.client().await;
+    let set = async |key: &str, value: Value| {
+        let data = json!({"key": key, "value": value});
+        doc(call(&c, "create", json!({"type": "Setting", "data": data})).await.unwrap()).id
+    };
+    // As older settings have them: bare hashes, in either case, and one whose blob
+    // is gone already. And one map as a reference.
+    let gone = "ab".repeat(32);
+    let maps = set("desktop.globe_maps", json!({"day": day.to_uppercase(), "night": {"$blob": night}})).await;
+    let background =
+        set("desktop.background", json!({"kind": "photo", "blob": photo, "day": gone, "fit": "cover"})).await;
+    let other = set("other", json!({"blob": unused})).await;
+
+    for _ in 0..2 {
+        call(&c, "compact", Value::Null).await.unwrap();
+        for hash in [&day, &night, &photo] {
+            assert!(call(&c, "blob_info", json!({"hash": hash})).await.is_ok(), "{hash} was kept");
+        }
+        assert!(call(&c, "blob_info", json!({"hash": unused})).await.is_err(), "nothing used it");
+        let value =
+            async |id: &str| doc(call(&c, "get", json!({"id": id})).await.unwrap()).data["value"].clone();
+        assert_eq!(value(&maps).await, json!({"day": {"$blob": day}, "night": {"$blob": night}}));
+        assert_eq!(
+            value(&background).await,
+            json!({"kind": "photo", "blob": {"$blob": photo}, "day": gone, "fit": "cover"})
+        );
+        assert_eq!(value(&other).await, json!({"blob": unused}), "only the background's settings");
+    }
+}
+
+#[tokio::test]
 async fn compacting_erases_mail_and_clips_deleted_over_a_week_ago() {
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;

@@ -1591,7 +1591,14 @@ own, sent with `open_window`. Layout stays in props.
   stripes; off without the document), and `display.sleep_after_minutes` (how many
   minutes without keyboard or pointer input before the display sleeps by itself,
   as the compositor's `sleep` does; `0` for never, 10 without the document; never
-  while the screen is shared), all of
+  while the screen is shared), and `display.night_shift` (warmer colours in the
+  evening: `{"schedule": "off" | "sunset" | "times" | "always", "kelvin": 4000,
+  "from": 1320, "to": 420}`, `kelvin` from 2700, the warmest, to 6000, and `from`
+  and `to` in minutes after midnight, for `times`; `sunset` goes by
+  `location.place`, or without it the time zone's city; off without the
+  document), and `display.color_correction` (`true` corrects sRGB's colours for the
+  monitor's own primaries, from its EDID; `screen`'s `monitor` says whether that
+  changes anything; off without the document), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what
@@ -1603,9 +1610,14 @@ own, sent with `open_window`. Layout stays in props.
   `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
   (a gradient moving through a palette, a few changes a second);
   `{"kind": "snow", "density": "light" | "medium" | "heavy", "speed": ...}`
-  (snow over a night sky, 30 times a second); or
-  `{"kind": "photo", "blob": "<sha-256>", "fit": "cover" | "contain", "fill": "#000000"}`
-  (a photo the compositor fetches itself, decoded at the screen's size). Without
+  (snow over a night sky, 30 times a second);
+  `{"kind": "photo", "blob": {"$blob": "<sha-256>"}, "fit": "cover" | "contain", "fill": "#000000"}`
+  (a photo the compositor fetches itself, decoded at the screen's size); or
+  `{"kind": "globe", "day": {"$blob": ...}, "night": {"$blob": ...}, "lat"?, "lon"?}`
+  (the Earth as the sun lights it, from the maps `tools/install-globe-imagery`
+  stores). The references keep the files from the database's clean-up. Older
+  settings hold bare hashes: they still work, and dbd makes them references before
+  it cleans up. If the database has lost a picture, the desktop is the theme's. Without
   the document, or with a value it can't use, the desktop is the theme's
   `--desktop` to `--desktop-end` gradient. The animated kinds pause while the
   screen sleeps, while windows cover the desktop, while a window is moved or

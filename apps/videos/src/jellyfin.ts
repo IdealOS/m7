@@ -259,3 +259,42 @@ export function sidebarRows(server: Server | null, libraries: readonly Item[], c
   }
   return rows;
 }
+
+/** A sound or subtitle track, as the jellyfin service lists them. */
+export interface Track {
+  /** The server's number for it. */
+  index: number;
+  label: string;
+}
+
+/** The tracks an item has, and the ones it's playing with. */
+export interface Tracks {
+  audio: Track[];
+  subtitles: Track[];
+  /** `Track.index`es; null is none. */
+  playing: { audio: number | null; subtitle: number | null };
+}
+
+/** The choice of no subtitles. */
+export const NO_SUBTITLES = "No subtitles";
+
+/** The tracks' labels to choose from, each told from the others: a picker
+ * knows a choice only by its label, and files do name two tracks the same. */
+export function trackLabels(tracks: Track[]): string[] {
+  const seen = new Map<string, number>();
+  return tracks.map(({ label }) => {
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return n === 1 ? label : `${label} (${n})`;
+  });
+}
+
+/** The label of track `index`, or `none` if it's not one of them. */
+export function labelOf(tracks: Track[], index: number | null, none = ""): string {
+  return trackLabels(tracks)[tracks.findIndex((t) => t.index === index)] ?? none;
+}
+
+/** The index of the track labelled `label`, or null. */
+export function trackOf(tracks: Track[], label: string): number | null {
+  return tracks[trackLabels(tracks).indexOf(label)]?.index ?? null;
+}

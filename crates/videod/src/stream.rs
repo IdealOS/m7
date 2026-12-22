@@ -120,6 +120,10 @@ impl Times {
     }
 }
 
+/// How many seconds of a film are here already, past what's been given; `None` if
+/// that isn't known.
+pub type Ahead = Box<dyn Fn() -> Option<f64> + Send>;
+
 /// A video's access units (one picture each), in the order they're decoded.
 pub trait Demux: Send {
     /// How many frames it has.
@@ -129,6 +133,10 @@ pub trait Demux: Send {
     /// When each picture given with [`Demux::next_unit`] is shown, if the file
     /// says so reliably; if not, they're [`Demux::frame_rate`] apart.
     fn times(&self) -> Option<Arc<Times>> {
+        None
+    }
+    /// How much of it is read ahead, if it comes over the network.
+    fn ahead(&self) -> Option<Ahead> {
         None
     }
     /// The next access unit as Annex B, with the parameter sets in front of the

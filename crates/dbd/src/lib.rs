@@ -54,6 +54,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 
+mod backgrounds;
 mod disk;
 pub mod restore_points;
 use bus_client::service::{error, parse, to_value};
@@ -980,6 +981,10 @@ impl Worker {
             Some(p) => p.points().held_blobs()?,
             None => HashSet::new(),
         };
+        let referred = backgrounds::refer(&mut self.store)?;
+        if referred > 0 {
+            log::info!("dbd: the desktop background now keeps {referred} of its pictures");
+        }
         let done =
             db::compact_history(&mut self.store, &self.blobs, now_ms(), &db::Retention::default(), &held)?;
         if done != db::Compacted::default() {

@@ -10,7 +10,7 @@
 // and its other players know where to carry on.
 
 import { batch, request, signal, video } from "@idealos/sdk";
-import { SERVICE } from "./jellyfin.ts";
+import { SERVICE, type Track, type Tracks } from "./jellyfin.ts";
 import { frameAt, seeker } from "./videos.ts";
 
 /** Seconds between telling the server where a video is. */
@@ -32,11 +32,15 @@ export interface Player {
   position: () => number;
   /** Seconds long. */
   length: () => number;
+  /** The sound and subtitle tracks of the Jellyfin item playing, or null. */
+  tracks: () => Tracks | null;
+  /** Play on with these tracks, from where it is. */
+  choose(playing: Tracks["playing"]): void;
   /** Why it couldn't open or stopped, or "". */
   problem: () => string;
   open(doc: string): void;
-  /** Play Jellyfin item `jid`, from where it was stopped if `resume`. */
-  openItem(jid: string, title: string, resume: boolean): void;
+  /** Play Jellyfin item `jid`, from `from` seconds in. */
+  openItem(jid: string, title: string, from: number): void;
   close(): void;
   toggle(): void;
   /** Go to `secs` in (the keyframe at or before it). */
@@ -66,6 +70,16 @@ function why(e: unknown): string {
   }
 }
 
+/** What the jellyfin service's `play` answers. */
+interface PlayResult {
+  ticket: string;
+  warning?: string;
+  audio_tracks?: Track[];
+  subtitle_tracks?: Track[];
+  audio?: number;
+  subtitle?: number;
+}
+
 export function createPlayer(): Player {
   const [doc, setDoc] = signal<string | null>(null);
   const [session, setSession] = signal<video.VideoSession | null>(null);
@@ -75,6 +89,7 @@ export function createPlayer(): Player {
   const [problem, setProblem] = signal("");
   const [title, setTitle] = signal("");
   const [notice, setNotice] = signal("");
+  const [tracks, setTracks] = signal<Tracks | null>(null);
   // The Jellyfin item playing, and when the server was last told where it is.
   let item: string | null = null;
   let told = 0;
@@ -102,6 +117,7 @@ export function createPlayer(): Player {
       setProblem("");
       setTitle("");
       setNotice("");
+      setTracks(null);
     });
   };
 
@@ -148,6 +164,58 @@ export function createPlayer(): Player {
     seek(frame);
   };
 
+  /** With `again`, it's playing already and is to go on with other tracks. */
+  const openItem = (
+    jid: string,
+    name: string,
+    from: number,
+    again?: { chosen: Tracks["playing"]; paused: boolean },
+  ) => {
+    close();
+    const mine = ++opening;
+    batch(() => {
+      setDoc(`jellyfin:${jid}`);
+      setTitle(name);
+    });
+    void (async () => {
+      try {
+        const p = await request<PlayResult>(
+          SERVICE,
+          "play",
+          // (A server converting it starts there.)
+          {
+            item: jid,
+            start: from,
+            ...(again && again.chosen.audio !== null ? { audio: again.chosen.audio } : {}),
+            ...(again && again.chosen.subtitle !== null ? { subtitle: again.chosen.subtitle } : {}),
+          },
+          { timeoutMs: 60_000 },
+        );
+        if (mine !== opening) return;
+        if (p.warning) setNotice(p.warning);
+        setTracks({
+          audio: p.audio_tracks ?? [],
+          subtitles: p.subtitle_tracks ?? [],
+          playing: { audio: p.audio ?? null, subtitle: p.subtitle ?? null },
+        });
+        const s = await video.open({ ticket: p.ticket }, listener());
+        if (mine !== opening) return s.close();
+        item = jid;
+        told = 0;
+        toldPlaying = false;
+        opened(mine, s);
+        if (from > 0) seekTo(from);
+        tell("progress", jid, from, true);
+        told = Date.now();
+        if (again?.paused) return;
+        setPlaying(true);
+        await s.play();
+      } catch (e) {
+        if (mine === opening) setProblem(why(e));
+      }
+    })();
+  };
+
   return {
     doc,
     title,
@@ -173,40 +241,14 @@ export function createPlayer(): Player {
         },
       );
     },
-    openItem: (jid, name, resume) => {
-      close();
-      const mine = ++opening;
-      batch(() => {
-        setDoc(`jellyfin:${jid}`);
-        setTitle(name);
-      });
-      void (async () => {
-        try {
-          const p = await request<{ ticket: string; position?: number; warning?: string }>(
-            SERVICE,
-            "play",
-            { item: jid },
-            { timeoutMs: 60_000 },
-          );
-          if (mine !== opening) return;
-          if (p.warning) setNotice(p.warning);
-          const s = await video.open({ ticket: p.ticket }, listener());
-          if (mine !== opening) return s.close();
-          item = jid;
-          told = 0;
-          toldPlaying = false;
-          opened(mine, s);
-          const from = resume ? (p.position ?? 0) : 0;
-          if (from > 0) seekTo(from);
-          tell("progress", jid, from, true);
-          told = Date.now();
-          setPlaying(true);
-          await s.play();
-        } catch (e) {
-          if (mine === opening) setProblem(why(e));
-        }
-      })();
+    tracks,
+    choose: (chosen) => {
+      const t = tracks();
+      if (!t || item === null) return;
+      if (chosen.audio === t.playing.audio && chosen.subtitle === t.playing.subtitle) return;
+      openItem(item, title(), position(), { chosen, paused: !playing() });
     },
+    openItem: (jid, name, from) => openItem(jid, name, from),
     close,
     toggle: () => {
       const s = session();

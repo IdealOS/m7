@@ -100,6 +100,11 @@ impl SoundClock {
         self.0.lock().unwrap().patience = Some(wait);
     }
 
+    /// Whether audiod has the sound open.
+    pub fn is_open(&self) -> bool {
+        self.0.lock().unwrap().open
+    }
+
     pub(crate) fn opened(&self) {
         self.0.lock().unwrap().open = true;
     }
@@ -126,7 +131,7 @@ impl SoundClock {
         }
     }
 
-    fn closed(&self) {
+    pub(crate) fn closed(&self) {
         let mut s = self.0.lock().unwrap();
         s.open = false;
         s.clock = None;

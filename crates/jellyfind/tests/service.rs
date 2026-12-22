@@ -255,10 +255,40 @@ async fn an_item_is_played_and_the_server_told() {
             assert_eq!(by_jid(&items, "m1").data["played"], true);
             assert!(by_jid(&items, "m1").data.get("position").is_none());
 
-            // 4K HEVC isn't played, with words for the user.
+            // 4K HEVC the server converts, from where it's to play, with its sound
+            // in a session of its own.
+            let p = call(&c, "play", json!({"item": "m4", "start": 600.0})).await.unwrap();
+            assert_eq!(p["converted"], true);
+            let r = video.request(SERVICE, "redeem", json!({"ticket": p["ticket"]})).await.unwrap();
+            assert!(r["url"].as_str().unwrap().starts_with("http://tv.local:8096/videos/m4/master.m3u8?"));
+            assert_eq!(r["live"], json!({"start": 600.0, "sound": true}));
+            assert!(r["sound"]["url"].as_str().unwrap().contains("PlaySessionId=pc-m4-sound"), "{r}");
+            call(&c, "stopped", json!({"item": "m4", "position": 610.0, "paused": false})).await.unwrap();
+            let last = fake.reports.lock().unwrap().last().unwrap().1.clone();
+            assert_eq!((&last["PlayMethod"], &last["PlaySessionId"]), (&json!("Transcode"), &json!("pc-m4")));
+            // One that won't isn't played, with words for the user.
+            fake.converts.store(false, Ordering::Relaxed);
             let e = call(&c, "play", json!({"item": "m4"})).await.unwrap_err();
             assert_eq!(e.code(), "not_playable");
-            assert!(e.to_string().contains("HEVC"), "{e}");
+            assert!(e.to_string().contains("doesn't let this user"), "{e}");
+            fake.converts.store(true, Ordering::Relaxed);
+
+            // Tracks: the other sound the server gives apart, the picture as it is.
+            let p = call(&c, "play", json!({"item": "m2", "audio": 2})).await.unwrap();
+            assert_eq!(p["audio_tracks"][1], json!({"index": 2, "label": "Norwegian - AAC - Stereo"}));
+            assert_eq!(p["subtitle_tracks"], json!([{"index": 3, "label": "English - SUBRIP"}]));
+            assert_eq!((&p["audio"], &p["converted"]), (&json!(2), &json!(false)));
+            let r = video.request(SERVICE, "redeem", json!({"ticket": p["ticket"]})).await.unwrap();
+            assert!(r.get("live").is_none());
+            assert!(r["sound"]["url"].as_str().unwrap().contains("AudioStreamIndex=2"), "{r}");
+            // Subtitles are drawn into the picture, which has it converted.
+            let p = call(&c, "play", json!({"item": "m2", "subtitle": 3})).await.unwrap();
+            assert_eq!((&p["subtitle"], &p["converted"]), (&json!(3), &json!(true)));
+            let asked = fake.converted.lock().unwrap().last().unwrap().clone();
+            assert_eq!((asked.audio, asked.subtitle), (Some(1), Some(3)));
+            for odd in [json!({"item": "m2", "subtitle": 9}), json!({"item": "m2", "audio": 0})] {
+                assert_eq!(call(&c, "play", odd).await.unwrap_err().code(), "not_playable");
+            }
             // AC-3 sound the server converts, while the picture comes as it is.
             let ep = call(&c, "play", json!({"item": "e11"})).await.unwrap();
             assert!(ep.get("warning").is_none());

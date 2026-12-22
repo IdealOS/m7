@@ -139,6 +139,15 @@ impl Desktop {
                 }
                 self.sleep.set_after(after, Instant::now());
             }
+            Call::NightShift { setting } => {
+                log::info!("desktop: night shift: {:?}, {} K", setting.schedule, setting.kelvin);
+                self.night.set(setting);
+                self.scene.mark_dirty();
+            }
+            Call::ColorCorrection { on } => {
+                log::info!("desktop: colours {} the monitor", if on { "corrected for" } else { "left as" });
+                self.set_color_correction(on);
+            }
             Call::CandyCaneTitleBars { on } => {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
                 self.set_candy_cane(on);
@@ -545,6 +554,10 @@ impl Desktop {
                     workspace: self.workspace,
                     scale: self.pixel_scale,
                     frames: self.frame_stats,
+                    monitor: self.monitor.as_ref().map(|m| protocol::scene::MonitorInfo {
+                        name: m.title(),
+                        correctable: self.correction.is_some(),
+                    }),
                 };
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });

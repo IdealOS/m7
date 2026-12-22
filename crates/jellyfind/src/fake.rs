@@ -7,8 +7,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::api::{
-    Api, Auth, Error, ImageTags, Item, MediaSource, MediaStream, Page, PlaybackInfo, Report, Result, Session,
-    UserData,
+    Api, Auth, Convert, Error, ImageTags, Item, MediaSource, MediaStream, Page, PlaybackInfo, Report, Result,
+    Session, UserData,
 };
 
 /// The pretend server's name.
@@ -27,6 +27,10 @@ pub struct Fake {
     pub posters: AtomicUsize,
     /// Sign-outs.
     pub logouts: AtomicUsize,
+    /// What it was asked to convert.
+    pub converted: Mutex<Vec<Convert>>,
+    /// Whether it converts at all.
+    pub converts: std::sync::atomic::AtomicBool,
     /// What it was told of playing.
     pub reports: Mutex<Vec<(Report, serde_json::Value)>>,
 }
@@ -116,6 +120,8 @@ impl Fake {
             next: Mutex::new(vec!["e11".into()]),
             posters: AtomicUsize::new(0),
             logouts: AtomicUsize::new(0),
+            converted: Mutex::new(Vec::new()),
+            converts: std::sync::atomic::AtomicBool::new(true),
             reports: Mutex::new(Vec::new()),
         }
     }
@@ -196,7 +202,8 @@ impl Api for Fake {
     }
 
     /// Films are H.264 in MP4 with AAC sound, but Paper Kites is 4K HEVC; episodes
-    /// are H.264 in Matroska with AC-3 sound.
+    /// are H.264 in Matroska with AC-3 sound. Northern Lights has sound in Norwegian
+    /// too, and subtitles.
     fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo> {
         self.check(s)?;
         let stream = |kind: &str, codec: &str, index: i64, size: Option<(i64, i64)>| MediaStream {
@@ -206,21 +213,48 @@ impl Api for Fake {
             height: size.map(|s| s.1),
             index,
             is_default: true,
+            ..MediaStream::default()
+        };
+        let named = |title: &str, m: MediaStream| MediaStream {
+            display_title: Some(title.into()),
+            is_default: false,
+            ..m
         };
         let (container, video, sound) = match id {
             "m4" => ("mkv", stream("Video", "hevc", 0, Some((3840, 2160))), "eac3"),
             _ if id.starts_with('e') => ("mkv", stream("Video", "h264", 0, Some((1280, 720))), "ac3"),
             _ => ("mov,mp4,m4a,3gp,3g2,mj2", stream("Video", "h264", 0, Some((1920, 1080))), "aac"),
         };
+        let mut media_streams = vec![video, stream("Audio", sound, 1, None)];
+        if id == "m2" {
+            media_streams[1].display_title = Some("English - AAC - Stereo".into());
+            media_streams.push(named("Norwegian - AAC - Stereo", stream("Audio", "aac", 2, None)));
+            media_streams.push(named("English - SUBRIP", stream("Subtitle", "subrip", 3, None)));
+        }
         Ok(PlaybackInfo {
             media_sources: vec![MediaSource {
                 id: format!("ms-{id}"),
                 container: Some(container.into()),
-                media_streams: vec![video, stream("Audio", sound, 1, None)],
+                media_streams,
                 default_audio_stream_index: Some(1),
+                transcoding_url: None,
             }],
             play_session_id: Some(format!("ps-{id}")),
+            error_code: None,
         })
+    }
+
+    fn convert(&self, s: &Session, id: &str, c: &Convert) -> Result<PlaybackInfo> {
+        let mut info = self.playback_info(s, id)?;
+        self.converted.lock().expect("converted").push(c.clone());
+        if self.converts.load(Ordering::Relaxed) {
+            info.media_sources[0].transcoding_url =
+                Some(format!("/videos/{id}/master.m3u8?api_key={TOKEN}&PlaySessionId=pc-{id}"));
+            info.play_session_id = Some(format!("pc-{id}"));
+        } else {
+            info.error_code = Some("NotAllowed".into());
+        }
+        Ok(info)
     }
 
     fn report(&self, s: &Session, what: Report, body: &serde_json::Value) -> Result<()> {

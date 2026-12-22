@@ -207,6 +207,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(w as f32, h as f32);
     // Screenshots are read back from the display, where it can (writeback.rs).
     desktop.set_captures(true);
+    let monitor = display.edid().as_deref().and_then(crate::monitor::Monitor::parse);
+    match &monitor {
+        Some(m) => log::info!("kms: {}", m.describe()),
+        None => log::info!("kms: the monitor doesn't say what its colours are (no EDID)"),
+    }
+    desktop.set_monitor(monitor);
     desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
@@ -234,7 +240,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         log::info!("share: unavailable without direct scanout");
     }
-    let arrow = cursor::arrow();
     // The cursor image on screen; it changes to resize arrows at window edges.
     let mut shown_cursor = cursor::Shape::Arrow;
     let mut timer = FrameTimer::default();
@@ -363,6 +368,25 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             target.set_curve_overlay(desktop.curve_overlay());
             damage.invalidate();
         }
+        // Night Shift's colours changed: every buffer redrawn whole, the cursor's
+        // picture too, and nothing left on a plane that skips the shader (below).
+        let tint = desktop.tint();
+        if target.tint() != tint {
+            if target.tint().is_some() != tint.is_some() {
+                log::info!("kms: the screen is {}", if tint.is_some() { "tinted" } else { "not tinted" });
+            }
+            target.set_tint(tint);
+            damage.invalidate();
+            if !first && let Err(e) = display.show_cursor(&cursor::bitmap(shown_cursor).tinted(tint.as_ref()))
+            {
+                log::warn!("kms: {e}; the pointer keeps its colours");
+            } else if !first {
+                display.move_cursor(cursor_at.0, cursor_at.1)?;
+            }
+        }
+        // Planes of their own: not while sharing, which sends the frame's buffer, nor
+        // tinted, which the frame's shader does.
+        let planes = share.is_none() && tint.is_none();
         // So is a new size for curve text (Type Lab's Curves and Atlas switch).
         if target.curve_threshold() != desktop.curve_threshold() {
             target.set_curve_threshold(desktop.curve_threshold());
@@ -389,7 +413,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let listed = started.elapsed();
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
-            let video = if opts.video_plane && share.is_none() {
+            let video = if opts.video_plane && planes {
                 crate::overlay::take(&mut list, 1.0, (w, h), |p| display.video_fits(p))
             } else {
                 None
@@ -400,13 +424,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // back. Not with video on a plane (it may be in the window) or sharing.
             // The background on a plane under the frame (#108), drawn into its own
             // buffers at its own rate (snow too, at half size: #716) and left out
-            // of the frame. Not while sharing, which sends the frame's buffer.
+            // of the frame.
             display.want_background_plane(desktop.background_plane());
             let photo = desktop.background_photo();
-            let plane_bg = share
-                .is_none()
-                .then(|| crate::bg_plane::PlaneBackground::of(&list, (w, h), 1.0, photo))
-                .flatten();
+            let plane_bg =
+                planes.then(|| crate::bg_plane::PlaneBackground::of(&list, (w, h), 1.0, photo)).flatten();
             let elsewhere = display.prepare_background(&mut target, plane_bg.as_ref(), 1.0);
             if elsewhere {
                 crate::bg_plane::leave_out(&mut list, photo);
@@ -425,23 +447,22 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 damage.invalidate();
                 log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
             }
-            let lifted =
-                if opts.overlay_windows && video.is_none() && share.is_none() && display.has_window_plane() {
-                    crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
-                        let show = match display.prepare_window(&mut target, &lifted, 1.0) {
-                            Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
-                            Ok(_) => None,
-                            Err(e) => {
-                                log::warn!("kms: {e}; the window is drawn on the GPU");
-                                None
-                            }
-                        };
-                        lifted.restore(&mut list);
-                        show
-                    })
-                } else {
-                    None
-                };
+            let lifted = if opts.overlay_windows && video.is_none() && planes && display.has_window_plane() {
+                crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
+                    let show = match display.prepare_window(&mut target, &lifted, 1.0) {
+                        Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
+                        Ok(_) => None,
+                        Err(e) => {
+                            log::warn!("kms: {e}; the window is drawn on the GPU");
+                            None
+                        }
+                    };
+                    lifted.restore(&mut list);
+                    show
+                })
+            } else {
+                None
+            };
             let window = lifted.map(|(show, _)| show);
             // A canvas with many children nothing covers goes on a plane of its own:
             // drawn into a buffer bigger than its view, panned by moving the plane's
@@ -450,28 +471,27 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // one the plane can't show, is drawn on the GPU (#97). Not with video
             // on a plane, or sharing.
             let canvas_started = Instant::now();
-            let canvas =
-                if opts.canvas_plane && video.is_none() && share.is_none() && display.has_canvas_plane() {
-                    let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
-                    let why = taken.as_ref().err().copied().flatten();
-                    if why != canvas_why {
-                        if let Some(why) = why {
-                            log::info!("kms: a big canvas is drawn on the GPU: {why}");
-                        }
-                        canvas_why = why;
+            let canvas = if opts.canvas_plane && video.is_none() && planes && display.has_canvas_plane() {
+                let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
+                let why = taken.as_ref().err().copied().flatten();
+                if why != canvas_why {
+                    if let Some(why) = why {
+                        log::info!("kms: a big canvas is drawn on the GPU: {why}");
                     }
-                    taken.ok().and_then(|lift| {
-                        match display.prepare_canvas(&mut target, &lift, 1.0) {
-                            Ok(Some((show, _))) => return Some(show),
-                            Ok(None) => {}
-                            Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
-                        }
-                        lift.restore(&mut list);
-                        None
-                    })
-                } else {
+                    canvas_why = why;
+                }
+                taken.ok().and_then(|lift| {
+                    match display.prepare_canvas(&mut target, &lift, 1.0) {
+                        Ok(Some((show, _))) => return Some(show),
+                        Ok(None) => {}
+                        Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
+                    }
+                    lift.restore(&mut list);
                     None
-                };
+                })
+            } else {
+                None
+            };
             let canvas_time = canvas_started.elapsed();
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
@@ -588,7 +608,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 log::info!("kms: first frame on screen");
                 first = false;
                 // The cursor needs the CRTC that the first flip set up.
-                match display.show_cursor(&arrow) {
+                match display.show_cursor(&cursor::bitmap(shown_cursor).tinted(tint.as_ref())) {
                     Ok(()) => put_cursor(&display, &desktop.seat, &mut cursor_at)?,
                     Err(e) => log::warn!("kms: {e}; the pointer will be invisible"),
                 }
@@ -748,7 +768,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             let shape = desktop.cursor_shape();
             if shape != shown_cursor && !first {
-                match display.show_cursor(&cursor::bitmap(shape)) {
+                match display.show_cursor(&cursor::bitmap(shape).tinted(tint.as_ref())) {
                     // Where the cursor is shown, which during a drag waits for the frame.
                     Ok(()) => display.move_cursor(cursor_at.0, cursor_at.1)?,
                     Err(e) => log::warn!("kms: {e}; keeping the old pointer image"),

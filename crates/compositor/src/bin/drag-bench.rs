@@ -103,6 +103,10 @@
 //! screen through the same colours, to compare a full-screen radial gradient
 //! (the backdrop's rings) with a linear one (its bands).
 //!
+//! `--tint KELVIN` draws the frames through Night Shift's colour matrix (see
+//! `compositor::night`), which puts them together from layers' buffers whether or
+//! not `--buffered` is given.
+//!
 //! `--each` prints every frame's parts as well, with the CPU's text work split
 //! into shaping and preparing glyphs (rasterizing those new to the atlas), to
 //! find the frames that cost more than the rest, such as a drag's first.
@@ -202,6 +206,8 @@ struct Args {
     /// Buffered: redraw a change in a window's buffer in place, over the whole
     /// buffer, as before the scratch texture (`Buffering::load_partial`).
     load_partial: bool,
+    /// Night Shift's temperature (`--tint`).
+    tint: Option<f32>,
     /// Draw partial frames through aliases, as the KMS backend does (`--aliases`).
     aliases: bool,
     /// Kinds of item left out of what's drawn (`--strip`).
@@ -211,7 +217,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--busy] [--busy-behind] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--busy] [--busy-behind] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--tint KELVIN] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -260,6 +266,7 @@ fn args() -> Args {
         busy: false,
         busy_behind: false,
         load_partial: false,
+        tint: None,
         aliases: false,
         strip: Strip::default(),
     };
@@ -296,6 +303,7 @@ fn args() -> Args {
             "--busy-behind" => a.busy_behind = true,
             "--load-partial" => a.load_partial = true,
             "--aliases" => a.aliases = true,
+            "--tint" => a.tint = Some(value().parse().unwrap_or_else(|_| usage("bad --tint"))),
             "--strip" => a.strip = Strip::parse(&value()),
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
@@ -1655,6 +1663,7 @@ fn main() {
                 a.budget = compositor::background::budget_for(&o.adapter.name);
             }
             o.set_buffered(a.buffered);
+            o.set_tint(a.tint.map(compositor::night::warm));
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
             o.set_solid_insides(!a.no_solid);
@@ -1762,8 +1771,9 @@ fn main() {
                 d.tick(t0 + Duration::from_millis(16 * i));
             }
         }
-        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
-            .expect("renders");
+        let (list, w, h) = (d.draw_list(), a.w as u32, a.h as u32);
+        let tint = a.tint.map(compositor::night::warm);
+        let img = compositor::headless::render_tinted(&list, w, h, 1.0, a.buffered, tint).expect("renders");
         img.save_png(std::path::Path::new(path)).expect("saves");
         println!("saved the desktop to {path}");
     }

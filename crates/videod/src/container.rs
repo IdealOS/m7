@@ -274,6 +274,12 @@ impl Demux for Container {
         self.times.clone()
     }
 
+    fn ahead(&self) -> Option<crate::stream::Ahead> {
+        let Origin::Http { waiting, .. } = &self.origin else { return None };
+        let (waiting, seconds) = (waiting.clone(), f64::from(self.frames) / self.frame_rate);
+        Some(Box::new(move || Some(waiting.ahead()? * seconds)))
+    }
+
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
         let p = match self.ahead.pop_front() {
             Some(p) => p,
@@ -483,7 +489,7 @@ fn is_idr(sample: &[u8], length_size: usize) -> bool {
 
 /// The frame rate presentation times (in any order) say, snapped to a common
 /// rate if it's close to one; `None` from fewer than two distinct times.
-fn frame_rate(times: &[f64]) -> Option<f64> {
+pub(crate) fn frame_rate(times: &[f64]) -> Option<f64> {
     let mut t = times.to_vec();
     t.sort_by(f64::total_cmp);
     t.dedup();
