@@ -64,6 +64,8 @@ ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
 pdfd = { path = "../pdfd" }
 weatherd = { path = "../weatherd" }
+fetch = { path = "../fetch" }
+weblited = { path = "../weblited" }
 zimd = { path = "../zimd" }
 speechd = { path = "../speechd" }
 sociald = { path = "../sociald" }

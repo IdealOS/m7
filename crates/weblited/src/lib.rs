@@ -1,0 +1,277 @@
+//! The `weblite` service (see `protocol::weblite`): simple web pages for the
+//! Web Lite app.
+//!
+//! weblited joins three things that each do their part apart from it: the
+//! sandboxed `net-fetch` ([`fetch::helper`]) fetches the page, its style
+//! sheets and its pictures; the sandboxed [`worker`] makes the page into a
+//! simple HTML tree; and [`webimage`] checks the pictures.
+
+pub mod fake;
+pub mod sheets;
+pub mod worker;
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use bus_client::service::{error, parse, put_blob, to_value};
+use bus_client::{Client, Incoming};
+use fetch::helper::Fetch;
+use fetch::{Fetched, Request, Response};
+use protocol::BusError;
+use protocol::bus::code as bus_code;
+use protocol::weblite::{MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, code, method};
+use serde_json::Value;
+use tokio::sync::Semaphore;
+
+use worker::{Answer, Job, MAX_SHEET_BYTES};
+
+/// What `User-Agent` says.
+const USER_AGENT: &str = "IdealOS-WebLite/0.1";
+const ACCEPT_PAGE: &str = "text/html, application/xhtml+xml, text/plain;q=0.8, */*;q=0.1";
+/// How long a page waits for its style sheets, which come at once: it shows
+/// without those that take longer.
+const SHEETS_TIME: Duration = Duration::from_secs(8);
+/// How many pages, and how many pictures, are fetched at once: each fetch is
+/// a process.
+const PAGES_AT_ONCE: usize = 3;
+const PICTURES_AT_ONCE: usize = 6;
+
+/// Reads a page: the sandboxed worker, or (in tests) [`worker::work`] itself.
+pub type Read = Arc<dyn Fn(&Job, &[u8]) -> Result<Answer, String> + Send + Sync>;
+pub type Fetcher = Arc<dyn Fetch + Send + Sync>;
+
+pub struct Weblited {
+    fetch: Fetcher,
+    read: Read,
+    pages: Semaphore,
+    pictures: Semaphore,
+}
+
+impl Weblited {
+    pub fn new(fetch: Fetcher, read: Read) -> Weblited {
+        Weblited {
+            fetch,
+            read,
+            pages: Semaphore::new(PAGES_AT_ONCE),
+            pictures: Semaphore::new(PICTURES_AT_ONCE),
+        }
+    }
+
+    async fn handle(&self, bus: &Client, method: &str, params: Value) -> Result<Value, BusError> {
+        let turn = match method {
+            method::PAGE => &self.pages,
+            method::PICTURE => &self.pictures,
+            other => return Err(error(bus_code::BAD_REQUEST, format!("weblite has no method {other:?}"))),
+        };
+        let WebLiteParams { url } = parse(params)?;
+        if url.len() > MAX_URL {
+            return Err(error(bus_code::BAD_REQUEST, format!("an address is at most {MAX_URL} bytes")));
+        }
+        let _turn = turn.acquire().await.expect("never closed");
+        let (fetch, read) = (self.fetch.clone(), self.read.clone());
+        if method == method::PAGE {
+            return blocking(move || page(&fetch, &read, &url)).await?.map(to_value);
+        }
+        let bytes = blocking(move || picture(&fetch, &url)).await??;
+        let hash = put_blob(bus, bytes).await.map_err(|e| error(code::UNREADABLE, e))?;
+        Ok(to_value(WebLitePicture { hash }))
+    }
+}
+
+/// Run `f` off the bus's thread.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, BusError> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| error(code::UNREADABLE, format!("loading stopped: {e}")))
+}
+
+/// The page at `url`, with its style sheets.
+pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<WebLitePage, BusError> {
+    let url = webimage::fetch_url(url)
+        .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
+    let r = get(fetch.as_ref(), url, ACCEPT_PAGE).map_err(|why| error(code::UNREACHABLE, why))?;
+    let (kind, charset) = content_type(r.content_type.as_deref().unwrap_or(""));
+    let (body, plain) = match kind.as_str() {
+        "" | "text/html" | "application/xhtml+xml" => (r.body, false),
+        k if k.starts_with("text/") || k == "application/json" => (r.body, true),
+        // A picture on its own is a page of just it.
+        k if k.starts_with("image/") => {
+            let src = r.url.replace('&', "&amp;").replace('"', "&quot;");
+            (format!("<img src=\"{src}\">").into_bytes(), false)
+        }
+        k => return Err(error(code::UNREADABLE, format!("Web Lite can't show this kind of file ({k})."))),
+    };
+    let mut job = Job { url: r.url, charset, plain, sheets: None };
+    let failed = |why| error(code::UNREADABLE, format!("The page couldn't be shown: {why}."));
+    let mut answer = read(&job, &body).map_err(failed)?;
+    if let Answer::Sheets(urls) = answer {
+        job.sheets = Some(style_sheets(fetch, urls, SHEETS_TIME));
+        answer = read(&job, &body).map_err(failed)?;
+    }
+    let Answer::Page(doc) = answer else { return Err(failed("its style sheets never came".into())) };
+    let pictures = webimage::remote_srcs(&doc);
+    Ok(WebLitePage { url: job.url, title: doc.title.clone(), html_tree: to_value(&doc), pictures })
+}
+
+/// The style sheets at `urls`, by position, all fetched at once: `None` for
+/// one that can't be had within `time`, isn't CSS or is too big.
+fn style_sheets(fetch: &Fetcher, urls: Vec<Option<String>>, time: Duration) -> Vec<Option<String>> {
+    let mut sheets = vec![None; urls.len()];
+    let (send, came) = std::sync::mpsc::channel();
+    for (i, url) in urls.into_iter().enumerate() {
+        let Some(url) = url.as_deref().and_then(webimage::fetch_url) else { continue };
+        let (fetch, send) = (fetch.clone(), send.clone());
+        // Not waited for past `time`: net-fetch's own deadline ends it.
+        std::thread::spawn(move || {
+            let _ = send.send((i, style_sheet(fetch.as_ref(), url)));
+        });
+    }
+    drop(send);
+    let until = Instant::now() + time;
+    while let Ok((i, sheet)) = came.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        sheets[i] = sheet;
+    }
+    sheets
+}
+
+fn style_sheet(fetch: &dyn Fetch, url: String) -> Option<String> {
+    let r = get(fetch, url, "text/css, */*;q=0.1").ok()?;
+    let (kind, _) = content_type(r.content_type.as_deref().unwrap_or(""));
+    let ok = matches!(kind.as_str(), "" | "text/css") && r.body.len() <= MAX_SHEET_BYTES;
+    ok.then(|| String::from_utf8_lossy(&r.body).into_owned())
+}
+
+/// The picture at `url`, checked.
+fn picture(fetch: &Fetcher, url: &str) -> Result<Vec<u8>, BusError> {
+    match webimage::fetch_one(fetch.as_ref(), url) {
+        webimage::Outcome::Got(bytes) => Ok(bytes),
+        webimage::Outcome::Gone(why) => Err(error(code::UNREADABLE, why)),
+        webimage::Outcome::Later(why) => Err(error(code::UNREACHABLE, why)),
+        webimage::Outcome::TooBig(_) => Err(error(code::UNREADABLE, "the picture is too big")),
+    }
+}
+
+/// What's at `url`, if the server gives it; else why not, for the person.
+fn get(fetch: &dyn Fetch, url: String, accept: &str) -> Result<Response, String> {
+    let req = Request {
+        url,
+        accept: Some(accept.into()),
+        user_agent: Some(USER_AGENT.into()),
+        ..Request::default()
+    };
+    match fetch.fetch(&req) {
+        Ok(Fetched::Ok(r)) if (200..300).contains(&r.status) => Ok(r),
+        Ok(Fetched::Ok(r)) => Err(match r.status {
+            401 | 403 => format!("The server refused to send the page ({}).", r.status),
+            404 | 410 => format!("There's no page at this address ({}).", r.status),
+            429 => "The server is busy. Try again in a while (429).".into(),
+            500..=599 => format!("The server had a problem ({}).", r.status),
+            s => format!("The server answered {s}."),
+        }),
+        Ok(Fetched::NotModified) => Err("The server's answer didn't make sense.".into()),
+        Err(e) => Err(words(&e)),
+    }
+}
+
+/// What the person sees for a failed fetch.
+fn words(e: &fetch::Error) -> String {
+    use fetch::Error::*;
+    match e {
+        BadUrl(why) => format!("This address can't be opened ({why})."),
+        Dns(_) => "The server couldn't be found. Check the address, or the network.".into(),
+        Forbidden(_) => "This address is on a private network, which Web Lite doesn't open.".into(),
+        Connect(_) => "Couldn't connect to the server securely.".into(),
+        Timeout => "The server took too long to answer.".into(),
+        TooBig => "The page is too big.".into(),
+        Redirects(_) => "The server redirected too many times.".into(),
+        Protocol(_) => "The server's answer didn't make sense.".into(),
+    }
+}
+
+/// A `Content-Type`'s kind, in lower case, and the charset it names.
+fn content_type(header: &str) -> (String, Option<String>) {
+    let mut parts = header.split(';');
+    let kind = parts.next().unwrap_or("").trim().to_ascii_lowercase();
+    let charset = parts.find_map(|p| {
+        let (name, value) = p.split_once('=')?;
+        name.trim().eq_ignore_ascii_case("charset").then(|| value.trim().trim_matches('"').to_owned())
+    });
+    (kind, charset)
+}
+
+/// Serve on `bus`, which must already have claimed `weblite`, until it closes.
+/// Call it inside a [`tokio::task::LocalSet`].
+pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    let weblited = Rc::new(weblited);
+    while let Some(incoming) = requests.next().await {
+        if let Incoming::Request { id, method, params, .. } = incoming {
+            let (w, bus) = (weblited.clone(), bus.clone());
+            tokio::task::spawn_local(async move {
+                let answer = w.handle(&bus, &method, params).await;
+                let _ = bus.respond(id, answer).await;
+            });
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn weblited() -> (Fetcher, Read) {
+        (Arc::new(fake::Site), Arc::new(|job: &Job, body: &[u8]| Ok(worker::work(job, body))))
+    }
+
+    #[test]
+    fn a_page_comes_with_its_sheets_and_names_its_pictures() {
+        let (fetch, read) = weblited();
+        // Asked for in the clear, fetched securely.
+        let p = page(&fetch, &read, "http://harbour.example/").unwrap();
+        assert_eq!(p.url, "https://harbour.example/");
+        assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
+        assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
+        let unstyled = worker::work(
+            &Job { url: p.url.clone(), charset: None, plain: false, sheets: Some(vec![]) },
+            fake::HOME.as_bytes(),
+        );
+        let Answer::Page(unstyled) = unstyled else { panic!("asked for sheets again") };
+        assert_ne!(p.html_tree["styles"], to_value(&unstyled)["styles"], "the sheet was used");
+        assert!(picture(&fetch, &p.pictures[0]).unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn what_cant_be_shown_says_why() {
+        let (fetch, read) = weblited();
+        let why = |url: &str| page(&fetch, &read, url).unwrap_err();
+        assert_eq!(why("https://harbour.example/none").code, code::UNREACHABLE);
+        assert!(why("https://harbour.example/none").message.contains("404"));
+        assert_eq!(why("https://harbour.example/tides.zip").code, code::UNREADABLE);
+        assert_eq!(why("https://nowhere.example/").code, code::UNREACHABLE);
+        assert_eq!(why("file:///etc/passwd").code, code::UNREACHABLE);
+        assert!(picture(&fetch, "https://harbour.example/").is_err(), "a page isn't a picture");
+    }
+
+    #[test]
+    fn a_page_doesnt_wait_for_a_slow_sheet() {
+        struct Slow;
+        impl Fetch for Slow {
+            fn fetch(&self, req: &Request) -> Result<Fetched, fetch::Error> {
+                if req.url.ends_with("slow.css") {
+                    std::thread::sleep(Duration::from_secs(5));
+                }
+                Ok(Fetched::Ok(Response { status: 200, body: b"p{}".to_vec(), ..Response::default() }))
+            }
+        }
+        let urls = ["slow", "fast"].map(|n| Some(format!("https://a.example/{n}.css")));
+        let got = style_sheets(&(Arc::new(Slow) as Fetcher), urls.into(), Duration::from_millis(500));
+        assert_eq!(got, [None, Some("p{}".to_string())]);
+    }
+
+    #[test]
+    fn content_types_come_apart() {
+        assert_eq!(content_type("Text/HTML; Charset=\"UTF-8\""), ("text/html".into(), Some("UTF-8".into())));
+        assert_eq!(content_type("text/css"), ("text/css".into(), None));
+        assert_eq!(content_type(""), (String::new(), None));
+    }
+}

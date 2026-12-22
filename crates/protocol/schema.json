@@ -13039,6 +13039,63 @@
       ],
       "type": "object"
     },
+    "WebLitePage": {
+      "description": "A page, ready to show.",
+      "properties": {
+        "htmlTree": {
+          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
+        },
+        "pictures": {
+          "description": "The pictures it shows, in order, each once: what to ask `picture` for.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Where it came from, redirects followed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "htmlTree",
+        "pictures"
+      ],
+      "type": "object"
+    },
+    "WebLiteParams": {
+      "description": "What to fetch.",
+      "properties": {
+        "url": {
+          "description": "An `https:` address; an `http:` one is fetched as `https:`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "WebLitePicture": {
+      "description": "A page's picture, kept for about a day.",
+      "properties": {
+        "hash": {
+          "description": "Its blob, for the `html` node's `images`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash"
+      ],
+      "type": "object"
+    },
     "WentBack": {
       "description": "What a `go_back` or `restore` did.",
       "properties": {
@@ -13854,6 +13911,10 @@
     "WEATHER_SERVICE": {
       "description": "The name weatherd claims.",
       "value": "weather"
+    },
+    "WEBLITE_SERVICE": {
+      "description": "The name weblited claims.",
+      "value": "weblite"
     },
     "WEB_SERVICE": {
       "description": "The name browser-host claims.",

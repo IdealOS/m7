@@ -244,6 +244,7 @@ dependencies = [
  "dbd",
  "drives",
  "env_logger",
+ "fetch",
  "fixed_decimal",
  "getrandom 0.4.3",
  "icu_calendar",
@@ -283,6 +284,7 @@ dependencies = [
  "tokio",
  "wasmtime",
  "weatherd",
+ "weblited",
  "wgpu",
  "writeable",
  "zimd",
@@ -9833,6 +9835,24 @@ dependencies = [
  "jpeg-decoder",
  "png",
  "simplehtml",
+]
+
+[[package]]
+name = "weblited"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "encoding_rs",
+ "fetch",
+ "log",
+ "png",
+ "protocol",
+ "sandbox",
+ "serde",
+ "serde_json",
+ "simplehtml",
+ "tokio",
+ "webimage",
 ]
 
 [[package]]
