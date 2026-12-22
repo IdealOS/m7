@@ -1,0 +1,4 @@
+name,url,username,password,note
+bsky.app,https://bsky.app/login?next=/,rosa.example.com,tidal-ferns-40-quiet,main account
+Library,android://aGFzaA==@org.example.library/,29900,4417,
+192.168.1.20,http://192.168.1.20:8096/web/,rosa,popcorn-sunday,

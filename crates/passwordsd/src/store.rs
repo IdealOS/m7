@@ -418,6 +418,15 @@ impl Vault {
         Ok(hex(&random(16)?))
     }
 
+    /// Seal and store every one of `entries`, or if one can't be, none.
+    pub fn save_all<'a>(&mut self, entries: impl Iterator<Item = &'a SavedLogin>) -> Result<()> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        let saved = entries.into_iter().try_for_each(|e| self.save(e));
+        let end = if saved.is_ok() { "COMMIT" } else { "ROLLBACK" };
+        let ended = self.conn.execute_batch(end).map_err(Error::from);
+        saved.and(ended)
+    }
+
     /// Seal and store `entry`, replacing any login with its id.
     pub fn save(&mut self, entry: &SavedLogin) -> Result<()> {
         check_entry(entry)?;

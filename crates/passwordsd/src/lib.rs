@@ -9,6 +9,7 @@
 //! waits twice as long as the last, up to [`MAX_WAIT`].
 
 pub mod backup;
+pub mod import;
 pub mod site;
 pub mod store;
 
@@ -20,9 +21,9 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::passwords::{
-    self as pw, ChangePassphraseParams, GetLoginParams, LoginIdParams, OriginParams, PutLoginParams,
-    PutLoginResult, ResetPassphraseParams, RestoreVaultParams, RestoredVault, SavedLogin, SavedLoginsResult,
-    SetResetKeyParams, SetupParams, UnlockParams, VaultStatus, method,
+    self as pw, ChangePassphraseParams, GetLoginParams, ImportLoginsParams, LoginIdParams, OriginParams,
+    PutLoginParams, PutLoginResult, ResetPassphraseParams, RestoreVaultParams, RestoredVault, SavedLogin,
+    SavedLoginsResult, SetResetKeyParams, SetupParams, UnlockParams, VaultStatus, method,
 };
 use serde_json::Value;
 
@@ -137,7 +138,7 @@ fn origin_of(typed: &str) -> Result<String, BusError> {
 }
 
 /// The host in a normalised origin, for a login's default title.
-fn host_of(origin: &str) -> &str {
+pub(crate) fn host_of(origin: &str) -> &str {
     let rest = origin.split_once("://").map_or(origin, |(_, r)| r);
     rest.strip_prefix("www.").unwrap_or(rest)
 }
@@ -299,6 +300,13 @@ impl Service {
                     self.vault.delete(&p.id).map(|()| Value::Null).map_err(err)
                 }
                 _ => Err(denied("delete a login")),
+            },
+            method::IMPORT => match caller {
+                Caller::App => {
+                    let p: ImportLoginsParams = parse(params)?;
+                    self.vault.import(p.logins, p.replace, p.preview, now_ms()).map(to_value).map_err(err)
+                }
+                _ => Err(denied("import logins")),
             },
             method::RESTORE => match caller {
                 Caller::Backup => {
@@ -525,6 +533,7 @@ mod tests {
             ("get", json!({"id": id})),
             ("put", json!({"password": "x"})),
             ("delete", json!({"id": id})),
+            ("import", json!({"logins": []})),
         ] {
             assert_eq!(call(&mut s, &other, m, p).unwrap_err().code, code::PERMISSION_DENIED, "{m}");
         }

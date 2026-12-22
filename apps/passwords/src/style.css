@@ -18,3 +18,4 @@
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
 .danger:hover { background: #c92a2a; border-color: #c92a2a; }
 .danger:pressed { background: #a51d1d; border-color: #a51d1d; }
+.files { background: var(--surface-alt); border-radius: 8px; }

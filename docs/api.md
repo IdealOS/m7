@@ -223,7 +223,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import` (Files and Music have it); importd writes with its own rights.
+`service:import` (Files, Music and Passwords have it); importd writes with its own rights.
 
 | method | params | result |
 | --- | --- | --- |
@@ -231,6 +231,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `login` | `{host, user, password}` | null: the password is kept in secretsd |
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
 | `import` | `{source, paths}` | the status: the import has started |
+| `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -871,6 +872,7 @@ nothing but the Passwords app and Web sees a password.
 | `get` | `{id, origin?, related?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
 | `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
 | `delete` | `{id}` | null | Passwords app |
+| `import` | `{logins, replace?, preview?}` | `{added, updated, same, older, unsure, refused}` | Passwords app |
 | `restore` | `{file}` | `{brought_back, other_vault}` | backupd |
 
 The passphrase is typed in the compositor's trusted prompt: the Passwords app
@@ -892,6 +894,16 @@ or `no_code` if none can). The vault key is sealed to a public key that comes fr
 code (`docs/backup-encryption.md`), which backupd gives passwordsd (`set_reset_key`) at
 setup, and it counts from when the vault is next unlocked. Nothing on the device can
 open it without the code. `can_reset` in `status` says whether there is one.
+
+`import` takes logins from another password manager's export (which the Passwords app
+reads), all in one write. Each is `{title, origins, username, password, notes, otp?,
+modified?}`. One the vault has (the same username for one of the same origins, or the
+same title where neither has an origin) isn't added again: it gains the origins, notes
+and one-time-code setup it lacked, and of two passwords the one changed last stays.
+If the export doesn't say when (no `modified`), the vault's stays unless `replace`, and
+its title is in `unsure`. `older` has the titles whose password here is newer, and
+`refused` those that can't be kept, with why. `preview` changes nothing and answers the
+same.
 
 A login saved for another address of a page's site (`google.com` on
 `accounts.google.com`) is in `related`, and Web gets it only with `related: true`,
