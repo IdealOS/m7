@@ -266,3 +266,58 @@ async fn sources_that_wont_load_say_which_file_and_why() {
         assert!(why.contains(want), "{main}: {why}");
     }
 }
+
+/// Runs the WebAssembly app in tests/guest as test `name`.
+async fn run_wasm(bus: &Bus, name: &str) -> Exit {
+    let guest = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm");
+    let program = Program::read(std::path::Path::new(guest)).unwrap();
+    let client = bus.client().await;
+    let local = tokio::task::LocalSet::new();
+    let running = local.run_until(runtime::run_program(client, program, Some(name)));
+    tokio::time::timeout(Duration::from_secs(60), running).await.expect("finished in time").unwrap()
+}
+
+#[tokio::test]
+async fn a_webassembly_app_has_timers_requests_and_streams() {
+    let bus = Bus::start("wasm-bus");
+    service(&bus).await;
+    assert_eq!(run_wasm(&bus, "bus").await, Exit::Code(7));
+    assert_eq!(run_wasm(&bus, "idle").await, Exit::Idle);
+}
+
+#[tokio::test]
+async fn a_webassembly_apps_standard_library_works_without_files() {
+    let bus = Bus::start("wasm-std");
+    assert_eq!(run_wasm(&bus, "std").await, Exit::Code(0));
+    assert_eq!(run_wasm(&bus, "files").await, Exit::Code(0));
+    assert_eq!(run_wasm(&bus, "exit").await, Exit::Code(1));
+}
+
+#[tokio::test]
+async fn a_webassembly_apps_memory_is_limited() {
+    let bus = Bus::start("wasm-memory");
+    // Of 256 MB, in blocks of 16, all but the one its own things are in.
+    assert_eq!(run_wasm(&bus, "memory").await, Exit::Code(15));
+}
+
+/// A panic is a trap, which says where: the guest's own functions.
+#[tokio::test]
+async fn a_webassembly_app_that_panics_ends_with_its_stack() {
+    let bus = Bus::start("wasm-panic");
+    let Exit::Failed(why) = run_wasm(&bus, "panic").await else { panic!("it loaded") };
+    assert!(why.contains("unreachable") && why.contains("start"), "{why}");
+    let Exit::Crashed(why) = run_wasm(&bus, "panic-later").await else { panic!("it went on") };
+    assert!(why.contains("unreachable") && why.contains("::explode"), "{why}");
+    let Exit::Failed(why) = run_wasm(&bus, "sleep").await else { panic!("it slept") };
+    assert!(why.contains("set a timer instead"), "{why}");
+}
+
+#[tokio::test]
+async fn webassembly_that_isnt_an_app_says_so() {
+    let bus = Bus::start("wasm-bad");
+    let client = bus.client().await;
+    let module = Program::Wasm(b"\0asm\x01\0\0\0".to_vec());
+    let local = tokio::task::LocalSet::new();
+    let exit = local.run_until(runtime::run_program(client, module, None)).await.unwrap();
+    assert!(matches!(&exit, Exit::Failed(why) if why.contains("component")), "{exit:?}");
+}

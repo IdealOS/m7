@@ -1,0 +1,46 @@
+/// What an IdealOS app written in WebAssembly is built against: a component that
+/// exports `app`'s functions and may call `host`'s.
+///
+/// It's the same small interface JavaScript apps have under their SDK. The app names
+/// each timer, request and stream with an id of its own, and is told what became of
+/// it through `dispatch`. Params and answers are JSON. Everything else, windows and
+/// files and the network too, is a service on the bus, allowed by the app's grants.
+package idealos:app@0.1.0;
+
+interface host {
+    enum level { debug, info, warn, error }
+
+    /// A line (or more) in the app's log.
+    log: func(level: level, message: string);
+
+    /// Dispatches `timer` for `id` once, `ms` milliseconds from now. Setting one
+    /// that's pending moves it.
+    set-timer: func(id: u64, ms: f64);
+    clear-timer: func(id: u64);
+
+    /// Asks service `to`: dispatches `ok` with the answer, or `err`. A timeout, in
+    /// milliseconds, replaces the broker's own (30 seconds).
+    request: func(id: u64, to: string, method: string, params: string, timeout-ms: option<f64>);
+
+    /// Asks service `to` for a stream: dispatches `part` for each part, then `end`
+    /// (with the service's answer, if it gave one) or `err`.
+    %stream: func(id: u64, to: string, method: string, params: string);
+
+    /// Drops request or stream `id`. Cancelling a window's stream closes the window.
+    cancel: func(id: u64);
+
+    /// Ends the app once this call into it returns.
+    exit: func(code: s32);
+}
+
+world app {
+    import host;
+
+    /// Called once, first, with the app's id (none when it's run from a file).
+    /// The app ends when nothing it started is pending.
+    export start: func(app: option<string>);
+
+    /// `kind` is `timer`, `ok`, `err`, `part` or `end`, as `host` says; `data` is
+    /// JSON, or empty. An `err` is `{"code", "message"}`.
+    export dispatch: func(id: u64, kind: string, data: string);
+}

@@ -70,6 +70,8 @@ fn an_apps_sources_win_over_a_bundle_beside_them() {
     app(&dir.0, "notes", "org.idealos.notes");
     let notes = dir.0.join("notes");
     assert_eq!(code_file(&notes), Some(notes.join("app.js")));
+    std::fs::write(notes.join("app.wasm"), "").unwrap();
+    assert_eq!(code_file(&notes), Some(notes.join("app.wasm")));
     std::fs::write(notes.join("sources.json"), "{}").unwrap();
     assert_eq!(code_file(&notes), Some(notes.join("sources.json")));
 }

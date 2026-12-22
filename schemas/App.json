@@ -9,7 +9,7 @@
     "id": { "type": "string", "description": "Reverse-DNS app id, such as org.idealos.mail." },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
-    "entry": { "type": "string", "description": "What kind of code `bundle` is: sources.json, the app's TypeScript sources packed in one file, or app.js, one JavaScript module." },
+    "entry": { "type": "string", "description": "What kind of code `bundle` is: sources.json, the app's TypeScript sources packed in one file; app.wasm, a WebAssembly component; or app.js, one JavaScript module." },
     "bundle": { "x-kind": "blob", "description": "The app's code, of the kind `entry` says." },
     "icon": { "x-kind": "blob" },
     "assets": {

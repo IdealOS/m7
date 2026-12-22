@@ -10,3 +10,4 @@ pub mod logline;
 pub mod modules;
 pub mod runtime;
 pub mod temporal;
+mod wasm;

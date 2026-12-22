@@ -3,7 +3,8 @@
 //! An installed app is an `App` document (see `schemas/App.json`) whose `bundle`
 //! is the blob holding its code, and whose `entry` says which kind of code that
 //! is: `sources.json`, the app's TypeScript sources as `tools/build-app.ts` packs
-//! them (see [`crate::modules`]), or `app.js`, one JavaScript bundle. Installing stores the bundle with
+//! them (see [`crate::modules`]), `app.wasm`, a WebAssembly component (see
+//! `sdk/wit/app.wit`), or `app.js`, one JavaScript bundle. Installing stores the bundle with
 //! `put_blob`, then creates the document or updates the one with the same app id;
 //! session's `launch` then starts it, or restarts it if it was running.
 //!
@@ -133,14 +134,17 @@ pub const SOURCES_FILE: &str = "sources.json";
 /// The bundle an app's built folder may hold instead (an app bundled with
 /// esbuild, as every app was before they ran from their sources).
 pub const BUNDLE_FILE: &str = "app.js";
+/// The WebAssembly component a compiled app's built folder holds.
+pub const WASM_FILE: &str = "app.wasm";
 
-/// The app's code in built folder `dir`: its `sources.json`, or else its `app.js`.
+/// The app's code in built folder `dir`: its `sources.json`, or else its
+/// `app.wasm`, or else its `app.js`.
 pub fn code_file(dir: &Path) -> Option<PathBuf> {
-    [SOURCES_FILE, BUNDLE_FILE].iter().map(|f| dir.join(f)).find(|p| p.is_file())
+    [SOURCES_FILE, WASM_FILE, BUNDLE_FILE].iter().map(|f| dir.join(f)).find(|p| p.is_file())
 }
 
 /// Find the apps under `dir`: each folder with a `manifest.json` and its code
-/// (`sources.json` or `app.js`, see [`code_file`]). Folders whose names aren't plain (see [`plain_folder_name`]) and
+/// (see [`code_file`]). Folders whose names aren't plain (see [`plain_folder_name`]) and
 /// unreadable manifests are skipped. When two folders give the same app id,
 /// the first by name wins and the other is skipped, since installing both
 /// would leave whichever came last in the database.
@@ -190,8 +194,7 @@ pub struct Installed {
     pub changed: bool,
 }
 
-/// Install the code at `bundle` (a `sources.json` or an `app.js`, see
-/// [`code_file`]) as the app `manifest` describes.
+/// Install the code at `bundle` (see [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
     let mut style = None;
     let entry = match bundle.file_name().and_then(|n| n.to_str()) {
@@ -203,6 +206,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
                 .map_err(|e| local(format!("{}: {e}", bundle.display())))?;
             style = sources.style().map(str::to_owned);
             SOURCES_FILE
+        }
+        Some(WASM_FILE) => {
+            check_wasm(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            WASM_FILE
         }
         _ => BUNDLE_FILE,
     };
@@ -280,6 +287,17 @@ fn drop_old_keys(data: &mut Value, old: Option<&Value>) {
         }),
         None => data["keymap"] = Value::Null,
     }
+}
+
+/// Refuse an `app.wasm` that isn't WebAssembly. A compiled one most of all: it would
+/// be machine code from who knows where.
+fn check_wasm(path: &Path) -> std::io::Result<()> {
+    let mut magic = [0; crate::wasm::MAGIC.len()];
+    std::io::Read::read_exact(&mut std::fs::File::open(path)?, &mut magic)?;
+    if magic != crate::wasm::MAGIC {
+        return Err(std::io::Error::other("not a WebAssembly file"));
+    }
+    Ok(())
 }
 
 /// Store the file at `path` as a blob, giving its hash.
@@ -361,26 +379,22 @@ pub async fn installed(bus: &Client) -> Result<Vec<Doc>, CallError> {
 pub async fn fetch_program(bus: &Client, id: &str) -> Result<crate::runtime::Program, CallError> {
     let doc = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
     let sources = doc.data.get("entry").and_then(Value::as_str) == Some(SOURCES_FILE);
-    let text = fetch_code(bus, id, &doc).await?;
-    Ok(if sources {
-        let s = crate::modules::Sources::parse(&text).map_err(|e| local(format!("app {id}: {e}")))?;
-        crate::runtime::Program::Sources(crate::modules::App::packed(s))
-    } else {
-        crate::runtime::Program::Bundle { name: format!("{id}/app.js"), source: text }
-    })
+    let code = fetch_code(bus, id, &doc).await?;
+    let name = if sources { format!("app {id}") } else { format!("{id}/app.js") };
+    crate::runtime::Program::of(name, code, sources).map_err(local)
 }
 
-/// The text of the code blob of installed app `id`, whose document is `doc`.
-async fn fetch_code(bus: &Client, id: &str, doc: &Doc) -> Result<String, CallError> {
+/// The code blob of installed app `id`, whose document is `doc`.
+async fn fetch_code(bus: &Client, id: &str, doc: &Doc) -> Result<Vec<u8>, CallError> {
     let hash = doc.data.get("bundle").and_then(|b| b.get("$blob")).and_then(Value::as_str);
     let hash = hash.ok_or_else(|| local(format!("app {id} has no bundle")))?;
     let reply =
         bus.request_with(db::SERVICE, db::method::GET_BLOB, json!({"hash": hash}), Vec::new(), None).await?;
     let fd = reply.fds.into_iter().next().ok_or_else(|| local("get_blob sent no descriptor".into()))?;
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut std::fs::File::from(fd), &mut text)
+    let mut code = Vec::new();
+    std::io::Read::read_to_end(&mut std::fs::File::from(fd), &mut code)
         .map_err(|e| local(format!("reading app {id}'s code: {e}")))?;
-    Ok(text)
+    Ok(code)
 }
 
 /// Ask session to start app `id` (or restart it).

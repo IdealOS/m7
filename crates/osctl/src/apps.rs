@@ -2,7 +2,7 @@
 //!
 //! `install DIR` takes an app's source directory (package.json and src/main.ts),
 //! which it builds with `tools/build-app.ts` from the repo it's in, or a built one
-//! (manifest.json and sources.json, or app.js). It installs the app, then asks session to launch it.
+//! (manifest.json and sources.json, app.wasm or app.js). It installs the app, then asks session to launch it.
 //! Without session (hosted development on a Mac) it runs `app-host --app ID` itself
 //! and stays in the foreground. `--watch` rebuilds, reinstalls and relaunches
 //! whenever the app's sources or the SDK change. `logs ID` prints what the app
@@ -42,7 +42,7 @@ fn prepare(dir: &Path) -> Result<(Manifest, PathBuf), String> {
         return Err(format!("{} has neither package.json nor manifest.json and sources.json", dir.display()));
     };
     let code = install::code_file(&built)
-        .ok_or_else(|| format!("{} has no sources.json or app.js", built.display()))?;
+        .ok_or_else(|| format!("{} has no sources.json, app.wasm or app.js", built.display()))?;
     Ok((Manifest::read(&built.join("manifest.json"))?, code))
 }
 
