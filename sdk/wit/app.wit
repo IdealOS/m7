@@ -46,7 +46,25 @@ interface host {
     /// quicker. One the compositor hasn't taken yet is replaced.
     draw: func(id: u64, width: u32, height: u32, pixels: list<u8>);
 
-    /// Drops request or stream `id`. Cancelling a window's stream closes the window.
+    /// How many jobs can run at once: one for each core.
+    cores: func() -> u32;
+
+    /// Has a worker do a job: calls `work` (see `app-with-workers`) with `input` in
+    /// another instance of the app, on another core if one's free. Dispatches `ok`
+    /// once it's done, with no data: take it with `output`. Dispatches `err`, with
+    /// the guest's stack, if it trapped, or ran for more than 10 seconds.
+    ///
+    /// Jobs are begun in the order they're asked for, `cores` at a time, on whichever
+    /// worker is free. The instances share nothing, but count towards the app's one
+    /// memory limit (256 MB). In a worker, `log` works and the rest of this traps.
+    job: func(id: u64, input: list<u8>);
+
+    /// What job `id` returned. Only while its `ok` is being dispatched, and only
+    /// once: empty otherwise.
+    output: func(id: u64) -> list<u8>;
+
+    /// Drops request, stream or job `id`; a job that has begun is finished, but not
+    /// heard of. Cancelling a window's stream closes the window.
     cancel: func(id: u64);
 
     /// Ends the app once this call into it returns.
@@ -63,4 +81,14 @@ world app {
     /// `kind` is `timer`, `ok`, `err`, `part` or `end`, as `host` says; `data` is
     /// JSON, or empty. An `err` is `{"code", "message"}`.
     export dispatch: func(id: u64, kind: string, data: string);
+}
+
+/// An app that computes on several cores.
+world app-with-workers {
+    include app;
+
+    /// Does a job `host.job` gave, and returns what it came to. Called in instances of
+    /// the app that are never started, and which do many jobs, in any order: nothing
+    /// an earlier one left behind should matter to the answer.
+    export work: func(input: list<u8>) -> list<u8>;
 }

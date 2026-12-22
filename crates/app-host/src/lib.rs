@@ -12,3 +12,4 @@ pub mod runtime;
 mod surface;
 pub mod temporal;
 mod wasm;
+mod workers;

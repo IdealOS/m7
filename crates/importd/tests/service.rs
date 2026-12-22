@@ -888,6 +888,64 @@ async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
     assert_eq!(opened.lock().unwrap().len(), 4);
 }
 
+/// `save_pdf` makes the same document of a PDF as importing its file does, for printd
+/// alone; again, it's the same one; and one that can't be read or stored leaves nothing.
+#[tokio::test]
+async fn a_pdf_is_saved_as_an_imported_one_is() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-savepdf-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let print = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    print.claim(protocol::print::SERVICE).await.unwrap();
+    let save = async |who: &Client, bytes: &[u8], title: &str| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"title": title, "from": "Mail"});
+        let r = who.request_with(protocol::import::SERVICE, "save_pdf", params, vec![fd], None).await;
+        r.map(|r| r.result["doc"].as_str().unwrap().to_owned())
+    };
+    let bytes = pdf::sample::pdf(&pdf::sample::Spec::default());
+    assert_eq!(save(&c, &bytes, "x").await.unwrap_err().code(), "permission_denied");
+    assert!(docs(&c, "Document").await.is_empty());
+
+    let doc = save(&print, &bytes, "Re: 1/2 of ../it").await.unwrap();
+    let made = docs(&c, "Document").await.pop().unwrap();
+    assert_eq!(
+        (made.id.as_str(), &made.data["pages"], &made.data["textPages"]),
+        (&*doc, &json!(3), &json!(3))
+    );
+    assert!(made.data["thumbnail"]["$blob"].is_string());
+    assert_eq!(blob(&c, made.data["blob"]["$blob"].as_str().unwrap()).await, bytes);
+    let source = &made.data["source"];
+    assert_eq!((&source["from"], &source["path"]), (&json!("Mail"), &json!("Re: 1-2 of ..-it.pdf")));
+    let texts = docs(&c, "DocumentText").await;
+    assert!(!texts.is_empty() && texts.iter().all(|t| t.data["document"]["$link"] == *doc));
+    assert_eq!(finished(&c).await.total, 0, "it isn't an import");
+
+    // Imported as a file, its document has the same fields and page texts.
+    std::fs::write(files.join("it.pdf"), &bytes).unwrap();
+    c.request(protocol::db::SERVICE, "delete", json!({"id": doc})).await.unwrap();
+    for t in &texts {
+        c.request(protocol::db::SERVICE, "delete", json!({"id": t.id})).await.unwrap();
+    }
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": ["it.pdf"]})).await.unwrap();
+    assert_eq!(finished(&c).await.imported, 1);
+    let mut imported = docs(&c, "Document").await.pop().unwrap();
+    imported.data["source"] = made.data["source"].clone();
+    assert_eq!(imported.data, made.data);
+    assert_eq!(docs(&c, "DocumentText").await.len(), texts.len());
+    assert_eq!(save(&print, &bytes, "again").await.unwrap(), imported.id, "there already");
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+
+    for bad in [&b"not a pdf"[..], b"%PDF-1.4\nno objects here"] {
+        save(&print, bad, "bad").await.unwrap_err();
+    }
+    let none = print.request(protocol::import::SERVICE, "save_pdf", json!({"title": "x", "from": "y"})).await;
+    assert_eq!(none.unwrap_err().code(), "bad_request");
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+}
+
 /// `copy_file` reads one file into a blob for the clipboard and imports
 /// nothing; a folder, a path out of the source and a missing file are refused.
 #[tokio::test]

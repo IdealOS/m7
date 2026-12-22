@@ -12,18 +12,20 @@
 //!
 //! Everything the worker says is checked. A page that kills the worker, or takes
 //! longer than [`PAGE_TIME`], fails alone: the worker is started again for the
-//! pages after it.
+//! pages after it. The time it's held for an import (see [`crate::hold`]) doesn't
+//! count.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use crate::Ocr;
+use crate::hold::Hold;
 
 /// The models, under the models directory: ocrs's own, as `tools/install-ocr-models`
 /// puts them.
@@ -197,6 +199,8 @@ pub struct Ocrs {
     pub threads: usize,
     /// The worker's address space, in bytes.
     pub memory: u64,
+    /// Stops the worker while an import runs.
+    pub hold: Hold,
 }
 
 impl Ocr for Ocrs {
@@ -217,6 +221,10 @@ impl Ocr for Ocrs {
             return Err(format!("{} is missing", self.worker.display()));
         }
         Ok(())
+    }
+
+    fn hold(&self, held: bool) {
+        self.hold.set(held);
     }
 
     fn read(&self, pdf: OwnedFd, pages: &[u32]) -> Vec<Result<String, String>> {
@@ -252,6 +260,7 @@ impl Ocrs {
         answers: &mut Vec<Result<String, String>>,
     ) -> Result<(), Whole> {
         let (mut child, sock) = self.start().map_err(|e| Whole(format!("no worker: {e}")))?;
+        let worker = self.hold.worker(child.id());
         let result = (|| {
             let ask = serde_json::to_vec(&Ask { pages: pages.to_vec() }).map_err(|e| Whole(e.to_string()))?;
             let sent = protocol::unix::send_with_fds(sock.as_fd(), &ask, &[pdf.as_fd()])
@@ -263,7 +272,11 @@ impl Ocrs {
             for (i, page) in pages.iter().enumerate() {
                 let limit = if i == 0 { OPEN_TIME + PAGE_TIME } else { PAGE_TIME };
                 let _ = sock.set_read_timeout(Some(limit));
-                match read_answer(&mut lines) {
+                let answer = match lines.buffer().is_empty() {
+                    true => self.wait_for_answer(&sock, limit).and_then(|()| read_answer(&mut lines)),
+                    false => read_answer(&mut lines),
+                };
+                match answer {
                     Ok(Answer { page: None, error, .. }) => {
                         return Err(Whole(error.unwrap_or_else(|| "the worker gave up".into())));
                     }
@@ -292,9 +305,38 @@ impl Ocrs {
             Ok(())
         })();
         drop(sock);
+        drop(worker);
         let _ = child.kill();
         let _ = child.wait();
         result
+    }
+
+    /// Wait until the worker says something (or is gone), for at most `limit` of the
+    /// time it isn't held.
+    fn wait_for_answer(&self, sock: &UnixStream, limit: Duration) -> io::Result<()> {
+        let (started, held) = (Instant::now(), self.hold.held_for());
+        loop {
+            // The hold first: read after the clock, it could count time not yet passed.
+            let held = self.hold.held_for().saturating_sub(held);
+            let left = limit.saturating_sub(started.elapsed().saturating_sub(held));
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            // At most a second, as the worker may be held or let go meanwhile.
+            let ms = left.min(Duration::from_secs(1)).as_millis() as libc::c_int + 1;
+            let mut fd = libc::pollfd { fd: sock.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: `fd` is one valid pollfd for the whole call.
+            match unsafe { libc::poll(&mut fd, 1, ms) } {
+                0 => {}
+                n if n > 0 => return Ok(()),
+                _ => {
+                    let e = io::Error::last_os_error();
+                    if e.kind() != io::ErrorKind::Interrupted {
+                        return Err(e);
+                    }
+                }
+            }
+        }
     }
 
     fn start(&self) -> io::Result<(Child, UnixStream)> {
@@ -307,7 +349,8 @@ impl Ocrs {
             .stdin(Stdio::from(OwnedFd::from(theirs)))
             .stdout(Stdio::null())
             .current_dir("/");
-        // At the lowest CPU priority, so OCR only uses CPU nothing else wants.
+        // At the lowest CPU priority, so OCR only uses CPU nothing else wants. That
+        // still slows the rest down (see crate::hold), so imports stop it altogether.
         {
             use std::os::unix::process::CommandExt;
             // SAFETY: setpriority(2) only makes a system call, between fork and exec.

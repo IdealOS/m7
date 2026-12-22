@@ -5,7 +5,7 @@
 //! Needs `pdf-worker`, which `cargo test --workspace` (and `make test`) builds.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -694,4 +694,115 @@ async fn an_app_prints_what_has_no_pages_of_its_own() {
     let code = |r: Result<Value, CallError>| r.unwrap_err().code().to_owned();
     assert_eq!(code(ask(json!({"title": "x", "html": {"nodes": 1}})).await.unwrap()), "unprintable");
     assert_eq!(code(mail.request(SERVICE, "ask", json!({})).await), BAD_REQUEST);
+}
+
+/// Stand in for importd: each PDF it's sent and its params, answered as `answer` says.
+async fn importing(
+    s: &Setup,
+    answer: Result<Value, protocol::BusError>,
+) -> tokio::sync::mpsc::UnboundedReceiver<(Value, Vec<u8>)> {
+    let import = s.bus.system().await;
+    import.claim(protocol::import::SERVICE).await.unwrap();
+    let mut requests = import.take_requests().unwrap();
+    let (tell, told) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(Incoming::Request { id, method, params, fds, .. }) = requests.next().await {
+            assert_eq!(method, "save_pdf");
+            let mut pdf = Vec::new();
+            let mut file = File::from(fds.into_iter().next().unwrap());
+            file.seek(SeekFrom::Start(0)).unwrap();
+            file.read_to_end(&mut pdf).unwrap();
+            // Slow enough for the app to go meanwhile.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let _ = import.respond(id, answer.clone()).await;
+            let _ = tell.send((params, pdf));
+        }
+    });
+    told
+}
+
+#[tokio::test]
+async fn an_app_s_page_is_saved_as_a_pdf_when_the_user_says_so() {
+    // No printers at all.
+    let mut s = Setup::start("saves", vec![]).await;
+    let app = json!({"type": "App", "data": {"id": "org.idealos.mail", "name": "Mail"}});
+    s.tool.request("db", "create", app).await.unwrap();
+    let mail = s.bus.app("org.idealos.mail").await;
+    let mut told = importing(&s, Ok(json!({"doc": "d1"}))).await;
+    let ask = |params: Value| {
+        let mail = mail.clone();
+        tokio::spawn(async move { mail.request(SERVICE, "ask", params).await })
+    };
+    let text: String = (0..150).map(|n| format!("Line {n}\n")).collect();
+    let page = json!({"page": {"title": "A letter", "text": text}});
+    let save = |paper: &str| Ok(json!({"save": {"paper": paper}}));
+
+    let asking = ask(page.clone());
+    let (id, about) = s.dialog().await;
+    assert_eq!(about["can_save"], json!(true));
+    s.compositor.respond(id, save("na_letter_8.5x11in")).await.unwrap();
+    // It hears that it was saved, and not which document it is.
+    assert_eq!(asking.await.unwrap().unwrap(), json!({"saved": true}));
+    let (params, bytes) = told.recv().await.unwrap();
+    assert_eq!(params, json!({"title": "A letter", "from": "Mail"}));
+    let letter = pdf::Document::open(bytes).unwrap();
+    assert_eq!((letter.page_count(), letter.page_size(0)), (4, Some((612.0, 792.0))));
+
+    // For other paper it's made again. The app goes, and it's saved all the same.
+    let asking = ask(page.clone());
+    let (id, _) = s.dialog().await;
+    s.compositor.respond(id, save("iso_a4_210x297mm")).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    asking.abort();
+    let (_, bytes) = tokio::time::timeout(Duration::from_secs(30), told.recv()).await.unwrap().unwrap();
+    let (w, h) = pdf::Document::open(bytes).unwrap().page_size(0).unwrap();
+    assert!((w - 595.0).abs() < 1.0 && (h - 842.0).abs() < 1.0, "{w} {h}");
+
+    // Cancelled, or for no such paper, nothing's saved.
+    for (answer, code) in [(Ok(json!({})), None), (save("napkin"), Some(code::NOT_SAVED))] {
+        // The dialog before may not be over yet for an app that went.
+        let asking = ask(page.clone());
+        let (id, _) = s.dialog().await;
+        s.compositor.respond(id, answer).await.unwrap();
+        match (asking.await.unwrap(), code) {
+            (Ok(v), None) => assert_eq!(v, json!({})),
+            (Err(e), Some(code)) => assert_eq!(e.code(), code),
+            (other, _) => panic!("{other:?}"),
+        }
+    }
+    assert!(told.try_recv().is_err());
+    assert_eq!(mail.request(SERVICE, "jobs", Value::Null).await.unwrap(), json!({"jobs": []}));
+}
+
+/// Asks to print a page, answers to save it, and gives the error the app gets.
+async fn fails(s: &mut Setup) -> (String, String) {
+    let tool = s.tool.clone();
+    let page = json!({"page": {"title": "x", "text": "y"}});
+    let asking = tokio::spawn(async move { tool.request(SERVICE, "ask", page).await });
+    let (id, _) = s.dialog().await;
+    s.compositor.respond(id, Ok(json!({"save": {"paper": "na_letter_8.5x11in"}}))).await.unwrap();
+    match asking.await.unwrap().unwrap_err() {
+        CallError::Bus(e) => (e.code, e.message),
+        e => panic!("{e}"),
+    }
+}
+
+#[tokio::test]
+async fn a_document_isnt_offered_to_be_saved_and_a_failed_save_says_why() {
+    let mut s = Setup::start("unsaved", vec![]).await;
+    let doc = json!({"doc": s.doc});
+    let tool = s.tool.clone();
+    let asking = tokio::spawn(async move { tool.request(SERVICE, "ask", doc).await });
+    let (id, about) = s.dialog().await;
+    assert_eq!(about.get("can_save"), None, "{about}");
+    // Whatever the answer says.
+    let save = json!({"save": {"paper": "na_letter_8.5x11in"}});
+    s.compositor.respond(id, Ok(save)).await.unwrap();
+    assert_eq!(asking.await.unwrap().unwrap(), json!({}));
+
+    let (failed, _) = fails(&mut s).await;
+    assert_eq!(failed, code::NOT_SAVED, "importd isn't running");
+    let full = protocol::BusError { code: "unreachable".into(), message: "the disk is full".into() };
+    let _told = importing(&s, Err(full)).await;
+    assert_eq!(fails(&mut s).await, (code::NOT_SAVED.to_owned(), "the disk is full".to_owned()));
 }

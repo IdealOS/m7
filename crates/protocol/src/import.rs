@@ -67,6 +67,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 /// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
+/// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
 /// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
@@ -87,6 +88,11 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// document of the same contents is there already, and then ask session to
 /// open that document, which grants the app it opens in only that document.
 /// They count as an import while they run, so they wait for none.
+///
+/// `save_pdf` keeps the PDF printd made of what an app shows, when the user chose
+/// Save as PDF in the print dialog. Its document is as an imported file's is, unless one of
+/// the same contents is there already. It isn't opened, isn't an import `status` tells
+/// of, and works while one runs. One that fails leaves nothing behind.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
@@ -113,6 +119,7 @@ pub mod method {
     pub const FIND_COVERS: &str = "find_covers";
     pub const OPEN: &str = "open";
     pub const OPEN_FILE: &str = "open_file";
+    pub const SAVE_PDF: &str = "save_pdf";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
     pub const SAVE_TEXT: &str = "save_text";
@@ -229,6 +236,22 @@ pub struct OpenPathParams {
 pub struct OpenFileParams {
     pub name: String,
     pub from: String,
+}
+
+/// Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
+/// the PDF gives one), and app `from` showed it ("Mail"), as its document's [`Origin`] says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavePdfParams {
+    pub title: String,
+    pub from: String,
+}
+
+/// Result of `save_pdf`: the PDF's document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedPdf {
+    pub doc: String,
 }
 
 /// Result of `open` and `open_file`: the file's document.

@@ -1,24 +1,15 @@
-//! Drawing a view a little at a time, so that the app keeps up with the pointer
-//! however long the whole picture takes.
+//! A picture of a view, and the rows of it that each job works out.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::fractal::{Palette, View, escape};
 
-/// How long a rough picture should take at most, to keep up with the pointer.
-const QUICK: Duration = Duration::from_millis(25);
+/// How long a rough picture should take at most, to keep up with the pointer and
+/// leave the compositor time to show it, 60 times a second.
+const QUICK: Duration = Duration::from_millis(12);
 
-/// RGBA pixels, rows top first.
-pub struct Pixels {
-    pub width: u32,
-    pub height: u32,
-    /// How many pixels of the whole picture each stands for, each way.
-    cell: u32,
-    pub rgba: Vec<u8>,
-}
-
-/// How rough a rough picture is: it has one pixel for this many each way. More where
-/// that's too slow, less where there's time.
+/// How rough a rough picture is: each of its pixels stands for this many of the
+/// screen's, each way. More where that's too slow, fewer where there's time.
 pub struct Roughness(u32);
 
 impl Roughness {
@@ -26,82 +17,126 @@ impl Roughness {
         Roughness(4)
     }
 
-    /// The next one's, after one that took `time`. (Half as many each way is a
-    /// quarter of the work.)
-    fn after(&mut self, time: Duration) {
+    pub fn cell(&self) -> u32 {
+        self.0
+    }
+
+    /// Set the next one's, after one that took `time`. (Half as many pixels each way
+    /// are a quarter of the work.)
+    pub fn after(&mut self, time: Duration) {
         if time > QUICK {
             self.0 = (self.0 * 2).min(16);
         } else if time < QUICK / 5 {
             self.0 = (self.0 / 2).max(4);
         }
     }
-
-    /// `view` in few pixels, for a `w` × `h` picture.
-    pub fn draw(&mut self, view: View, w: u32, h: u32, colours: &Palette) -> Pixels {
-        let began = Instant::now();
-        let pixels = rough(view, w, h, self.0, colours);
-        self.after(began.elapsed());
-        pixels
-    }
 }
 
-fn rough(view: View, w: u32, h: u32, cell: u32, colours: &Palette) -> Pixels {
-    let (width, height) = (w.div_ceil(cell), h.div_ceil(cell));
-    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-    for y in 0..height {
-        for x in 0..width {
-            // The middle of the pixels it stands for.
-            let middle = |v: u32| f64::from(v * cell) + f64::from(cell) / 2.0;
-            let (cx, cy) = view.point(middle(x), middle(y), w, h);
-            rgba.extend(colours.colour(escape(cx, cy, view.steps())));
-        }
-    }
-    Pixels { width, height, cell, rgba }
-}
-
-/// A picture being drawn, over a rough one of the same view.
+/// A picture of `view`, being worked out.
+#[derive(Default)]
 pub struct Picture {
     view: View,
-    pub pixels: Pixels,
-    /// Rows drawn.
-    done: u32,
-    /// Time spent on them.
-    pub spent: Duration,
+    /// The size of the whole, in the screen's pixels.
+    full: (u32, u32),
+    /// How many of those each pixel stands for, each way.
+    cell: u32,
+    pub width: u32,
+    pub height: u32,
+    /// RGBA, top row first.
+    pub rgba: Vec<u8>,
 }
 
 impl Picture {
-    pub fn over(rough: &Pixels, view: View, width: u32, height: u32) -> Picture {
+    /// `view` in few pixels, for a `w` × `h` picture.
+    pub fn rough(view: View, w: u32, h: u32, cell: u32) -> Picture {
+        let (width, height) = (w.div_ceil(cell), h.div_ceil(cell));
+        let rgba = vec![0; width as usize * height as usize * 4];
+        Picture { view, full: (w, h), cell, width, height, rgba }
+    }
+
+    pub fn is_rough(&self) -> bool {
+        self.cell > 1
+    }
+
+    pub fn is_of(&self, view: View, w: u32, h: u32) -> bool {
+        self.view == view && self.full == (w, h)
+    }
+
+    /// The same with every pixel, which are as this one has them until they're drawn.
+    pub fn in_full(&self) -> Picture {
+        let (width, height) = self.full;
         let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
         for y in 0..height {
             for x in 0..width {
-                let at = (y / rough.cell * rough.width + x / rough.cell) as usize * 4;
-                rgba.extend(&rough.rgba[at..at + 4]);
+                let at = (y / self.cell * self.width + x / self.cell) as usize * 4;
+                rgba.extend(&self.rgba[at..at + 4]);
             }
         }
-        let pixels = Pixels { width, height, cell: 1, rgba };
-        Picture { view, pixels, done: 0, spent: Duration::ZERO }
+        Picture { view: self.view, full: self.full, cell: 1, width, height, rgba }
     }
 
-    /// Draw more of it, for about `time`: whether it's finished.
-    pub fn more(&mut self, time: Duration, colours: &Palette) -> bool {
-        let began = Instant::now();
-        let Pixels { width, height, rgba, .. } = &mut self.pixels;
-        let steps = self.view.steps();
-        while self.done < *height {
-            let row = self.done as usize * *width as usize * 4;
-            for (x, pixel) in (0..*width).zip(rgba[row..].as_chunks_mut::<4>().0) {
-                let middle = |v: u32| f64::from(v) + 0.5;
-                let (cx, cy) = self.view.point(middle(x), middle(self.done), *width, *height);
-                *pixel = colours.colour(escape(cx, cy, steps));
-            }
-            self.done += 1;
-            // After a row, so that every turn gets somewhere.
-            if began.elapsed() >= time {
-                break;
-            }
+    /// All of it, `rows` at a time.
+    pub fn in_rows(&self, rows: u32) -> Vec<Rows> {
+        let (view, full, cell) = (self.view, self.full, self.cell);
+        let rows_from = |from: u32| Rows { view, full, cell, from, to: (from + rows).min(self.height) };
+        (0..self.height).step_by(rows.max(1) as usize).map(rows_from).collect()
+    }
+
+    /// Put in `rows`, now that they've been drawn.
+    pub fn put(&mut self, rows: &Rows, pixels: &[u8]) {
+        let at = rows.from as usize * self.width as usize * 4;
+        self.rgba[at..at + pixels.len()].copy_from_slice(pixels);
+    }
+}
+
+/// Some rows of a [`Picture`], to be drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rows {
+    view: View,
+    full: (u32, u32),
+    cell: u32,
+    from: u32,
+    to: u32,
+}
+
+impl Rows {
+    /// As a job's input.
+    pub fn write(&self) -> Vec<u8> {
+        let View { x, y, tall } = self.view;
+        let floats = [x, y, tall].into_iter().flat_map(f64::to_le_bytes);
+        let whole = [self.full.0, self.full.1, self.cell, self.from, self.to];
+        floats.chain(whole.into_iter().flat_map(u32::to_le_bytes)).collect()
+    }
+
+    pub fn read(mut job: &[u8]) -> Rows {
+        fn next<const N: usize>(job: &mut &[u8]) -> [u8; N] {
+            let (first, rest) = job.split_first_chunk().expect("a whole job");
+            *job = rest;
+            *first
         }
-        self.spent += began.elapsed();
-        self.done == *height
+        let mut float = || f64::from_le_bytes(next(&mut job));
+        let view = View { x: float(), y: float(), tall: float() };
+        let mut whole = || u32::from_le_bytes(next(&mut job));
+        Rows { view, full: (whole(), whole()), cell: whole(), from: whole(), to: whole() }
+    }
+
+    /// Their pixels.
+    pub fn draw(&self) -> Vec<u8> {
+        thread_local! {
+            static COLOURS: Palette = Palette::new();
+        }
+        let ((w, h), steps) = (self.full, self.view.steps());
+        // The middle of the pixels each stands for.
+        let middle = |v: u32| (f64::from(v) + 0.5) * f64::from(self.cell);
+        COLOURS.with(|colours| {
+            let pixel = |x, y| {
+                let (cx, cy) = self.view.point(middle(x), middle(y), w, h);
+                colours.colour(escape(cx, cy, steps))
+            };
+            (self.from..self.to)
+                .flat_map(|y| (0..w.div_ceil(self.cell)).flat_map(move |x| pixel(x, y)))
+                .collect()
+        })
     }
 }
 
@@ -113,38 +148,45 @@ mod tests {
     #[test]
     fn slow_pictures_are_rougher() {
         let mut r = Roughness::new();
-        for (ms, cell) in [(1, 4), (30, 8), (10, 8), (100, 16), (100, 16), (1, 8), (1, 4)] {
+        for (ms, cell) in [(1, 4), (15, 8), (5, 8), (100, 16), (100, 16), (1, 8), (1, 4)] {
             r.after(Duration::from_millis(ms));
-            assert_eq!(r.0, cell, "after {ms} ms");
+            assert_eq!(r.cell(), cell, "after {ms} ms");
         }
-        // Any size over any roughness: every pixel comes from somewhere.
-        for (w, h) in [(1, 1), (17, 3), (3, 17), (33, 64)] {
-            for cell in [4, 8, 16] {
-                let few = rough(WHOLE, w, h, cell, &Palette::new());
-                assert_eq!(Picture::over(&few, WHOLE, w, h).pixels.rgba.len(), (w * h * 4) as usize);
-            }
+    }
+
+    /// `picture`, worked out `rows` at a time, the last first.
+    fn drawn(mut picture: Picture, rows: u32) -> Picture {
+        for rows in picture.in_rows(rows).iter().rev() {
+            let pixels = Rows::read(&rows.write()).draw();
+            picture.put(rows, &pixels);
         }
+        picture
     }
 
     #[test]
     fn a_picture_is_the_same_however_its_divided() {
-        let colours = Palette::new();
-        let (w, h) = (90, 61);
-        let rough = rough(WHOLE, w, h, 4, &colours);
+        let rough = drawn(Picture::rough(WHOLE, 90, 61, 4), 5);
         assert_eq!((rough.width, rough.height, rough.rgba.len()), (23, 16, 23 * 16 * 4));
-        let mut one = Picture::over(&rough, WHOLE, w, h);
-        assert_eq!(one.pixels.rgba.len(), 90 * 61 * 4);
-        assert_eq!(one.pixels.rgba[..4], rough.rgba[..4], "rough until it's drawn");
-        assert!(one.more(Duration::from_secs(60), &colours));
-        let mut bits = Picture::over(&rough, WHOLE, w, h);
-        let mut turns = 1;
-        while !bits.more(Duration::from_nanos(1), &colours) {
-            turns += 1;
-        }
-        assert!(turns > 1);
-        assert!(one.pixels.rgba == bits.pixels.rgba);
+        assert_eq!(rough.in_full().rgba[..4], rough.rgba[..4], "rough until it's drawn");
+        let one = drawn(rough.in_full(), 61);
+        assert!(one.rgba == drawn(rough.in_full(), 4).rgba);
+        assert!(one.rgba == drawn(rough.in_full(), 1).rgba);
+        assert!(one.is_of(WHOLE, 90, 61) && !one.is_rough());
         // The set is black, and its middle is in the picture.
         let middle = (30 * 90 + 45) * 4;
-        assert_eq!(one.pixels.rgba[middle..middle + 4], [0, 0, 0, 255]);
+        assert_eq!(one.rgba[middle..middle + 4], [0, 0, 0, 255]);
+    }
+
+    /// Any size over any roughness: every pixel is drawn.
+    #[test]
+    fn every_pixel_is_drawn() {
+        for (w, h) in [(1, 1), (17, 3), (3, 17), (33, 64)] {
+            for cell in [4, 8, 16] {
+                let rough = drawn(Picture::rough(WHOLE, w, h, cell), 3);
+                let full = drawn(rough.in_full(), 4);
+                assert_eq!(full.rgba.len(), (w * h * 4) as usize);
+                assert!(rough.rgba.iter().chain(&full.rgba).skip(3).step_by(4).all(|a| *a == 255));
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use input::event::gesture::{GesturePinchEvent, GesturePinchEventTrait};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
-use input::event::pointer::{Axis, ButtonState, PointerScrollEvent};
+use input::event::pointer::{Axis, ButtonState, PointerEventTrait, PointerScrollEvent};
 use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, PointerEvent};
 use input::{AccelProfile, DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
@@ -83,6 +83,9 @@ pub struct Devices {
     pointers: Vec<input::Device>,
     /// How they're to, for those plugged in later too.
     motion: PointerMotion,
+    /// The kernel's stamp on the oldest pointer move read since
+    /// [`Devices::take_moved`]: microseconds on `CLOCK_MONOTONIC`.
+    moved: Option<u64>,
 }
 
 impl Devices {
@@ -109,6 +112,7 @@ impl Devices {
             typed_on: None,
             pointers: Vec::new(),
             motion: PointerMotion::default(),
+            moved: None,
         })
     }
 
@@ -193,6 +197,12 @@ impl Devices {
         }
     }
 
+    /// How long ago the mouse made the oldest move read since this was last asked.
+    pub fn take_moved(&mut self) -> Option<Duration> {
+        let at = Duration::from_micros(self.moved.take()?);
+        Some(monotonic().saturating_sub(at))
+    }
+
     /// Readable when libinput has events; poll it with the display.
     pub fn fd(&self) -> BorrowedFd<'_> {
         self.libinput.as_fd()
@@ -234,12 +244,16 @@ impl Devices {
                     self.changed |= self.connected.len() != before;
                 }
                 input::Event::Pointer(PointerEvent::Motion(m)) => {
+                    self.moved.get_or_insert(m.time_usec());
                     out.push(Input::Motion { dx: m.dx() as f32, dy: m.dy() as f32 });
                 }
-                input::Event::Pointer(PointerEvent::MotionAbsolute(m)) => out.push(Input::MotionTo {
-                    x: m.absolute_x_transformed(screen.0) as f32,
-                    y: m.absolute_y_transformed(screen.1) as f32,
-                }),
+                input::Event::Pointer(PointerEvent::MotionAbsolute(m)) => {
+                    self.moved.get_or_insert(m.time_usec());
+                    out.push(Input::MotionTo {
+                        x: m.absolute_x_transformed(screen.0) as f32,
+                        y: m.absolute_y_transformed(screen.1) as f32,
+                    });
+                }
                 input::Event::Pointer(PointerEvent::Button(b)) if b.button() == BTN_LEFT => {
                     out.push(Input::Button { pressed: b.button_state() == ButtonState::Pressed });
                 }
@@ -335,6 +349,15 @@ impl Devices {
         }
         Ok(())
     }
+}
+
+/// The time on the clock the kernel stamps input events with (libinput asks it for
+/// `CLOCK_MONOTONIC`).
+fn monotonic() -> Duration {
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `now` is a valid timespec to write to, and the clock always exists.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
 }
 
 /// The keymap: the layout from `XKB_DEFAULT_LAYOUT` and friends (US by

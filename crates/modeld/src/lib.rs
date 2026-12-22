@@ -12,7 +12,11 @@
 //! document again (after a restart too: the queue is the documents themselves).
 //!
 //! The engine runs on a blocking thread, in a worker process at idle priority, so
-//! OCR only takes CPU the desktop isn't using.
+//! OCR only takes CPU the desktop isn't using. It keeps out of an import's way
+//! altogether: the worker is held still while importd imports ([`follow_imports`]),
+//! and a new document isn't looked at until the import that made it is done
+//! ([`imports_done`]). importd writes a Document first and its pages' text after, so
+//! one looked at in between would seem to be a scan, and be read for nothing.
 //!
 //! It also answers people's questions with the on-device language model
 //! ([`llm`], `chat`), at normal priority, since someone is waiting.
@@ -20,15 +24,17 @@
 use std::collections::{BTreeMap, HashSet};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub mod chat;
+pub mod hold;
 pub mod install;
 pub mod llm;
 pub mod ocr;
 
 use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult, WatchEvent};
+use protocol::import::{self, ImportStatus};
 use protocol::model::{MAX_OCR_PAGES, MIN_PAGE_CHARS};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -43,6 +49,8 @@ pub trait Ocr: Send + Sync + 'static {
     fn available(&self) -> Result<(), String>;
     /// Read `pages` (from 1) of the PDF in `pdf`: one answer per page, in order.
     fn read(&self, pdf: OwnedFd, pages: &[u32]) -> Vec<Result<String, String>>;
+    /// Hold still, partway through a page too, or carry on.
+    fn hold(&self, _held: bool) {}
 }
 
 /// An engine that isn't there: modeld waits, and says why once.
@@ -142,6 +150,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         }
         "db stopped the watch".into()
     }));
+    tasks.0.push(tokio::task::spawn_local(follow_imports(bus.clone(), config.ocr.clone())));
     let mut done = done;
     let mut waiting_said = false;
     while let Some(doc) = queue.recv().await {
@@ -155,6 +164,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             }
             continue;
         }
+        imports_done(&bus).await;
         match look_at(&bus, &config, &doc).await {
             Ok(()) => {
                 done.insert(doc.id);
@@ -176,6 +186,46 @@ impl Drop for Tasks {
     fn drop(&mut self) {
         for t in &self.0 {
             t.abort();
+        }
+    }
+}
+
+/// How long until importd is asked again, once it couldn't be followed.
+const FOLLOW_AGAIN: Duration = Duration::from_secs(5);
+
+/// Hold `ocr` whenever an import runs. Where there's no importd nothing is held.
+async fn follow_imports(bus: Client, ocr: Arc<dyn Ocr>) -> String {
+    loop {
+        if let Ok(mut status) = watch_imports(&bus).await {
+            while let Some(running) = next_running(&mut status).await {
+                ocr.hold(running);
+            }
+        }
+        ocr.hold(false);
+        tokio::time::sleep(FOLLOW_AGAIN).await;
+    }
+}
+
+/// Wait until no import runs. importd's first answer is how things are now, so this
+/// is sure even of an import that has only just begun.
+async fn imports_done(bus: &Client) {
+    if let Ok(mut status) = watch_imports(bus).await {
+        while next_running(&mut status).await == Some(true) {}
+    }
+}
+
+async fn watch_imports(bus: &Client) -> Result<bus_client::Stream, CallError> {
+    bus.request_stream(import::SERVICE, import::method::WATCH, Value::Null).await
+}
+
+/// Whether an import runs, as importd next says; `None` once it says no more.
+async fn next_running(status: &mut bus_client::Stream) -> Option<bool> {
+    let part = status.next().await?.ok()?;
+    match serde_json::from_value::<ImportStatus>(part) {
+        Ok(s) => Some(s.running),
+        Err(e) => {
+            log::warn!("modeld: an import status it can't read: {e}");
+            None
         }
     }
 }
