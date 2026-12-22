@@ -274,6 +274,12 @@ impl Demux for Container {
         self.times.clone()
     }
 
+    fn ahead(&self) -> Option<crate::stream::Ahead> {
+        let Origin::Http { waiting, .. } = &self.origin else { return None };
+        let (waiting, seconds) = (waiting.clone(), f64::from(self.frames) / self.frame_rate);
+        Some(Box::new(move || Some(waiting.ahead()? * seconds)))
+    }
+
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
         let p = match self.ahead.pop_front() {
             Some(p) => p,

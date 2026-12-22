@@ -105,6 +105,8 @@ pub enum Cmd {
     Last { epoch: u64, after: Key },
     /// Drop what's buffered and play nothing.
     Stop { epoch: u64 },
+    /// Server's file `url`, open already: play from this when it's started.
+    Keep { url: String, track: Track },
     /// The last server's file won't be played again: close it.
     Forget,
 }
@@ -233,6 +235,7 @@ impl Player {
                 self.begin(load, at);
             }
             Cmd::Stop { epoch } => self.reset(epoch),
+            Cmd::Keep { url, track } => self.kept = Some((url, track)),
             Cmd::Forget => self.kept = None,
             Cmd::Next { epoch, after, load } if epoch == self.epoch => {
                 if self.waiting == Some(after) {
@@ -673,6 +676,23 @@ mod tests {
             seen[1].starts_with("GET /Audio/1/stream.wav?api_key=k&StartTimeTicks=25000000 HTTP"),
             "{seen:?}"
         );
+    }
+
+    #[test]
+    fn a_live_stream_that_says_its_length_is_nothing_plays() {
+        // What a Jellyfin server sends of an MP3 it's still making: its header has
+        // room for the length, filled in at the end.
+        let body =
+            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone-unfinished.mp3")).unwrap();
+        let (url, _) = serve_live(body);
+        let live = Input::Live { url, start: "StartTimeTicks".into(), first: 0.0 };
+        let (mut t, _) = live.open_at(0.0).unwrap();
+        assert_eq!(t.duration(), None, "it isn't known");
+        let mut frames = 0;
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+        }
+        assert!((47_000..51_000).contains(&frames), "about a second: {frames}");
     }
 
     #[test]

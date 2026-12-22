@@ -53,6 +53,8 @@ type Tell = Box<dyn Fn(bool) + Send>;
 struct Watch {
     waiting: bool,
     tell: Option<Tell>,
+    /// The latest file watched, and its length.
+    file: Option<(Shared, u64)>,
 }
 
 impl Waiting {
@@ -69,6 +71,21 @@ impl Waiting {
     /// Whether a read is waiting now.
     pub fn is_waiting(&self) -> bool {
         self.0.lock().expect("httpfile waiting").waiting
+    }
+
+    /// How much of the file watched has been read ahead of its reader, as a part of
+    /// all of it; 1 if that's the rest. `None` before there's a file.
+    pub fn ahead(&self) -> Option<f64> {
+        let (shared, len) = self.0.lock().expect("httpfile waiting").file.clone()?;
+        let s = shared.0.lock().expect("httpfile state");
+        if s.restart.is_some() {
+            return Some(0.0);
+        }
+        if s.eof {
+            return Some(1.0);
+        }
+        let end = s.start + s.buf.len() as u64;
+        Some(end.saturating_sub(s.want) as f64 / len.max(1) as f64)
     }
 
     fn set(&self, waiting: bool) {
@@ -207,6 +224,7 @@ impl HttpFile {
 
     /// Tell `waiting` when this file's reads are kept waiting on the network.
     pub fn watched_by(mut self, waiting: Waiting) -> HttpFile {
+        waiting.0.lock().expect("httpfile waiting").file = Some((self.shared.clone(), self.len));
         self.waiting = waiting;
         self
     }
