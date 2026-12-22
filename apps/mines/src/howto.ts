@@ -5,13 +5,15 @@ export const RULES: readonly string[] = [
   "An opened cell shows how many mines are in the cells round it. One with none is blank, and opens the cells round it too.",
   "The first cell you open is always safe, and so are the ones round it.",
   "Work out where the mines are from the numbers, and put a flag on them so you don't open them. A 1 with a single closed cell beside it has its mine there. A number with all its mines flagged has only safe cells left round it.",
+  "With No guessing on, every board can be cleared by logic from your first click: you never have to guess. (A custom board packed with mines may not allow it; the bar says so when a board may need a guess.)",
 ];
 
 /** Playing in this app, with the mouse and with the keys. */
 export const CONTROLS: readonly string[] = [
   "Click a cell to open it. Right-click one (or Control-click on a Mac) to put a flag on it or take it off.",
+  "Hint (or H) outlines a cell you could work out: green is safe to open, red is a mine.",
   "Click a number that has all its mines flagged to open the rest of the cells round it at once. If a flag is wrong, that can open a mine.",
-  "The face starts another game of the same size; New Game lets you choose the size.",
-  "Undo takes back a move, even the one that lost. A game won after taking back an opening counts as won with help: not for your best time or your run of wins. Turn Off Undo, in the window's menu, takes the temptation away.",
+  "The face starts another game of the same size; New Game lets you choose the size, and whether boards may need a guess.",
+  "Undo takes back a move, even the one that lost. A game won after taking back an opening, or with a hint, counts as won with help: not for your best time or your run of wins. Turn Off Undo, in the window's menu, takes the temptation away.",
   "Keys: the arrows move the outline from cell to cell, Space opens the cell in it, F flags it, and Enter or Space on a number opens the rest round it. N starts another game, Command-Z undoes and Shift-Command-Z redoes.",
 ];

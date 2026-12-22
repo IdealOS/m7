@@ -8,6 +8,7 @@
   --sunk: #f6f8fa;
   --sunk-edge: #cfd8e1;
   --flag: #d92d20;
+  --safe: #12a150;
   --mine: #27313c;
   --n1: #1d5fd1;
   --n2: #1f7a3d;
@@ -27,6 +28,7 @@
     --sunk: #20272f;
     --sunk-edge: #2c353f;
     --flag: #ff7a6b;
+    --safe: #4ade80;
     --mine: #dbe3eb;
     --n1: #7fb0ff;
     --n2: #6fd08c;

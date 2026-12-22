@@ -73,7 +73,7 @@ const ALLOW_UNDO = "Turn On Undo";
 
 /** What the game does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
-const MENU = ["new-document", "mines.again", "mines.undo", "mines.help"].map((action) => ({ action }));
+const MENU = ["new-document", "mines.again", "mines.hint", "mines.undo", "mines.help"].map((action) => ({ action }));
 
 const win = await openWindow(
   {
@@ -99,13 +99,14 @@ const win = await openWindow(
     const canRedo = () => undoOn() && session().future.length > 0;
 
     const chooser = newGameDialog((choice) => dispatch({ type: "new", seed: newSeed(), ...choice }));
-    const openNewGame = () => chooser.open(session().game.mode, session().game.size);
+    const openNewGame = () => chooser.open(session().game);
     actions = () => [
       { id: "new-document", label: "New Game", run: openNewGame },
       { id: "undo", enabled: canUndo(), run: undo },
       { id: "redo", enabled: canRedo(), run: () => dispatch({ type: "redo" }) },
       { id: "mines.again", label: "Another Game", run: again },
       { id: "mines.flag", label: "Flag", run: () => dispatch({ type: "flagCursor" }) },
+      { id: "mines.hint", label: "Hint", enabled: now() === "playing", run: () => dispatch({ type: "hint" }) },
       { id: "mines.undo", label: undoOn() ? NO_UNDO : ALLOW_UNDO, run: () => setting.save(!undoOn()) },
       { id: "mines.help", label: "How to Play", run: () => setShowHelp(true) },
     ];
@@ -119,14 +120,18 @@ const win = await openWindow(
     const said = () => {
       if (problem()) return `Not saved: ${problem()}`;
       if (now() === "lost") return undoOn() ? "That was a mine. Undo, or start again." : "That was a mine.";
-      const { size, seed } = session().game;
-      return `${size.name} ${seed}`;
+      const { game, board, hint } = session();
+      if (hint === "none") return "Nothing can be told for certain here: it takes a guess.";
+      if (hint) return hint.mine ? "The cell in red is a mine." : "The cell in green is safe to open.";
+      const guess = game.noGuess && board.field && !board.field.sure ? " · may need a guess" : "";
+      return `${game.size.name} ${game.seed}${guess}`;
     };
     const bar = toolbar(
       { h: BAR, gap: 8, padding: [6, 10], align: "center" },
       button({ icon: "plus", label: "New Game", onClick: openNewGame }),
       button({ icon: face, label: "Again", onClick: again }),
       button({ icon: "undo-2", label: "Undo", hidden: () => !undoOn(), onClick: undo }),
+      button({ icon: "lightbulb", label: "Hint", onClick: () => dispatch({ type: "hint" }) }),
       button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
       button({ icon: "circle-help", label: "How to Play", onClick: () => setShowHelp(true) }),
       label({ grow: 1, align: "right", truncate: true, color: () => (problem() ? "$danger" : "$muted"), text: said }),
@@ -190,21 +195,28 @@ const win = await openWindow(
       },
     );
 
-    // The keyboard's cursor: a path, which is drawn over the cells.
-    const cursor = path({
-      hidden: () => session().cursor === null,
-      x: () => x(session().cursor ?? 0),
-      y: () => y(session().cursor ?? 0),
-      w: () => at().cell,
-      h: () => at().cell,
-      d: () => {
-        const s = at().cell - 1.5;
-        return `M1.5 1.5H${s}V${s}H1.5Z`;
-      },
-      fill: "none",
-      stroke: "$accent",
-      stroke_width: 3,
-    });
+    // Outlines round a cell: paths, which are drawn over the cells.
+    const outline = (cell: () => number | null, stroke: string | (() => string)) =>
+      path({
+        hidden: () => cell() === null,
+        x: () => x(cell() ?? 0),
+        y: () => y(cell() ?? 0),
+        w: () => at().cell,
+        h: () => at().cell,
+        d: () => {
+          const s = at().cell - 1.5;
+          return `M1.5 1.5H${s}V${s}H1.5Z`;
+        },
+        fill: "none",
+        stroke,
+        stroke_width: 3,
+      });
+    const hinted = () => {
+      const { hint } = session();
+      return hint === "none" ? null : hint;
+    };
+    const hint = outline(() => hinted()?.cell ?? null, () => (hinted()?.mine ? "$flag" : "$safe"));
+    const cursor = outline(() => session().cursor, "$accent");
 
     const cellAt = (e: { x: number; y: number }) => topology().cellAt(e.x / at().cell, e.y / at().cell);
     let from: number | null = null;
@@ -233,6 +245,7 @@ const win = await openWindow(
       },
       grounds,
       contents,
+      hint,
       cursor,
     );
 

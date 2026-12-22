@@ -1,7 +1,7 @@
 // Statistics for each mode and size: games played and won, the best time, and
 // the run of wins. They change when a game gets its first cell opened (played),
 // when it's won or lost, and when one that was neither is left for another (the
-// run of wins ends). A win with help (an opening taken back) counts as won, but
+// run of wins ends). A win with help (an opening taken back, or a hint) counts as won, but
 // not for the best time or the run.
 
 import type { Session } from "./session.ts";
