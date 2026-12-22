@@ -72,6 +72,8 @@ what an app can rely on today.
 - English times put a narrow no-break space (U+202F) before AM/PM, as CLDR
   says; Chrome and Node patch it back to a plain space. Don't compare formatted
   strings with literals that have a plain space.
+- `weekday: "narrow"` gives the short name ("Mon", not "M"). For a letter, take
+  the short name's first.
 - `dateStyle` and `timeStyle` share one length (the date's wins).
 - `Date`'s own methods (`getHours`...) use the C library's time zone data (the
   device's zoneinfo); `Intl` and `toLocale*String` use app-host's built-in copy.

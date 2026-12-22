@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  dayName,
+  dayLetter,
   daysText,
   elapsed,
   lap,
@@ -69,7 +69,10 @@ test("days and how long until, in words", () => {
   assert.equal(daysText([6, 0]), "Weekends");
   assert.equal(daysText([3, 1], "en-US"), "Mon, Wed");
   assert.equal(daysText([3, 1], "de-DE"), "Mo, Mi");
-  assert.equal([0, 1, 2, 3, 4, 5, 6].map((d) => dayName(d, "narrow", "en-US")).join(""), "SMTWTFS");
+  const letters = (locale: string) => [0, 1, 2, 3, 4, 5, 6].map((d) => dayLetter(d, locale)).join("");
+  assert.equal(letters("en-US"), "SMTWTFS");
+  assert.equal(letters("de-DE"), "SMDMDFS");
+  assert.equal(letters("fr-FR"), "DLMMJVS", "a capital, though French writes the name without");
   const now = local(2026, 12, 16, 0);
   assert.equal(untilText(now + 30_000, now, "en-US"), "in less than a minute");
   assert.equal(untilText(now + 60_000, now, "en-US"), "in 1 minute");

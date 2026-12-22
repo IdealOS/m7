@@ -53,11 +53,17 @@ export const LATE_MS = 10 * 60_000;
 /** Ringing stops by itself after this. */
 export const RING_FOR_MS = 10 * 60_000;
 
-/** The weekday `d` (0 for Sunday) by its letter ("S", "M") or short name
- * ("Sun", "Mon"), in `locale` (the app's language without it). */
-export function dayName(d: number, width: "narrow" | "short", locale?: string): string {
+/** The weekday `d` (0 for Sunday) by its short name, "Mon", in `locale` (the
+ * app's language without it). */
+export function dayName(d: number, locale?: string): string {
   // 7 January 2001 was a Sunday.
-  return dateFormat(locale, { weekday: width, timeZone: "UTC" }).format(Date.UTC(2001, 0, 7 + d));
+  return dateFormat(locale, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2001, 0, 7 + d));
+}
+
+/** The weekday `d` by its letter, "M", as a small button shows it. (Not
+ * Intl's `narrow` weekday: app-host gives the short name for it.) */
+export function dayLetter(d: number, locale?: string): string {
+  return Array.from(dayName(d, locale))[0]!.toLocaleUpperCase(locale);
 }
 
 /** `07:30` as hours and minutes, or null. */
@@ -92,7 +98,7 @@ export function daysText(days: readonly number[], locale?: string): string {
   if (set.length === 7) return "Every day";
   if (set.join() === "1,2,3,4,5") return "Weekdays";
   if (set.join() === "0,6") return "Weekends";
-  return set.map((d) => dayName(d, "short", locale)).join(", ");
+  return set.map((d) => dayName(d, locale)).join(", ");
 }
 
 /** How long until `at`, in words: "in 7 hours 30 minutes", "in 2 minutes", "in less than a minute". */
