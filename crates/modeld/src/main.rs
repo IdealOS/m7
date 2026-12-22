@@ -74,6 +74,7 @@ fn main() {
         models: models.clone(),
         threads,
         memory: modeld::ocr::WORKER_MEMORY,
+        hold: Default::default(),
     };
     let library = Some(beside(modeld::llm::LIBRARY))
         .filter(|p| p.exists())
