@@ -4,7 +4,7 @@
 //! a stand-in `tools/ui-source.ts` that echoes the place it was given.
 
 use busd::testing::TestBus;
-use protocol::dev::{SourceReadResult, UiSaveResult};
+use protocol::dev::{SourceFilesResult, SourceReadResult, UiSaveResult};
 use serde_json::{Value, json};
 
 /// Answers `inspect_windows` and `inspect_tree` as the compositor would.
@@ -141,5 +141,36 @@ async fn a_nodes_source_is_read_from_its_place_in_the_bundle() {
         assert_eq!(e.code(), "not_found", "node {node}");
         assert!(e.to_string().contains(says), "node {node}: {e}");
     }
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn an_apps_source_files_are_listed_and_only_those_are_read() {
+    let (_bus, repo, app) = start("files").await;
+    let src = repo.join("apps/notes/src");
+    std::fs::create_dir_all(src.join("games")).unwrap();
+    for (name, text) in [
+        ("main.ts", "one\n"),
+        ("style.css", "a {}"),
+        ("games/go.ts", "go"),
+        (".secret.ts", "x"),
+        ("notes.txt", "x"),
+    ] {
+        std::fs::write(src.join(name), text).unwrap();
+    }
+    std::fs::write(repo.join("outside.ts"), "x").unwrap();
+    std::os::unix::fs::symlink(repo.join("outside.ts"), src.join("link.ts")).unwrap();
+    let ask = async |params: Value| app.request("dev", "source_files", params).await;
+    let list: SourceFilesResult = serde_json::from_value(ask(json!({"window": 3})).await.unwrap()).unwrap();
+    assert_eq!((list.app.as_str(), &list.text), ("apps/notes", &None));
+    assert_eq!(list.files, ["src/games/go.ts", "src/main.ts", "src/style.css"]);
+    let one: SourceFilesResult =
+        serde_json::from_value(ask(json!({"window": 3, "file": "src/main.ts"})).await.unwrap()).unwrap();
+    assert_eq!(one.text.as_deref(), Some("one\n"), "as it is on disk now");
+    for file in ["package.json", "../../outside.ts", "src/link.ts", "src/.secret.ts", "/etc/hosts", ""] {
+        let e = ask(json!({"window": 3, "file": file})).await.unwrap_err();
+        assert_eq!(e.code(), "not_found", "{file:?}");
+    }
+    assert_eq!(ask(json!({"window": 4})).await.unwrap_err().code(), "not_found", "an app run by hand");
     let _ = std::fs::remove_dir_all(&repo);
 }

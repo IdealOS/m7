@@ -19,9 +19,16 @@ impl Desktop {
         p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned()
     }
 
+    /// Whether text widget `node` only shows its text (`readOnly`): it's selected,
+    /// copied and scrolled as any other, and nothing typed changes it.
+    pub(super) fn read_only(&self, node: NodeId) -> bool {
+        self.prop(node, "readOnly").and_then(Value::as_bool) == Some(true)
+    }
+
     /// Change text widget `node` with `f`. A change updates the shown text, tells
     /// the app (`change`), goes to the bound document if there is one, and moves
-    /// the caret and selection on screen.
+    /// the caret and selection on screen. In a read-only one a change is dropped,
+    /// leaving the caret and selection as they were.
     pub(super) fn edit(&mut self, node: NodeId, f: impl FnOnce(&mut Edit) -> Option<Splice>) {
         // Start from the shown text, or catch up with it if the app replaced it.
         let shown = self.text_value(node);
@@ -32,8 +39,15 @@ impl Desktop {
                 self.edits.insert(node, Edit::new(&shown));
             }
         }
+        let read_only = self.read_only(node);
         let e = self.edits.get_mut(&node).expect("inserted");
-        let splice = f(e);
+        let before = read_only.then(|| e.clone());
+        let mut splice = f(e);
+        if let Some(before) = before
+            && splice.take().is_some()
+        {
+            *e = before;
+        }
         let text = e.text().to_owned();
         if let Some(s) = splice {
             let kind = Kind::of(&s);
@@ -334,6 +348,8 @@ impl Desktop {
                 None
             }),
             // A secret field's text never goes on the clipboard.
+            // Nor is there anything to take out of, or put in, text that's only shown.
+            EditCmd::Cut | EditCmd::Paste if self.read_only(node) => {}
             EditCmd::Copy | EditCmd::Cut
                 if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) => {}
             EditCmd::Copy => {
@@ -378,7 +394,8 @@ impl Desktop {
     /// indents (its `tabs`: a string, or `true` for a tab); None where Tab
     /// moves the focus.
     pub(super) fn tabs(&self, node: NodeId) -> Option<String> {
-        if self.kind(node) != Some(NodeKind::TextArea) {
+        // Read-only text can't be indented, so Tab moves on from it.
+        if self.kind(node) != Some(NodeKind::TextArea) || self.read_only(node) {
             return None;
         }
         match self.prop(node, "tabs")? {
@@ -484,6 +501,8 @@ impl Desktop {
                 'p' => return self.text_key(node, Key::Up, arrow),
                 'd' => return self.edit(node, Edit::delete),
                 'h' => return self.edit(node, Edit::backspace),
+                // Nothing's cut from read-only text, so nothing's kept either.
+                'k' if self.read_only(node) => return,
                 'k' => {
                     let mut killed = None;
                     self.edit(node, |e| {

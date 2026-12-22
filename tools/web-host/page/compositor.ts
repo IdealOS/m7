@@ -946,6 +946,7 @@ export class Win {
         if (input instanceof HTMLInputElement) input.type = p.secret === true ? "password" : "text";
         input.style.fontSize = typeof p.size === "number" ? `${p.size}px` : "";
         if (p.syntax || p.lineNumbers) input.classList.add("code");
+        input.readOnly = p.readOnly === true;
         if (changed.includes("focus") && p.focus) setTimeout(() => input.focus());
         if (changed.includes("selection") && Array.isArray(p.selection)) {
           const [a, b] = p.selection as [number, number];

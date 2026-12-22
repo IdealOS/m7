@@ -1913,6 +1913,37 @@ export type InspectSetParams = { node: number; props: Record<string, unknown>; a
 /** A size, in logical pixels. */
 export type InspectSize = { w: number; h: number };
 
+/**
+ * Params of `inspect_source`: the installed source of the app that window
+ * `window` belongs to, or of app `app`'s newest window, or of the frontmost
+ * window.
+ */
+export type InspectSourceParams = {
+  app?: string | null;
+  /**
+   * The file whose text to send, one of `files`
+   * (`apps/notes/src/main.ts`, as a node's `debug_src` names it). Without it,
+   * only the names.
+   */
+  file?: string | null;
+  window?: number | null;
+};
+
+/** Result of `inspect_source`. */
+export type InspectSourceResult = {
+  /** The app's id. */
+  app: string;
+  /**
+   * The module it starts at, such as `apps/notes/src/main.ts`: its own files
+   * are those in the same folder of `apps`, the rest are the SDK's.
+   */
+  entry: string;
+  /** Every file it was installed with, by path, in order. */
+  files: string[];
+  /** The text of the file asked for. */
+  text?: string | null;
+};
+
 /** A node's computed style: the colours and font it's drawn with. */
 export type InspectStyle = {
   /** Colours as `#rrggbbaa`. */
@@ -2440,7 +2471,8 @@ export type NodeKind =
    * level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
    * Enter keep the indent. With `pasteHtml: true` a paste that has styled
    * text (`html`) goes to the app's `paste` listener instead, to put in
-   * as it likes (the Editor, as Markdown).
+   * as it likes (the Editor, as Markdown). With `readOnly: true` nothing the
+   * user does changes it: its text can be selected, copied and scrolled.
    */
   | "text_area"
   /**
@@ -3892,6 +3924,26 @@ export type Source =
    * the same from one plug-in to the next.
    */
   | { drive: { serial: string } };
+
+/** Params of `source_files`: the app that window `window` belongs to. */
+export type SourceFilesParams = {
+  window: number;
+  /**
+   * The file whose text to send, one of `files`.
+   * Without it, only the names.
+   */
+  file?: string | null;
+};
+
+/** Result of `source_files`. */
+export type SourceFilesResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  /** Its source files, from the app's folder (`src/main.ts`), in order. */
+  files: string[];
+  /** The text of the file asked for. */
+  text?: string | null;
+};
 
 /** Params of `source_read`: where node `node` in window `window` was made. */
 export type SourceReadParams = { window: number; node: number };
