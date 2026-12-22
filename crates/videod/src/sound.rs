@@ -131,7 +131,7 @@ impl SoundClock {
         }
     }
 
-    fn closed(&self) {
+    pub(crate) fn closed(&self) {
         let mut s = self.0.lock().unwrap();
         s.open = false;
         s.clock = None;

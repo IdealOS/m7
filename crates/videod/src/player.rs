@@ -110,7 +110,7 @@ pub const SOUND_WAIT: Duration = Duration::from_secs(1);
 const AHEAD: usize = 2;
 /// Seconds of a server's film read ahead before its sound starts: a new connection
 /// is often quiet a moment after its first bytes.
-const CUSHION: f64 = 1.5;
+const CUSHION: f64 = 3.0;
 
 /// Play `demux`'s stream from a source `make` makes, following `sound` when it
 /// has some, steered by `commands`, until they stop (the service dropped its
@@ -410,8 +410,8 @@ impl Player {
                     return Follow::Own;
                 }
             }
-            Follow::At { .. } => self.waiting = None,
-            _ => {}
+            Follow::At { .. } | Follow::Own => self.waiting = None,
+            Follow::Wait => {}
         }
         f
     }
@@ -795,6 +795,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_sound_taken_over_while_waited_for_isnt_waited_for_any_more() {
+        let clock = Arc::new(SoundClock::default());
+        clock.set_patience(Duration::from_secs(20));
+        clock.opened();
+        let (tx, commands) = mpsc::channel();
+        let (outs, rx) = mpsc::channel();
+        let sound = clock.clone();
+        std::thread::spawn(move || {
+            run(&fake::make(4), stream(90, 10, 30.0), sound, &commands, |o| _ = outs.send(o));
+        });
+        tx.send(Command::Play).unwrap();
+        let said = || {
+            std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(2)).ok())
+                .find_map(|o| if let Out::Buffering(on) = o { Some(on) } else { None })
+        };
+        assert_eq!(said(), Some(true));
+        // Another video's sound took over.
+        clock.closed();
+        assert_eq!(said(), Some(false));
+    }
+
+    #[test]
     fn a_servers_film_plays_once_a_cushion_of_it_is_here() {
         /// A stream with the seconds of it that are here.
         struct Coming(Box<dyn Demux>, Arc<std::sync::Mutex<f64>>);
@@ -834,7 +856,7 @@ pub(crate) mod tests {
             }
         }
         assert!(buffering);
-        *here.lock().unwrap() = 2.0;
+        *here.lock().unwrap() = CUSHION;
         let playing = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(1)).ok()).find_map(|o| {
             if let Out::Sound { frame, playing, .. } = o { Some((frame, playing)) } else { None }
         });
