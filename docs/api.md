@@ -1340,6 +1340,12 @@ edges too) and an `end`, or a `cancel` if Escape is pressed, for the app to put
 back what it changed. It takes the focus when it's pressed. A `click` listener
 over it keeps its own presses.
 
+A node that listens for `secondary` hears a secondary click on it (the right
+button, a two-finger click, Control-click on a Mac): `{"x": 12, "y": 4, "w": 280,
+"h": 20}`, the place and the node's size as for `track`. A node with a
+`context_menu` opens that instead; where such nodes are inside each other, the
+innermost decides.
+
 A node that listens for `click` and has a `drag` prop, `{"group": "3", "rank":
 5}`, can be dragged. Moved more than 4 pixels while pressed, it lets go unclicked
 and takes the nodes of its group of that rank or higher with it (a card and the
@@ -1584,6 +1590,8 @@ own, sent with `open_window`. Layout stays in props.
   until the setting is read), and while buffered `display.buffered_opaque` (copy
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
+  and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
+  on without the document, on the Pi 4 only, and not while the screen is shared),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),
@@ -1881,6 +1889,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
   `onTrack` (any node: where it's pressed and dragged, as a `TrackEvent`),
+  `onSecondaryClick` (any node with no `contextMenu`: a right-click, and where),
   `onHover` (any node: the pointer came onto it, or left it),
   `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a

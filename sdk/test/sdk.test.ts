@@ -567,6 +567,20 @@ test("a context menu goes to the compositor as context_menu and its choice to on
   assert.deepEqual(seen, ["Remove"]);
 });
 
+test("a node listens for a secondary click only when it's asked to hear it", async () => {
+  const host = fresh();
+  const seen: unknown[] = [];
+  const opened = openWindow({ title: "Game" }, () => vstack({ onSecondaryClick: (e) => seen.push(e) }, label({ text: "Board" })));
+  host.streams[0].part({ kind: "opened", window: 2, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const listens = host.commits()[0].filter((op) => op.op === "listen") as { id: number; events: string[] }[];
+  assert.deepEqual(listens.map((l) => l.events), [["secondary"]]);
+  const at = { x: 12, y: 4, w: 280, h: 20 };
+  host.streams[0].part({ kind: "event", node: listens[0].id, event: "secondary", value: at });
+  assert.deepEqual(seen, [at]);
+});
+
 test("a drag-out list and a list taking drops on some rows hear the drop and where it came from", async () => {
   const host = fresh();
   const seen: [number, number][] = [];

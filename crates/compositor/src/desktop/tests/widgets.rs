@@ -612,6 +612,35 @@ fn a_number_field_with_no_number_selects_text() {
     assert_eq!(d.focus, Some(field));
 }
 
+/// A node that listens for `secondary` hears a right-click and where it was,
+/// unless a node on top of it has a menu to open.
+#[test]
+fn a_right_click_goes_to_the_node_listening_for_it() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 100, "h": 20, "align": "start"}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {"w": 20, "h": 20, "context_menu": ["Copy"]}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "listen", "id": 2, "events": ["secondary"]},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let (x, y) = center(&mut d, node);
+    let at = json!({"x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0});
+    assert_eq!(events(&right_click(&mut d, (x, y))), [(2, "secondary".into(), at)]);
+    assert!(d.menu.is_none());
+    // An ordinary click isn't one, and the menu on it opens as ever.
+    assert_eq!(events(&click(&mut d, (x, y))), []);
+    assert_eq!(events(&right_click(&mut d, (x - 40.0, y))), []);
+    assert!(d.menu.is_some());
+}
+
 /// A node that listens for `track` hears where it's pressed and dragged.
 #[test]
 fn a_tracked_node_follows_the_pointer_until_its_let_go() {
