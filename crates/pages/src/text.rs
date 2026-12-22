@@ -17,7 +17,7 @@ impl<'a> Measurer<'a> {
 
     fn attrs(&self, font: &Font) -> Attrs<'static> {
         let family = osfonts::family(self.fonts.db(), osfonts::html_families(font.family));
-        let attrs = Attrs::new().family(family).weight(Weight(font.weight));
+        let attrs = Attrs::new().family(family).weight(Weight(osfonts::html_weight(font)));
         if font.italic { attrs.style(Style::Italic) } else { attrs }
     }
 
@@ -52,5 +52,9 @@ impl Measure for Measurer<'_> {
         let w = lines.iter().map(|l| l.w).fold(0.0, f32::max);
         self.widths.entry(key).or_default().insert(text.to_owned(), w);
         w
+    }
+
+    fn normal_line_height(&mut self, font: &Font) -> f32 {
+        osfonts::html_line_height(self.fonts, font)
     }
 }

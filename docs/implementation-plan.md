@@ -575,7 +575,7 @@ How moving and resizing windows feels: mostly latency and even pacing, then fram
 - [ ] **Read input as late as possible:** wait for the last flip, then read input and draw, or start drawing at the next vblank less the expected frame time, so each frame shows newer input.
 - [ ] **Even pacing:** when drag frames keep missing a refresh, hold to half the refresh rate rather than alternating one and two.
 - [ ] **Resize without reshaping every frame:** lay out the content at a lower rate than the frame follows the pointer, and tell apps the size during the drag (throttled), not only at the end.
-- [x] **The dragged window on an overlay plane** (#167, on by default since #563): the dragged window is drawn once into a buffer the display scans out, and the plane is moved, as the cursor is, so a drag costs almost no drawing (`crates/compositor/src/overlay.rs`). Opening and closing windows go on it too; minimizing, restoring and zooming ones are drawn on the GPU (#380). Needs atomic modesetting; a display that refuses falls back to drawing.
+- [x] **The dragged window on an overlay plane** (#167, on by default since #563): the dragged window is drawn once into a buffer the display scans out, and the plane is moved, as the cursor is, so a drag costs almost no drawing (`crates/compositor/src/overlay.rs`). Opening and closing windows go on it too, an opening one drawn into its buffer before it shows; minimizing, restoring and zooming ones are drawn on the GPU (#380). Needs atomic modesetting; a display that refuses falls back to drawing.
 
 **Done when:** a drag on the Pi 4 at 1080p logs every frame one refresh apart with the cursor off by under a pixel, and at 3440x1440 holds an even rate.
 

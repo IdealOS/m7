@@ -1484,6 +1484,28 @@ The driver's `bytesperline` is a column's rows, not a pitch.
   the 512 is free.
 - HDR isn't covered: the planes know BT.2020's matrix but not its brightness curve.
 
+**Decoding.** `decode-probe FILE.h265 [--null] [--crc FILE]`
+([hevc_play.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc_play.rs))
+plays through `v4l2::hevc_decoder`. On the Pi, decoding only, with the desktop up:
+
+| Clip | Pictures a second | CPU a picture |
+| --- | --- | --- |
+| 1080p 8-bit | 283 | 0.41 ms |
+| 1080p 10-bit | 243 | 0.45 ms |
+| 4K 8-bit | 73 | 0.89 ms |
+| 4K 10-bit | 62 | 1.24 ms |
+
+Three small clips (B-frame pyramid, 10-bit with slices, temporal layers) match ffmpeg's
+decoder in every pixel. The large clips' pixels haven't been compared.
+
+**A hang.** An earlier version closed each media request once it was queued, and the whole
+Pi hung in its third clip. The likely cause, from the driver's source: its interrupt
+handler then frees the request, which waits for a mutex that the thread queueing the next
+picture may hold. No kernel log survived to prove it. `v4l2` now keeps its requests and
+reuses them, and the same clip ran 51 times without trouble. Use
+`decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
+reboot the Pi.
+
 ## Spike M: small language models on the Pi 4, for the PDF indexer
 
 `tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's

@@ -165,6 +165,29 @@ fn fill_rect(s: &mut Surface, r: hl::Rect, c: Rgba, radius: &Corners) {
     }
 }
 
+/// A `<summary>`'s disclosure triangle for text `size` big on a baseline from
+/// `x`, `y`: as simplehtml's painter draws it, as few fonts have the character.
+fn triangle(s: &mut Surface, (x, y): (f32, f32), size: f32, open: bool, c: Rgba) {
+    let side = size * 0.66;
+    let top = y - size * 0.33 - side * 0.5;
+    let points = if open {
+        [(x, top + side * 0.07), (x + side, top + side * 0.07), (x + side * 0.5, top + side * 0.93)]
+    } else {
+        [(x, top), (x + side * 0.86, top + side * 0.5), (x, top + side)]
+    };
+    let mut p = PathBuilder::new();
+    p.move_to(points[0].0, points[0].1);
+    p.line_to(points[1].0, points[1].1);
+    p.line_to(points[2].0, points[2].1);
+    p.close();
+    if c.0[3] > 0
+        && let Some(p) = p.finish()
+    {
+        fill(s, c);
+        s.draw_path(&p);
+    }
+}
+
 /// `r` as dashes `dash` long, as far apart, along its longer side.
 fn dashes(s: &mut Surface, r: hl::Rect, c: Rgba, dash: f32) {
     let across = r.w >= r.h;
@@ -294,6 +317,15 @@ impl Drawer<'_> {
                 Paint::Line { rect, color, dash } if on(rect) => dashes(s, *rect, *color, *dash),
                 Paint::Border { rect, widths, colors, styles, radius } if on(rect) => {
                     border(s, *rect, widths, colors, styles, radius);
+                }
+                // A <summary>'s marker, not such a character in its text.
+                Paint::Text { x, y, text, font, color, node, .. }
+                    if *y > shown.0
+                        && *y <= shown.1
+                        && (text == "▸" || text == "▾")
+                        && !matches!(part.doc.nodes[*node as usize].kind, simplehtml::Kind::Text(_)) =>
+                {
+                    triangle(s, (*x, *y), font.size, text == "▾", *color);
                 }
                 // A line is on the page its baseline is.
                 Paint::Text { x, y, w, text, font, color, letter_spacing, node }

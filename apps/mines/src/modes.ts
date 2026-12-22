@@ -1,7 +1,7 @@
 // The modes: what shape the board is and what a number on it means. A mode's
 // sizes are the ones the New Game dialog offers, beside a custom one.
 
-import { hexagonal, square, type Topology } from "./topology.ts";
+import { hexagonal, square, type Topology, torus } from "./topology.ts";
 
 export interface Size {
   readonly id: string;
@@ -53,6 +53,14 @@ export const hexagons: Mode = {
   topology: hexagonal,
 };
 
+export const wrapped: Mode = {
+  ...classic,
+  id: "wrapped",
+  name: "Wrap-around",
+  summary: "The left edge meets the right, and the top the bottom, so every cell has eight round it and there are no corners to start from. Drag the board to move it round.",
+  topology: torus,
+};
+
 export const daily: Mode = {
   ...classic,
   id: "daily",
@@ -62,7 +70,7 @@ export const daily: Mode = {
   daily: true,
 };
 
-export const MODES: readonly Mode[] = [classic, hexagons, daily];
+export const MODES: readonly Mode[] = [classic, hexagons, wrapped, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;
