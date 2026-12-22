@@ -224,7 +224,9 @@ new come; `children.forget()` drops them, to load when next opened.
 - **App menu**: `openWindow`'s `menu` and `onMenu` (above).
 - **Context menus**: any node takes `contextMenu: ["Rename", "Delete"]` and
   `onContextMenu(item)`, shown on a right-click, two-finger click or
-  Control-click. On a selectable list the click selects the row first.
+  Control-click. On a selectable list the click selects the row first. For a
+  click that does something at once instead (a flag on a game's board),
+  `onSecondaryClick({ x, y, w, h })` hears it and where it was.
 - **Dialogs**: put a `dialog` last in the window's content and show it with
   `hidden`. It takes all the window's input while shown; `onCancel` hears
   Escape.
