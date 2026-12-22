@@ -1303,6 +1303,17 @@ export type DocEvent =
   | { event: "opened"; id: string; pages: number; sizes: PageSizes[] }
   /** Page `page` (from 1) couldn't be drawn; its surface gets no frame. */
   | { event: "failed"; page: number; reason: string }
+  /**
+   * Page `page` (from 1) is on screen with nothing in it yet, and has been for a
+   * moment: it's still being drawn, or waiting its turn. `Drawn` or
+   * `Failed` follows, unless the document closes first.
+   */
+  | { event: "slow"; page: number }
+  /**
+   * Page `page`, said to be slow, isn't waited for any more: it's been drawn, or
+   * it's off the screen.
+   */
+  | { event: "drawn"; page: number }
   /** The document's worker kept failing; the stream ends after this. */
   | { event: "crashed"; reason: string };
 

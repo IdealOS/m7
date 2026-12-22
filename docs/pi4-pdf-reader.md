@@ -108,9 +108,8 @@ those seconds the page is blank.
   (`--buffers-mb`), so 16 pages at 200% use all of it. A second document, or a
   wider page, at that zoom gets `limit_exceeded`.
 - pdfd's own 97 MB is mostly its cache of drawn pages (64 MB, kept for scrolling
-  back). After every document closed, pdfd still held 53 MB. That could be cache
-  entries kept for closed documents, which no later window can use, or the
-  allocator keeping freed memory. I didn't look into which.
+  back). After every document closed, pdfd still held 53 MB: the
+  allocator keeping freed memory, since fixed (see "Memory after closing").
 - The 17th page of a document is refused (`limit_exceeded: 16 pages of this
   document are attached already`), as designed.
 - This was measured without the compositor. With the Reader on screen, each page
@@ -120,6 +119,23 @@ those seconds the page is blank.
 A Reader window (1,000 px tall) shows one or two pages at 100% and a handful zoomed
 out, so in normal use it stays well under 16. The 16-page limit and the 256 MB budget only matter when
 zoomed out a long way, or with several documents open.
+
+## Memory after closing
+
+Measured on 2026-12-21 for [#1081](https://github.com/IdealOS/m7/issues/1081). glibc
+raises the size it maps buffers from once it has freed one, then takes later pages
+from heaps that can't always give them back. pdfd now sets that size
+(`crates/pdfd/src/malloc.rs`). Its own memory (`RssAnon`) with
+`naturalistic-programming.pdf`, two runs each, pdfd restarted before every run:
+
+| | Pages held, before | after | 5 s after closing, before | after |
+| --- | --- | --- | --- | --- |
+| Pages 1–3 through six zoom steps | 113, 111 MB | 66, 66 MB | 45, 43 MB | 2, 2 MB |
+| Pages 1–9 at 1632 px | 74, 73 MB | 60, 62 MB | 18, 17 MB | 2, 4 MB |
+
+"Before" is the pdfd that was on the Pi, whose commit wasn't checked. Median draw
+times were within 5% either way. It's a different document from the 53 MB above, so
+compare the columns here, not with that figure.
 
 ## The Reader on the Pi
 
@@ -142,6 +158,7 @@ compositor doesn't take injected input (`--inject`), and timings were taken with
 ## Follow-ups worth considering
 
 - A sign that a slow page is being drawn (the plan's page stays blank for about 3 s).
+  Done: [#1078](https://github.com/IdealOS/m7/issues/1078).
 - Drawing ahead: the next page while the reader is on this one, on a second
   worker or the second core, since a paper page takes about 155 ms.
 - Whether pdfd's cache should drop a document's pages when it closes, since a new
