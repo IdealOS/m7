@@ -17,6 +17,8 @@
 //! plane's `SCALING_FILTER`, where the driver has one.
 //!
 //! `--planes` lists the card's planes and their properties instead of drawing.
+//! `--writeback N` reads the screen back N times through the writeback connector
+//! (#171) and times it.
 //!
 //! `--bench` runs a set of drawing benchmarks instead (see `bench.rs`): what a pass
 //! costs before anything is drawn, repainting a rectangle three ways, the renderer
@@ -55,6 +57,8 @@ pub struct Options {
     pub filter: Option<&'static str>,
     /// List the card's planes instead of drawing.
     pub planes: bool,
+    /// Frames to read back through the writeback connector.
+    pub writeback: Option<usize>,
     /// Run the drawing benchmarks (`bench.rs`) instead of the frame loop.
     pub bench: bool,
     /// Bench without taking the display: GPU-owned textures, no scanout buffers.
@@ -68,7 +72,7 @@ pub struct Options {
 }
 
 const USAGE: &str = "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] \
-                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH] [--mode WxH]\n\
+                     [--render-height ROWS [--filter default|nearest]] [--planes] [--writeback N] [--card PATH] [--mode WxH]\n\
                      kms-probe --bench [--frames N] [--only SECTION,...] [--json PATH] [--no-display] [--card PATH] [--mode WxH]";
 
 impl Options {
@@ -88,6 +92,7 @@ impl Options {
             damage: false,
             render_height: None,
             filter: None,
+            writeback: None,
             planes: false,
             bench: false,
             no_display: false,
@@ -142,6 +147,9 @@ impl Options {
                     })
                 }
                 "--planes" => o.planes = true,
+                "--writeback" => {
+                    o.writeback = Some(value()?.parse().map_err(|e| format!("--writeback: {e}"))?)
+                }
                 "-h" | "--help" => {
                     println!("{USAGE}");
                     std::process::exit(0);
