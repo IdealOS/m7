@@ -7,6 +7,8 @@
 //! so they go through the functions here, which add them up for the thread. A frame's
 //! share is the difference between two looks at the sum ([`GpuWork::since`]).
 //!
+//! The waits between them are counted too, since preparing a plane is mostly those.
+//!
 //! It costs a few clock reads for each call, and nothing is allocated. glyphon's own
 //! uploads aren't counted: they're part of preparing glyphs
 //! ([`crate::render::FrameStats::glyphs`]).
@@ -53,6 +55,15 @@ pub struct GpuWork {
     pub finishes: Calls,
     /// Submissions (no bytes), which also hand over the uploads before them.
     pub submits: Calls,
+    /// Buffers made for the display's planes: allocated by the kernel, then imported
+    /// (no bytes).
+    pub plane_buffers: Calls,
+    /// Waits for the last flip to reach the screen, before drawing into a buffer it
+    /// may be taking off (no bytes).
+    pub flip_waits: Calls,
+    /// Waits for the GPU to finish something drawn aside, such as a window for its
+    /// plane (no bytes). The frame's own wait is [`crate::headless::FrameTiming::gpu`].
+    pub gpu_waits: Calls,
 }
 
 thread_local! {
@@ -63,6 +74,9 @@ thread_local! {
         uploads: NONE,
         finishes: NONE,
         submits: NONE,
+        plane_buffers: NONE,
+        flip_waits: NONE,
+        gpu_waits: NONE,
     }) };
 }
 
@@ -83,6 +97,9 @@ impl GpuWork {
             uploads: self.uploads.since(before.uploads),
             finishes: self.finishes.since(before.finishes),
             submits: self.submits.since(before.submits),
+            plane_buffers: self.plane_buffers.since(before.plane_buffers),
+            flip_waits: self.flip_waits.since(before.flip_waits),
+            gpu_waits: self.gpu_waits.since(before.gpu_waits),
         }
     }
 
@@ -91,7 +108,7 @@ impl GpuWork {
         self.kinds().iter().map(|(_, c)| c.time).sum()
     }
 
-    fn kinds(&self) -> [(&'static str, Calls); 6] {
+    fn kinds(&self) -> [(&'static str, Calls); 9] {
         [
             ("textures", self.textures),
             ("buffers", self.buffers),
@@ -99,6 +116,9 @@ impl GpuWork {
             ("uploads", self.uploads),
             ("finish", self.finishes),
             ("submit", self.submits),
+            ("plane buffer", self.plane_buffers),
+            ("flip wait", self.flip_waits),
+            ("GPU wait", self.gpu_waits),
         ]
     }
 }
@@ -181,6 +201,21 @@ pub fn submit(queue: &wgpu::Queue, encoder: Option<wgpu::CommandEncoder>) -> wgp
     count(|w| &mut w.submits, 0, || queue.submit(commands))
 }
 
+/// Make a buffer for a plane with `make`, counted.
+pub fn plane_buffer<T>(make: impl FnOnce() -> T) -> T {
+    count(|w| &mut w.plane_buffers, 0, make)
+}
+
+/// Wait for a flip with `wait`, counted.
+pub fn flip_wait<T>(wait: impl FnOnce() -> T) -> T {
+    count(|w| &mut w.flip_waits, 0, wait)
+}
+
+/// Wait for the GPU with `wait`, counted.
+pub fn gpu_wait<T>(wait: impl FnOnce() -> T) -> T {
+    count(|w| &mut w.gpu_waits, 0, wait)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +250,12 @@ mod tests {
         };
         assert_eq!(work.to_string(), "textures ×2 8.30 MB 31.0, submit ×3 40.0");
         assert_eq!(GpuWork::default().to_string(), "");
+        let waits = GpuWork {
+            flip_waits: Calls { count: 1, bytes: 0, time: ms(12) },
+            gpu_waits: Calls { count: 1, bytes: 0, time: ms(9) },
+            ..GpuWork::default()
+        };
+        assert_eq!(waits.to_string(), "flip wait ×1 12.0, GPU wait ×1 9.0");
     }
 
     /// The frame's timing holds what the renderer did for it.

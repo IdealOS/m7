@@ -646,7 +646,7 @@ impl Offscreen {
             false,
         );
         let index = gpu_work::submit(&self.queue, Some(encoder));
-        self.wait(index)?;
+        gpu_work::gpu_wait(|| self.wait(index))?;
         Ok(stats)
     }
 
@@ -678,7 +678,7 @@ impl Offscreen {
         );
         let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
         let index = gpu_work::submit(&self.queue, Some(encoder));
-        self.wait(index)?;
+        gpu_work::gpu_wait(|| self.wait(index))?;
         self.aside_timing =
             FrameTiming { encode: encoded - started, work, gpu: encoded.elapsed(), ..FrameTiming::default() };
         Ok(stats)
@@ -710,7 +710,7 @@ impl Offscreen {
         );
         let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
         let index = gpu_work::submit(&self.queue, Some(encoder));
-        self.wait(index)?;
+        gpu_work::gpu_wait(|| self.wait(index))?;
         self.aside_timing =
             FrameTiming { encode: encoded - started, work, gpu: encoded.elapsed(), ..FrameTiming::default() };
         Ok(stats)
