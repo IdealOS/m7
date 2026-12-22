@@ -86,6 +86,8 @@ pub struct WindowPlane {
     buffers: [Option<PlaneBuffer>; 2],
     /// The buffer the latest commit put on the plane, if it put one.
     showing: Option<usize>,
+    /// The buffer a window about to open was just drawn into, to show next.
+    ahead: Option<usize>,
     committed: Option<WindowShow>,
     tested: HashMap<Shape, bool>,
 }
@@ -158,6 +160,7 @@ impl WindowPlane {
                 props,
                 buffers: [None, None],
                 showing: None,
+                ahead: None,
                 committed: None,
                 tested: HashMap::new(),
             }
@@ -179,7 +182,9 @@ impl WindowPlane {
     ) -> Result<WindowShow, String> {
         let px = |v: f32| (v * scale).round();
         let size = (px(lifted.bounds.w).max(1.0) as u32, px(lifted.bounds.h).max(1.0) as u32);
-        let index = match self.holding(lifted, scale, size) {
+        let held = self.holding(lifted, scale, size);
+        self.ahead = None;
+        let index = match held {
             Some(i) => i,
             None => {
                 let i = self.showing.map_or(0, |s| 1 - s);
@@ -200,18 +205,41 @@ impl WindowPlane {
         })
     }
 
+    /// [`WindowPlane::prepare`] for a window still invisible, to show from the next
+    /// frame on: its buffer is kept for that.
+    pub fn prepare_ahead(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        lifted: &Lifted,
+        scale: f32,
+        mode: (f64, f64),
+    ) -> Result<WindowShow, String> {
+        let show = self.prepare(card, target, lifted, scale, mode)?;
+        self.ahead = self.index_of(&show);
+        Ok(show)
+    }
+
+    fn index_of(&self, show: &WindowShow) -> Option<usize> {
+        self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == show.fb))
+    }
+
     /// Whether [`WindowPlane::prepare`] would draw: no buffer holds `lifted` yet.
     pub fn needs_draw(&self, lifted: &Lifted, scale: f32) -> bool {
         let px = |v: f32| (v * scale).round().max(1.0) as u32;
         self.holding(lifted, scale, (px(lifted.bounds.w), px(lifted.bounds.h))).is_none()
     }
 
-    /// The buffer on the plane, if it holds `lifted` drawn at `scale`, `size` big.
+    /// The buffer on the plane, or the one drawn ahead, if it holds `lifted` drawn at
+    /// `scale`, `size` big.
     fn holding(&self, lifted: &Lifted, scale: f32, size: (u32, u32)) -> Option<usize> {
-        let i = self.showing?;
-        let b = self.buffers[i].as_ref()?;
-        let same = b.drawn.as_ref().is_some_and(|(layers, s)| *s == scale && *layers == lifted.layers);
-        (same && b.size.0 >= size.0 && b.size.1 >= size.1).then_some(i)
+        [self.showing, self.ahead].into_iter().flatten().find(|&i| {
+            self.buffers[i].as_ref().is_some_and(|b| {
+                let same =
+                    b.drawn.as_ref().is_some_and(|(layers, s)| *s == scale && *layers == lifted.layers);
+                same && b.size.0 >= size.0 && b.size.1 >= size.1
+            })
+        })
     }
 
     fn draw_into(
@@ -304,8 +332,7 @@ impl WindowPlane {
     /// A commit with `show` (or nothing) on the plane succeeded.
     pub fn committed(&mut self, show: Option<&WindowShow>) {
         self.committed = show.copied();
-        self.showing =
-            show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
+        self.showing = show.and_then(|s| self.index_of(s));
     }
 
     /// Let go of the buffers (the display is closing).

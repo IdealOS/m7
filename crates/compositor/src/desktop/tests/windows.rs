@@ -557,3 +557,100 @@ fn windows_open_and_close_on_a_display_plane_and_minimize_restore_and_zoom_off_i
         assert_eq!(on_plane(&mut d), Some(fa), "closing, {how:?} {reduce}");
     }
 }
+
+/// One 60 Hz refresh.
+const FRAME: Duration = Duration::from_micros(16_667);
+
+/// Which window the KMS backend would draw ahead now, with nothing on the plane (#380).
+fn ahead(d: &mut Desktop) -> Option<NodeId> {
+    let mut list = d.draw_list();
+    crate::overlay::take_ahead(&mut list, |id| d.scene.about_to_open(id), 1.0).map(|l| l.window)
+}
+
+/// How opaque a window is `t` into opening.
+fn opening(t: Duration) -> f32 {
+    crate::anim::Ease::Out.at(t.as_secs_f32() / crate::anim::WINDOW_OPEN.as_secs_f32())
+}
+
+#[test]
+fn a_window_drawn_ahead_opens_from_there_and_one_that_isnt_opens_as_ever() {
+    // (Whether the plane took it, how long that frame took, how far along the next is.)
+    let cases = [
+        (true, FRAME, FRAME),             // on time: put off by nothing
+        (true, FRAME + FRAME / 2, FRAME), // half a frame late
+        (true, FRAME * 4, FRAME * 3),     // put off by a frame at most
+        (false, FRAME, FRAME),            // refused, or no plane
+        (false, FRAME * 4, FRAME * 4),
+    ];
+    for (taken, took, along) in cases {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        d.scene.animate_window(fa, crate::winanim::open(false));
+        assert_eq!(ahead(&mut d), None, "its first frame isn't yet");
+        let t0 = Instant::now() + Duration::from_secs(5);
+        d.tick(t0);
+        assert_eq!(ahead(&mut d), Some(fa));
+        assert_eq!(on_plane(&mut d), None, "nothing to show yet");
+        if taken {
+            d.scene.drawn_ahead(fa, FRAME, FRAME);
+        }
+        d.tick(t0 + took);
+        let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
+        assert!((e.opacity - opening(along)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        assert_eq!((ahead(&mut d), on_plane(&mut d)), (None, Some(fa)));
+        // Only the first frame can be put off, and it ends no later than a frame on.
+        d.scene.drawn_ahead(fa, FRAME, FRAME);
+        d.tick(t0 + took + FRAME);
+        let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
+        assert!((e.opacity - opening(along + FRAME)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        d.tick(t0 + crate::anim::WINDOW_OPEN + FRAME);
+        assert_eq!(layer_effect(&mut d, fa), Some(None), "open, and shown");
+    }
+}
+
+#[test]
+fn of_several_windows_opening_at_once_the_top_one_is_drawn_ahead() {
+    let mut d = desk();
+    let apps = [open(&mut d, 7, json!([])), open(&mut d, 20, json!([]))];
+    let [fa, fb] = apps.map(|a| d.apps.frame_of(a).unwrap());
+    for f in [fa, fb] {
+        d.scene.animate_window(f, crate::winanim::open(false));
+    }
+    let t0 = Instant::now() + Duration::from_secs(5);
+    d.tick(t0);
+    assert_eq!(ahead(&mut d), Some(fb), "the top one");
+    d.scene.drawn_ahead(fb, FRAME, FRAME);
+    d.tick(t0 + FRAME * 3);
+    let e = |d: &mut Desktop, f| layer_effect(d, f).expect("drawn").expect("opening").opacity;
+    assert!((e(&mut d, fb) - opening(FRAME * 2)).abs() < 1e-3);
+    assert!((e(&mut d, fa) - opening(FRAME * 3)).abs() < 1e-3, "the other as ever");
+    assert_eq!((on_plane(&mut d), ahead(&mut d)), (Some(fb), None));
+}
+
+#[test]
+fn only_a_window_growing_in_is_drawn_ahead() {
+    for reduce in [false, true] {
+        let mut d = desk();
+        d.call(Call::ReduceMotion { on: reduce });
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        d.scene.end_window_animation(fa);
+        let mut at = Instant::now() + Duration::from_secs(5);
+        let mut first = |d: &mut Desktop| {
+            at += Duration::from_secs(2);
+            d.tick(at);
+            ahead(d)
+        };
+        d.scene.animate_window(fa, crate::winanim::open(reduce));
+        assert_eq!(first(&mut d), (!reduce).then_some(fa), "opening, reduce motion {reduce}");
+        d.scene.end_window_animation(fa);
+        d.minimize(fa);
+        assert_eq!(first(&mut d), None, "minimizing");
+        d.restore(fa);
+        assert_eq!(first(&mut d), None, "restoring");
+        d.scene.end_window_animation(fa);
+        d.call(Call::Cancel { id: 7 });
+        assert_eq!(first(&mut d), None, "closing");
+    }
+}
