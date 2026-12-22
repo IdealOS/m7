@@ -424,6 +424,18 @@ impl Desktop {
                     Err(e) => fail(e),
                 });
             }
+            method::RAISE_APP => {
+                if !matches!(&from, Sender::Service(s) if s == protocol::session::SERVICE) {
+                    let message = format!("only session may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let raised = parse(params).map(|p| self.raise_app(&p));
+                self.outbox.push(match raised {
+                    Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
             method::EXPORT_CANVAS => {
                 if let Err(e) = parse(params).and_then(|p| self.export(id, &from, p)) {
                     self.outbox.push(fail(e));
