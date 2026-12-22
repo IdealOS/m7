@@ -26,6 +26,7 @@ import {
   split,
   textField,
   vstack,
+  type AppAction,
   type Computer,
   type ComputersResult,
   type DrivesResult,
@@ -48,7 +49,17 @@ const LOOK_EVERY_MS = 15_000;
 /** Logging in to a computer that's slow to answer can take a while. */
 const SLOW = { timeoutMs: 60_000 };
 
-await openWindow({ title: "Files", width: 900, height: 600 }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+await openWindow({
+  title: "Files",
+  width: 900,
+  height: 600,
+  menu: [{ action: "files.import" }, { action: "files.connect" }, { action: "refresh" }],
+  actions: () => actions(),
+}, () => {
   const [drives, setDrives] = signal<UsbDrive[]>([]);
   const [found, setFound] = signal<Computer[]>([]);
   const [typed, setTyped] = signal<Computer[]>([]);
@@ -285,6 +296,20 @@ await openWindow({ title: "Files", width: 900, height: 600 }, () => {
     ),
   );
 
+  const files = listing({ source, title, hidden: () => source() === null });
+  actions = (): AppAction[] => [
+    ...files.actions(),
+    { id: "files.connect", label: "Connect to Server…", run: () => setConnecting(true) },
+    {
+      id: "refresh",
+      label: "Rescan",
+      run: () => {
+        rescan();
+        files.rescan();
+      },
+    },
+  ];
+
   return vstack(
     { grow: 1 },
     split(
@@ -299,7 +324,7 @@ await openWindow({ title: "Files", width: 900, height: 600 }, () => {
       }),
       vstack(
         { grow: 1 },
-        listing({ source, title, hidden: () => source() === null }),
+        files.node,
         computerPanel,
         nothing,
       ),
