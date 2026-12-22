@@ -42,3 +42,27 @@ this app's core joins it with the recovery code, and to-dos go both ways.
 
 The Rust crate stays on Tauri 2.12 (the newest for the repo's Rust 1.90), so the
 npm packages are pinned to 2.12 to match.
+
+## On an iPhone (an experiment)
+
+The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
+`tauri ios init` (change `project.yml`, not the `.xcodeproj` it generates). It
+needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
+(`aarch64-apple-ios` for a real iPhone).
+
+```sh
+npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simulator
+```
+
+To try it without a real vault, run a throwaway one. It prints what the join form
+asks for, shows the pretend device's to-dos, and makes one of each line you type:
+
+```sh
+(cd src-tauri && cargo run --example test-vault -- /tmp/test-vault)
+```
+
+That server speaks plain http, which the app refuses. Only a debug build started
+with `IDEALOS_TODO_ALLOW_HTTP=1` allows it; in the simulator, that's
+`SIMCTL_CHILD_IDEALOS_TODO_ALLOW_HTTP=1 xcrun simctl launch booted org.idealos.todo`.
+Never set it in a debug build on your own Mac: that build shares the installed
+app's database and Keychain item.

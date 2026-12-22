@@ -119,12 +119,19 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
     }
 }
 
+/// Whether an `http:` backup server is allowed: only in a debug build started with
+/// `IDEALOS_TODO_ALLOW_HTTP=1`, to try the app against `examples/test-vault.rs`.
+/// Release builds always refuse one.
+fn allow_http() -> bool {
+    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_ALLOW_HTTP").is_ok_and(|v| v == "1")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
-            let core = Arc::new(Core::open(&dir, Box::new(Keychain), false)?);
+            let core = Arc::new(Core::open(&dir, Box::new(Keychain), allow_http())?);
             let (tx, rx) = mpsc::channel();
             app.manage(core.clone());
             app.manage(Kick(Mutex::new(tx.clone())));
