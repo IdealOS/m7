@@ -47,7 +47,9 @@ reach inside objects with dots (`"from.address"`). Filters:
 | `$id` | one document by id, or a list of ids |
 | `{ $created: { $gte: t } }`, `$updated` | when it was made or last changed |
 
-`orderBy` also takes `$created` and `$updated`. `db.search(text)` matches
+`orderBy` also takes `$created` and `$updated`. Documents alike in every key go
+by when they were made, in the last key's direction: newest first after a
+`"desc"` key, otherwise oldest first. `db.search(text)` matches
 documents whose text has every word, across all fields.
 
 For a search box that answers as the user types, use `db.find(text, {types?,
