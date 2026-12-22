@@ -3,7 +3,8 @@
 // rebuilt by replaying the steps, so the document stays small. The fields are
 // checked when read, so a damaged document starts a new game.
 
-import { makeGame } from "./board.ts";
+import { makeDaily, makeGame } from "./board.ts";
+import { isDay } from "./daily.ts";
 import { customSize, type Mode, type Size } from "./modes.ts";
 import { resume, type Session, type Step } from "./session.ts";
 
@@ -18,6 +19,9 @@ export interface SavedGame {
   readonly mines: number;
   readonly seed: number;
   readonly noGuess: boolean;
+  /** A daily puzzle's day, and whether it was only practice. */
+  readonly date?: string;
+  readonly practice?: boolean;
   readonly steps: readonly Step[];
   readonly undone: readonly Step[];
   readonly played: boolean;
@@ -29,7 +33,8 @@ export interface SavedGame {
 export function saved(s: Session): SavedGame {
   const { mode, size, seed, noGuess } = s.game;
   const { steps, undone, played, won, lost, assisted } = s;
-  return { mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, noGuess, steps, undone, played, won, lost, assisted };
+  const day = s.game.date === null ? {} : { date: s.game.date, practice: s.practice };
+  return { ...day, mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, noGuess, steps, undone, played, won, lost, assisted };
 }
 
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
@@ -58,7 +63,9 @@ export function restore(data: Record<string, unknown>, modes: readonly Mode[]): 
   const done = steps(data.steps);
   const undone = steps(data.undone ?? []);
   if (!mode || !size || !whole(data.seed) || !done || !undone) return null;
-  const s = resume(makeGame(mode, size, data.seed, data.noGuess === true), done, undone);
+  if (mode.daily && !isDay(data.date)) return null;
+  const game = mode.daily ? makeDaily(mode, data.date as string) : makeGame(mode, size, data.seed, data.noGuess === true);
+  const s = { ...resume(game, done, undone), practice: data.practice === true };
   // What was reached stays so, even if it was undone; and what replaying the
   // undone steps reached was reached before.
   return { ...s, played: s.played || data.played === true, won: s.won || data.won === true, lost: s.lost || data.lost === true, assisted: data.assisted === true };

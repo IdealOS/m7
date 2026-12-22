@@ -4,6 +4,7 @@
 // always safe. Boards are never changed in place: each move gives a new one, or
 // null when it does nothing.
 
+import { daySeed } from "./daily.ts";
 import type { Mode, Size } from "./modes.ts";
 import { random, shuffled } from "./random.ts";
 import { mend } from "./solver.ts";
@@ -15,12 +16,27 @@ export interface Game {
   readonly seed: number;
   /** Deal only boards that can be cleared by logic, without a guess. */
   readonly noGuess: boolean;
+  /** The day a daily puzzle is for; null for any other game. */
+  readonly date: string | null;
+  /** The cell that must be opened first, or null for any: a daily puzzle's board
+   * is laid round it, to be the same for everyone. */
+  readonly start: number | null;
   readonly topology: Topology;
 }
 
 export function makeGame(mode: Mode, size: Size, seed: number, noGuess: boolean): Game {
-  return { mode, size, seed, noGuess, topology: mode.topology(size.cols, size.rows) };
+  const topology = mode.topology(size.cols, size.rows);
+  return { mode, size, seed, noGuess, date: null, start: null, topology };
 }
+
+/** The daily puzzle of `date`, in a mode that has one. */
+export function makeDaily(mode: Mode, date: string): Game {
+  const game = makeGame(mode, mode.sizes[0], daySeed(date), true);
+  return { ...game, date, start: middle(game.topology) };
+}
+
+/** The cell in the middle of a board. */
+export const middle = (t: Topology): number => t.cellAt(t.width / 2, t.height / 2) ?? 0;
 
 /** Where the mines are, and the number each safe cell shows. */
 export interface Field {
@@ -125,6 +141,7 @@ const over = (b: Board) => b.exploded !== null || b.left === 0;
 
 export function reveal(game: Game, b: Board, cell: number): Board | null {
   if (over(b) || b.open[cell] || b.flags[cell] > 0) return null;
+  if (!b.field && game.start !== null && cell !== game.start) return null;
   return openCells(game, b, b.field ?? layField(game, cell), [cell]);
 }
 

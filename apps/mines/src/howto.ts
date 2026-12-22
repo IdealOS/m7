@@ -6,6 +6,7 @@ export const RULES: readonly string[] = [
   "The first cell you open is always safe, and so are the ones round it.",
   "Work out where the mines are from the numbers, and put a flag on them so you don't open them. A 1 with a single closed cell beside it has its mine there. A number with all its mines flagged has only safe cells left round it.",
   "With No guessing on, every board can be cleared by logic from your first click: you never have to guess. (A custom board packed with mines may not allow it; the bar says so when a board may need a guess.)",
+  "The daily puzzle is one board a day, the same on every device, begun from the outlined cell. Your first finished try sets the day's result; more tries are practice. Solve it day after day, without help, for a run: a day missed or lost ends it.",
 ];
 
 /** Playing in this app, with the mouse and with the keys. */

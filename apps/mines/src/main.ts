@@ -7,6 +7,7 @@
 import {
   type AppAction,
   button,
+  countText,
   dialog,
   each,
   effect,
@@ -30,10 +31,11 @@ import {
 
 import { closedRound, look, minesLeft, status } from "./board.ts";
 import { keyAction } from "./cursor.ts";
+import { type Day, dayText } from "./daily.ts";
 import { CONTROLS, RULES } from "./howto.ts";
-import { MODES, sizeText } from "./modes.ts";
-import { newGameDialog } from "./newgame.ts";
-import { keyOf, keyText, type Stats, timeText, winRate } from "./stats.ts";
+import { daily, MODES, sizeText } from "./modes.ts";
+import { type Choice, newGameDialog } from "./newgame.ts";
+import { dayOf, keyOf, keyText, runOfDays, type Stats, timeText, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
 import { place } from "./table.ts";
@@ -55,18 +57,32 @@ const current = (): Stats | undefined => stats().find((x) => keyText(x) === keyT
 /** The mode and size `s` is for, by name. */
 function nameOf(s: Stats): string {
   const mode = MODES.find((m) => m.id === s.mode);
+  if (mode?.daily) return mode.name;
   const size = s.size === "custom" ? "Custom" : (mode?.sizes.find((x) => x.id === s.size)?.name ?? s.size);
   return `${mode?.name ?? s.mode}, ${size}`;
 }
 
 /** The statistics in the menu's order of modes and sizes. */
 function ordered(): Stats[] {
-  const all = MODES.flatMap((m) => [...m.sizes.map((s) => s.id), "custom"].map((size) => keyText({ mode: m.id, size })));
+  const all = MODES.flatMap((m) => [...m.sizes.map((s) => s.id), ...(m.daily ? [] : ["custom"])].map((size) => keyText({ mode: m.id, size })));
   const rank = (s: Stats) => (all.includes(keyText(s)) ? all.indexOf(keyText(s)) : all.length);
   return [...stats()].sort((a, b) => rank(a) - rank(b));
 }
 
-const again = () => dispatch({ type: "new", seed: newSeed() });
+const today = () => Temporal.Now.plainDateISO().toString();
+const dailyStats = () => stats().find((s) => s.mode === daily.id);
+
+/** Deal what was chosen; of the daily puzzle, today's. */
+function newGame(choice: Choice) {
+  const { mode, size, noGuess } = choice;
+  const date = today();
+  if (mode.daily) dispatch({ type: "daily", mode, date, practice: dayOf(dailyStats(), date) !== undefined });
+  else dispatch({ type: "new", seed: newSeed(), mode, size, noGuess });
+}
+const again = () => newGame(session().game);
+
+/** How a day's puzzle went: "solved in 3:21". */
+const wentText = (d: Day) => (d.won ? `solved in ${timeText(d.time)}${d.assisted ? " with help" : ""}` : "lost");
 
 const NO_UNDO = "Turn Off Undo";
 const ALLOW_UNDO = "Turn On Undo";
@@ -98,7 +114,11 @@ const win = await openWindow(
     const canUndo = () => undoOn() && session().past.length > 0;
     const canRedo = () => undoOn() && session().future.length > 0;
 
-    const chooser = newGameDialog((choice) => dispatch({ type: "new", seed: newSeed(), ...choice }));
+    const chooser = newGameDialog(newGame, () => {
+      const date = today();
+      const done = dayOf(dailyStats(), date);
+      return done ? `${dayText(date)}: ${wentText(done)}. Another try is practice.` : `${dayText(date)}: not finished yet.`;
+    });
     const openNewGame = () => chooser.open(session().game);
     actions = () => [
       { id: "new-document", label: "New Game", run: openNewGame },
@@ -119,10 +139,14 @@ const win = await openWindow(
     const face = () => (now() === "won" ? "party-popper" : now() === "lost" ? "frown" : "smile");
     const said = () => {
       if (problem()) return `Not saved: ${problem()}`;
-      if (now() === "lost") return undoOn() ? "That was a mine. Undo, or start again." : "That was a mine.";
+      if (now() === "lost") return undoOn() ? "A mine! Undo, or start again." : "That was a mine.";
       const { game, board, hint } = session();
-      if (hint === "none") return "Nothing can be told for certain here: it takes a guess.";
+      if (hint === "none") return "Nothing is certain here: take a guess.";
       if (hint) return hint.mine ? "The cell in red is a mine." : "The cell in green is safe to open.";
+      if (game.date !== null) {
+        const day = `${session().practice ? "Practice" : "Daily"}, ${dayText(game.date)}`;
+        return board.field ? day : `${day} · start in green`;
+      }
       const guess = game.noGuess && board.field && !board.field.sure ? " · may need a guess" : "";
       return `${game.size.name} ${game.seed}${guess}`;
     };
@@ -216,6 +240,8 @@ const win = await openWindow(
       return hint === "none" ? null : hint;
     };
     const hint = outline(() => hinted()?.cell ?? null, () => (hinted()?.mine ? "$flag" : "$safe"));
+    // Where a daily puzzle must be begun.
+    const begin = outline(() => (session().board.field ? null : session().game.start), "$safe");
     const cursor = outline(() => session().cursor, "$accent");
 
     const cellAt = (e: { x: number; y: number }) => topology().cellAt(e.x / at().cell, e.y / at().cell);
@@ -246,6 +272,7 @@ const win = await openWindow(
       grounds,
       contents,
       hint,
+      begin,
       cursor,
     );
 
@@ -254,8 +281,9 @@ const win = await openWindow(
       label({ text: "All clear!", size: 22, weight: "bold" }),
       label({
         text: () => {
-          const { size } = session().game;
-          return `${size.name} (${sizeText(size)}) in ${timeText(time())}${session().assisted ? ", with help" : ""}.`;
+          const { size, date } = session().game;
+          const what = date === null ? size.name : `Daily, ${dayText(date)}${session().practice ? ", practice" : ""}`;
+          return `${what} (${sizeText(size)}) in ${timeText(time())}${session().assisted ? ", with help" : ""}.`;
         },
       }),
       label({
@@ -264,7 +292,9 @@ const win = await openWindow(
           const s = current();
           if (!s) return "";
           const best = s.best > 0 ? `Best ${timeText(s.best)} · ` : "";
-          return `${best}${s.won} of ${s.played} won · ${s.streak} in a row`;
+          const { date } = session().game;
+          const run = date === null ? `${s.streak} in a row` : `${countText(runOfDays(s, date), "day", "days")} in a row`;
+          return `${best}${s.won} of ${s.played} won · ${run}`;
         },
       }),
       hstack(
@@ -282,6 +312,8 @@ const win = await openWindow(
         label({ text: name, w: 160, truncate: true, weight }),
         ...COLUMNS.map((_, i) => label({ text: () => values()[i] ?? "", w: 78, align: "right", weight })),
       );
+    /** The last week's daily puzzles. */
+    const recent = () => dailyStats()?.days.slice(0, 7) ?? [];
     const statsDialog = dialog(
       { hidden: () => !showStats(), gap: 10, padding: 22, w: 810, onCancel: () => setShowStats(false) },
       label({ text: "Statistics", size: 20, weight: "bold" }),
@@ -295,10 +327,15 @@ const win = await openWindow(
           (s) =>
             row(
               () => nameOf(s()),
-              () => [s().played, s().won, winRate(s()), s().assisted, s().best > 0 ? timeText(s().best) : "–", s().streak, s().bestStreak].map(String),
+              () => [s().played, s().won, winRate(s()), s().assisted, s().best > 0 ? timeText(s().best) : "–", s().mode === daily.id ? runOfDays(s(), today()) : s().streak, s().bestStreak].map(String),
             ),
           { gap: 6 },
         ),
+      ),
+      vstack(
+        { hidden: () => recent().length === 0, gap: 6 },
+        label({ text: "Daily puzzles", weight: "bold" }),
+        each(recent, (d) => d.date, (d) => label({ text: () => `${dayText(d().date)}: ${wentText(d())}` }), { gap: 4 }),
       ),
       hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowStats(false) })),
     );
