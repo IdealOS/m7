@@ -29,9 +29,9 @@ cosmic-text = "0.19"
 osfonts = { path = "crates/osfonts" }
 # The HTML renderer, its fonts and its CPU painter, from their own repository
 # (IdealOS/simplehtml), pinned to a commit: move the rev to take changes.
-simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "a9c1f8fdb54646e09a1153fdbb07fc97cfff9797" }
-simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "a9c1f8fdb54646e09a1153fdbb07fc97cfff9797" }
-simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "a9c1f8fdb54646e09a1153fdbb07fc97cfff9797" }
+simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
+simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
+simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "e3d886bc611ea80825492e44ff20b822f8f1bae1" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to

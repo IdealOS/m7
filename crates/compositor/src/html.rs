@@ -358,7 +358,7 @@ impl Cache {
         Font {
             families,
             size: f.size,
-            weight: f.weight,
+            weight: osfonts::html_weight(f),
             italic: f.italic,
             icon_gap: None,
             letter_spacing: 0.0,

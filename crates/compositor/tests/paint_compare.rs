@@ -32,6 +32,20 @@ const KNOWN: &[(&str, &str)] = &[
     ("stress/cjk", "the built-in fonts this draws with have no Chinese or Japanese"),
 ];
 
+/// The built-in fonts, with the device's `serif` (`tests/fonts/`), which the
+/// snapshots are drawn with too: a page in another font isn't as high, nor its
+/// lines as long.
+fn fonts() -> glyphon::FontSystem {
+    let mut fonts = osfonts::ui_only();
+    let db = fonts.db_mut();
+    for file in ["DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf"] {
+        let path = root().join("crates/compositor/tests/fonts").join(file);
+        db.load_font_file(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
+    db.set_serif_family("DejaVu Serif");
+    osfonts::like(&fonts)
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -43,7 +57,7 @@ fn corpus_pages_draw_as_the_compositor_draws_them() {
     let out = root().join("target/paint-compare");
     let list = std::fs::read_to_string(snapshots.join("pages.txt")).unwrap();
     let pages = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    let mut painter = Painter::with_font_system(osfonts::ui_only());
+    let mut painter = Painter::with_font_system(fonts());
     let mut wrong = Vec::new();
     let mut report = Vec::new();
     for page in pages.filter(|p| !KNOWN.iter().any(|(k, _)| p == k)) {

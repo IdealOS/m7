@@ -128,13 +128,20 @@ pub fn html_families(family: HtmlFamily) -> &'static [&'static str] {
     simplehtml_fonts::families(family)
 }
 
+/// The weight to ask for, for an HTML page's text in `font`: the nearest its
+/// family comes in. cosmic-text takes a face only at the very weight asked for,
+/// and otherwise goes to another family: semibold Arial came out in Space Mono.
+pub fn html_weight(font: &HtmlFont) -> u16 {
+    simplehtml_fonts::weight(font.family, font.weight)
+}
+
 /// How high a line is that says `line-height: normal`, in an HTML page's
 /// `font`: the font's own ascent, descent and line gap, each rounded to a
 /// pixel, as Chrome has it.
 pub fn html_line_height(fonts: &mut FontSystem, font: &HtmlFont) -> f32 {
     let size = font.size.max(0.1);
     let attrs =
-        Attrs::new().family(family(fonts.db(), html_families(font.family))).weight(Weight(font.weight));
+        Attrs::new().family(family(fonts.db(), html_families(font.family))).weight(Weight(html_weight(font)));
     let attrs = if font.italic { attrs.style(Style::Italic) } else { attrs };
     let mut buffer = Buffer::new(fonts, Metrics::new(size, size));
     buffer.set_text("x", &attrs, Shaping::Advanced, None);
@@ -179,6 +186,34 @@ pub fn add_ui_font(db: &mut Database) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_text_of_any_weight_is_in_its_own_family() {
+        use HtmlFamily::*;
+        let mut fonts = ui_only();
+        for (family, name) in [
+            (Sans, UI_FAMILY),
+            (Mono, MONO_FAMILY),
+            (Arial, ARIAL_FAMILY),
+            (Times, TIMES_FAMILY),
+            (Courier, COURIER_FAMILY),
+            (Calibri, CALIBRI_FAMILY),
+            (Cambria, CAMBRIA_FAMILY),
+            (Georgia, GEORGIA_FAMILY),
+        ] {
+            for weight in [100, 300, 400, 500, 600, 650, 700, 800, 900] {
+                let weight = html_weight(&HtmlFont { family, size: 16.0, weight, italic: false });
+                let first = super::family(fonts.db(), html_families(family));
+                let attrs = Attrs::new().family(first).weight(Weight(weight));
+                let mut buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 16.0));
+                buffer.set_text("Order 42", &attrs, Shaping::Advanced, None);
+                buffer.shape_until_scroll(&mut fonts, false);
+                for g in buffer.layout_runs().flat_map(|r| r.glyphs) {
+                    assert_eq!(fonts.db().face(g.font_id).unwrap().families[0].0, name, "{weight}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_normal_line_height_is_the_fonts_own() {

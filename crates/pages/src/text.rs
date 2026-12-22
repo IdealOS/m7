@@ -17,7 +17,7 @@ impl<'a> Measurer<'a> {
 
     fn attrs(&self, font: &Font) -> Attrs<'static> {
         let family = osfonts::family(self.fonts.db(), osfonts::html_families(font.family));
-        let attrs = Attrs::new().family(family).weight(Weight(font.weight));
+        let attrs = Attrs::new().family(family).weight(Weight(osfonts::html_weight(font)));
         if font.italic { attrs.style(Style::Italic) } else { attrs }
     }
 
