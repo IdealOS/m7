@@ -2,8 +2,8 @@
 //! and speech to text.
 //!
 //! [`voices`] knows the voices and their files; [`synth`] makes speech with the
-//! [`engine`], a sandboxed process that keeps a voice's model loaded in
-//! sherpa-onnx, and runs sherpa-onnx's programs; [`listen`]
+//! [`engine`], a sandboxed process that keeps a voice's model loaded, in
+//! sherpa-onnx or (the voice built in) [`heart`], and runs sherpa-onnx's programs; [`listen`]
 //! knows the recognizers and sample clips, and hears speech with the runtime's
 //! recognizer; [`Speechd`] answers the bus, one utterance at a time, and has a
 //! [`Player`] (audiod, in [`AudiodPlayer`]) play what was made, a piece at a
@@ -11,6 +11,7 @@
 //! fetches the runtime, voices and recognizers into the voices directory.
 
 pub mod engine;
+mod heart;
 pub mod install;
 pub mod listen;
 pub mod pieces;
@@ -41,7 +42,7 @@ use tokio::sync::oneshot;
 use listen::Listener;
 use synth::{Failed, Made, Synth};
 
-/// How long a voice not spoken with stays loaded: it takes about 200 MB.
+/// How long a voice not spoken with stays loaded: it can take about 200 MB.
 pub const KEEP_VOICE: Duration = Duration::from_secs(5 * 60);
 
 /// Plays speech. A trait so tests can play it without audiod.

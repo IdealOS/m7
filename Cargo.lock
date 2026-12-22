@@ -7574,12 +7574,14 @@ dependencies = [
  "libc",
  "log",
  "protocol",
+ "rquickjs",
  "sandbox",
  "serde_json",
  "sha2 0.10.9",
  "tar",
  "tokio",
  "ureq",
+ "wasmtime",
 ]
 
 [[package]]

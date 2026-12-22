@@ -1,6 +1,6 @@
 //! The voices speechd knows, and the files of each.
 //!
-//! Each lives in a directory of its own under the voices directory, as
+//! Heart is built into speechd (see [`crate::heart`]) and has none. Each other lives in a directory of its own under the voices directory, as
 //! `tools/install-voices` lays it out, beside the runtime:
 //!
 //! ```text
@@ -13,6 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use protocol::speech::Voice;
+
+use crate::heart;
 
 /// sherpa-onnx's C library, under the voices directory.
 pub const LIBRARY: &str = if cfg!(target_os = "macos") {
@@ -42,6 +44,8 @@ pub(crate) enum Model {
     Vits { model: &'static str },
     /// Kitten TTS: a StyleTTS 2 model with its speakers in `voices.bin`.
     Kitten { model: &'static str },
+    /// Heart, built in: [`crate::heart`].
+    Heart,
 }
 
 /// A voice speechd can speak with, and where its files are.
@@ -74,6 +78,14 @@ pub const VOICES: &[Known] = &[
         sample_rate: 24_000,
         model: Model::Kitten { model: "model.fp32.onnx" },
     },
+    Known {
+        id: "heart",
+        name: "Heart",
+        description: "Heart v4, 1.3 MB, built in. US English. About 30x faster than it's spoken on a Pi 4.",
+        license: "Apache-2.0",
+        sample_rate: heart::RATE,
+        model: Model::Heart,
+    },
 ];
 
 /// The voice called `id`.
@@ -88,19 +100,26 @@ impl Known {
     }
 
     /// The files of its model, under `voices`: its tokens, its phonemizer's data
-    /// (a directory), its model, then its speakers if it has them.
+    /// (a directory), its model, then its speakers if it has them. None for one built in.
     pub fn model_files(&self, voices: &Path) -> Vec<PathBuf> {
+        if self.model == Model::Heart {
+            return Vec::new();
+        }
         let d = self.dir(voices);
         let mut files = vec![d.join("tokens.txt"), d.join("espeak-ng-data")];
         match self.model {
             Model::Vits { model } => files.push(d.join(model)),
             Model::Kitten { model } => files.extend([d.join(model), d.join("voices.bin")]),
+            Model::Heart => {}
         }
         files
     }
 
-    /// The files it needs, under `voices`: its model's, and the runtime's.
+    /// The files it needs, under `voices`: its model's, and the runtime's. None for one built in.
     pub fn files(&self, voices: &Path) -> Vec<PathBuf> {
+        if self.model == Model::Heart {
+            return Vec::new();
+        }
         let mut files = vec![voices.join(LIBRARY), voices.join(ONNX_LIBRARY)];
         files.extend(self.model_files(voices));
         files
@@ -169,6 +188,7 @@ mod tests {
         assert!(v.installed(&dir));
         assert!(v.describe(&dir).installed);
         assert!(!find("kitten-nano").unwrap().installed(&dir), "its model isn't there");
+        assert!(find("heart").unwrap().installed(Path::new("/nowhere")), "it's built in");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
