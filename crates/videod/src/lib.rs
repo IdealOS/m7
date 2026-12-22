@@ -328,10 +328,23 @@ impl Videod {
                 None => fetch(&bus, &who, &p.doc).await,
             };
             let result = match fetched {
-                Ok(fetched) => tokio::task::spawn_blocking(move || demux(fetched))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-                    .map_err(|e| error(code::UNREADABLE, e)),
+                Ok(fetched) => {
+                    // audiod can open a server's film while its picture is: each
+                    // reads its header over the network, which takes seconds.
+                    let started = match &fetched {
+                        Fetched::Http { url, sound: None } => {
+                            let sound =
+                                protocol::audio::SoundParams { url: url.clone(), start: None, first: None };
+                            Some(Sound::start(&bus, sound::From::Url(sound)))
+                        }
+                        _ => None,
+                    };
+                    tokio::task::spawn_blocking(move || demux(fetched))
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()))
+                        .map(|read| Read { started, ..read })
+                        .map_err(|e| error(code::UNREADABLE, e))
+                }
                 Err(e) => Err(e),
             };
             let _ = events.send(Event::Fetched { req, result });
@@ -405,7 +418,7 @@ impl Videod {
     /// Start the thread playing `read`'s stream (and audiod its sound), for
     /// `open` request `req`.
     async fn start(&mut self, req: u64, owner: String, read: Read) {
-        let Read { demux: stream, sound: sound_file, waiting } = read;
+        let Read { demux: stream, sound: sound_file, started, waiting } = read;
         let session = self.next.to_string();
         self.next += 1;
         if let Some(waiting) = waiting {
@@ -416,11 +429,11 @@ impl Videod {
         }
         let (commands, received) = std_mpsc::channel();
         let frame_rate = stream.frame_rate();
-        let clock = Arc::new(sound::SoundClock::default());
+        let sound = started.or_else(|| sound_file.map(|from| Sound::start(&self.bus, from)));
+        let clock = sound.as_ref().map(|s| s.clock.clone()).unwrap_or_default();
         let (make, events, id) = (self.config.make_source.clone(), self.events.clone(), session.clone());
-        let follows = clock.clone();
         let spawned = std::thread::Builder::new().name(format!("video-{session}")).spawn(move || {
-            player::run(&make, stream, follows, &received, |out| {
+            player::run(&make, stream, clock, &received, |out| {
                 let _ = events.send(Event::Player { session: id.clone(), out });
             });
         });
@@ -430,17 +443,12 @@ impl Videod {
             return;
         }
         log::info!("videod: video {session} opening for {owner}");
-        let sound = sound_file.map(|from| {
-            let (sets, heard) = mpsc::unbounded_channel();
-            tokio::spawn(sound::link(self.bus.clone(), from, clock, heard));
-            sets
-        });
         let s = Session {
             owner,
             open: req,
             frame_rate,
             commands,
-            sound,
+            sound: sound.map(|s| s.sets),
             buffers: None,
             attach: None,
             seq: 0,
@@ -663,7 +671,24 @@ enum Fetched {
 struct Read {
     demux: Box<dyn Demux>,
     sound: Option<sound::From>,
+    /// Its sound, if audiod was asked for it already.
+    started: Option<Sound>,
     waiting: Option<httpfile::Waiting>,
+}
+
+/// A video's sound, being opened by audiod: it's closed once `sets` is dropped.
+struct Sound {
+    clock: Arc<sound::SoundClock>,
+    sets: mpsc::UnboundedSender<sound::Set>,
+}
+
+impl Sound {
+    fn start(bus: &Client, from: sound::From) -> Sound {
+        let clock = Arc::new(sound::SoundClock::default());
+        let (sets, heard) = mpsc::unbounded_channel();
+        tokio::spawn(sound::link(bus.clone(), from, clock.clone(), heard));
+        Sound { clock, sets }
+    }
 }
 
 /// Read a stream's headers, by its type.
@@ -682,6 +707,7 @@ fn demux(f: Fetched) -> Result<Read, String> {
             return Ok(Read {
                 demux: Box::new(c),
                 sound: Some(sound::From::Url(sound)),
+                started: None,
                 waiting: Some(waiting),
             });
         }
@@ -689,13 +715,13 @@ fn demux(f: Fetched) -> Result<Read, String> {
     match mime.as_str() {
         "video/h264" => {
             let demux = Box::new(Stream::new(Box::new(Blob::map(&fd)?), frame_rate)?);
-            Ok(Read { demux, sound: None, waiting: None })
+            Ok(Read { demux, sound: None, started: None, waiting: None })
         }
         "video/mp4" | "video/x-matroska" => {
             // audiod gets a copy; it's only told what to play, never the doc.
             let sound = fd.try_clone().map_err(|e| e.to_string())?;
             let demux = Box::new(container::Container::open(std::fs::File::from(fd))?);
-            Ok(Read { demux, sound: Some(sound::From::File(sound)), waiting: None })
+            Ok(Read { demux, sound: Some(sound::From::File(sound)), started: None, waiting: None })
         }
         other => Err(format!("videos of type {other:?} can't be played")),
     }

@@ -10,7 +10,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Tr
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::packet::Packet;
-use symphonia::core::units::{Time, TimeBase, Timestamp};
+use symphonia::core::units::{Duration, Time, TimeBase, Timestamp};
 
 /// Decode errors in a row after which a track is given up on.
 const MAX_BAD_PACKETS: u32 = 16;
@@ -24,6 +24,8 @@ pub struct Track {
     time_base: Option<TimeBase>,
     rate: u32,
     duration: Option<f64>,
+    /// A stream a server is still making: what its header says of its length isn't so.
+    live: bool,
     /// Frames still to drop after a seek landed early.
     skip: u64,
     /// Where its first sound is, in seconds: a film's sound often starts a
@@ -40,7 +42,8 @@ impl Track {
     /// Read `file`'s format and get ready to decode it.
     pub fn open(source: impl symphonia::core::io::MediaSource + 'static) -> Result<Track, String> {
         let mut source: Box<dyn symphonia::core::io::MediaSource> = Box::new(source);
-        if source.is_seekable() {
+        let live = !source.is_seekable();
+        if !live {
             source = keyframes::readable(source).map_err(|e| e.to_string())?;
         }
         let mss = MediaSourceStream::new(source, Default::default());
@@ -54,12 +57,13 @@ impl Track {
             .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| format!("no decoder for it: {e}"))?;
         let rate = params.sample_rate.filter(|&r| r > 0).ok_or("its audio has no sample rate")?;
-        let duration = track.num_frames.map(|n| n as f64 / rate as f64);
+        let duration = track.num_frames.filter(|_| !live).map(|n| n as f64 / rate as f64);
         let mut t = Track {
             track_id: track.id,
             time_base: track.time_base,
             rate,
             duration,
+            live,
             reader,
             decoder,
             skip: 0,
@@ -135,7 +139,7 @@ impl Track {
                 Some(p) => Ok(Some(p)),
                 None => self.reader.next_packet(),
             };
-            let packet = match next {
+            let mut packet = match next {
                 Ok(Some(p)) => p,
                 Ok(None) => return Ok(None),
                 // A file cut short ends where it ends.
@@ -144,6 +148,11 @@ impl Track {
             };
             if packet.track_id != self.track_id {
                 continue;
+            }
+            if self.live {
+                // ffmpeg fills in an MP3's length when it's done, and until then it
+                // says 0: symphonia would trim every packet to nothing.
+                packet.trim_end = Duration::ZERO;
             }
             let buf = match self.decoder.decode(&packet) {
                 Ok(buf) => buf,
@@ -167,7 +176,7 @@ impl Track {
                 self.stereo.push(r);
             }
             let frames = (self.stereo.len() / 2) as u64;
-            if self.skip >= frames {
+            if self.skip > 0 && self.skip >= frames {
                 self.skip -= frames;
                 continue;
             }
