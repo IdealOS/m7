@@ -1406,7 +1406,8 @@ own, sent with `open_window`. Layout stays in props.
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
-  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
+  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px, one to four
+  sizes; see Corners), `border-top-left-radius` and the other three, and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
   out is `medium`, `none` and `currentcolor`), `box-shadow`, `background-grain`,
   `text-shadow`, `text-outline` and `background-clip` (`text` or `border-box`;
@@ -1414,6 +1415,12 @@ own, sent with `open_window`. Layout stays in props.
   state sets colours, gradients, borders, shadows, outlines, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
+- **Corners**: `border-radius: 12px 12px 4px 4px` rounds each corner by its own
+  size, in CSS's order: top left, top right, bottom right, bottom left.
+  `border-top-left-radius` and the like set one. The background, the border,
+  outer shadows and the outline all follow. Two things draw with one radius, so
+  there every corner that isn't 0 gets the largest: `inset` shadows, and a box
+  with a gradient border.
 - **Shadows**: `box-shadow` takes up to four shadows, comma-separated, the
   first on top, as in CSS: each two to four sizes in px (x and y offsets, blur,
   spread), a colour (`currentcolor` without one) and `inset` anywhere in it, or

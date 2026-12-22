@@ -102,7 +102,8 @@ pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
     // the one radius all round, or, for corners of their own, each side's
     // deepest, which the shader also keeps within half the rect.
     let reach = match &q.corners {
-        Some(c) if q.inset.is_none() => {
+        // (A gradient border's shader draws them all with the one radius.)
+        Some(c) if q.inset.is_none() && q.border_gradient.is_none() => {
             let c = c.get().map(|[x, y]| [(x * scale).clamp(0.0, w * 0.5), (y * scale).clamp(0.0, h * 0.5)]);
             [c[0][1].max(c[1][1]), c[1][0].max(c[2][0]), c[2][1].max(c[3][1]), c[0][0].max(c[3][0])]
                 .map(|r| r.max(border))

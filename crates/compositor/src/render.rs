@@ -2832,7 +2832,12 @@ impl Renderer {
                 let border = q.border_gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
                 // A gradient under a solid border goes to the border pipeline, which
                 // can lay it out across the padding box and repeat it under the border.
-                let under = q.gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
+                // It draws one radius, so corners of their own go to the gradient
+                // pipeline, which lays the gradient across the whole box.
+                let under = q
+                    .gradient
+                    .as_ref()
+                    .filter(|_| q.border_width > 0.0 && !q.is_shadow() && q.corners.is_none());
                 let instance = if let Some(border) = border {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
@@ -4867,6 +4872,40 @@ mod background_tests {
         // Packed with the radius, so a square corner never changes the radius.
         let q = QuadItem { radius: 30.0, square: 0b1010, ..quad(BOXED, GREY) };
         assert_eq!(packed_radius(&q, 2.0), 60.0 + 10.0 * CORNER_UNIT);
+    }
+
+    /// Corners that differ, on a flat box and on a gradient one, both with a
+    /// border: each cuts off as much as its own radius does, and the border
+    /// follows it.
+    #[test]
+    fn differing_corners_draw_each_with_its_own_radius() {
+        let corners = Some(crate::scene::Radii::new([[40.0; 2], [40.0; 2], [8.0; 2], [0.0; 2]]));
+        let boxed = QuadItem {
+            corners,
+            radius: 40.0,
+            square: 0b1000,
+            border_width: 4.0,
+            border_color: GREEN,
+            ..quad(BOXED, GREY)
+        };
+        let gradient = Gradient::new(&[GREY, GREY], None, 90.0);
+        for (what, q) in [("flat", boxed.clone()), ("gradient", QuadItem { gradient, ..boxed })] {
+            let Some(img) = on_black(q) else { return };
+            let at = |x, y, want| {
+                let got = img.pixel(x, y);
+                assert!(near(got, want, 3), "{what} at {x}, {y}: {got:?}");
+            };
+            // 8 in from both sides: outside a corner of 40, inside one of 8.
+            at(28, 28, Rgba::BLACK);
+            at(171, 28, Rgba::BLACK);
+            at(171, 131, GREY);
+            at(28, 131, GREY);
+            // The corners themselves: only the square one is filled.
+            at(179, 139, Rgba::BLACK);
+            at(20, 139, GREEN);
+            // On the curve of the top left, 2 in from its edge: the border.
+            at(33, 33, GREEN);
+        }
     }
 
     /// Dashed and dotted borders, and bars, have a shader of their own
