@@ -353,6 +353,49 @@ async fn files_come_in_once_as_documents_and_blobs() {
         .expect("logging out twice is fine");
 }
 
+/// A song deleted from the library comes in again when its file is imported
+/// again, with its audio and cover: after an erase, which takes them too, and
+/// after a plain delete, which leaves them stored.
+#[tokio::test]
+async fn a_deleted_song_comes_in_again() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-again-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    tagged_wav(&files.join("song.wav"), "Song", 1, &png());
+    let bytes = std::fs::read(files.join("song.wav")).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let import = async || {
+        call(&c, "import", json!({"source": source, "paths": ["song.wav"]})).await.unwrap();
+        let s = finished(&c).await;
+        assert_eq!(s.failed, 0, "{:?}", s.errors);
+        (s.imported, s.skipped)
+    };
+    assert_eq!(import().await, (1, 0));
+    assert_eq!(import().await, (0, 1), "it's in the library, so it's skipped");
+
+    // The erase first: after the delete, the deleted song's history (which can be
+    // undone) needs the same audio, so erasing another copy wouldn't free it.
+    for method in ["erase", "delete"] {
+        let old = docs(&c, "Track").await.remove(0);
+        let audio = old.data["audio"]["$blob"].as_str().unwrap();
+        let params = if method == "delete" { json!({"id": old.id}) } else { json!({"ids": [old.id]}) };
+        c.request(protocol::db::SERVICE, method, params).await.unwrap();
+        assert!(docs(&c, "Track").await.is_empty());
+        let stored = c.request(protocol::db::SERVICE, "blob_info", json!({"hash": audio})).await.is_ok();
+        assert_eq!(stored, method == "delete", "only an erase takes the file");
+
+        assert_eq!(import().await, (1, 0), "imported again after {method}");
+        let tracks = docs(&c, "Track").await;
+        assert_eq!(tracks.len(), 1);
+        let new = &tracks[0];
+        assert_ne!(new.id, old.id);
+        assert_eq!(new.data["title"], "Song");
+        assert_eq!(blob(&c, new.data["audio"]["$blob"].as_str().unwrap()).await, bytes);
+        assert_eq!(blob(&c, new.data["artwork"]["$blob"].as_str().unwrap()).await, png());
+    }
+}
+
 /// A reader that dies on every file fails just the music and pictures; text,
 /// which importd reads itself, still comes in, and the import finishes.
 #[tokio::test]
