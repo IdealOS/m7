@@ -64,7 +64,7 @@ fn the_first_launch_key_launches_the_assistant_and_shows_it_as_it_opens() {
     assert!(visibility(&out).is_empty(), "shown, not hidden: {out:?}");
     assert!(wm::is_window(&d.scene, frame) || d.scene.is_held(frame));
     // Centred, a fifth of the way down, with no title bar.
-    assert_eq!(prop(&d, frame, "x"), json!(360.0));
+    assert_eq!(prop(&d, frame, "x"), json!(359.0), "its border outside the 560 it asked for");
     assert_eq!(prop(&d, frame, "y"), json!(160.0));
     assert_eq!(prop(&d, frame, "title_height"), json!(0));
     // Once its first frame is in, the field has the focus.

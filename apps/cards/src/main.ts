@@ -43,7 +43,7 @@ import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
 
 /** The toolbar's height; the table has the rest of the window. */
-const BAR = 44;
+const BAR = 38;
 /** How long a card takes to slide to its new place, in milliseconds. */
 const SLIDE = 180;
 /** How long after one card sets off for the foundations the next one does. */

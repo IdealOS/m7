@@ -305,7 +305,7 @@ fn an_app_can_retitle_its_window() {
     assert_eq!(prop(&d, content, "title"), Value::Null, "it's the frame's");
     // While it's minimized too: its entry in the top bar follows.
     d.minimize(frame);
-    let said = |d: &Desktop, s: &str| d.scene.ids().any(|id| prop(d, id, "text") == json!(s) && id != text);
+    let said = |d: &Desktop, s: &str| d.scene.ids().any(|id| prop(d, id, "label") == json!(s));
     assert!(said(&d, "Cards - Forty Thieves"));
     retitle(&mut d, "Cards - Golf");
     assert!(said(&d, "Cards - Golf") && !said(&d, "Cards - Forty Thieves"));
@@ -323,7 +323,7 @@ fn the_cards_table_is_green_to_the_bottom_of_its_window_at_any_size() {
     // As apps/cards lays its window out: a toolbar, and the table in the rest.
     let ops = json!([
         {"op": "create", "id": 2, "type": "vstack", "props": {"grow": 1}},
-        {"op": "create", "id": 3, "type": "toolbar", "props": {"h": 44, "gap": 8, "padding": [6, 10]}},
+        {"op": "create", "id": 3, "type": "toolbar", "props": {"h": 38, "gap": 8, "padding": [6, 10]}},
         {"op": "create", "id": 4, "type": "group", "props": {"grow": 1, "clip": true, "class": "felt"}},
         {"op": "insert", "parent": 2, "child": 3, "index": 0},
         {"op": "insert", "parent": 2, "child": 4, "index": 1},
@@ -342,6 +342,6 @@ fn the_cards_table_is_green_to_the_bottom_of_its_window_at_any_size() {
         let bottom = f.y + f.h - 1.0;
         assert_eq!((green.rect.x, green.rect.w), (f.x + 1.0, cw as f32), "{cw}x{ch}");
         assert_eq!(green.rect.y + green.rect.h, bottom, "{cw}x{ch}: down to the border");
-        assert_eq!(green.rect.h, ch as f32 - 44.0, "{cw}x{ch}");
+        assert_eq!(green.rect.h, ch as f32 - 38.0, "{cw}x{ch}");
     }
 }

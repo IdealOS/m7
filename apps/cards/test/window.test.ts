@@ -55,7 +55,7 @@ test("the title names the saved game, then the one New Game deals; the green fil
   assert.ok(table, "the table has the green's class");
   assert.equal(table.props?.grow, 1);
   assert.ok(!("w" in table.props!) && !("h" in table.props!));
-  assert.equal(created((op) => op.type === "toolbar")[0]?.props?.h, 44);
+  assert.equal(created((op) => op.type === "toolbar")[0]?.props?.h, 38);
 
   // New Game, with Klondike (the first in the list) chosen by double-click.
   tell({ kind: "event", node: 1, event: "action", value: { id: "new-document" } });
