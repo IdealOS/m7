@@ -55,3 +55,24 @@
 .n6 { color: var(--n6); font-weight: bold; }
 .n7 { color: var(--n7); font-weight: bold; }
 .n8 { color: var(--n8); font-weight: bold; }
+
+/* Night Garden is dark in either theme: leafy closed cells, on dark earth. */
+.night { background: #16202a; }
+.night-title { color: #e8eef2; font-weight: bold; font-size: 15px; }
+.night-text { color: #e8eef2; }
+.night-quiet { color: #a3b3bf; }
+.xp { background: #2b3946; border-radius: 5px; }
+.xp-done { background: #ffd479; border-radius: 5px; }
+.night-closed { background: linear-gradient(180deg, #4c6b4f, #39543f); border: 1px solid #64876a; border-radius: 4px; }
+.night-held { background: #39543f; border: 1px solid #64876a; border-radius: 4px; }
+.night-sunk { background: #22303c; border: 1px solid #2e3f4d; border-radius: 4px; }
+.night-exploded { background: #a8323a; border: 1px solid #ff7a8a; border-radius: 4px; }
+.mark { color: #ffe9a8; font-weight: bold; }
+.corner { color: #cfe0ea; font-weight: bold; }
+.g1 { color: #7fb0ff; font-weight: bold; }
+.g2 { color: #6fd08c; font-weight: bold; }
+.g3 { color: #ff8a80; font-weight: bold; }
+.g4 { color: #c0a0ff; font-weight: bold; }
+.g5 { color: #f0a070; font-weight: bold; }
+.g6 { color: #5fd0e0; font-weight: bold; }
+.g7, .g8 { color: #dbe3eb; font-weight: bold; }

@@ -7,12 +7,13 @@
 // seed and steps, and rebuilt, undo history and all, by replaying them (`resume`).
 
 import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, middle, mostIn, reveal, status } from "./board.ts";
+import { drink } from "./garden.ts";
 import type { Mode, Piles, Size } from "./modes.ts";
 import { findHint, type Hint } from "./solver.ts";
 import type { Direction } from "./topology.ts";
 
-/** What made a change, to replay it, and the cell it was made on. */
-export type Step = readonly [kind: "reveal" | "flag" | "chord", cell: number];
+/** What made a change, to replay it, and the cell it was made on (0 for drinking tea). */
+export type Step = readonly [kind: "reveal" | "flag" | "chord" | "tea", cell: number];
 
 export interface Session {
   readonly game: Game;
@@ -46,6 +47,8 @@ export type Action =
   /** What a click, or a flag, does where the cursor is. */
   | { readonly type: "pressCursor" }
   | { readonly type: "flagCursor" }
+  /** Drink a flask of tea, in Night Garden. */
+  | { readonly type: "tea" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   /** Show a cell that can be told for certain. */
@@ -102,7 +105,7 @@ export function resume(game: Game, steps: readonly Step[], undone: readonly Step
 function make(s: Session, step: Step): Session | null {
   const [kind, cell] = step;
   if (cell >= s.game.topology.count) return null;
-  const board = kind === "reveal" ? reveal(s.game, s.board, cell) : kind === "chord" ? chord(s.game, s.board, cell) : flag(s.game, s.board, cell);
+  const board = kind === "tea" ? drink(s.board) : kind === "reveal" ? reveal(s.game, s.board, cell) : kind === "chord" ? chord(s.game, s.board, cell) : flag(s.game, s.board, cell);
   if (!board) return null;
   return {
     ...s,
@@ -148,11 +151,13 @@ function act(s: Session, a: Action): Session {
     case "flagCursor":
       return s.cursor === null ? { ...s, cursor: middle(s.game.topology) } : (make(s, ["flag", s.cursor]) ?? s);
     case "hint": {
-      if (status(s.board) !== "playing") return s;
+      if (status(s.board) !== "playing" || s.board.you) return s;
       const { field, open, flags } = s.board;
       const hint = findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags, mostIn(s.game));
       return hint ? { ...s, hint, assisted: true } : { ...s, hint: "none" };
     }
+    case "tea":
+      return make(s, ["tea", 0]) ?? s;
     case "undo": {
       const before = s.past[s.past.length - 1];
       const step = s.steps[s.steps.length - 1];
@@ -164,8 +169,8 @@ function act(s: Session, a: Action): Session {
         future: [s.board, ...s.future],
         steps: s.steps.slice(0, -1),
         undone: [step, ...s.undone],
-        // Moving a flag gives nothing away; taking back an opening does.
-        assisted: s.assisted || step[0] !== "flag",
+        // Moving a flag or drinking tea gives nothing away; taking back an opening does.
+        assisted: s.assisted || (step[0] !== "flag" && step[0] !== "tea"),
       };
     }
     case "redo": {

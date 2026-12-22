@@ -41,9 +41,9 @@ export function newGameDialog(play: (choice: Choice) => void, today: () => strin
   const [mines, setMines] = signal("50");
 
   const custom = () => customSize(Number(cols()) || 0, Number(rows()) || 0, Number(mines()) || 0);
-  const size = (): Size => mode().sizes.find((s) => s.id === sizeId()) ?? (mode().daily ? mode().sizes[0] : custom());
+  const size = (): Size => mode().sizes.find((s) => s.id === sizeId()) ?? (sizeId() === "custom" && !mode().fixed ? custom() : mode().sizes[Math.min(1, mode().sizes.length - 1)]);
   const isDaily = () => mode().daily === true;
-  const isCustom = () => !isDaily() && size().id === "custom";
+  const isCustom = () => size().id === "custom";
   const close = () => setShown(false);
   const go = () => {
     close();
@@ -84,9 +84,9 @@ export function newGameDialog(play: (choice: Choice) => void, today: () => strin
         label({ text: () => mode().name, size: 17, weight: "bold" }),
         label({ text: () => mode().summary }),
         label({ hidden: () => !isDaily(), text: today }),
-        label({ hidden: isDaily, text: "Size", weight: "bold" }),
+        label({ hidden: isDaily, text: () => (mode().sizes[0].night ? "Difficulty" : "Size"), weight: "bold" }),
         each(
-          () => [...mode().sizes.map(({ id, name }) => ({ id, name })), { id: "custom", name: "Custom" }],
+          () => [...mode().sizes.map(({ id, name }) => ({ id, name })), ...(mode().fixed ? [] : [{ id: "custom", name: "Custom" }])],
           (s) => s.id,
           (s) =>
             button({
@@ -109,7 +109,7 @@ export function newGameDialog(play: (choice: Choice) => void, today: () => strin
           select({ options: Object.keys(MOST), value: () => nameOf(MOST, piles().most), onChange: (v) => setPiles({ ...piles(), most: MOST[v] }) }),
           select({ options: Object.keys(OFTEN), value: () => nameOf(OFTEN, piles().often), onChange: (v) => setPiles({ ...piles(), often: OFTEN[v] }) }),
         ),
-        checkbox({ hidden: isDaily, label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
+        checkbox({ hidden: () => mode().fixed === true, label: "No guessing: every board can be worked out", checked: noGuess, onChange: setNoGuess }),
       ),
     ),
     hstack({ gap: 8, justify: "end" }, button({ label: "Cancel", onClick: close }), button({ label: "Play", class: "primary", onClick: go })),

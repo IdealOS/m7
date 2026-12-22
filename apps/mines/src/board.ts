@@ -5,6 +5,7 @@
 // null when it does nothing.
 
 import { daySeed } from "./daily.ts";
+import { layGarden, START, TOP, walk, type You } from "./garden.ts";
 import { type Mode, type Piles, SHARES, type Size } from "./modes.ts";
 import { random, shuffled } from "./random.ts";
 import { mend } from "./solver.ts";
@@ -27,7 +28,7 @@ export interface Game {
 }
 
 /** The most mines a cell may hold. */
-export const mostIn = (game: Game): number => game.piles?.most ?? 1;
+export const mostIn = (game: Game): number => (game.size.night ? TOP : (game.piles?.most ?? 1));
 
 export function makeGame(mode: Mode, size: Size, seed: number, noGuess: boolean, piles?: Piles | null): Game {
   const topology = mode.topology(size.cols, size.rows);
@@ -45,9 +46,11 @@ export const middle = (t: Topology): number => t.cellAt(t.width / 2, t.height / 
 
 /** Where the mines are, and the number each safe cell shows. */
 export interface Field {
-  /** How many mines are in each cell. */
+  /** How many mines are in each cell, or in Night Garden, the level of its creature. */
   readonly mines: readonly number[];
   readonly numbers: readonly number[];
+  /** The cells with a flask of tea, in Night Garden. */
+  readonly tea: readonly number[];
   /** Whether it's known that it can be cleared without a guess. */
   readonly sure: boolean;
 }
@@ -62,6 +65,9 @@ export interface Board {
   readonly exploded: number | null;
   /** How many safe cells are still to open (before the first is, with a mine to a cell). */
   readonly left: number;
+  /** How the player stands in Night Garden, where `left` is the creatures still out
+   * and `exploded` the cell of the one that took the last heart. */
+  readonly you: You | null;
 }
 
 export type Status = "ready" | "playing" | "won" | "lost";
@@ -74,6 +80,7 @@ export function emptyBoard(game: Game): Board {
     flags: Array<number>(count).fill(0),
     exploded: null,
     left: count - game.size.mines,
+    you: game.size.night ? START : null,
   };
 }
 
@@ -103,6 +110,11 @@ export function layField(game: Game, first: number): Field {
   const next = random(game.seed);
   let clear = new Set([first, ...topology.neighbors(first)]);
   if (topology.count - clear.size < size.mines) clear = new Set([first]);
+  if (size.night) {
+    const { mines, tea } = layGarden(topology, size.night, clear, next);
+    // A creature that has left shows its cell's number too.
+    return { mines, numbers: mines.map((_, cell) => mode.number(topology, mines, cell)), tea, sure: false };
+  }
   const deal = (): number[] => {
     const order = shuffled(Array.from({ length: topology.count }, (_, i) => i), next);
     const mines = Array<number>(topology.count).fill(0);
@@ -125,7 +137,7 @@ export function layField(game: Game, first: number): Field {
     }
     if (!sure) [mines, numbers] = [dealt, count(dealt)];
   }
-  return { mines, numbers: numbers.map((n, cell) => (mines[cell] > 0 ? 0 : n)), sure };
+  return { mines, numbers: numbers.map((n, cell) => (mines[cell] > 0 ? 0 : n)), tea: [], sure };
 }
 
 /** How many mines the next mined cell gets, with `left` to go down. */
@@ -136,6 +148,7 @@ function pile(piles: Piles, left: number, next: () => number): number {
 
 /** `b` with `cells` opened, and the cells round every 0 among them, and so on. */
 function openCells(game: Game, b: Board, field: Field, cells: readonly number[]): Board {
+  if (game.size.night) return walk(game, game.size.night, b, field, cells);
   const open = [...b.open];
   let { left, exploded } = b;
   const todo = [...cells];
@@ -156,11 +169,12 @@ function openCells(game: Game, b: Board, field: Field, cells: readonly number[])
 const over = (b: Board) => b.exploded !== null || b.left === 0;
 
 export function reveal(game: Game, b: Board, cell: number): Board | null {
-  if (over(b) || b.open[cell] || b.flags[cell] > 0) return null;
+  // A creature marked as one you can handle may be sent home.
+  if (over(b) || b.open[cell] || b.flags[cell] > (b.you?.level ?? 0)) return null;
   if (!b.field && game.start !== null && cell !== game.start) return null;
   if (b.field) return openCells(game, b, b.field, [cell]);
   const field = layField(game, cell);
-  return openCells(game, { ...b, left: field.mines.filter((m) => m === 0).length }, field, [cell]);
+  return openCells(game, { ...b, left: field.mines.filter((m) => m > 0 === (b.you !== null)).length }, field, [cell]);
 }
 
 /** Put a flag on a closed cell, up to as many as it may hold mines, then take them off. */
@@ -177,24 +191,31 @@ export function closedRound(game: Game, b: Board, cell: number): number[] {
 export function chord(game: Game, b: Board, cell: number): Board | null {
   if (over(b) || !b.field || !b.open[cell]) return null;
   const n = b.field.numbers[cell];
-  const flagged = game.topology.neighbors(cell).reduce((sum, c) => sum + b.flags[c], 0);
+  // In Night Garden, the creatures that have left are still in the number.
+  const { mines } = b.field;
+  const flagged = game.topology.neighbors(cell).reduce((sum, c) => sum + (b.open[c] ? mines[c] : b.flags[c]), 0);
   const rest = closedRound(game, b, cell);
   if (n === 0 || flagged !== n || rest.length === 0) return null;
   return openCells(game, b, b.field, rest);
 }
 
-/** The mines not flagged yet: below 0 with too many flags, and none after a win. */
+/** The mines not flagged yet: below 0 with too many flags, and none after a win.
+ * In Night Garden, the creatures still out. */
 export function minesLeft(game: Game, b: Board): number {
   if (b.left === 0) return 0;
+  if (b.you) return b.field ? b.left : game.size.mines;
   return game.size.mines - b.flags.reduce((sum, f) => sum + f, 0);
 }
 
-/** What a cell shows. When the game is over, the mines show: flagged ones as
- * they are, and a flag with no mine under it crossed out. (A cell flagged with
- * the wrong number of mines shows its mines.) */
-export type Look = "closed" | "flag" | "wrong" | "mine" | "exploded" | "empty" | "number";
+/** What a cell shows: `met` is a creature that has left, and `tea` a flask found.
+ * When the game is over, the mines show: flagged ones as they are, and a flag with
+ * no mine under it crossed out. (A cell flagged with the wrong number of mines
+ * shows its mines.) */
+export type Look = "closed" | "flag" | "wrong" | "mine" | "exploded" | "empty" | "number" | "met" | "tea";
 
 export function look(b: Board, cell: number): Look {
+  if (b.open[cell] && b.field!.mines[cell] > 0) return "met";
+  if (b.open[cell] && b.field!.tea.includes(cell)) return "tea";
   if (b.open[cell]) return b.field!.numbers[cell] === 0 ? "empty" : "number";
   if (b.exploded === cell) return "exploded";
   const mined = b.field !== null && b.field.mines[cell] > 0;
@@ -208,7 +229,7 @@ export function look(b: Board, cell: number): Look {
 /** How many flags or mines a cell shows, or its number. */
 export function amount(b: Board, cell: number): number {
   const l = look(b, cell);
-  if (l === "number") return b.field!.numbers[cell];
+  if (l === "number" || l === "met" || l === "tea") return b.field!.numbers[cell];
   if (l === "flag" && b.left > 0) return b.flags[cell];
   return l === "flag" || l === "mine" || l === "exploded" ? b.field!.mines[cell] : 0;
 }
