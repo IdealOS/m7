@@ -8,6 +8,11 @@
 //! A commit is checked whole before any of it is applied, and only the connection
 //! that opened a window may commit to it.
 //!
+//! The frame's border is its background's, under everything else in it, so the
+//! title bar and the content area sit [`FRAME_BORDER`] inside it: whatever an app
+//! paints, its border shows. An app's sizes are its content area's; the frame is
+//! that much bigger ([`frame_size`]).
+//!
 //! The title bar is as tall as the system sheet's `.titlebar` `height`, or
 //! without one, as its title's font size says ([`title_bar_height`], from
 //! `.window-title`), so a style sheet sets it.
@@ -18,8 +23,10 @@
 //!
 //! An app says what actions it does in `actions`, a prop of its content area or of
 //! a dialog (while that's open, only the dialog's count). Whatever asks for one (a
-//! key, a menu), the app hears an `action` event there with its id. These two are
-//! the only props an app may set on node 1.
+//! key, a menu), the app hears an `action` event there with its id.
+//!
+//! Setting `title` on the content area retitles the window. These three are the
+//! only props an app may set on node 1.
 //!
 //! Pointer presses on nodes an app listens to (and on the frame's buttons)
 //! become [`WindowEvent`]s for that app; widgets the desktop drives send
@@ -53,6 +60,9 @@ const DEFAULT_SIZE: (u32, u32) = (360, 240);
 /// Space around and between placed windows.
 const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
+/// How wide the border round a window is (`.window`'s `border-width`): the title
+/// bar and the content area are this far inside the frame.
+pub const FRAME_BORDER: f32 = 1.0;
 /// How far the title bar's buttons sit in from the frame's sides.
 const EDGE: f32 = 10.0;
 /// Between the close, maximize and minimize buttons.
@@ -66,6 +76,8 @@ pub const APP_MENU: &str = "app_menu";
 /// The prop on the content area, or on a dialog, that says what actions the app
 /// does there (see [`AppAction`]).
 pub const ACTIONS: &str = "actions";
+/// The prop on the content area that retitles the window.
+const TITLE: &str = "title";
 /// The most actions, and the most menu items, one node lists.
 const MAX_ACTIONS: usize = 128;
 const MAX_MENU_ITEMS: usize = 64;
@@ -186,6 +198,30 @@ impl Window {
     fn chromeless(&self) -> bool {
         self.floating || self.widget
     }
+
+    /// How big its frame is.
+    fn frame_size(&self) -> (f32, f32) {
+        frame_size(self.bar, (self.size.0 as f32, self.size.1 as f32))
+    }
+}
+
+/// How far down a frame its content area starts, with a title bar `bar` tall
+/// (which covers the top border), or none.
+fn content_top(bar: f32) -> f32 {
+    bar.max(FRAME_BORDER)
+}
+
+/// How big the frame round a content area `size` big is: its title bar, `bar` tall
+/// (0 without one), and its border.
+fn frame_size(bar: f32, size: (f32, f32)) -> (f32, f32) {
+    (size.0 + 2.0 * FRAME_BORDER, size.1 + content_top(bar) + FRAME_BORDER)
+}
+
+/// The content area's size in a frame `w` by `h` with a title bar `bar` tall: the
+/// other way round from [`frame_size`].
+fn content_size(bar: f32, (w, h): (f32, f32)) -> (u32, u32) {
+    let (w, h) = (w - 2.0 * FRAME_BORDER, h - content_top(bar) - FRAME_BORDER);
+    (w.max(0.0) as u32, h.max(60.0) as u32)
 }
 
 /// The scene nodes a window's frame is drawn with.
@@ -324,6 +360,8 @@ pub struct Apps {
     pub candy_cane: bool,
     /// A window whose app menu button was clicked, for the desktop to open the menu.
     app_menu: Option<u64>,
+    /// A window was retitled, so lists of windows by title are out of date.
+    retitled: bool,
     /// How tall title bars are (see [`Apps::set_title_bar`]).
     title_bar: f32,
     /// How tall a line of a title is.
@@ -356,6 +394,15 @@ pub enum Place {
     Left,
     Right,
     Center,
+}
+
+/// `sender` as [`Apps::owner_of`] names it.
+pub fn owner_name(sender: &Sender) -> Option<String> {
+    match sender {
+        Sender::App { app, .. } => Some(app.clone()),
+        Sender::Conn(n) => Some(format!("conn:{n}")),
+        Sender::Service(_) => None,
+    }
 }
 
 impl Apps {
@@ -425,7 +472,7 @@ impl Apps {
     /// fifth of the way down. None if it isn't one.
     pub fn floating_spot(&self, frame: NodeId, screen: (f32, f32)) -> Option<(f32, f32)> {
         let w = self.windows.values().find(|w| w.floating && w.frame == frame)?;
-        Some(floating_spot(w.size.0 as f32, screen))
+        Some(floating_spot(w.frame_size().0, screen))
     }
 
     /// The frame of a window of app `app` (its newest, if it has several).
@@ -447,11 +494,7 @@ impl Apps {
 
     /// Who opened window `window`, named as [`Apps::owner_of`] names them.
     pub fn window_owner(&self, window: u64) -> Option<String> {
-        match &self.windows.get(&window)?.owner {
-            Sender::App { app, .. } => Some(app.clone()),
-            Sender::Conn(n) => Some(format!("conn:{n}")),
-            Sender::Service(_) => None,
-        }
+        owner_name(&self.windows.get(&window)?.owner)
     }
 
     /// The app that owns scene node `node` (by its window), if an app does: who the
@@ -549,7 +592,8 @@ impl Apps {
                 let at = scene.local_rect(frame)?;
                 win.restore = Some((at.x, at.y, win.size.0, win.size.1));
                 let (wx, wy, ww, wh) = self.work;
-                (wx, wy, ww as u32, (wh - win.bar).max(60.0) as u32)
+                let (w, h) = content_size(win.bar, (ww, wh));
+                (wx, wy, w, h)
             }
         };
         // The scene draws no shadow under a maximized window (see
@@ -567,14 +611,14 @@ impl Apps {
         let (frame, bar) = (win.frame, win.bar);
         let before = win.restore.take().map(|(.., w, h)| (w, h)).or(win.untiled).unwrap_or(win.size);
         let half = (ww / 2.0).floor();
-        let (x, y, w, h) = match place {
-            Place::Left => (wx, wy, half as u32, (wh - bar).max(60.0) as u32),
-            Place::Right => (wx + half, wy, (ww - half) as u32, (wh - bar).max(60.0) as u32),
+        let (x, y, (w, h)) = match place {
+            Place::Left => (wx, wy, content_size(bar, (half, wh))),
+            Place::Right => (wx + half, wy, content_size(bar, (ww - half, wh))),
             Place::Center => {
-                let (w, h) = before;
-                let x = wx + ((ww - w as f32) / 2.0).max(0.0);
-                let y = wy + ((wh - h as f32 - bar) / 2.0).max(0.0);
-                (x.round(), y.round(), w, h)
+                let (fw, fh) = frame_size(bar, (before.0 as f32, before.1 as f32));
+                let x = wx + ((ww - fw) / 2.0).max(0.0);
+                let y = wy + ((wh - fh) / 2.0).max(0.0);
+                (x.round(), y.round(), before)
             }
         };
         scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": false})));
@@ -604,7 +648,7 @@ impl Apps {
     pub fn set_title_width(&mut self, scene: &mut Scene, window: u64, width: f32) {
         let Some(win) = self.windows.get_mut(&window) else { return };
         win.title_width = Some(width.max(0.0));
-        let room = BarLayout::new(win.bar, win.line, win.size.0 as f32).title.2;
+        let room = BarLayout::new(win.bar, win.line, win.frame_size().0).title.2;
         scene.apply_all([set(win.parts.back, json!({"w": back_width(width.max(0.0), room)}))]);
     }
 
@@ -630,7 +674,7 @@ impl Apps {
             win.bar = height;
             win.line = line;
             if win.restore.is_some() {
-                let (w, h) = (win.size.0, (work_h - height).max(60.0) as u32);
+                let (w, h) = (win.size.0, content_size(height, (0.0, work_h)).1);
                 if let Some(r) = self.resize(scene, id, w, h) {
                     replies.push(r);
                     continue;
@@ -798,8 +842,9 @@ impl Apps {
         let floating = params.floating || widget;
         let (bar, title_line) =
             if floating { (0.0, self.title_line) } else { (self.title_bar, self.title_line) };
+        // Where it goes is for its whole frame.
+        let size = frame_size(bar, (w as f32, h as f32));
         let (x, y) = if widget {
-            let size = (w as f32, h as f32);
             match (params.x, params.y) {
                 (None, None) => {
                     // New ones step down and left from the last, so none hides another.
@@ -810,9 +855,9 @@ impl Apps {
                 (x, y) => widget_spot(x, y, size, screen, self.work.1),
             }
         } else if floating {
-            floating_spot(w as f32, screen)
+            floating_spot(size.0, screen)
         } else {
-            self.place(w as f32, h as f32 + bar, screen)
+            self.place(size.0, size.1, screen)
         };
         let [frame, bg, title_bar, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
@@ -839,12 +884,12 @@ impl Apps {
             create(
                 title_bar,
                 NodeKind::Rect,
-                json!({"x": 1, "y": 1, "class": titlebar, "_square_bottom": true, "hidden": floating}),
+                json!({"x": FRAME_BORDER, "y": FRAME_BORDER, "class": titlebar, "_square_bottom": true, "hidden": floating}),
             ),
             create(
                 line,
                 NodeKind::Rect,
-                json!({"x": 1, "h": 1, "class": "titlebar-line", "hidden": floating}),
+                json!({"x": FRAME_BORDER, "h": 1, "class": "titlebar-line", "hidden": floating}),
             ),
             // Behind the title: a backing that keeps it readable over candy-cane
             // stripes, hidden otherwise, and sized to the title once it's measured.
@@ -940,6 +985,8 @@ impl Apps {
         if &w.owner != from {
             return Err(format!("window {} belongs to another connection", commit.window));
         }
+        let content = w.content;
+        let mut title = None;
         let mut ops = Vec::with_capacity(commit.ops.len());
         let mut listens = Vec::new();
         let mut asked = Vec::new();
@@ -949,6 +996,12 @@ impl Apps {
         for op in commit.ops {
             match self.translate(commit.window, op) {
                 Ok(Translated::Op(mut op)) => {
+                    // The window's title is its frame's, not the content area's.
+                    if let SceneOp::Set { id, props } = &mut op
+                        && *id == content
+                    {
+                        title = props.remove(TITLE).or(title);
+                    }
                     // Path data is parsed now, so bad data is refused with why.
                     let path_data = match &op {
                         SceneOp::Create { kind: NodeKind::Path, props, .. } => props.get("d"),
@@ -1108,6 +1161,9 @@ impl Apps {
         let mut mistakes = Vec::new();
         if result.is_ok() {
             scene.apply_all(ops);
+            if let Some(title) = title {
+                self.retitle(scene, commit.window, title);
+            }
             mistakes = self.style_nodes(scene, commit.window, styled);
             let w = &self.windows[&commit.window];
             for (&app_id, &global) in &w.ids {
@@ -1163,6 +1219,24 @@ impl Apps {
         // was refused.
         self.prune(scene, commit.window);
         result.map(|()| (created, mistakes))
+    }
+
+    /// Call window `window` `title` from now on: in its title bar, and wherever
+    /// windows are listed.
+    fn retitle(&mut self, scene: &mut Scene, window: u64, title: Value) {
+        let Some(win) = self.windows.get_mut(&window) else { return };
+        // Measured again when it's next drawn, for its backing.
+        win.title_width = None;
+        self.retitled = true;
+        scene.apply_all([
+            set(win.frame, json!({ "title": title })),
+            set(win.parts.title, json!({ "text": title })),
+        ]);
+    }
+
+    /// Whether a window was retitled since this was last asked.
+    pub fn take_retitled(&mut self) -> bool {
+        std::mem::take(&mut self.retitled)
     }
 
     /// Refuse a commit giving nodes sheets if that would leave window `window` with
@@ -1227,7 +1301,7 @@ impl Apps {
             }
         };
         // Only `insert` and `remove` may name the content area, as the parent, and
-        // `set` its app menu and actions (see `content_props`).
+        // `set` its title, app menu and actions (see `content_props`).
         let own = |w: &Window, id: NodeId| -> Result<NodeId, String> {
             if id <= CONTENT {
                 return Err(format!("node {id} is the window's; use ids above {CONTENT}"));
@@ -1605,15 +1679,16 @@ fn app_props(mut p: Props) -> Props {
 /// The ops that put window `win`'s frame parts where its size and title bar
 /// height say, and size its frame and content area.
 fn frame_ops(win: &Window) -> Vec<SceneOp> {
-    let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
+    let (w, h) = (win.size.0 as f32, win.size.1 as f32);
+    let (fw, fh) = win.frame_size();
     let bar = win.bar;
-    let fh = h + bar;
+    let content = json!({"x": FRAME_BORDER, "y": content_top(bar), "w": w, "h": h});
     if win.chromeless() {
         // No title bar: the frame is its border around the content.
         return vec![
             set(win.frame, json!({"w": fw, "h": fh, "title_height": 0})),
             set(win.parts.bg, json!({"w": fw, "h": fh})),
-            set(win.content, json!({"y": 0, "w": fw, "h": h})),
+            set(win.content, content),
         ];
     }
     let l = BarLayout::new(bar, win.line, fw);
@@ -1625,8 +1700,8 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     vec![
         set(win.frame, json!({"w": fw, "h": fh, "title_height": bar})),
         set(p.bg, json!({"w": fw, "h": fh})),
-        set(p.bar, json!({"w": fw - 2.0, "h": bar - 1.0})),
-        set(p.line, json!({"y": bar - 1.0, "w": fw - 2.0})),
+        set(p.bar, json!({"w": w, "h": bar - FRAME_BORDER})),
+        set(p.line, json!({"y": bar - 1.0, "w": w})),
         set(
             p.back,
             json!({"x": tx - BACK_PAD.0, "y": ty - BACK_PAD.1, "w": back_width(win.title_width.unwrap_or(0.0), tw),
@@ -1637,7 +1712,7 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
         set(p.max, button(l.max_x, 11.0)),
         set(p.min, button(l.min_x, 13.0)),
         set(p.menu, button(l.menu_x, 13.0)),
-        set(win.content, json!({"y": bar, "w": fw, "h": h})),
+        set(win.content, content),
     ]
 }
 
@@ -1647,6 +1722,8 @@ fn content_props(p: Props) -> Result<Props, String> {
     for (k, v) in &p {
         match k.as_str() {
             ACTIONS => {}
+            TITLE if v.is_string() => {}
+            TITLE => return Err(format!("{TITLE} is a string")),
             APP_MENU => {
                 let items = v.as_array().is_some_and(|a| {
                     a.len() <= MAX_MENU_ITEMS && a.iter().all(|i| MenuItem::deserialize(i).is_ok())
@@ -1659,7 +1736,7 @@ fn content_props(p: Props) -> Result<Props, String> {
             }
             _ => {
                 return Err(format!(
-                    "node {CONTENT} is the window's; only {APP_MENU} and {ACTIONS} can be set on it"
+                    "node {CONTENT} is the window's; only {TITLE}, {APP_MENU} and {ACTIONS} can be set on it"
                 ));
             }
         }
@@ -1936,12 +2013,12 @@ mod tests {
             (r.x, r.y)
         };
         assert_eq!(spot(&mut apps, &mut scene, 1), (60.0, 60.0));
-        assert_eq!(spot(&mut apps, &mut scene, 2), (384.0, 60.0), "beside the first");
-        assert_eq!(spot(&mut apps, &mut scene, 3), (60.0, 320.0), "a new row: 60 + 236 tall + 24");
-        assert_eq!(spot(&mut apps, &mut scene, 4), (384.0, 320.0));
+        assert_eq!(spot(&mut apps, &mut scene, 2), (386.0, 60.0), "beside the first, its border too");
+        assert_eq!(spot(&mut apps, &mut scene, 3), (60.0, 321.0), "a new row: 60 + 237 tall + 24");
+        assert_eq!(spot(&mut apps, &mut scene, 4), (386.0, 321.0));
         let (x, y) = spot(&mut apps, &mut scene, 5);
         assert!(
-            x >= 0.0 && y >= 0.0 && x + 300.0 <= 1000.0 && y + 236.0 <= 700.0,
+            x >= 0.0 && y >= 0.0 && x + 302.0 <= 1000.0 && y + 237.0 <= 700.0,
             "full: cascaded on screen ({x}, {y})"
         );
     }
@@ -1956,7 +2033,7 @@ mod tests {
         assert_eq!(reply, Reply { request: 3, event: WindowEvent::Resized { width: 500, height: 320 } });
         assert!(apps.resize(&mut scene, w, 500, 320).is_none(), "no change, no event");
         let frame = apps.windows[&w].frame;
-        assert_eq!(scene.local_rect(frame).unwrap().w, 500.0);
+        assert_eq!(scene.local_rect(frame).unwrap().w, 502.0, "and its border each side");
         // The content reflows: the app's stack fills the new size.
         lay(&mut scene);
         let stack = apps.windows[&w].ids[&2];
@@ -1965,7 +2042,7 @@ mod tests {
         apps.set_work_area(0.0, 30.0, 1280.0, 770.0);
         let before = scene.local_rect(frame).unwrap();
         let max = apps.toggle_maximize(&mut scene, w).unwrap();
-        assert_eq!(max.event, WindowEvent::Resized { width: 1280, height: 770 - 36 });
+        assert_eq!(max.event, WindowEvent::Resized { width: 1278, height: 770 - 36 - 1 });
         assert_eq!((scene.local_rect(frame).unwrap().x, scene.local_rect(frame).unwrap().y), (0.0, 30.0));
         apps.toggle_maximize(&mut scene, w).unwrap();
         assert_eq!(scene.local_rect(frame).unwrap(), before, "put back where it was");

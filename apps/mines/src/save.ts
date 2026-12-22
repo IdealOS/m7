@@ -5,7 +5,7 @@
 
 import { makeDaily, makeGame } from "./board.ts";
 import { isDay } from "./daily.ts";
-import { customSize, type Mode, type Size } from "./modes.ts";
+import { customSize, type Mode, type Often, type Piles, SHARES, type Size } from "./modes.ts";
 import { resume, type Session, type Step } from "./session.ts";
 
 export const MINES_GAME = "MinesGame";
@@ -19,6 +19,9 @@ export interface SavedGame {
   readonly mines: number;
   readonly seed: number;
   readonly noGuess: boolean;
+  /** Where cells may hold more than one mine, how. */
+  readonly most?: number;
+  readonly often?: string;
   /** A daily puzzle's day, and whether it was only practice. */
   readonly date?: string;
   readonly practice?: boolean;
@@ -31,16 +34,17 @@ export interface SavedGame {
 }
 
 export function saved(s: Session): SavedGame {
-  const { mode, size, seed, noGuess } = s.game;
+  const { mode, size, seed, noGuess, piles } = s.game;
   const { steps, undone, played, won, lost, assisted } = s;
   const day = s.game.date === null ? {} : { date: s.game.date, practice: s.practice };
-  return { ...day, mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, noGuess, steps, undone, played, won, lost, assisted };
+  return { ...day, ...piles, mode: mode.id, size: size.id, cols: size.cols, rows: size.rows, mines: size.mines, seed, noGuess, steps, undone, played, won, lost, assisted };
 }
 
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
 
 function isStep(x: unknown): x is Step {
-  return Array.isArray(x) && x.length === 2 && ["reveal", "flag", "chord"].includes(x[0]) && whole(x[1]);
+  if (Array.isArray(x) && x[0] === "mark") return x.length === 3 && whole(x[1]) && whole(x[2]);
+  return Array.isArray(x) && x.length === 2 && ["reveal", "flag", "chord", "tea"].includes(x[0]) && whole(x[1]);
 }
 
 function steps(x: unknown): Step[] | null {
@@ -50,9 +54,14 @@ function steps(x: unknown): Step[] | null {
 function sizeOf(data: Record<string, unknown>, mode: Mode): Size | null {
   if (data.size !== "custom") return mode.sizes.find((s) => s.id === data.size) ?? null;
   const { cols, rows, mines } = data;
-  if (!whole(cols) || !whole(rows) || !whole(mines)) return null;
+  if (mode.fixed || !whole(cols) || !whole(rows) || !whole(mines)) return null;
   const size = customSize(cols, rows, mines);
   return size.cols === cols && size.rows === rows && size.mines === mines ? size : null;
+}
+
+function pilesOf({ most, often }: Record<string, unknown>): Piles | null {
+  if ((most !== 2 && most !== 3) || typeof often !== "string" || !Object.hasOwn(SHARES, often)) return null;
+  return { most, often: often as Often };
 }
 
 /** The session a MinesGame document's `data` saved, or null if it isn't one in
@@ -64,7 +73,9 @@ export function restore(data: Record<string, unknown>, modes: readonly Mode[]): 
   const undone = steps(data.undone ?? []);
   if (!mode || !size || !whole(data.seed) || !done || !undone) return null;
   if (mode.daily && !isDay(data.date)) return null;
-  const game = mode.daily ? makeDaily(mode, data.date as string) : makeGame(mode, size, data.seed, data.noGuess === true);
+  const piles = mode.piles ? pilesOf(data) : null;
+  if (mode.piles && !piles) return null;
+  const game = mode.daily ? makeDaily(mode, data.date as string) : makeGame(mode, size, data.seed, data.noGuess === true, piles);
   const s = { ...resume(game, done, undone), practice: data.practice === true };
   // What was reached stays so, even if it was undone; and what replaying the
   // undone steps reached was reached before.

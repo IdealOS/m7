@@ -238,6 +238,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::surface::SurfacePart>();
     g.subschema_for::<protocol::surface::InputParams>();
     g.subschema_for::<protocol::surface::SurfaceInput>();
+    g.subschema_for::<protocol::surface::OfferSurfaceParams>();
+    g.subschema_for::<protocol::surface::SurfaceEvent>();
+    g.subschema_for::<protocol::surface::DrawSurfaceParams>();
     g.subschema_for::<protocol::web::OpenParams>();
     g.subschema_for::<protocol::web::NavigateParams>();
     g.subschema_for::<protocol::web::PageParams>();

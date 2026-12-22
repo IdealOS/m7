@@ -7,6 +7,7 @@ import {
   daysBetween,
   areaOf,
   checklistText,
+  checklistTyped,
   checklistWith,
   counts,
   dayText,
@@ -272,6 +273,20 @@ test("checklists change by item", () => {
   assert.deepEqual(checklistWith(list, "a", null).map((c) => c.id), ["b"]);
   assert.equal(checklistText(checklistWith(list, "b", { done: true })), "1/2");
   assert.equal(checklistText([]), "");
+});
+
+test("what's typed in a checklist is kept when another to-do is opened", () => {
+  const list = [
+    { id: "a", text: "Tape", done: true },
+    { id: "b", text: "Sand", done: false },
+  ];
+  assert.equal(checklistTyped(list, new Map(), " ", "c"), null, "nothing typed");
+  assert.equal(checklistTyped(list, new Map([["b", "Sand"], ["gone", "x"]]), "", "c"), null, "the same text, and an item since removed");
+  assert.deepEqual(checklistTyped(list, new Map([["a", "Tape edges"], ["b", "Sand walls"]]), "", "c"), [
+    { id: "a", text: "Tape edges", done: true },
+    { id: "b", text: "Sand walls", done: false },
+  ]);
+  assert.deepEqual(checklistTyped(list, new Map(), " Prime ", "c"), [...list, { id: "c", text: "Prime", done: false }]);
 });
 
 test("reordering moves one item between its neighbours, or numbers them all again", () => {

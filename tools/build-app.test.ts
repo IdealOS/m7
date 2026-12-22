@@ -5,12 +5,32 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { assets, gather, helpAssets, importsOf, keymap, manifest } from "./build-app.ts";
+import { assets, codeFile, crateName, gather, helpAssets, importsOf, isRust, keymap, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's idealos section", () => {
   const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
   assert.deepEqual(m, { id: "org.idealos.notes", name: "Notes", version: "1.2.0", autostart: true });
   assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).autostart, false);
+});
+
+test("an app with a Cargo.toml and no main.ts is Rust, and its code is WebAssembly", () => {
+  const dir = mkdtempSync(join(tmpdir(), "build-app-"));
+  try {
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "dist"));
+    assert.equal(isRust(dir), false);
+    writeFileSync(join(dir, "Cargo.toml"), "");
+    assert.equal(isRust(dir), true);
+    assert.equal(codeFile(dir), undefined, "not built");
+    writeFileSync(join(dir, "dist", "app.wasm"), "");
+    assert.equal(codeFile(dir), join(dir, "dist", "app.wasm"));
+    writeFileSync(join(dir, "src", "main.ts"), "");
+    assert.equal(isRust(dir), false, "TypeScript, whatever else is there");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  assert.equal(crateName('[package]\nversion = "1"\nname = "a-b"\n[lib]\nname = "c"\n'), "a_b");
+  assert.throws(() => crateName('[dependencies]\nname = "x"\n'), /no package name/);
 });
 
 test("opens passes through, and must be a list of document types", () => {

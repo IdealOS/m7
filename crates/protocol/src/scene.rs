@@ -95,7 +95,9 @@ pub enum NodeKind {
     /// Pixels drawn by service `service` for its session `id` (a web page from
     /// `web`, say), which the app opened. The compositor attaches to the session
     /// as the app (see [`crate::surface`]), shows its frames at the node's size, and
-    /// sends it the pointer and, while focused, the keyboard.
+    /// sends it the pointer and, while focused, the keyboard. Without a `service`,
+    /// the app draws the pixels itself, as the surface it offers as `id`
+    /// ([`crate::surface::OfferSurfaceParams`]).
     Surface,
     /// A history graph: one bar per number in `values` (each 0 to 1, oldest
     /// first, at most [`MAX_GRAPH_VALUES`]), right-aligned in `count` slots
@@ -352,6 +354,8 @@ pub mod method {
     pub const RAISE_APP: &str = "raise_app";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
+    pub const OFFER_SURFACE: &str = "offer_surface";
+    pub const DRAW_SURFACE: &str = "draw_surface";
     pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
     pub const CAPTURE_CHORD: &str = "capture_chord";
     pub const WATCH_DEVICES: &str = "watch_devices";

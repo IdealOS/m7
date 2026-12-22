@@ -1,0 +1,142 @@
+{
+  "docs": [
+    {
+      "type": "Track",
+      "as": "t1",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Golden Hours",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 1,
+        "duration": 187,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t7",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Static Bloom",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 1,
+        "duration": 249,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t12",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Blue Hour",
+        "artist": "Mara Quinn Trio",
+        "album": "Blue Hour Sessions",
+        "albumArtist": "Mara Quinn Trio",
+        "year": 2021,
+        "genre": "Jazz",
+        "trackNumber": 1,
+        "duration": 274
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t16",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "River Song",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 1,
+        "duration": 262,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t22",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Boot Sequence",
+        "artist": "Kairo",
+        "album": "Signal Lost",
+        "albumArtist": "Kairo",
+        "year": 2023,
+        "genre": "Electronic",
+        "trackNumber": 1,
+        "duration": 164,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t30",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "Miniature Overture, not really audio"
+          }
+        },
+        "title": "Miniature Overture",
+        "artist": "Pyotr Ilyich Tchaikovsky; Riverside Philharmonic Orchestra and Choir",
+        "album": "The Nutcracker, Op. 71 (Complete Ballet in Two Acts)",
+        "albumArtist": "Pyotr Ilyich Tchaikovsky; Riverside Philharmonic Orchestra and Choir",
+        "year": 1998,
+        "genre": "Classical",
+        "trackNumber": 1,
+        "duration": 203
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t33",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "Gate Song, not really audio"
+          }
+        },
+        "title": "Gate Song",
+        "artist": "The Lanterns",
+        "album": "Ironwork",
+        "albumArtist": "The Lanterns",
+        "year": 2021,
+        "genre": "Rock",
+        "trackNumber": 1,
+        "duration": 198
+      }
+    }
+  ],
+  "steps": []
+}

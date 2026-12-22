@@ -8,8 +8,29 @@ export interface Size {
   readonly name: string;
   readonly cols: number;
   readonly rows: number;
+  /** How many mines, or in Night Garden, creatures. */
   readonly mines: number;
+  readonly night?: Night;
 }
+
+/** What's out in Night Garden (garden.ts). */
+export interface Night {
+  /** How many creatures of each level, from 1 to 8. */
+  readonly counts: readonly number[];
+  /** The experience it takes to reach level 2, 3 and so on. */
+  readonly xp: readonly number[];
+}
+
+/** How mines pile up, in a mode where a cell may hold more than one. */
+export interface Piles {
+  /** The most a cell may hold. */
+  readonly most: 2 | 3;
+  readonly often: Often;
+}
+export type Often = "few" | "some" | "many";
+
+/** Of the mined cells, the share that hold more than one mine. */
+export const SHARES: Record<Often, number> = { few: 0.2, some: 0.35, many: 0.5 };
 
 export interface Mode {
   readonly id: string;
@@ -17,8 +38,12 @@ export interface Mode {
   /** A line on what it's like, for the New Game dialog. */
   readonly summary: string;
   readonly sizes: readonly Size[];
+  /** Only its own sizes, with no custom one, and no choice of guessing or not. */
+  readonly fixed?: boolean;
   /** One board a day, at its one size, in place of any size and seed. */
   readonly daily?: boolean;
+  /** For a mode whose cells may hold more than one mine: how, unless told otherwise. */
+  readonly piles?: Piles;
   topology(cols: number, rows: number): Topology;
   /** The number a safe `cell` shows, with `mines[c]` mines in each cell c. */
   number(topology: Topology, mines: readonly number[], cell: number): number;
@@ -61,16 +86,53 @@ export const wrapped: Mode = {
   topology: torus,
 };
 
+/** More mines than the classic sizes, in about as many cells. */
+export const piled: Mode = {
+  ...classic,
+  id: "piled",
+  name: "Multi-mine",
+  summary: "A cell can hold more than one mine, and a number counts them all. Flag a cell once for each.",
+  sizes: [
+    { id: "beginner", name: "Beginner", cols: 9, rows: 9, mines: 13 },
+    { id: "intermediate", name: "Intermediate", cols: 16, rows: 16, mines: 52 },
+    { id: "expert", name: "Expert", cols: 30, rows: 16, mines: 110 },
+  ],
+  piles: { most: 2, often: "some" },
+};
+
+const night = (id: string, name: string, counts: readonly number[], xp: readonly number[]): Size => ({
+  id,
+  name,
+  cols: 30,
+  rows: 16,
+  mines: counts.reduce((a, b) => a + b, 0),
+  night: { counts, xp },
+});
+
+export const garden: Mode = {
+  ...classic,
+  id: "garden",
+  name: "Night Garden",
+  summary: "The garden is overrun with creatures, from aphids to one badger, and a number adds up the levels of those round it. Send home the ones you can handle, and grow until you can face the rest.",
+  sizes: [
+    night("easy", "Easy", [52, 36, 24, 17, 11, 6, 3, 1], [40, 100, 160, 215, 255, 285, 305]),
+    night("normal", "Normal", [60, 42, 28, 19, 12, 7, 4, 1], [45, 115, 180, 240, 290, 325, 345]),
+    night("hard", "Hard", [50, 37, 29, 22, 17, 12, 7, 1], [40, 100, 170, 240, 305, 365, 405]),
+  ],
+  fixed: true,
+};
+
 export const daily: Mode = {
   ...classic,
   id: "daily",
   name: "Daily",
   summary: "One board a day, the same for everyone, that needs no guess. Your first finished try is the one that counts.",
   sizes: [{ id: "daily", name: "Daily", cols: 16, rows: 16, mines: 40 }],
+  fixed: true,
   daily: true,
 };
 
-export const MODES: readonly Mode[] = [classic, hexagons, wrapped, daily];
+export const MODES: readonly Mode[] = [classic, hexagons, wrapped, piled, garden, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;
@@ -88,4 +150,4 @@ export function customSize(cols: number, rows: number, mines: number): Size {
 }
 
 /** What a size is, in a few words: "16 × 16, 40 mines". */
-export const sizeText = (s: Size): string => `${s.cols} × ${s.rows}, ${s.mines} ${s.mines === 1 ? "mine" : "mines"}`;
+export const sizeText = (s: Size): string => `${s.cols} × ${s.rows}, ${s.mines} ${s.night ? "creatures" : s.mines === 1 ? "mine" : "mines"}`;

@@ -26,7 +26,7 @@
 // writing stands.
 
 import style from "./style.css";
-import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
+import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { remoteOpener } from "./remote.ts";
@@ -44,6 +44,7 @@ const MENU = [
   "editor.open-remote",
   "editor.manage-servers",
   "find",
+  "editor.find-document",
   "editor.go-to-line",
   "editor.symbols",
   "toggle-comment",
@@ -237,22 +238,36 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     choose(d.id);
   };
 
+  const listSearch = textControl();
   const [paneActions, setPaneActions] = signal<{ get: () => AppAction[] }>({ get: () => [] });
-  actions = () => [
-    { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
-    { id: "new-window", label: "New Window", run: () => void openEditorWindow(null).catch(fail) },
-    { id: "editor.open-remote", label: "Open from Server…", run: openRemote },
-    { id: "editor.manage-servers", label: "Manage Servers…", run: manageServers },
-    { id: "editor.toggle-list", label: listShown() ? "Hide Document List" : "Show Document List", run: () => setListShown(!listShown()) },
-    ...paneActions().get(),
-  ];
+  /** Search the document list, shown if it isn't. */
+  const findDocument = findAction(listSearch, "Find Document", {
+    show: () => {
+      setFocusMode(false);
+      setListShown(true);
+    },
+  });
+  actions = () => {
+    const inPane = paneActions().get();
+    return [
+      { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
+      { id: "new-window", label: "New Window", run: () => void openEditorWindow(null).catch(fail) },
+      { id: "editor.open-remote", label: "Open from Server…", run: openRemote },
+      { id: "editor.manage-servers", label: "Manage Servers…", run: manageServers },
+      { id: "editor.toggle-list", label: listShown() ? "Hide Document List" : "Show Document List", run: () => setListShown(!listShown()) },
+      { id: "editor.find-document", label: "Find Document", run: findDocument.run },
+      ...inPane,
+      // With no document to find words in, Find looks for one.
+      ...(inPane.some((a) => a.id === "find") ? [] : [findDocument]),
+    ];
+  };
 
   const sidebar = vstack(
     { gap: 8, padding: 10, hidden: () => focusMode() || !listShown() },
     hstack(
       { gap: 8 },
       button({ label: "New", class: "primary", onClick: () => void create().catch(fail) }),
-      textField({ placeholder: "Search", value: words, onChange: setWords, grow: 1 }),
+      textField({ placeholder: "Search", control: listSearch, value: words, onChange: setWords, grow: 1 }),
     ),
     hstack(
       { gap: 8 },

@@ -986,6 +986,18 @@ carries the clipboard's `text`, so the service never reads the clipboard
 itself. A service puts text it copied or cut on the clipboard with a
 `{part: "clipboard", text}` on the attachment. Only a system
 service may act for an app (`as`, an app id or `conn:N` for a tool's connection).
+An app can also draw a surface itself: a `surface` node with an `id` and no
+`service`. It has no name on the bus to attach to, so it goes to the compositor:
+
+| method | params | result |
+| --- | --- | --- |
+| `offer_surface` | `{id}`, streamed | what happens to it: `{kind: "size", width, height, scale}` once a node shows it and when that changes, `{kind: "visible", visible}`, `{kind: "input", event}` |
+| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size |
+
+app-host does this for apps: `ownSurface(name, onEvent)` in the SDK, `surface` and
+`draw` in `sdk/wit/app.wit` for WebAssembly. It adds a `{kind: "drawn"}` event
+when it's time for the next frame. At most 16 are offered at once.
+
 A `surface` node with `input: false` takes none of this: the pointer, the wheel
 and the keys go to what's under it (a PDF page lets its list scroll).
 
@@ -1847,6 +1859,16 @@ example, an edit that lifts the active window higher:
 .window:focus { box-shadow: 0 12px 56px #0000004d, 0 1px 3px #00000033; }
 ```
 
+An app's content sits inside its window's border (1px, `.window`'s
+`border-width` in the system sheet), so the border shows whatever the app
+paints. `open_window`'s `width` and `height`, and `resized`, are the content's
+size; the frame is that and its border and title bar. A maximized or tiled
+window's frame, border included, fills its part of the screen.
+
+An app retitles its window by setting `title`, a string, on the content area:
+`{"op": "set", "id": 1, "props": {"title": "Cards - FreeCell"}}`. In the SDK, give
+`openWindow` a function as its `title`, and it follows signals.
+
 The close, maximize and minimize buttons are at the title bar's left end, and
 the app menu's button at its right end. The title bar's height is `.titlebar`'s
 `height`, which the system sheet sets to `--titlebar-height` (28px), so
@@ -1881,8 +1903,8 @@ An app says what [actions](keymap.md) it does in `actions`, a prop of node 1 or 
 (`notes.archive`). When a key, a menu or anything else asks for one that's enabled, the
 node gets an `action` event with `{"id"}`. One of its own with `held: true` lasts as long as
 its keys are down: the event has a `phase`, `begin` or `end`, and every `begin` is followed by
-one `end` ([keymap.md](keymap.md#held-actions)). `app_menu` and `actions` are the only props
-an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
+one `end` ([keymap.md](keymap.md#held-actions)). `title`, `app_menu` and `actions`
+are the only props an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
 
 ## The app SDK
 
@@ -1930,7 +1952,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `batch(fn)`, `untrack(fn)`, `root(fn)`, `onCleanup(fn)`. A prop given as a
   function is reactive: when a signal it reads changes, the SDK sends a `set` op.
   Ops are sent as one commit per microtask.
-- **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
+- **Windows and widgets**: `openWindow(options, build)` with `title` (a function of signals retitles the window as it changes), `width`,
   `height`, `style` (a function of signals restyles the window as it changes;
   the window also has `setStyle(css)`), `onClose`, `actions` (what the app does, by name), and `menu` and `onMenu` (the app menu's items);
   builders `vstack`, `hstack`, `toolbar`,

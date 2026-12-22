@@ -8,7 +8,7 @@ import type { KeyEvent } from "@idealos/sdk";
 
 import { status } from "../src/board.ts";
 import { keyAction } from "../src/cursor.ts";
-import { classic, customSize, MODES } from "../src/modes.ts";
+import { classic, customSize, MODES, piled } from "../src/modes.ts";
 import { restore, saved, timeOf } from "../src/save.ts";
 import { type Action, reduce, type Session, start } from "../src/session.ts";
 import { empty, keyOf, outcomes, record, type Stats, statsOf, timeText, winRate } from "../src/stats.ts";
@@ -171,4 +171,25 @@ test("times, and the board in the window", () => {
     const p = place(t, { width: 900, height: 576 });
     assert.ok(p.x >= 0 && p.x + t.width * p.cell <= 900 && p.y >= 0 && p.y + t.height * p.cell <= 576);
   }
+});
+
+test("piled mines: the settings are kept for the next game and in a saved one, and Hint knows them", () => {
+  const piles = { most: 3, often: "many" } as const;
+  let s = reduce(start(classic, classic.sizes[0], 5, true), { type: "new", seed: 9, mode: piled, size: piled.sizes[0], piles });
+  assert.deepEqual(reduce(s, { type: "new", seed: 10 }).game.piles, piles);
+  assert.equal(reduce(s, { type: "new", seed: 10, mode: classic }).game.piles, null);
+  s = reduce(s, { type: "press", cell: 40 });
+  for (let i = 0; status(s.board) === "playing"; i++) {
+    assert.ok(i < 300);
+    s = reduce(s, { type: "hint" });
+    assert.ok(s.hint !== null && s.hint !== "none");
+    const { cell, mine, count } = s.hint;
+    assert.equal(s.board.field!.mines[cell] > 0, mine);
+    if (count !== null) assert.equal(s.board.field!.mines[cell], count);
+    s = reduce(s, { type: mine ? "flag" : "press", cell });
+  }
+  assert.equal(status(s.board), "won", "by hints alone");
+  const data = { ...saved(s) };
+  assert.deepEqual(restore(data, MODES)!.board, s.board);
+  for (const bad of [{ most: 4 }, { often: "toString" }, { most: undefined }]) assert.equal(restore({ ...data, ...bad }, MODES), null);
 });

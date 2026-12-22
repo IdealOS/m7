@@ -4,7 +4,7 @@
 // text (rows.ts); each change is an edit to that text.
 
 import {
-  button, details, each, effect, hstack, label, memo, menu, progress, rect, scroll, select, signal, textField, toggle, untrack, vstack, type UiNode,
+  button, details, each, effect, hstack, label, memo, menu, progress, rect, scroll, select, signal, textControl, textField, toggle, untrack, vstack, type TextControl, type UiNode,
 } from "@idealos/sdk";
 import { CLASSES, classPart, type Part, partKey, type Section, sections, statePart } from "./catalog.ts";
 import { controlFor } from "./controls.ts";
@@ -24,6 +24,8 @@ const SCOPES: readonly [string, Scope][] = [
 
 export interface Panel {
   node: UiNode;
+  /** The filter, to focus from code. */
+  filter: TextControl;
   /** The sections that are open, for the preview to show. */
   open(): string[];
   /** The part being styled, and the others of its section, that have states to
@@ -58,6 +60,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   // What's typed, and what's looked for once the typing stops.
   const [typed, setTyped] = signal("");
   const [filter, setFilter] = signal("");
+  const filterField = textControl();
   let typing: ReturnType<typeof setTimeout> | undefined;
   const type = (text: string) => {
     setTyped(text);
@@ -336,7 +339,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       { gap: 8, padding: 12, class: "border-bottom" },
       hstack(
         { gap: 8, align: "center" },
-        textField({ placeholder: "Filter elements, properties and variables", value: typed, onChange: type, grow: 1 }),
+        textField({ control: filterField, placeholder: "Filter elements, properties and variables", value: typed, onChange: type, grow: 1 }),
         select({
           options: SCOPES.map(([l]) => l),
           value: () => SCOPES.find(([, s]) => s === e.scope())![0],
@@ -368,6 +371,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   );
   return {
     node,
+    filter: filterField,
     open: () => [...opened()],
     styled,
     pick: (part) => {

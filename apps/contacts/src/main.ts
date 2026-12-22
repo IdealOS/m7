@@ -14,6 +14,7 @@ import {
   db,
   dialog,
   each,
+  findAction,
   hstack,
   icon,
   label,
@@ -86,7 +87,7 @@ await openWindow({
   width: 980,
   height: 680,
   style,
-  menu: [{ action: "new-document" }, { action: "contacts.edit" }, { action: "delete" }],
+  menu: [{ action: "new-document" }, { action: "find" }, { action: "contacts.edit" }, { action: "delete" }],
   actions: () => actions(),
 }, () => {
   const contactDocs = db.live({ type: "Contact", limit: 10_000 });
@@ -169,7 +170,7 @@ await openWindow({
     { id: "contacts.edit", label: "Edit Contact", enabled: canChange(), run: startEdit },
     { id: "save", enabled: editing() !== null, run: () => void save() },
     { id: "delete", label: "Delete Contact…", enabled: canChange(), run: () => setConfirming(true) },
-    { id: "find", label: "Find Contact", run: () => searchField.focus() },
+    findAction(searchField, "Find Contact"),
   ];
 
   // --- The list ------------------------------------------------------------------

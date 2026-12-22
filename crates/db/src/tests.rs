@@ -1120,6 +1120,48 @@ fn live_queries_see_documents_that_join_an_earlier_change_set() {
     assert_eq!(added(&s), [third.id.as_str()], "joined a change set older than the newest");
 }
 
+/// One thread read or archived among the 10,000 Mail lists used to re-run the
+/// whole query, with dbd answering nothing else meanwhile.
+#[test]
+fn a_change_that_moves_nothing_is_patched_into_a_live_query_not_rerun() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches::new(&s).unwrap();
+    let ids: Vec<String> = (0..4)
+        .map(|n| s.create("T", &obj(json!({"date": n, "labels": ["INBOX"]})), "t").unwrap().id)
+        .collect();
+    let all =
+        Query { order_by: vec![OrderBy("date".into(), Direction::Desc)], limit: Some(4), ..Query::all("T") };
+    let inbox = Query { limit: Some(10), ..query("T", json!({"labels": {"$contains": "INBOX"}})) };
+    w.add(&s, 1, all).unwrap();
+    w.add(&s, 2, inbox).unwrap();
+    w.refresh(&s).unwrap();
+    let before = w.stats().1;
+
+    s.update(&ids[1], &obj(json!({"labels": []})), "t").unwrap();
+    let parts = w.refresh(&s).unwrap();
+    let as_of = Some(s.newest_change_set().unwrap());
+    let changed = vec![s.get(&ids[1]).unwrap()];
+    let diff = |changed, removed| WatchEvent::Diff {
+        as_of,
+        added: vec![],
+        changed,
+        removed,
+        order: None,
+        more: false,
+    };
+    let parts: Vec<_> = parts.into_iter().map(|(key, part)| (key, part.unwrap())).collect();
+    assert_eq!(parts, [(1, diff(changed, vec![])), (2, diff(vec![], vec![ids[1].clone()]))]);
+    assert_eq!(w.stats().1, before, "neither re-ran");
+
+    // Moved to the top, or gone from a full result: only the query knows what's where.
+    s.update(&ids[0], &obj(json!({"date": 9})), "t").unwrap();
+    w.refresh(&s).unwrap();
+    assert_eq!(w.stats().1, before + 1);
+    s.delete(&ids[0], "t").unwrap();
+    w.refresh(&s).unwrap();
+    assert_eq!(w.stats().1, before + 2);
+}
+
 /// Random writes to random live queries (filters, orders, limits), refreshing
 /// after random batches: applying every part to a client's copy always gives
 /// what running the query again gives. `DB_FUZZ_SEEDS=n` runs more.
@@ -1145,6 +1187,7 @@ fn live_query_parts_rebuild_the_result() {
                 order_by,
                 limit: (rng.below(2) == 0).then(|| 1 + rng.below(6) as u32),
                 offset: (rng.below(4) == 0).then(|| rng.below(3) as u32),
+                fields: if rng.below(3) == 0 { vec!["a".into(), "c".into()] } else { Vec::new() },
                 ..Query::all("T")
             };
             let mut list = Vec::new();

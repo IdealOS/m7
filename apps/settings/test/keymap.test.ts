@@ -14,11 +14,18 @@ import {
   modifierChoices,
   nameProblem,
   originText,
+  pointerChoices,
+  pointerKey,
+  pointerLabel,
+  pointerNamed,
   profileFrom,
   putBack,
   removeKeys,
   rows,
   withMod,
+  withPointer,
+  type PointerKey,
+  type PointerName,
   type Profile,
 } from "../src/keymap.ts";
 
@@ -108,6 +115,47 @@ test("changing a key keeps what a profile says of the pointer", () => {
   const value = { mod_key: "command", sys_key: "ctrl", keys: {}, pointer: { constrain: "Alt", duplicate: false } };
   const next = addKeys(profileFrom(value, all), all, undo, "Mod+U");
   assert.deepEqual(mergePatch(value, { ...next }), { keys: { global: { "Mod+U": "undo" } } });
+});
+
+test("the pointer's modifiers are the usual ones unless a profile says otherwise", () => {
+  const read = (pointer?: Record<string, unknown>) => [pointerKey(pointer, "constrain"), pointerKey(pointer, "add-to-selection"), pointerKey(pointer, "duplicate")];
+  assert.deepEqual(read(), ["Shift", "Shift", "Alt"]);
+  assert.deepEqual(read({ constrain: "Alt", duplicate: false }), ["Alt", "Shift", false]);
+  assert.deepEqual(read({ constrain: "sys", duplicate: "MOD" }), ["Sys", "Shift", "Mod"], "in any case, as the compositor reads them");
+  assert.deepEqual(read({ constrain: "Ctrl", "add-to-selection": true, duplicate: null }), ["Shift", "Shift", "Alt"], "what can't be read is as if it weren't there");
+});
+
+test("a pointer modifier is set, turned off and put back", () => {
+  const set = withPointer(empty, "duplicate", "Mod");
+  assert.deepEqual(set, { ...empty, pointer: { duplicate: "Mod" } });
+  assert.deepEqual(withPointer(set, "constrain", false).pointer, { duplicate: "Mod", constrain: false });
+  assert.deepEqual(withPointer(set, "constrain", "Mod").pointer, { duplicate: "Mod", constrain: "Mod" }, "one may ask for several");
+  assert.deepEqual(withPointer(set, "duplicate", "Alt"), empty, "the usual one is left out, and `pointer` with the last");
+  assert.ok(!("pointer" in withPointer(empty, "duplicate", "Alt")));
+  assert.deepEqual(set.pointer, { duplicate: "Mod" }, "and the profile itself is never changed");
+  const other: Profile = { ...empty, pointer: { zoom: "Alt", constrain: "x", duplicate: false } };
+  assert.deepEqual(withPointer(other, "duplicate", "Alt").pointer, { zoom: "Alt", constrain: "x" }, "the rest stays as it's stored");
+});
+
+test("a pointer modifier is saved as only what differs", () => {
+  const value = { mod_key: "command", sys_key: "ctrl", keys: {}, pointer: { constrain: "Alt", zoom: "Sys" } };
+  const saved = (from: Record<string, unknown>, name: PointerName, key: PointerKey) =>
+    mergePatch(from, { ...withPointer(profileFrom(from, all), name, key) });
+  assert.deepEqual(saved(value, "duplicate", false), { pointer: { duplicate: false } });
+  assert.deepEqual(saved(value, "constrain", "Shift"), { pointer: { constrain: null } });
+  assert.deepEqual(saved({ ...value, pointer: { constrain: "Alt" } }, "constrain", "Shift"), { pointer: null });
+  assert.deepEqual(saved({ mod_key: "command", sys_key: "ctrl", keys: {} }, "constrain", "Sys"), { pointer: { constrain: "Sys" } });
+});
+
+test("the pointer's modifiers are shown as the keys that Mod and Sys are", () => {
+  assert.deepEqual(pointerChoices(empty), ["Main (Command)", "System (Control)", "Option (Alt)", "Shift", "None"]);
+  const pc = withMod(empty, "ctrl");
+  assert.deepEqual(pointerChoices(pc), ["Main (Control)", "System (Command)", "Option (Alt)", "Shift", "None"]);
+  assert.equal(pointerLabel("Alt", withMod(empty, "alt")), "Command (⌘, Super)", "Alt is the key that neither uses");
+  for (const profile of [empty, pc, withMod(empty, "alt")]) {
+    for (const key of ["Mod", "Sys", "Alt", "Shift", false] as const) assert.equal(pointerNamed(pointerLabel(key, profile), profile), key);
+  }
+  assert.equal(pointerNamed("Main (Control)", empty), undefined);
 });
 
 test("Mod and Sys always differ", () => {

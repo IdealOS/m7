@@ -1,6 +1,8 @@
 // The bus, as app-host's prelude provides it (`__idealos`). Every app process has
 // one connection, made by session, which identifies the app to the broker.
 
+import type { SurfaceEvent } from "./protocol.ts";
+
 /** An error from the broker or a service, with its code (such as `not_found`). */
 export interface RequestError extends Error {
   code: string;
@@ -21,6 +23,7 @@ export interface Host {
     onPart: (part: unknown) => void,
     onEnd: (error?: RequestError, result?: unknown) => void,
   ): () => void;
+  surface?(name: string, onEvent: (event: unknown) => void, onEnd?: (error?: RequestError) => void): OwnSurface;
   exit(code?: number): void;
   /** Store base64 data as a blob in db; its hash. */
   storeBlob?(base64: string): Promise<string>;
@@ -66,6 +69,37 @@ export function storeBlob(base64: string): Promise<string> {
   const h = host();
   if (!h.storeBlob) throw new Error("this app-host can't store blobs");
   return h.storeBlob(base64);
+}
+
+/** A surface whose pixels the app draws, from `ownSurface`. */
+export interface OwnSurface {
+  /** Show a frame: `width` × `height` pixels of 8-bit RGBA, top row first. It's
+   * stretched to the node's size, so it may be smaller, to be quicker to draw.
+   * One that hasn't been taken yet is replaced. */
+  draw(width: number, height: number, pixels: Uint8Array | Uint8ClampedArray): void;
+  /** Stop offering it: nodes that show it go blank. */
+  close(): void;
+}
+
+/** What happens to a surface the app draws. */
+export type OwnSurfaceEvent =
+  | SurfaceEvent
+  /** The last frame has been taken: time for the next, if there is one. */
+  | { kind: "drawn" };
+
+/**
+ * Offer a surface whose pixels the app draws, shown by its `surface` node with
+ * `name` as its `id` and no `service`. A `size` event comes once a node shows it,
+ * and whenever its size changes: draw it then.
+ */
+export function ownSurface(
+  name: string,
+  onEvent: (event: OwnSurfaceEvent) => void,
+  onEnd?: (error?: RequestError) => void,
+): OwnSurface {
+  const h = host();
+  if (!h.surface) throw new Error("this app-host has no surfaces for apps to draw");
+  return h.surface(name, onEvent as (e: unknown) => void, onEnd);
 }
 
 /** End the app's process. */

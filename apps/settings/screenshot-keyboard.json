@@ -9,7 +9,8 @@
         "value": {
           "mod_key": "ctrl",
           "sys_key": "command",
-          "keys": { "global": { "Mod+Alt+M": "maximize-window", "Sys+Alt+Up": false, "Mod+M": false, "Sys+Alt+Down": false } }
+          "keys": { "global": { "Mod+Alt+M": "maximize-window", "Sys+Alt+Up": false, "Mod+M": false, "Sys+Alt+Down": false } },
+          "pointer": { "duplicate": "Mod" }
         }
       }
     }
