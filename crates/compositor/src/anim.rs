@@ -210,7 +210,8 @@ struct Track {
 }
 
 /// How the next tick moves the start of a window's track whose first frame was drawn
-/// ahead: to `frame` before that tick, but at most `most` later than it was.
+/// ahead: to `frame` before that tick, but at most `most` later than it was. It ends
+/// when it would have.
 #[derive(Debug, Clone, Copy)]
 struct Ahead {
     frame: Duration,
@@ -308,7 +309,8 @@ impl Animator {
     /// The first frame of window `node`'s animation, the one just ticked, was spent
     /// drawing it ready to animate, which can take longer than a frame. Rather than
     /// skip what that took, go on from the next tick as if one `frame` had passed,
-    /// putting the animation off by at most `most`. Does nothing past the first frame.
+    /// starting at most `most` later. It ends when it would have, so it runs that much
+    /// faster. Does nothing past the first frame.
     pub fn drawn_ahead(&mut self, node: NodeId, frame: Duration, most: Duration) {
         for channel in [Channel::Opacity, Channel::Morph] {
             if let Some(t) = self.tracks.get_mut(&(node, channel))
@@ -373,7 +375,9 @@ impl Animator {
             let start = *t.start.get_or_insert(now);
             if let Some(Ahead { frame, most }) = t.ahead.take() {
                 let late = now.saturating_duration_since(start).saturating_sub(frame);
-                t.start = Some(start + late.min(most));
+                let late = late.min(most).min(t.duration);
+                t.start = Some(start + late);
+                t.duration -= late;
             }
         }
         let done: Vec<(NodeId, Channel)> = self

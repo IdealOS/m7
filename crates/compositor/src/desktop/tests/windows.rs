@@ -567,22 +567,24 @@ fn ahead(d: &mut Desktop) -> Option<NodeId> {
     crate::overlay::take_ahead(&mut list, |id| d.scene.about_to_open(id), 1.0).map(|l| l.window)
 }
 
-/// How opaque a window is `t` into opening.
-fn opening(t: Duration) -> f32 {
-    crate::anim::Ease::Out.at(t.as_secs_f32() / crate::anim::WINDOW_OPEN.as_secs_f32())
+/// How opaque a window is `t` into opening, if that started `late`.
+fn opening(t: Duration, late: Duration) -> f32 {
+    let d = crate::anim::WINDOW_OPEN - late;
+    crate::anim::Ease::Out.at((t - late).as_secs_f32() / d.as_secs_f32())
 }
 
 #[test]
 fn a_window_drawn_ahead_opens_from_there_and_one_that_isnt_opens_as_ever() {
-    // (Whether the plane took it, how long that frame took, how far along the next is.)
+    // (Whether the plane took it, how long that frame took, how late it starts.)
+    let none = Duration::ZERO;
     let cases = [
-        (true, FRAME, FRAME),             // on time: put off by nothing
-        (true, FRAME + FRAME / 2, FRAME), // half a frame late
-        (true, FRAME * 4, FRAME * 3),     // put off by a frame at most
-        (false, FRAME, FRAME),            // refused, or no plane
-        (false, FRAME * 4, FRAME * 4),
+        (true, FRAME, none),
+        (true, FRAME + FRAME / 2, FRAME / 2),
+        (true, FRAME * 4, FRAME), // a frame at most
+        (false, FRAME, none),     // refused, or no plane
+        (false, FRAME * 4, none),
     ];
-    for (taken, took, along) in cases {
+    for (taken, took, late) in cases {
         let mut d = desk();
         let a = open(&mut d, 7, json!([]));
         let fa = d.apps.frame_of(a).unwrap();
@@ -597,14 +599,16 @@ fn a_window_drawn_ahead_opens_from_there_and_one_that_isnt_opens_as_ever() {
         }
         d.tick(t0 + took);
         let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
-        assert!((e.opacity - opening(along)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        assert!((e.opacity - opening(took, late)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
         assert_eq!((ahead(&mut d), on_plane(&mut d)), (None, Some(fa)));
-        // Only the first frame can be put off, and it ends no later than a frame on.
+        // Only the first frame can be put off, and it ends when it would have.
         d.scene.drawn_ahead(fa, FRAME, FRAME);
         d.tick(t0 + took + FRAME);
         let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
-        assert!((e.opacity - opening(along + FRAME)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
-        d.tick(t0 + crate::anim::WINDOW_OPEN + FRAME);
+        assert!((e.opacity - opening(took + FRAME, late)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        d.tick(t0 + crate::anim::WINDOW_OPEN - FRAME / 4);
+        assert!(layer_effect(&mut d, fa).expect("drawn").is_some(), "still opening");
+        d.tick(t0 + crate::anim::WINDOW_OPEN);
         assert_eq!(layer_effect(&mut d, fa), Some(None), "open, and shown");
     }
 }
@@ -623,8 +627,8 @@ fn of_several_windows_opening_at_once_the_top_one_is_drawn_ahead() {
     d.scene.drawn_ahead(fb, FRAME, FRAME);
     d.tick(t0 + FRAME * 3);
     let e = |d: &mut Desktop, f| layer_effect(d, f).expect("drawn").expect("opening").opacity;
-    assert!((e(&mut d, fb) - opening(FRAME * 2)).abs() < 1e-3);
-    assert!((e(&mut d, fa) - opening(FRAME * 3)).abs() < 1e-3, "the other as ever");
+    assert!((e(&mut d, fb) - opening(FRAME * 3, FRAME)).abs() < 1e-3);
+    assert!((e(&mut d, fa) - opening(FRAME * 3, Duration::ZERO)).abs() < 1e-3, "the other as ever");
     assert_eq!((on_plane(&mut d), ahead(&mut d)), (Some(fb), None));
 }
 

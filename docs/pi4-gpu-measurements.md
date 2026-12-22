@@ -824,42 +824,52 @@ where it changed over. Opening and closing draw as before.
 
 **Drawing an opening window ahead: `display.buffered_windows` off,
 `display.gpu_overlap` on.** An opening window's first frame is invisible, so that's
-when it's drawn into the plane's buffer, and its animation goes on from there, put off
-by one refresh at most (`overlay::take_ahead`, `Animator::drawn_ahead`). One test
-build, with this off (before), on (after), and on with no such limit. Two batches of
-two rounds each, in the order before, after, no limit, no limit, after, before: 12
-openings of each, 4 each of Clock, Calendar and Contacts. Times are from the window's
-first content being ready to the page flip that showed the frame, so they include the
-GPU.
+when it's drawn into the plane's buffer (`overlay::take_ahead`). Its animation goes on
+from there, starting one refresh late at most and running that much faster, so it ends
+when it would have (`Animator::drawn_ahead`). One test build, with this off (before),
+on (after), and on without running faster. Six batches in one lease, in the order
+before, not faster, after, after, not faster, before: 18 openings of each, 6 each of
+Clock, Calendar and Contacts. Times are from the window's first content being ready to
+the page flip that showed the frame, so they include the GPU.
 
-| Median (worst) | Before | After | No limit |
+| Median (worst) | Before | After | Not faster |
 |---|---|---|---|
-| First visible frame | 82 ms (118) | **52 ms** (102) | 54 ms (87) |
-| Its opacity | 42% (70%) | **23%** (42%) | 23% (23%) |
-| Biggest step in opacity | 44% | **23%** | 23% |
-| Visible frames before it's fully open | 8 | 10 | 11 |
-| Longest wait between two of them | 17 ms (83) | 25 ms (100) | 34 ms (100) |
-| Fully open | **217 ms** (300) | 248 ms (306) | 261 ms (321) |
+| First visible frame | 70 ms (96) | **52 ms** (94) | 55 ms (103) |
+| Its opacity | 42% (71%) | **25%** (45%) | 23% (42%) |
+| 98% opaque | 166 ms (279) | 165 ms (278) | 180 ms (304) |
+| Animation over | 216 ms (298) | 216 ms (283) | **241 ms** (320) |
+| Clock: first visible, over | 67, 212 ms | 35, 215 ms | 40, 220 ms |
+| Calendar: first visible, over | 84, 279 ms | 79, 277 ms | 81, 292 ms |
+| Contacts: first visible, over | 73, 211 ms | 52, 209 ms | 55, 238 ms |
 
 The compositor's own frame times for the same openings, without the GPU:
 
 | | First, median | Second, median | Later, p50 / p99 | Slowest after the first, median | Total | On time |
 |---|---|---|---|---|---|---|
-| Before | 36.7 ms | 19.2 ms | 0.7 / 8.1 ms | 19.2 ms | 61 ms | 96% |
-| After | 1.1 ms | 1.1 ms | 0.6 / 34.8 ms | 10.0 ms | 25 ms | 97% |
+| Before | 35.2 ms | 14.2 ms | 0.6 / 10.6 ms | 14.2 ms | 58 ms | 97% |
+| After | 1.1 ms | 0.8 ms | 0.6 / 7.5 ms | 1.0 ms | 7 ms | 100% |
+| Not faster | 1.1 ms | 0.8 ms | 0.6 / 35.0 ms | 6.7 ms | 18 ms | 98% |
 
-The drawing ahead isn't always counted in the second table, so its totals flatter the
-change: go by the first. Windows show 30 ms sooner and fade in rather than pop in, and
-are fully open 31 ms later: 7 ms for Clock, 35 ms for Contacts, none for Calendar. The
-longest waits (66 to 100 ms) are all Calendar's, before and after. Without the limit
-nothing more is gained and they're open later still, so the limit stays.
+The drawing ahead isn't always counted in the second table, so its first frames and
+totals flatter the change: go by the first table.
 
 There's one plane: of several windows opening at once, the top one is drawn ahead, and
-the others open on the GPU as before. That's tested, but wasn't timed.
+the others open on the GPU as before. Those with Files and Tasks, all five opened at
+once and closed at once, 6 times each:
 
-Closing didn't change. Its first frame took a median of 31.0 and 30.8 ms in the two
-batches before, and 31.8 and 37.5 ms in the two after: the same build with the same
-settings varies by 6 ms, so the 31 to 33 ms in the table before this is no change.
+| Median (worst) | Before | After |
+|---|---|---|
+| Each window first visible | 182 ms (300) | 173 ms (270) |
+| Its opacity | 70% (93%) | 70% (93%) |
+| Its animation over | 319 ms (508) | 316 ms (501) |
+| Opening, total of frame times | 386 ms | 337 ms |
+| Closing, total of frame times | 92 ms | 124 ms |
+
+Five at once are GPU-bound, and open about as before. Closing five took 119
+to 140 ms after and 84 to 120 before, all of it in the frame that draws the top window
+onto the plane. Both draw it once and nothing in the change touches closing, so why
+isn't known. Closing one didn't change: its first frame took a median of 32 to 35 ms
+in each of the six batches, so the 31 to 33 ms in the table before this is no change.
 
 Limits: only six widgets were under the animating windows, against #167's 20 app
 windows. The five-window cases have 4 runs each, and closing five with both
