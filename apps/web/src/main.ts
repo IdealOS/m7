@@ -23,13 +23,14 @@ import {
   toolbar,
   vstack,
   web,
+  type LoginChoice,
   type PageLogins,
 } from "@idealos/sdk";
 import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
 import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, recorder, VISIT, visitOf } from "./history.ts";
-import { filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
+import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
 import { gate } from "./ready.ts";
-import { clearDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
+import { clearDialog, fillDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
 import style from "./style.css";
 
 const START = "https://servo.org";
@@ -124,6 +125,22 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
   const setNote = (text: string) => setNoted({ text, at: address() });
 
   const keys = memo(() => keyMenu(found()));
+  // A login from another address of the site, to agree to; only while the page
+  // is where it was when it was picked.
+  const [asked, setAsked] = signal<Asked | null>(null);
+  const toAgree = memo(() => {
+    const a = asked();
+    return a && a.origin === found()?.origin ? a : null;
+  });
+  const fill = (login: LoginChoice, related: boolean) => {
+    const plain = insecure(found());
+    write("fill in the password", () =>
+      page.fill(login.id, { related }).then((f) => {
+        const said = filledText(f.fields);
+        setNote(said || (plain ? "Filled in, but this page isn't secure: the password can be read on its way." : ""));
+      }),
+    );
+  };
   const chooseLogin = (option: string) => {
     setNote("");
     const menu = keys();
@@ -132,14 +149,10 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
       return;
     }
     const login = menu?.logins.get(option);
-    if (!login) return;
-    const plain = insecure(found());
-    write("fill in the password", () =>
-      page.fill(login).then((f) => {
-        const said = filledText(f.fields);
-        setNote(said || (plain ? "Filled in, but this page isn't secure: the password can be read on its way." : ""));
-      }),
-    );
+    const origin = found()?.origin;
+    if (!login || !origin) return;
+    if (login.site) setAsked({ login, origin });
+    else fill(login, false);
   };
 
   /** Run a write, saying so if it fails. */
@@ -240,6 +253,14 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
         write("rename the bookmark", () => db.update(b.id, { title: name }));
       },
       onCancel: () => setRenaming(null),
+    }),
+    fillDialog({
+      asked: toAgree,
+      onFill: (a) => {
+        setAsked(null);
+        fill(a.login, true);
+      },
+      onCancel: () => setAsked(null),
     }),
     clearDialog({
       shown: clearing,

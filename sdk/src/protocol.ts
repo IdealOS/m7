@@ -1452,9 +1452,10 @@ export type FieldChangeInfo = {
 
 /**
  * Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the
- * page's sign-in form.
+ * page's sign-in form. A login with a `site` is refused unless `related` says the
+ * person agreed to it.
  */
-export type FillParams = { id: string; login: string };
+export type FillParams = { id: string; login: string; related?: boolean };
 
 /** Result of `fill`. */
 export type Filled = {
@@ -1528,9 +1529,17 @@ export type FrameStats = {
 
 /**
  * Params of `get`. Web must name the page's `origin`, and gets the login only if
- * it's for that origin.
+ * it's for that origin (or, with `related`, for another address of its site).
  */
-export type GetLoginParams = { id: string; origin?: string | null };
+export type GetLoginParams = {
+  id: string;
+  origin?: string | null;
+  /**
+   * Web only: the person agreed to use a login saved for another address of the
+   * same site (one of `matches`' `related`) on this page.
+   */
+  related?: boolean;
+};
 
 /** Result of `get`. */
 export type GetResult = { value: string };
@@ -2294,7 +2303,16 @@ export type Login = {
 };
 
 /** A saved login as `logins` offers it: no password. */
-export type LoginChoice = { id: string; title: string; username: string };
+export type LoginChoice = {
+  id: string;
+  title: string;
+  username: string;
+  /**
+   * The origin it was saved for, if that isn't the page's but another address
+   * of the same site. The person has to agree before it's filled in.
+   */
+  site?: string | null;
+};
 
 /** Params of `delete`. */
 export type LoginIdParams = { id: string };
@@ -3015,7 +3033,10 @@ export type PageLogins = {
   form: boolean;
   /** The vault is locked, so its logins aren't known: `unlock` to ask. */
   locked: boolean;
-  /** The saved logins for the origin, by title. Empty while locked. */
+  /**
+   * The saved logins for the origin, by title, and after them those for other
+   * addresses of the same site (with their `site`). Empty while locked.
+   */
   logins: LoginChoice[];
   /** The page's origin (`https://bsky.app`); none for a page that isn't http or https. */
   origin?: string | null;
@@ -3830,7 +3851,16 @@ export type SavedLogin = {
 };
 
 /** Result of `list` and `matches`, sorted by title (case ignored). */
-export type SavedLoginsResult = { entries: LoginSummary[] };
+export type SavedLoginsResult = {
+  entries: LoginSummary[];
+  /**
+   * From `matches`: logins saved for another address of the same site
+   * (`google.com` for `accounts.google.com`), to fill in only once the person
+   * agrees, each with only its addresses of that site. Empty for a page that isn't
+   * https.
+   */
+  related?: LoginSummary[];
+};
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
@@ -4178,9 +4208,10 @@ export type SurfaceInput =
   | { kind: "button"; x: number; y: number; button: Button; pressed: boolean }
   /**
    * The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-   * moves the view down the page, as the web's `deltaY` does.
+   * moves the view down the page, as the web's `deltaY` does. `mods` are the
+   * modifier keys held meanwhile (none, if left out).
    */
-  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number; mods?: Mods }
   /**
    * A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
    * character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).

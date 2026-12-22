@@ -502,3 +502,58 @@ fn windows_tile_to_halves_and_center_at_their_own_size() {
     assert!(!d.apps.is_maximized(w));
     assert_eq!(rect(&d).w, before.w);
 }
+
+/// Which window would go on a display plane now, as the KMS backend asks (#380).
+fn on_plane(d: &mut Desktop) -> Option<NodeId> {
+    let mut list = d.draw_list();
+    let may = |id| d.scene.animates_on_plane(id);
+    crate::overlay::take_window(&mut list, d.wm.dragged(), may, 1.0).map(|l| l.window)
+}
+
+#[test]
+fn windows_open_and_close_on_a_display_plane_and_minimize_restore_and_zoom_off_it() {
+    use crate::winanim::MinimizeEffect;
+    for (how, reduce) in
+        [(MinimizeEffect::Scale, false), (MinimizeEffect::Genie, false), (MinimizeEffect::Scale, true)]
+    {
+        let mut d = desk();
+        d.call(Call::MinimizeEffect { how });
+        d.call(Call::ReduceMotion { on: reduce });
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        let t0 = Instant::now();
+        // The helper ends the animation: open it again.
+        d.scene.animate_window(fa, crate::winanim::open(reduce));
+        // Ticks the start, then the middle of the animation just begun.
+        let mut at = t0;
+        let mut midway = |d: &mut Desktop| {
+            at += Duration::from_secs(2);
+            d.tick(at);
+            at += Duration::from_millis(40);
+            d.tick(at);
+            assert!(d.scene.windows_animating());
+        };
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), Some(fa), "opening, {how:?} {reduce}");
+        d.scene.end_window_animation(fa);
+        assert_eq!(on_plane(&mut d), None, "open");
+
+        d.minimize(fa);
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "minimizing, {how:?} {reduce}");
+        d.restore(fa);
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "restoring, {how:?} {reduce}");
+        d.scene.end_window_animation(fa);
+        d.maximize_top();
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "zooming, {how:?} {reduce}");
+        d.maximize_top();
+        d.scene.end_window_animation(fa);
+        d.scene.end_window_animation(crate::scene::snapshot_id(fa));
+
+        d.call(Call::Cancel { id: 7 });
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), Some(fa), "closing, {how:?} {reduce}");
+    }
+}

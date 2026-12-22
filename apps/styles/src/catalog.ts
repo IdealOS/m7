@@ -244,7 +244,7 @@ export function statePart(part: Part, state: State): Part {
   return { ...part, selector: { ...part.selector, state }, states: [], reads: part.reads.filter((p) => !SIZED.has(p)) };
 }
 
-/** The sections for a sheet with these rules: the catalog's that its target can
+/** The sections for a sheet with these rules (with those an app came with): the catalog's that its target can
  * style, and one for what else it has (and `added`, about to be). */
 export function sections(rules: readonly Rule[], target: "system" | "app", added: readonly Selector[] = []): Section[] {
   const own = new Map<string, { selector: Selector; used: State[] }>();
@@ -258,7 +258,7 @@ export function sections(rules: readonly Rule[], target: "system" | "app", added
     ...(target === "system"
       ? SECTIONS
       : SECTIONS.filter((s) => !s.system).map((s) => ({ ...s, parts: s.parts.filter((p) => !p.system) }))),
-    { id: CLASSES, title: "Your classes", parts: [...own.values()].map((c) => classPart(c.selector, c.used)) },
+    { id: CLASSES, title: target === "system" ? "Your classes" : "The app's classes", parts: [...own.values()].map((c) => classPart(c.selector, c.used)) },
   ];
 }
 

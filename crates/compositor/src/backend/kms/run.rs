@@ -424,10 +424,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            // The window being dragged, or one animating, goes on a plane of its own
-            // while nothing covers it: drawn into the plane's buffer (once, unless it
-            // changes), and out of what's drawn. One the plane can't show is put
-            // back. Not with video on a plane (it may be in the window) or sharing.
+            // The window being dragged, or one opening or closing, goes on a plane of
+            // its own while nothing covers it: drawn into the plane's buffer (once,
+            // unless it changes), and out of what's drawn. One the plane can't show is
+            // put back. Not with video on a plane (it may be in the window) or sharing.
             // The background on a plane under the frame (#108), drawn into its own
             // buffers at its own rate (snow too, at half size: #716) and left out
             // of the frame.
@@ -453,8 +453,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 damage.invalidate();
                 log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
             }
+            let (dragged, may) = (desktop.wm.dragged(), |id| desktop.scene.animates_on_plane(id));
             let lifted = if opts.overlay_windows && video.is_none() && planes && display.has_window_plane() {
-                crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
+                crate::overlay::take_window(&mut list, dragged, may, 1.0).and_then(|lifted| {
                     let show = match display.prepare_window(&mut target, &lifted, 1.0) {
                         Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
                         Ok(_) => None,

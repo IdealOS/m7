@@ -42,8 +42,8 @@ pub struct Options {
     /// drawing it (see [`crate::overlay`]). On by default; `--video-plane off` draws
     /// every video on the GPU, to compare.
     pub video_plane: bool,
-    /// The KMS backend shows the window being dragged, or one animating, on an
-    /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
+    /// The KMS backend shows the window being dragged, or one opening or closing, on
+    /// an overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
     /// The KMS backend shows a canvas with many children on an overlay plane of its

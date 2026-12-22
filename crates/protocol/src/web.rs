@@ -139,7 +139,8 @@ pub struct PageLogins {
     pub form: bool,
     /// The vault is locked, so its logins aren't known: `unlock` to ask.
     pub locked: bool,
-    /// The saved logins for the origin, by title. Empty while locked.
+    /// The saved logins for the origin, by title, and after them those for other
+    /// addresses of the same site (with their `site`). Empty while locked.
     pub logins: Vec<LoginChoice>,
 }
 
@@ -150,15 +151,22 @@ pub struct LoginChoice {
     pub id: String,
     pub title: String,
     pub username: String,
+    /// The origin it was saved for, if that isn't the page's but another address
+    /// of the same site. The person has to agree before it's filled in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
 }
 
 /// Params of `fill`: put saved login `login` (a [`LoginChoice`]'s id) into the
-/// page's sign-in form.
+/// page's sign-in form. A login with a `site` is refused unless `related` says the
+/// person agreed to it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FillParams {
     pub id: String,
     pub login: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub related: bool,
 }
 
 /// Result of `fill`.

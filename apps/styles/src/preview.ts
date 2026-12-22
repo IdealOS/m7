@@ -1,7 +1,7 @@
 // The preview: a sample of each section's elements, the ones open in the panel
 // or, with none open, all of them. Edits to the system sheet show in it as they
-// apply; an app's sheet is put on the preview alone (a node's `style`), so it
-// shows here as it does in that app's windows. Clicking one opens its section
+// apply; an app's (the one it came with, then the edits) is put on the preview
+// alone (a node's `style`), so it shows here as it does in that app's windows. Clicking one opens its section
 // in the panel. Above them, the part being styled in each of its states (strip.ts).
 
 import {
@@ -157,12 +157,15 @@ export function previewPane(e: Editing, sections: readonly { id: string; title: 
     return now.length === 0 || now.includes("theme") || now.includes(id);
   };
   return vstack(
-    { grow: 1, gap: 0, style: () => (system() ? null : e.css()) },
+    { grow: 1, gap: 0, style: () => (system() ? null : `${e.shipped()}\n${e.css()}`) },
     stateStrip(panel, barHeight),
     scroll(
       { padding: 16, gap: 16, grow: 1 },
       label({
-        text: "These samples show this sheet over the system's. The app's windows also have the sheet it came with.",
+        text: () =>
+          e.shipped() === ""
+            ? "No sheet was found with this app: these samples show your edits over the system's sheet."
+            : "These samples show the sheet the app came with, with your edits over it.",
         color: "$muted",
         hidden: system,
       }),

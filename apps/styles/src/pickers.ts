@@ -33,7 +33,7 @@ export function pickers(e: Editing, installed: readonly string[], icons: readonl
   const shown = (c: Color | null) => c && shownColor(resolve(printColor(c), lookup));
   // Every variable, with what it comes to in the theme shown.
   const all = memo(() => {
-    const names = new Set([...variableValues(e.builtin()).keys(), ...variableValues(e.css()).keys()]);
+    const names = new Set([...variableValues(e.builtin()).keys(), ...variableValues(e.shipped()).keys(), ...variableValues(e.css()).keys()]);
     return [...names].map((name) => ({ name, value: resolve(`var(${name})`, lookup) }));
   });
   // The one the picker is choosing for can't be itself.

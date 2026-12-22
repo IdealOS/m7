@@ -867,8 +867,8 @@ nothing but the Passwords app and Web sees a password.
 | `reset_passphrase` | `{recovery_code, new}` | null; unlocked | compositor, tools |
 | `set_reset_key` | `{key}` | null | backupd |
 | `list` | none | `{entries}`: `{id, title, origins, username, modified, last_used?}` by title | Passwords app, compositor, tools |
-| `matches` | `{origin}` | `{entries}` for exactly that origin | Passwords app, Web |
-| `get` | `{id, origin?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
+| `matches` | `{origin}` | `{entries, related?}`: those for exactly that origin, and those for another address of its site | Passwords app, Web |
+| `get` | `{id, origin?, related?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
 | `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
 | `delete` | `{id}` | null | Passwords app |
 | `restore` | `{file}` | `{brought_back, other_vault}` | backupd |
@@ -892,6 +892,12 @@ or `no_code` if none can). The vault key is sealed to a public key that comes fr
 code (`docs/backup-encryption.md`), which backupd gives passwordsd (`set_reset_key`) at
 setup, and it counts from when the vault is next unlocked. Nothing on the device can
 open it without the code. `can_reset` in `status` says whether there is one.
+
+A login saved for another address of a page's site (`google.com` on
+`accounts.google.com`) is in `related`, and Web gets it only with `related: true`,
+once the person has agreed. A site is what's registered under a suffix of the public
+suffix list, so neighbours under `co.uk` or `github.io` aren't one, and neither are IP
+addresses or local names. A page that isn't https has no `related` logins.
 
 Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
 down to one. From Web, `put` without an `id` saves a login for its `origin`
@@ -925,13 +931,14 @@ fetches pages itself, so they need no network grant.
 | `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
-| `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username}]}`: the vault's logins for the page's origin, and whether it has a field to fill; `unlock` asks for the passphrase first |
-| `fill` | `{id, login}` | `{fields}`: how many fields of the page's sign-in form it filled |
+| `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username, site?}]}`: the vault's logins for the page's origin, then those for other addresses of its site (`site` says which), and whether it has a field to fill; `unlock` asks for the passphrase first |
+| `fill` | `{id, login, related?}` | `{fields}`: how many fields of the page's sign-in form it filled |
 
 Saved passwords go from the vault (passwordsd) into the page through
 browser-host, never through the app: the origin is browser-host's own for the
 page, and the app sees titles and usernames only. A fill runs only when asked,
-in the top-level page, and only for a login saved for that origin.
+in the top-level page, and only for a login saved for that origin, or for another
+address of its site when `related` says the person agreed.
 
 An app shows a page with a `surface` node (`service: "web"`, `id`); cancelling
 `open` closes the page. A page belongs to whoever opened it. At most 8 are open.
@@ -955,9 +962,9 @@ never pass through the app. Every surface service has these methods:
 Sizes and positions are in the surface's pixels; `scale` is how many make one of
 the screen's logical pixels (a page's CSS pixel). Buffers are 8-bit RGBA, top row
 first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
-y, dx, dy}` (positive `dy` goes down the page), `key {key, pressed, mods}`
+y, dx, dy, mods}` (positive `dy` goes down the page), `key {key, pressed, mods}`
 (`key` as the web's `KeyboardEvent.key`), `focus {on}` and `edit {action,
-text}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
+text}`. `mods` are the modifier keys held: `{shift?, ctrl?, alt?, logo?}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
 `copy`, `cut`, `paste`, `select_all`), from Command or Ctrl with C, X, V or A
 or from the Edit menu, sent to `web` surfaces instead of those keys; a paste
 carries the clipboard's `text`, so the service never reads the clipboard
@@ -1650,8 +1657,10 @@ look. Three ways to edit:
 - The **Style Editor** app: a panel with a section for each kind of element,
   whose values are edits to the document's text; a preview; and a code pane with
   the text, bound to the document. Changes made the other two ways show in it
-  as they happen. (It doesn't know an app's own sheet, only the built-in one and
-  the edits, so a value the app itself sets shows as built in.)
+  as they happen. An app's own sheet is its App document's `style`: the
+  `style.css` beside its entry module, saved when it's installed. The preview
+  shows it with the edits over it, and the panel marks the values it sets. A
+  sheet the app changes while it runs (`set_style`) isn't in either.
 - `osctl style get [system | app:ID | builtin]`, `set TARGET FILE` (`-` for
   standard input; it lists what each mistake leaves out), `check FILE` (fails
   with every mistake) and `reset TARGET`.

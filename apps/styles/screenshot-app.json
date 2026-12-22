@@ -1,0 +1,32 @@
+{
+  "docs": [
+    {
+      "type": "App",
+      "data": {
+        "id": "org.example.recipes",
+        "name": "Recipes",
+        "style": "/* Recipes */\n:root { --accent: #0f766e; --accent-hover: #0d9488; --radius: 14px; }\nbutton { background: linear-gradient(#ffffff, #e6f4f1); border-color: #7fb8ae; }\n.primary { background: linear-gradient(#0d9488, #0f766e); font-weight: bold; }\n.step { color: var(--accent); font-size: 15px; }\n"
+      }
+    },
+    {
+      "type": "StyleSheet",
+      "data": {
+        "target": "system",
+        "css": ""
+      }
+    },
+    {
+      "type": "StyleSheet",
+      "data": {
+        "target": "app:org.example.recipes",
+        "css": "button { border-color: #b45309; }\n"
+      }
+    }
+  ],
+  "steps": [
+    "System",
+    "Recipes",
+    "Button"
+  ],
+  "fit": false
+}
