@@ -774,6 +774,19 @@ async fn an_app_s_page_is_saved_as_a_pdf_when_the_user_says_so() {
     assert_eq!(mail.request(SERVICE, "jobs", Value::Null).await.unwrap(), json!({"jobs": []}));
 }
 
+/// Asks to print a page, answers to save it, and gives the error the app gets.
+async fn fails(s: &mut Setup) -> (String, String) {
+    let tool = s.tool.clone();
+    let page = json!({"page": {"title": "x", "text": "y"}});
+    let asking = tokio::spawn(async move { tool.request(SERVICE, "ask", page).await });
+    let (id, _) = s.dialog().await;
+    s.compositor.respond(id, Ok(json!({"save": {"paper": "na_letter_8.5x11in"}}))).await.unwrap();
+    match asking.await.unwrap().unwrap_err() {
+        CallError::Bus(e) => (e.code, e.message),
+        e => panic!("{e}"),
+    }
+}
+
 #[tokio::test]
 async fn a_document_isnt_offered_to_be_saved_and_a_failed_save_says_why() {
     let mut s = Setup::start("unsaved", vec![]).await;
@@ -784,23 +797,12 @@ async fn a_document_isnt_offered_to_be_saved_and_a_failed_save_says_why() {
     assert_eq!(about.get("can_save"), None, "{about}");
     // Whatever the answer says.
     let save = json!({"save": {"paper": "na_letter_8.5x11in"}});
-    s.compositor.respond(id, Ok(save.clone())).await.unwrap();
+    s.compositor.respond(id, Ok(save)).await.unwrap();
     assert_eq!(asking.await.unwrap().unwrap(), json!({}));
 
-    let mut fails = async || {
-        let tool = s.tool.clone();
-        let page = json!({"page": {"title": "x", "text": "y"}});
-        let asking = tokio::spawn(async move { tool.request(SERVICE, "ask", page).await });
-        let (id, _) = s.dialog().await;
-        s.compositor.respond(id, Ok(save.clone())).await.unwrap();
-        match asking.await.unwrap().unwrap_err() {
-            CallError::Bus(e) => (e.code, e.message),
-            e => panic!("{e}"),
-        }
-    };
-    let (failed, _) = fails().await;
+    let (failed, _) = fails(&mut s).await;
     assert_eq!(failed, code::NOT_SAVED, "importd isn't running");
     let full = protocol::BusError { code: "unreachable".into(), message: "the disk is full".into() };
     let _told = importing(&s, Err(full)).await;
-    assert_eq!(fails().await, (code::NOT_SAVED.to_owned(), "the disk is full".to_owned()));
+    assert_eq!(fails(&mut s).await, (code::NOT_SAVED.to_owned(), "the disk is full".to_owned()));
 }
