@@ -298,6 +298,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::OpenResult>();
     g.subschema_for::<protocol::import::CopiedFile>();
     g.subschema_for::<protocol::import::TextFile>();
+    g.subschema_for::<protocol::import::SaveTextParams>();
+    g.subschema_for::<protocol::import::DeleteTextParams>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();

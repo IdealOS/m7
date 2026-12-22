@@ -2292,6 +2292,22 @@
       ],
       "type": "object"
     },
+    "DeleteTextParams": {
+      "description": "Params of `delete_text`: delete the file at `path` on the USB drive with this\n`serial`.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "serial": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "path"
+      ],
+      "type": "object"
+    },
     "DescribeKeymapParams": {
       "description": "Params of `describe_keymap`: what every action's keys are with a keymap\nprofile, in use or not. Only Settings and tools may ask.",
       "properties": {
@@ -9413,6 +9429,26 @@
           "default": "cpu"
         }
       },
+      "type": "object"
+    },
+    "SaveTextParams": {
+      "description": "Params of `save_text`: make file `name`, which mustn't be there yet, at the top of\nthe USB drive with this `serial`.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "serial": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "name",
+        "text"
+      ],
       "type": "object"
     },
     "SavedLogin": {

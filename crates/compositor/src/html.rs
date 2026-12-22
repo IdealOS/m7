@@ -358,7 +358,7 @@ impl Cache {
         Font {
             families,
             size: f.size,
-            weight: f.weight,
+            weight: osfonts::html_weight(f),
             italic: f.italic,
             icon_gap: None,
             letter_spacing: 0.0,
@@ -496,6 +496,10 @@ impl Measure for Measurer<'_> {
     fn width(&mut self, text: &str, font: &hl::Font) -> f32 {
         self.cache.width(self.fonts, text, font)
     }
+
+    fn normal_line_height(&mut self, font: &hl::Font) -> f32 {
+        osfonts::html_line_height(self.fonts, font)
+    }
 }
 
 /// Exact corners `s` times their size.
@@ -583,6 +587,85 @@ fn solid(rect: Rect, color: Rgba) -> Item {
         exact: None,
         dash: Dash::Solid,
     }
+}
+
+/// A `<summary>`'s disclosure triangle for text `size` big on a baseline from
+/// `x`, `y`: Chrome's, 0.66 em wide and centred a third of an em up. The
+/// system's fonts don't have simplehtml's `▸` and `▾`, but Inter has larger
+/// ones, drawn smaller.
+fn triangle([x, y]: [f32; 2], size: f32, open: bool, color: Rgba) -> Item {
+    // Where Inter's are, in ems: their left edge and their middle's height.
+    let (text, left, middle) = if open { ("▼", 0.049, 0.341) } else { ("▶", 0.093, 0.364) };
+    let em = size * 0.725;
+    // A line's baseline in the renderer: Inter's ascent and descent (0.969 and
+    // 0.242 em) centred in 1.3 em.
+    let baseline = em * (0.65 + (0.969 - 0.242) / 2.0);
+    let top = y - size * 0.33 + em * middle - baseline;
+    let font = Font {
+        families: std::sync::Arc::from([crate::fonts::UI_FAMILY.to_owned()]),
+        size: em,
+        ..Font::default()
+    };
+    Item::Text {
+        rect: Rect { x: x - em * left, y: top, w: em * 2.0, h: (em * 1.3).ceil() },
+        text: text.into(),
+        font,
+        color,
+    }
+}
+
+/// Draws a border with round corners whose sides aren't all alike as one
+/// shape, where quads can: one the colour of the fill it's on (a button padded
+/// by its border), or one with sides missing (part of an inline box that goes
+/// on over lines). Whether it did.
+fn uneven_rounded(
+    items: &mut Vec<Item>,
+    r: Rect,
+    widths: &[f32; 4],
+    shown: &[bool; 4],
+    colors: &[simplehtml::Rgba; 4],
+    styles: &[BorderStyle; 4],
+    radius: &Corners,
+) -> bool {
+    let Some(first) = (0..4).find(|&i| shown[i]) else { return false };
+    let alike = (0..4).all(|i| !shown[i] || (colors[i] == colors[first] && styles[i] == BorderStyle::Solid));
+    if !alike || radius.is_square() {
+        return false;
+    }
+    let (radius_of, square, exact) = round(radius);
+    let ink = rgba(colors[first]);
+    // The fill behind it, of the same colour, has the whole shape.
+    if colors[first].0[3] == 255
+        && matches!(items.last(), Some(Item::Quad { rect, color, border_width, radius, square: s, exact: e, .. })
+            if *rect == r && *color == ink && *border_width == 0.0
+                && (*radius, *s, *e) == (radius_of, square, exact))
+    {
+        return true;
+    }
+    // Sides missing, the others as wide as each other: a whole border that
+    // reaches past the missing ones, cut to the box. Corners there are square.
+    let w = widths[first];
+    // Each corner is between the side before it and its own.
+    let open = |corner: usize| !shown[corner] || !shown[(corner + 3) % 4];
+    let square_there = radius.get().iter().enumerate().all(|(i, &[x, y])| !open(i) || x <= 0.0 || y <= 0.0);
+    if !(0..4).all(|i| !shown[i] || widths[i] == w) || !square_there {
+        return false;
+    }
+    let past = |i: usize| if shown[i] { 0.0 } else { w + 1.0 };
+    let [t, rt, b, l] = std::array::from_fn(past);
+    items.push(Item::Clip(r));
+    items.push(Item::Quad {
+        rect: Rect { x: r.x - l, y: r.y - t, w: r.w + l + rt, h: r.h + t + b },
+        color: Rgba::TRANSPARENT,
+        border_color: ink,
+        border_width: w,
+        radius: radius_of,
+        square,
+        exact,
+        dash: Dash::Solid,
+    });
+    items.push(Item::EndClip);
+    true
 }
 
 /// One side's border in `style` along `rect`: one quad, dashed or dotted
@@ -939,6 +1022,9 @@ pub fn lay_out_until(
                     });
                     continue;
                 }
+                if uneven_rounded(&mut items, r, &widths, &shown, &colors, &styles, &radius) {
+                    continue;
+                }
                 // Uneven sides: a bar for each, in dashes or dots as its side is.
                 let [t, rt, b, l] = widths;
                 let sides = [
@@ -952,6 +1038,14 @@ pub fn lay_out_until(
                         styled_bar(&mut items, sides[i], rgba(colors[i]), styles[i]);
                     }
                 }
+            }
+            // A <summary>'s marker, not such a character in its text.
+            Paint::Text { x, y, text, font, color, node, .. }
+                if (text == "▸" || text == "▾")
+                    && !matches!(doc.nodes[node as usize].kind, simplehtml::Kind::Text(_)) =>
+            {
+                sources.push((items.len() as u32, node));
+                items.push(triangle([x, y], font.size, text == "▾", rgba(color)));
             }
             Paint::Text { x, y, w, text, font, color, letter_spacing, node } => {
                 // Layout measured the run word by word, which is what it needs:
@@ -2103,6 +2197,86 @@ mod tests {
                     super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
                 assert!(rect.w >= drawn, "{text:?} drawn {drawn} wide in {rect:?}");
             }
+        }
+    }
+
+    /// What `html` draws, 400 wide.
+    fn items(html: &str) -> Vec<super::Item> {
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let (mut fonts, mut cache) = (crate::fonts::ui_only(), super::Cache::default());
+        super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default()).items
+    }
+
+    #[test]
+    fn a_button_padded_by_its_border_has_round_corners() {
+        // Its sides aren't as wide as each other, and square bars for them
+        // covered the round fill (#534).
+        let button = |fill: &str| {
+            items(&format!(
+                "<body style='margin:0'><a style='display:inline-block;border-radius:6px;background:{fill};\
+                 border:solid #3869d4;border-width:10px 18px'>Go</a></body>"
+            ))
+        };
+        let quads =
+            |items: &[super::Item]| items.iter().filter(|i| matches!(i, super::Item::Quad { .. })).count();
+        let one = button("#3869d4");
+        assert_eq!(quads(&one), 1, "{one:?}");
+        assert!(matches!(one[0], super::Item::Quad { radius: 6.0, square: 0, .. }));
+        assert_eq!(quads(&button("#ffffff")), 5, "its border shows on another colour");
+    }
+
+    #[test]
+    fn a_box_over_two_lines_is_round_at_its_two_ends() {
+        let items = items(
+            "<body style='margin:0;width:200px'><span style='border:2px solid #d0342c;border-radius:8px'>\
+             a marked part that goes on over the end of the line</span></body>",
+        );
+        let parts: Vec<_> = items
+            .windows(3)
+            .filter_map(|w| match w {
+                [
+                    super::Item::Clip(c),
+                    super::Item::Quad { rect, border_width, square, .. },
+                    super::Item::EndClip,
+                ] => Some((*c, *rect, *border_width, *square)),
+                _ => None,
+            })
+            .collect();
+        assert!(parts.len() >= 2, "{items:?}");
+        let (first, last) = (parts[0], parts[parts.len() - 1]);
+        // Its open side is past the cut, and the other isn't.
+        assert!(first.1.x == first.0.x && first.1.x + first.1.w > first.0.x + first.0.w + first.2);
+        assert!(last.1.x < last.0.x - last.2 && last.1.x + last.1.w == last.0.x + last.0.w);
+        assert_eq!((first.3, last.3), (0b0110, 0b1001), "square where it goes on");
+    }
+
+    #[test]
+    fn a_summarys_marker_is_a_triangle_a_font_has() {
+        let html = "<body style='margin:0;font:20px/30px Arial'><details open><summary>A</summary>▸</details>\
+                    <details><summary>B</summary></details></body>";
+        let mut fonts = crate::fonts::ui_only();
+        let texts: Vec<_> = items(html)
+            .into_iter()
+            .filter_map(|i| match i {
+                super::Item::Text { rect, text, font, .. } => Some((rect, text, font)),
+                _ => None,
+            })
+            .collect();
+        let names: Vec<_> = texts.iter().map(|t| t.1.as_str()).collect();
+        assert_eq!(names, ["▼", "A", "▸", "▶", "B"], "one in the page's text is left as it is");
+        for (rect, text, font) in [&texts[0], &texts[3]] {
+            let line = super::line(&mut fonts, text, font);
+            let run = line.layout_runs().next().unwrap();
+            let glyph = run.glyphs[0].physical((0.0, 0.0), 1.0).cache_key;
+            let at = glyphon::SwashCache::new().get_image_uncached(&mut fonts, glyph).unwrap().placement;
+            assert_ne!(glyph.glyph_id, 0, "{text} is in the font");
+            // Within a pixel of 0.66 em (13 px), from the left, its middle on
+            // the line's: a third of an em above the baseline, near 15.
+            assert!((rect.x + at.left as f32).abs() <= 1.0, "{text} starts at {}", rect.x + at.left as f32);
+            assert!((11..=14).contains(&at.width), "{text} is {} wide", at.width);
+            let middle = rect.y + run.line_y - at.top as f32 + at.height as f32 / 2.0;
+            let line_top = if *text == "▼" { 0.0 } else { 60.0 };
+            assert!((middle - line_top - 15.0).abs() <= 2.0, "{text}'s middle is at {middle}");
         }
     }
 

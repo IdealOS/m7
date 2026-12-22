@@ -1205,6 +1205,12 @@ export type DefaultPrinter = {
 };
 
 /**
+ * Params of `delete_text`: delete the file at `path` on the USB drive with this
+ * `serial`.
+ */
+export type DeleteTextParams = { serial: string; path: string };
+
+/**
  * Params of `describe_keymap`: what every action's keys are with a keymap
  * profile, in use or not. Only Settings and tools may ask.
  */
@@ -3897,6 +3903,12 @@ export type SampleParams = {
   processes?: number;
   sort?: ProcessSort;
 };
+
+/**
+ * Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
+ * the USB drive with this `serial`.
+ */
+export type SaveTextParams = { serial: string; name: string; text: string };
 
 /** A whole login, as `get` gives it and as it's sealed in the vault. */
 export type SavedLogin = {

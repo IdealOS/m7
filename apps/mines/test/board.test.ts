@@ -5,7 +5,8 @@ import { test } from "node:test";
 
 import { type Board, chord, emptyBoard, flag, type Game, layField, look, makeGame, minesLeft, reveal, status } from "../src/board.ts";
 import { classic, customSize, MODES, mostMines } from "../src/modes.ts";
-import { square } from "../src/topology.ts";
+import { cellUnder, follow, framed, tiles } from "../src/table.ts";
+import { hexagonal, square, torus } from "../src/topology.ts";
 
 const [beginner, , expert] = classic.sizes;
 
@@ -34,6 +35,114 @@ test("a square's neighbors, and the cell at a place", () => {
   assert.equal(t.cellAt(4, 1), null);
   assert.equal(t.step(0, "left"), 0);
   assert.equal(t.step(0, "down"), 4);
+});
+
+test("a hexagon's neighbors touch it, all round", () => {
+  const t = hexagonal(6, 5);
+  assert.deepEqual(t.neighbors(0), [1, 6]);
+  assert.deepEqual(t.neighbors(8), [2, 3, 7, 9, 14, 15], "in a row to the right");
+  assert.deepEqual(t.neighbors(14), [7, 8, 13, 15, 19, 20], "in a row to the left");
+  // The neighbors are just the cells whose middles are 1 away.
+  for (let a = 0; a < t.count; a++) {
+    const near = Array.from({ length: t.count }, (_, b) => b).filter((b) => b !== a && Math.hypot(t.at(a).x - t.at(b).x, t.at(a).y - t.at(b).y) < 1.01);
+    assert.deepEqual([...t.neighbors(a)].sort((p, q) => p - q), near);
+  }
+});
+
+test("a click just inside a hexagon's corners and edges is on it, and just outside isn't", () => {
+  const t = hexagonal(6, 5);
+  const corners = t.shape.corners!;
+  const [cx, cy] = [t.shape.w / 2, t.shape.h / 2];
+  for (let c = 0; c < t.count; c++) {
+    const at = t.at(c);
+    corners.forEach((p, i) => {
+      const q = corners[(i + 1) % corners.length];
+      for (const edge of [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]) {
+        const place = (k: number) => t.cellAt(at.x + cx + (edge.x - cx) * k, at.y + cy + (edge.y - cy) * k);
+        assert.equal(place(0.98), c);
+        const next = place(1.02);
+        assert.ok(next === null || t.neighbors(c).includes(next));
+      }
+    });
+  }
+  assert.equal(t.cellAt(0.02, 0.02), null, "the notch at the corner of the board");
+  assert.equal(t.cellAt(-5, -5), null);
+  assert.equal(t.cellAt(t.width + 3, t.height + 3), null);
+});
+
+test("on hexagons, the arrows go along the row and zigzag up and down, to touching cells", () => {
+  const t = hexagonal(6, 5);
+  assert.equal(t.step(8, "left"), 7);
+  assert.equal(t.step(8, "down"), 14);
+  assert.equal(t.step(14, "down"), 20);
+  assert.equal(t.step(2, "up"), 2);
+  assert.equal(t.step(5, "right"), 5);
+  for (let c = 0; c < t.count; c++) {
+    for (const dir of ["left", "right", "up", "down"] as const) {
+      const to = t.step(c, dir);
+      assert.ok(to === c || t.neighbors(c).includes(to));
+    }
+  }
+});
+
+test("a board that wraps gives every cell eight neighbors, across the edges", () => {
+  const t = torus(6, 5);
+  assert.deepEqual([...t.neighbors(0)].sort((a, b) => a - b), [1, 5, 6, 7, 11, 24, 25, 29]);
+  for (let c = 0; c < t.count; c++) {
+    assert.equal(new Set(t.neighbors(c)).size, 8);
+    for (const n of t.neighbors(c)) assert.ok(t.neighbors(n).includes(c));
+  }
+  assert.equal(t.step(0, "left"), 5);
+  assert.equal(t.step(0, "up"), 24);
+  assert.equal(t.step(29, "right"), 24);
+  assert.equal(t.step(29, "down"), 5);
+});
+
+test("opening and chording go across the edges of a board that wraps", () => {
+  const { game: flat, board } = drawn(["....*", "....*", ".....", ".....", "....."]);
+  const topology = torus(5, 5);
+  const { mines } = board.field!;
+  const game: Game = { ...flat, topology };
+  const b: Board = { ...board, field: { mines, numbers: mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c))), sure: false } };
+  // The column on the far side counts the mines too, and row 4 is next to row 0.
+  assert.equal(b.field!.numbers[0], 2);
+  assert.equal(b.field!.numbers[24], 1);
+  assert.deepEqual(shown(reveal(game, b, 12)!), ["oooo.", "oooo.", "ooooo", "ooooo", "ooooo"]);
+  const flagged = flag(flag(reveal(game, b, 0)!, 4)!, 9)!;
+  const after = chord(game, flagged, 0)!;
+  assert.ok(after.open[24] && after.open[20] && after.exploded === null);
+});
+
+test("a board that wraps can be moved round, with the far side in the strip", () => {
+  const t = torus(6, 5);
+  for (const pan of [{ x: 0, y: 0 }, { x: 4, y: 3 }]) {
+    const { inside, strip } = tiles(t, pan);
+    assert.equal(inside.length, 30);
+    assert.equal(strip.length, 8 * 7 - 30, "the strip goes all round");
+    const all = [...inside, ...strip];
+    assert.equal(new Set(all.map(({ x, y }) => `${x},${y}`)).size, 56, "with one tile at each place");
+    assert.equal(new Set(all.map(({ key }) => key)).size, 56);
+    for (const { cell, x, y } of all) {
+      assert.equal(cellUnder(t, pan, x + 0.5, y + 0.5), cell);
+      // What's drawn to its right is what the board says is there.
+      const right = all.find((o) => o.x === x + 1 && o.y === y);
+      if (right) assert.equal(right.cell, t.step(cell, "right"));
+    }
+    assert.equal(cellUnder(t, pan, -1.1, 0), null);
+  }
+  const flat = tiles(square(6, 5), { x: 0, y: 0 });
+  assert.equal(flat.strip.length, 0);
+});
+
+test("a board that wraps moves along with the cursor at its edge", () => {
+  const t = torus(6, 5);
+  const still = { x: 0, y: 0 };
+  assert.deepEqual(follow(t, still, 0, "right"), still);
+  const pan = follow(t, still, 0, "left");
+  assert.deepEqual(pan, { x: 5, y: 0 });
+  assert.deepEqual(framed(t, pan, t.step(0, "left")), { x: 0, y: 0 }, "the cursor stays at the edge");
+  assert.deepEqual(follow(t, still, 29, "down"), { x: 0, y: 1 });
+  assert.deepEqual(follow(square(6, 5), still, 0, "left"), still);
 });
 
 test("the first cell opened is safe, and so are the ones round it", () => {

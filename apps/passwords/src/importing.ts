@@ -43,3 +43,10 @@ export function resultText(did: ImportedLogins): string {
   if (did.refused.length > 0) parts.push(`${did.refused.length} couldn't be imported`);
   return `${parts.join(", ")}.`;
 }
+
+/** What an export made at `at` is called. The time keeps two of a day apart. */
+export function exportName(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `IdealOS Passwords ${day} ${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.csv`;
+}
