@@ -1481,8 +1481,8 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Database, the database browser. session starts it if it isn't running,
-  // and leaves it as it is if it is (it won't start an app again for an app).
+  // Database, the database browser. session starts it if it isn't running, and
+  // has its window brought forward if it is (it never restarts an app for an app).
   const openDatabase = async () => {
     try {
       await request("session", "launch", { app: DATABASE_APP });
