@@ -16,11 +16,13 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
+pub mod hls;
 pub mod player;
 pub mod poster;
 pub mod sound;
 pub mod source;
 pub mod stream;
+pub mod ts;
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
@@ -661,9 +663,12 @@ enum Fetched {
         /// What the Video says its frame rate is (a raw stream doesn't say).
         frame_rate: f64,
     },
-    /// A container file on a web server that takes Range requests.
-    /// The file on the server, and where its sound comes from if not the file.
+    /// A container file on a web server that takes Range requests: its address, and
+    /// where its sound comes from if not the file.
     Http { url: String, sound: Option<protocol::audio::SoundParams> },
+    /// A film the server converts as it's played: its playlist, where it's to play
+    /// from first, and its sound.
+    Live { url: String, start: f64, sound: Option<protocol::audio::SoundParams> },
 }
 
 /// A stream read, where its sound is if it may have some, and (one from a
@@ -707,6 +712,18 @@ fn demux(f: Fetched) -> Result<Read, String> {
             return Ok(Read {
                 demux: Box::new(c),
                 sound: Some(sound::From::Url(sound)),
+                started: None,
+                waiting: Some(waiting),
+            });
+        }
+        Fetched::Live { url, start, sound } => {
+            let waiting = httpfile::Waiting::default();
+            let film = hls::Hls::open(&url, start, waiting.clone())?;
+            let first = film.sound_start();
+            let sound = sound.map(|s| protocol::audio::SoundParams { first: s.first.or(first), ..s });
+            return Ok(Read {
+                demux: Box::new(film),
+                sound: sound.map(sound::From::Url),
                 started: None,
                 waiting: Some(waiting),
             });
@@ -778,5 +795,8 @@ async fn redeem(bus: &Client, ticket: &str) -> Result<Fetched, BusError> {
         })?;
     let r: protocol::jellyfin::RedeemResult =
         serde_json::from_value(v).map_err(|_| error(code::UNREADABLE, "jellyfin gave no stream"))?;
-    Ok(Fetched::Http { url: r.url, sound: r.sound })
+    Ok(match r.live {
+        Some(live) => Fetched::Live { url: r.url, start: live.start, sound: r.sound },
+        None => Fetched::Http { url: r.url, sound: r.sound },
+    })
 }

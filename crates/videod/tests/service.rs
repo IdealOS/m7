@@ -241,7 +241,7 @@ async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
     let mut requests = jf.take_requests().unwrap();
     tokio::spawn(async move {
         while let Some(Incoming::Request { id, .. }) = requests.next().await {
-            let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None };
+            let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None, live: None };
             let _ = jf.respond(id, Ok(serde_json::to_value(r).unwrap())).await;
         }
     });
@@ -258,6 +258,69 @@ async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
     assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: false }, "then not");
     assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 20, playing: false }, "where it landed");
     assert_eq!(surface.frame().await.2, 20);
+}
+
+/// A web server of the files in `testdata/hls`: its address.
+fn hls_server() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            std::thread::spawn(move || {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+                let first = lines.next().unwrap_or_default();
+                for line in lines {
+                    if line.is_empty() {
+                        break;
+                    }
+                }
+                let path = first.split_whitespace().nth(1).unwrap_or("/");
+                let name = path.split('?').next().unwrap().trim_start_matches('/');
+                let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/hls");
+                let (status, body) = match std::fs::read(dir.join(name)) {
+                    Ok(body) => ("200 OK", body),
+                    Err(_) => ("404 Not Found", Vec::new()),
+                };
+                let length = body.len();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(&body);
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test]
+async fn a_film_the_server_converts_opens_where_its_to_play_from_and_seeks() {
+    let s = Setup::start("converted", faked()).await;
+    let url = format!("{}/main.m3u8?api_key=k", hls_server());
+    let jf = s.bus.system().await;
+    jf.claim(protocol::jellyfin::SERVICE).await.unwrap();
+    let mut requests = jf.take_requests().unwrap();
+    tokio::spawn(async move {
+        while let Some(Incoming::Request { id, .. }) = requests.next().await {
+            let live = Some(protocol::jellyfin::Live { start: 2.0, sound: false });
+            let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None, live };
+            let _ = jf.respond(id, Ok(serde_json::to_value(r).unwrap())).await;
+        }
+    });
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"ticket": "t1"})).await.unwrap();
+    let VideoEvent::Opened { id, frame_rate, frames, .. } = event(&mut open).await else {
+        panic!("not opened")
+    };
+    assert_eq!((frame_rate, frames), (30.0, 120), "the whole film's");
+    let mut surface = Surface::attach(&tool, &id).await;
+    let first = surface.frame().await;
+    release(&tool, &id, first).await;
+    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 60, playing: false }, "two seconds in");
+    tool.request(SERVICE, "seek", json!({"id": id, "frame": 40})).await.unwrap();
+    assert_eq!(surface.frame().await.2, 30, "the keyframe before");
 }
 
 #[tokio::test]

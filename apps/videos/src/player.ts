@@ -35,8 +35,8 @@ export interface Player {
   /** Why it couldn't open or stopped, or "". */
   problem: () => string;
   open(doc: string): void;
-  /** Play Jellyfin item `jid`, from where it was stopped if `resume`. */
-  openItem(jid: string, title: string, resume: boolean): void;
+  /** Play Jellyfin item `jid`, from `from` seconds in. */
+  openItem(jid: string, title: string, from: number): void;
   close(): void;
   toggle(): void;
   /** Go to `secs` in (the keyframe at or before it). */
@@ -173,7 +173,7 @@ export function createPlayer(): Player {
         },
       );
     },
-    openItem: (jid, name, resume) => {
+    openItem: (jid, name, from) => {
       close();
       const mine = ++opening;
       batch(() => {
@@ -182,10 +182,11 @@ export function createPlayer(): Player {
       });
       void (async () => {
         try {
-          const p = await request<{ ticket: string; position?: number; warning?: string }>(
+          const p = await request<{ ticket: string; warning?: string }>(
             SERVICE,
             "play",
-            { item: jid },
+            // (A server converting it starts there.)
+            { item: jid, start: from },
             { timeoutMs: 60_000 },
           );
           if (mine !== opening) return;
@@ -196,7 +197,6 @@ export function createPlayer(): Player {
           told = 0;
           toldPlaying = false;
           opened(mine, s);
-          const from = resume ? (p.position ?? 0) : 0;
           if (from > 0) seekTo(from);
           tell("progress", jid, from, true);
           told = Date.now();
