@@ -2897,7 +2897,8 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
     let (held, copied) = wal_frames(&s);
     assert!(held > 0 && copied == 0, "{held} {copied}");
     assert_eq!(s.count(&Query::all("Note")).unwrap(), 2);
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
@@ -2915,7 +2916,8 @@ fn the_log_stays_bounded_while_writes_never_pause() {
     // Without checkpoints the log would hold every page written.
     assert!(most < 20_000_000, "the log grew to {most} bytes");
     assert!(most > 100 * 4096, "and was left alone at first: {most}");
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 /// Vacuuming needs the file to itself, and the store's new connection must leave
@@ -2938,5 +2940,35 @@ fn vacuuming_works_between_background_checkpoints_and_they_go_on_after() {
         });
     }
     assert_eq!(s.count(&Query::all("Note")).unwrap(), 60);
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_reader_reads_one_moment_of_the_database_and_cannot_write() {
+    let dir = std::env::temp_dir().join(format!("db-reader-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut store = Store::open(&path).unwrap();
+    let data = |n: i64| json!({ "n": n }).as_object().unwrap().clone();
+    let id = store.create("Note", &data(1), "t").unwrap().id;
+
+    let mut reader = Store::open_reader(&path).unwrap();
+    let n = |r: &Store| r.get(&id).unwrap().data["n"].clone();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 1);
+    store.update(&id, &data(2), "t").unwrap();
+    assert_eq!(n(&reader), 1, "as it was when the reads began");
+    reader.end_read().unwrap();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 2);
+    let made = store.history(&id).unwrap()[0].change_set;
+    assert_eq!(reader.at(&id, made).unwrap()["n"], 1);
+    // The SQL views are there, though making them writes.
+    assert_eq!(reader.sql("SELECT count(*) FROM emails", &["emails"], 1).unwrap().rows.len(), 1);
+    reader.end_read().unwrap();
+    assert!(reader.update(&id, &data(3), "t").is_err());
+    assert_eq!(n(&store), 2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
