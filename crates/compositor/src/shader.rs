@@ -28,6 +28,7 @@ use protocol::NodeId;
 use serde_json::Value;
 
 use crate::image::Image;
+use crate::render::rgba_bytes;
 
 /// What every effect is put after.
 pub const PRELUDE: &str = include_str!("shader_prelude.wgsl");
@@ -753,6 +754,17 @@ impl ShaderRunner {
             pictures: HashMap::new(),
             targets: HashMap::new(),
         }
+    }
+
+    /// The bytes of the pictures uploaded for effects to sample.
+    pub fn picture_bytes(&self) -> u64 {
+        self.pictures.values().map(|p| rgba_bytes(p.size)).sum()
+    }
+
+    /// The bytes of the nodes' own textures, and of the pictures blurred for them.
+    pub fn target_bytes(&self) -> u64 {
+        let blurred = |b: &Option<Blurred>| b.as_ref().map_or(0, |b| 2 * rgba_bytes(b.plan.size));
+        self.targets.values().map(|t| rgba_bytes(t.size) + blurred(&t.blur_src) + blurred(&t.blur_bg)).sum()
     }
 
     /// Start a frame: what isn't run or kept before [`ShaderRunner::end_frame`] goes.

@@ -130,6 +130,19 @@ impl Atomic {
         Ok(Atomic { primary, primary_fb, primary_size, video, window, frame, canvas })
     }
 
+    /// The bytes of the planes' own buffers: the window's, the background's and the
+    /// canvas's. Video's belong to the service that decodes it.
+    pub fn buffer_bytes(&self) -> u64 {
+        self.window.as_ref().map_or(0, |w| w.buffer_bytes())
+            + self.frame.as_ref().map_or(0, |f| f.buffer_bytes())
+            + self.canvas.as_ref().map_or(0, |c| c.buffer_bytes())
+    }
+
+    /// The aliases kept of the canvas plane's buffers.
+    pub fn canvas_aliases(&self) -> Option<&super::aliases::Aliases> {
+        self.canvas.as_ref().and_then(|c| c.aliases())
+    }
+
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
         PrimaryPlane(self.primary, self.primary_fb, self.primary_size)

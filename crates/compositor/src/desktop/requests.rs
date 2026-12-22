@@ -548,6 +548,10 @@ impl Desktop {
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });
             }
+            method::GPU_MEMORY => {
+                let memory = serde_json::to_value(self.gpu_memory).expect("serializes");
+                self.outbox.push(Out::Respond { id, result: Ok(memory) });
+            }
             method::PROMPT => {
                 if from != Sender::Service(protocol::perm::SERVICE.into()) {
                     let message = "only perm may prompt".to_owned();
@@ -598,6 +602,10 @@ impl Desktop {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
+            method::INSPECT_SOURCE => match self.inspect_source(&from, params) {
+                Ok((app, file)) => self.outbox.push(Out::ReadSource { id, app, file }),
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+            },
             method::INSPECT_INPUT => {
                 // Nothing yet if an app has still to say whether it closes a window.
                 if let Some(result) = self.inspect_input(id, &from, params).transpose() {
@@ -740,6 +748,25 @@ impl Desktop {
             }
         };
         Ok(value)
+    }
+
+    /// Whose source `inspect_source` asks for, and which file, once `from` is
+    /// known to be allowed it: the app comes from the window, so only an app with
+    /// a window open can be named. Reading it waits on `db`, so that's done off
+    /// the frame loop ([`Out::ReadSource`]).
+    fn inspect_source(&mut self, from: &Sender, params: Value) -> Result<(String, Option<String>), BusError> {
+        use protocol::scene::{InspectSourceParams, NO_SOURCE};
+        self.may_inspect(from)?;
+        let p = parse::<InspectSourceParams>(params).map_err(bad_request)?;
+        let window = self.pick_window(p.window, p.app.as_deref(), self.top_window())?;
+        let none = |message: &str| BusError { code: NO_SOURCE.into(), message: message.into() };
+        match self.apps.window_owner(window) {
+            None => Err(none("This window is a system service's; it has no app source.")),
+            Some(app) if app.starts_with("conn:") => {
+                Err(none("This app was run by hand, not installed, so there's no installed source to show."))
+            }
+            Some(app) => Ok((app, p.file)),
+        }
     }
 
     /// Whether `from` may use the inspector's methods: tools and services may, and

@@ -26,6 +26,34 @@ fn apps_can_ask_about_the_screen() {
 }
 
 #[test]
+fn tools_can_ask_what_gpu_memory_the_compositor_holds() {
+    use protocol::scene::CompositorGpuMemory;
+    let mut d = desk();
+    let held = CompositorGpuMemory {
+        windows: 100,
+        images: 20,
+        text: 3,
+        effects: 4000,
+        surfaces: 50000,
+        display: 600000,
+        aliases: 12,
+        aliases_claim: 9_000_000,
+        ..Default::default()
+    };
+    d.set_gpu_memory(held);
+    let out = d.call(request(1, "gpu_memory", Value::Null, false));
+    let [Out::Respond { result: Ok(v), .. }] = &out[..] else { panic!("{out:?}") };
+    let got: CompositorGpuMemory = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(got.total, 654_123, "every kind, and not what the aliases count for");
+    assert_eq!(got, CompositorGpuMemory { total: 654_123, ..held });
+    // Asking, once a minute from sysmond, mustn't wake a still screen.
+    d.scene.clear_dirty();
+    d.set_gpu_memory(held);
+    d.call(request(2, "gpu_memory", Value::Null, false));
+    assert!(!d.scene.is_dirty(), "asking draws nothing");
+}
+
+#[test]
 fn reading_the_clipboard_takes_a_grant() {
     let mut d = desk();
     d.call(request(1, "set_clipboard", json!({"text": "secret"}), false));

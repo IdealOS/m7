@@ -25,7 +25,7 @@ export function takesGrain(b: Background): boolean {
 
 /**
  * The setting that says which blobs hold the globe's two whole-world maps, the
- * day side and the night lights: `{"day": hash, "night": hash}`.
+ * day side and the night lights: `{"day": {"$blob": hash}, "night": {"$blob": hash}}`.
  * tools/install-globe-imagery stores them and sets it; without it there's no globe.
  */
 export const GLOBE_MAPS_KEY = "desktop.globe_maps";
@@ -41,9 +41,30 @@ export function globeMapsOf(doc: { data: { value?: unknown } } | undefined): Glo
   const v = doc?.data.value;
   if (typeof v !== "object" || v === null) return undefined;
   const { day, night } = v as Record<string, unknown>;
-  return typeof day === "string" && isBlob(day) && typeof night === "string" && isBlob(night)
-    ? { day: day.toLowerCase(), night: night.toLowerCase() }
-    : undefined;
+  const maps = { day: pictureOf(day), night: pictureOf(night) };
+  return maps.day && maps.night ? { day: maps.day, night: maps.night } : undefined;
+}
+
+/** The hash of a picture a setting names: `{"$blob": hash}`, or the bare hash older
+ * settings hold. */
+function pictureOf(v: unknown): string | undefined {
+  const hash = blobOf(v) ?? v;
+  return typeof hash === "string" && isBlob(hash) ? hash.toLowerCase() : undefined;
+}
+
+/**
+ * `b` as the setting holds it, for a merge patch: its pictures as `{"$blob": hash}`,
+ * which keeps them from the database's clean-up, and `null` (no field) for the
+ * pictures of other kinds, so one that's gone from the desktop isn't kept.
+ */
+export function savedAs(b: Background): Record<string, unknown> {
+  const keep = (hash: string) => ({ $blob: hash });
+  return {
+    ...b,
+    blob: b.kind === "photo" ? keep(b.blob) : null,
+    day: b.kind === "globe" ? keep(b.day) : null,
+    night: b.kind === "globe" ? keep(b.night) : null,
+  };
 }
 
 /** The most colours a gradient has (the compositor's MAX_STOPS). */
@@ -188,9 +209,10 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
         settle: typeof o.settle === "boolean" ? o.settle : true,
       };
     case "photo": {
-      if (!isBlob(str("blob"))) return THEME;
+      const blob = pictureOf(o.blob);
+      if (!blob) return THEME;
       const fill = isColor(str("fill")) ? str("fill") : "#000000";
-      return { kind: "photo", blob: str("blob").toLowerCase(), fit: oneOf(o.fit, FITS, "cover"), fill };
+      return { kind: "photo", blob, fit: oneOf(o.fit, FITS, "cover"), fill };
     }
     case "globe": {
       const maps = globeMapsOf({ data: { value: o } });

@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use protocol::sysmon::{
-    Cpu, Disk, Gpu, GpuEngine, MAX_PROCESSES, Memory, NetInterface, Process, ProcessSort, Sample,
-    SampleParams, Volume,
+    Cma, Cpu, Disk, Gpu, GpuEngine, GpuMemory, MAX_PROCESSES, Memory, NetInterface, Process,
+    ProcessGpuMemory, ProcessSort, Sample, SampleParams, Volume,
 };
 
-use crate::parse::{self, CpuTimes, DiskCounters, GpuCounters, MemInfo, NetCounters};
+use crate::parse::{self, CpuTimes, DiskCounters, DrmClient, GpuCounters, MemInfo, NetCounters};
 
 /// Counters at one moment.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +47,8 @@ pub struct ProcReading {
     pub ticks: u64,
     pub memory: u64,
     pub threads: u32,
+    /// The DRM clients it has open, each once.
+    pub drm: Vec<DrmClient>,
 }
 
 /// Where to read from: `/` on a device, or a directory laid out like it (the
@@ -160,6 +162,8 @@ impl ProcFs {
         let s = parse::pid_stat(&self.text(&format!("proc/{pid}/stat"))?)?;
         let cmdline = std::fs::read(self.path(&format!("proc/{pid}/cmdline"))).unwrap_or_default();
         let (name, app) = parse::process_name(&s.comm, &cmdline);
+        // A kernel thread (no command line) has no descriptors to look through.
+        let drm = if cmdline.is_empty() { Vec::new() } else { self.drm_clients(pid) };
         Some(ProcReading {
             pid,
             start: s.start,
@@ -168,8 +172,71 @@ impl ProcFs {
             ticks: s.ticks,
             memory: s.rss_pages * self.page_size,
             threads: s.threads,
+            drm,
         })
     }
+
+    /// The DRM clients process `pid` has open, each once however many descriptors it
+    /// has for it. Only a descriptor on a DRM device has its `fdinfo` read: the
+    /// kernel walks all of a client's buffers to write one.
+    fn drm_clients(&self, pid: u32) -> Vec<DrmClient> {
+        let mut clients: Vec<DrmClient> = Vec::new();
+        let Ok(fds) = std::fs::read_dir(self.path(&format!("proc/{pid}/fd"))) else { return clients };
+        for fd in fds.flatten() {
+            let on_drm = std::fs::read_link(fd.path())
+                .is_ok_and(|to| to.as_os_str().as_encoded_bytes().starts_with(b"/dev/dri/"));
+            if !on_drm {
+                continue;
+            }
+            let info = self.path(&format!("proc/{pid}/fdinfo")).join(fd.file_name());
+            let client = std::fs::read_to_string(info).ok().and_then(|t| parse::drm_fdinfo(&t));
+            if let Some(c) = client.filter(|c| !clients.iter().any(|had| same_client(had, c))) {
+                clients.push(c);
+            }
+        }
+        clients.sort_by_key(|c| c.id);
+        clients
+    }
+}
+
+fn same_client(a: &DrmClient, b: &DrmClient) -> bool {
+    a.id == b.id && a.device == b.device && a.driver == b.driver
+}
+
+/// What process `p` has of the GPU's memory: None if no client of its says.
+pub(crate) fn process_gpu_memory(p: &ProcReading) -> Option<ProcessGpuMemory> {
+    p.drm.iter().filter_map(|c| c.memory).fold(None, |sum: Option<ProcessGpuMemory>, m| {
+        let mut s = sum.unwrap_or_default();
+        s.total += m.total;
+        s.shared += m.shared;
+        if let Some(r) = m.resident {
+            *s.resident.get_or_insert(0) += r;
+        }
+        Some(s)
+    })
+}
+
+/// The GPU memory of every process together, each client once even when two processes
+/// have it open. [`GpuMemory`] says why this is two bounds rather than a figure. None
+/// if no client says: with none open at all, whether the driver would is unknown.
+pub(crate) fn gpu_memory(processes: &[ProcReading]) -> Option<GpuMemory> {
+    let mut seen: Vec<&DrmClient> = Vec::new();
+    let (mut private, mut shared, mut most_shared) = (0, 0, 0);
+    for c in processes.iter().flat_map(|p| &p.drm) {
+        let Some(m) = c.memory else { continue };
+        if seen.iter().any(|s| same_client(s, c)) {
+            continue;
+        }
+        seen.push(c);
+        private += m.total.saturating_sub(m.shared);
+        shared += m.shared;
+        most_shared = m.shared.max(most_shared);
+    }
+    (!seen.is_empty()).then(|| GpuMemory {
+        at_least: private + most_shared,
+        at_most: private + shared,
+        clients: seen.len() as u32,
+    })
 }
 
 /// The kernel driver behind a DRM card's `device`. A virtio GPU's card hangs off
@@ -245,6 +312,7 @@ pub fn sample(prev: &Reading, now: &Reading) -> Sample {
                     cpu: (ticks as f64 / now.ticks_per_sec / secs) as f32,
                     memory: p.memory,
                     threads: p.threads,
+                    gpu_memory: process_gpu_memory(p),
                 }
             })
             .collect(),
@@ -270,8 +338,12 @@ pub fn sample(prev: &Reading, now: &Reading) -> Sample {
             cached: m.cached,
             swap_total: m.swap_total,
             swap_used: m.swap_total.saturating_sub(m.swap_free),
+            cma: m.cma.map(|(total, free)| Cma { total, free }),
         },
-        gpu: now.gpu.as_ref().map(|g| gpu(prev.gpu.as_ref(), g)),
+        gpu: now.gpu.as_ref().map(|g| Gpu {
+            memory: now.processes.as_deref().and_then(gpu_memory),
+            ..gpu(prev.gpu.as_ref(), g)
+        }),
         volumes: now.volumes.clone(),
         disks: now
             .disks
@@ -319,6 +391,7 @@ fn gpu(prev: Option<&GpuReading>, now: &GpuReading) -> Gpu {
                 .flat_map(|c| &c.engines)
                 .map(|(n, _)| GpuEngine { name: n.clone(), busy: 0.0 })
                 .collect(),
+            memory: None,
         };
     };
     let elapsed = b.timestamp.saturating_sub(a.timestamp);
@@ -333,7 +406,7 @@ fn gpu(prev: Option<&GpuReading>, now: &GpuReading) -> Gpu {
         })
         .collect();
     let busy = engines.iter().map(|e| e.busy).fold(0.0, f32::max);
-    Gpu { driver: now.driver.clone(), busy: Some(busy), engines }
+    Gpu { driver: now.driver.clone(), busy: Some(busy), engines, memory: None }
 }
 
 /// `full` as asked for: its processes sorted and cut to the number wanted.
@@ -346,6 +419,12 @@ pub fn view(full: &Sample, params: &SampleParams) -> Sample {
     let mut procs = full.processes.clone();
     match params.sort {
         ProcessSort::Cpu => procs.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory))),
+        ProcessSort::Gpu => {
+            let gpu = |p: &Process| p.gpu_memory.map(|m| m.total);
+            procs.sort_by(|a, b| {
+                gpu(b).cmp(&gpu(a)).then(b.cpu.total_cmp(&a.cpu)).then(b.memory.cmp(&a.memory))
+            });
+        }
         ProcessSort::Memory => procs.sort_by(|a, b| b.memory.cmp(&a.memory).then(b.cpu.total_cmp(&a.cpu))),
     }
     procs.truncate(limit);
@@ -381,6 +460,15 @@ mod tests {
         assert_eq!(app.app.as_deref(), Some("org.idealos.counter"));
         let c = procs.iter().find(|p| p.pid == 505).unwrap();
         assert_eq!(c.memory, 9253 * 4096);
+        // Its display card (vc4) writes no client; its first open of the V3D card
+        // allocated nothing; its render node has the lot. The shared part is, to the
+        // byte, the seven display buffers the kernel listed beside it.
+        assert_eq!(c.drm.iter().map(|d| d.id).collect::<Vec<_>>(), [2760, 2761]);
+        assert_eq!(c.drm[1].memory.unwrap().shared, 3 * 20_697_088 + 2 * 19_816_448 + 2 * 245_760);
+        let m = process_gpu_memory(c).unwrap();
+        assert_eq!((m.total, m.shared), (211_528 << 10, 99_820 << 10));
+        assert_eq!(m.resident, Some(m.total - m.shared), "V3D leaves imported buffers out");
+        assert!(app.drm.is_empty(), "an app draws through the compositor");
         assert_eq!(r.volumes.len(), 1, "the fixture directory's filesystem, as /");
         assert!(pi4().read(1.0, false).unwrap().processes.is_none());
         let none = ProcFs { root: "/nonexistent".into(), ..pi4() };
@@ -454,7 +542,63 @@ mod tests {
         let mut a = pi4().read(0.0, false).unwrap();
         a.gpu = Some(GpuReading { driver: "virtio_gpu".into(), counters: None });
         let s = sample(&a, &Reading { at: 1.0, ..a.clone() });
-        assert_eq!(s.gpu, Some(Gpu { driver: "virtio_gpu".into(), busy: None, engines: vec![] }));
+        assert_eq!(
+            s.gpu,
+            Some(Gpu { driver: "virtio_gpu".into(), busy: None, engines: vec![], memory: None })
+        );
+    }
+
+    fn client(id: u64, total: u64, shared: u64) -> DrmClient {
+        let memory = Some(parse::DrmMemory { total, shared, resident: Some(total) });
+        DrmClient { driver: "v3d".into(), device: None, id, memory }
+    }
+
+    fn holding(drm: Vec<DrmClient>) -> ProcReading {
+        ProcReading { pid: 1, start: 0, name: "p".into(), app: None, ticks: 0, memory: 0, threads: 1, drm }
+    }
+
+    #[test]
+    fn a_processs_gpu_memory_is_its_clients_together() {
+        let p = holding(vec![client(1, 100, 40), client(2, 10, 0)]);
+        let m = ProcessGpuMemory { total: 110, shared: 40, resident: Some(110) };
+        assert_eq!(process_gpu_memory(&p), Some(m));
+        assert_eq!(process_gpu_memory(&holding(vec![])), None, "the GPU isn't open");
+        let unsaid = DrmClient { memory: None, ..client(1, 0, 0) };
+        assert_eq!(process_gpu_memory(&holding(vec![unsaid.clone()])), None, "not measured, not 0");
+        assert_eq!(gpu_memory(&[holding(vec![unsaid])]), None);
+        assert_eq!(gpu_memory(&[holding(vec![])]), None);
+    }
+
+    #[test]
+    fn the_device_total_counts_each_client_once_and_bounds_what_they_share() {
+        // The compositor has the browser's 30 of shared frames among its own 50.
+        let compositor = holding(vec![client(1, 100, 50)]);
+        let browser = holding(vec![client(2, 70, 30)]);
+        let m = gpu_memory(&[compositor.clone(), browser.clone()]).unwrap();
+        assert_eq!(m, GpuMemory { at_least: 50 + 40 + 50, at_most: 170, clients: 2 });
+        // A descriptor passed on to a third process is still the same client.
+        let passed = holding(vec![client(2, 70, 30)]);
+        assert_eq!(gpu_memory(&[compositor, browser, passed]), Some(m));
+        // The same id on another device is another client.
+        let mut other = client(1, 5, 0);
+        other.device = Some("0000:03:00.0".into());
+        let two = gpu_memory(&[holding(vec![client(1, 7, 0), other])]).unwrap();
+        assert_eq!((two.at_least, two.clients), (12, 2));
+    }
+
+    #[test]
+    fn most_gpu_memory_first_and_those_without_last() {
+        let mut a = pi4().read(0.0, true).unwrap();
+        for p in a.processes.as_mut().unwrap() {
+            p.drm = match p.pid {
+                566 => vec![client(1, 100, 0)],
+                2 => vec![client(2, 0, 0)],
+                _ => vec![],
+            };
+        }
+        let full = sample(&a, &later(&a, 1.0));
+        let v = view(&full, &SampleParams { processes: 3, sort: ProcessSort::Gpu });
+        assert_eq!(v.processes.iter().map(|p| p.pid).collect::<Vec<_>>(), [566, 2, 505]);
     }
 
     #[test]

@@ -258,6 +258,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::dev::UiSaveResult>();
     g.subschema_for::<protocol::dev::SourceReadParams>();
     g.subschema_for::<protocol::dev::SourceReadResult>();
+    g.subschema_for::<protocol::dev::SourceFilesParams>();
+    g.subschema_for::<protocol::dev::SourceFilesResult>();
     g.subschema_for::<backup::BackupStatus>();
     g.subschema_for::<backup::DriveParams>();
     g.subschema_for::<backup::BackedUp>();
@@ -302,6 +304,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
+    g.subschema_for::<protocol::scene::CompositorGpuMemory>();
     g.subschema_for::<protocol::scene::ShareStatus>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();
     g.subschema_for::<protocol::scene::ScreenshotResult>();
@@ -319,6 +322,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectInputParams>();
     g.subschema_for::<protocol::scene::InspectInputResult>();
     g.subschema_for::<protocol::scene::InspectBackgroundResult>();
+    g.subschema_for::<protocol::scene::InspectSourceParams>();
+    g.subschema_for::<protocol::scene::InspectSourceResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();

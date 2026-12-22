@@ -41,6 +41,10 @@ impl Desktop {
             Err(e) => {
                 log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
                 self.image_failed(&hash, &app);
+                // Not for any other failure (db away for a moment, say).
+                if app.is_none() && e.starts_with(protocol::db::code::NOT_FOUND) {
+                    self.background_missing(&hash);
+                }
                 return;
             }
         };

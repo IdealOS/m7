@@ -80,6 +80,9 @@ fn a_surface_shows_dma_bufs_in_place_and_hands_each_back_once_the_gpu_is_done() 
             .map(|p| (p["buffer"].clone(), p["seq"].clone()))
             .collect::<Vec<_>>()
     };
+    // The compositor counts all three, with what the renderer says it converted.
+    d.set_gpu_memory(protocol::scene::CompositorGpuMemory { surfaces: 100, ..Default::default() });
+    assert_eq!((d.gpu_memory.surfaces, d.gpu_memory.total), (124, 124));
     // Shown in place: nothing copied, so nothing handed back yet.
     assert!(frame(&mut d, 0, 1).is_empty());
     let list = d.draw_list();

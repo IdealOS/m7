@@ -366,6 +366,15 @@ impl Offscreen {
         self.renderer.buffer_bytes()
     }
 
+    /// [`Renderer::gpu_memory`], with the texture frames are drawn into when they
+    /// don't go straight to the display, and the buffer they're read back through,
+    /// under `display`.
+    pub fn gpu_memory(&self) -> protocol::scene::CompositorGpuMemory {
+        let held = self.renderer.gpu_memory();
+        let own = crate::render::rgba_bytes((self.width, self.height)) + self.readback.size();
+        protocol::scene::CompositorGpuMemory { display: held.display + own, ..held }
+    }
+
     /// See [`Renderer::effect_bytes`].
     pub fn effect_bytes(&self) -> u64 {
         self.renderer.effect_bytes()
@@ -1031,6 +1040,7 @@ mod tests {
         let calls: Vec<usize> = (0..4).map(|_| t.upload_ahead(&held, 80).len()).collect();
         assert_eq!(calls, [0, 0, 0, 1], "done on the fourth call");
         assert_eq!(t.renderer.partial_bytes(), 0, "nothing left part uploaded");
+        assert!(t.gpu_memory().images > 0, "the picture, now its own");
         // Drawn with other pixels of that size: the ones uploaded ahead show, so
         // the item didn't upload its own.
         let red = std::sync::Arc::new(crate::image::Image {
@@ -1070,6 +1080,7 @@ mod tests {
         let img = std::sync::Arc::new(crate::image::Image { width: 4, height: 4, rgba: vec![9; 64] });
         assert!(t.upload_ahead(&[("ef".repeat(32), img)], 16).is_empty());
         assert_eq!(t.renderer.partial_bytes(), 64);
+        assert_eq!(t.gpu_memory().images, 64, "part uploaded counts");
         t.upload_ahead(&[], 16);
         assert_eq!(t.renderer.partial_bytes(), 0);
     }

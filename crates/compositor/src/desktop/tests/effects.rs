@@ -89,6 +89,27 @@ fn a_photo_background_is_an_image_over_the_desktop_the_compositor_fetches() {
 }
 
 #[test]
+fn a_background_whose_picture_is_gone_is_the_themes_until_it_changes() {
+    let (day, night) = ("ab".repeat(32), "cd".repeat(32));
+    let globe = json!({"kind": "globe", "day": {"$blob": day}, "night": {"$blob": night}});
+    let failed = |hash: &str, why: &str| Call::Blob { hash: hash.into(), app: None, result: Err(why.into()) };
+    let mut d = desk();
+    let theme = desktop_quad(&mut d);
+
+    background(&mut d, globe.clone());
+    d.call(failed(&night, "no_such_service: db"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "the database was only away");
+    d.call(failed(&"ef".repeat(32), "not_found: no blob"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "another picture's");
+    d.call(failed(&night, "not_found: no blob"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_none());
+    assert_eq!(desktop_quad(&mut d), theme);
+
+    background(&mut d, globe);
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "the setting again tries again");
+}
+
+#[test]
 fn the_globe_is_a_shader_node_over_the_desktop_lit_by_the_sun_now() {
     let mut d = desk();
     let (day, night) = ("ab".repeat(32), "cd".repeat(32));
