@@ -5,6 +5,7 @@ use protocol::keymap::{Action, ActionKind, Standard};
 
 use super::*;
 use protocol::passwords as pw;
+use protocol::scene::AskPrintResult;
 
 /// `s` with its first letter in capitals.
 fn capitalized(s: &str) -> String {
@@ -89,9 +90,9 @@ impl Desktop {
             Ask::Passphrase(p) => {
                 self.outbox.push(Out::Respond { id: p.id, result: Ok(json!({"unlocked": false})) });
             }
-            // Printing is answered with what was chosen, in `print_act`.
+            // Printing and saving are answered with what was chosen, in `print_act`.
             Ask::Print { id, .. } => {
-                let nothing = protocol::scene::AskPrintResult::default();
+                let nothing = AskPrintResult::default();
                 self.outbox.push(Out::Respond { id, result: Ok(json!(nothing)) });
             }
             Ask::ShutDown | Ask::About { .. } => {}
@@ -357,12 +358,20 @@ impl Desktop {
             Act::Cancel => self.answer_prompt(prompt::Choice::Deny),
             Act::Print(chosen) => {
                 log::info!("prompt: the user is printing on {}", chosen.printer);
-                self.prompts.pop_front();
-                let chosen = protocol::scene::AskPrintResult { chosen: Some(chosen) };
-                self.outbox.push(Out::Respond { id, result: Ok(json!(chosen)) });
-                self.show_prompt();
+                self.print_chosen(id, AskPrintResult { chosen: Some(chosen), ..AskPrintResult::default() });
+            }
+            Act::Save(save) => {
+                log::info!("prompt: the user is saving a PDF");
+                self.print_chosen(id, AskPrintResult { save: Some(save), ..AskPrintResult::default() });
             }
         }
+    }
+
+    /// The print dialog in front, of request `id`, is done with.
+    fn print_chosen(&mut self, id: u64, answer: AskPrintResult) {
+        self.prompts.pop_front();
+        self.outbox.push(Out::Respond { id, result: Ok(json!(answer)) });
+        self.show_prompt();
     }
 
     /// Input while the print dialog is in front.

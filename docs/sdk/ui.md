@@ -418,6 +418,11 @@ The system splits it into pages of the paper the user picks, without cutting thr
 line, a picture or a table row. A `heading` prints the title and its lines above; leave
 it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.
 
+The dialog can also save a page as a PDF among the user's documents, where Reader and
+search find it. There's nothing for the app to do: `print` resolves with `undefined`, as
+there's no job, and `printing.status()` says it was saved for a moment. If it couldn't be,
+`print` rejects with `not_saved`. The app isn't given the document.
+
 ### SVG and PDF files
 
 `window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"` or `"svg"` file

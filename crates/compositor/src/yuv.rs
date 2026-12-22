@@ -389,6 +389,10 @@ impl ColumnConverter {
 mod tests {
     use super::*;
     use crate::headless::Offscreen;
+    #[cfg(target_os = "linux")]
+    use crate::render::{Planes, shared_planes};
+    #[cfg(target_os = "linux")]
+    use crate::surface::SharedBuffer;
 
     /// R'G'B' (0..255) from 8-bit Y, Cb, Cr through [`matrix`], as the shader does.
     fn rgb(colour: Colour, y: u8, cb: u8, cr: u8) -> [f32; 3] {
@@ -550,6 +554,39 @@ mod tests {
         );
     }
 
+    /// A dma-buf holding `bytes`, if this machine lets us make one (`/dev/udmabuf`).
+    #[cfg(target_os = "linux")]
+    fn dma_buf(bytes: &[u8]) -> Option<std::os::fd::OwnedFd> {
+        use std::io::Write;
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        #[repr(C)]
+        struct Create {
+            memfd: u32,
+            flags: u32,
+            offset: u64,
+            size: u64,
+        }
+        const UDMABUF_CREATE: u64 = 0x4018_7542;
+        let dev = std::fs::OpenOptions::new().read(true).write(true).open("/dev/udmabuf").ok()?;
+        let size = bytes.len().next_multiple_of(4096) as u64;
+        // SAFETY: a valid name; the descriptor it returns is ours alone.
+        let mut memory = unsafe {
+            let fd = libc::memfd_create(c"frame".as_ptr(), libc::MFD_ALLOW_SEALING);
+            assert!(fd >= 0);
+            std::fs::File::from_raw_fd(fd)
+        };
+        memory.set_len(size).unwrap();
+        memory.write_all(bytes).unwrap();
+        let create = Create { memfd: memory.as_raw_fd() as u32, flags: 1, offset: 0, size };
+        // SAFETY: the seal it needs, then its one argument, which outlives the call.
+        unsafe {
+            assert_eq!(libc::fcntl(memory.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK), 0);
+            let fd = libc::ioctl(dev.as_raw_fd(), UDMABUF_CREATE as _, &create);
+            assert!(fd >= 0, "udmabuf: {}", std::io::Error::last_os_error());
+            Some(OwnedFd::from_raw_fd(fd))
+        }
+    }
+
     #[test]
     fn a_frame_too_big_to_draw_in_time_is_made_smaller() {
         assert_eq!(ColumnConverter::target_size((1920, 1080), false), (1920, 1080));
@@ -571,6 +608,8 @@ mod tests {
         for ten in [false, true] {
             let format = Columns { ten, rows: 24, chroma_offset: 16 * 128, colour: LIMITED_709 };
             let across = format.across();
+            // The same frame as a decoder leaves it in memory.
+            let mut frame = Vec::new();
             let columns: Vec<Column> = (0..format.count(w))
                 .map(|n| {
                     let row = |sample: &dyn Fn(u32) -> u8| -> Vec<u8> {
@@ -591,6 +630,7 @@ mod tests {
                             })
                         })
                         .collect();
+                    frame.extend(luma.iter().chain(&chroma));
                     use wgpu::TextureFormat as F;
                     if ten {
                         Column {
@@ -609,6 +649,22 @@ mod tests {
             let view = target.create_view(&Default::default());
             ColumnConverter::new(device).convert(device, queue, &columns, &format, (w, h), &view);
             let px = read(device, queue, &target, w, h);
+            #[cfg(target_os = "linux")]
+            if device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF)
+                && let Some(fd) = dma_buf(&frame)
+            {
+                let format = crate::surface::SharedFormat::Columns(format);
+                let buffer =
+                    SharedBuffer { id: 1, set: 1, fd, width: w, height: h, stride: 128, offset: 0, format };
+                let Ok(Planes::Columns(planes, c)) = shared_planes(device, &buffer) else {
+                    panic!("ten {ten}: {:?}", shared_planes(device, &buffer).err());
+                };
+                let target = Nv12Converter::target(device, w, h);
+                let view = target.create_view(&Default::default());
+                ColumnConverter::new(device).convert(device, queue, &planes, &c, (w, h), &view);
+                assert!(read(device, queue, &target, w, h) == px, "ten {ten}: in place it looks different");
+                eprintln!("ten {ten}: checked in a dma-buf too");
+            }
             // Every pixel but those the filtering blends, either side of the middle.
             for y in (0..h).filter(|y| !(h / 2 - 2..h / 2 + 2).contains(y)) {
                 for x in (0..w).filter(|x| !(w / 2 - 3..w / 2 + 3).contains(x)) {

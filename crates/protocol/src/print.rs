@@ -7,7 +7,8 @@
 //! chose there is what's printed. printd reads the document from `db` as the app that
 //! asked, so an app prints only what it may read. What has no pages of its own, an
 //! email or a note, the app hands over as it shows it (a [`PrintPage`]), and printd
-//! splits it into pages of the paper chosen.
+//! splits it into pages of the paper chosen. The user may save those as a PDF instead,
+//! which importd makes a `Document` of; the app hears only that it was saved.
 //!
 //! Tools and system services may `print` without asking, and give a printer's
 //! `ipp://` address instead of naming one of those found.
@@ -32,6 +33,10 @@ pub const SERVICE: &str = "print";
 /// The setting that says which printer is the default: a [`DefaultPrinter`].
 pub const DEFAULT_KEY: &str = "print.default";
 
+/// The papers a PDF can be saved for, by [`Paper::name`]. The first is what a page is
+/// split for until another is chosen.
+pub const SAVED_PAPERS: &[&str] = &["na_letter_8.5x11in", "iso_a4_210x297mm", "na_legal_8.5x14in"];
+
 /// The types of document that can be printed: PDFs, and pictures (JPEG or PNG), which
 /// fill a page.
 pub const PRINTABLE: &[&str] = &["Document", "Image"];
@@ -49,7 +54,7 @@ pub const KEPT_JOBS: usize = 20;
 /// |------------|------------------|--------|
 /// | `printers` | none             | [`PrintersResult`]: looks on the network, which takes about 2 s, unless it did lately |
 /// | `printer`  | [`PrinterParams`] | [`PrinterDetails`], asked of the printer |
-/// | `ask`      | [`AskToPrintParams`] | [`AskToPrintResult`], once the user has printed or cancelled |
+/// | `ask`      | [`AskToPrintParams`] | [`AskToPrintResult`], once the user has printed, saved or cancelled |
 /// | `print`    | [`PrintParams`]  | [`PrintResult`], once the job is in the queue; not for apps |
 /// | `jobs`     | none             | [`PrintJobs`] |
 /// | `watch`    | none             | streamed: [`PrintJobs`] now and at each change |
@@ -72,6 +77,8 @@ pub mod code {
     pub const UNREACHABLE: &str = "unreachable";
     /// A page to print can't be made into pages.
     pub const UNPRINTABLE: &str = "unprintable";
+    /// The user chose Save as PDF, and it couldn't be saved.
+    pub const NOT_SAVED: &str = "not_saved";
 }
 
 /// The [`DEFAULT_KEY`] setting's value.
@@ -238,12 +245,16 @@ pub enum PageFont {
 }
 
 /// `ask`'s answer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AskToPrintResult {
-    /// The [`PrintJob::id`] to look for in `watch`; none if the user cancelled.
+    /// The [`PrintJob::id`] to look for in `watch`; none if the user cancelled, or saved
+    /// it instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<u64>,
+    /// The user saved it as a PDF, which is among their documents now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub saved: bool,
 }
 
 /// `print`'s params. What's left out suits the printer.

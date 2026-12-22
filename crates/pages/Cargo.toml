@@ -22,4 +22,6 @@ serde_json.workspace = true
 simplehtml.workspace = true
 
 [dev-dependencies]
+# Reading back where the links are.
+hayro = "0.7"
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }

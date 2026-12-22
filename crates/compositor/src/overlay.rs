@@ -285,7 +285,6 @@ mod tests {
             height: 1080,
             stride: 1920,
             offset: 0,
-            modifier: 0,
             format,
         })
     }

@@ -558,13 +558,17 @@
       "description": "`ask`'s answer.",
       "properties": {
         "job": {
-          "description": "The `id` to look for in `watch`; none if the user cancelled.",
+          "description": "The `id` to look for in `watch`; none if the user cancelled, or saved\nit instead.",
           "format": "uint64",
           "minimum": 0,
           "type": [
             "integer",
             "null"
           ]
+        },
+        "saved": {
+          "description": "The user saved it as a PDF, which is among their documents now.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -9467,6 +9471,22 @@
       },
       "type": "object"
     },
+    "SavePdfParams": {
+      "description": "Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless\nthe PDF gives one), and app `from` showed it (\"Mail\"), as its document's `Origin` says.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "from"
+      ],
+      "type": "object"
+    },
     "SaveTextParams": {
       "description": "Params of `save_text`: make file `name`, which mustn't be there yet, at the top of\nthe USB drive with this `serial`.",
       "properties": {
@@ -9565,6 +9585,18 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    },
+    "SavedPdf": {
+      "description": "Result of `save_pdf`: the PDF's document.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
       ],
       "type": "object"
     },

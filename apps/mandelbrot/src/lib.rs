@@ -3,28 +3,31 @@
 //!
 //! It's written in Rust and runs as WebAssembly, against `sdk/wit/app.wit`: the
 //! window's controls are nodes the compositor draws, like any app's, and the map is a
-//! `surface` whose pixels it works out here. A change shows roughly at once and is
-//! then filled in, a slice of time at a time.
+//! `surface` whose pixels it works out, a few rows to a job, on every core. A change
+//! shows roughly at once, and is filled in once it's stayed put for a moment.
 
 mod fractal;
 mod picture;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use fractal::{Palette, View, WHOLE};
+use fractal::{View, WHOLE};
 use idealos::app::host::{self, Level};
-use picture::{Picture, Pixels, Roughness};
+use picture::{Picture, Roughness, Rows};
 
-wit_bindgen::generate!({ world: "app", path: "../../sdk/wit" });
+wit_bindgen::generate!({ world: "app-with-workers", path: "../../sdk/wit" });
 
 // What the app calls its window, its surface, its timer and its requests.
 const WINDOW: u64 = 1;
 const MAP: u64 = 2;
-const SLICE: u64 = 3;
+const STILL: u64 = 3;
 const COMMIT: u64 = 4;
+/// The first job. Each has an id of its own.
+const JOBS: u64 = 100;
 
 // Nodes. The window's content is 1.
 const COLUMN: u64 = 2;
@@ -35,8 +38,11 @@ const GO_TO: u64 = 6;
 const STATUS: u64 = 7;
 const SURFACE: u64 = 8;
 
-/// How long to work before seeing what else has happened.
-const TURN: Duration = Duration::from_millis(10);
+/// How long the view stays put before it's drawn in full: longer than between two
+/// moves of the pointer, so that a drag has every core for itself.
+const REST: f64 = 40.0;
+/// Rows to a job of a full picture: few, so that a move doesn't wait long for a core.
+const ROWS: u32 = 4;
 /// How often to show a picture that's still being drawn.
 const PROGRESS: Duration = Duration::from_millis(150);
 /// One press of a zoom button, or its key.
@@ -60,14 +66,17 @@ struct Map {
     /// The map's size, in the screen's pixels, once it's shown.
     size: Option<(u32, u32)>,
     view: View,
-    colours: Palette,
-    /// Being drawn, and when it was last shown.
-    picture: Option<(Picture, Instant)>,
+    /// Being drawn, or drawn last.
+    picture: Picture,
+    /// The rows of it that are being worked out, by job.
+    jobs: HashMap<u64, Rows>,
+    /// The next job's id.
+    next: u64,
     roughness: Roughness,
-    /// The compositor has yet to take the last frame.
+    began: Instant,
+    /// When the last frame was shown, and whether the compositor has yet to take it.
+    shown: Instant,
     busy: bool,
-    /// The view changed since then.
-    stale: bool,
     /// Where the pointer was last, while it drags the map.
     dragging: Option<(f64, f64)>,
     /// What the toolbar says.
@@ -90,11 +99,13 @@ impl Guest for App {
             window: None,
             size: None,
             view: WHOLE,
-            colours: Palette::new(),
-            picture: None,
+            picture: Picture::default(),
+            jobs: HashMap::new(),
+            next: JOBS,
             roughness: Roughness::new(),
+            began: Instant::now(),
+            shown: Instant::now(),
             busy: false,
-            stale: false,
             dragging: None,
             status: String::new(),
         }));
@@ -107,7 +118,12 @@ impl Guest for App {
             match (id, kind.as_str()) {
                 (WINDOW, "part") => map.window_event(&data),
                 (MAP, "part") => map.map_event(&data),
-                (SLICE, "timer") => map.draw_more(),
+                (STILL, "timer") => map.fill_in(),
+                (JOBS.., "ok") => map.worked_out(id, Some(host::output(id))),
+                (JOBS.., "err") => {
+                    host::log(Level::Error, data["message"].as_str().unwrap_or("no reason given"));
+                    map.worked_out(id, None);
+                }
                 (_, "err") => {
                     host::log(Level::Error, data["message"].as_str().unwrap_or("no reason given"));
                     // Without its window, or the map in it, there's no app.
@@ -119,6 +135,11 @@ impl Guest for App {
             }
         });
     }
+
+    /// Work out some rows, in one of the app's workers.
+    fn work(input: Vec<u8>) -> Vec<u8> {
+        Rows::read(&input).draw()
+    }
 }
 
 impl Map {
@@ -129,7 +150,8 @@ impl Map {
                 self.build();
             }
             (Some("close"), _) => {
-                host::clear_timer(SLICE);
+                host::clear_timer(STILL);
+                self.forget();
                 host::cancel(MAP);
                 host::cancel(WINDOW);
             }
@@ -187,12 +209,7 @@ impl Map {
                 self.size = side("width").zip(side("height"));
                 self.look(self.view);
             }
-            Some("drawn") => {
-                self.busy = false;
-                if self.stale {
-                    self.look(self.view);
-                }
-            }
+            Some("drawn") => self.busy = false,
             Some("input") => self.input(&e["event"]),
             _ => {}
         }
@@ -233,37 +250,76 @@ impl Map {
         self.look(View { tall: self.view.zoomed(by, 0.0, 0.0, 1, 1).tall, ..self.view });
     }
 
-    /// Look at `view`: roughly now, or once the last frame has been taken, and then
-    /// in full.
+    /// Look at `view`: roughly now, or after the rough picture that's being worked
+    /// out, and then in full.
     fn look(&mut self, view: View) {
         self.view = view;
-        self.stale = self.busy;
         let Some((w, h)) = self.size else { return };
         self.say(status(view, None));
-        if self.busy {
-            return;
+        host::clear_timer(STILL);
+        // Finishing it keeps a long drag moving.
+        if self.jobs.is_empty() || !self.picture.is_rough() {
+            self.draw(Picture::rough(view, w, h, self.roughness.cell()));
         }
-        let rough = self.roughness.draw(view, w, h, &self.colours);
-        self.show(&rough);
-        self.picture = Some((Picture::over(&rough, view, w, h), Instant::now()));
-        host::set_timer(SLICE, 0.0);
     }
 
-    fn draw_more(&mut self) {
-        let Some((mut picture, shown)) = self.picture.take() else { return };
-        let done = picture.more(TURN, &self.colours);
-        if done {
-            // Whether or not the last frame's been taken: this one replaces it.
-            self.show(&picture.pixels);
-            self.say(status(self.view, Some(picture.spent)));
+    /// Nothing's moved for a while: draw what's roughly there in full.
+    fn fill_in(&mut self) {
+        if self.jobs.is_empty() && self.picture.is_rough() {
+            self.draw(self.picture.in_full());
+        }
+    }
+
+    /// Have `picture` worked out, in place of any other.
+    fn draw(&mut self, picture: Picture) {
+        self.forget();
+        // A rough one is wanted all at once: a few jobs for each core even out.
+        let rows = match picture.is_rough() {
+            true => picture.height.div_ceil(4 * host::cores()),
+            false => ROWS,
+        };
+        for rows in picture.in_rows(rows) {
+            host::job(self.next, &rows.write());
+            self.jobs.insert(self.next, rows);
+            self.next += 1;
+        }
+        self.picture = picture;
+        self.began = Instant::now();
+    }
+
+    /// Stop working out the picture.
+    fn forget(&mut self) {
+        for (job, _) in self.jobs.drain() {
+            host::cancel(job);
+        }
+    }
+
+    /// Job `id` is done: its rows' pixels, unless it failed.
+    fn worked_out(&mut self, id: u64, pixels: Option<Vec<u8>>) {
+        // One that finished just before it was cancelled may still be heard of.
+        let Some(rows) = self.jobs.remove(&id) else { return };
+        if let Some(pixels) = pixels {
+            self.picture.put(&rows, &pixels);
+        }
+        let took = self.began.elapsed();
+        if !self.jobs.is_empty() {
+            if !self.picture.is_rough() && !self.busy && self.shown.elapsed() >= PROGRESS {
+                self.show();
+            }
             return;
         }
-        let show = !self.busy && shown.elapsed() >= PROGRESS;
-        if show {
-            self.show(&picture.pixels);
+        // Whether or not the last frame's been taken: this one replaces it.
+        self.show();
+        if !self.picture.is_rough() {
+            self.say(status(self.view, Some(took)));
+            return;
         }
-        self.picture = Some((picture, if show { Instant::now() } else { shown }));
-        host::set_timer(SLICE, 0.0);
+        self.roughness.after(took);
+        if self.size.is_some_and(|(w, h)| self.picture.is_of(self.view, w, h)) {
+            host::set_timer(STILL, REST);
+        } else {
+            self.look(self.view);
+        }
     }
 
     /// Say `text` in the toolbar, if it doesn't already.
@@ -274,9 +330,11 @@ impl Map {
         }
     }
 
-    fn show(&mut self, p: &Pixels) {
+    fn show(&mut self) {
         self.busy = true;
-        host::draw(MAP, p.width, p.height, &p.rgba);
+        self.shown = Instant::now();
+        let Picture { width, height, ref rgba, .. } = self.picture;
+        host::draw(MAP, width, height, rgba);
     }
 }
 

@@ -29,6 +29,7 @@ use protocol::audio::monotonic_ns;
 
 use crate::sound::{Follow, SoundClock};
 use crate::source::{Layout, MakeSource, Polled, Source};
+use crate::stop::{InUse, stopping};
 use crate::stream::{Ahead, Demux, Times};
 
 /// What the service tells a player.
@@ -124,12 +125,18 @@ pub fn run(
 ) {
     let (frames, frame_rate, times) = (demux.frames(), demux.frame_rate(), demux.times());
     let ahead = demux.ahead();
+    let _in_use = InUse::new();
     let mut source = match make(demux) {
         Ok(s) => s,
         Err(e) => return out(Out::NoDecoder(e)),
     };
     let mut p = Player { ahead, ..Player::new(frame_rate, times, sound) };
-    if let Err(e) = p.run(&mut *source, frames, commands, &mut out) {
+    let played = p.run(&mut *source, frames, commands, &mut out);
+    // The decoder may need these to finish what it has.
+    for r in p.ready.drain(..) {
+        let _ = source.requeue(r.index);
+    }
+    if let Err(e) = played {
         out(Out::Failed(e));
     }
 }
@@ -220,7 +227,7 @@ impl Player {
         commands: &Receiver<Command>,
         out: &mut impl FnMut(Out),
     ) -> Result<(), String> {
-        loop {
+        while !stopping() {
             // Nothing to show or decode: wait for a command instead of spinning.
             let quiet = !self.playing && !self.show_next && (self.drained || self.ready.len() >= 2);
             let mut pending = Vec::new();
@@ -251,6 +258,7 @@ impl Player {
             self.start_sound(out);
             self.tell_buffering(out);
         }
+        Ok(())
     }
 
     /// A frame came out of the decoder.

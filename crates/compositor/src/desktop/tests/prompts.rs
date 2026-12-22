@@ -394,6 +394,29 @@ fn the_print_dialog_is_prints_alone_and_answers_with_whats_chosen() {
 }
 
 #[test]
+fn the_print_dialog_answers_that_its_to_be_saved() {
+    let mut d = desk();
+    let ask = Call::Request {
+        id: 2,
+        from: Some(Sender::Service("print".into())),
+        method: "ask_print".into(),
+        params: json!({"name": "Mail", "title": "Lunch", "pages": 1, "can_save": true}),
+        stream: false,
+    };
+    let (token, _) = asked_print(&d.call(ask));
+    assert!(d.call(Call::Reply { token, result: Ok(json!({"printers": []})) }).is_empty());
+    let texts = prompt_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "Save as PDF") && texts.iter().any(|t| t == "Save"), "{texts:?}");
+    assert!(key(&mut d, Key::Enter).is_empty(), "a stray Return does nothing");
+    for _ in 0..3 {
+        key(&mut d, Key::Tab);
+    }
+    let save = json!({"save": {"paper": "na_letter_8.5x11in"}});
+    assert_eq!(key(&mut d, Key::Enter), [Out::Respond { id: 2, result: Ok(save) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+#[test]
 fn the_print_dialog_goes_when_cancelled_or_given_up_on() {
     let mut d = desk();
     let (token, _) = asked_print(&d.call(ask_print(3, "print")));

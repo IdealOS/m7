@@ -302,6 +302,25 @@ export function progress(s: ImportStatus): string {
   return `${head} · ${parts.join(", ")}`;
 }
 
+/** Most failures {@link failedText} tells of. */
+const MAX_FAILURES = 3;
+
+/** Why an import's files failed, once it's done: the last few, and how many more. */
+export function failedText(s: ImportStatus): string {
+  // A refresh (no source) reads pictures again: it doesn't import.
+  const errors = s.errors ?? [];
+  if (s.running || s.source === undefined || errors.length === 0) return "";
+  const told = errors.slice(-MAX_FAILURES);
+  const more = s.failed - told.length;
+  return `Couldn't import ${told.join("; ")}${more > 0 ? `; and ${more} more` : ""}`;
+}
+
+/** Why `item` couldn't be opened: importd's reason starts with its path, which is said once. */
+export function openFailed(item: { path: string; entry: Entry }, reason: string): string {
+  const path = `${item.path}: `;
+  return `${item.entry.name} couldn't be opened: ${reason.startsWith(path) ? reason.slice(path.length) : reason}`;
+}
+
 /** Most files one Copy takes. */
 export const MAX_COPY = 20;
 
