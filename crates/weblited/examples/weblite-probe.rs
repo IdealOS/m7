@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use fetch::helper::NetFetch;
-use weblited::{Fetcher, Read, page, worker};
+use weblited::{Fetcher, Read, page, picture, worker};
 
 fn main() {
     let urls: Vec<String> = std::env::args().skip(1).collect();
@@ -37,11 +37,12 @@ fn main() {
                 println!("  {:?}: {:?} at {}, a tree of {bytes} bytes", t.elapsed(), p.title, p.url);
                 println!("  truncated: {}, pictures: {}", p.html_tree["truncated"], p.pictures.len());
                 for src in &p.pictures {
-                    let outcome = match webimage::fetch_one(fetch.as_ref(), src) {
-                        webimage::Outcome::Got(b) => format!("{} bytes", b.len()),
-                        other => format!("{other:?}"),
+                    let t = Instant::now();
+                    let outcome = match picture(&fetch, &read, src) {
+                        Ok(b) => format!("{} bytes", b.len()),
+                        Err(e) => e.message,
                     };
-                    println!("    {src}: {outcome}");
+                    println!("    {src}: {outcome} ({:?})", t.elapsed());
                 }
             }
         }

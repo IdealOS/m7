@@ -20,6 +20,12 @@ impl Fetch for Site {
             "" | "/" => (200, "text/html; charset=utf-8", HOME.as_bytes()),
             "/style.css" => (200, "text/css", STYLE.as_bytes()),
             "/lighthouse.png" => (200, "image/png", PICTURE),
+            "/buoy.svg" => (
+                200,
+                "image/svg+xml",
+                &b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><circle cx='8' cy='8' r='7' fill='red'/></svg>"[..],
+            ),
+            "/broken.svg" => (200, "image/svg+xml", &b"<svg"[..]),
             "/tides" => (
                 200,
                 "text/html",
