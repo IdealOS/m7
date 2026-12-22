@@ -23,6 +23,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::SetStyleParams>();
     g.subschema_for::<protocol::scene::AnswerCloseParams>();
     g.subschema_for::<protocol::scene::RaiseWindowParams>();
+    g.subschema_for::<protocol::scene::RaiseAppParams>();
     g.subschema_for::<protocol::scene::RaiseWindowResult>();
     g.subschema_for::<protocol::scene::ExportCanvasParams>();
     g.subschema_for::<protocol::scene::ExportCanvasResult>();

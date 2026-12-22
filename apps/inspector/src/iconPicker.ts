@@ -6,11 +6,13 @@
 
 import {
   button,
+  countText,
   dialog,
   hstack,
   icon,
   label,
   memo,
+  numberText,
   signal,
   textControl,
   textField,
@@ -85,8 +87,8 @@ export function iconPicker(s: Store): IconPicker {
     label({
       text: () => {
         const n = matches().length;
-        if (query().trim() === "") return `${n} icons`;
-        return n === 0 ? "No icon has that name." : `${n} of ${ICON_NAMES.length} icons`;
+        if (query().trim() === "") return countText(n, "icon", "icons");
+        return n === 0 ? "No icon has that name." : `${numberText(n)} of ${countText(ICON_NAMES.length, "icon", "icons")}`;
       },
       size: 12,
       color: "$muted",

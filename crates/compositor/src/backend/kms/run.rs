@@ -759,6 +759,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     d.set_caps_lock_control(desktop.caps_lock_control());
                     let (delay, rate) = desktop.key_repeat();
                     d.set_key_repeat(delay, rate);
+                    d.set_pointer_motion(desktop.pointer_motion());
                     d.set_pads(desktop.pads());
                 }
                 // Input a tool injected (--inject) is measured as a person's is.

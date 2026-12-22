@@ -4,6 +4,7 @@
 import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
+import { dateFormat, daysFrom, timeText } from "../../../sdk/src/date.ts";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -259,32 +260,24 @@ export function wakeupOwner(app: string | null | undefined): string {
   return last ? last[0]!.toUpperCase() + last.slice(1) : app;
 }
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** When a wakeup is due, by the device's clock: "7:30 AM" today, "Tue 7:30 AM"
  * within the week, else "Jan 9, 7:30 AM". */
-export function wakeupTime(at: number, now: number): string {
-  const d = new Date(at);
-  const n = new Date(now);
-  const h = d.getHours();
-  const clock = `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-  const startOfDay = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-  const days = Math.round((startOfDay(d) - startOfDay(n)) / 86_400_000);
-  if (days === 0) return clock;
-  if (days > 0 && days < 7) return `${DAYS[d.getDay()]} ${clock}`;
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${clock}`;
+export function wakeupTime(at: number, now: number, locale?: string): string {
+  const days = daysFrom(at, now);
+  if (days === 0) return timeText(at, locale);
+  const day: Intl.DateTimeFormatOptions = days > 0 && days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
+  return dateFormat(locale, { ...day, hour: "numeric", minute: "2-digit" }).format(at);
 }
 
 /** How long until a wakeup: "in 45 s", "in 12 min", "in 3 h 5 min", "in 2 days". */
-export function wakeupIn(at: number, now: number): string {
+export function wakeupIn(at: number, now: number, locale?: string): string {
   const secs = Math.max(0, Math.round((at - now) / 1000));
   if (secs < 60) return `in ${secs} s`;
   const mins = Math.floor(secs / 60);
   if (mins < 60) return `in ${mins} min`;
   const hours = Math.floor(mins / 60);
   if (hours < 48) return mins % 60 ? `in ${hours} h ${mins % 60} min` : `in ${hours} h`;
-  return `in ${Math.floor(hours / 24)} days`;
+  return `in ${countText(Math.floor(hours / 24), "day", "days", locale)}`;
 }
 
 /** The tab's label: "Scheduled", with how many wakeups are set. */

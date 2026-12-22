@@ -20,6 +20,7 @@
 // which changes one document.
 
 import type { Doc } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, relativeDayText } from "../../../sdk/src/date.ts";
 import { EVENT_DAYS, type DayEvent } from "./events.ts";
 
@@ -208,21 +209,19 @@ export function dayText(d: Day, today: Day, locale?: string): string {
   return dateFormat(locale, { ...fields, timeZone: "UTC" }).format(t);
 }
 
-/** A day in full: "Monday 30 November". */
-export function longDay(d: Day): string {
-  const t = plain(d);
-  const name = DAY_NAMES[t.dayOfWeek % 7];
-  const month = MONTH_NAMES[t.month - 1];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${t.day} ${month[0].toUpperCase()}${month.slice(1)}`;
+/** A day in full: "Monday, November 30", or "Montag, 30. November" in German. */
+export function longDay(d: Day, locale?: string): string {
+  const t = plain(d).toZonedDateTime("UTC").epochMilliseconds;
+  return dateFormat(locale, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }).format(t);
 }
 
 /** A deadline from `today`: "Due today", "3 days left", "2 days late". */
-export function deadlineText(d: Day, today: Day): string {
+export function deadlineText(d: Day, today: Day, locale?: string): string {
   const n = daysBetween(today, d);
   if (n === 0) return "Due today";
   if (n === 1) return "Due tomorrow";
-  if (n > 1) return `${n} days left`;
-  return n === -1 ? "1 day late" : `${-n} days late`;
+  const days = countText(Math.abs(n), "day", "days", locale);
+  return n > 0 ? `${days} left` : `${days} late`;
 }
 
 /**

@@ -130,6 +130,8 @@ export function posterGrid(props: {
   items: () => Item[];
   width: () => number;
   open: (item: Item) => void;
+  /** An item's name, and the line under it. */
+  words: (item: Item) => { name: string; under: string };
   empty: () => string;
   hidden: () => boolean;
 }): UiNode {
@@ -158,8 +160,8 @@ export function posterGrid(props: {
                   picture(item, TILE_W, TILE_H, open),
                   progressBar(() => (item() ? progressOf(item()!) : null), TILE_W),
                   // The name opens it too (and takes the keyboard, as the picture can't).
-                  button({ label: () => item()?.name ?? "", class: "caption", w: TILE_W, onClick: open }),
-                  label({ text: () => (item() ? subtitle(item()!) : ""), color: "$muted", size: 12, truncate: true, align: "center" }),
+                  button({ label: () => (item() ? props.words(item()!).name : ""), class: "caption", w: TILE_W, onClick: open }),
+                  label({ text: () => (item() ? props.words(item()!).under : ""), color: "$muted", size: 12, truncate: true, align: "center" }),
                 );
               }),
             ),

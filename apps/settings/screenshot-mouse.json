@@ -1,0 +1,7 @@
+{
+  "docs": [
+    { "type": "Setting", "data": { "key": "input.pointer_speed", "value": 0.3 } },
+    { "type": "Setting", "data": { "key": "input.scroll_speed", "value": 1.5 } }
+  ],
+  "steps": ["Mouse"]
+}

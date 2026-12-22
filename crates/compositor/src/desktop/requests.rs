@@ -119,6 +119,14 @@ impl Desktop {
                 log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
                 self.key_repeat = (delay, rate);
             }
+            Call::PointerMotion { motion } => {
+                log::info!(
+                    "desktop: the pointer's speed is {}, its acceleration {}",
+                    motion.speed.map_or("each device's own".to_owned(), |s| s.to_string()),
+                    motion.acceleration.map_or("each device's own".to_owned(), |a| format!("{a:?}")),
+                );
+                self.pointer_motion = motion;
+            }
             Call::CloseGrace { grace } => {
                 log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
                 self.close_grace = grace;
@@ -411,6 +419,18 @@ impl Desktop {
             }
             method::RAISE_WINDOW => {
                 let raised = parse(params).and_then(|p| self.raise_window(&from, p));
+                self.outbox.push(match raised {
+                    Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::RAISE_APP => {
+                if !matches!(&from, Sender::Service(s) if s == protocol::session::SERVICE) {
+                    let message = format!("only session may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let raised = parse(params).map(|p| self.raise_app(&p));
                 self.outbox.push(match raised {
                     Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
                     Err(e) => fail(e),

@@ -1,6 +1,9 @@
 // The Wiki app's logic, apart from its window: where Back and Forward go,
 // what a link does, and what the folder of archives is called.
 
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
+
 /** A page visited: the archive it's in and its path there (`null` for the
  * archive's main page until it's been shown). */
 export interface Visit {
@@ -70,20 +73,13 @@ export function linkTarget(href: string): LinkTarget {
 }
 
 /** A file's size in words, as the list of archives shows it. */
-export function sizeText(bytes: number): string {
-  const units = ["bytes", "KB", "MB", "GB", "TB"];
-  let n = bytes;
-  let u = 0;
-  while (n >= 1000 && u < units.length - 1) {
-    n /= 1000;
-    u++;
-  }
-  return u === 0 ? `${n} bytes` : `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[u]}`;
+export function sizeText(bytes: number, locale?: string): string {
+  return byteText(bytes, { locale });
 }
 
 /** How many articles, in words. */
-export function articlesText(n: number): string {
-  return n === 1 ? "1 article" : `${n.toLocaleString("en-US")} articles`;
+export function articlesText(n: number, locale?: string): string {
+  return countText(n, "article", "articles", locale);
 }
 
 /** The text sizes Zoom In and Zoom Out step through. */

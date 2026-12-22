@@ -4,12 +4,15 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import {
   ago,
+  arrangementFrom,
   columnsFor,
   continuing,
   episodeTitle,
   itemOf,
   libraries,
   loginProblem,
+  mixedTitle,
+  nextUp,
   placeKey,
   progressOf,
   seasons,
@@ -82,6 +85,34 @@ test("a library shows its films and series by name; a series its seasons in orde
   assert.equal(progressOf(items[2]!), null);
 });
 
+test("a library is arranged by name or newest first, watched things left out if asked", () => {
+  const items = [
+    item("a", "movie", "Apple", { library: "L", added: 1, played: true }),
+    item("b", "movie", "Banana", { library: "L", added: 3 }),
+    item("c", "series", "Cherry", { library: "L", added: 2 }),
+    item("d", "movie", "Damson", { library: "L" }),
+  ];
+  const shown = (sort: "name" | "added", unwatched: boolean) => shelf(items, "L", { sort, unwatched }).map((i) => i.jid).join("");
+  assert.equal(shown("name", false), "abcd");
+  assert.equal(shown("added", false), "bcad", "one with no date comes last");
+  assert.equal(shown("name", true), "bcd");
+  assert.equal(shown("added", true), "bcd");
+  assert.deepEqual(arrangementFrom({ sort: "added", unwatched: true }), { sort: "added", unwatched: true });
+  for (const odd of [undefined, null, 3, "x", { sort: "size", unwatched: "yes" }]) {
+    assert.deepEqual(arrangementFrom(odd), { sort: "name", unwatched: false });
+  }
+});
+
+test("Next up is in the server's order, without what's started or watched", () => {
+  const ep = (jid: string, more: Record<string, unknown>) =>
+    item(jid, "episode", `Ep ${jid}`, { seriesName: "Show", index: 2, parentIndex: 1, ...more });
+  const items = [ep("a", { nextUp: 2 }), ep("b", { nextUp: 0 }), ep("c", {}), ep("d", { nextUp: 1, position: 60 }), ep("e", { nextUp: 3, played: true })];
+  assert.deepEqual(nextUp(items).map((i) => i.jid), ["b", "a"]);
+  assert.deepEqual(mixedTitle(items[0]!), { name: "Show", under: "S1 E2 · Ep a" });
+  assert.deepEqual(mixedTitle(item("s", "episode", "Special", { seriesName: "Show" })), { name: "Show", under: "Special" });
+  assert.deepEqual(mixedTitle(item("m", "movie", "Film", { year: 2019 })), { name: "Film", under: "2019" });
+});
+
 test("items are said in words", () => {
   assert.equal(subtitle(item("m", "movie", "A", { year: 2019, runtime: 6720 })), "2019 · 1:52:00");
   assert.equal(subtitle(item("e", "episode", "A", { index: 2, parentIndex: 1, runtime: 2520, year: 2020 })), "S1 · E2 · 42:00");
@@ -102,11 +133,11 @@ test("items are said in words", () => {
 
 test("the sidebar has this device, then the server's libraries or a sign-in", () => {
   const texts = (rows: ReturnType<typeof sidebarRows>) => rows.map((r) => ("heading" in r ? `# ${r.heading}` : r.text));
-  assert.deepEqual(texts(sidebarRows(null, [], 0)), ["# This device", "Videos", "# Jellyfin", "Sign in…"]);
+  assert.deepEqual(texts(sidebarRows(null, [], 0, 0)), ["# This device", "Videos", "# Jellyfin", "Sign in…"]);
   const server = serverOf(doc("s", { address: "http://tv", serverName: "Den", user: "j" }))!;
   const libs = [item("L1", "library", "Movies", { collection: "movies" })];
-  const rows = sidebarRows(server, libs, 2);
-  assert.deepEqual(texts(rows), ["# This device", "Videos", "# Den", "Continue watching", "Movies"]);
+  const rows = sidebarRows(server, libs, 2, 1);
+  assert.deepEqual(texts(rows), ["# This device", "Videos", "# Den", "Continue watching", "Next up", "Movies"]);
   const last = rows.at(-1)!;
   assert.ok("place" in last && placeKey(last.place) === "library:L1" && last.icon === "film");
 });

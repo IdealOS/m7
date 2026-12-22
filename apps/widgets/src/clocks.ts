@@ -2,7 +2,7 @@
 // unless its right-click menu turns seconds on (then once a second).
 
 import { group, label, path, rect, vstack, type WidgetContext, type WidgetKind } from "@idealos/sdk";
-import { digitalTime, handAngles, handPath, longDate, meridiem, tickPath } from "./model.ts";
+import { digitalTime, handAngles, handPath, longDate, tickPath } from "./model.ts";
 
 const flag = (w: WidgetContext, key: string) => () => w.settings()[key] === true;
 const toggle = (w: WidgetContext, key: string, on: string, off: string) => ({
@@ -30,7 +30,7 @@ export const digitalClock: WidgetKind = {
     return vstack(
       { padding: [12, 16], gap: 2, align: "center", justify: "center", grow: 1 },
       label({
-        text: () => `${digitalTime(now(), h24(), seconds())}${meridiem(now(), h24()) ? ` ${meridiem(now(), h24())}` : ""}`,
+        text: () => digitalTime(now(), h24(), seconds()),
         size: () => (seconds() ? 30 : 36),
         weight: "bold",
         class: "clock-digits",

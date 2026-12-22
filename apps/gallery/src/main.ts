@@ -7,6 +7,7 @@ import style from "./style.css";
 import {
   button,
   checkbox,
+  countText,
   db,
   dialog,
   grid,
@@ -18,6 +19,7 @@ import {
   memo,
   menu,
   nextSort,
+  numberText,
   rect,
   scroll,
   select,
@@ -180,7 +182,7 @@ function cityTable(): UiNode {
         { align: "center" },
         cell(() => c()?.name ?? ""),
         cell(() => c()?.country ?? ""),
-        cell(() => String(c()?.people ?? 0).replace(/\B(?=(\d{3})+$)/g, ","), "right"),
+        cell(() => numberText(c()?.people ?? 0), "right"),
         cell(() => String(c()?.area ?? ""), "right"),
         cell(() => String(c()?.founded ?? ""), "right"),
       );
@@ -216,7 +218,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
     toolbar(
       {},
       button({ label: "Open dialog", onClick: () => setShowDialog(true) }),
-      label({ text: () => `${clicks()} clicks`, color: "$muted" }),
+      label({ text: () => countText(clicks(), "click", "clicks"), color: "$muted" }),
       toggle({ label: "Roomy", checked: roomy, onChange: setRoomy }),
     ),
     scroll(

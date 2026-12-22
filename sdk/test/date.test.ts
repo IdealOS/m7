@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agoText, dateTimeText, relativeDayText, dayText, daysInMonth, formatIsoDate, timeText, whenText, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
+import { agoText, dateTimeText, daysFrom, relativeDay, relativeDayText, dayText, daysInMonth, formatIsoDate, timeText, whenText, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
 
 test("ISO dates read and written, with or without a year", () => {
   assert.deepEqual(parseIsoDate("1990-04-12"), { year: 1990, month: 4, day: 12 });
@@ -84,10 +84,21 @@ test("days and full moments in the app's language", () => {
 test("relative days and times ago, through RelativeTimeFormat", () => {
   assert.deepEqual([-1, 0, 1, 3].map((d) => relativeDayText(d, "en-US")), ["Yesterday", "Today", "Tomorrow", "In 3 days"]);
   assert.equal(relativeDayText(0, "de-DE"), "Heute");
+  assert.deepEqual([-2, -1, 0].map((d) => relativeDay(d, "en-US")), ["2 days ago", "yesterday", "today"], "inside a sentence");
+  assert.equal(relativeDay(-1, "de-DE"), "gestern");
   const m = 60_000;
   assert.deepEqual(
     [20_000, m, 59 * m, 2 * 60 * m, 25 * 60 * m, 72 * 60 * m].map((t) => agoText(0, t, "en-US")),
     ["now", "1 minute ago", "59 minutes ago", "2 hours ago", "yesterday", "3 days ago"],
   );
   assert.equal(agoText(0, 5 * m, "de-DE"), "vor 5 Minuten");
+});
+
+test("days between two times are the calendar's, not 24 hours", () => {
+  const at = (month: number, day: number, hour: number) => new Date(2026, month - 1, day, hour).getTime();
+  assert.equal(daysFrom(at(12, 17, 23), at(12, 18, 1)), -1, "two hours before, but yesterday");
+  assert.equal(daysFrom(at(12, 18, 0), at(12, 18, 23)), 0);
+  assert.equal(daysFrom(at(12, 19, 0), at(12, 18, 23)), 1);
+  assert.equal(daysFrom(at(3, 1, 0), at(4, 1, 0)), -31, "across a change to summer time");
+  assert.equal(daysFrom(at(12, 1, 0), at(10, 1, 0)), 61, "and back");
 });

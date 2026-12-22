@@ -6,6 +6,9 @@
 // Times are milliseconds since the Unix epoch; an alarm's time of day is
 // local, so its next ring is worked out in the device's time zone each time.
 
+import { countText } from "../../../sdk/src/count.ts";
+import { dateFormat } from "../../../sdk/src/date.ts";
+
 /** An alarm: a ClockAlarm document's data. */
 export interface Alarm {
   /** The time of day, `07:30`. */
@@ -50,8 +53,18 @@ export const LATE_MS = 10 * 60_000;
 /** Ringing stops by itself after this. */
 export const RING_FOR_MS = 10 * 60_000;
 
-export const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The weekday `d` (0 for Sunday) by its short name, "Mon", in `locale` (the
+ * app's language without it). */
+export function dayName(d: number, locale?: string): string {
+  // 7 January 2001 was a Sunday.
+  return dateFormat(locale, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2001, 0, 7 + d));
+}
+
+/** The weekday `d` by its letter, "M", as a small button shows it. (Not
+ * Intl's `narrow` weekday: app-host gives the short name for it.) */
+export function dayLetter(d: number, locale?: string): string {
+  return Array.from(dayName(d, locale))[0]!.toLocaleUpperCase(locale);
+}
 
 /** `07:30` as hours and minutes, or null. */
 export function parseTime(time: string): { hour: number; minute: number } | null {
@@ -79,23 +92,23 @@ export function nextRing(alarm: Alarm, now: number): number | null {
 }
 
 /** Which days an alarm rings, in words: "Once", "Every day", "Weekdays", "Mon, Wed". */
-export function daysText(days: readonly number[]): string {
+export function daysText(days: readonly number[], locale?: string): string {
   const set = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort();
   if (set.length === 0) return "Once";
   if (set.length === 7) return "Every day";
   if (set.join() === "1,2,3,4,5") return "Weekdays";
   if (set.join() === "0,6") return "Weekends";
-  return set.map((d) => DAY_NAMES[d]).join(", ");
+  return set.map((d) => dayName(d, locale)).join(", ");
 }
 
 /** How long until `at`, in words: "in 7 hours 30 minutes", "in 2 minutes", "in less than a minute". */
-export function untilText(at: number, now: number): string {
+export function untilText(at: number, now: number, locale?: string): string {
   const minutes = Math.ceil((at - now) / 60_000);
   if (minutes <= 1) return at - now < 60_000 ? "in less than a minute" : "in 1 minute";
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
-  const part = (n: number, unit: string) => (n === 0 ? "" : `${n} ${unit}${n === 1 ? "" : "s"}`);
+  const part = (n: number, unit: string) => (n === 0 ? "" : countText(n, unit, `${unit}s`, locale));
   return "in " + [part(days, "day"), part(hours, "hour"), days > 0 ? "" : part(mins, "minute")].filter(Boolean).join(" ");
 }
 

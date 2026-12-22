@@ -224,6 +224,7 @@ pub const SERVICE: &str = "compositor";
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
+/// | `raise_app`   | [`RaiseAppParams`]   | [`RaiseWindowResult`] |
 /// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
@@ -343,6 +344,7 @@ pub mod method {
     pub const SLEEP: &str = "sleep";
     pub const WAKE: &str = "wake";
     pub const ACTIVATE: &str = "activate";
+    pub const RAISE_APP: &str = "raise_app";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
     pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
@@ -360,11 +362,24 @@ pub struct RaiseWindowParams {
     pub window: u64,
 }
 
-/// Result of `raise_window`.
+/// Params of `raise_app`: bring app `app`'s topmost window forward (restored if
+/// minimized, on its workspace) for app `asker`, which asked session to `launch` it
+/// while it was running. Only while `asker`'s window is on top, so an app behind
+/// can't rearrange the user's windows. Nothing happens if `app` has no window (it
+/// may still be starting). Only session may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RaiseAppParams {
+    pub app: String,
+    pub asker: String,
+}
+
+/// Result of `raise_window` and `raise_app`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RaiseWindowResult {
-    /// False if it wasn't the time for it (see [`RaiseWindowParams`]).
+    /// False if it wasn't the time for it, or the app had no window (see
+    /// [`RaiseWindowParams`] and [`RaiseAppParams`]).
     pub raised: bool,
 }
 

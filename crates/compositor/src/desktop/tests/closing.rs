@@ -262,3 +262,82 @@ fn an_app_raises_its_own_window_only_when_the_user_is_with_it() {
     assert!(raise(&mut d, theirs, app()).is_err());
     assert_eq!(raise(&mut d, theirs, other), Ok(true), "its own, while the key is recent");
 }
+
+/// `raise_app`, from session alone, brings a running app's window forward for the
+/// app on top, and never starts one.
+#[test]
+fn session_raises_an_app_only_for_the_app_on_top() {
+    const ASKER: &str = "org.example.asker";
+    const TEST: &str = "org.example.test";
+    let session = || Some(Sender::Service("session".into()));
+    let raise = |d: &mut Desktop, from: Option<Sender>, app: &str| {
+        let params = json!({"app": app, "asker": ASKER});
+        d.call(Call::Request { id: 95, from, method: "raise_app".into(), params, stream: false })
+    };
+    // Whether it was raised; nothing is ever asked of session (a launch would
+    // restart the app).
+    let raised = |out: Vec<Out>| {
+        assert!(!out.iter().any(|o| matches!(o, Out::Request { .. })), "{out:?}");
+        out.iter().find_map(|o| match o {
+            Out::Respond { result: Ok(v), .. } => v["raised"].as_bool(),
+            _ => None,
+        })
+    };
+    let mut d = desk();
+    let behind = open(&mut d, 7, json!([]));
+    let behind = d.apps.frame_of(behind).unwrap();
+    let out = d.call(Call::Request {
+        id: 96,
+        from: Some(Sender::App { app: ASKER.into(), conn: 99 }),
+        method: "open_window".into(),
+        params: json!({"title": "Asker", "width": 200, "height": 100}),
+        stream: true,
+    });
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
+    let asker = d.apps.frame_of(window).unwrap();
+    d.scene.end_window_animation(asker);
+
+    // Only session may ask, not the app itself.
+    let out = raise(&mut d, Some(Sender::App { app: ASKER.into(), conn: 99 }), TEST);
+    assert!(
+        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "permission_denied"),
+        "{out:?}"
+    );
+    assert_eq!(d.top_window(), Some(asker));
+
+    // Running with no window yet: left to start.
+    assert_eq!(raised(raise(&mut d, session(), "org.example.starting")), Some(false));
+    assert_eq!(d.top_window(), Some(asker));
+
+    // Behind the asker: raised.
+    assert_eq!(raised(raise(&mut d, session(), TEST)), Some(true));
+    assert_eq!(d.top_window(), Some(behind));
+
+    // The asker is behind now: refused, even just after a key.
+    let other = open(&mut d, 8, json!([]));
+    let other = d.apps.frame_of(other).unwrap();
+    d.scene.raise(behind);
+    d.scene.raise(other);
+    d.input(Input::Key { key: Key::Char('x'), mods: Mods::default() });
+    assert_eq!(raised(raise(&mut d, session(), TEST)), Some(false));
+    assert_eq!(d.top_window(), Some(other));
+    d.call(Call::Cancel { id: 8 });
+
+    // Minimized: restored.
+    d.minimize(behind);
+    d.scene.raise(asker);
+    assert!(d.wm.is_minimized(behind));
+    assert_eq!(raised(raise(&mut d, session(), TEST)), Some(true));
+    assert!(!d.wm.is_minimized(behind));
+    assert_eq!(d.top_window(), Some(behind));
+
+    // On another workspace: that one is shown.
+    d.set(behind, json!({"workspace": 2}));
+    d.switch_workspace(1);
+    d.scene.raise(asker);
+    assert_eq!(d.top_window(), Some(asker));
+    assert_eq!(raised(raise(&mut d, session(), TEST)), Some(true));
+    assert_eq!(d.workspace, 2);
+    assert_eq!(d.top_window(), Some(behind));
+}

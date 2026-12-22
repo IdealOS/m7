@@ -5,7 +5,8 @@
 //! last sync went and whether one is running, and a `JellyfinItem` for each of
 //! the server's libraries of films, shows and home videos and for every film,
 //! series, season, episode and video in them, each with a poster (a cached
-//! blob, see `cache_blob` in [`crate::db`]). It syncs when signed in, every
+//! blob, see `cache_blob` in [`crate::db`]). An episode the server says to watch
+//! next has its place in that list, from 0, in `nextUp`. It syncs when signed in, every
 //! [`SYNC_SECS`], and when asked. Signing out forgets the sign-in and deletes
 //! the documents.
 //!

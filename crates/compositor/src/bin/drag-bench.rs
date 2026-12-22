@@ -87,6 +87,13 @@
 //! submitted, which a real frame doesn't do. `--caret` moves the caret a character
 //! a frame instead (the right arrow): a change a few pixels big in a big window.
 //!
+//! `--busy` puts a label at the top of the dragged window whose text the app sets
+//! again every frame of the drag, as Activity Monitor's numbers change, with a commit
+//! timed in the frame's `desktop` part: the window's kept items and buffer are then
+//! stale each frame. `--busy-behind` does the same in a window of its own behind the
+//! dragged one, at the left of the screen, where no drag covers it. With either, or
+//! both, the rows are `busy-move` and `busy-resize`.
+//!
 //! `--background KIND` (or a JSON value of the `desktop.background` setting) puts
 //! that background on the desktop: `snow`, `drift`, `color`... For an animated one,
 //! an `anim` scenario first times its updates with no input, one frame per update
@@ -117,7 +124,7 @@ use compositor::stats::percentile;
 
 #[path = "common/emails.rs"]
 mod emails;
-use protocol::{NodeKind, Sender};
+use protocol::{NodeId, NodeKind, Sender};
 use serde_json::{Value, json};
 
 struct Args {
@@ -188,6 +195,10 @@ struct Args {
     /// Type into the front window's text instead of dragging it.
     edit: bool,
     caret: bool,
+    /// A label in the dragged window changes every frame of a drag (`--busy`).
+    busy: bool,
+    /// One in a window behind it does (`--busy-behind`).
+    busy_behind: bool,
     /// Buffered: redraw a change in a window's buffer in place, over the whole
     /// buffer, as before the scratch texture (`Buffering::load_partial`).
     load_partial: bool,
@@ -200,7 +211,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--busy] [--busy-behind] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -246,6 +257,8 @@ fn args() -> Args {
         snowfall: None,
         edit: false,
         caret: false,
+        busy: false,
+        busy_behind: false,
         load_partial: false,
         aliases: false,
         strip: Strip::default(),
@@ -279,6 +292,8 @@ fn args() -> Args {
             "--minimize-shot" => a.minimize_shot = Some(value()),
             "--edit" => a.edit = true,
             "--caret" => a.caret = true,
+            "--busy" => a.busy = true,
+            "--busy-behind" => a.busy_behind = true,
             "--load-partial" => a.load_partial = true,
             "--aliases" => a.aliases = true,
             "--strip" => a.strip = Strip::parse(&value()),
@@ -343,6 +358,9 @@ fn args() -> Args {
     }
     if a.edit && a.animate.is_some() {
         usage("--edit and --animate are different scenarios");
+    }
+    if (a.busy || a.busy_behind) && (a.edit || a.animate.is_some() || a.landing || a.fill) {
+        usage("--busy and --busy-behind are for drags, not --edit, --animate, --landing or --fill");
     }
     if (a.opaque || a.direct_resize) && !a.buffered {
         usage("--opaque and --direct-resize choose how --buffered draws");
@@ -590,6 +608,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     if let Some(dir) = &a.photos {
         photos(&mut d, dir);
     }
+    if a.busy_behind {
+        busy_window(&mut d, a);
+    }
     let window = front_window(&mut d, a);
     d.relayout();
     // Windows fade in as they open: let that finish, so the drags start from rest. A
@@ -656,11 +677,18 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
             ]}
         ]});
         let at = (1499.0 * sx, 104.0 * sy);
-        open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
+        open(
+            d,
+            FRONT,
+            "Style Editor",
+            ((1148.0 * sx) as u32, (1007.0 * sy) as u32),
+            at,
+            busy_content(a, editor),
+        )
     } else if let Some(kind) = &a.effects {
         let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
         let size = ((2752.0 * sx) as u32, (1152.0 * sy) as u32);
-        open(d, FRONT, "Effects", size, (344.0 * sx, 144.0 * sy), effects_window(kind))
+        open(d, FRONT, "Effects", size, (344.0 * sx, 144.0 * sy), busy_content(a, effects_window(kind)))
     } else if a.mail {
         let html = match &a.html {
             Some(path) => std::fs::read_to_string(path).unwrap_or_else(|e| usage(&format!("--html: {e}"))),
@@ -711,15 +739,45 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
                 ]}
             ]}
         ]});
-        open(d, FRONT, "Mail", a.window, (f32::NAN, f32::NAN), content)
+        open(d, FRONT, "Mail", a.window, (f32::NAN, f32::NAN), busy_content(a, content))
     } else {
         // A stack at the top of a window fills it (see `layout`), and the text area
         // fills the stack, as an app's window is built.
         let content = json!({"type": "vstack", "props": {"padding": 8}, "children": [
             {"type": "text_area", "props": {"value": prose(6_000), "w": "fill", "grow": 1}}
         ]});
-        open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
+        open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), busy_content(a, content))
     }
+}
+
+/// The front window's content: with `--busy`, under the label that changes.
+fn busy_content(a: &Args, mut content: Value) -> Value {
+    if !a.busy {
+        return content;
+    }
+    // It filled the window as its top stack; now it fills what the label leaves.
+    content["props"]["grow"] = json!(1);
+    json!({"type": "vstack", "props": {}, "children": [busy_label("front"), content]})
+}
+
+/// Open `--busy-behind`'s window: a list under the label that changes, at the
+/// screen's left edge, which the dragged window never covers.
+fn busy_window(d: &mut Desktop, a: &Args) {
+    let mut rows = vec![busy_label("behind")];
+    rows.extend((0..8).map(|i| json!({"type": "label", "props": {"text": format!("Process {i}")}})));
+    let (w, h) = (600, 300);
+    let at = (8.0, (a.h - h as f32 - 8.0).max(40.0));
+    open(d, BEHIND, "Activity", (w, h), at, vstack(rows));
+}
+
+/// The label that changes, saying which window it's in.
+fn busy_label(name: &str) -> Value {
+    json!({"type": "label", "props": {"text": busy_text(name, 0)}})
+}
+
+/// What it says after `n` changes: as many characters each time.
+fn busy_text(name: &str, n: usize) -> String {
+    format!("{name} {n:06}")
 }
 
 /// The effects scenes' styles, added to the system sheet. Each declaration a
@@ -813,6 +871,18 @@ fn photos(d: &mut Desktop, dir: &str) {
 /// The app number of the front window (its `open_window` request is `FRONT * 10`).
 const FRONT: u64 = 3;
 
+/// The app number of `--busy-behind`'s window.
+const BEHIND: u64 = 5;
+
+/// The busy label's node in its app: `open` numbers nodes from 2 as it goes down the
+/// tree, and the label is the first child of the window's top stack.
+const BUSY_LABEL: u64 = 3;
+
+/// App number `n`, as the bus says who a request is from.
+fn bench_app(n: u64) -> Option<Sender> {
+    Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n })
+}
+
 /// A vertical stack of `children`, padded, as an app's window content.
 fn vstack(children: Vec<Value>) -> Value {
     json!({"type": "vstack", "props": {"padding": 12, "gap": 8}, "children": children})
@@ -822,7 +892,7 @@ fn vstack(children: Vec<Value>) -> Value {
 /// opened), and fill it with `content`: a tree of `{type, props, children}`. Returns
 /// the window.
 fn open(d: &mut Desktop, n: u64, title: &str, size: (u32, u32), at: (f32, f32), content: Value) -> u64 {
-    let app = Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n });
+    let app = bench_app(n);
     let out = d.call(Call::Request {
         id: n * 10,
         from: app.clone(),
@@ -1152,6 +1222,53 @@ fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
 /// The format the bench draws in.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
+/// A window whose label changes every measured frame.
+struct Busy {
+    /// Its app's number, and the window.
+    app: u64,
+    window: u64,
+    name: &'static str,
+    /// The label in the scene.
+    label: NodeId,
+}
+
+impl Busy {
+    fn new(d: &Desktop, app: u64, name: &'static str) -> Busy {
+        let frame = d.apps.frame_of_request(app * 10).expect("the busy window's frame");
+        let text = busy_text(name, 0);
+        let label = d.scene.ids().find(|&id| label_text(d, id) == Some(&text)).expect("the busy label");
+        Busy { app, window: d.apps.window_of(frame).expect("the busy window"), name, label }
+    }
+
+    /// Set the label's text for the `n`th time, as its app would.
+    fn change(&self, d: &mut Desktop, n: usize) {
+        let set = json!({"op": "set", "id": BUSY_LABEL, "props": {"text": busy_text(self.name, n)}});
+        d.call(Call::Request {
+            id: self.app * 10 + 1,
+            from: bench_app(self.app),
+            method: "commit".into(),
+            params: json!({"window": self.window, "ops": [set]}),
+            stream: false,
+        });
+    }
+
+    /// Whether the label says so, with some of it showing: not all under the front window.
+    fn shows(&self, d: &Desktop, n: usize) -> bool {
+        let r = d.scene.screen_rects()[&self.label].0;
+        let front = d.apps.frame_of_request(FRONT * 10).and_then(|f| d.scene.local_rect(f));
+        let covered = self.app != FRONT
+            && front.is_some_and(|f| {
+                f.x <= r.x && f.y <= r.y && f.x + f.w >= r.x + r.w && f.y + f.h >= r.y + r.h
+            });
+        label_text(d, self.label) == Some(&busy_text(self.name, n)) && !covered
+    }
+}
+
+/// What label `id` says, if it is one.
+fn label_text(d: &Desktop, id: NodeId) -> Option<&str> {
+    d.scene.node(id).filter(|n| n.kind == NodeKind::Label)?.props.get("text")?.as_str()
+}
+
 /// A desktop being dragged on, with the KMS backend's damage tracking and buffers.
 struct Run<'a> {
     d: Desktop,
@@ -1168,10 +1285,22 @@ struct Run<'a> {
     /// `--aliases`: where partial frames are drawn.
     aliases: Option<AliasTarget>,
     strip: Strip,
+    /// The windows that change in measured frames (`--busy`, `--busy-behind`).
+    busy: Vec<Busy>,
+    /// Measured frames so far, and whether this is one.
+    measured: usize,
+    measuring: bool,
 }
 
 impl<'a> Run<'a> {
     fn new(d: Desktop, gpu: &'a mut Option<Offscreen>, a: &Args) -> Run<'a> {
+        let mut busy = Vec::new();
+        if a.busy {
+            busy.push(Busy::new(&d, FRONT, "front"));
+        }
+        if a.busy_behind {
+            busy.push(Busy::new(&d, BEHIND, "behind"));
+        }
         let mut run = Run {
             d,
             gpu,
@@ -1184,6 +1313,9 @@ impl<'a> Run<'a> {
             pipes: None,
             aliases: a.aliases.then(|| AliasTarget::new((a.w as u32, a.h as u32))),
             strip: a.strip,
+            busy,
+            measured: 0,
+            measuring: false,
         };
         // Fill every buffer, so measured frames are partial ones.
         for i in 0..a.buffers {
@@ -1206,6 +1338,24 @@ impl<'a> Run<'a> {
         run
     }
 
+    /// A drag's reported frame: [`Run::frame`], with the busy windows changing in it.
+    fn measured_frame(&mut self, input: Input) -> Frame {
+        self.measured += 1;
+        self.measuring = true;
+        let f = self.frame(Some(input));
+        self.measuring = false;
+        // Or the bench would time a desktop that isn't busy.
+        for b in &self.busy {
+            assert!(
+                b.shows(&self.d, self.measured) && !f.skipped,
+                "the {} window's busy label changed, on screen, in measured frame {}",
+                b.name,
+                self.measured
+            );
+        }
+        f
+    }
+
     /// Apply `input` (if any) and draw the frame, as the KMS loop does.
     fn frame(&mut self, input: Option<Input>) -> Frame {
         self.frame_at(input, Instant::now())
@@ -1215,6 +1365,11 @@ impl<'a> Run<'a> {
     fn frame_at(&mut self, input: Option<Input>, now: Instant) -> Frame {
         let mut f = Frame::default();
         let started = Instant::now();
+        if self.measuring {
+            for b in &self.busy {
+                b.change(&mut self.d, self.measured);
+            }
+        }
         if let Some(input) = input {
             self.d.input(input);
         }
@@ -1548,6 +1703,12 @@ fn main() {
         },
         a.strip.drawn()
     );
+    match (a.busy, a.busy_behind) {
+        (true, true) => println!("changing every frame: the dragged window and one behind it"),
+        (true, false) => println!("changing every frame: the dragged window"),
+        (false, true) => println!("changing every frame: a window behind the dragged one"),
+        (false, false) => {}
+    }
     println!(
         "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6} {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
         "drag",
@@ -1654,6 +1815,10 @@ fn main() {
         println!("burst: {flying} clumps and sparkles, gone after {} frames", frames.len());
     }
 
+    // Busy drags have row names of their own: their times don't compare with the others'.
+    let (move_row, resize_row) =
+        if a.busy || a.busy_behind { ("busy-move", "busy-resize") } else { ("move", "resize") };
+
     // Move: grab the title bar, bring the window to the middle, then trace a figure
     // eight around it.
     let (d, window) = desktop(&a);
@@ -1674,16 +1839,16 @@ fn main() {
     let frames: Vec<Frame> = (1..=a.frames)
         .map(|i| {
             let t = i as f32 / a.frames as f32 * TAU;
-            run.frame(Some(Input::MotionTo {
+            run.measured_frame(Input::MotionTo {
                 x: centre.0 + rx * t.sin(),
                 y: centre.1 + ry * (2.0 * t).sin(),
-            }))
+            })
         })
         .collect();
     let moved = run.d.scene.local_rect(frame).expect("on screen");
     assert!((moved.x - (centre.0 - 120.0)).abs() < 1.0, "the window followed the pointer to {moved:?}");
     run.frame(Some(Input::Button { pressed: false }));
-    report("move", &frames);
+    report(move_row, &frames);
 
     // Resize: hold the bottom right corner and swing it out and back, twice.
     let (d, window) = desktop(&a);
@@ -1706,7 +1871,7 @@ fn main() {
     let frames: Vec<Frame> = (1..=a.frames)
         .map(|i| {
             let s = (i as f32 / a.frames as f32 * 2.0 * TAU).sin();
-            let f = run.frame(Some(Input::MotionTo { x: corner.0 - 300.0 * s, y: corner.1 - 200.0 * s }));
+            let f = run.measured_frame(Input::MotionTo { x: corner.0 - 300.0 * s, y: corner.1 - 200.0 * s });
             narrowest = narrowest.min(text_width(&run.d));
             f
         })
@@ -1730,7 +1895,7 @@ fn main() {
         "two whole swings end at the start: {end:?}"
     );
     run.frame(Some(Input::Button { pressed: false }));
-    report("resize", &frames);
+    report(resize_row, &frames);
     if let Some(g) = gpu.as_ref().filter(|g| g.buffered()) {
         println!("window buffers: {:.1} MB", g.buffer_bytes() as f64 / 1e6);
     }

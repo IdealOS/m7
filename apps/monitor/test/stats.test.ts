@@ -188,16 +188,22 @@ test("background work reads by service, with something to show even without prog
   assert.equal(activityTab(2), "Activity (2)");
 });
 
+/** Without the narrow no-break space English puts before AM and PM. */
+const plain = (s: string) => s.replace(/\u202f/g, " ");
+
 test("wakeups read as who set them, when, and how soon", () => {
   assert.equal(wakeupOwner("org.idealos.clock"), "Clock");
   assert.equal(wakeupOwner("conn:4"), "conn:4");
   assert.equal(wakeupOwner(undefined), "");
 
   const now = new Date(2026, 11, 18, 9, 0).getTime();
-  assert.equal(wakeupTime(new Date(2026, 11, 18, 7, 30).getTime() + 86_400_000, now), "Sat 7:30 AM");
-  assert.equal(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now), "9:05 PM");
-  assert.equal(wakeupTime(new Date(2026, 11, 18, 12, 0).getTime(), now), "12:00 PM");
-  assert.equal(wakeupTime(new Date(2027, 0, 9, 0, 15).getTime(), now), "Jan 9, 12:15 AM");
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 7, 30).getTime() + 86_400_000, now, "en-US")), "Sat 7:30 AM");
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now, "en-US")), "9:05 PM");
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 12, 0).getTime(), now, "en-US")), "12:00 PM");
+  assert.equal(plain(wakeupTime(new Date(2027, 0, 9, 0, 15).getTime(), now, "en-US")), "Jan 9, 12:15 AM");
+  assert.equal(wakeupTime(new Date(2026, 11, 19, 7, 30).getTime(), now, "de-DE"), "Sa., 07:30");
+  assert.equal(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now, "de-DE"), "21:05");
+
 
   assert.equal(wakeupIn(now + 45_000, now), "in 45 s");
   assert.equal(wakeupIn(now + 12 * 60_000, now), "in 12 min");

@@ -13,6 +13,7 @@ import {
   type KeyEvent,
   asset,
   button,
+  countText,
   dialog,
   each,
   effect,
@@ -148,7 +149,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
       align: "right",
       truncate: true,
       color: () => (problem() ? "#c62828" : "$muted"),
-      text: () => (problem() ? `Not saved: ${problem()}` : `Game ${session().seed} · ${session().state.moves} moves`),
+      text: () => (problem() ? `Not saved: ${problem()}` : `Game ${session().seed} · ${countText(session().state.moves, "move", "moves")}`),
     }),
   );
 
@@ -232,12 +233,12 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
   const done = dialog(
     { hidden: () => !won() || playing(), gap: 14, padding: 22, w: 320 },
     label({ text: "You won!", size: 22, weight: "bold" }),
-    label({ text: () => `${session().rules.name} game ${session().seed}, in ${session().state.moves} moves.` }),
+    label({ text: () => `${session().rules.name} game ${session().seed}, in ${countText(session().state.moves, "move", "moves")}.` }),
     label({
       color: "$muted",
       text: () => {
         const s = current();
-        return s ? `${s.won} of ${s.played} won · ${s.streak} in a row · best ${s.best} moves` : "";
+        return s ? `${s.won} of ${s.played} won · ${s.streak} in a row · best ${countText(s.best, "move", "moves")}` : "";
       },
     }),
     hstack(

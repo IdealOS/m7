@@ -17,7 +17,8 @@ to 256 MB.
 So an app's JavaScript is plain ES2023 with only these globals: `console`
 (`log`, `info`, `warn`, `error`, `debug`), `setTimeout`, `setInterval`,
 `clearTimeout`, `clearInterval` and `queueMicrotask`. There's no DOM, no
-`fetch`, no `fs`, no `localStorage`, and no `Intl` yet;
+`fetch`, no `fs` and no `localStorage`, but there is `Intl`, for dates, numbers and
+plurals in the user's language;
 [JavaScript in IdealOS](javascript.md) has the full list. Everything else, data, windows,
 networking and devices, comes through the bus, which the SDK wraps.
 

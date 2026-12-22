@@ -355,7 +355,14 @@ impl Cache {
                 names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
             })
             .clone();
-        Font { families, size: f.size, weight: f.weight, italic: f.italic, icon_gap: None }
+        Font {
+            families,
+            size: f.size,
+            weight: f.weight,
+            italic: f.italic,
+            icon_gap: None,
+            letter_spacing: 0.0,
+        }
     }
 
     fn width(&mut self, fonts: &mut FontSystem, text: &str, f: &hl::Font) -> f32 {
@@ -950,11 +957,11 @@ pub fn lay_out_until(
                 // Layout measured the run word by word, which is what it needs:
                 // shaping the whole run again cost every line of the page on
                 // every frame of a resize, as each line's words change (#593).
-                // Its width has letter spacing after every character, which
-                // the renderer doesn't draw.
-                let w = (w - letter_spacing * text.chars().count() as f32).max(0.0);
+                // Its width has the letter spacing after every character, as
+                // the renderer draws it (tight enough, less than nothing).
+                let w = w.max(0.0);
                 let top = y - cache.baseline(fonts, &font);
-                let f = cache.font(&font);
+                let f = Font { letter_spacing, ..cache.font(&font) };
                 // Room to spare, so the renderer never wraps what was measured
                 // to fit on one line.
                 let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
@@ -1257,6 +1264,7 @@ impl Laid {
                 Item::Text { rect, font, .. } => {
                     r(rect);
                     font.size *= s;
+                    font.letter_spacing *= s;
                 }
                 Item::Image { rect, radius, .. } => {
                     r(rect);
@@ -2095,6 +2103,34 @@ mod tests {
                     super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
                 assert!(rect.w >= drawn, "{text:?} drawn {drawn} wide in {rect:?}");
             }
+        }
+    }
+
+    #[test]
+    fn letter_spacing_is_drawn_as_wide_as_layout_measured_it() {
+        // Layout left room for it, and the renderer drew the letters close
+        // together at the room's start (#534).
+        let html = "<body style='margin:0'><p style='letter-spacing:3px'>Loose letters</p>\
+                    <p style='letter-spacing:-1px'>Tight letters</p><p>Letters</p>\
+                    <table width='600'><tr><td>Wide</td></tr></table></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        for (view, zoom) in [(600.0, 1.0), (450.0, 0.75)] {
+            let laid = super::lay_out(&doc, view, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+            let spacing: Vec<f32> = laid
+                .items
+                .iter()
+                .filter_map(|i| {
+                    let super::Item::Text { rect, text, font, .. } = i else { return None };
+                    let drawn =
+                        super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).sum::<f32>();
+                    let room = rect.w - font.size;
+                    assert!((drawn - room).abs() < 0.5, "{text:?} drawn {drawn} wide, laid out {room}");
+                    Some(font.letter_spacing)
+                })
+                .collect();
+            assert_eq!(spacing, [3.0 * zoom, -zoom, 0.0, 0.0], "in a view {view} wide");
         }
     }
 

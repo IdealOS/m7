@@ -1084,7 +1084,7 @@ sandboxed `app-host`.
 
 | method | params | result | who |
 | --- | --- | --- | --- |
-| `launch` | `{app}` | null; a running app starts again, except when an app asks, which only starts one that isn't running | system, and apps with `service:session` |
+| `launch` | `{app}` | null; a running app starts again, except when an app asks: then its window comes forward (restored if minimized, on its workspace) if the asking app is on top, and it's never restarted | system, and apps with `service:session` |
 | `stop` | `{app}` | null | system |
 | `apps` | none | the running apps | system |
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
@@ -1129,6 +1129,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
+| `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
 | `describe_keymap` | `{name, value?}` | `{mod_key, sys_key, shipped, actions: [{action, label, kind, app?, keys, defaults}]}`: every action with its keys (`{chord, label, context, from}`) in a keymap profile (see [keymap.md](keymap.md#profiles)). Only Settings and tools may ask |

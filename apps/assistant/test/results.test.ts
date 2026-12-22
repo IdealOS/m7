@@ -5,7 +5,7 @@ import type { Hit } from "@idealos/sdk";
 import type { Match } from "../src/match.ts";
 import { choosable, context, Latest, OneAtATime, openersOf, PER_KIND, rows, searchesDocs, shortened, when, NO_ACTIONS } from "../src/results.ts";
 
-const NOW = Date.UTC(2026, 11, 12, 18);
+const NOW = new Date(2026, 11, 12, 18).getTime();
 const DAY = 86_400_000;
 
 const hit = (id: string, type: string, title: string, extra: Partial<Hit> = {}): Hit => ({
@@ -57,9 +57,15 @@ test("headings aren't chosen", () => {
 test("a document's context is its snippet, or else when it changed", () => {
   assert.equal(context(hit("1", "Email", "x", { matched: "body", snippet: "…we could  meet\nat noon…" }), NOW), "…we could meet at noon…");
   assert.equal(context(hit("1", "Email", "x"), NOW), "today");
-  assert.equal(when(NOW - DAY, NOW), "yesterday");
-  assert.equal(when(NOW - 3 * DAY, NOW), "3 days ago");
-  assert.equal(when(Date.UTC(2026, 0, 5), NOW), "2026-01-05");
+  assert.equal(when(NOW - DAY, NOW, "en-US"), "yesterday");
+  assert.equal(when(NOW - 3 * DAY, NOW, "en-US"), "3 days ago");
+  const at = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).getTime();
+  assert.equal(when(at(2026, 12, 12), NOW, "en-US"), "today", "from midnight here, not in UTC");
+  assert.equal(when(at(2026, 12, 11, 23), NOW, "en-US"), "yesterday");
+  assert.equal(when(at(2026, 1, 5), NOW, "en-US"), "Jan 5");
+  assert.equal(when(at(2025, 1, 5), NOW, "en-US"), "Jan 5, 2025");
+  assert.equal(when(at(2026, 1, 5), NOW, "de-DE"), "5. Jan.");
+  assert.equal(when(NOW - DAY, NOW, "de-DE"), "gestern");
   assert.equal(shortened("Mark where the tomatoes go, and the marigolds by the fence.", 30), "Mark where the tomatoes go…");
   assert.equal(shortened("short", 30), "short");
   const [, untitled] = rows([], NO_ACTIONS, [hit("1", "Todo", "")], new Map(), NOW);

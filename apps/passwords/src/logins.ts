@@ -3,6 +3,7 @@
 // tests can run it in Node.
 
 import type { LoginSummary, PutLoginParams, SavedLogin, VaultStatus } from "@idealos/sdk";
+import { dayText, daysFrom, relativeDay } from "../../../sdk/src/date.ts";
 
 /** The service the vault is (passwordsd). */
 export const SERVICE = "passwords";
@@ -156,12 +157,8 @@ export function hidden(password: string): string {
 }
 
 /** When a login was last changed or used, in words, for the detail view. */
-export function whenText(ms: number | null | undefined, now: number): string {
+export function whenText(ms: number | null | undefined, now: number, locale?: string): string {
   if (!ms) return "never";
-  const d = new Date(ms);
-  const days = Math.floor((now - ms) / 86_400_000);
-  if (days < 1 && new Date(now).toDateString() === d.toDateString()) return "today";
-  if (days < 2) return "yesterday";
-  if (days < 30) return `${days} days ago`;
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  const days = Math.min(0, daysFrom(ms, now));
+  return days > -30 ? relativeDay(days, locale) : dayText(ms, locale);
 }

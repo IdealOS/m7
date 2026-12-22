@@ -24,7 +24,8 @@ const details = (over: Partial<PrinterDetails> = {}): PrinterDetails => ({
 test("what was found, in words", () => {
   assert.equal(summary(null, true), "Looking for printers…");
   assert.equal(summary({ printers: [] }, false), "No printers found on this network.");
-  assert.equal(summary({ printers: [printer()] }, false), "1 printer found.");
+  assert.equal(summary({ printers: [printer()] }, false, "en-US"), "1 printer found.");
+  assert.equal(summary({ printers: [printer(), printer({ id: "b" })] }, false, "en-US"), "2 printers found.");
   assert.equal(missingLine({ printers: [], missingDefault: { id: "b", name: "Den" } }), "The default printer, Den, isn't on this network now, or is switched off.");
   assert.equal(missingLine({ printers: [] }), "");
 });

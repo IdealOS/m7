@@ -226,6 +226,11 @@ pub enum Call {
         delay: std::time::Duration,
         rate: f32,
     },
+    /// The `input.pointer_speed` or `input.pointer_acceleration` setting changed:
+    /// how a mouse moves the pointer.
+    PointerMotion {
+        motion: crate::input::PointerMotion,
+    },
     /// The `window.close_grace_ms` setting changed: how long an app has to answer
     /// when it's asked to close a window.
     CloseGrace {
@@ -1037,6 +1042,10 @@ pub struct Desktop {
     /// (`input.key_repeat_delay`, `input.key_repeat_rate`); the KMS backend
     /// reads it, as it repeats keys itself.
     key_repeat: (std::time::Duration, f32),
+    /// How a mouse moves the pointer (`input.pointer_speed`,
+    /// `input.pointer_acceleration`); the KMS backend reads it, as it sets up
+    /// the devices.
+    pointer_motion: crate::input::PointerMotion,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1229,6 +1238,7 @@ impl Desktop {
                 std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),
                 crate::key_repeat::DEFAULT_RATE,
             ),
+            pointer_motion: crate::input::PointerMotion::default(),
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),

@@ -197,7 +197,7 @@ test("finding words lists each match with its page, in page order, case aside", 
     ],
   );
   assert.deepEqual(found[2], { page: 2, nth: 1, before: "Beans and peas Sow ", hit: "PEAS", after: " in March" }, "line breaks as spaces");
-  assert.equal(matchesSummary(found), "3 matches on 2 pages");
+  assert.equal(matchesSummary(found, undefined, "en-US"), "3 matches on 2 pages");
 });
 
 test("a match is found across a line break and quotes, as a link's text is", () => {
@@ -228,7 +228,10 @@ test("at most so many matches are listed, and the summary says so", () => {
   const pages = indexPages([{ page: 1, text: "ab ".repeat(30) }, { page: 2, text: "ab" }]);
   const some = matchesIn(pages, "ab", 5);
   assert.equal(some.length, 5);
-  assert.equal(matchesSummary(some, 5), "The first 5 matches on 1 page");
+  assert.equal(matchesSummary(some, 5, "en-US"), "The first 5 matches on 1 page");
+  const many = Array.from({ length: 1000 }, () => some[0]!);
+  assert.equal(matchesSummary(many, 1000, "en-US"), "The first 1,000 matches on 1 page");
+  assert.equal(matchesSummary(many, 1000, "de-DE"), "The first 1.000 matches on 1 page");
   assert.equal(matchesIn(pages, "AB").length, 31);
   assert.equal(MAX_MATCHES, 1000);
 });

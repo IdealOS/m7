@@ -2,7 +2,7 @@
 // A drag (of a number, a slider, or a colour in the picker) changes the sheet
 // as it goes.
 
-import { button, each, hstack, label, memo, rect, select, signal, slider, toggle, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, each, hstack, label, memo, rect, select, signal, slider, toggle, vstack, type UiNode } from "@idealos/sdk";
 import {
   type Control, convert, FALLBACKS, four, printFont, printSizes, type Sizes, typedSize, type Unit,
 } from "./controls.ts";
@@ -245,7 +245,7 @@ const colorSwatch = (color: () => Color | null, on: ControlActions) =>
 
 const layerCount = (count: () => number, none = "") =>
   label({
-    text: () => (count() === 0 ? none : count() === 1 ? "1 layer" : `${count()} layers, the first on top`),
+    text: () => (count() === 0 ? none : `${countText(count(), "layer", "layers")}${count() > 1 ? ", the first on top" : ""}`),
     size: 12,
     color: "$muted",
     grow: 1,

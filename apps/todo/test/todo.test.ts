@@ -11,6 +11,7 @@ import {
   counts,
   dayText,
   deadlineText,
+  longDay,
   link,
   movedTo,
   blankTodo,
@@ -88,7 +89,10 @@ test("days: arithmetic, words for them, and deadlines", () => {
   assert.equal(dayText("2026-12-11", TODAY, "de-DE"), "Fr., 11. Dez.");
   assert.equal(deadlineText(TODAY, TODAY), "Due today");
   assert.equal(deadlineText("2026-12-04", TODAY), "4 days left");
-  assert.equal(deadlineText("2026-11-28", TODAY), "2 days late");
+  assert.equal(deadlineText("2026-11-28", TODAY, "en-US"), "2 days late");
+  assert.equal(deadlineText("2026-11-29", TODAY, "en-US"), "1 day late");
+  assert.equal(longDay(TODAY, "en-US"), "Monday, November 30");
+  assert.equal(longDay(TODAY, "de-DE"), "Montag, 30. November");
 });
 
 test("typed days: words, weekdays, offsets, dates, and what isn't understood", () => {

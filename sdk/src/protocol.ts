@@ -3406,6 +3406,15 @@ export type Quote = {
 };
 
 /**
+ * Params of `raise_app`: bring app `app`'s topmost window forward (restored if
+ * minimized, on its workspace) for app `asker`, which asked session to `launch` it
+ * while it was running. Only while `asker`'s window is on top, so an app behind
+ * can't rearrange the user's windows. Nothing happens if `app` has no window (it
+ * may still be starting). Only session may ask.
+ */
+export type RaiseAppParams = { app: string; asker: string };
+
+/**
  * Params of `raise_window`: bring the asking app's window `window` forward
  * (restored if minimized, on its workspace). Only while one of the app's
  * windows is on top, or within a few seconds of the user's last key or press,
@@ -3413,9 +3422,12 @@ export type Quote = {
  */
 export type RaiseWindowParams = { window: number };
 
-/** Result of `raise_window`. */
+/** Result of `raise_window` and `raise_app`. */
 export type RaiseWindowResult = {
-  /** False if it wasn't the time for it (see `RaiseWindowParams`). */
+  /**
+   * False if it wasn't the time for it, or the app had no window (see
+   * `RaiseWindowParams` and `RaiseAppParams`).
+   */
   raised: boolean;
 };
 

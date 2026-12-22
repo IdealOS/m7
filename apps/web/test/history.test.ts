@@ -95,11 +95,16 @@ test("blank pages aren't written, and stopping drops the wait", () => {
 
 test("days are said from today", () => {
   const now = at(2026, 12, 17, 15);
-  assert.equal(dayLabel(at(2026, 12, 17, 1), now), "Today");
-  assert.equal(dayLabel(at(2026, 12, 16, 23), now), "Yesterday");
-  assert.equal(dayLabel(at(2026, 12, 14), now), "Monday");
-  assert.equal(dayLabel(at(2026, 12, 3), now), "December 3");
-  assert.equal(dayLabel(at(2025, 11, 30), now), "November 30, 2025");
+  assert.equal(dayLabel(at(2026, 12, 17, 1), now, "en-US"), "Today");
+  assert.equal(dayLabel(at(2026, 12, 16, 23), now, "en-US"), "Yesterday");
+  assert.equal(dayLabel(at(2026, 12, 14), now, "en-US"), "Monday");
+  assert.equal(dayLabel(at(2026, 12, 3), now, "en-US"), "December 3");
+  assert.equal(dayLabel(at(2025, 11, 30), now, "en-US"), "November 30, 2025");
+  assert.equal(dayLabel(at(2026, 12, 18), now, "en-US"), "Today", "a clock put back");
+  assert.deepEqual(
+    [at(2026, 12, 16), at(2026, 12, 14), at(2026, 12, 3), at(2025, 11, 30)].map((t) => dayLabel(t, now, "de-DE")),
+    ["Gestern", "Montag", "3. Dezember", "30. November 2025"],
+  );
 });
 
 function visit(id: string, url: string, title: string, when: number): Visit {

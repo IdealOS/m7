@@ -6,6 +6,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText, numberText } from "../../../sdk/src/count.ts";
 import { dateTimeText, whenText } from "../../../sdk/src/date.ts";
 
 /** A `Feed` document, as the app uses it. */
@@ -245,13 +246,13 @@ export function opmlOf(feeds: Feed[]): string {
 }
 
 /** What an import did, in words: feedd's `import_opml` answer. */
-export function importedText(r: { found?: unknown; added?: unknown }): string {
+export function importedText(r: { found?: unknown; added?: unknown }, locale?: string): string {
   const found = typeof r.found === "number" ? r.found : 0;
   const added = typeof r.added === "number" ? r.added : 0;
-  const feedsWord = (n: number) => (n === 1 ? "1 feed" : `${n} feeds`);
-  if (added === 0) return found === 1 ? "You already follow its feed." : `You already follow all ${found} of its feeds.`;
+  const feedsWord = (n: number) => countText(n, "feed", "feeds", locale);
+  if (added === 0) return found === 1 ? "You already follow its feed." : `You already follow all ${numberText(found, locale)} of its feeds.`;
   if (added === found) return `Subscribed to ${feedsWord(added)}.`;
-  return `Subscribed to ${feedsWord(added)}. You already followed the other ${found - added}.`;
+  return `Subscribed to ${feedsWord(added)}. You already followed the other ${numberText(found - added, locale)}.`;
 }
 
 /** A subscription list among the user's files: an imported `.opml` file, a

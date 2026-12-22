@@ -114,11 +114,17 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
   delayLabel,
+  pointerAccelerates,
+  pointerAcceleration,
+  pointerSpeed,
+  pointerSpeedLabel,
+  POINTER_SPEED_MAX,
+  POINTER_SPEED_MIN,
   rateLabel,
   repeatDelay,
   repeatRate,
@@ -252,10 +258,6 @@ const bytes = (n: number) => byteText(n, { base: 1024, decimals: "one", to: "GB"
 /** `Memory: 3.7 GB, 2.4 GB free`; no free part where it isn't known (0). */
 function spaceLine(what: string, s: Space): string {
   return `${what}: ${bytes(s.total)}${s.free > 0 ? `, ${bytes(s.free)} free` : ""}`;
-}
-
-function since(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 16);
 }
 
 /** A grant, in words (as permd describes rules). */
@@ -591,7 +593,7 @@ function permissionsSection(shown: () => boolean): UiNode {
     each(
       audit,
       (a) => String(a.id),
-      (a) => muted(() => `${since(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
+      (a) => muted(() => `${momentText(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
       { gap: 2 },
     ),
   );
@@ -972,25 +974,58 @@ function soundSection(shown: () => boolean): UiNode {
 }
 
 /** The settings the compositor follows for the mouse and keyboard: the scroll
- * wheel turned around, how far it scrolls (a multiple of its usual step),
+ * wheel turned around, how far it scrolls (a multiple of its usual step), how a
+ * mouse moves the pointer (on a device; macOS moves the hosted window's),
  * Caps Lock as another Control key, and how a held key repeats. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 const SCROLL_SPEED_KEY = "input.scroll_speed";
+const POINTER_SPEED_KEY = "input.pointer_speed";
+const POINTER_ACCELERATION_KEY = "input.pointer_acceleration";
 const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
 const REPEAT_DELAY_KEY = "input.key_repeat_delay";
 const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
 function mouseSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
+  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
   const [dragged, setDragged] = signal<number | null>(null);
   const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
   const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
+  const [draggedPointer, setDraggedPointer] = signal<number | null>(null);
+  const savePointer = latestOnly((v: number) => save(POINTER_SPEED_KEY, v));
+  const pointer = () => draggedPointer() ?? pointerSpeed(setting(POINTER_SPEED_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Mouse"),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Pointer speed", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: POINTER_SPEED_MIN,
+        max: POINTER_SPEED_MAX,
+        step: 0.1,
+        w: 200,
+        value: pointer,
+        onChange: (v) => {
+          setDraggedPointer(v);
+          savePointer(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => pointerSpeedLabel(pointer())),
+    ),
+    errorFor(POINTER_SPEED_KEY),
+    muted("How far moving the mouse moves the pointer."),
+    toggle({
+      label: "Pointer acceleration",
+      checked: () => pointerAccelerates(setting(POINTER_ACCELERATION_KEY)?.data.value),
+      onChange: (on) => void save(POINTER_ACCELERATION_KEY, pointerAcceleration(on)),
+    }),
+    errorFor(POINTER_ACCELERATION_KEY),
+    muted("Moving the mouse faster moves the pointer further. With this off, the pointer goes as far as the mouse does, however fast it's moved."),
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,
@@ -1481,8 +1516,8 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Database, the database browser. session starts it if it isn't running,
-  // and leaves it as it is if it is (it won't start an app again for an app).
+  // Database, the database browser. session starts it if it isn't running, and
+  // has its window brought forward if it is (it never restarts an app for an app).
   const openDatabase = async () => {
     try {
       await request("session", "launch", { app: DATABASE_APP });
@@ -1983,7 +2018,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
 const PROGRAM_COLUMNS: Column[] = [
   { key: "name", title: "Program", width: 110, sortable: true },
   { key: "from", title: "Built from", width: 140, grow: 1, sortable: true },
-  { key: "built", title: "Built", width: 135, sortable: true },
+  { key: "built", title: "Built", width: 165, sortable: true },
   { key: "size", title: "Size", width: 70, align: "right", sortable: true },
   { key: "deployed", title: "", width: 70 },
 ];
@@ -2041,7 +2076,7 @@ function aboutSection(shown: () => boolean): UiNode {
           { align: "center" },
           label({ text: () => b()?.name ?? "", size: 13, truncate: true }),
           label({ text: () => (b() ? builtFrom(b()!.build) : ""), size: 13, truncate: true }),
-          label({ text: () => (b()?.modified ? since(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
+          label({ text: () => (b()?.modified ? momentText(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
           label({ text: () => (b() ? bytes(b()!.bytes ?? 0) : ""), size: 13, color: "$muted", align: "right", truncate: true }),
           label({ text: () => (b()?.deployed ? "Deployed" : ""), size: 13, color: "$muted", truncate: true }),
         );

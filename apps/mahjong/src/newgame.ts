@@ -2,7 +2,7 @@
 // like, and Play deals it. It opens on the layout being played, so Play alone
 // deals another of the same.
 
-import { button, dialog, group, hstack, label, layers, rect, signal, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, countText, dialog, group, hstack, label, layers, rect, signal, virtualList, vstack, type UiNode } from "@idealos/sdk";
 
 import { type Layout, LAYOUTS } from "./layouts.ts";
 
@@ -99,7 +99,7 @@ export function newGameDialog(play: (layout: Layout) => void): NewGameDialog {
           ),
         ),
         label({ text: () => chosen().summary }),
-        label({ color: "$muted", text: () => `${chosen().spots.length} tiles` }),
+        label({ color: "$muted", text: () => countText(chosen().spots.length, "tile", "tiles") }),
       ),
     ),
     hstack({ gap: 8, justify: "end" }, button({ label: "Cancel", onClick: close }), button({ label: "Play", class: "primary", onClick: go })),

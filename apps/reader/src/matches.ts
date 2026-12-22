@@ -5,6 +5,7 @@
 // match, and the nth match on a page here is the nth on the page drawn. Apart
 // from the UI so it can be tested.
 
+import { countText, numberText } from "../../../sdk/src/count.ts";
 import { fold, folded, occurrences } from "./selection.ts";
 
 /** The most matches listed. */
@@ -100,9 +101,9 @@ export function snippetText(m: Match | undefined): string {
 }
 
 /** What the list's heading says about the matches. */
-export function matchesSummary(matches: readonly Match[], most = MAX_MATCHES): string {
+export function matchesSummary(matches: readonly Match[], most = MAX_MATCHES, locale?: string): string {
   if (matches.length === 0) return "No matches";
   const pages = new Set(matches.map((m) => m.page)).size;
-  const count = matches.length >= most ? `The first ${most.toLocaleString("en-US")} matches` : matches.length === 1 ? "1 match" : `${matches.length} matches`;
-  return `${count} on ${pages === 1 ? "1 page" : `${pages} pages`}`;
+  const count = matches.length >= most ? `The first ${numberText(most, locale)} matches` : countText(matches.length, "match", "matches", locale);
+  return `${count} on ${countText(pages, "page", "pages", locale)}`;
 }
