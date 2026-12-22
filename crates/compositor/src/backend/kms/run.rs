@@ -205,6 +205,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
+    let monitor = display.edid().as_deref().and_then(crate::monitor::Monitor::parse);
+    match &monitor {
+        Some(m) => log::info!("kms: {}", m.describe()),
+        None => log::info!("kms: the monitor doesn't say what its colours are (no EDID)"),
+    }
+    desktop.set_monitor(monitor);
     desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
