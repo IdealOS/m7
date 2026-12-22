@@ -8,7 +8,7 @@
 //! object merges into the object already there, and anything else replaces the old
 //! value. Only what changed is written, so an update logs a small Loro change.
 
-use loro::{Container, LoroDoc, LoroList, LoroMap, LoroValue, ValueOrContainer};
+use loro::{Container, Frontiers, LoroDoc, LoroList, LoroMap, LoroValue, ValueOrContainer};
 use serde_json::{Map, Number, Value};
 
 pub type LoroResult<T> = Result<T, loro::LoroError>;
@@ -132,14 +132,22 @@ fn value_json(v: &LoroValue) -> Value {
     }
 }
 
-/// A document's data as a JSON object.
 /// Edit the text at `path` (map keys) of the document's data: at character `at`,
 /// delete `delete`, insert `insert`. The field becomes a Loro text (a plain string
-/// there is converted first); missing maps along the way are created. Returns a
+/// there is converted first); missing maps along the way are created. Returns the
+/// version the edit starts from, which is after any conversion: undoing back to it
+/// leaves the field a text, so edits to that text can be redone. Fails with a
 /// description of what's wrong if the path or range doesn't fit the document.
-pub fn splice(doc: &LoroDoc, path: &[&str], at: usize, delete: usize, insert: &str) -> Result<(), String> {
+pub fn splice(
+    doc: &LoroDoc,
+    path: &[&str],
+    at: usize,
+    delete: usize,
+    insert: &str,
+) -> Result<Frontiers, String> {
     let fail = |e: loro::LoroError| e.to_string();
     let (last, parents) = path.split_last().ok_or("an empty path")?;
+    let mut start = doc.oplog_frontiers();
     let mut map = data(doc);
     for key in parents {
         map = match map.get(key) {
@@ -153,6 +161,8 @@ pub fn splice(doc: &LoroDoc, path: &[&str], at: usize, delete: usize, insert: &s
         Some(ValueOrContainer::Value(LoroValue::String(s))) => {
             let t = map.insert_container(last, loro::LoroText::new()).map_err(fail)?;
             t.insert(0, s.as_ref()).map_err(fail)?;
+            doc.commit();
+            start = doc.oplog_frontiers();
             t
         }
         None | Some(ValueOrContainer::Value(LoroValue::Null)) => {
@@ -174,9 +184,11 @@ pub fn splice(doc: &LoroDoc, path: &[&str], at: usize, delete: usize, insert: &s
     if !insert.is_empty() {
         text.insert(at, insert).map_err(fail)?;
     }
-    Ok(())
+    doc.commit();
+    Ok(start)
 }
 
+/// A document's data as a JSON object.
 pub fn read(doc: &LoroDoc) -> Map<String, Value> {
     match value_json(&data(doc).get_deep_value()) {
         Value::Object(o) => o,
