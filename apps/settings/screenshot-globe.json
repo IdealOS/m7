@@ -1,0 +1,12 @@
+{
+  "docs": [
+    {
+      "type": "Setting",
+      "data": {
+        "key": "desktop.globe_maps",
+        "value": { "day": { "$blob": { "text": "the day map" } }, "night": { "$blob": { "text": "the night map" } } }
+      }
+    }
+  ],
+  "steps": ["Desktop", "Theme", "Globe"]
+}

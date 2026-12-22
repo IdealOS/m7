@@ -1421,8 +1421,9 @@ with x264 from ffmpeg's `testsrc2`, 20 s each.
   and YU12, with `COLOR_ENCODING` (BT.601, 709, 2020) and `COLOR_RANGE` (limited, full)
   properties. They default to BT.709 limited range, the usual for HD video; a stream whose VUI
   says otherwise (BT.601 for SD, full range) needs them set.
-- **Still to check by eye**: colours and placement on the monitor. A compositor
-  screenshot can't see an overlay plane; the writeback connector (#171) could.
+- **Still to check by eye**: colours and placement on the monitor. A screenshot
+  drawn offscreen can't see an overlay plane; `osctl screenshot` on the Pi now reads the
+  picture back through the writeback connector, planes and all (#171).
 - **Not measured**: the desktop drawing on the primary plane while video plays (the
   probe's primary plane is still), audio, containers, HEVC (`rpivid`, #169).
 
