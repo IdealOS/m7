@@ -21,6 +21,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | L | H.264 decoded by the Pi 4's hardware onto a KMS overlay plane, zero-copy (#221) | **Done on a Pi 4**: 1080p30/24 and 720p60 play at their own rate on an overlay plane for about 1 ms of CPU a frame; the decoder alone runs 1080p at 1.7x real time; CMA is the limit with the desktop running |
 | M | Small language models on the Pi 4 (2 GB) with llama.cpp, for the PDF indexer | **Done on a Pi 4**: a session leaves ~1.4 GB free, no swap; Qwen3-0.6B Q8_0 peaks at 820 MB, reads 9 and writes 3.6–4 tokens/s (throttled, no heatsink); the 1.5B doesn't fit comfortably |
 | N | One small LLM on the Pi 4 for sorting mail, summaries and SQL | **Done on a Pi 4 and an M3**: no ready-made model is good enough at a size the 2 GB Pi runs well; fine-tune our own Qwen3.5-0.8B (Q4_0, ~930 MB, ~23 tokens/s reading, ~4 writing) from a bigger teacher; Qwen3.5-2B IQ4_NL is the best off-the-shelf but runs at ~5 tokens/s reading and leaves too little memory |
+| O | Apps compiled to WebAssembly in app-host, with Wasmtime beside QuickJS (#840) | **Done on a Pi 4**: go, compiling at install; launches as fast as QuickJS (13 ms warm), compute 39–176× faster, 1 MB more binary without the compiler (10 MB with it), about 2 MB more memory per app |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -1699,6 +1700,116 @@ LinkedIn, Nextdoor) and the user's corrections can cover older mail.
   idle).
 - Quality on the Pi itself: the same files and grammar give the same answers up to
   floating-point differences, but that wasn't checked one by one.
+
+## Spike O: WebAssembly apps on the Pi 4
+
+Can `app-host` run apps compiled to WebAssembly beside QuickJS, and what does it
+cost on a Pi 4? Step 1 of the epic IdealOS/m7#839 (issue #840). **Recommendation: go**,
+compiling at install, never at launch, and with the compiler outside `app-host`.
+
+`spikes/wasm-app` is a stand-in for `app-host` with Wasmtime 48 (a long-term support
+release) next to QuickJS, a test app in Rust (`guest/`, built to a component as
+`app.wasm`) and the same app in JavaScript on the raw bus API (`js/app.js`). Both open
+a window with a label and a button by sending `open_window` and `commit` JSON. The
+host interface is `wit/app.wit`: `log`, timers, `request`, `stream`, `cancel`, `exit`
+and a clock. It's a crate of its own, outside the workspace, so nothing else gets
+Wasmtime's crates.
+
+    tools/spike-wasm build                  # three builds, in the build VM
+    tools/spike-wasm measure 192.168.86.51  # needs the exclusive lease
+    tools/spike-wasm sandbox 192.168.86.51  # as an installed app; then: restore
+
+![The Rust app's window on the Pi](screenshots/wasm-spike.png)
+
+Measured 2026-12-22 on a Pi 4 (2 GB, idle desktop running, `ondemand` governor, 1500 MHz
+at most), one session, release builds from the build VM (Rust 1.100.1).
+
+### Launch and memory
+
+From starting the process to the compositor's answer to the first commit. Medians of 9
+runs (5 for "compiled at launch"); cold means after dropping the page cache.
+
+| | Warm | Cold | PSS | Anonymous memory |
+|---|--:|--:|--:|--:|
+| WebAssembly, compiled ahead (479 KB) | 12.8 ms | 72.6 ms | 4.9 MB | 2.4 MB |
+| WebAssembly, compiled at launch (133 KB) | 292.5 ms | 511.1 ms | 32.8 MB | 24.8 MB |
+| QuickJS | 14.4 ms | 91.9 ms | 3.2 MB | 0.5 MB |
+| QuickJS, in the build with Wasmtime | 15.1 ms | 89.3 ms | 3.1 MB | 0.5 MB |
+
+- Loading compiled code takes 1.5 ms warm and instantiating it 0.8 ms.
+- A WebAssembly app used 1.9 MB more of its own memory than the JavaScript one. On an x86
+  Linux machine it used slightly less (0.4 against 0.6 MB), so it may be a 2 MB huge
+  page behind the app's linear memory. That's a guess; look at it in #842.
+- The JavaScript app is a small bundle without the SDK. Real apps load the SDK's
+  sources too, 69 ms on average on the Pi ([app-loading.md](app-loading.md)), and a
+  Rust app will carry its own SDK, so this compares the engines, not finished apps.
+
+### Compute
+
+The same code in each (`src/compute.rs`, `js/compute.js`), middle of three runs, one core:
+
+| | QuickJS | WebAssembly | Native Rust | WebAssembly against QuickJS |
+|---|--:|--:|--:|--:|
+| 5x5 box blur, 512x512, 4 passes | 7,270 ms | 41.4 ms | 5.9 ms | 176x faster |
+| Mandelbrot, 350x200, 200 iterations | 1,832 ms | 47.5 ms | 30.6 ms | 39x faster |
+
+Native is 7 times faster at the blur, probably because the compiler vectorizes it: the
+guest was built without WebAssembly's SIMD instructions, which wasn't tried.
+
+### Compiling on the Pi (Cranelift)
+
+The three larger modules are dprint plugins, real programs written in Rust.
+
+| Module | Size | Compiled | All four cores | One core |
+|---|--:|--:|--:|--:|
+| The test app | 0.13 MB | 0.48 MB | 0.28 s | 0.60 s |
+| dprint-markdown | 0.85 MB | 2.2 MB | 1.7 s | 3.7 s |
+| dprint-typescript | 3.7 MB | 8.3 MB | 6.5 s | 15.7 s |
+| dprint-biome | 10.7 MB | 22.4 MB | 16.2 s | 41.4 s |
+
+So about 2 s for a 1 MB app and, reading between the rows, 8 to 9 s for a 5 MB one:
+fine once, at install, and far too slow at launch.
+
+### Binary size (aarch64, stripped)
+
+| `app-host` | Size | Added |
+|---|--:|--:|
+| Without Wasmtime | 17.4 MB | |
+| Running compiled apps only | 18.5 MB | 1.0 MB |
+| Compiling them too | 27.2 MB | 9.8 MB |
+
+Both Wasmtime builds also compile and link with Buildroot 2026.08's Rust (1.97.1) and
+cross GCC, at the same sizes. That was run by hand with crates downloaded, not vendored
+through the package, and those binaries weren't run on the Pi.
+
+### In the sandbox
+
+Installed as an app and launched by session, it opened its window under its own user, with
+seccomp and no-new-privileges on. Its compiled code was mapped executable straight from
+its blob in `/data/db/blobs`, so the sandbox needs no change and nothing is copied.
+
+### What it means for the next steps
+
+- **Compile in a separate helper** (#843). `app-host` then grows by 1 MB instead of 10,
+  and an app never holds a compiler.
+- **Map components from a descriptor.** An app gets its blob as a descriptor, but
+  Wasmtime 48 opens a component's compiled file only by path (modules can use an open
+  file). The spike maps it itself and passes `Component::deserialize_raw` the memory,
+  with a small `CustomCodeMemory` to make it executable (`src/engine.rs`).
+- **Compiled code must be trusted.** Loading it is `unsafe`: a crafted file could run any
+  native code in the app's process. Only the install helper's output may be loaded, never
+  a compiled file that came in a package, which the spike doesn't check.
+- **Guest target.** The test app was built for `wasm32-unknown-unknown` and made a
+  component with `wasm-tools`, so it imports no WASI. #842 and #846 plan `wasm32-wasip2`,
+  whose standard library imports WASI interfaces; which ones the host must supply is
+  still to be checked.
+
+### Not measured
+
+The button on the Pi (clicks were tested only against a pretend compositor), many apps
+at once, SIMD, a guest stopped for looping forever or for using too much memory (both
+limits are set, neither was triggered), and whether the CPU throttled (54 °C afterwards;
+the image has no `vcgencmd`).
 
 ## What these spikes don't tell us yet
 

@@ -11,6 +11,7 @@ set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$REPO/target/wasm-app"
 SRC="$REPO/spikes/wasm-app"
+# `measure` names them again, for tar.
 MODULES="markdown-0.31.1 typescript-0.104.2 biome-0.16.2"
 mkdir -p "$OUT"
 
@@ -50,7 +51,7 @@ measure)
 	cpu_policy
 	remote "mkdir -p $DIR"
 	tar -C "$OUT" -cf - wasm-app-none wasm-app-wasm wasm-app-compile \
-		$(for m in $MODULES; do echo "$m.wasm"; done) -C "$SRC" app.wasm js | remote "tar -C $DIR -xf -"
+		markdown-0.31.1.wasm typescript-0.104.2.wasm biome-0.16.2.wasm -C "$SRC" app.wasm js | remote "tar -C $DIR -xf -"
 	remote "cd $DIR && uptime && free -m | head -2 && ls -l
 		./wasm-app-compile --compile app.wasm app.cwasm
 		sync
@@ -67,8 +68,8 @@ measure)
 		./wasm-app-wasm --native-bench" 2>&1 | tee "$OUT/measure.txt"
 	;;
 sandbox)
-	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host && had=0
-		[ -f \$b ] && [ ! -f app-host.saved ] && had=1 && cp -p \$b $DIR/app-host.saved
+	remote "PATH=/opt/idealos/bin:\$PATH; cd $DIR && b=/opt/idealos/bin/app-host
+		[ -f \$b ] && [ ! -f app-host.saved ] && cp -p \$b $DIR/app-host.saved
 		cp wasm-app-wasm \$b.new && chmod 755 \$b.new && mv \$b.new \$b
 		./wasm-app-wasm --install-wasm org.idealos.wasmspike 'Wasm Spike' $DIR/app.cwasm | tee installed.txt
 		osctl app launch org.idealos.wasmspike
