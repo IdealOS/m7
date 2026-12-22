@@ -198,6 +198,23 @@ key keeps it (a button its `Space` and `Enter`, a slider its arrows and `Home`, 
 list all of them). Only a key the focused widget passes on asks for the action,
 before the app's `onKey` hears it. Menus show it beside the action while that's so.
 
+### Held actions
+
+An app may say one of its own actions is held (`"held": true`): it's done for as long as
+the keys for it are down, like a hand tool while `Space` is. The app hears it `begin`
+as they go down and `end` as they come up. A key that repeats doesn't begin it again.
+It also ends, whatever keys are still down, when:
+
+- a modifier its chord needs is let go;
+- another window comes to the top, or the desktop's own window loses the keyboard;
+- a dialog, a menu or a prompt opens, or the screen sleeps;
+- the focus goes somewhere typing goes, for a key alone;
+- the app turns the action off, or stops declaring it.
+
+After that the key does nothing until it's let go and pressed again. Two keys for the
+same action hold it until both are up. Only a key can hold one: in a menu it's dimmed,
+the assistant isn't told of it, and a script that asks for it gets `none`.
+
 ## Menus
 
 An item of an app menu or a context menu can be an action (`{"action": "print"}`).

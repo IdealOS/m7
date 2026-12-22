@@ -96,6 +96,20 @@ impl Desktop {
     /// The canvas being edited under (`x`, `y`) in `root`, if nothing's over it: a
     /// toolbar floating on it still works.
     pub(super) fn editing_at(&self, root: NodeId, x: f32, y: f32) -> Option<NodeId> {
+        self.canvas_at(root, x, y, |n| self.edits(n).is_some())
+    }
+
+    /// Whether canvas `canvas` has the hand tool (`pan`): a drag on it moves its view.
+    pub(super) fn pans(&self, canvas: NodeId) -> bool {
+        self.kind(canvas) == Some(NodeKind::Canvas) && self.prop(canvas, "pan") == Some(&Value::Bool(true))
+    }
+
+    /// The canvas with the hand tool under (`x`, `y`) in `root`, if nothing's over it.
+    pub(super) fn panning_at(&self, root: NodeId, x: f32, y: f32) -> Option<NodeId> {
+        self.canvas_at(root, x, y, |n| self.pans(n))
+    }
+
+    fn canvas_at(&self, root: NodeId, x: f32, y: f32, is: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         for (id, rect, clip, xf) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             let (px, py) = untransformed(&xf, x, y);
             if !rect.intersect(&clip).contains(px, py) {
@@ -103,7 +117,7 @@ impl Desktop {
             }
             let mut at = Some(id);
             while let Some(n) = at.filter(|&n| n != root) {
-                if self.edits(n).is_some() {
+                if is(n) {
                     return Some(n);
                 }
                 at = self.scene.parent(n);

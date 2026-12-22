@@ -1,7 +1,7 @@
 //! `inspect_input`'s events as the inputs a backend would have sent for them:
 //! a click is a move then a press and a release, held modifiers are reported
-//! before what they change and let go after, and typed text is a key a
-//! character.
+//! before what they change and let go after, a key is pressed and let go, and
+//! typed text is a key a character.
 
 use protocol::keymap::Action;
 use protocol::scene::{InputButton, InputEvent, InputMods};
@@ -62,10 +62,14 @@ fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
             InputEvent::Key { key, mods } => {
                 let key = named(key)?;
                 let m = mods_of(*mods);
-                held(&mut out, *mods, |out| out.push(Input::Key { key, mods: m }));
+                held(&mut out, *mods, |out| out.extend([Input::Key { key, mods: m }, Input::KeyUp { key }]));
             }
             InputEvent::Text { text } => {
-                out.extend(text.chars().map(|c| Input::Key { key: Key::Char(c), mods: Mods::default() }));
+                out.extend(
+                    text.chars()
+                        .map(Key::Char)
+                        .flat_map(|key| [Input::Key { key, mods: Mods::default() }, Input::KeyUp { key }]),
+                );
             }
             InputEvent::Scroll { x, y, dx, dy } => {
                 match (x, y) {
@@ -158,6 +162,7 @@ mod tests {
             vec![
                 Input::Modifiers(m),
                 Input::Key { key: Key::Char('a'), mods: m },
+                Input::KeyUp { key: Key::Char('a') },
                 Input::Modifiers(Mods::default())
             ]
         );
@@ -168,9 +173,10 @@ mod tests {
         let got = inputs(&[InputEvent::Text { text: "Hi!".into() }]).unwrap();
         let keys: Vec<_> = got
             .iter()
-            .map(|i| match i {
-                Input::Key { key: Key::Char(c), .. } => *c,
-                _ => '?',
+            .filter_map(|i| match i {
+                Input::Key { key: Key::Char(c), .. } => Some(*c),
+                Input::KeyUp { .. } => None,
+                _ => Some('?'),
             })
             .collect();
         assert_eq!(keys, vec!['H', 'i', '!']);

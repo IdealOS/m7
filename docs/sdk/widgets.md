@@ -773,6 +773,7 @@ export default () => {
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
 | `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
+| `pan` | `Prop<boolean>` | The hand tool: a drag anywhere on it moves the view, and nothing on it hears the press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For a key that pans while it's held, turn it on and off from an action's `hold`. |
 | `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
 | `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
 

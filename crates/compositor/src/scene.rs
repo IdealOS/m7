@@ -438,6 +438,7 @@ const VISUAL: &[&str] = &[
     "mask",
     "object",
     "edit",
+    "pan",
     "selected",
     "points",
     "_points",

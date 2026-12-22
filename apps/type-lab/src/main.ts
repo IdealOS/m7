@@ -32,10 +32,11 @@
 // - Group effects: groups faded as one, cut to a path, masked and blended.
 // - SVG and PDF: a slide with an imported SVG file on it, exported as each.
 // - Editing: objects to select, drag, copy, scale, turn and reshape, by pointer or
-//   keyboard, snapping to each other, guides and a grid, with undo.
+//   keyboard, snapping to each other, guides and a grid, with undo. Space held
+//   turns the pointer into a hand that pans.
 
 import style from "./style.css";
-import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, untrack, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, untrack, vstack, type AppAction, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
 import { duplicated, edited, item, redo, start, undo, type Item } from "./drawing.ts";
 import { POSTCARD } from "./postcard.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
@@ -104,7 +105,14 @@ const [drawing, setDrawing] = signal(start(DRAWING));
 /** The poster title's bands, innermost first, as many as asked for. */
 const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
 
-const actions = () => [
+/** The Editing panel's canvas has the hand tool, while its key is held. */
+const [panning, setPanning] = signal(false);
+
+/** The panel shown. */
+const [panel, setPanel] = signal<Panel>("sweep");
+
+const actions = (): AppAction[] => [
+  { id: "type-lab.pan", label: "Pan the Canvas", enabled: panel() === "editing", hold: setPanning },
   { id: "undo", enabled: drawing().past.length > 0, run: () => setDrawing(undo(drawing())) },
   { id: "redo", enabled: drawing().future.length > 0, run: () => setDrawing(redo(drawing())) },
 ];
@@ -113,8 +121,6 @@ const actions = () => [
 const postcard = await importSvg(POSTCARD);
 
 const main = await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }, () => {
-  const [panel, setPanel] = signal<Panel>("sweep");
-
   // The overlay and the way text is drawn are settings, so the compositor
   // (which follows them) and Type Lab agree; Settings doesn't show them.
   const settings = db.live({ type: "Setting", where: { key: { $in: [OVERLAY_KEY, CURVE_FROM_KEY] } } });
@@ -782,7 +788,7 @@ function editing(): UiNode {
       text: () =>
         points()
           ? "Drag a point, or Tab to one and use the arrows. Escape when you're done."
-          : "Click or Tab to select, drag or use the arrows to move, Alt and drag to copy, Alt and arrows to resize, [ and ] to turn. Double-click a shape for its points.",
+          : "Click or Tab to select, drag or use the arrows to move, Alt and drag to copy, Alt and arrows to resize, [ and ] to turn. Hold Space and drag to pan. Double-click a shape for its points.",
       class: "note",
     }),
     group(
@@ -795,6 +801,7 @@ function editing(): UiNode {
           h: STAGE.h,
           view,
           onView: setView,
+          pan: panning,
           edit: () => ({ grid: grid() ? 20 : 0, guides: guides() ? { x: [450], y: [280] } : {} }),
           selected: selection,
           onObjects: setSelection,

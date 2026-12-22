@@ -37,6 +37,9 @@ impl Desktop {
             return Effect::default();
         }
         if let Some(action) = self.action_for(&chord, mods) {
+            if self.begin_hold(&action, key, mods) {
+                return Effect::default();
+            }
             let acted = self.act(&action);
             if acted.by.is_some() {
                 return acted.effect;
@@ -199,7 +202,7 @@ impl Desktop {
     fn unused_key(&mut self, from: Option<NodeId>, key: Key, mods: Mods) {
         let chord = self.chord(key, mods);
         if let Some(action) = self.bare_app_action(&chord)
-            && self.act(&action).by.is_some()
+            && (self.begin_hold(&action, key, mods) || self.act(&action).by.is_some())
         {
             return;
         }

@@ -72,6 +72,18 @@ await openWindow({
   their first keys in [`keymap.json`](app-structure.md#keys). Your own may have keys
   alone there, such as a player's `Space` or `K`: they act only where the focus isn't
   in a text field, terminal or surface and the focused widget doesn't use the key.
+- Give `hold` instead of `run` for something done only while its keys are down. It's
+  called with `true`, then always with `false`, even if the window loses the focus
+  first ([when it ends](../keymap.md#held-actions)). With `"Space": "drawing.pan"` in
+  `keymap.json`, this pans a canvas while Space is held:
+
+  ```ts
+  const [panning, setPanning] = signal(false);
+  // in actions:
+  { id: "drawing.pan", label: "Pan", hold: setPanning }
+  // and the canvas:
+  canvas({ view, onView: setView, pan: panning }, ...shapes)
+  ```
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function

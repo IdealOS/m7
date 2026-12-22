@@ -19,7 +19,9 @@ use input::{AccelProfile, DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
 use crate::desktop::Connected;
-use crate::input::{Input, Mods, PointerAcceleration, PointerMotion, key_from_keysym, media_from_keysym};
+use crate::input::{
+    Input, Key, KeysDown, Mods, PointerAcceleration, PointerMotion, key_from_keysym, media_from_keysym,
+};
 use crate::key_repeat::Repeater;
 
 /// Pixels one wheel click scrolls.
@@ -65,6 +67,8 @@ pub struct Devices {
     pinch: f64,
     /// The key held, repeating (libinput reports no repeats; see [`crate::key_repeat`]).
     repeat: Repeater,
+    /// The keys down, by XKB code.
+    down: KeysDown<u32>,
     /// The keyboards and pads there are, by the kernel's name for each (`event3`).
     connected: Vec<(String, Connected)>,
     /// Whether they changed since [`Devices::take_connected`] last gave them.
@@ -97,6 +101,7 @@ impl Devices {
             mods: Mods::default(),
             pinch: 1.0,
             repeat: Repeater::default(),
+            down: KeysDown::default(),
             connected: Vec::new(),
             changed: false,
             pads: Vec::new(),
@@ -163,6 +168,11 @@ impl Devices {
     /// When the key held next repeats, if one is: wake by then.
     pub fn next_repeat(&self) -> Option<Instant> {
         self.repeat.next_at()
+    }
+
+    /// The key repeating, as it was pressed.
+    pub fn repeating(&self) -> Option<Key> {
+        self.down.get(&self.repeat.code()?)
     }
 
     /// The held key stops repeating (the keyboard went to another window).
@@ -267,6 +277,9 @@ impl Devices {
                     if let Some(device) = number.filter(|n| self.pads.contains(n)) {
                         if pressed {
                             out.push(Input::PadButton { device, code: k.key() });
+                        } else if let Some(key) = self.down.release(&code.raw()) {
+                            // Pressed before it was a pad.
+                            out.push(Input::KeyUp { key });
                         }
                         continue;
                     }
@@ -288,6 +301,9 @@ impl Devices {
                         if let Some(media) = media_from_keysym(sym.raw()) {
                             out.push(Input::Media(media));
                         } else if let Some(key) = key_from_keysym(sym.raw(), xkb::keysym_to_utf32(sym)) {
+                            if let Some(key) = self.down.press(code.raw(), key) {
+                                out.push(Input::KeyUp { key });
+                            }
                             out.push(Input::Key { key, mods });
                             // Keys the keymap says repeat (not modifiers, not
                             // Caps Lock) start the timer, taking over from any held.
@@ -297,6 +313,9 @@ impl Devices {
                         }
                     } else {
                         self.repeat.release(code.raw());
+                        if let Some(key) = self.down.release(&code.raw()) {
+                            out.push(Input::KeyUp { key });
+                        }
                     }
                     let direction = if pressed { xkb::KeyDirection::Down } else { xkb::KeyDirection::Up };
                     self.keyboard.update_key(code, direction);

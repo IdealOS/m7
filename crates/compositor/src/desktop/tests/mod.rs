@@ -20,6 +20,7 @@ mod edit_menu;
 mod effects;
 mod exports;
 mod floating;
+mod holds;
 mod html;
 mod images;
 mod inspector;

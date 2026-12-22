@@ -149,7 +149,7 @@ impl Desktop {
         let enabled = match edit {
             Some(cmd) => self.edit_enabled(cmd),
             None if code => self.code_focus().is_some(),
-            None => here.as_ref().is_some_and(|a| a.enabled),
+            None => here.as_ref().is_some_and(|a| a.enabled && !a.held),
         };
         // Behind an open dialog it can't act, but it's still called what it is.
         let behind = || {
