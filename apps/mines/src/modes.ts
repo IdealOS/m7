@@ -42,6 +42,9 @@ export interface Mode {
   readonly fixed?: boolean;
   /** One board a day, at its one size, in place of any size and seed. */
   readonly daily?: boolean;
+  /** One number in each block of LIAR_BLOCK by LIAR_BLOCK cells is off by one
+   * (liars.ts). There's no dealing without guesses, and no hint. */
+  readonly lies?: boolean;
   /** For a mode whose cells may hold more than one mine: how, unless told otherwise. */
   readonly piles?: Piles;
   topology(cols: number, rows: number): Topology;
@@ -100,6 +103,24 @@ export const piled: Mode = {
   piles: { most: 2, often: "some" },
 };
 
+/** Sizes that divide into whole blocks, with far fewer mines than classic boards: a
+ * lie hides a lot. Played by exact logic, opening the likeliest cell when nothing
+ * is certain, about half of Beginner boards need no guess, 4 in 10 Intermediate
+ * ones and 15 in 100 Expert ones. With classic's 40 mines, every Intermediate one
+ * tried needed several. */
+export const liar: Mode = {
+  ...classic,
+  id: "liar",
+  name: "Liar",
+  summary: "In each outlined block, one number is a lie: one too many, or one too few. Work out which, and don't trust it. You may have to guess.",
+  sizes: [
+    { id: "beginner", name: "Beginner", cols: 8, rows: 8, mines: 7 },
+    { id: "intermediate", name: "Intermediate", cols: 16, rows: 16, mines: 24 },
+    { id: "expert", name: "Expert", cols: 32, rows: 16, mines: 50 },
+  ],
+  lies: true,
+};
+
 const night = (id: string, name: string, counts: readonly number[], xp: readonly number[]): Size => ({
   id,
   name,
@@ -132,7 +153,7 @@ export const daily: Mode = {
   daily: true,
 };
 
-export const MODES: readonly Mode[] = [classic, hexagons, wrapped, piled, garden, daily];
+export const MODES: readonly Mode[] = [classic, hexagons, wrapped, piled, liar, garden, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;

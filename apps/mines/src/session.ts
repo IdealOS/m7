@@ -172,7 +172,7 @@ function act(s: Session, a: Action): Session {
     case "flagCursor":
       return s.cursor === null ? { ...s, cursor: middle(s.game.topology) } : (make(s, ["flag", s.cursor]) ?? s);
     case "hint": {
-      if (status(s.board) !== "playing") return s;
+      if (status(s.board) !== "playing" || s.game.mode.lies) return s;
       const { field, open, flags, you } = s.board;
       const hint = you ? findFree(s.game.topology, field!.numbers, field!.mines, open, you.level, mostIn(s.game)) : findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags, mostIn(s.game));
       return hint ? { ...s, hint, assisted: true } : { ...s, hint: "none" };
