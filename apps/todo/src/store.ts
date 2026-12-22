@@ -2,7 +2,7 @@
 // every change, each one a database write. The lists follow the live queries,
 // so a change shows once the database has it, from here or anywhere else.
 
-import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { batch, countText, db, memo, onCleanup, signal } from "@idealos/sdk";
 import {
   addDays,
   AREA,
@@ -233,7 +233,7 @@ export function createStore(): Store {
       select([]);
       void removeAll(
         names.map((t) => t.id),
-        names.length === 1 ? `Deleted “${names[0].title || "New to-do"}”.` : `Deleted ${names.length} to-dos.`,
+        names.length === 1 ? `Deleted “${names[0].title || "New to-do"}”.` : `Deleted ${countText(names.length, "to-do", "to-dos")}.`,
       );
     },
     newProject: (area) => {

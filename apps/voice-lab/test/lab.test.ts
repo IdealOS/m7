@@ -56,6 +56,7 @@ test("a streamed run says how many pieces, and runs say when they were first hea
   const run = { n: 1, voice: "piper", chars: 140, timing, firstSound: 0.8412, pieces: 3 };
   assert.match(runText(run, name), /^Piper, 140 characters, streamed in 3 pieces: 2\.76 s of speech/);
   assert.equal(runText({ ...run, pieces: 1, error: "Stopped." }, name), "Piper, 140 characters, streamed in 1 piece: Stopped.");
+  assert.match(runText({ ...run, chars: 1234, pieces: 1 }, name, "de-DE"), /^Piper, 1\.234 characters, streamed in 1 piece/);
   assert.equal(firstSoundText(run), "First sound after 0.84 s");
   assert.equal(firstSoundText({ n: 2, voice: "piper", chars: 1 }), "");
 });
@@ -104,6 +105,7 @@ test("word errors count substitutions, drops and additions, ignoring case and pu
   assert.deepEqual(wordErrors("the cat sat", ""), { errors: 3, words: 3 });
   assert.equal(errorsText("the cat sat", "the bat sat down"), "2 of 3 words wrong (67%)");
   assert.equal(errorsText("It’s here", "it's here"), "Every word right (2 words)");
+  assert.equal(errorsText("hello", "Hello", "en-US"), "Every word right (1 word)");
   assert.equal(errorsText("", "anything"), "");
 });
 

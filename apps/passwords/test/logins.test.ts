@@ -110,9 +110,14 @@ test("passwords are hidden by bullets that don't give away much of their length"
 });
 
 test("times are said in words", () => {
-  const now = Date.UTC(2026, 10, 30, 12);
+  const now = new Date(2026, 10, 30, 12).getTime();
   assert.equal(whenText(null, now), "never");
-  assert.equal(whenText(now - 3_600_000, now), "today");
-  assert.equal(whenText(now - 5 * 86_400_000, now), "5 days ago");
-  assert.equal(whenText(Date.UTC(2026, 0, 15, 12), now), "Jan 15, 2026");
+  assert.equal(whenText(now - 3_600_000, now, "en-US"), "today");
+  assert.equal(whenText(now - 5 * 86_400_000, now, "en-US"), "5 days ago");
+  assert.equal(whenText(new Date(2026, 10, 29, 23).getTime(), now, "en-US"), "yesterday");
+  assert.equal(whenText(new Date(2026, 10, 28, 23).getTime(), now, "en-US"), "2 days ago", "by the calendar, not 24 hours");
+  const january = new Date(2026, 0, 15, 12).getTime();
+  assert.equal(whenText(january, now, "en-US"), "Jan 15, 2026");
+  assert.equal(whenText(january, now, "de-DE"), "15. Jan. 2026");
+  assert.equal(whenText(now - 5 * 86_400_000, now, "de-DE"), "vor 5 Tagen");
 });

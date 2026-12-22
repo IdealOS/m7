@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  dayName,
   daysText,
   elapsed,
   lap,
@@ -66,12 +67,14 @@ test("days and how long until, in words", () => {
   assert.equal(daysText([0, 1, 2, 3, 4, 5, 6]), "Every day");
   assert.equal(daysText([5, 1, 2, 3, 4]), "Weekdays");
   assert.equal(daysText([6, 0]), "Weekends");
-  assert.equal(daysText([3, 1]), "Mon, Wed");
+  assert.equal(daysText([3, 1], "en-US"), "Mon, Wed");
+  assert.equal(daysText([3, 1], "de-DE"), "Mo, Mi");
+  assert.equal([0, 1, 2, 3, 4, 5, 6].map((d) => dayName(d, "narrow", "en-US")).join(""), "SMTWTFS");
   const now = local(2026, 12, 16, 0);
-  assert.equal(untilText(now + 30_000, now), "in less than a minute");
-  assert.equal(untilText(now + 60_000, now), "in 1 minute");
-  assert.equal(untilText(now + (7 * 60 + 30) * 60_000, now), "in 7 hours 30 minutes");
-  assert.equal(untilText(now + (26 * 60 + 5) * 60_000, now), "in 1 day 2 hours");
+  assert.equal(untilText(now + 30_000, now, "en-US"), "in less than a minute");
+  assert.equal(untilText(now + 60_000, now, "en-US"), "in 1 minute");
+  assert.equal(untilText(now + (7 * 60 + 30) * 60_000, now, "en-US"), "in 7 hours 30 minutes");
+  assert.equal(untilText(now + (26 * 60 + 5) * 60_000, now, "en-US"), "in 1 day 2 hours");
 });
 
 test("a timer starts, pauses where it was, resumes and resets", () => {

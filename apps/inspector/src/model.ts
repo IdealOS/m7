@@ -256,11 +256,11 @@ export function bytes(n: number, locale?: string): string {
  * images 1.2 MB`, bytes left out where there are none. "" from a compositor that
  * doesn't count (a window has a node at least).
  */
-export function memoryLine(m: InspectMemory | undefined): string {
+export function memoryLine(m: InspectMemory | undefined, locale?: string): string {
   if (!m || m.nodes === 0) return "";
-  const parts = [`${m.nodes} nodes`];
+  const parts = [countText(m.nodes, "node", "nodes", locale)];
   for (const [name, n] of [["buffer", m.buffer], ["images", m.images], ["surfaces", m.surfaces]] as const) {
-    if (n > 0) parts.push(`${name} ${bytes(n)}`);
+    if (n > 0) parts.push(`${name} ${bytes(n, locale)}`);
   }
   return parts.join(" · ");
 }

@@ -4,18 +4,11 @@
 // screen with.
 
 import type { Connection as NetConnection, WifiBand, WifiNetwork } from "@idealos/sdk";
+import { numberText } from "../../../sdk/src/count.ts";
 
-/**
- * `12,345,678`: a count with its thousands grouped. The app runtime (QuickJS)
- * has no `Intl` and no locale data to follow, so this groups with commas, as
- * English does.
- */
-export function count(n: number): string {
-  if (!Number.isFinite(n)) return String(n);
-  const sign = n < 0 ? "-" : "";
-  const [whole, fraction] = String(Math.abs(n)).split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${sign}${grouped}${fraction === undefined ? "" : `.${fraction}`}`;
+/** `12,345,678`: a count with its thousands grouped, as `locale` (the app's language without it) does. */
+export function count(n: number, locale?: string): string {
+  return numberText(n, locale);
 }
 
 /** An IPv4 address without its prefix length: `192.168.86.51/24` is `192.168.86.51`. */

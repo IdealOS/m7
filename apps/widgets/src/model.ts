@@ -3,6 +3,9 @@
 // playing, how busy the device is, and how times and sizes read.
 
 import type { AudioStatus, Doc, Sample } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
+import { dateFormat } from "../../../sdk/src/date.ts";
 
 // --- Clocks ------------------------------------------------------------------
 
@@ -41,27 +44,20 @@ export function tickPath(size: number): string {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** "9:41", "09:41" with 24-hour time, with ":05" seconds if asked. */
-export function digitalTime(ms: number, twentyFour: boolean, seconds: boolean): string {
-  const d = new Date(ms);
-  const h = d.getHours();
-  const two = (n: number) => String(n).padStart(2, "0");
-  const hour = twentyFour ? two(h) : String(h % 12 === 0 ? 12 : h % 12);
-  return `${hour}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ""}`;
+/** "9:41 AM", "09:41" with 24-hour time, with ":05" seconds if asked. The
+ * widget's own setting picks 12 or 24 hours, whatever the language does. */
+export function digitalTime(ms: number, twentyFour: boolean, seconds: boolean, locale?: string): string {
+  return dateFormat(locale, {
+    hour: twentyFour ? "2-digit" : "numeric",
+    minute: "2-digit",
+    ...(seconds ? { second: "2-digit" } : {}),
+    hourCycle: twentyFour ? "h23" : "h12",
+  }).format(ms);
 }
 
-/** "AM" or "PM" for 12-hour time; "" for 24-hour. */
-export function meridiem(ms: number, twentyFour: boolean): string {
-  return twentyFour ? "" : new Date(ms).getHours() < 12 ? "AM" : "PM";
-}
-
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** "Friday, 18 December". */
-export function longDate(ms: number): string {
-  const d = new Date(ms);
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+/** "Friday, December 18", or "Freitag, 18. Dezember" in German. */
+export function longDate(ms: number, locale?: string): string {
+  return dateFormat(locale, { weekday: "long", month: "long", day: "numeric" }).format(ms);
 }
 
 // --- Tasks -------------------------------------------------------------------
@@ -181,10 +177,10 @@ export function sleepMinutes(v: unknown): number {
 }
 
 /** How a sleep time reads: "10 minutes", "Never", "45 minutes". */
-export function sleepText(minutes: number): string {
+export function sleepText(minutes: number, locale?: string): string {
   const known = SLEEP_CHOICES.find(([m]) => m === minutes);
   if (known) return known[1];
-  return minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
+  return minutes % 60 === 0 ? countText(minutes / 60, "hour", "hours", locale) : countText(minutes, "minute", "minutes", locale);
 }
 
 // --- System stats ------------------------------------------------------------
@@ -214,9 +210,8 @@ const clamp = (f: number) => Math.min(1, Math.max(0, Number.isFinite(f) ? f : 0)
 const pct = (f: number) => `${Math.round(clamp(f) * 100)}%`;
 
 /** Bytes as gigabytes, one decimal under 10: "1.2 GB", "31 GB". */
-export function gb(bytes: number): string {
-  const g = bytes / 1024 ** 3;
-  return `${g < 10 ? (Math.round(g * 10) / 10).toFixed(1) : Math.round(g)} GB`;
+export function gb(bytes: number, locale?: string): string {
+  return byteText(bytes, { locale, base: 1024, from: "GB", to: "GB" });
 }
 
 // --- News --------------------------------------------------------------------

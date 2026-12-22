@@ -5,6 +5,7 @@
 import {
   checkbox,
   button,
+  countText,
   effect,
   hstack,
   label,
@@ -50,7 +51,7 @@ export function busPane(b: BusStore, reason: () => string): UiNode {
     ),
     hstack(
       { padding: [0, 10], hidden: () => b.missed() === 0 },
-      label({ text: () => `${b.missed()} messages went by while paused.`, size: 12, color: "$muted" }),
+      label({ text: () => `${countText(b.missed(), "message", "messages")} went by while paused.`, size: 12, color: "$muted" }),
     ),
     vstack(
       { padding: 16, hidden: () => empty() === "" },

@@ -15,6 +15,7 @@ import {
   clipboard,
   CLIP_HISTORY,
   CLIP_TYPE,
+  dateFormat,
   db,
   dialog,
   each,
@@ -24,6 +25,7 @@ import {
   label,
   listStatus,
   memo,
+  numberText,
   onCleanup,
   openWindow,
   scroll,
@@ -180,7 +182,7 @@ await openWindow({ title: "Clipboard", width: 860, height: 600, style }, () => {
     ),
     hstack(
       { padding: 10 },
-      label({ text: () => `${all().length} kept · passwords are never kept`, size: 12, color: "$muted", truncate: true, grow: 1 }),
+      label({ text: () => `${numberText(all().length)} kept · passwords are never kept`, size: 12, color: "$muted", truncate: true, grow: 1 }),
     ),
   );
 
@@ -191,7 +193,7 @@ await openWindow({ title: "Clipboard", width: 860, height: 600, style }, () => {
     const c = it();
     if (!c) return "";
     const where = c.app ? `Copied in ${appName(c.app, names())}` : "Copied";
-    const when = new Date(c.copied).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+    const when = dateFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(c.copied);
     return [`${where}, ${when}`, c.image ? pictureText(c) : "", sizeText(c)].filter(Boolean).join(" · ");
   };
   const right = vstack(
@@ -224,7 +226,7 @@ await openWindow({ title: "Clipboard", width: 860, height: 600, style }, () => {
   const confirm = dialog(
     { hidden: () => !confirming(), onCancel: () => setConfirming(false), gap: 14, padding: 20, w: 420 },
     label({ text: "Clear clipboard history?", size: 18, weight: "bold" }),
-    label({ text: () => `All ${all().length} items are taken out of history. What's on the clipboard now stays there.` }),
+    label({ text: () => `All ${numberText(all().length)} items are taken out of history. What's on the clipboard now stays there.` }),
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Cancel", onClick: () => setConfirming(false) }),

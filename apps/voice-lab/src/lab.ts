@@ -3,6 +3,7 @@
 // how each is said.
 
 import type { Clip, ListenPart, Piece, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
+import { countText, numberText } from "../../../sdk/src/count.ts";
 
 /** What the lab is doing. */
 export type Phase =
@@ -149,8 +150,8 @@ export function showInstall(install: Install, missing: boolean): boolean {
 }
 
 /** A run's row: the voice, how long, and how fast. */
-export function runText(run: Run, voiceName: (id: string) => string): string {
-  const head = `${voiceName(run.voice)}, ${run.chars} characters${run.pieces ? `, streamed in ${run.pieces} ${run.pieces === 1 ? "piece" : "pieces"}` : ""}`;
+export function runText(run: Run, voiceName: (id: string) => string, locale?: string): string {
+  const head = `${voiceName(run.voice)}, ${countText(run.chars, "character", "characters", locale)}${run.pieces ? `, streamed in ${countText(run.pieces, "piece", "pieces", locale)}` : ""}`;
   if (run.error) return `${head}: ${run.error}`;
   if (!run.timing) return head;
   return `${head}: ${timingText(run.timing)}`;
@@ -241,11 +242,11 @@ export function wordErrors(expected: string, heard: string): { errors: number; w
 }
 
 /** Word errors in words: `2 of 25 words wrong (8%)`, or `Every word right`. */
-export function errorsText(expected: string, heard: string): string {
+export function errorsText(expected: string, heard: string, locale?: string): string {
   const { errors, words: n } = wordErrors(expected, heard);
   if (n === 0) return "";
-  if (errors === 0) return `Every word right (${n} words)`;
-  return `${errors} of ${n} words wrong (${Math.round((100 * errors) / n)}%)`;
+  if (errors === 0) return `Every word right (${countText(n, "word", "words", locale)})`;
+  return `${numberText(errors, locale)} of ${countText(n, "word", "words", locale)} wrong (${Math.round((100 * errors) / n)}%)`;
 }
 
 /** A recognition's timing on one line: `3.85 s of speech, heard in 0.81 s (1.98 s with loading), RTF 0.21`. */

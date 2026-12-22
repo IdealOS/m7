@@ -7,13 +7,14 @@ import { test } from "node:test";
 import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "../src/format.ts";
 
 test("counts group their thousands", () => {
-  assert.equal(count(0), "0");
-  assert.equal(count(999), "999");
-  assert.equal(count(1000), "1,000");
-  assert.equal(count(1234567), "1,234,567");
-  assert.equal(count(-45210), "-45,210");
-  assert.equal(count(12345.5), "12,345.5", "only the whole part");
-  assert.equal(count(Number.NaN), "NaN");
+  assert.equal(count(0, "en-US"), "0");
+  assert.equal(count(999, "en-US"), "999");
+  assert.equal(count(1000, "en-US"), "1,000");
+  assert.equal(count(1234567, "en-US"), "1,234,567");
+  assert.equal(count(-45210, "en-US"), "-45,210");
+  assert.equal(count(12345.5, "en-US"), "12,345.5", "only the whole part");
+  assert.equal(count(1234567.5, "de-DE"), "1.234.567,5");
+  assert.equal(count(Number.NaN, "en-US"), "NaN");
 });
 
 test("an address loses its prefix length", () => {

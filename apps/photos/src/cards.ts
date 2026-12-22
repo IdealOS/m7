@@ -7,6 +7,7 @@
 // importing goes by each file's contents and skips what's already stored.
 
 import type { Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
+import { countText, numberText } from "../../../sdk/src/count.ts";
 
 /** Lists a folder of a source, as importd's `browse` does. */
 export type Browse = (source: Source, path: string) => Promise<Entry[]>;
@@ -51,9 +52,8 @@ export async function scanCard(drive: UsbDrive, browse: Browse): Promise<Card | 
 export const cardName = (drive: UsbDrive) => drive.label?.trim() || "your camera’s card";
 
 /** The offer: "Import 312 new photos from CANON". */
-export function offerText(card: Card): string {
-  const n = card.paths.length;
-  return `Import ${n} new ${n === 1 ? "photo" : "photos"} from ${cardName(card.drive)}`;
+export function offerText(card: Card, locale?: string): string {
+  return `Import ${countText(card.paths.length, "new photo", "new photos", locale)} from ${cardName(card.drive)}`;
 }
 
 /** Where an import from a card is, for the bar over the grid. */
@@ -67,17 +67,17 @@ export type CardState =
   | { kind: "failed"; card: Card; message: string };
 
 /** The bar's words for `s`. */
-export function stateText(s: CardState): string {
+export function stateText(s: CardState, locale?: string): string {
   switch (s.kind) {
     case "none":
       return "";
     case "offer":
-      return offerText(s.card);
+      return offerText(s.card, locale);
     case "importing":
-      return s.total > 0 ? `Importing ${s.done} of ${s.total} from ${cardName(s.card.drive)}…` : `Importing from ${cardName(s.card.drive)}…`;
+      return s.total > 0 ? `Importing ${numberText(s.done, locale)} of ${numberText(s.total, locale)} from ${cardName(s.card.drive)}…` : `Importing from ${cardName(s.card.drive)}…`;
     case "imported": {
-      const n = `Imported ${s.imported} ${s.imported === 1 ? "photo" : "photos"} from ${cardName(s.card.drive)}`;
-      return s.failed > 0 ? `${n}; ${s.failed} couldn’t be read` : n;
+      const n = `Imported ${countText(s.imported, "photo", "photos", locale)} from ${cardName(s.card.drive)}`;
+      return s.failed > 0 ? `${n}; ${numberText(s.failed, locale)} couldn’t be read` : n;
     }
     case "failed":
       return `Couldn’t import from ${cardName(s.card.drive)}: ${s.message}`;

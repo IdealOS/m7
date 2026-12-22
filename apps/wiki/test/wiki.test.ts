@@ -70,11 +70,13 @@ test("links go to the web, to another article, or nowhere", () => {
 });
 
 test("sizes and counts in words", () => {
-  assert.equal(sizeText(512), "512 bytes");
-  assert.equal(sizeText(1_094_936_257), "1.1 GB");
-  assert.equal(sizeText(110_000_000_000), "110 GB");
-  assert.equal(articlesText(1), "1 article");
-  assert.equal(articlesText(400061), "400,061 articles");
+  assert.equal(sizeText(512, "en-US"), "512 bytes");
+  assert.equal(sizeText(1_094_936_257, "en-US"), "1.1 GB");
+  assert.equal(sizeText(110_000_000_000, "en-US"), "110 GB");
+  assert.equal(sizeText(1_094_936_257, "de-DE"), "1,1 GB");
+  assert.equal(articlesText(1, "en-US"), "1 article");
+  assert.equal(articlesText(400061, "en-US"), "400,061 articles");
+  assert.equal(articlesText(400061, "de-DE"), "400.061 articles");
 });
 
 test("zoom steps through the text sizes and stops at the ends", () => {

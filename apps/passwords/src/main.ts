@@ -14,6 +14,7 @@ import style from "./style.css";
 import {
   button,
   clipboard,
+  countText,
   dialog,
   each,
   hstack,
@@ -356,7 +357,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     ),
     hstack(
       { padding: 10, gap: 8, align: "center" },
-      label({ text: () => (logins().length === 1 ? "1 password" : `${logins().length} passwords`), size: 12, color: "$muted", grow: 1 }),
+      label({ text: () => countText(logins().length, "password", "passwords"), size: 12, color: "$muted", grow: 1 }),
     ),
   );
 

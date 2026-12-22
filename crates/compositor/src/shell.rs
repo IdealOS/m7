@@ -289,11 +289,13 @@ pub fn clock_text(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>)
     format!("{:02}:{:02}", minutes.div_euclid(60).rem_euclid(24), minutes.rem_euclid(60))
 }
 
-/// The time zone called `name` (an IANA name, such as `Europe/Paris`): from
-/// /usr/share/zoneinfo, or jiff's built-in copy of the database where a device
-/// has none (images before tzdata was added).
+/// The time zone called `name` (an IANA name, such as `Europe/Paris`), from
+/// jiff's built-in copy of the database, as app-host's Intl does. Never the
+/// system's zoneinfo: on the device image its regions are symlinks (`Europe` to
+/// `posix/Europe`), which jiff takes for files, so it finds no zone in them.
 pub fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
-    match jiff::tz::TimeZone::get(name) {
+    static ZONES: std::sync::OnceLock<jiff::tz::TimeZoneDatabase> = std::sync::OnceLock::new();
+    match ZONES.get_or_init(jiff::tz::TimeZoneDatabase::bundled).get(name) {
         Ok(z) => Some(z),
         Err(e) => {
             log::warn!("shell: no time zone {name:?}, showing the device's own: {e}");
@@ -355,7 +357,7 @@ mod tests {
     fn the_clock_shows_the_chosen_time_zone() {
         // 2026-07-01 12:00 UTC: summer in both.
         let noon = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_782_907_200);
-        let la = zone_named("America/Los_Angeles").expect("the zoneinfo database");
+        let la = zone_named("America/Los_Angeles").expect("the built-in database");
         let kolkata = zone_named("Asia/Kolkata").unwrap();
         assert_eq!(clock_text(noon, Some(&la)), "05:00");
         assert_eq!(clock_text(noon, Some(&kolkata)), "17:30");

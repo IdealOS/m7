@@ -34,9 +34,10 @@ test("columns are as wide as what's in them, within bounds", () => {
 });
 
 test("the summary counts rows and says when there were more", () => {
-  assert.equal(summary(r, 1.25), "2 rows · 1.3 s");
+  assert.equal(summary(r, 1.25, "en-US"), "2 rows · 1.3 s");
   assert.equal(summary({ ...r, rows: [], truncated: false }, 12.4), "Nothing found · 12 s");
-  assert.equal(summary({ ...r, rows: [r.rows[0]!], truncated: true }, 2), "1+ row · 2.0 s");
+  assert.equal(summary({ ...r, rows: [r.rows[0]!], truncated: true }, 2, "en-US"), "1+ row · 2.0 s");
+  assert.equal(summary({ ...r, rows: Array.from({ length: 1000 }, () => []), truncated: true }, 12, "de-DE"), "1.000+ rows · 12 s");
 });
 
 test("failures are said plainly", () => {

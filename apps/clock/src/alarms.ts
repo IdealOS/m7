@@ -18,7 +18,7 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
-import { type Alarm, DAY_LETTERS, daysText, nextRing, untilText } from "./clock.ts";
+import { type Alarm, dayName, daysText, nextRing, untilText } from "./clock.ts";
 import type { Store } from "./store.ts";
 
 /** An alarm's time as the app's language writes it: "7:30 AM". */
@@ -45,7 +45,7 @@ export function alarmEditor(s: Store) {
     close();
   };
   const dayButton = (d: number) => ({
-    label: DAY_LETTERS[d]!,
+    label: dayName(d, "narrow"),
     class: () => (days().includes(d) ? "day primary" : "day"),
     onClick: () => setDays(days().includes(d) ? days().filter((x) => x !== d) : [...days(), d].sort()),
   });

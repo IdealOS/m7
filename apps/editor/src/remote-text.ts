@@ -3,6 +3,7 @@
 // remoted's errors mean to the user.
 
 import type { RemoteEntry, RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
 import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
 
 /** The folder above `path` (a full path on the server); `/` stays `/`. */
@@ -69,11 +70,9 @@ export function stateText(s: RemoteStatus | null): string {
 }
 
 /** A file's size, as a folder listing shows it. */
-export function sizeText(bytes: number | undefined): string {
+export function sizeText(bytes: number | undefined, locale?: string): string {
   if (bytes === undefined) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return byteText(bytes, { locale, base: 1024, bytes: "B", wholeKB: true, decimals: "one", to: "MB" });
 }
 
 /** What one of remoted's errors means, for someone opening a file. */

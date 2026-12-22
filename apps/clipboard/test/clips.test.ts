@@ -65,8 +65,10 @@ test("a row's subtitle says where, what and when", () => {
 
 test("sizes count characters, and lines when there's more than one", () => {
   const c = (text: string) => clipOf(doc("a", 1, { text }))!;
-  assert.equal(sizeText(c("é")), "1 character");
-  assert.equal(sizeText(c("ab\ncd")), "2 lines, 5 characters");
+  assert.equal(sizeText(c("é"), "en-US"), "1 character");
+  assert.equal(sizeText(c("ab\ncd"), "en-US"), "2 lines, 5 characters");
+  assert.equal(sizeText(c("a".repeat(1234)), "en-US"), "1,234 characters");
+  assert.equal(sizeText(c("a".repeat(1234)), "de-DE"), "1.234 characters", "the number in the app's language");
 });
 
 test("an item goes back on the clipboard in all its forms, and is marked when it's there", () => {

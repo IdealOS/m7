@@ -4,6 +4,7 @@
 // shows once, and searched.
 
 import type { ClipFile, Clipboard, Doc } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** One item of history, as the app shows it. */
 export interface Clip {
@@ -106,20 +107,20 @@ export function pictureText(c: Clip): string {
 }
 
 /** What the row says under the title: where it was copied and when, from `names` of apps by id. */
-export function subtitle(c: Clip, names: ReadonlyMap<string, string>, ago: string): string {
+export function subtitle(c: Clip, names: ReadonlyMap<string, string>, ago: string, locale?: string): string {
   const where = c.app ? appName(c.app, names) : "";
   const n = c.files?.length ?? 0;
-  const kind = n > 0 ? (n === 1 ? "File" : `${n} files`) : c.image && c.text.trim() !== "" ? "Picture" : c.html ? "Styled text" : "";
+  const kind = n > 0 ? (n === 1 ? "File" : countText(n, "file", "files", locale)) : c.image && c.text.trim() !== "" ? "Picture" : c.html ? "Styled text" : "";
   return [where, kind, ago].filter(Boolean).join(" · ");
 }
 
 /** How many lines and characters the text has, as "3 lines, 120 characters". */
-export function sizeText(c: Clip): string {
+export function sizeText(c: Clip, locale?: string): string {
   if (c.text === "") return "";
   const chars = [...c.text].length;
   const lines = c.text.split(/\r?\n/).length;
-  const n = (k: number, one: string) => `${k.toLocaleString("en-US")} ${one}${k === 1 ? "" : "s"}`;
-  return lines > 1 ? `${n(lines, "line")}, ${n(chars, "character")}` : n(chars, "character");
+  const size = countText(chars, "character", "characters", locale);
+  return lines > 1 ? `${countText(lines, "line", "lines", locale)}, ${size}` : size;
 }
 
 /** The item as it goes back on the clipboard. */

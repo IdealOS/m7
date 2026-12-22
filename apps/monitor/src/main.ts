@@ -12,6 +12,7 @@
 import {
   batch,
   button,
+  countText,
   each,
   graph,
   grid,
@@ -312,7 +313,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
       (v) => vstack({ gap: 3 }, detail(() => volumeLine(v()), "$text"), meter(() => volumeUsed(v()), "$accent")),
       { gap: 8 },
     ),
-    detail(() => (s() ? `Up ${uptime(s()!.uptime_secs)} · ${s()!.process_count} processes` : "")),
+    detail(() => (s() ? `Up ${uptime(s()!.uptime_secs)} · ${countText(s()!.process_count, "process", "processes")}` : "")),
   );
 
   const heading = (text: string, w: number, by?: ProcessSort): UiNode =>

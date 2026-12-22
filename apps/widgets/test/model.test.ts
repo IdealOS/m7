@@ -13,7 +13,6 @@ import {
   handAngles,
   handPath,
   longDate,
-  meridiem,
   meters,
   newsItem,
   nowPlaying,
@@ -25,6 +24,9 @@ import {
   volumeIcon,
   weatherIcon,
 } from "../src/model.ts";
+
+/** Without the narrow no-break space English puts before AM and PM. */
+const plain = (s: string) => s.replace(/\u202f/g, " ");
 
 /** 2026-12-18 09:41:30 in Los Angeles. */
 const MORNING = new Date(2026, 11, 18, 9, 41, 30).getTime();
@@ -42,13 +44,16 @@ test("the hands point where a clock's would", () => {
 });
 
 test("digital time in 12 and 24 hours", () => {
-  assert.equal(digitalTime(MORNING, false, false), "9:41");
-  assert.equal(digitalTime(MORNING, true, true), "09:41:30");
-  assert.equal(meridiem(MORNING, false), "AM");
-  assert.equal(meridiem(MORNING, true), "");
+  assert.equal(plain(digitalTime(MORNING, false, false, "en-US")), "9:41 AM");
+  assert.equal(plain(digitalTime(MORNING + 12 * 3_600_000, false, true, "en-US")), "9:41:30 PM");
+  assert.equal(digitalTime(MORNING, true, true, "en-US"), "09:41:30", "24 hours, though English has 12");
+  assert.equal(digitalTime(MORNING, true, false, "de-DE"), "09:41");
+  assert.equal(plain(digitalTime(MORNING, false, false, "de-DE")), "9:41 AM", "12 hours, though German has 24");
   const noonish = new Date(2026, 11, 18, 0, 5).getTime();
-  assert.equal(digitalTime(noonish, false, false), "12:05", "midnight is 12");
-  assert.equal(longDate(MORNING), "Friday, 18 December");
+  assert.equal(plain(digitalTime(noonish, false, false, "en-US")), "12:05 AM", "midnight is 12");
+  assert.equal(digitalTime(noonish, true, false, "en-US"), "00:05", "or 00");
+  assert.equal(longDate(MORNING, "en-US"), "Friday, December 18");
+  assert.equal(longDate(MORNING, "de-DE"), "Freitag, 18. Dezember");
 });
 
 test("Today has the open to-dos on for today or due, in order", () => {
@@ -131,7 +136,8 @@ test("system meters: CPU, memory, GPU only when counted, and /data", () => {
   );
   const withGpu = { ...s, gpu: { driver: "v3d", busy: 0.5, engines: [] } } as unknown as Sample;
   assert.deepEqual(meters(withGpu)[2], { label: "GPU", fraction: 0.5, text: "50%" });
-  assert.equal(gb(1.25 * g), "1.3 GB");
+  assert.equal(gb(1.25 * g, "en-US"), "1.3 GB");
+  assert.equal(gb(1.25 * g, "de-DE"), "1,3 GB");
 });
 
 test("news items and how long ago", () => {

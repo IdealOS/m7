@@ -162,12 +162,29 @@ function relative(locale: string | undefined): Intl.RelativeTimeFormat {
 /** `s` with its first letter a capital, as a label starts. */
 const capital = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
+/** How many days `ms` is from `now`, by the calendar in the device's time zone:
+ * 0 today, -1 yesterday, 1 tomorrow, whatever the time of day. */
+export function daysFrom(ms: number, now: number): number {
+  // As UTC days, which are all as long as each other (summer time's aren't).
+  const day = (t: number) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  return day(ms) - day(now);
+}
+
+/** A day near today in words, inside a sentence: "today", "yesterday",
+ * "2 days ago" (`days` from today). */
+export function relativeDay(days: number, locale?: string): string {
+  return relative(locale).format(days, "day");
+}
+
 /**
  * A day near today in words, as a label: "Today", "Tomorrow", "Yesterday",
  * "In 3 days", "2 days ago" (`days` from today; "Heute", "Morgen" in German).
  */
 export function relativeDayText(days: number, locale?: string): string {
-  return capital(relative(locale).format(days, "day"), locale);
+  return capital(relativeDay(days, locale), locale);
 }
 
 /** How long ago `then` was, from `now`, in the largest whole unit: "now",
