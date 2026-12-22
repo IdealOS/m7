@@ -16,6 +16,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::os::fd::{OwnedFd, RawFd};
+use std::time::{Duration, Instant};
 
 use hevc::{Sequence, Sps};
 
@@ -41,6 +42,10 @@ pub const PIX_FMT_NC30: u32 = fourcc(b"NC30");
 const INPUT_BUFFERS: u32 = 3;
 /// A picture's data may take this much, or what the driver suggests if that's more.
 const INPUT_BYTES: u32 = 1 << 20;
+
+/// How long to let it finish what it has, when stopping it. A 4K picture takes about 16 ms,
+/// and it may have those of another video to do as well.
+const DRAIN: Duration = Duration::from_millis(500);
 
 /// Why the Pi can't decode this stream, if it can't.
 pub fn unsupported(sps: &Sps) -> Option<String> {
@@ -238,7 +243,10 @@ impl HevcDecoder {
         c.check(len).map_err(|e| e.to_string())?;
         let request = self.request()?;
         let sent = self.submit_in(&request, input, id, len, c);
-        // Kept if that failed too: emptying it takes back what was put in it.
+        if sent.is_err() {
+            // Take back what was put in it, the input buffer above all.
+            let _ = request.reinit();
+        }
         self.requests.push_back(request);
         sent
     }
@@ -334,12 +342,39 @@ impl HevcDecoder {
         self.stopping && !self.pictures.waiting() && self.pictures.in_decoder() == 0
     }
 
+    /// Let it finish what's queued with it, to be thrown away. Returns whether it did.
+    ///
+    /// The driver only half cancels a request that's queued when the stream stops: it
+    /// never reads as done, can't be used again, and closing the device then logs a kernel
+    /// warning for each and loses the memory it took. So none may be left.
+    ///
+    /// What the caller still holds isn't written over, so if that's too much for the
+    /// decoder to go on with, this gives up after [`DRAIN`].
+    fn drain(&mut self) -> bool {
+        self.pictures.abandon();
+        let give_up = Instant::now() + DRAIN;
+        while self.recycle().and_then(|()| self.collect()).is_ok() {
+            if self.requests.iter().all(|r| r.reinit() == Ok(true)) {
+                return true;
+            }
+            if Instant::now() >= give_up {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.last_error = Some("the decoder didn't finish what it had before it was stopped".into());
+        false
+    }
+
     /// Start over from a random access point elsewhere in the stream. Pictures not yet
     /// given out are dropped; those the caller holds stay as they are.
     pub fn seek(&mut self) -> Result<(), String> {
+        let drained = self.drain();
         self.dev.stream_off(OUTPUT)?;
-        // Stopped, it has none of them. Those it hadn't begun would never read as done.
-        self.requests.clear();
+        if !drained {
+            // Stopped, it has none of them. Those it hadn't begun would never read as done.
+            self.requests.clear();
+        }
         self.free_inputs = (0..self.inputs.len() as u32).rev().collect();
         self.stream.restart();
         self.pictures.restart();
@@ -357,8 +392,9 @@ impl HevcDecoder {
 
 impl Drop for HevcDecoder {
     fn drop(&mut self) {
-        // Stopping waits for what's in the decoder, so the requests, dropped after this,
-        // aren't in use.
+        self.drain();
+        // Stopping waits for what's in the decoder even so, so the requests, dropped after
+        // this, aren't in use.
         let _ = self.dev.stream_off(OUTPUT);
         let _ = self.dev.stream_off(CAPTURE);
     }

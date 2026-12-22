@@ -789,7 +789,7 @@ struct SharedImage {
 
 /// A dma-buf's planes as textures.
 #[derive(Clone)]
-enum Planes {
+pub(crate) enum Planes {
     /// RGBA, drawn as it is.
     Rgba(wgpu::TextureView),
     /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
@@ -915,7 +915,7 @@ pub struct Renderer {
     /// Surfaces' dma-bufs, by [`crate::surface::SharedBuffer::id`].
     shared: HashMap<u64, SharedImage>,
     /// Dma-bufs that wouldn't import, so it's said once each.
-    unshareable: std::collections::HashSet<u64>,
+    unshareable: HashMap<u64, std::sync::Weak<crate::surface::SharedBuffer>>,
     /// Each video surface's latest frame as RGBA, by buffer set: one target per
     /// surface rather than one per buffer, as the Pi's GPU memory is scarce.
     /// Converting the next frame into it is safe, as the queue runs in order.
@@ -1536,7 +1536,7 @@ impl Renderer {
             images: HashMap::new(),
             partial: HashMap::new(),
             shared: HashMap::new(),
-            unshareable: Default::default(),
+            unshareable: HashMap::new(),
             video_targets: HashMap::new(),
             nv12: None,
             columns: None,
@@ -2074,7 +2074,7 @@ impl Renderer {
         let planes = match shared_planes(device, buffer) {
             Ok(planes) => planes,
             Err(e) => {
-                if self.unshareable.insert(buffer.id) {
+                if self.unshareable.insert(buffer.id, std::sync::Arc::downgrade(buffer)).is_none() {
                     log::warn!("render: can't show a surface's dma-buf: {e}");
                 }
                 return None;
@@ -2238,7 +2238,7 @@ impl Renderer {
         // a few frames later.
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
         let shared = &self.shared;
-        self.unshareable.retain(|id| shared.contains_key(id));
+        self.unshareable.retain(|_, b| b.strong_count() > 0);
         self.video_targets.retain(|set, _| shared.values().any(|s| s.set == *set));
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
@@ -3568,7 +3568,10 @@ impl ImportedVideo {
 /// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
 /// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
 /// Vulkan only; the desktop offers dma-bufs only where the device can import them.
-fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -> Result<Planes, String> {
+pub(crate) fn shared_planes(
+    device: &wgpu::Device,
+    buffer: &crate::surface::SharedBuffer,
+) -> Result<Planes, String> {
     use crate::surface::SharedFormat;
     use protocol::surface::COLUMN;
     use wgpu::TextureFormat as F;
@@ -3601,6 +3604,10 @@ fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -
 
 /// One plane of dma-buf `buffer`: `width` x `height` texels of `format` from
 /// `offset`, `buffer.stride` bytes a row.
+///
+/// It's linear whatever the buffer's modifier: that says how a frame's columns are
+/// arranged, and within a column rows simply follow each other. Mesa's driver for the Pi
+/// takes any modifier but linear for its own tiling.
 #[cfg(target_os = "linux")]
 fn import_plane(
     device: &wgpu::Device,
@@ -3635,7 +3642,7 @@ fn import_plane(
         device.texture_from_dmabuf_fd(
             fd,
             &hal_desc,
-            buffer.modifier,
+            protocol::surface::DRM_FORMAT_MOD_LINEAR,
             u64::from(buffer.stride),
             u64::from(offset),
         )

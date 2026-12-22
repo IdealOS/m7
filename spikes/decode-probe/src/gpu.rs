@@ -36,7 +36,6 @@ pub fn check(
         height,
         stride: pitch,
         offset: 0,
-        modifier: 0,
         // What x264 marks its streams with unless told otherwise; the probe doesn't
         // read the stream's VUI.
         format: SharedFormat::Nv12 { chroma_offset, colour: Colour::default() },

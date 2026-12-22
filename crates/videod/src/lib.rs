@@ -21,6 +21,7 @@ pub mod player;
 pub mod poster;
 pub mod sound;
 pub mod source;
+pub mod stop;
 pub mod stream;
 pub mod ts;
 

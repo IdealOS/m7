@@ -12,6 +12,7 @@ use protocol::surface::{COLUMN, Colour, Matrix};
 use protocol::video::POSTER_SIZE;
 
 use crate::source::{Columns, Layout, MakeSource, Polled};
+use crate::stop::{InUse, stopping};
 use crate::stream::{Demux, Mapped};
 
 /// How long decoding a poster may take before it's given up on.
@@ -29,10 +30,11 @@ pub fn frame_for(frames: u32, frame_rate: f64) -> u32 {
 /// Decode `demux`'s frame `at` (or the keyframe before) with a source `make`
 /// makes: the poster, as a JPEG.
 pub fn poster(make: &MakeSource, demux: Box<dyn Demux>, at: u32) -> Result<Vec<u8>, String> {
+    let _in_use = InUse::new();
     let mut source = make(demux)?;
     let deadline = Instant::now() + WAIT;
     let mut ready: Option<(Layout, Vec<OwnedFd>)> = None;
-    while Instant::now() < deadline {
+    while Instant::now() < deadline && !stopping() {
         match source.poll(Duration::from_millis(20))? {
             Polled::Ready { layout, buffers } => {
                 if at > 0 {

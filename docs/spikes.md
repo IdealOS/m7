@@ -1506,6 +1506,37 @@ reuses them, and the same clip ran 51 times without trouble. Use
 `decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
 reboot the Pi.
 
+**On screen.** Videos, playing 24 pictures a second in its window on the overlay plane, as
+a share of one core over 8 to 10 s, one run each. No pictures were skipped.
+
+| Clip | videod | compositor |
+| --- | --- | --- |
+| 1080p H.264 | 7% | 20% |
+| 1080p H.265 | 14% | 12% |
+| 1080p H.265 10-bit | 15% | 11% |
+| 4K H.265 | 22% | 12% |
+| 4K H.265 10-bit | 31% | 13% |
+
+Not tested yet: seeking, two videos, full screen, and drawing by the GPU.
+
+**A kernel warning.** Closing a 4K video logged this, once for each picture still queued
+with the decoder:
+
+    WARNING: CPU: 1 PID: 4219 at drivers/media/mc/mc-request.c:470 media_request_object_unbind+0x12c/0x1b0 [mc]
+     v4l2_ctrl_handler_free_request / v4l2_ctrl_handler_free / hevc_d_release / v4l2_release
+
+From the source: the driver marks each request as one it will complete itself
+(`media_request_mark_manual_completion`), but when a stream stops with pictures queued,
+`hevc_d_queue_cleanup` completes what's in the request and never the request. It stays
+"queued" with nothing left in it, which is what line 470 warns of. By then the hardware is
+idle, and nothing is written that shouldn't be. Each such request is leaked: a few hundred
+bytes, until a restart. It isn't the path that hung the Pi, which needs a request freed
+from the interrupt handler.
+
+`v4l2` now has the decoder finish what it has (three pictures at most) before it stops, on
+closing, seeking and errors, and videod closes its videos on SIGTERM. A videod killed
+outright (SIGKILL, a crash) can still cause it: only a fix in the driver would help.
+
 ## Spike M: small language models on the Pi 4, for the PDF indexer
 
 `tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's

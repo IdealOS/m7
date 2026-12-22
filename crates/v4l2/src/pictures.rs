@@ -126,6 +126,13 @@ impl Pictures {
         out
     }
 
+    /// Nothing more is to be shown, and nothing more fed. Pictures still in the decoder
+    /// keep those they may refer to until they're done.
+    pub fn abandon(&mut self) {
+        self.show.clear();
+        self.let_go(|_| false);
+    }
+
     /// Forget the stream so far (a seek, the decoder stopped). Only the pictures the
     /// caller has stay, until they're returned. The buffers of the rest are free.
     pub fn restart(&mut self) {
@@ -150,7 +157,10 @@ mod tests {
     /// A decoder that takes pictures in order and fills free buffers in turn, as the
     /// driver does, and a caller that holds the last `held` pictures it was given.
     /// Checks that each picture's references are still where they were decoded.
-    fn play(name: &str, extra: usize, held: usize, queue: usize) {
+    ///
+    /// With `leave`, the caller goes once that many are fed, keeping what it holds, and
+    /// what's in the decoder must still get done.
+    fn play(name: &str, extra: usize, held: usize, queue: usize, leave: Option<usize>) {
         let path = format!("{}/../hevc/tests/clips/{name}", env!("CARGO_MANIFEST_DIR"));
         let data = std::fs::read(format!("{path}.h265")).unwrap();
         let frames = std::fs::read_to_string(format!("{path}.frames")).unwrap();
@@ -168,17 +178,18 @@ mod tests {
         let mut inside: VecDeque<(u64, Vec<u64>)> = VecDeque::new();
         let mut caller: VecDeque<u32> = VecDeque::new();
         let (mut shown, mut fed, mut ended) = (Vec::new(), 0, false);
+        let stop = leave.unwrap_or(units.len());
         for _ in 0..expected.len() * 8 {
-            while inside.len() < queue && fed < units.len() {
+            while inside.len() < queue && fed < stop {
                 let step = stream.next(&data, &units[fed], fed as u64).unwrap();
                 let picture = step.picture.unwrap();
                 p.fed(fed as u64, fed as u64 + 100, true, &step.show, |id| stream.needs(id));
                 inside.push_back((picture.id, picture.kept.iter().map(|k| k.id).collect()));
                 fed += 1;
             }
-            if fed == units.len() && !ended {
+            if fed == stop && !ended {
                 ended = true;
-                p.end(&stream.finish());
+                if leave.is_some() { p.abandon() } else { p.end(&stream.finish()) }
             }
             if let Some(buffer) = free.front().copied().filter(|_| !inside.is_empty()) {
                 let (id, kept) = inside.pop_front().unwrap();
@@ -202,15 +213,27 @@ mod tests {
                 free.push_back(buffer);
             }
         }
-        assert_eq!(shown, expected, "{name}, {extra} spare, {held} held, {queue} queued");
-        assert!(!p.waiting() && p.in_decoder() == 0);
+        assert!(!p.waiting() && p.in_decoder() == 0, "{name}, left at {leave:?}: {} stuck", inside.len());
+        if leave.is_none() {
+            assert_eq!(shown, expected, "{name}, {extra} spare, {held} held, {queue} queued");
+        }
     }
 
     #[test]
     fn plays_whole_clips_without_running_out_or_writing_over() {
         for name in ["pyramid", "ten-slices", "layers", "odd", "apple"] {
             for (extra, held, queue) in [(0, 0, 1), (1, 1, 1), (1, 2, 4), (3, 3, 4)] {
-                play(name, extra, held, queue);
+                play(name, extra, held, queue, None);
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_in_the_decoder_gets_done_wherever_the_caller_leaves() {
+        for name in ["pyramid", "ten-slices", "layers"] {
+            for leave in 1..24 {
+                // As videod has it: four spare, a few of them on the screen.
+                play(name, 1, 3, 3, Some(leave));
             }
         }
     }

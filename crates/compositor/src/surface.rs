@@ -95,7 +95,6 @@ pub struct SharedBuffer {
     pub height: u32,
     pub stride: u32,
     pub offset: u32,
-    pub modifier: u64,
     pub format: SharedFormat,
 }
 
@@ -362,7 +361,6 @@ fn shared(
             height,
             stride,
             offset: layout.offset,
-            modifier: layout.modifier,
             format,
         }));
     }
