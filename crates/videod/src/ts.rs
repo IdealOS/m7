@@ -47,7 +47,7 @@ pub fn read(data: &[u8]) -> Result<Segment, String> {
     let (mut pmt, mut video, mut sound) = (None, None, None);
     // The picture being gathered: its packets' payloads.
     let mut gathering: Vec<u8> = Vec::new();
-    for p in data.chunks_exact(PACKET) {
+    for p in data.as_chunks::<PACKET>().0 {
         if p[0] != SYNC {
             return Err("not a transport stream (it lost its place)".into());
         }
@@ -104,7 +104,7 @@ fn section(payload: &[u8], starts: bool) -> Option<&[u8]> {
 
 /// The PID of the first programme's track list.
 fn programme(pat: &[u8]) -> Option<u16> {
-    let entry = pat.chunks_exact(4).find(|e| e[..2] != [0, 0])?;
+    let entry = pat.as_chunks::<4>().0.iter().find(|e| e[..2] != [0, 0])?;
     Some(u16::from_be_bytes([entry[2] & 0x1f, entry[3]]))
 }
 
