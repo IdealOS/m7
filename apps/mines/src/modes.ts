@@ -1,0 +1,56 @@
+// The modes: what shape the board is and what a number on it means. A mode's
+// sizes are the ones the New Game dialog offers, beside a custom one.
+
+import { square, type Topology } from "./topology.ts";
+
+export interface Size {
+  readonly id: string;
+  readonly name: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly mines: number;
+}
+
+export interface Mode {
+  readonly id: string;
+  readonly name: string;
+  /** A line on what it's like, for the New Game dialog. */
+  readonly summary: string;
+  readonly sizes: readonly Size[];
+  topology(cols: number, rows: number): Topology;
+  /** The number a safe `cell` shows, with `mines[c]` mines in each cell c. */
+  number(topology: Topology, mines: readonly number[], cell: number): number;
+}
+
+export const classic: Mode = {
+  id: "classic",
+  name: "Classic",
+  summary: "A number counts the mines in the eight cells round it. Open every cell that has none.",
+  sizes: [
+    { id: "beginner", name: "Beginner", cols: 9, rows: 9, mines: 10 },
+    { id: "intermediate", name: "Intermediate", cols: 16, rows: 16, mines: 40 },
+    { id: "expert", name: "Expert", cols: 30, rows: 16, mines: 99 },
+  ],
+  topology: square,
+  number: (topology, mines, cell) => topology.neighbors(cell).reduce((n, c) => n + mines[c], 0),
+};
+
+export const MODES: readonly Mode[] = [classic];
+
+/** What a custom size may be. */
+export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;
+
+/** The most mines a board can have: room is left for the first click to open some cells. */
+export const mostMines = (cols: number, rows: number): number => cols * rows - 9;
+
+const within = (n: number, least: number, most: number) => Math.min(most, Math.max(least, Math.round(n)));
+
+/** A custom size as near to the one asked for as the limits allow. */
+export function customSize(cols: number, rows: number, mines: number): Size {
+  const c = within(cols, ...LIMITS.cols);
+  const r = within(rows, ...LIMITS.rows);
+  return { id: "custom", name: "Custom", cols: c, rows: r, mines: within(mines, 1, mostMines(c, r)) };
+}
+
+/** What a size is, in a few words: "16 × 16, 40 mines". */
+export const sizeText = (s: Size): string => `${s.cols} × ${s.rows}, ${s.mines} ${s.mines === 1 ? "mine" : "mines"}`;
