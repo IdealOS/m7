@@ -642,7 +642,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       setPrintError("");
       printing.print(printPage(x, tree(), images())).catch((err: Error & { code?: string }) => {
         // Its dialog is up already.
-        if (err.code !== "limit_exceeded") setPrintError(`This message couldn't be printed: ${err.message}`);
+        if (err.code !== "limit_exceeded") setPrintError(`This message couldn't be ${err.code === "not_saved" ? "saved as a PDF" : "printed"}: ${err.message}`);
       });
     };
     // Classify: the on-device language model says what kind of mail it is, and

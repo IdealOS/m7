@@ -3,7 +3,8 @@
 //!
 //! An app may only `ask`: printd reads the document from dbd as the app (`"as"`), so dbd
 //! decides whether it may, has the compositor show the print dialog, and puts a job in
-//! the queue with what the user chose; the app can go away after that. A tool prints
+//! the queue with what the user chose; the app can go away after that. What isn't a
+//! document yet the user may save as a PDF instead, which importd stores. A tool prints
 //! with `print`, which shows nothing. Each
 //! printer does one job at a time, and [`MAX_ACTIVE`] jobs at most are drawn at once,
 //! since a page takes up to 170 MB while it's drawn. A [`job`] runs on a thread of
@@ -36,8 +37,8 @@ use protocol::print::{
     PrintState, PrinterDetails, PrinterInfo, PrinterParams, PrintersResult, SERVICE, code, method,
 };
 use protocol::progress::{Progress, Unit};
-use protocol::scene::{self, AskPrintParams, AskPrintResult};
-use protocol::{BusError, Sender, db};
+use protocol::scene::{self, AskPrintParams, AskPrintResult, SaveChoices};
+use protocol::{BusError, Sender, db, import};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -52,6 +53,8 @@ const FIND_TIME: Duration = Duration::from_millis(1500);
 const FOUND_FOR: Duration = Duration::from_secs(10);
 /// How long the print dialog may wait for the user.
 const ASK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long importd may take to store a PDF.
+const SAVE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// The least time between two parts of a `watch`.
 const WATCH_EVERY: Duration = Duration::from_millis(100);
 
@@ -253,7 +256,7 @@ impl Printd {
                 })?;
                 Ok(to_value(details(target, printer)))
             }
-            method::ASK => self.ask(who, parse(params)?).await.map(|job| to_value(AskToPrintResult { job })),
+            method::ASK => self.ask(who, parse(params)?).await.map(to_value),
             method::PRINT if who.app().is_some() => {
                 Err(error(bus_code::PERMISSION_DENIED, "apps print with ask, which shows the print dialog"))
             }
@@ -372,8 +375,8 @@ impl Printd {
         self.queue(who, target, document, &p)
     }
 
-    /// Show the user the print dialog for a document, and print it as they say.
-    async fn ask(self: &Arc<Self>, who: &Who, p: AskToPrintParams) -> Result<Option<u64>, BusError> {
+    /// Show the user the print dialog for a document, and print or save it as they say.
+    async fn ask(self: &Arc<Self>, who: &Who, p: AskToPrintParams) -> Result<AskToPrintResult, BusError> {
         if !lock(&self.asking).insert(who.name.clone()) {
             return Err(error(bus_code::LIMIT_EXCEEDED, "its print dialog is already showing"));
         }
@@ -394,13 +397,25 @@ impl Printd {
             Some(app) => self.app_name(app).await.unwrap_or_else(|| app.to_owned()),
             None => "a tool".into(),
         };
-        let what = AskPrintParams { name, title: title(document.title.as_deref()), pages: document.pages };
+        let what = AskPrintParams {
+            name: name.clone(),
+            title: title(document.title.as_deref()),
+            pages: document.pages,
+            can_save: page.is_some(),
+        };
         let answer = self
             .bus
             .request_timeout(scene::SERVICE, scene::method::ASK_PRINT, to_value(what), ASK_TIMEOUT)
             .await
             .map_err(from_bus)?;
-        let Some(chosen) = parse::<AskPrintResult>(answer)?.chosen else { return Ok(None) };
+        let answer = parse::<AskPrintResult>(answer)?;
+        if let (Some(chosen), Some(page)) = (answer.save, &page) {
+            // On its own, so it's saved even if the app goes meanwhile.
+            let saving = tokio::spawn(self.clone().save(name, page.clone(), document, chosen));
+            saving.await.map_err(|e| not_saved(e.to_string()))??;
+            return Ok(AskToPrintResult { saved: true, ..AskToPrintResult::default() });
+        }
+        let Some(chosen) = answer.chosen else { return Ok(AskToPrintResult::default()) };
         // Made again for other paper, unless some pages of these were chosen.
         let paper = chosen.paper.as_deref().and_then(Media::named).map(|m| page::paper(&m));
         if let (Some(page), Some(paper), None) = (page, paper, chosen.pages)
@@ -419,7 +434,38 @@ impl Printd {
             dpi: None,
         };
         let target = self.target(who, p.printer.as_deref()).await?;
-        self.queue(who, target, document, &p).map(Some)
+        let job = self.queue(who, target, document, &p)?;
+        Ok(AskToPrintResult { job: Some(job), ..AskToPrintResult::default() })
+    }
+
+    /// Have importd make a `Document` of what app `from` showed: `made`, its PDF for
+    /// Letter paper, or another if other paper was chosen.
+    async fn save(
+        self: Arc<Self>,
+        from: String,
+        page: page::Asked,
+        mut made: pdfd::Fetched,
+        chosen: SaveChoices,
+    ) -> Result<(), BusError> {
+        let paper = Media::named(&chosen.paper).map(|m| page::paper(&m));
+        let paper = paper.ok_or_else(|| not_saved(format!("{:?} isn't a paper size", chosen.paper)))?;
+        if !page::near(paper, pages::Paper::LETTER) {
+            made = page.make(&self.config, paper).await.map_err(|e| not_saved(e.message))?;
+        }
+        let params = import::SavePdfParams { title: title(made.title.as_deref()), from };
+        let request = self.bus.request_with(
+            import::SERVICE,
+            import::method::SAVE_PDF,
+            to_value(params),
+            vec![made.blob],
+            Some(SAVE_TIMEOUT),
+        );
+        request.await.map_err(|e| {
+            log::warn!("printd: a PDF wasn't saved: {e}");
+            not_saved(from_bus(e).message)
+        })?;
+        log::info!("printd: saved a PDF for the user");
+        Ok(())
     }
 
     /// The name app `app` was installed under, if it was.
@@ -629,6 +675,10 @@ async fn follow_grants(printd: Arc<Printd>) {
             take(p.data);
         }
     }
+}
+
+fn not_saved(why: impl Into<String>) -> BusError {
+    error(code::NOT_SAVED, why)
 }
 
 fn from_bus(e: CallError) -> BusError {

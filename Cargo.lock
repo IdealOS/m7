@@ -5529,6 +5529,7 @@ name = "pages"
 version = "0.1.0"
 dependencies = [
  "cosmic-text",
+ "hayro",
  "jpeg-encoder",
  "krilla",
  "osfonts",
