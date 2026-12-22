@@ -124,8 +124,12 @@ or `false` for none, and one it doesn't name keeps its default:
 An app hears the names in its [click and track events](sdk/ui.md#modifiers-on-clicks-and-drags),
 never the keys. The compositor goes by them too where it does the dragging: on a canvas
 that's [edited](api.md). The keys that go with the arrows there (`Shift` for further, `Alt`
-to resize), and those that select rows in lists and text, are still fixed. Settings keeps
-a profile's `pointer` but doesn't show it yet.
+to resize), and those that select rows in lists and text, are still fixed. `Mod` or `Sys`
+held also stops what's dragged there from snapping, so if one of them asks for something
+here, it does both.
+
+Settings > Keyboard sets them under "While Dragging and Clicking". It shows `Mod` and `Sys`
+with the keys they are now, and leaves out of the profile what has its default.
 
 ## Devices
 
