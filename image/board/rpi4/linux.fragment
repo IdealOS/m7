@@ -15,6 +15,10 @@ CONFIG_BCM2835_VCHIQ_MMAL=m
 CONFIG_BCM_VC_SM_CMA=m
 CONFIG_VIDEO_CODEC_BCM2835=m
 
+# H.265 video (#487): the Pi 4's HEVC decoder, a separate block with a stateless
+# V4L2 driver. bcm2711_defconfig has this one too (seen on the Pi: /dev/video19).
+CONFIG_VIDEO_RPI_HEVC_DEC=m
+
 # Bluetooth: the on-board chip hangs off the PL011 UART, and serdev attaches
 # hci_uart's Broadcom driver to it from the device tree (no btattach). Audio
 # needs L2CAP (A2DP) and the A2DP media transport; bcm2711_defconfig builds all of
