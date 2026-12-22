@@ -91,10 +91,14 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-    # A newer push's run replaces an older one still going.
+    # A newer push's run replaces an older one still going, except on main. A
+    # job saves its Rust cache as it ends, and a new branch can use only
+    # main's: with main's runs cancelled there was none, and every run built
+    # everything again (13 of its 30 minutes). On main the run going finishes,
+    # and only the newest one waiting follows it.
     concurrency:
       group: screenshots-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       # The runner has no GPU: wgpu renders on Mesa's software Vulkan (lavapipe).
@@ -150,14 +154,21 @@ jobs:
           else
             echo "::notice::main has newer code; its own run records the screenshots"
           fi
-      # Pixel snapshots of HTML pages (crates/compositor/tests/html_snapshots.rs),
-      # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
-      # are lavapipe's. Last, so a difference doesn't hold up the screenshots.
-      # On a mismatch the expected, actual and difference pictures are kept as
-      # the "html-snapshots" artifact. stress/cjk needs a font with Chinese and
-      # Japanese, which the runner lacks; it's installed only here, so the apps'
-      # screenshots don't depend on it.
-      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+  # Pixel snapshots of HTML pages (crates/compositor/tests/html_snapshots.rs),
+  # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
+  # are lavapipe's, so it renders as the screenshots job does. On a mismatch the
+  # expected, actual and difference pictures are kept as the "html-snapshots"
+  # artifact. stress/cjk needs a font with Chinese and Japanese, which the runner
+  # lacks; it's installed only here, so the apps' screenshots don't depend on it.
+  html-snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers fonts-noto-cjk
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: HTML pixel snapshots
         run: cargo test -p compositor --test html_snapshots
         env:
