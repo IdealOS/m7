@@ -1200,6 +1200,10 @@ pub enum InputEvent {
 pub struct ScreenshotParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// Draw the desktop again offscreen, rather than read back what the monitor
+    /// shows: without the cursor, or colours changed for the monitor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn: bool,
 }
 
 /// Result of `screenshot`: the PNG's size, in pixels.
@@ -1208,6 +1212,9 @@ pub struct ScreenshotParams {
 pub struct ScreenshotResult {
     pub width: u32,
     pub height: u32,
+    /// It's what the monitor showed, the cursor and all, not drawn again offscreen.
+    #[serde(default)]
+    pub captured: bool,
 }
 
 /// The document type that holds edits to a style sheet, which the compositor

@@ -181,7 +181,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
 | move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | action ID | scroll DX DY [X Y | --node N | --text T] \
 | drag X1 Y1 X2 Y2 [--steps N] [--pace MS]) [--window N | --app ID] [--settle MS]
-       osctl [--socket PATH] screenshot OUT.png [--app ID]
+       osctl [--socket PATH] screenshot OUT.png [--app ID] [--drawn]
        osctl boot (status | tryboot)";
 
 fn main() {
@@ -253,9 +253,10 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if args.peek().map(String::as_str) == Some("screenshot") {
         args.next();
-        let (mut out, mut app) = (None, None);
+        let (mut out, mut app, mut drawn) = (None, None, false);
         while let Some(arg) = args.next() {
             match arg.as_str() {
+                "--drawn" => drawn = true,
                 "--app" => app = Some(args.next().ok_or("--app needs an app id")?),
                 a if a.starts_with("--") => return Err(format!("unknown flag {a}")),
                 _ if out.is_some() => return Err("screenshot takes one file".into()),
@@ -264,7 +265,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
         }
         return Ok((
             socket,
-            Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app },
+            Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app, drawn },
         ));
     }
     if args.peek().map(String::as_str) == Some("print") {
@@ -992,11 +993,11 @@ mod tests {
         assert_eq!(parse_str("db put-blob /tmp/x").unwrap().1, Command::PutBlob { file: "/tmp/x".into() });
         assert_eq!(
             parse_str("screenshot s.png --app org.idealos.editor").unwrap().1,
-            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()) }
+            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()), drawn: false }
         );
         assert_eq!(
-            parse_str("screenshot s.png").unwrap().1,
-            Command::Screenshot { out: "s.png".into(), app: None }
+            parse_str("screenshot s.png --drawn").unwrap().1,
+            Command::Screenshot { out: "s.png".into(), app: None, drawn: true }
         );
         assert!(parse_str("screenshot").is_err());
         assert!(parse_str("screenshot a.png b.png").is_err());

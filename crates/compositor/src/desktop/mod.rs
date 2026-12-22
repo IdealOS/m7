@@ -850,6 +850,15 @@ const SCROLL_STEP: f32 = 40.0;
 /// double-click, which activates the row.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
+/// A screenshot asked for: request `id`, cropped to `crop` (logical pixels), written
+/// to `fd` as a PNG.
+#[derive(Debug)]
+pub struct Shot {
+    id: u64,
+    crop: Option<Rect>,
+    fd: std::os::fd::OwnedFd,
+}
+
 pub struct Desktop {
     pub scene: Scene,
     /// Building draw lists since [`Desktop::take_phases`] last took it.
@@ -980,6 +989,10 @@ pub struct Desktop {
     /// The volume Mute took away, for the next Mute to give back.
     muted_from: Option<f64>,
     outbox: Vec<Out>,
+    /// Screenshots waiting for the backend, where it reads them back from the display
+    /// (`captures`).
+    shots: Vec<Shot>,
+    captures: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
     /// When shader nodes' clock (`seconds()`) started.
@@ -1219,6 +1232,8 @@ impl Desktop {
             backup_problem: false,
             muted_from: None,
             outbox: Vec::new(),
+            shots: Vec::new(),
+            captures: false,
             images: HashMap::new(),
             shader_epoch: Instant::now(),
             held_time: None,
