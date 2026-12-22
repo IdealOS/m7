@@ -74,7 +74,12 @@ impl Runtime {
     /// [`crate::engine::serve_if_asked`] first in its `main`.
     pub fn new(voices: PathBuf, scratch: PathBuf, sandboxed: bool) -> Runtime {
         let program = std::env::current_exe().unwrap_or_else(|_| "speechd".into());
-        Runtime { voices, scratch, sandboxed, program, engine: Mutex::new(None) }
+        Runtime::running(&program, voices, scratch, sandboxed)
+    }
+
+    /// The same, with `program` as its engine: speechd itself (for tests).
+    pub fn running(program: &Path, voices: PathBuf, scratch: PathBuf, sandboxed: bool) -> Runtime {
+        Runtime { voices, scratch, sandboxed, program: program.into(), engine: Mutex::new(None) }
     }
 
     /// Where the voices are.

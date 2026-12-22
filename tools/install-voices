@@ -2,7 +2,7 @@
 # Put the speech runtime, the voices speechd speaks with and the recognizers it
 # listens with (crates/speechd) in a device's voices directory, /data/voices, or
 # with --local in this Mac's, ~/.local/share/idealos/voices (for make mac). They
-# aren't in the image: about 340 MB (300 MB to fetch), from the sherpa-onnx
+# aren't in the image, but for speechd's own voice, Heart: about 340 MB (300 MB to fetch), from the sherpa-onnx
 # releases on GitHub, checked against the SHA-256 sums below, and kept in target/voices so
 # they're fetched once.
 #
