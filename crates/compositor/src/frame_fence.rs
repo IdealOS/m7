@@ -151,8 +151,10 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    fn target() -> Offscreen {
-        Offscreen::new(256, 256, wgpu::TextureFormat::Bgra8UnormSrgb).expect("a GPU")
+    fn target(size: u32) -> Option<Offscreen> {
+        Offscreen::new(size, size, wgpu::TextureFormat::Bgra8UnormSrgb)
+            .inspect_err(|_| eprintln!("no GPU adapter: skipped"))
+            .ok()
     }
 
     fn draw(target: &mut Offscreen) {
@@ -161,7 +163,7 @@ mod tests {
 
     #[test]
     fn every_frame_not_waited_for_has_a_fence_or_is_done() {
-        let mut t = target();
+        let Some(mut t) = target(256) else { return };
         if !t.fences_frames() {
             eprintln!("skipped: {} can't export fences", t.adapter.name);
             return;
@@ -212,7 +214,7 @@ mod tests {
     /// fence is the frame's all the same.
     #[test]
     fn the_fence_is_the_last_submissions() {
-        let mut t = Offscreen::new(2048, 2048, wgpu::TextureFormat::Bgra8UnormSrgb).expect("a GPU");
+        let Some(mut t) = target(2048) else { return };
         if !t.fences_frames() {
             eprintln!("skipped: {} can't export fences", t.adapter.name);
             return;
@@ -236,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_frame_drawn_without_a_fence_is_waited_for() {
-        let mut t = target();
+        let Some(mut t) = target(256) else { return };
         t.skip_gpu_wait = true;
         t.stop_fencing();
         assert!(!t.fences_frames());

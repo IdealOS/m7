@@ -1052,8 +1052,9 @@ opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether t
 picture flickers or tears with overlap on is for someone watching the screen to say.
 
 2026-12-22: Josh resized windows on the Pi with buffers off and overlap on, and the
-picture stayed clean. `display.gpu_overlap` is now on by default, on V3D only (its
-kernel driver fences every buffer a job uses, which other drivers needn't), and not
+picture stayed clean. `display.gpu_overlap` is now on by default (at first on V3D
+only, trusting its kernel driver to fence every buffer a job uses; that wasn't enough,
+see "A fence with every overlapped frame" below), and not
 while someone watches the shared screen, as the video hardware reads frames without
 waiting for the GPU. (At first it paused whenever sharing was on: the same Mail
 resizes then ran at 29 frames a second with nobody watching, against 52 with sharing
