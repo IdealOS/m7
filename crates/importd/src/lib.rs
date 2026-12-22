@@ -41,7 +41,7 @@ pub mod source;
 pub mod thumb;
 
 use std::collections::{BTreeSet, HashMap};
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -58,7 +58,8 @@ use protocol::import::{
     FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
     LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES,
     MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare,
-    SOURCE_FIELD, SaveTextParams, SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
+    SOURCE_FIELD, SavePdfParams, SaveTextParams, SavedPdf, SharesParams, SharesResult, Source, TextFile,
+    UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -133,6 +134,11 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
         Some(Sender::Conn(_)) => true,
         _ => false,
     }
+}
+
+/// Who may have a PDF saved: printd, once the user has said so in the print dialog.
+fn may_save_pdfs(from: Option<&Sender>) -> bool {
+    matches!(from, Some(Sender::Service(name)) if name == protocol::print::SERVICE)
 }
 
 /// The secret a share's password is kept as.
@@ -1159,22 +1165,9 @@ impl Service {
             }
             Kind::Pdf => {
                 let found = self.read(opened, file, Ask::Pdf).await?;
-                // A PDF the reader can't open fails; a locked one comes in by its name.
-                if let Some(e) = found.problem {
-                    return Err(e);
-                }
-                let pdf = found.pdf.ok_or("import-reader read no PDF")?;
+                let pdf = read_pdf(found)?;
                 self.store_blob(opened, file, &hash).await?;
-                // A thumbnail that can't be stored leaves the document without one.
-                let thumbnail = match &pdf.thumbnail {
-                    Some(png) => self
-                        .store_bytes(png)
-                        .await
-                        .map_err(|e| log::warn!("importd: {}: its thumbnail: {e}", file.path))
-                        .ok(),
-                    None => None,
-                };
-                let data = document(&pdf, stem(name), &hash, thumbnail.as_deref(), &origin);
+                let data = self.pdf_data(&pdf, stem(name), &origin).await;
                 page_text = pdf.text;
                 data
             }
@@ -1225,23 +1218,95 @@ impl Service {
             let versions: HistoryResult = self.db(db::method::HISTORY, json!({"id": doc.id})).await?;
             *set = versions.versions.first().map(|v| v.change_set);
         }
-        // Each page with text in a DocumentText of its own, in the same change set.
         // One that can't be written fails the file; what was written stays in the
         // change set, so undoing the import still takes it all back.
-        for (i, text) in page_text.iter().enumerate() {
+        self.add_page_text(&doc.id, &page_text, *set).await?;
+        Ok(Outcome::Imported)
+    }
+
+    /// The `Document` of a PDF the reader read, its bytes stored already and its
+    /// thumbnail stored here (one that can't be leaves the document without).
+    async fn pdf_data(&self, pdf: &reader::PdfFound, name: &str, origin: &Origin) -> Value {
+        let thumbnail = match &pdf.thumbnail {
+            Some(png) => self
+                .store_bytes(png)
+                .await
+                .map_err(|e| log::warn!("importd: {}: its thumbnail: {e}", origin.path))
+                .ok(),
+            None => None,
+        };
+        document(pdf, name, &origin.hash, thumbnail.as_deref(), origin)
+    }
+
+    /// Give `Document` `doc` its pages' text, each page that has any in a
+    /// `DocumentText` of its own, in change set `set`.
+    async fn add_page_text(&self, doc: &str, pages: &[String], set: Option<i64>) -> Result<(), String> {
+        for (i, text) in pages.iter().enumerate() {
             if text.trim().is_empty() {
                 continue;
             }
-            let page = json!({"document": {"$link": doc.id}, "page": i + 1, "text": text});
+            let page = json!({"document": {"$link": doc}, "page": i + 1, "text": text});
             let mut create = json!({"type": "DocumentText", "data": page});
-            if let Some(s) = *set {
+            if let Some(s) = set {
                 create["change_set"] = json!(s);
             }
             self.db::<Doc>(db::method::CREATE, create)
                 .await
                 .map_err(|e| format!("page {}'s text: {e}", i + 1))?;
         }
-        Ok(Outcome::Imported)
+        Ok(())
+    }
+
+    /// `save_pdf`: make a document of the PDF `fd`, or find the one there is of it.
+    async fn save_pdf(&self, p: SavePdfParams, fd: OwnedFd) -> Result<SavedPdf, String> {
+        let program = self.config.reader.clone();
+        let read = tokio::task::spawn_blocking(move || {
+            let mut file = std::fs::File::from(fd);
+            let size = file.metadata().map_err(|e| format!("reading it: {e}"))?.len();
+            file.seek(SeekFrom::Start(0)).map_err(|e| format!("reading it: {e}"))?;
+            let mut nobody = Reporter::new(|_: Progress| {});
+            let whole = hash_file(CountingReader::new(
+                file.try_clone().map_err(|e| e.to_string())?,
+                None,
+                &mut nobody,
+            ))
+            .map_err(|e| format!("reading it: {e}"))?;
+            if !is_pdf(&whole.head) {
+                return Err("it isn't a PDF".to_owned());
+            }
+            // A reader of its own, as an import may be using the other.
+            let mut reader = Reader::new(program);
+            let found = reader.read(Ask::Pdf, &file, "pdf");
+            reader.stop();
+            // dbd reads it from here on.
+            file.seek(SeekFrom::Start(0)).map_err(|e| format!("reading it: {e}"))?;
+            Ok((file, size, whole.hash, read_pdf(found?)?))
+        });
+        let (file, size, hash, pdf) = read.await.map_err(|e| e.to_string())??;
+        let same = json!({"type": "Document", "where": {format!("{SOURCE_FIELD}.hash"): hash}, "limit": 1});
+        let existing: DocsResult = self.db(db::method::QUERY, same).await?;
+        if let Some(doc) = existing.docs.into_iter().next() {
+            return Ok(SavedPdf { doc: doc.id });
+        }
+        if self.db::<BlobInfo>(db::method::BLOB_INFO, json!({"hash": hash})).await.is_err() {
+            self.put_blob(file.into(), &hash).await?;
+        }
+        let name = file_name(&p.title.replace(['/', '\\'], "-"));
+        let origin =
+            Origin { from: p.from, path: format!("{name}.pdf"), hash, size: Some(size), imported: now_ms() };
+        let data = self.pdf_data(&pdf, &name, &origin).await;
+        let doc: Doc = self.db(db::method::CREATE, json!({"type": "Document", "data": data})).await?;
+        let versions: HistoryResult = self.db(db::method::HISTORY, json!({"id": doc.id})).await?;
+        let set = versions.versions.first().map(|v| v.change_set);
+        if let Err(e) = self.add_page_text(&doc.id, &pdf.text, set).await {
+            // Search would miss it, and saving it again would find it there: not half of it.
+            let undone = self.db::<Value>(db::method::UNDO, json!({"change_set": set})).await;
+            if let Err(e) = undone {
+                log::warn!("importd: a PDF half saved, {}, stays: {e}", doc.id);
+            }
+            return Err(e);
+        }
+        Ok(SavedPdf { doc: doc.id })
     }
 
     /// Store `bytes` (a cover picture) as a blob, unless dbd has it already: its hash.
@@ -1403,6 +1468,14 @@ fn video(
         d["poster"] = json!({"$blob": p});
     }
     d
+}
+
+/// What the reader read of a PDF. One it can't open is an error; a locked one isn't.
+fn read_pdf(found: reader::Found) -> Result<reader::PdfFound, String> {
+    match found.problem {
+        Some(e) => Err(e),
+        None => found.pdf.ok_or_else(|| "import-reader read no PDF".into()),
+    }
 }
 
 /// A PDF's `Document`: what the reader found (checked), with its blob, its
@@ -1686,6 +1759,26 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                         (Err(e), _) => Err(e),
                         (_, None) => {
                             Err(error(bus_code::BAD_REQUEST, "open_file takes the file as a descriptor"))
+                        }
+                    };
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
+            Incoming::Request { id, method, params, fds, from, .. } if method == method::SAVE_PDF => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let answer = match (parse(params), fds.into_iter().next()) {
+                        _ if !may_save_pdfs(from.as_ref()) => {
+                            Err(error(bus_code::PERMISSION_DENIED, "only print may save PDFs"))
+                        }
+                        (Ok(p), Some(fd)) => service
+                            .save_pdf(p, fd)
+                            .await
+                            .map(to_value)
+                            .map_err(|e| error(code::UNREACHABLE, e)),
+                        (Err(e), _) => Err(e),
+                        (_, None) => {
+                            Err(error(bus_code::BAD_REQUEST, "save_pdf takes the PDF as a descriptor"))
                         }
                     };
                     let _ = bus.respond(id, answer).await;

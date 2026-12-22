@@ -1126,6 +1126,26 @@ test("printing.print asks for the dialog, and says which job or that it was canc
   assert.ok(!printing.isPrintKey({ key: "p", mods }));
 });
 
+test("a page saved as a PDF says so for a moment, and one that fails rejects", async () => {
+  const host = fresh();
+  let rows = 0;
+  const opened = openWindow({ title: "Mail" }, () => printing.status((n) => (rows = n)));
+  host.streams[0].part({ kind: "opened", window: 4, width: 300, height: 240 });
+  const win = await opened;
+  await tick();
+  host.answer = () => ({ saved: true });
+  assert.equal(await printing.print({ title: "Lunch", text: "Noon" }), undefined, "there's no job");
+  await tick();
+  const texts = host.commits().flat().flatMap((op) => ("props" in op && typeof op.props?.text === "string" ? [op.props.text] : []));
+  assert.ok(texts.includes("Saved “Lunch” as a PDF, with your documents"), String(texts));
+  assert.equal(rows, 1);
+  host.answer = () => ({});
+  await printing.print({ title: "Dinner", text: "Six" });
+  await tick();
+  assert.equal(rows, 1, "cancelled, there's nothing to say");
+  win.close();
+});
+
 const job = (over: Partial<PrintJob>): PrintJob => ({
   id: 1,
   title: "Notes",

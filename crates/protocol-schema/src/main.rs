@@ -296,6 +296,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::OpenPathParams>();
     g.subschema_for::<protocol::import::OpenFileParams>();
     g.subschema_for::<protocol::import::OpenResult>();
+    g.subschema_for::<protocol::import::SavePdfParams>();
+    g.subschema_for::<protocol::import::SavedPdf>();
     g.subschema_for::<protocol::import::CopiedFile>();
     g.subschema_for::<protocol::import::TextFile>();
     g.subschema_for::<protocol::import::SaveTextParams>();

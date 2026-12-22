@@ -219,7 +219,7 @@ export function documentPane(p: PaneProps): UiNode {
   const askToPrint = () =>
     void print().catch((e: Error & { code?: string }) => {
       // Its dialog is up already.
-      if (e.code !== "limit_exceeded") fail(new Error(`This document couldn't be printed: ${e.message}`));
+      if (e.code !== "limit_exceeded") fail(new Error(`This document couldn't be ${e.code === "not_saved" ? "saved as a PDF" : "printed"}: ${e.message}`));
     });
 
   const openFind = () => {

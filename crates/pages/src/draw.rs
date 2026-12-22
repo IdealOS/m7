@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use cosmic_text::{CacheKeyFlags, fontdb};
 use krilla::Document;
+use krilla::action::LinkAction;
+use krilla::annotation::{LinkAnnotation, Target};
 use krilla::color::rgb;
 use krilla::geom::{Path, PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image;
@@ -15,11 +17,13 @@ use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
-use simplehtml::Rgba;
+use rustc_hash::FxHashSet;
 use simplehtml::layout::{self as hl, Corners, Paint};
 use simplehtml::style::{BorderStyle, Family};
+use simplehtml::{NodeId, Rgba};
 
 use crate::breaks::Span;
+use crate::links::{MAX_LINKS, shared};
 use crate::text::Measurer;
 use crate::{MARGIN, Paper, Part, Pictures, picture};
 
@@ -59,6 +63,7 @@ pub fn draw(
     let mut out = Document::new();
     out.set_metadata(Metadata::new().title(title.to_owned()));
     let (width, _) = paper.room();
+    let mut room = MAX_LINKS;
     for (n, &(top, bottom)) in tops.iter().enumerate() {
         let settings = PageSettings::from_wh(paper.width, paper.height).ok_or("no such paper")?;
         let mut page = out.start_page_with(settings);
@@ -71,6 +76,7 @@ pub fn draw(
         let inside = path(hl::Rect { x: MARGIN, y, w: width, h }, &Corners::SQUARE);
         let Some(inside) = inside else { continue };
         s.push_clip_path(&inside, &FillRule::NonZero);
+        let mut links = Vec::new();
         for part in parts {
             // In the part's own pixels from here on.
             let shown = ((top - part.top) / part.scale, (bottom - part.top) / part.scale);
@@ -79,11 +85,20 @@ pub fn draw(
             }
             let down = MARGIN + part.top - top;
             s.push_transform(&Transform::from_row(part.scale, 0.0, 0.0, part.scale, MARGIN, down));
-            d.part(&mut s, part, shown);
+            for (address, r) in d.part(&mut s, part, shown) {
+                let (x, y) = (MARGIN + r.x * part.scale, down + r.y * part.scale);
+                links.extend(Rect::from_xywh(x, y, r.w * part.scale, r.h * part.scale).map(|r| (address, r)));
+            }
             s.pop();
         }
         s.pop();
         s.finish();
+        links.truncate(room);
+        room -= links.len();
+        for (address, r) in links {
+            let to = Target::Action(LinkAction::new(address.to_owned()).into());
+            page.add_annotation(LinkAnnotation::new(r, to).into());
+        }
         page.finish();
     }
     out.finish().map_err(|e| format!("writing the PDF: {e}"))
@@ -228,9 +243,25 @@ impl AsRef<[u8]> for File {
 }
 
 impl Drawer<'_> {
-    /// Draw what of `part` is between `shown`'s heights.
-    fn part(&mut self, s: &mut Surface, part: &Part, shown: Span) {
+    /// Draw what of `part` is between `shown`'s heights: the links on what was drawn, and
+    /// where they are, in its pixels.
+    fn part<'p>(&mut self, s: &mut Surface, part: &'p Part, shown: Span) -> Vec<(&'p str, hl::Rect)> {
         let layout = &part.layout;
+        let mut links = Vec::new();
+        let mut linked = FxHashSet::default();
+        // What can be seen: the page, then what each clip leaves of it.
+        let page = hl::Rect { x: 0.0, y: shown.0, w: layout.width, h: shown.1 - shown.0 };
+        let mut seen = vec![Some(page)];
+        // `node` is drawn at `r`: its link goes over the whole line of it there, or picture.
+        let mut link = |node: NodeId, r: hl::Rect, seen: Option<hl::Rect>| {
+            let Some((n, link)) = part.links.of(node) else { return };
+            let at = link.box_at(r.x + r.w / 2.0, r.y + r.h / 2.0);
+            if at.is_some_and(|at| !linked.insert((n, at))) {
+                return;
+            }
+            let r = seen.and_then(|seen| shared(at.map_or(r, |at| link.boxes[at]), seen));
+            links.extend(r.map(|r| (link.address.as_str(), r)));
+        };
         if is_dark(layout.background) {
             let all =
                 hl::Rect { x: 0.0, y: shown.0.max(0.0), w: layout.width, h: shown.1 - shown.0.max(0.0) };
@@ -248,8 +279,12 @@ impl Drawer<'_> {
                         s.push_clip_path(clip, &FillRule::NonZero);
                     }
                     clips.push(clip.is_some());
+                    seen.push(seen[seen.len() - 1].and_then(|seen| shared(seen, *rect)));
                 }
                 Paint::EndClip => {
+                    if seen.len() > 1 {
+                        seen.pop();
+                    }
                     if clips.pop() == Some(true) {
                         s.pop();
                     }
@@ -261,10 +296,14 @@ impl Drawer<'_> {
                     border(s, *rect, widths, colors, styles, radius);
                 }
                 // A line is on the page its baseline is.
-                Paint::Text { x, y, text, font, color, letter_spacing, .. }
+                Paint::Text { x, y, w, text, font, color, letter_spacing, node }
                     if *y > shown.0 && *y <= shown.1 =>
                 {
                     self.text(s, (*x, *y), text, font, *color, *letter_spacing);
+                    if color.0[3] > 0 {
+                        let letters = hl::Rect { x: *x, y: y - font.size * 0.8, w: *w, h: font.size };
+                        link(*node, letters, seen[seen.len() - 1]);
+                    }
                 }
                 Paint::Image { rect, clip, radius, node, opacity } if on(rect) => {
                     let name = picture(&part.doc, *node);
@@ -282,6 +321,7 @@ impl Drawer<'_> {
                         let edge = [NO_PICTURE_EDGE; 4];
                         border(s, *rect, &[1.0; 4], &edge, &[BorderStyle::Solid; 4], &Corners::SQUARE);
                     }
+                    link(*node, *clip, seen[seen.len() - 1]);
                 }
                 Paint::Background { clip, rect, radius, repeat, node, opacity } if on(clip) => {
                     let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, radius)) else {
@@ -319,6 +359,7 @@ impl Drawer<'_> {
                 s.pop();
             }
         }
+        links
     }
 
     fn text(

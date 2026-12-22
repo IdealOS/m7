@@ -3,13 +3,14 @@
 //! What an app shows as an HTML tree (an email, a Markdown preview) or plain text is
 //! laid out by the same engine and fonts as on screen ([`text`]), as wide as the paper
 //! inside its margins, split where nothing is cut through ([`breaks`]), and written
-//! as a PDF whose text is text ([`draw`]).
+//! as a PDF whose text is text ([`draw`]) and whose links can be clicked ([`links`]).
 //!
 //! The tree and its pictures are whatever an email said, so this runs in a sandboxed
 //! `page-worker` ([`worker`]); the PDF it makes is drawn by a `pdf-worker`, as any is.
 
 pub mod breaks;
 mod draw;
+mod links;
 mod text;
 pub mod worker;
 
@@ -57,6 +58,7 @@ pub struct Made {
 struct Part {
     doc: Doc,
     layout: Layout,
+    links: links::Links,
     scale: f32,
     top: f32,
 }
@@ -114,7 +116,7 @@ fn lay_out(
     if layout.truncated {
         return Err("it's too complicated to print".into());
     }
-    Ok(Part { scale: width / at, layout, doc, top })
+    Ok(Part { scale: width / at, links: links::Links::new(&doc, &layout), layout, doc, top })
 }
 
 /// What picture `node` shows, as the app's `images` names it.
@@ -281,6 +283,139 @@ mod tests {
         let (w, h, rgba) = doc.render(0, 612, 792).unwrap();
         let ink_in_margin = (0..h).any(|y| (w - 50..w).any(|x| rgba[((y * w + x) * 4) as usize] < 200));
         assert!(!ink_in_margin);
+    }
+
+    /// Each page's links: the address, and its box in points from the top left.
+    fn links(pdf: Vec<u8>) -> Vec<Vec<(String, [f32; 4])>> {
+        use hayro::hayro_syntax::Pdf;
+        use hayro::hayro_syntax::object::{Array, Dict, String as Text};
+        let pdf = Pdf::new(pdf).unwrap();
+        let of = |page: &hayro::hayro_syntax::page::Page| {
+            let tall = page.render_dimensions().1;
+            let Some(all) = page.raw().get::<Array>(b"Annots") else { return Vec::new() };
+            let link = |a: Dict| {
+                assert_eq!(a.get::<Dict>(b"A").unwrap().get::<Text>(b"F").map(|_| ()), None);
+                let to = a.get::<Dict>(b"A").unwrap().get::<Text>(b"URI").unwrap();
+                let r: Vec<f32> = a.get::<Array>(b"Rect").unwrap().iter::<f32>().collect();
+                let to = String::from_utf8(to.as_bytes().to_vec()).unwrap();
+                (to, [r[0], tall - r[3], r[2] - r[0], r[3] - r[1]])
+            };
+            all.iter::<Dict>().map(link).collect()
+        };
+        pdf.pages().iter().map(of).collect()
+    }
+
+    fn linked(page: PrintPage, paper: Paper) -> Vec<Vec<(String, [f32; 4])>> {
+        links(make(page, &Pictures::new(), paper, &mut osfonts::ui_only()).unwrap().pdf)
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.6
+    }
+
+    #[test]
+    fn a_link_is_over_its_words_a_box_for_each_line() {
+        let words = "many words of a link ".repeat(12);
+        let page = html(&format!(
+            "<body style='margin:0;font:16px/20px sans-serif'><p style='margin:0'>Plain.</p>\
+             <p style='margin:0'>See <a href='https://example.com/a'>one <b>bold</b> link</a> and\
+             <a href='mailto:ann@example.com'>Ann</a>.</p>\
+             <p style='margin:0'><a href='https://example.com/long'>{words}</a></p></body>"
+        ));
+        let all = linked(page, Paper::LETTER);
+        assert_eq!(all.len(), 1);
+        let to = |a: &str| all[0].iter().filter(|l| l.0 == a).map(|l| l.1).collect::<Vec<_>>();
+        // The second line, 20 pixels (15 points) down and as tall, after "See ".
+        let [[x, y, w, h]] = to("https://example.com/a")[..] else { panic!("one box: {all:?}") };
+        assert!(near(y, MARGIN + 15.0) && near(h, 15.0) && x > MARGIN + 15.0 && w > 60.0, "{all:?}");
+        let [[after, ..]] = to("mailto:ann@example.com")[..] else { panic!("one box: {all:?}") };
+        assert!(after > x + w);
+        let long = to("https://example.com/long");
+        assert!(long.len() > 2, "{long:?}");
+        for (i, [x, y, w, _]) in long.iter().enumerate() {
+            assert!(near(*x, MARGIN) && near(*y, MARGIN + 30.0 + 15.0 * i as f32), "{long:?}");
+            assert!(x + w <= 612.0 - MARGIN + 0.6);
+        }
+    }
+
+    #[test]
+    fn links_are_on_the_pages_theyre_drawn_on() {
+        let lines: String = (0..150)
+            .map(|n| format!("<p style='margin:0'><a href='https://example.com/{n}'>Line {n}</a></p>"))
+            .collect();
+        let page = html(&format!("<body style='margin:0;font:16px/20px sans-serif'>{lines}</body>"));
+        let all = linked(page.clone(), Paper::LETTER);
+        assert_eq!(all.len(), 4);
+        // 684 points is 45 lines of 15.
+        let mut n = 0;
+        for on in &all {
+            for (i, (to, [_, y, _, h])) in on.iter().enumerate() {
+                assert_eq!(*to, format!("https://example.com/{n}"));
+                // A page starts at its first line's letters, not at the space over them.
+                let over = if on[0].1[3] < 14.0 { 15.0 - on[0].1[3] } else { 0.0 };
+                let top = if i == 0 { 0.0 } else { 15.0 * i as f32 - over };
+                assert!(near(*y, MARGIN + top) && *h > 12.0 && *h < 15.6, "{n}: {y} {h}");
+                n += 1;
+            }
+        }
+        assert_eq!(n, 150, "each once");
+        let small = linked(page, Paper { width: 288.0, height: 432.0 });
+        assert!(small.len() > 6);
+        assert_eq!(small.iter().map(Vec::len).sum::<usize>(), 150);
+        assert!(small.iter().flatten().all(|(_, [_, y, _, h])| y + h <= 432.0 - MARGIN + 0.6));
+    }
+
+    #[test]
+    fn links_shrink_with_a_page_too_wide_and_move_under_a_heading() {
+        let wide = "<body style='margin:0;font:16px/20px sans-serif'><table width=1344 cellspacing=0 \
+            cellpadding=0><tr><td width=672>Left<td><a href='https://example.com/'>Right</a></table></body>";
+        let [_, y, _, h] = linked(html(wide), Paper::LETTER)[0][0].1;
+        assert!(near(y, MARGIN) && h > 6.0 && h < 8.0, "about half as big: {y} {h}");
+        let line = PageLine { label: "From:".into(), text: "Ann".into() };
+        let all = linked(PrintPage { heading: Some(vec![line]), ..html(wide) }, Paper::LETTER);
+        let [x, below, _, _] = all[0][0].1;
+        assert!(near(x, 306.0) && below > MARGIN + 40.0, "{x} {below}");
+    }
+
+    #[test]
+    fn pictures_and_buttons_are_links_and_whats_hidden_isnt() {
+        let all = linked(
+            html(
+                "<body style='margin:0;font:16px/20px sans-serif'>\
+                 <a href='https://example.com/picture'><img src='cid:a' width=400 height=200 \
+                 style='display:block'></a>\
+                 <a href='https://example.com/button' style='display:block;width:200px;padding:20px;\
+                 background:#06c;color:#fff'>Buy</a>\
+                 <div style='height:0;overflow:hidden'><a href='https://example.com/hidden'>Hidden</a></div>\
+                 <div style='height:10px;overflow:hidden'><a href='https://example.com/cut'>Cut</a></div>\
+                 <a href='https://example.com/empty'></a>\
+                 <a href='javascript:alert(1)'>Script</a> <a href='tel:123'>Call</a> <a href='#x'>Up</a>\
+                 </body>",
+            ),
+            Paper::LETTER,
+        );
+        let to: Vec<&str> = all[0].iter().map(|l| l.0.rsplit('/').next().unwrap()).collect();
+        assert_eq!(to, ["picture", "button", "cut"], "{all:?}");
+        let [x, y, w, h] = all[0][0].1;
+        assert!(near(x, 54.0) && near(y, 54.0) && near(w, 300.0) && near(h, 150.0), "{all:?}");
+        let [_, y, w, h] = all[0][1].1;
+        assert!(near(y, 219.0) && w < 40.0 && near(h, 15.0), "a button's words: {all:?}");
+        assert!(all[0][2].1[3] < 8.0, "{all:?}");
+    }
+
+    #[test]
+    fn a_tree_from_elsewhere_gets_no_other_links_and_not_too_many() {
+        let mut tree =
+            serde_json::to_value(simplehtml::normalize("<a href='https://a.example/'>a</a>")).unwrap();
+        for bad in ["javascript:alert(1)".into(), "file:///etc/passwd".into(), "x".repeat(100_000)] {
+            tree["links"][0] = serde_json::Value::String(bad);
+            let page = PrintPage { html: Some(tree.clone()), ..PrintPage::default() };
+            assert_eq!(linked(page, Paper::LETTER), [vec![]]);
+        }
+        let many: String =
+            (0..links::MAX_LINKS + 500).map(|_| "<a href='https://a.example/'>a</a> - ").collect();
+        let all = linked(html(&many), Paper::LETTER);
+        assert_eq!(all.iter().map(Vec::len).sum::<usize>(), links::MAX_LINKS);
     }
 
     #[test]

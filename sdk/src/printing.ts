@@ -7,6 +7,8 @@
 //   await printing.print({ title: "Shopping", text: "Milk\nEggs" });
 //   printing.status()                   // a node: how the app's jobs are going
 //
+// They may save a page as a PDF there instead, which goes with their documents.
+//
 // printd has the job after that, so the app may close its window or quit.
 
 import { request, stream } from "./bus.ts";
@@ -26,6 +28,16 @@ const DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
 const DONE_FOR_MS = 5_000;
 /** The height of a row of `status`, in logical pixels. */
 export const STATUS_ROW = 44;
+/** What the user saved as a PDF lately, for `status` to say. */
+const [saves, setSaves] = signal<{ id: number; title: string }[]>([]);
+let lastSave = 0;
+
+function noteSaved(title: string): void {
+  const id = ++lastSave;
+  setSaves([...untrack(saves), { id, title: title.trim() || "Untitled" }]);
+  after(DONE_FOR_MS, () => setSaves(untrack(saves).filter((s) => s.id !== id)));
+}
+
 /** How long before listening again, if printd stopped. */
 const AGAIN_AFTER_MS = 5_000;
 
@@ -36,14 +48,18 @@ const AGAIN_AFTER_MS = 5_000;
  * and table rows. With a `heading`, its title and those lines are printed above it.
  *
  * Resolves with the job's id once the
- * user has pressed Print, or undefined if they cancelled. Rejects with the error's
+ * user has pressed Print, or undefined if they cancelled, or saved a page as a PDF
+ * instead (`status` says so). Rejects with the error's
  * `code`: `permission_denied` (the app may not read the document, or has no
  * `service:print`), `limit_exceeded` (its dialog is already showing), `unprintable`
- * (the page is too long, or isn't one).
+ * (the page is too long, or isn't one), `not_saved` (the user chose to save it as a
+ * PDF, and that failed).
  */
 export async function print(what: string | PrintPage): Promise<number | undefined> {
   const params: AskToPrintParams = typeof what === "string" ? { doc: what } : { page: what };
-  return (await request<AskToPrintResult>(PRINT_SERVICE, "ask", params, { timeoutMs: DIALOG_TIMEOUT_MS })).job ?? undefined;
+  const answer = await request<AskToPrintResult>(PRINT_SERVICE, "ask", params, { timeoutMs: DIALOG_TIMEOUT_MS });
+  if (answer.saved && typeof what !== "string") noteSaved(what.title);
+  return answer.job ?? undefined;
 }
 
 /** Whether a key an `onKey` node heard is Command-P, or Ctrl-P.
@@ -139,7 +155,8 @@ export function jobRow(job: () => PrintJob, dismiss?: () => void): UiNode {
 /**
  * How the app's print jobs are going: a row for each, with its progress, what's
  * holding it up ("out of paper") and a Cancel button. A job that's done goes after a
- * moment, and one that failed when the user dismisses it. With none, it takes no room;
+ * moment, and one that failed when the user dismisses it. A page saved as a PDF
+ * says so for a moment too. With none, it takes no room;
  * each row is `STATUS_ROW` high, and `onRows` hears how many there are, for a view
  * that has to make room itself. Its class is `printing`, for a background where it
  * needs one.
@@ -166,9 +183,10 @@ export function status(onRows?: (rows: number) => void): UiNode {
       }
       return true;
     });
-  if (onRows) effect(() => onRows(shown().length));
+  const rows = () => shown().length + saves().length;
+  if (onRows) effect(() => onRows(rows()));
   return vstack(
-    { hidden: () => shown().length === 0, class: "printing" },
+    { hidden: () => rows() === 0, class: "printing" },
     each(
       shown,
       (job) => String(job.id),
@@ -176,6 +194,15 @@ export function status(onRows?: (rows: number) => void): UiNode {
         vstack(
           { h: STATUS_ROW, padding: [0, 12], justify: "center" },
           jobRow(job, () => drop(job().id)),
+        ),
+    ),
+    each(
+      saves,
+      (save) => String(save.id),
+      (save) =>
+        vstack(
+          { h: STATUS_ROW, padding: [0, 12], justify: "center" },
+          label({ text: () => `Saved “${save().title}” as a PDF, with your documents`, size: 13, truncate: true }),
         ),
     ),
   );

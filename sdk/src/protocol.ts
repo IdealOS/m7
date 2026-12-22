@@ -505,8 +505,13 @@ export type AskToPrintParams = {
 
 /** `ask`'s answer. */
 export type AskToPrintResult = {
-  /** The `id` to look for in `watch`; none if the user cancelled. */
+  /**
+   * The `id` to look for in `watch`; none if the user cancelled, or saved
+   * it instead.
+   */
   job?: number | null;
+  /** The user saved it as a PDF, which is among their documents now. */
+  saved?: boolean;
 };
 
 /** Params of `at`: document `id` as it was just after change set `change_set`. */
@@ -3905,6 +3910,12 @@ export type SampleParams = {
 };
 
 /**
+ * Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
+ * the PDF gives one), and app `from` showed it ("Mail"), as its document's `Origin` says.
+ */
+export type SavePdfParams = { title: string; from: string };
+
+/**
  * Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
  * the USB drive with this `serial`.
  */
@@ -3936,6 +3947,9 @@ export type SavedLoginsResult = {
    */
   related?: LoginSummary[];
 };
+
+/** Result of `save_pdf`: the PDF's document. */
+export type SavedPdf = { doc: string };
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after

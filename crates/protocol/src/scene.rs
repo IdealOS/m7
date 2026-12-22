@@ -1410,14 +1410,27 @@ pub struct AskPrintParams {
     /// How many pages it has, if that's known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<u32>,
+    /// Whether it can be saved as a PDF instead: it isn't a document already.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_save: bool,
 }
 
-/// Result of `ask_print`: nothing, if the user cancelled.
+/// Result of `ask_print`: nothing, if the user cancelled; else one or the other.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AskPrintResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<PrintChoices>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save: Option<SaveChoices>,
+}
+
+/// The user chose Save as PDF in the print dialog.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveChoices {
+    /// One of [`crate::print::SAVED_PAPERS`].
+    pub paper: String,
 }
 
 /// What the user chose in the print dialog. See [`crate::print::PrintParams`].

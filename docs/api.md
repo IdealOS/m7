@@ -234,6 +234,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
+| `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -1023,13 +1024,14 @@ and says how long each took; further widths resize each page as zooming does, an
 `service:print`, and print with `ask`: printd reads the document from db as the app,
 so an app prints only what it may read, then the compositor shows the user the print
 dialog, where no app can draw or press. What they choose there is what prints, and the
-app hears only the job's id. It can quit once the job is in the queue.
+app hears only the job's id. It can quit once the job is in the queue. What isn't a
+document yet (`page`) the user may save as a PDF there instead of printing it.
 
 | method | params | result |
 | --- | --- | --- |
 | `printers` | none | `{printers, missingDefault?}`: each `{id, name, model?, place?, uri, color?, duplex?, usable, default}`. Takes about 2 s, unless it looked in the last 10 |
 | `printer` | `{printer?}` | what that printer can do and how it is: `{id, name, color, sides, copies, paper, loaded, usual?, stopped, problems}` |
-| `ask` | `{doc}` or `{page}` | `{job}` once the user has pressed Print, or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
+| `ask` | `{doc}` or `{page}` | `{job}` once the user has pressed Print, `{saved: true}` once a `page` they chose to save is stored (`not_saved` if it couldn't be), or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
 | `print` | not for apps (`permission_denied`): `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
 | `jobs` | none | `{jobs}`, oldest first |
 | `watch` | none, streamed | `{jobs}` now and at each change |
@@ -1060,7 +1062,17 @@ given, prints the title and its lines (`{label, text}`) above. printd hands it a
 and layout the compositor uses, splits it between lines, pictures and table rows, numbers
 the pages if there are several, and writes a PDF with its text as text. The dialog counts
 Letter pages; for other paper it's split again, unless a range of pages was chosen. It
-must take under 60 s and 1,000 pages (`unprintable` otherwise).
+must take under 60 s and 1,000 pages (`unprintable` otherwise). Web and mail links
+(`http`, `https` and `mailto`) can be clicked in the PDF, over what's drawn of them: at
+most 5,000 of them, of 4,096 bytes each; other links, and those to a place in the page,
+are left out.
+
+For a `page`, the dialog offers Save as PDF beside the printers, also while they're
+looked for and when there are none or one doesn't answer. It's for Letter, A4 or Legal
+paper, and always all the pages. printd sends the PDF to importd's `save_pdf`, which makes
+the same `Document` of it as of an imported file, with its thumbnail and page text; its
+`source.from` is the app's name. The app isn't told which document that is, and needs no
+grant for `Document`s, nor gets one.
 
 A page that fits the paper keeps its size, a bigger one is shrunk inside the margins,
 and a landscape one is turned. Each page goes to the printer as PWG raster while a
@@ -1162,7 +1174,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css, fonts}`: the built-in system sheet, and the font families installed |
 | `prompt` | for permd only | the user's answer |
-| `ask_print` | for printd only: `{name, title, pages?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog. Cancelling the request takes the dialog down |
+| `ask_print` | for printd only: `{name, title, pages?, can_save?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog; or `{save?}`: the `{paper}` to save a PDF for, offered if `can_save`. Cancelling the request takes the dialog down |
 
 `gpu_memory` is the compositor's own count, in bytes, made about once a second:
 `windows` (the buffers windows are drawn into), `images` (pictures uploaded),
