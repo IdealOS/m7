@@ -19,10 +19,12 @@ import {
   opens,
   signal,
   surface,
+  textControl,
   textField,
   toolbar,
   vstack,
   web,
+  type AppAction,
   type PageLogins,
 } from "@idealos/sdk";
 import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
@@ -96,7 +98,18 @@ askLogins = () => {
     .catch((e: unknown) => console.error("Web couldn't ask for saved passwords:", e instanceof Error ? e.message : e));
 };
 
-const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+const win = await openWindow({
+  title: "Web",
+  width: 1024,
+  height: 720,
+  style,
+  menu: [{ action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
+  actions: () => actions(),
+}, () => {
   const docs = db.live({ type: BOOKMARK, orderBy: [["$created", "asc"]], limit: 1000 });
   onCleanup(() => docs.close());
   const bookmarks = memo(() => docs().flatMap((d) => bookmarkOf(d) ?? []));
@@ -166,6 +179,29 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
     });
   };
 
+  const addressField = textControl();
+  const showTab = (t: Tab) => {
+    setShowSidebar(true);
+    setTab(t);
+  };
+  actions = (): AppAction[] => [
+    {
+      id: "go-to-location",
+      label: "Go to Address",
+      run: () => {
+        addressField.focus();
+        // Selected, so typing replaces it.
+        addressField.select(0, Array.from(address()).length);
+      },
+    },
+    { id: "refresh", label: "Reload Page", run: () => void page.reload() },
+    { id: "back", run: () => void page.back() },
+    { id: "forward", run: () => void page.forward() },
+    { id: "web.bookmark", label: current() ? "Remove Bookmark" : "Add Bookmark", run: toggleStar },
+    { id: "show-view-1", label: "Show Bookmarks", run: () => showTab("bookmarks") },
+    { id: "show-view-2", label: "Show History", run: () => showTab("history") },
+  ];
+
   return vstack(
     { grow: 1 },
     toolbar(
@@ -180,6 +216,7 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
       button({ label: () => (loading() ? "…" : "↻"), onClick: () => void page.reload() }),
       textField({
         value: address,
+        control: addressField,
         placeholder: "Type an address",
         grow: 1,
         onSubmit: (typed) => void page.navigate(typed),
