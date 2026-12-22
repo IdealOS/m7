@@ -15,7 +15,8 @@
 //! timed, and written out (see gpu.rs). `--list` shows the decoder's formats and the overlay planes.
 //!
 //! `decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers]
-//! [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`.
+//! [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`,
+//! or `decode-probe --hevc-formats [--null]` for the HEVC decoder's frames (hevc.rs).
 //! `--dump` writes the 30th decoded frame as the decoder laid it out (pitch and
 //! padded rows as the report says), to check the pictures are right.
 //!
@@ -27,6 +28,8 @@ use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 mod gpu;
+#[cfg(target_os = "linux")]
+mod hevc;
 #[cfg(target_os = "linux")]
 mod run;
 
@@ -51,6 +54,8 @@ pub struct Options {
     pub card: Option<String>,
     pub mode: Option<(u32, u32)>,
     pub list: bool,
+    /// Check the HEVC decoder's frames on the display and the GPU (see hevc.rs).
+    pub hevc_formats: bool,
     /// Write the 30th decoded frame here, raw.
     pub dump: Option<String>,
     /// Convert the 30th frame on the GPU as the compositor would; write it here.
@@ -58,7 +63,8 @@ pub struct Options {
 }
 
 const USAGE: &str = "decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers] \
-                     [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH] | decode-probe --list";
+                     [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH] | decode-probe --list | \
+                     decode-probe --hevc-formats [--null]";
 
 fn parse_size(flag: &str, s: &str) -> Result<(u32, u32), String> {
     let (w, h) = s.split_once('x').ok_or_else(|| format!("{flag} is WxH, not {s}"))?;
@@ -83,6 +89,7 @@ impl Options {
             card: None,
             mode: None,
             list: false,
+            hevc_formats: false,
             dump: None,
             gpu: None,
         };
@@ -114,6 +121,7 @@ impl Options {
                 "--card" => o.card = Some(value()?),
                 "--mode" => o.mode = Some(parse_size("--mode", &value()?)?),
                 "--list" => o.list = true,
+                "--hevc-formats" => o.hevc_formats = true,
                 "--dump" => o.dump = Some(value()?),
                 "--gpu" => o.gpu = Some(value()?),
                 "-h" | "--help" => {
@@ -125,7 +133,7 @@ impl Options {
                 extra => return Err(format!("one file only, not also {extra}")),
             }
         }
-        if o.file.is_none() && !o.list {
+        if o.file.is_none() && !o.list && !o.hevc_formats {
             return Err(format!("no file given\nusage: {USAGE}"));
         }
         if o.dump.is_some() && o.drm_buffers {
@@ -177,7 +185,13 @@ pub fn pct(v: &[Duration], p: f64) -> f64 {
 
 #[cfg(target_os = "linux")]
 fn run(o: &Options) -> Result<Vec<String>, String> {
-    if o.list { run::list(o) } else { run::run(o) }
+    if o.hevc_formats {
+        hevc::run(o)
+    } else if o.list {
+        run::list(o)
+    } else {
+        run::run(o)
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
