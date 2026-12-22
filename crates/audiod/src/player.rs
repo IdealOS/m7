@@ -105,6 +105,8 @@ pub enum Cmd {
     Last { epoch: u64, after: Key },
     /// Drop what's buffered and play nothing.
     Stop { epoch: u64 },
+    /// Server's file `url`, open already: play from this when it's started.
+    Keep { url: String, track: Track },
     /// The last server's file won't be played again: close it.
     Forget,
 }
@@ -233,6 +235,7 @@ impl Player {
                 self.begin(load, at);
             }
             Cmd::Stop { epoch } => self.reset(epoch),
+            Cmd::Keep { url, track } => self.kept = Some((url, track)),
             Cmd::Forget => self.kept = None,
             Cmd::Next { epoch, after, load } if epoch == self.epoch => {
                 if self.waiting == Some(after) {
