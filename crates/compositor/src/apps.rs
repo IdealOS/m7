@@ -358,6 +358,15 @@ pub enum Place {
     Center,
 }
 
+/// `sender` as [`Apps::owner_of`] names it.
+pub fn owner_name(sender: &Sender) -> Option<String> {
+    match sender {
+        Sender::App { app, .. } => Some(app.clone()),
+        Sender::Conn(n) => Some(format!("conn:{n}")),
+        Sender::Service(_) => None,
+    }
+}
+
 impl Apps {
     pub fn new() -> Apps {
         Apps {
@@ -447,11 +456,7 @@ impl Apps {
 
     /// Who opened window `window`, named as [`Apps::owner_of`] names them.
     pub fn window_owner(&self, window: u64) -> Option<String> {
-        match &self.windows.get(&window)?.owner {
-            Sender::App { app, .. } => Some(app.clone()),
-            Sender::Conn(n) => Some(format!("conn:{n}")),
-            Sender::Service(_) => None,
-        }
+        owner_name(&self.windows.get(&window)?.owner)
     }
 
     /// The app that owns scene node `node` (by its window), if an app does: who the

@@ -26,6 +26,26 @@ interface host {
     /// (with the service's answer, if it gave one) or `err`.
     %stream: func(id: u64, to: string, method: string, params: string);
 
+    /// Offers a surface whose pixels the app draws: a `surface` node in one of its
+    /// windows with `name` as its `id`, and no `service`, shows it. Dispatches
+    /// `part` for what happens to it, by its `kind`:
+    ///
+    /// - `size`, `{width, height, scale}`: how big it's shown, in the screen's
+    ///   pixels, `scale` of which make a logical one. Draw it now. It comes first,
+    ///   and again whenever that changes.
+    /// - `drawn`: the last frame has been taken, so it's time for the next, if
+    ///   there is one.
+    /// - `input`, `{event}`: the pointer, the wheel or a key, in the same pixels.
+    /// - `visible`, `{visible}`: whether it can be seen now.
+    ///
+    /// It lasts until it's cancelled.
+    surface: func(id: u64, name: string);
+
+    /// Shows a frame on surface `id`: `width` × `height` pixels of 8-bit RGBA, top
+    /// row first. It's stretched to the surface's size, so it may be smaller, to be
+    /// quicker. One the compositor hasn't taken yet is replaced.
+    draw: func(id: u64, width: u32, height: u32, pixels: list<u8>);
+
     /// Drops request or stream `id`. Cancelling a window's stream closes the window.
     cancel: func(id: u64);
 

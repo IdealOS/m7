@@ -2688,6 +2688,30 @@
       ],
       "type": "string"
     },
+    "DrawSurfaceParams": {
+      "description": "Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top\nfirst and packed, in the shared memory whose descriptor comes with the request.\nIt's shown at the node's size, whatever its own. The answer (null) comes once\nit's been copied out, and the memory may be drawn into again.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "Drive": {
       "description": "A drive backupd can use: a plugged-in exFAT drive.",
       "properties": {
@@ -6338,7 +6362,7 @@
         },
         {
           "const": "surface",
-          "description": "Pixels drawn by service `service` for its session `id` (a web page from\n`web`, say), which the app opened. The compositor attaches to the session\nas the app (see `surface`), shows its frames at the node's size, and\nsends it the pointer and, while focused, the keyboard.",
+          "description": "Pixels drawn by service `service` for its session `id` (a web page from\n`web`, say), which the app opened. The compositor attaches to the session\nas the app (see `surface`), shows its frames at the node's size, and\nsends it the pointer and, while focused, the keyboard. Without a `service`,\nthe app draws the pixels itself, as the surface it offers as `id`\n(`OfferSurfaceParams`).",
           "type": "string"
         },
         {
@@ -6397,6 +6421,18 @@
       "required": [
         "node",
         "errors"
+      ],
+      "type": "object"
+    },
+    "OfferSurfaceParams": {
+      "description": "Params of the compositor's `offer_surface`, a streamed request: a surface the\napp draws, shown by its `surface` node with this `id` and no `service`. (The\nnewest such node, if there are several.) It lasts as long as the request.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -10726,6 +10762,75 @@
         "message"
       ],
       "type": "object"
+    },
+    "SurfaceEvent": {
+      "description": "A part of `offer_surface`'s streamed answer.",
+      "oneOf": [
+        {
+          "description": "A node shows it, this many pixels big, `scale` of which make a logical one:\ntime to draw it. Again when the size changes, or another node shows it.",
+          "properties": {
+            "height": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "size",
+              "type": "string"
+            },
+            "scale": {
+              "format": "float",
+              "type": "number"
+            },
+            "width": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "height",
+            "scale"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Whether it can be seen now (see `VisibleParams`).",
+          "properties": {
+            "kind": {
+              "const": "visible",
+              "type": "string"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "visible"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The user did something to it.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/SurfaceInput"
+            },
+            "kind": {
+              "const": "input",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "event"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "SurfaceInput": {
       "description": "Something the user did to a surface. Positions are in the surface's pixels,\nfrom its top left.",

@@ -52,6 +52,10 @@ impl Guest for App {
                 request(1, "db", "create", r#"{"type":"Note","data":{"n":1}}"#);
                 request(2, "db", "create", r#"{"type":"Secret","data":{}}"#);
             }
+            "paint" => {
+                host::surface(2, "mine");
+                host::stream(1, "compositor", "open_window", r#"{"title":"Paint","width":300,"height":160}"#);
+            }
             // Anything else is an installed app with a window.
             _ => host::stream(1, "compositor", "open_window", r#"{"title":"Wasm","width":300,"height":160}"#),
         }
@@ -69,6 +73,7 @@ impl Guest for App {
                 }
                 _ => panic!("{id} {kind} {data}"),
             },
+            "paint" => paint(id, &kind, &data),
             "panic-later" => explode(),
             "loop" => loop {
                 std::hint::black_box(id);
@@ -153,9 +158,7 @@ fn memory() {
 fn window(id: u64, kind: &str, data: &str) {
     match (id, kind) {
         (1, "part") if data.contains(r#""kind":"opened""#) => {
-            let (_, rest) = data.split_once(r#""window":"#).unwrap();
-            let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
-            WINDOW.set(rest[..end].parse().unwrap());
+            opened(data);
             commit(
                 r#"{"op":"create","id":2,"type":"vstack","props":{"padding":10,"gap":8}},
                 {"op":"create","id":3,"type":"label","props":{"text":"Notes: 0"}},
@@ -178,6 +181,43 @@ fn window(id: u64, kind: &str, data: &str) {
         (_, "err") => host::log(Level::Error, data),
         _ => {}
     }
+}
+
+/// A window of the app's own pixels, as `tests/e2e.rs` has: one colour, and another
+/// once it's been clicked.
+fn paint(id: u64, kind: &str, data: &str) {
+    match (id, kind) {
+        (1, "part") if data.contains(r#""kind":"opened""#) => {
+            opened(data);
+            commit(
+                r#"{"op":"create","id":2,"type":"vstack","props":{"grow":1}},
+                {"op":"create","id":3,"type":"surface","props":{"id":"mine","grow":1}},
+                {"op":"insert","parent":1,"child":2,"index":0},
+                {"op":"insert","parent":2,"child":3,"index":0}"#,
+            );
+        }
+        (1, "part") if data.contains(r#""kind":"close""#) => {
+            host::cancel(2);
+            host::cancel(1);
+        }
+        (2, "part") if data.contains(r#""kind":"size""#) => {
+            // The wrong size: said in the log, and otherwise nothing.
+            host::draw(2, 2, 2, &[0; 4]);
+            host::draw(2, 2, 1, &[10, 20, 30, 255].repeat(2));
+        }
+        (2, "part") if data.contains(r#""pressed":true"#) => {
+            host::draw(2, 1, 1, &[40, 50, 60, 255]);
+        }
+        (_, "err") => panic!("{id} {data}"),
+        _ => {}
+    }
+}
+
+/// Note which window opened.
+fn opened(data: &str) {
+    let (_, rest) = data.split_once(r#""window":"#).unwrap();
+    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
+    WINDOW.set(rest[..end].parse().unwrap());
 }
 
 fn commit(ops: &str) {
