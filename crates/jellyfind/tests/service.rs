@@ -255,7 +255,7 @@ async fn an_item_is_played_and_the_server_told() {
             assert_eq!(by_jid(&items, "m1").data["played"], true);
             assert!(by_jid(&items, "m1").data.get("position").is_none());
 
-            // 4K HEVC the server converts, from where it's to play, with its sound
+            // 4K HDR HEVC the server converts, from where it's to play, with its sound
             // in a session of its own.
             let p = call(&c, "play", json!({"item": "m4", "start": 600.0})).await.unwrap();
             assert_eq!(p["converted"], true);
@@ -272,6 +272,10 @@ async fn an_item_is_played_and_the_server_told() {
             assert_eq!(e.code(), "not_playable");
             assert!(e.to_string().contains("doesn't let this user"), "{e}");
             fake.converts.store(true, Ordering::Relaxed);
+
+            // And one that should have played as it is, but didn't.
+            let p = call(&c, "play", json!({"item": "m1", "convert": true})).await.unwrap();
+            assert_eq!(p["converted"], true);
 
             // Tracks: the other sound the server gives apart, the picture as it is.
             let p = call(&c, "play", json!({"item": "m2", "audio": 2})).await.unwrap();
