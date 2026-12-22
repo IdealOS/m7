@@ -20,7 +20,9 @@ pub enum Pdf {
     /// without a `height`, as tall as its page's shape makes it, then resized to each
     /// further width (as zooming does); write each to `out` (one page) or page-N.png.
     /// With `hold`, keep every page attached and wait that many seconds before
-    /// letting go, so pdfd's memory with them shown can be looked at.
+    /// letting go, so pdfd's memory with them shown can be looked at. With `pause`,
+    /// wait that many milliseconds after each page, as someone reading does, so pdfd
+    /// has time to draw the next ones ahead.
     Render {
         doc: String,
         pages: Vec<u32>,
@@ -28,6 +30,7 @@ pub enum Pdf {
         height: Option<u32>,
         out: Option<PathBuf>,
         hold: Option<u64>,
+        pause: Option<u64>,
     },
 }
 
@@ -63,7 +66,8 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     }
     let [doc, list] = positional else { return Err("pdf render takes a document and pages".into()) };
     let pages = pages(list)?;
-    let (mut widths, mut height, mut out, mut hold) = (vec![WIDTH], None, None, None);
+    let (mut widths, mut height, mut out) = (vec![WIDTH], None, None);
+    let (mut hold, mut pause) = (None, None);
     for (flag, value) in flags {
         let pixels = |v: &str| {
             v.parse::<u32>()
@@ -76,6 +80,9 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             "height" => height = Some(pixels(value)?),
             "out" => out = Some(PathBuf::from(value)),
             "hold" => hold = Some(value.parse().map_err(|_| format!("--hold is seconds, not {value}"))?),
+            "pause" => {
+                pause = Some(value.parse().map_err(|_| format!("--pause is milliseconds, not {value}"))?)
+            }
             other => return Err(format!("pdf render has no --{other}")),
         }
     }
@@ -89,7 +96,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     if height.is_some() && widths.len() > 1 {
         return Err("--height is for one width".into());
     }
-    Ok(Pdf::Render { doc: doc.clone(), pages, widths, height, out, hold })
+    Ok(Pdf::Render { doc: doc.clone(), pages, widths, height, out, hold, pause })
 }
 
 /// The size of page `page` (from 1) from its document's runs of sizes.
@@ -105,7 +112,7 @@ fn page_size(sizes: &[PageSizes], page: u32) -> Option<(f32, f32)> {
 }
 
 pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), String> {
-    let Pdf::Render { doc, pages: list, widths, height, out: path, hold } = what;
+    let Pdf::Render { doc, pages: list, widths, height, out: path, hold, pause } = what;
     let started = Instant::now();
     let mut open =
         bus.request_stream(SERVICE, method::OPEN, json!({"doc": doc})).await.map_err(|e| e.to_string())?;
@@ -155,6 +162,9 @@ pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), St
         }
         if hold.is_some() {
             held.extend(attach);
+        }
+        if let Some(ms) = pause {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
         }
     }
     if let Some(secs) = hold {
@@ -259,7 +269,8 @@ mod tests {
                 widths: vec![800],
                 height: None,
                 out: Some("p.png".into()),
-                hold: None
+                hold: None,
+                pause: None
             })
         );
         assert!(parse("render", &args(&["d1", "0"]), &[]).is_err(), "pages count from 1");
@@ -271,7 +282,11 @@ mod tests {
 
     #[test]
     fn render_takes_runs_of_pages_widths_to_zoom_through_and_a_hold() {
-        let flags = vec![("width".into(), "600,1200".into()), ("hold".into(), "30".into())];
+        let flags = vec![
+            ("width".into(), "600,1200".into()),
+            ("hold".into(), "30".into()),
+            ("pause".into(), "500".into()),
+        ];
         assert_eq!(
             parse("render", &args(&["d1", "1-3,7"]), &flags),
             Ok(Pdf::Render {
@@ -280,7 +295,8 @@ mod tests {
                 widths: vec![600, 1200],
                 height: None,
                 out: None,
-                hold: Some(30)
+                hold: Some(30),
+                pause: Some(500)
             })
         );
         assert!(parse("render", &args(&["d1", "3-1"]), &[]).is_err(), "a run goes up");

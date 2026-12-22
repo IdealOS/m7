@@ -454,7 +454,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
             }
             let (dragged, may) = (desktop.wm.dragged(), |id| desktop.scene.animates_on_plane(id));
-            let lifted = if opts.overlay_windows && video.is_none() && planes && display.has_window_plane() {
+            let window_plane =
+                opts.overlay_windows && video.is_none() && planes && display.has_window_plane();
+            let lifted = if window_plane {
                 crate::overlay::take_window(&mut list, dragged, may, 1.0).and_then(|lifted| {
                     let show = match display.prepare_window(&mut target, &lifted, 1.0) {
                         Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
@@ -470,6 +472,26 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
+            // With the plane free, a window about to open is drawn into its buffer now,
+            // while it's invisible, and its animation goes on from there (#380). If
+            // the plane won't have it, it opens as it would have.
+            if lifted.is_none() && window_plane {
+                let about = |id| desktop.scene.about_to_open(id);
+                if let Some(ahead) = crate::overlay::take_ahead(&mut list, about, 1.0) {
+                    match display.prepare_ahead(&mut target, &ahead, 1.0) {
+                        Ok(true) => {
+                            let refresh =
+                                Duration::from_secs_f64(1.0 / f64::from(display.refresh_hz().max(1)));
+                            desktop.scene.drawn_ahead(ahead.window, refresh, refresh);
+                        }
+                        Ok(false) => ahead.restore(&mut list),
+                        Err(e) => {
+                            log::warn!("kms: {e}; the window opens on the GPU");
+                            ahead.restore(&mut list);
+                        }
+                    }
+                }
+            }
             let window = lifted.map(|(show, _)| show);
             // A canvas with many children nothing covers goes on a plane of its own:
             // drawn into a buffer bigger than its view, panned by moving the plane's

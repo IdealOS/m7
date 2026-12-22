@@ -1618,6 +1618,20 @@ impl Scene {
         self.window_anims.get(&id).is_some_and(|a| a.plane)
     }
 
+    /// Whether root child `id` is at the first, still invisible, frame of growing in on
+    /// a display plane: time to draw it into the plane's buffer (see
+    /// [`crate::overlay::take_ahead`]). Not a crossfade in place (reduce motion).
+    pub fn about_to_open(&self, id: NodeId) -> bool {
+        self.window_anims.get(&id).is_some_and(|a| a.plane && a.opacity.0 <= 0.0 && a.morph.0 != a.morph.1)
+            && self.anim.borrow().starting(id, Channel::Opacity)
+    }
+
+    /// Root child `id`, [about to open](Scene::about_to_open), was drawn into the
+    /// plane's buffer: see [`Animator::drawn_ahead`].
+    pub fn drawn_ahead(&mut self, id: NodeId, frame: std::time::Duration, most: std::time::Duration) {
+        self.anim.get_mut().drawn_ahead(id, frame, most);
+    }
+
     /// Whether root child `id` (or its ghost) is animating as a whole window.
     pub fn window_animating(&self, id: NodeId) -> bool {
         let anim = self.anim.borrow();

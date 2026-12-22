@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use crate::surface::Frame;
 
-/// A page of a session at a size.
+/// A page of a file at a size. Its file is named by its hash, so whoever opens the
+/// same file again is shown the same pages; only what dbd let them read has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
-    pub session: String,
+    pub file: String,
     pub page: u32,
     pub width: u32,
     pub height: u32,
@@ -52,9 +53,14 @@ impl Cache {
         self.entries.push((key, frame));
     }
 
-    /// Forget every page of `session`.
-    pub fn forget(&mut self, session: &str) {
-        self.remove(|k| k.session == session);
+    /// Whether the page at `key` is here, without counting that as a use.
+    pub fn has(&self, key: &Key) -> bool {
+        self.entries.iter().any(|(k, _)| k == key)
+    }
+
+    /// Forget every page of `file`.
+    pub fn forget(&mut self, file: &str) {
+        self.remove(|k| k.file == file);
     }
 
     fn remove(&mut self, matches: impl Fn(&Key) -> bool) {
@@ -77,8 +83,8 @@ impl Cache {
 mod tests {
     use super::*;
 
-    fn key(session: &str, page: u32) -> Key {
-        Key { session: session.into(), page, width: 1, height: 1 }
+    fn key(file: &str, page: u32) -> Key {
+        Key { file: file.into(), page, width: 1, height: 1 }
     }
 
     fn frame(bytes: usize) -> Arc<Frame> {
@@ -90,6 +96,7 @@ mod tests {
         let mut c = Cache::new(10);
         c.put(key("a", 1), frame(4));
         c.put(key("a", 2), frame(4));
+        assert!(c.has(&key("a", 2)), "looking isn't using");
         assert!(c.get(&key("a", 1)).is_some(), "1 is now the newest");
         c.put(key("a", 3), frame(4));
         assert!(c.get(&key("a", 2)).is_none(), "2 made room");
