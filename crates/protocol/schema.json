@@ -13447,6 +13447,85 @@
         }
       ]
     },
+    "WindowLayout": {
+      "description": "The apps' windows as the compositor has them: params of `windows`, and result\nof `saved_windows`. Desktop widgets and floating windows aren't in it.",
+      "properties": {
+        "windows": {
+          "description": "Bottom to top.",
+          "items": {
+            "$ref": "#/$defs/WindowPlace"
+          },
+          "type": "array"
+        },
+        "workspace": {
+          "description": "The workspace shown, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "WindowPlace": {
+      "description": "Where one of an app's windows is.",
+      "properties": {
+        "app": {
+          "description": "The app's id.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maximized": {
+          "type": "boolean"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "nth": {
+          "description": "Which of the app's windows it is, in the order they opened, from 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "description": "Its content area's size, likewise.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "Its frame's top left corner, in logical pixels: for a maximized window,\nwhere it goes back to.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "app",
+        "nth",
+        "x",
+        "y",
+        "width",
+        "height",
+        "workspace"
+      ],
+      "type": "object"
+    },
     "WriteParams": {
       "description": "Params of `write`: bytes for the shell, as text (keys are text, or escape\nsequences, which are too).",
       "properties": {
