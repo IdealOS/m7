@@ -1054,8 +1054,10 @@ picture flickers or tears with overlap on is for someone watching the screen to 
 2026-12-22: Josh resized windows on the Pi with buffers off and overlap on, and the
 picture stayed clean. `display.gpu_overlap` is now on by default, on V3D only (its
 kernel driver fences every buffer a job uses, which other drivers needn't), and not
-while the screen is shared, as the video hardware reads frames without waiting for the
-GPU. With it on, the live drag line's GPU time reads 0: turn it off to time the GPU.
+while someone watches the shared screen, as the video hardware reads frames without
+waiting for the GPU. (At first it paused whenever sharing was on: the same Mail
+resizes then ran at 29 frames a second with nobody watching, against 52 with sharing
+off.) With it on, the live drag line's GPU time reads 0: turn it off to time the GPU.
 
 ### Plain quads' insides through a fill-only path (#563)
 
