@@ -788,7 +788,7 @@ function editing(): UiNode {
       text: () =>
         points()
           ? "Drag a point, or Tab to one and use the arrows. Escape when you're done."
-          : "Click or Tab to select, drag or use the arrows to move, Alt and drag to copy, Alt and arrows to resize, [ and ] to turn. Hold Space and drag to pan. Double-click a shape for its points.",
+          : "Click or Tab to select; drag or arrows to move; Alt-drag to copy; Alt and arrows to resize; [ and ] to turn. Hold Space and drag to pan. Double-click for points.",
       class: "note",
     }),
     group(
