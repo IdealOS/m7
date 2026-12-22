@@ -1099,7 +1099,7 @@ pub struct Desktop {
     buffered_direct_resize: bool,
     /// The KMS backend flips to a frame once it's submitted, overlapping the next
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
-    /// `--gpu-overlap on` until it's read.
+    /// `--gpu-overlap` until it's read.
     gpu_overlap: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
     /// `display.background_plane` setting, or `--background-plane` until it's read;
@@ -1273,7 +1273,7 @@ impl Desktop {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
-            gpu_overlap: false,
+            gpu_overlap: true,
             background_plane: true,
             curve_overlay: false,
             night: crate::night::NightShift::default(),

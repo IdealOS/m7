@@ -159,6 +159,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
+    let holds_flips = scanout.is_some() && super::super::kernel_holds_flips(&target.adapter.name);
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let mut share: Option<Share> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
@@ -339,9 +340,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
         // Overlapping (the display.gpu_overlap setting): a frame flips once it's
-        // submitted, and the kernel holds the flip until the GPU has drawn it.
-        if target.skip_gpu_wait != desktop.gpu_overlap() {
-            target.skip_gpu_wait = desktop.gpu_overlap();
+        // submitted, and the kernel holds the flip until the GPU has drawn it. Not
+        // while sharing: the video hardware reads the frame without that wait.
+        let overlap = desktop.gpu_overlap() && holds_flips && share.is_none();
+        if target.skip_gpu_wait != overlap {
+            target.skip_gpu_wait = overlap;
+            if !overlap {
+                target.wait_all()?;
+            }
             log::info!(
                 "kms: {}",
                 if target.skip_gpu_wait {
@@ -659,8 +665,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // ticks lay out too), for the once-a-second phase line.
         timer.record_phases(desktop.take_phases());
 
-        // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
-        // those go back now, not after the next wake, so the service can draw on.
+        // A dma-buf a surface has replaced goes back once the last flip queued is done
+        // (the GPU has then drawn every frame that read it): now, if it is, not after
+        // the next wake, so the service can draw on.
         let (queued, done) = display.flips();
         held.push((queued, desktop.take_replaced()));
         let (free, kept): (Vec<_>, Vec<_>) = held.drain(..).partition(|(flip, _)| *flip <= done);

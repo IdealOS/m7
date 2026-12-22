@@ -8,6 +8,7 @@ import {
   correctionNote,
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
+  gpuOverlapOn,
   BACKGROUND_PLANE_KEY,
   backgroundPlaneOn,
   MINIMIZE_CHOICES,
@@ -51,6 +52,14 @@ test("windows minimize with Scale unless the setting says Genie, as the composit
 
 test("the GPU overlap key is the one the compositor follows", () => {
   assert.equal(GPU_OVERLAP_KEY, "display.gpu_overlap");
+});
+
+test("the GPU overlap is on until a setting turns it off", () => {
+  assert.equal(gpuOverlapOn(undefined), true);
+  assert.equal(gpuOverlapOn({ data: { value: true } }), true);
+  assert.equal(gpuOverlapOn({ data: { value: false } }), false);
+  // The compositor takes anything but `true` as off, so the toggle must too.
+  assert.equal(gpuOverlapOn({ data: { value: "yes" } }), false);
 });
 
 test("the background plane key is the one the compositor follows", () => {
