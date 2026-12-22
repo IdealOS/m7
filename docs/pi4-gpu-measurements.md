@@ -1052,3 +1052,65 @@ bars and small widgets here. Back to back, two rounds each (reports
 Within a percent either way. A page or app that fills big areas with gradients
 or gradient borders is where the threads would show; the stock desktop has
 none.
+
+### A resized window drawn directly, or from its buffer (#189)
+
+2026-12-21, main at 6cc49cff, one build (`drag-bench` 06662b3f1bb1), the Pi at
+3440x1440, V3D at 550 MHz: `drag-bench --size 3440x1440 --aliases`, with
+`--desktop mail` and `--desktop real`, plain, with `--buffered`, and with
+`--buffered --direct-resize` (the `display.buffered_direct_resize` setting). Two
+rounds of two runs, the second in the opposite order. Reports
+`drag-bench-192.168.86.51-20261221-153708` to `-154743`. As before, the driver
+refused the bench's dma-buf, so each damaged rectangle is a texture of its own.
+
+In these drags the `gpu` column is the wait after the last submit, for the layer
+updates still running and the composite together; what overlaps the CPU's encoding
+is in `encode`. So the frame total has both, but the bench can't split them for a
+drag (only `--edit` times layer updates apart).
+
+p50 / p99, ms, runs 1 and 2 of round 1, then runs 1 and 2 of round 2:
+
+| Resize | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.40 / 10.78, 8.34 / 10.97, 8.33 / 11.02, 8.38 / 10.79 | 15.66 / 25.13, 15.89 / 22.63, 16.18 / 23.67, 16.38 / 22.35 |
+| mail, buffered | 13.23 / 17.23, 13.24 / 17.19, 13.33 / 17.27, 13.30 / 16.97 | 22.80 / 33.84, 22.52 / 31.79, 22.77 / 33.36, 22.77 / 33.35 |
+| mail, buffered, direct resize | 10.81 / 13.74, 10.76 / 13.86, 10.94 / 13.95, 10.80 / 13.71 | **19.61** / 27.03, **19.67** / 26.96, **19.69** / 26.43, **19.87** / 26.62 |
+| real, unbuffered | 8.17 / 10.45, 8.21 / 10.45, 8.20 / 10.51, 8.21 / 10.43 | 12.31 / 15.97, 12.32 / 16.04, 12.19 / 16.03, 12.22 / 15.57 |
+| real, buffered | 13.89 / 18.46, 14.05 / 18.56, 13.82 / 18.45, 14.06 / 18.81 | **19.44** / 25.07, **19.37** / 25.08, **19.31** / 25.14, **19.49** / 25.20 |
+| real, buffered, direct resize | 15.35 / 21.61, 15.43 / 21.56, 15.29 / 21.51, 15.47 / 21.55 | 21.66 / 28.48, 21.40 / 28.19, 21.40 / 28.25, 21.33 / 28.33 |
+
+| Move | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.22 / 9.59, 8.20 / 9.29, 8.22 / 9.25, 8.22 / 9.59 | 11.55 / 13.33, 11.53 / 13.26, 11.58 / 12.91, 11.60 / 13.19 |
+| mail, buffered | 5.21 / 6.26, 5.23 / 6.21, 5.25 / 6.29, 5.22 / 6.48 | 7.17 / 9.43, 7.20 / 9.44, 7.25 / 9.55, 7.22 / 9.77 |
+| mail, buffered, direct resize | 5.22 / 6.27, 5.25 / 6.24, 5.24 / 6.25, 5.20 / 6.39 | 7.24 / 9.64, 7.20 / 10.01, 7.24 / 9.62, 7.20 / 9.73 |
+| real, unbuffered | 8.06 / 9.25, 8.04 / 9.21, 8.09 / 9.27, 8.04 / 9.01 | 11.28 / 14.22, 11.35 / 13.43, 11.36 / 13.75, 11.26 / 13.32 |
+| real, buffered | 6.01 / 7.14, 6.01 / 7.09, 6.00 / 7.11, 6.03 / 7.18 | 7.82 / 10.34, 7.82 / 10.34, 7.81 / 10.37, 7.87 / 10.43 |
+| real, buffered, direct resize | 6.03 / 7.15, 6.03 / 7.16, 6.00 / 7.14, 6.00 / 7.33 | 7.83 / 10.41, 7.85 / 10.25, 7.82 / 10.24, 7.82 / 10.32 |
+
+**The two desktops disagree.** Drawing the resized window directly takes about
+3 ms (13%) off a buffered resize on the mail desktop, and adds about 2 ms (11%) on
+the real one. The old figure of 20 ms worse no longer holds on either. The worst
+frame is better directly on both: 30 to 33 ms against 38 to 40 on mail, 28 to 29
+against 36 to 38 on real.
+
+**What's behind the window decides it.** The mail desktop has one window, the real
+one three. Mail again with three demo windows behind it (`--windows 3`, one round
+of two runs, reports `-154848` and `-154950`), resize p50:
+
+| Mail, three windows behind | GPU | Whole frame |
+|---|---|---|
+| buffered | 13.65, 13.60 | **23.69**, **23.68** |
+| buffered, direct resize | 15.17, 15.26 | 25.64, 25.27 |
+
+The windows add 0.4 ms of GPU to the buffered resize and 4.4 ms to the direct one.
+That fits how `buffered.rs` puts the frame together: with no buffers beneath it, a
+window drawn directly shares its pass with the background; with some, they need a
+pass of their own first, which stores the damage's tiles for the window's pass to
+load again. The passes weren't timed apart.
+
+So `display.buffered_direct_resize` stays, off by default: it helps a window with
+nothing behind it and costs one that has. Either way a buffered resize is dearer
+than an unbuffered one (by about 4 to 9 ms), and a buffered move about 4 ms cheaper.
+Drawing the resized window inside the one compositing pass, not built yet, would
+save the extra passes whatever is behind it.
