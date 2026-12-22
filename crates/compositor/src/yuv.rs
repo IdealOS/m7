@@ -15,6 +15,7 @@
 //! its Vulkan driver has no format for. [`ColumnConverter`] samples each column as
 //! textures of its own and draws it as a strip of the picture.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 
 use protocol::surface::{Colour, Matrix};
@@ -56,10 +57,13 @@ pub struct Nv12Converter {
 
 impl Nv12Converter {
     pub fn new(device: &wgpu::Device) -> Nv12Converter {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("nv12"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("nv12.wgsl").into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("nv12"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("nv12.wgsl").into()),
+            },
+        );
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -98,31 +102,34 @@ impl Nv12Converter {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("nv12"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
+        let pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("nv12"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: TARGET_FORMAT,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: TARGET_FORMAT,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         // Chroma is half size: filtering spreads it over the luma pixels between.
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("nv12"),
@@ -135,18 +142,21 @@ impl Nv12Converter {
 
     /// A texture to convert frames of `width` by `height` into, and to draw from.
     pub fn target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("video frame"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: TARGET_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        })
+        gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("video frame"),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: TARGET_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            },
+        )
     }
 
     /// Convert the frame in `luma` (R8) and `chroma` (RG8, half size) into `target`,
@@ -165,13 +175,16 @@ impl Nv12Converter {
         let params = self.params.entry((colour.matrix, colour.full_range)).or_insert_with(|| {
             let m = matrix(colour);
             let bytes: Vec<u8> = m.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("nv12 params"),
-                size: bytes.len() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            queue.write_buffer(&buffer, 0, &bytes);
+            let buffer = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("nv12 params"),
+                    size: bytes.len() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
+            gpu_work::write_buffer(queue, &buffer, 0, &bytes);
             buffer
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -208,7 +221,7 @@ impl Nv12Converter {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        queue.submit([encoder.finish()]);
+        gpu_work::submit(queue, Some(encoder));
     }
 }
 
@@ -231,10 +244,13 @@ pub struct ColumnConverter {
 
 impl ColumnConverter {
     pub fn new(device: &wgpu::Device) -> ColumnConverter {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("columns"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("columns.wgsl").into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("columns"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("columns.wgsl").into()),
+            },
+        );
         let entry =
             |binding, visibility, ty| wgpu::BindGroupLayoutEntry { binding, visibility, ty, count: None };
         let texture = wgpu::BindingType::Texture {
@@ -263,30 +279,33 @@ impl ColumnConverter {
             immediate_size: 0,
         });
         let pipeline = |fragment| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("columns"),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some("columns"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fragment),
+                        compilation_options: Default::default(),
+                        targets: &[Some(TARGET_FORMAT.into())],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    targets: &[Some(TARGET_FORMAT.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("columns"),
@@ -330,13 +349,16 @@ impl ColumnConverter {
             let column = [across / size.0 as f32, across, size.1 as f32, 0.0];
             let m = matrix(format.colour);
             let bytes: Vec<u8> = m.iter().flatten().chain(&column).flat_map(|v| v.to_le_bytes()).collect();
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("columns params"),
-                size: bytes.len() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            queue.write_buffer(&buffer, 0, &bytes);
+            let buffer = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("columns params"),
+                    size: bytes.len() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
+            gpu_work::write_buffer(queue, &buffer, 0, &bytes);
             self.params = Some((*format, size, buffer));
         }
         let Some((_, _, params)) = &self.params else { return };
@@ -381,7 +403,7 @@ impl ColumnConverter {
                 pass.draw(0..4, n..n + 1);
             }
         }
-        queue.submit([encoder.finish()]);
+        gpu_work::submit(queue, Some(encoder));
     }
 }
 

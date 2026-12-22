@@ -26,6 +26,7 @@
 //! rewriting the old ones, because a frame drawn earlier but not yet submitted
 //! may still read them.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
@@ -447,45 +448,51 @@ impl Curves {
         // After the paints gradient text is drawn with (group 2).
         let source = format!("{}{}", crate::render::PAINT_WGSL, include_str!("curves.wgsl"))
             .replace("const PROBE: u32 = 0u;", &format!("const PROBE: u32 = {probe}u;"));
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("curves"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("curves"),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            },
+        );
         let attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Uint32x4
         ];
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("curves"),
-            layout: Some(pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<CurveInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &attributes,
-                })],
+        gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("curves"),
+                layout: Some(pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<CurveInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        })
+        )
     }
 
     /// For profiling: draw with shader variant `probe` (0 is normal), glyphs cut
@@ -514,26 +521,32 @@ impl Curves {
     }
 
     fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("curve instances"),
-            size: (capacity * std::mem::size_of::<CurveInstance>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("curve instances"),
+                size: (capacity * std::mem::size_of::<CurveInstance>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     fn textures(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, rows: u32) -> Textures {
         let make = |label, format| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d { width: W, height: rows, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            })
+            gpu_work::texture(
+                device,
+                &wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d { width: W, height: rows, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                },
+            )
         };
         let curves = make("glyph curves", wgpu::TextureFormat::Rgba32Float);
         let bands = make("glyph bands", wgpu::TextureFormat::Rg32Uint);
@@ -722,7 +735,8 @@ impl Curves {
             let mut rows: Vec<T> = vec![T::default(); ((to - from) * W) as usize];
             let start = (from * W) as usize;
             rows[..len as usize - start].copy_from_slice(&data[start..len as usize]);
-            queue.write_texture(
+            gpu_work::write_texture(
+                queue,
                 wgpu::TexelCopyTextureInfo {
                     texture,
                     mip_level: 0,
@@ -801,7 +815,7 @@ impl Curves {
             self.instances = Self::instance_buffer(device, self.capacity);
         }
         if !items.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(items));
+            gpu_work::write_buffer(queue, &self.instances, 0, bytemuck::cast_slice(items));
         }
     }
 

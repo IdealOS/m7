@@ -19,5 +19,6 @@ tokio.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 rusqlite.workspace = true
 busd = { path = "../busd" }

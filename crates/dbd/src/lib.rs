@@ -7,8 +7,9 @@
 //! before them; an in-memory store has none, and handles reads in turn too.
 //!
 //! Live queries (`watch`) are streamed requests. The store's thread keeps them in
-//! [`db::Watches`]; a write asks for a flush, which runs [`BATCH`] later, so every
-//! write in between is covered by one re-run and one part per live query. A cancel
+//! [`db::Watches`]; a write asks for a flush, which runs at once, or [`BATCH`] after the
+//! last one if that's later, so while writes keep coming those in between are covered
+//! by one re-run and one part per live query. A cancel
 //! (which the broker also sends when the caller disconnects) stops it.
 //!
 //! Each change is recorded with its origin: the requester's app id or service
@@ -493,8 +494,9 @@ fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
     }
 }
 
-/// How long changes collect before live queries are re-run, so a burst of writes
-/// becomes one part per live query rather than one per write.
+/// The least time from one re-run of the live queries to the next, so a burst of
+/// writes becomes a few parts per live query rather than one per write. A write with
+/// none that shortly before it is shown at once.
 pub const BATCH: Duration = Duration::from_millis(16);
 
 /// How often dbd compacts history, and how long after starting it first does, so
@@ -561,8 +563,9 @@ enum Job {
     /// The request `id` was cancelled (or its caller went away): stop its live
     /// query, if it has one.
     Unwatch { id: u64 },
-    /// Re-run the live queries that changes since the last flush could affect.
-    Flush,
+    /// Re-run the live queries that changes since the last flush could affect, and
+    /// say when that's done.
+    Flush(oneshot::Sender<()>),
     /// Refresh query statistics.
     Check,
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
@@ -628,6 +631,34 @@ impl WeakJobs {
 
 /// The store's thread has ended.
 struct Gone;
+
+/// Run `flush` whenever a write has asked for one, until it fails: at once, or
+/// [`BATCH`] after the last one was done if that's later. From when it was done, not
+/// asked for: one can take longer than that, and writes that keep coming would then
+/// each have their own.
+///
+/// Every write is covered. It asks once it's made, and one asking while a flush is
+/// queued or running leaves a permit in `asked` for another.
+async fn flush_after_writes<F>(asked: &Notify, mut flush: impl FnMut() -> F)
+where
+    F: Future<Output = Result<(), Gone>>,
+{
+    let mut next = tokio::time::Instant::now();
+    loop {
+        asked.notified().await;
+        tokio::time::sleep_until(next).await;
+        // The flush covers the writes that asked while this waited, too.
+        let mut more = std::pin::pin!(asked.notified());
+        if more.as_mut().enable() {
+            // At once. Only dropped, it would give the permit back.
+            more.await;
+        }
+        if flush().await.is_err() {
+            return;
+        }
+        next = tokio::time::Instant::now() + BATCH;
+    }
+}
 
 /// What the store's thread sends back for a live query.
 enum Part {
@@ -768,18 +799,18 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         }
     });
 
-    // Writes ask for a flush; one runs BATCH later, covering every write since.
     // Holds only a weak sender, so it doesn't keep the store's thread running.
     let weak_jobs = jobs.downgrade();
     tokio::spawn(async move {
-        loop {
-            flush.notified().await;
-            tokio::time::sleep(BATCH).await;
-            let Some(jobs) = weak_jobs.upgrade() else { break };
-            if jobs.send(Job::Flush).await.is_err() {
-                break;
+        flush_after_writes(&flush, || {
+            let jobs = weak_jobs.upgrade();
+            async {
+                let (done, flushed) = oneshot::channel();
+                jobs.ok_or(Gone)?.send(Job::Flush(done)).await?;
+                flushed.await.map_err(|_| Gone)
             }
-        }
+        })
+        .await;
     });
 
     // It holds a connection handle, so it must end with serve (dropped or not),
@@ -1449,7 +1480,7 @@ impl SlowJob {
             Job::Watch { caller, params, .. } => format!("watch for {caller:?}: {}", short(params)),
             Job::Grants(_) => "grants changed".into(),
             Job::Unwatch { .. } => "unwatch".into(),
-            Job::Flush => "refreshing live queries".into(),
+            Job::Flush(_) => "refreshing live queries".into(),
             Job::Check => "hourly check".into(),
             Job::Purge { .. } => "erasing deleted mail".into(),
             Job::Compact => "compact".into(),
@@ -1662,7 +1693,10 @@ fn work(
                 app_watches.remove(&id);
                 viewers.remove(&id);
             }
-            Job::Flush => send_parts(&parts, watches.refresh(&w.store)),
+            Job::Flush(done) => {
+                send_parts(&parts, watches.refresh(&w.store));
+                let _ = done.send(());
+            }
         }
     }
 }
@@ -1744,5 +1778,69 @@ fn send_parts(
             }
         }
         Err(e) => log::error!("dbd: refreshing live queries: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    /// Make a write at each of `at` (ms, in order), with flushes that take `takes` ms.
+    /// Returns when each flush started, and how many writes there were by then.
+    async fn flushes(at: &[u64], takes: u64) -> Vec<(u64, usize)> {
+        let start = tokio::time::Instant::now();
+        let asked = Notify::new();
+        let (made, seen) = (Cell::new(0), RefCell::new(Vec::new()));
+        let writes = async {
+            for &ms in at {
+                tokio::time::sleep_until(start + Duration::from_millis(ms)).await;
+                made.set(made.get() + 1);
+                asked.notify_one();
+            }
+            // Long enough for any flush still to come.
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        };
+        let flush = || {
+            seen.borrow_mut().push((start.elapsed().as_millis() as u64, made.get()));
+            async {
+                tokio::time::sleep(Duration::from_millis(takes)).await;
+                Ok(())
+            }
+        };
+        tokio::select! {
+            biased; // a write goes before a flush at the same time
+            () = writes => {}
+            () = flush_after_writes(&asked, flush) => unreachable!("no flush fails"),
+        }
+        seen.into_inner()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lone_write_is_flushed_at_once() {
+        // Also the next, once BATCH has passed.
+        assert_eq!(flushes(&[100, 200, 217], 0).await, [(100, 1), (200, 2), (217, 3)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_burst_is_flushed_once_a_batch_and_its_last_write_covered() {
+        // 50 writes a millisecond apart, and none for those already covered.
+        let at: Vec<u64> = (100..150).collect();
+        assert_eq!(flushes(&at, 0).await, [(100, 1), (116, 17), (132, 33), (148, 49), (164, 50)]);
+        // All at once: one straight away, and at most one more.
+        let seen = flushes(&[100; 50], 0).await;
+        assert!(seen.len() <= 2, "{seen:?}");
+        assert_eq!(seen.last().unwrap().1, 50, "{seen:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_flushes_leave_a_batch_between_them() {
+        // 40 ms each, with a write every 5 ms: one every 56 ms, not back to back.
+        let at: Vec<u64> = (0..60).map(|n| 100 + n * 5).collect();
+        let seen = flushes(&at, 40).await;
+        assert!(seen.windows(2).all(|w| w[1].0 - w[0].0 >= 56), "{seen:?}");
+        assert_eq!(seen.last().unwrap().1, 60, "{seen:?}");
+        // One write during a flush gets another.
+        assert_eq!(flushes(&[100, 110], 40).await, [(100, 1), (156, 2)]);
     }
 }

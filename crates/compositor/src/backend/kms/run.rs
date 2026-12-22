@@ -43,8 +43,8 @@ use crate::input::{Effect, Seat};
 use crate::pacing::Pacer;
 use crate::render::{Alias, FrameStats, scissor};
 use crate::scene::{DrawList, Rect, Rgba, Scene};
-use crate::stats::{DragStats, FrameTimer, PointerLag};
-use crate::{cursor, demo};
+use crate::stats::{DragStats, FrameTimer, PointerLag, SlowFrame};
+use crate::{cursor, demo, gpu_work};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
 const BUFFERS: usize = 3;
@@ -284,6 +284,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut pacer = Pacer::new(display.refresh_hz());
     let mut start_at: Option<Instant> = None;
     let mut woke = Instant::now();
+    // When the last frame drawn was handed to the display.
+    let mut last_frame: Option<Instant> = None;
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -342,6 +344,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // layout, which can change what's drawn.
         desktop.tick(display.next_vblank());
         // Big pictures go up a strip a frame, then show (#373).
+        let before_uploads = gpu_work::so_far();
         let waiting = desktop.held_uploads();
         if !waiting.is_empty() {
             let done = target.upload_ahead(&waiting, crate::decode::STRIP_BYTES);
@@ -350,6 +353,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(b) = &bridge {
             b.send(desktop.take_outs());
         }
+        let sent_ahead = gpu_work::so_far().since(before_uploads);
         desktop.relayout();
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
@@ -447,6 +451,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let after_flip = display.flip_pending();
             let mut list = desktop.draw_list();
             let listed = started.elapsed();
+            let work_listed = gpu_work::so_far();
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
             let video = if opts.video_plane && planes {
@@ -529,7 +534,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // coming into view and children that changed drawn. Zooming out, or
             // one the plane can't show, is drawn on the GPU (#97). Not with video
             // on a plane, or sharing.
-            let canvas_started = Instant::now();
+            let (canvas_started, work_planes) = (Instant::now(), gpu_work::so_far());
             let canvas = if opts.canvas_plane && video.is_none() && planes && display.has_canvas_plane() {
                 let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
                 let why = taken.as_ref().err().copied().flatten();
@@ -551,7 +556,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            let canvas_time = canvas_started.elapsed();
+            let (canvas_time, work_canvas) = (canvas_started.elapsed(), gpu_work::so_far());
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -601,16 +606,25 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let known = !after_flip || display.still_flipping();
                 if cost >= SLOW {
                     let t = &target.timing;
-                    log::info!(
-                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, canvas plane {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
-                        ms(cost),
-                        ms(listed),
-                        ms(canvas_time),
-                        ms(t.encode),
-                        ms(stats.shape),
-                        ms(stats.glyphs),
-                        ms(t.gpu)
-                    );
+                    let slow = SlowFrame {
+                        cost,
+                        during: measured(&desktop),
+                        idle: last_frame.map(|at| started.saturating_duration_since(at)),
+                        redrawn,
+                        ahead: sent_ahead,
+                        list: listed,
+                        planes: canvas_started.duration_since(started).saturating_sub(listed),
+                        planes_work: work_planes.since(work_listed),
+                        canvas: canvas_time,
+                        canvas_work: work_canvas.since(work_planes),
+                        encode: t.encode,
+                        shape: stats.shape,
+                        glyphs: stats.glyphs,
+                        work: t.work,
+                        gpu: t.gpu,
+                        fence: t.fence,
+                    };
+                    log::info!("kms: {slow}");
                 }
                 desktop.set_soft(stats.soft > 0);
                 timer.record(cost, stats.quads, stats.texts);
@@ -618,6 +632,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // This waits for the last frame's flip first, so that one was shown.
                 let fence = target.take_fence();
                 display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref(), fence)?;
+                last_frame = Some(Instant::now());
                 let took = ms(started.elapsed());
                 busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
                 if new_video {
@@ -637,7 +652,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     d.queued(cost, desktop.seat.cursor(), input_at);
                     let t = &target.timing;
-                    d.drew(listed, t.encode, t.gpu, redrawn);
+                    d.drew(listed, t.encode, t.work.submits.time, t.gpu, redrawn);
                     if let Some((_, drawn)) = lifted {
                         d.on_plane(drawn);
                     }

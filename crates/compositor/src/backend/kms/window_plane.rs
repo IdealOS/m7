@@ -347,6 +347,10 @@ impl WindowPlane {
 /// An ARGB8888 buffer of `size` for a plane, with its framebuffer, imported into
 /// `target` to draw into.
 pub(super) fn make(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer, String> {
+    crate::gpu_work::plane_buffer(|| make_uncounted(card, target, size))
+}
+
+fn make_uncounted(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer, String> {
     let buffer = card
         .create_dumb_buffer(size, DrmFourcc::Argb8888, 32)
         .map_err(|e| format!("a {}x{} buffer for the window plane: {e}", size.0, size.1))?;
