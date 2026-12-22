@@ -1521,12 +1521,19 @@ display; with Night Shift on, the GPU draws it.
 videod skipped no pictures in any of these. Maximized on the 3440x1440 display, video on
 its plane is as smooth, but with Night Shift the compositor draws only 11 to 12 frames a
 second, 8-bit or 10-bit, so about half the pictures aren't seen. (videod doesn't count
-those: it had sent them.) H.264 wasn't measured that way.
+those: it had sent them.) H.264 is drawn as slowly, and falls seconds behind its sound as
+well, since it has fewer buffers (#1228).
 
 A seek lands in about 30 ms at 1080p and 100 ms at 4K.
 
-Not tested yet: two videos at once, posters, another window over the video, stopping
-videod while it plays, and the large clips' pixels.
+With another window over half the video or all of it, 1080p and 4K 10-bit keep time with
+the sound, none skipped by videod. At half covered the compositor drew 20 frames a second
+at 1080p and 15 at 4K 10-bit, so some of the 24 pictures weren't seen. A 1080p and a 4K
+video decoded at once each gave 24 pictures a second (to a test client, not on screen).
+Posters work, and videod stopped by session while playing comes back with nothing logged
+by the kernel.
+
+The first 60 pictures of the 1080p and 4K clips, 8-bit and 10-bit, match ffmpeg's exactly.
 
 **A kernel warning.** Closing a 4K video logged this, once for each picture still queued
 with the decoder:
@@ -1548,7 +1555,9 @@ warning in 11 closes out of 12. The last came just after a screenshot, which sto
 compositor for more than a second. Most likely it held every spare buffer by then, so the
 decoder had nowhere to write and couldn't finish: a test reproduces that, though the log
 doesn't prove it's what happened. Closing now reuses the pictures the compositor holds but
-will never show, and a seek waits for it to give them back. Those two haven't run on the Pi.
+will never show, and a seek waits for it to give them back. On the Pi since, 10 closes in a
+row logged nothing: six just after or during a screenshot, four of a video just opened or
+paused. (That compositor no longer stood still for as long: see #1225.)
 
 A videod killed outright (SIGKILL, a crash) can still cause it: only a fix in the driver
 would help. Raspberry Pi's `rpi-6.18.y` branch has one (its `hevc_d_queue_cleanup` completes
