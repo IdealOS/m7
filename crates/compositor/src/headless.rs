@@ -3,6 +3,7 @@
 //! Used for screenshots (`compositor --screenshot out.png`) and, later, for the
 //! golden-image tests described in the plan's testing strategy.
 
+use crate::gpu_work::{self, GpuWork};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -182,11 +183,18 @@ pub struct Offscreen {
 /// The three parts of one offscreen frame on the copy path.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FrameTiming {
-    /// The CPU recording the frame's GPU commands, text shaping included.
+    /// The CPU recording the frame's GPU commands, text shaping included, and, but
+    /// on the copy path and aside, submitting them.
     pub encode: Duration,
+    /// Of `encode`: the calls that had the driver do something.
+    pub work: GpuWork,
     /// From submitting them until the GPU has drawn the frame, copied it into the
-    /// readback buffer, and the buffer is mapped.
+    /// readback buffer, and the buffer is mapped. With [`Offscreen::skip_gpu_wait`]
+    /// that's `fence`, and wgpu tidying up after earlier frames.
     pub gpu: Duration,
+    /// Of `gpu`: getting the frame's fence, which waits until the driver has handed
+    /// the frame to the kernel.
+    pub fence: Duration,
     /// The CPU reading the mapped buffer, row by row, into the caller.
     pub read: Duration,
 }
@@ -451,26 +459,32 @@ impl Offscreen {
         height: u32,
         format: wgpu::TextureFormat,
     ) -> (wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32) {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("offscreen"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("offscreen"),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         // Rows in a buffer copy must be padded to 256 bytes.
         let padded_row =
             (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let readback = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size: (padded_row * height) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let readback = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("readback"),
+                size: (padded_row * height) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            },
+        );
         (texture, view, readback, padded_row)
     }
 
@@ -590,13 +604,19 @@ impl Offscreen {
         clear: Rgba,
         damage: Option<&[Rect]>,
     ) -> Result<FrameStats, String> {
-        let started = Instant::now();
+        let (started, before) = (Instant::now(), gpu_work::so_far());
         let (stats, encoder) = self.encode_to(view, size, list, scale, clear, damage);
         self.stage_fence();
-        let index = self.queue.submit(Some(encoder.finish()));
-        let encoded = Instant::now();
-        self.wait_unless_skipped(index)?;
-        self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        let index = gpu_work::submit(&self.queue, Some(encoder));
+        let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
+        let fence = self.wait_unless_skipped(index)?;
+        self.timing = FrameTiming {
+            encode: encoded - started,
+            work,
+            gpu: encoded.elapsed(),
+            fence,
+            read: Duration::ZERO,
+        };
         Ok(stats)
     }
 
@@ -625,7 +645,7 @@ impl Offscreen {
             None,
             false,
         );
-        let index = self.queue.submit(Some(encoder.finish()));
+        let index = gpu_work::submit(&self.queue, Some(encoder));
         self.wait(index)?;
         Ok(stats)
     }
@@ -642,7 +662,7 @@ impl Offscreen {
         clear: Rgba,
         region: Option<&[Rect]>,
     ) -> Result<FrameStats, String> {
-        let started = Instant::now();
+        let (started, before) = (Instant::now(), gpu_work::so_far());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.draw(
             &self.device,
@@ -656,11 +676,11 @@ impl Offscreen {
             region,
             false,
         );
-        let encoded = Instant::now();
-        let index = self.queue.submit(Some(encoder.finish()));
+        let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
+        let index = gpu_work::submit(&self.queue, Some(encoder));
         self.wait(index)?;
         self.aside_timing =
-            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+            FrameTiming { encode: encoded - started, work, gpu: encoded.elapsed(), ..FrameTiming::default() };
         Ok(stats)
     }
 
@@ -674,7 +694,7 @@ impl Offscreen {
         scale: f32,
         clear: Rgba,
     ) -> Result<FrameStats, String> {
-        let started = Instant::now();
+        let (started, before) = (Instant::now(), gpu_work::so_far());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.draw_to(
             &self.device,
@@ -688,11 +708,11 @@ impl Offscreen {
             None,
             false,
         );
-        let encoded = Instant::now();
-        let index = self.queue.submit(Some(encoder.finish()));
+        let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
+        let index = gpu_work::submit(&self.queue, Some(encoder));
         self.wait(index)?;
         self.aside_timing =
-            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+            FrameTiming { encode: encoded - started, work, gpu: encoded.elapsed(), ..FrameTiming::default() };
         Ok(stats)
     }
 
@@ -721,7 +741,7 @@ impl Offscreen {
             None,
             false,
         );
-        self.queue.submit(Some(encoder.finish()));
+        gpu_work::submit(&self.queue, Some(encoder));
         let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = done.clone();
         self.queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
@@ -763,7 +783,7 @@ impl Offscreen {
         scale: f32,
         clear: Rgba,
     ) -> Result<FrameStats, String> {
-        let started = Instant::now();
+        let (started, before) = (Instant::now(), gpu_work::so_far());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.render_aliased(
             &self.device,
@@ -776,10 +796,16 @@ impl Offscreen {
             clear,
         );
         self.stage_fence();
-        let index = self.queue.submit(Some(encoder.finish()));
-        let encoded = Instant::now();
-        self.wait_unless_skipped(index)?;
-        self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        let index = gpu_work::submit(&self.queue, Some(encoder));
+        let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
+        let fence = self.wait_unless_skipped(index)?;
+        self.timing = FrameTiming {
+            encode: encoded - started,
+            work,
+            gpu: encoded.elapsed(),
+            fence,
+            read: Duration::ZERO,
+        };
         Ok(stats)
     }
 
@@ -820,25 +846,28 @@ impl Offscreen {
 
     /// [`Offscreen::wait`], or with [`Offscreen::skip_gpu_wait`] take the frame's
     /// fence and let wgpu tidy up what earlier frames finished with. Without a fence
-    /// the frame is waited for, and all after one that couldn't be exported.
-    fn wait_unless_skipped(&mut self, index: wgpu::SubmissionIndex) -> Result<(), String> {
+    /// the frame is waited for, and all after one that couldn't be exported. Returns
+    /// how long getting the fence took.
+    fn wait_unless_skipped(&mut self, index: wgpu::SubmissionIndex) -> Result<Duration, String> {
         #[cfg(target_os = "linux")]
         if let Some(f) = self.fence.as_ref().filter(|_| self.skip_gpu_wait) {
+            let started = Instant::now();
             match f.export(&self.queue) {
                 Ok(fence) => {
+                    let took = started.elapsed();
                     self.frame_fence = fence;
                     self.poll();
-                    return Ok(());
+                    return Ok(took);
                 }
                 Err(e) => {
                     log::warn!("gpu: {e}; frames wait for the GPU from now on");
                     self.wait(index)?;
                     self.fence = None;
-                    return Ok(());
+                    return Ok(Duration::ZERO);
                 }
             }
         }
-        self.wait(index)
+        self.wait(index).map(|()| Duration::ZERO)
     }
 
     pub fn submit_to(
@@ -851,7 +880,7 @@ impl Offscreen {
         damage: Option<&[Rect]>,
     ) -> (FrameStats, wgpu::SubmissionIndex) {
         let (stats, encoder) = self.encode_to(view, size, list, scale, clear, damage);
-        (stats, self.queue.submit(Some(encoder.finish())))
+        (stats, gpu_work::submit(&self.queue, Some(encoder)))
     }
 
     fn encode_to(
@@ -899,7 +928,7 @@ impl Offscreen {
         }
         if left < budget {
             // Each strip goes to the GPU now, not all together with the next frame.
-            self.queue.submit(None);
+            gpu_work::submit(&self.queue, None);
         }
         done
     }
@@ -924,7 +953,7 @@ impl Offscreen {
         mut row: impl FnMut(&[u8]),
     ) -> Result<FrameStats, String> {
         let (w, h) = (self.width, self.height);
-        let started = Instant::now();
+        let (started, before) = (Instant::now(), gpu_work::so_far());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.render(
             &self.device,
@@ -954,8 +983,8 @@ impl Offscreen {
             },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
-        let encoded = Instant::now();
-        self.queue.submit(Some(encoder.finish()));
+        let (encoded, work) = (Instant::now(), gpu_work::so_far().since(before));
+        gpu_work::submit(&self.queue, Some(encoder));
 
         let slice = self.readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -974,7 +1003,13 @@ impl Offscreen {
             }
         }
         self.readback.unmap();
-        self.timing = FrameTiming { encode: encoded - started, gpu: drawn - encoded, read: drawn.elapsed() };
+        self.timing = FrameTiming {
+            encode: encoded - started,
+            work,
+            gpu: drawn - encoded,
+            fence: Duration::ZERO,
+            read: drawn.elapsed(),
+        };
         Ok(stats)
     }
 }

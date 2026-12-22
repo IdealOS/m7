@@ -37,6 +37,7 @@
 //! screen, rounded up to [`STEP`] pixels a side (about 8 MB for a 1080p-sized window),
 //! and putting the frame together reads every buffer under the damage.
 
+use crate::gpu_work;
 use std::collections::{HashMap, HashSet};
 
 use bytemuck::{Pod, Zeroable};
@@ -176,10 +177,13 @@ enum Plan {
 impl Pipes {
     /// `tint` is the matrix's bind group layout, for the tinted ones.
     fn new(device: &wgpu::Device, r: &Renderer, tint: Option<&wgpu::BindGroupLayout>) -> Pipes {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("composite"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("composite"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
+            },
+        );
         let groups = [Some(r.globals_layout()), Some(r.sampler_layout()), tint];
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("composite"),
@@ -190,35 +194,38 @@ impl Pipes {
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
         let pipeline = |label, blend, (vs, fs): (&str, &str), topology| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<Instance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attributes,
-                    })],
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<Instance>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState { topology, ..Default::default() },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: r.format(),
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState { topology, ..Default::default() },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: r.format(),
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let (main, smooth) =
             if tint.is_some() { ("fs_main_tinted", "fs_scaled_tinted") } else { ("fs_main", "fs_scaled") };
@@ -280,12 +287,15 @@ impl LayerBuffers {
                     count: None,
                 }],
             });
-            let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("tint"),
-                size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let uniform = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("tint"),
+                    size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("tint"),
                 layout: &layout,
@@ -297,7 +307,7 @@ impl LayerBuffers {
             t.matrix = Some(matrix);
             // A vec4 a row, as WGSL lays them out.
             let rows = matrix.map(|[r, g, b]| [r, g, b, 0.0]);
-            queue.write_buffer(&t.uniform, 0, bytemuck::cast_slice(&rows));
+            gpu_work::write_buffer(queue, &t.uniform, 0, bytemuck::cast_slice(&rows));
         }
     }
 
@@ -568,7 +578,7 @@ impl LayerBuffers {
         b.layer = list.layers.into_iter().next().unwrap_or_default();
         // Submitted now: the renderer fills its buffers through the queue, which takes
         // effect at the next submit, so the next layer's draw would overwrite them.
-        let index = queue.submit(Some(encoder.finish()));
+        let index = gpu_work::submit(queue, Some(encoder));
         if r.buffering().time_layers {
             let started = std::time::Instant::now();
             let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
@@ -578,18 +588,21 @@ impl LayerBuffers {
     }
 
     fn make(&self, r: &Renderer, device: &wgpu::Device, capacity: (u32, u32), scale: f32) -> Buffer {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("layer"),
-            size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: r.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("layer"),
+                size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: r.format(),
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let group = |sampler| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -698,7 +711,7 @@ impl LayerBuffers {
             self.instances = instance_buffer(device, self.capacity);
         }
         if !instances.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
+            gpu_work::write_buffer(queue, &self.instances, 0, bytemuck::cast_slice(&instances));
         }
         let partial = scissors.is_some();
         let scissors = scissors.unwrap_or_else(|| vec![[0, 0, size.0, size.1]]);
@@ -760,7 +773,7 @@ impl LayerBuffers {
             drawn.shaded += stats.shaded;
             drawn.flakes += stats.flakes;
             drawn.add_pipes(&stats);
-            queue.submit(own.take().map(wgpu::CommandEncoder::finish));
+            gpu_work::submit(queue, own.take());
             from = k + 1;
         }
         // The rest, above the last layer drawn straight on (or all of them).
@@ -971,12 +984,15 @@ fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
 }
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("composite instances"),
-        size: (capacity * std::mem::size_of::<Instance>()) as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+    gpu_work::buffer(
+        device,
+        &wgpu::BufferDescriptor {
+            label: Some("composite instances"),
+            size: (capacity * std::mem::size_of::<Instance>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        },
+    )
 }
 
 /// `bounds` (logical) in whole physical pixels, rounded outwards: the top left, and
@@ -1225,16 +1241,19 @@ fn scratch_for<'a>(
         let side =
             |n: u32, had: u32| n.max(had).div_ceil(SCRATCH_STEP).saturating_mul(SCRATCH_STEP).min(limit);
         let size = (side(need.0, old.0), side(need.1, old.1));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("layer scratch"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("layer scratch"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         *slot = Some(Scratch { texture, view, size });
     }
