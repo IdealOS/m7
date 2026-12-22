@@ -1010,14 +1010,23 @@ test("web.open streams a page: its id, where it goes, and steering it", async ()
 test("pdf.open streams a document: its pages and sizes, failed pages, and closing", async () => {
   const host = fresh();
   const failed: [number, string][] = [];
-  const opening = pdf.open("d1", { onFailed: (page, reason) => failed.push([page, reason]) });
+  const slow: [number, boolean][] = [];
+  const opening = pdf.open("d1", {
+    onFailed: (page, reason) => failed.push([page, reason]),
+    onSlow: (page, is) => slow.push([page, is]),
+  });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["pdf", "open", { doc: "d1" }]);
   s.part({ event: "opened", id: "4", pages: 3, sizes: [{ width: 612, height: 792, count: 2 }, { width: 792, height: 612, count: 1 }] });
   const doc = await opening;
   assert.deepEqual([doc.id, doc.pages, pdf.pageId(doc.id, 2)], ["4", 3, "4/2"]);
   assert.deepEqual(doc.sizes, [{ width: 612, height: 792 }, { width: 612, height: 792 }, { width: 792, height: 612 }]);
+  s.part({ event: "slow", page: 1 });
+  s.part({ event: "drawn", page: 1 });
+  s.part({ event: "slow", page: 2 });
+  assert.deepEqual(slow, [[1, true], [1, false], [2, true]]);
   s.part({ event: "failed", page: 2, reason: "took too long" });
+  assert.deepEqual(slow.at(-1), [2, false], "a failed page isn't slow any more");
   assert.deepEqual(failed, [[2, "took too long"]]);
   s.part({ event: "crashed", reason: "the worker kept failing" });
   assert.equal(await doc.closed, "the worker kept failing");

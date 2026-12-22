@@ -59,9 +59,18 @@ export async function openReader(doc: string, places: Places, place?: links.PdfP
   // Pages pdfd couldn't draw, and why: heard from the moment it opens.
   const [failed, setFailed] = signal<ReadonlyMap<number, string>>(new Map());
   const onFailed = (n: number, why: string) => setFailed(new Map([...untrack(failed), [n, why]]));
+  // Pages on screen that are taking a while to draw.
+  const [slow, setSlow] = signal<ReadonlySet<number>>(new Set());
+  const onSlow = (n: number, is: boolean) => {
+    if (untrack(slow).has(n) === is) return;
+    const pages = new Set(untrack(slow));
+    if (is) pages.add(n);
+    else pages.delete(n);
+    setSlow(pages);
+  };
   const [info, opened] = await Promise.all([
     db.get(doc).catch(() => undefined),
-    pdf.open(doc, { onFailed }).then(
+    pdf.open(doc, { onFailed, onSlow }).then(
       (d) => ({ ok: true as const, d }),
       (e: Error & { code?: string }) => ({ ok: false as const, why: whyNot(e) }),
     ),
@@ -85,7 +94,7 @@ export async function openReader(doc: string, places: Places, place?: links.PdfP
   let go = (_: links.PdfPlace) => {};
   const menu = ["find", "find-next", "find-previous", "app.copy-link", "app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
-    pagesView({ doc, title, place, onGo: (g) => (go = g), data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
+    pagesView({ doc, title, place, onGo: (g) => (go = g), data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, slow, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
   root(() => effect(() => setView(win.size())));
 
@@ -127,6 +136,8 @@ interface PagesProps {
   view: () => Size;
   /** Pages that couldn't be drawn, and why. */
   failed: () => ReadonlyMap<number, string>;
+  /** Pages on screen that are taking a while to draw. */
+  slow: () => ReadonlySet<number>;
   onPlace: (place: { page: number; zoom: Zoom }) => void;
   /** Told once what can be done here. */
   onActions: (actions: AppAction[]) => void;
@@ -146,7 +157,7 @@ function pagesView(p: PagesProps): UiNode {
   const [selectError, setSelectError] = signal("");
   // Why pdfd gave up on the document (its worker kept failing), if it did.
   const [closedWhy, setClosedWhy] = signal<string | undefined>(undefined);
-  const failed = p.failed;
+  const { failed, slow } = p;
   const pages = listControl();
   let shown = true;
   onCleanup(() => (shown = false));
@@ -253,6 +264,10 @@ function pagesView(p: PagesProps): UiNode {
           input: false,
           class: "page",
         }),
+        vstack(
+          { w: () => size().width, h: () => size().height, class: "page drawing", justify: "center", align: "center", hidden: () => !slow().has(n) },
+          label({ text: "Drawing…", color: "$muted" }),
+        ),
         // The selection over the page, and what takes presses to select.
         ...selecting.overlay(n, size),
       ),

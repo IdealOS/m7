@@ -1919,8 +1919,10 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory})`
   gives a page to show in a `surface` node, with `navigate(url)`, `back()`,
   `forward()`, `reload()`, `logins({unlock?})`, `fill(login)` and `close()`.
-- **PDFs** (`pdf.`): `open(doc, {onFailed})` gives a document's `id`, `pages`
-  and every page's size; show page `n` in a `surface` node with `service:
-  "pdf"`, `id: pageId(doc.id, n)` and `input: false`.
+- **PDFs** (`pdf.`): `open(doc, {onFailed, onSlow})` gives a document's `id`,
+  `pages` and every page's size; show page `n` in a `surface` node with
+  `service: "pdf"`, `id: pageId(doc.id, n)` and `input: false`. `onSlow(page,
+  slow)` says when a page on screen has been blank for a moment, to show that
+  it's coming, and when it isn't waited for any more.
 - **Opened documents** (`opens.`): `onOpen((doc, type) => ...)` hears each
   document session opens in the app (it needs `service:session`).

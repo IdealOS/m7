@@ -18,6 +18,7 @@ const USAGE: &str =
     "usage: pdfd [--worker PROGRAM] [--cache-mb N] [--worker-mb N] [--buffers-mb N] [--socket PATH]";
 
 fn main() {
+    pdfd::malloc::tune();
     service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("pdf-worker")));

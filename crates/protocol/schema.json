@@ -2594,6 +2594,44 @@
           "type": "object"
         },
         {
+          "description": "Page `page` (from 1) is on screen with nothing in it yet, and has been for a\nmoment: it's still being drawn, or waiting its turn. `Drawn` or\n`Failed` follows, unless the document closes first.",
+          "properties": {
+            "event": {
+              "const": "slow",
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event",
+            "page"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Page `page`, said to be slow, isn't waited for any more: it's been drawn, or\nit's off the screen.",
+          "properties": {
+            "event": {
+              "const": "drawn",
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event",
+            "page"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The document's worker kept failing; the stream ends after this.",
           "properties": {
             "event": {
