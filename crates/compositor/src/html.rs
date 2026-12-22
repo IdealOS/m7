@@ -18,7 +18,7 @@ use rustc_hash::FxHashMap;
 use serde_json::Value;
 use simplehtml::layout::{self as hl, Corners, GradientShape as HlShape, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
-use simplehtml::{Doc, Limits};
+use simplehtml::{Doc, Limits, Profile};
 
 use crate::scene::{
     Align, ColorStop, Dash, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length, QuadItem, Rect,
@@ -29,19 +29,20 @@ use crate::style::{Font, Style};
 /// A node's `doc` prop as a tree, if it is one and within the limits, taken
 /// as untrusted whatever it says ([`parse_as`]).
 pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
-    parse_as(value, false)
+    parse_as(value, Profile::Untrusted)
 }
 
-/// [`parse`], keeping a first-party tree first-party only if `first_party`:
-/// the node asked for one (its `firstParty` prop). What made the tree can't
-/// choose: a mail worker's tree that says it's first-party, in Mail's node,
-/// is taken as untrusted, and held to the untrusted limits.
-pub fn parse_as(value: Value, first_party: bool) -> Result<Arc<Doc>, String> {
+/// [`parse`], keeping what the tree says it is only if that's what the node
+/// `asked` for: a first-party page (its `firstParty` prop) or a web page (its
+/// `webPage`). What made the tree can't choose: a mail worker's tree that says
+/// it's either, in Mail's node, is taken as untrusted, and held to the
+/// untrusted limits.
+pub fn parse_as(value: Value, asked: Profile) -> Result<Arc<Doc>, String> {
     let mut doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
     if doc.version != simplehtml::VERSION {
         return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
     }
-    if !first_party {
+    if doc.profile != asked {
         doc.demote();
     }
     doc.validate(&Limits::of(doc.profile)).map_err(|e| format!("html: {e}"))?;
@@ -1870,7 +1871,7 @@ mod tests {
                     border-radius:8px;box-shadow:0 4px 12px #0008'></div>\
                     <div style='margin:20px;width:100px;height:40px;box-shadow:inset 0 0 6px #000'></div>";
         let tree = serde_json::to_value(simplehtml::normalize_first_party(html)).unwrap();
-        let doc = super::parse_as(tree, true).unwrap();
+        let doc = super::parse_as(tree, simplehtml::Profile::FirstParty).unwrap();
         let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         let style =
             crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
@@ -2023,6 +2024,32 @@ mod tests {
         assert_eq!(scene.html_doc(2).unwrap().profile, simplehtml::Profile::FirstParty);
     }
 
+    /// A tree is a web page (flexbox, grid, positioning) only in a node that
+    /// asks for one, and asking for one never makes it first-party.
+    #[test]
+    fn a_tree_is_a_web_page_only_in_a_node_that_asks_for_one() {
+        use serde_json::Value;
+        use simplehtml::{Limits, Profile};
+        let profile = |tree: &Value, props: Value| {
+            let mut all = json!({"doc": tree});
+            all.as_object_mut().unwrap().extend(props.as_object().unwrap().clone());
+            scene_with_html(all).html_doc(2).unwrap().profile
+        };
+        let html = "<div style='display: flex'><p>a</p><p>b</p></div>";
+        let web = serde_json::to_value(simplehtml::normalize_web(html, None, &Limits::default())).unwrap();
+        assert_eq!(profile(&web, json!({})), Profile::Untrusted);
+        assert_eq!(profile(&web, json!({"webPage": true})), Profile::Web);
+        assert_eq!(profile(&web, json!({"firstParty": true})), Profile::Untrusted);
+        let own = serde_json::to_value(simplehtml::normalize_first_party(LISTING)).unwrap();
+        assert_eq!(profile(&own, json!({"webPage": true})), Profile::Untrusted);
+        // A page from outside the app wins, if a node says both.
+        assert_eq!(profile(&own, json!({"webPage": true, "firstParty": true})), Profile::Untrusted);
+        // `webPage` set before the doc (a page still loading) counts too.
+        let mut scene = scene_with_html(json!({"doc": null, "webPage": true}));
+        scene.apply(SceneOp::Set { id: 2, props: json!({"doc": web}).as_object().unwrap().clone() });
+        assert_eq!(scene.html_doc(2).unwrap().profile, Profile::Web);
+    }
+
     /// A tree claiming first-party to get first-party limits is held to the
     /// untrusted ones, and refused if it's bigger.
     #[test]
@@ -2030,7 +2057,7 @@ mod tests {
         let rows: String = (0..12_000).map(|i| format!("<p>Entry {i}</p>")).collect();
         let tree = serde_json::to_value(simplehtml::normalize_first_party(&rows)).unwrap();
         assert!(super::parse(tree.clone()).is_err());
-        assert!(super::parse_as(tree, true).is_ok());
+        assert!(super::parse_as(tree, simplehtml::Profile::FirstParty).is_ok());
     }
 
     #[test]

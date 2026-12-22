@@ -1081,6 +1081,7 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `onLink` | `(link: HtmlLink) => void` | A link was clicked, or Enter pressed on the one Tab moved to. Links to a `#name` in the page scroll there instead; the app decides what to do with the rest (open a browser, ask first). |
 | `source` | `Prop<string>` | Where the page came from, such as `mail 1234` for a message: named in the compositor's log if the page can't be laid out (it panicked, ran out of layout fuel or went too deep), so a bad page can be found again. |
 | `firstParty` | `boolean` | The page comes with the app (its help, made by `helpPage`), so it may use what first-party pages may: see simplehtml's `Profile`. Without it, every page is taken as untrusted, whatever made it says. Never set it for mail, feed items or anything else from outside the app. |
+| `webPage` | `boolean` | The page is a website's, shown as a page of its own (Web Lite), made by simplehtml's `normalize_web`: it's laid out with flexbox, grid and positioning too. Without it, such a page is laid out as mail is. It gets nothing else that first-party pages do, and wins over `firstParty`. |
 | `followTheme` | `boolean` | The page from outside the app follows the theme anyway: in a dark one its colours are turned dark, as a help page's are, instead of it being shown on white as a browser would. For pages that are mostly plain text (Feeds' articles), not for ones styled for a white page (mail). It changes only colours, never what the page may do. |
 | `textScale` | `Prop<number>` | How big the page's text is, as a share of the size it asks for (default 1, from 0.5 to 3). Its boxes and pictures keep their sizes, so the text wraps again in them. |
 | `find` | `Prop<HtmlFind \| null>` | Find in page: every match of `text` (ignoring case; a space matches any space or line break) is highlighted, match `at` (from 0) more strongly and scrolled into view. `null` or an empty `text` stops. |
@@ -1103,14 +1104,14 @@ No picture: It shows a session from `pty.open()`.
 
 ### surface
 
-Pixels another process draws: a web page, say.
+Pixels a service draws: a web page, say.
 
 No picture: It shows frames a service draws: a web page (`web.open`), a PDF page or a video.
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `service` (required) | `string` | The service drawing it (`"web"`). |
-| `id` (required) | `string` | The app's session there (a page's id, from `web.open`). |
+| `service` | `string` | The service drawing it (`"web"`). None if the app draws it itself (`ownSurface`). |
+| `id` (required) | `string` | The app's session there (a page's id, from `web.open`), or its own surface's name. |
 | `input` | `boolean` | `false` for pixels to look at only, such as a PDF page: the pointer, the wheel and the keys go to what's under it (the list of pages, which then scrolls) instead of to the service, and Tab passes it by. |
 
 ## Common props

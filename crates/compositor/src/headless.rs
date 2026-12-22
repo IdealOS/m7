@@ -75,7 +75,7 @@ pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result
     use protocol::{NodeKind, SceneOp};
 
     // A tree the caller made (a tool's, a test's): as first-party as it says.
-    let parsed = crate::html::parse_as(doc.clone(), true)?;
+    let parsed = crate::html::parse_as(doc.clone(), simplehtml::Profile::FirstParty)?;
     // Laid out with the fonts it's drawn with, so text takes the room it was given
     // whichever font it's found in. How tall the target is comes from the layout.
     let mut target = Offscreen::new(1, 1, wgpu::TextureFormat::Rgba8UnormSrgb)?;

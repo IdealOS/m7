@@ -609,7 +609,7 @@ mod tests {
             let format = Columns { ten, rows: 24, chroma_offset: 16 * 128, colour: LIMITED_709 };
             let across = format.across();
             // The same frame as a decoder leaves it in memory.
-            let mut frame = Vec::new();
+            let mut frame: Vec<u8> = Vec::new();
             let columns: Vec<Column> = (0..format.count(w))
                 .map(|n| {
                     let row = |sample: &dyn Fn(u32) -> u8| -> Vec<u8> {
