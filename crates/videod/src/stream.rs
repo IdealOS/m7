@@ -124,8 +124,28 @@ impl Times {
 /// that isn't known.
 pub type Ahead = Box<dyn Fn() -> Option<f64> + Send>;
 
+/// How a video is compressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Codec {
+    H264,
+    H265,
+}
+
+impl std::fmt::Display for Codec {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Codec::H264 => "H.264",
+            Codec::H265 => "H.265",
+        })
+    }
+}
+
 /// A video's access units (one picture each), in the order they're decoded.
 pub trait Demux: Send {
+    /// What its access units are.
+    fn codec(&self) -> Codec {
+        Codec::H264
+    }
     /// How many frames it has.
     fn frames(&self) -> u32;
     /// Frames a second.
@@ -142,7 +162,9 @@ pub trait Demux: Send {
     /// The next access unit as Annex B, with the parameter sets in front of the
     /// first and of the first after a seek; `None` at the end.
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String>;
-    /// Go on from the keyframe at or before frame `frame`: the frame it's at.
+    /// Go on from the keyframe at or before frame `frame`: the frame it's at. (In H.265
+    /// it can be a few after, where the pictures shown just before a keyframe can't be
+    /// decoded from it.)
     fn seek(&mut self, frame: u32) -> Result<u32, String>;
 }
 

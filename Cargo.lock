@@ -8968,6 +8968,7 @@ dependencies = [
  "busd",
  "db",
  "dbd",
+ "hevc",
  "httpfile",
  "jpeg-encoder",
  "keyframes",

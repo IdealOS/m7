@@ -75,7 +75,7 @@ mod hardware {
     use v4l2::decoder::Decoder;
 
     use super::{Layout, Polled, Source, colour};
-    use crate::stream::Demux;
+    use crate::stream::{Codec, Demux};
 
     /// CAPTURE buffers beyond the decoder's minimum: one on screen, one the
     /// compositor may still be reading, and two decoded ahead.
@@ -100,6 +100,9 @@ mod hardware {
 
     impl Hardware {
         pub fn open(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+            if demux.codec() != Codec::H264 {
+                return Err(format!("{} video can't be decoded yet", demux.codec()));
+            }
             let dec = Decoder::open()?;
             Ok(Box::new(Hardware {
                 demux,
