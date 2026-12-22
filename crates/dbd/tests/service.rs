@@ -274,6 +274,47 @@ async fn live_queries_over_the_bus() {
     assert_eq!(doc(call(&c, "get", json!({"id": first.id})).await.unwrap()).data["done"], true);
 }
 
+/// A lone write shows up without waiting for others ([`dbd::BATCH`]); a burst comes in
+/// a few parts, the last of them with its last write.
+#[tokio::test]
+async fn a_lone_write_shows_at_once_and_a_burst_in_few_parts() {
+    use protocol::db::WatchEvent;
+    use std::time::Instant;
+    let s = Setup::start("lone-write").await;
+    let (c, writer) = (s.client().await, s.client().await);
+    let one = doc(call(&writer, "create", json!({"type": "Task", "data": {"n": 0}})).await.unwrap());
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Task"})).await.unwrap();
+    next_part(&mut live).await;
+    let n_of = |event: WatchEvent| {
+        let WatchEvent::Diff { changed, .. } = event else { panic!("not a diff") };
+        changed.last().expect("a change").data["n"].as_u64().unwrap()
+    };
+
+    // The quickest of them, so a busy machine doesn't matter: waiting would hold up all.
+    let mut quickest = std::time::Duration::MAX;
+    for n in 1..=20 {
+        tokio::time::sleep(dbd::BATCH * 2).await;
+        let sent = Instant::now();
+        let patch = json!({"id": one.id, "patch": {"n": n}});
+        let (_, part) = tokio::join!(call(&writer, "update", patch), next_part(&mut live));
+        quickest = quickest.min(sent.elapsed());
+        assert_eq!(n_of(part), n);
+    }
+    assert!(quickest < dbd::BATCH, "{quickest:?}");
+
+    tokio::time::sleep(dbd::BATCH * 2).await;
+    let started = Instant::now();
+    for n in 21..=70 {
+        call(&writer, "update", json!({"id": one.id, "patch": {"n": n}})).await.unwrap();
+    }
+    let mut parts = 1;
+    while n_of(next_part(&mut live).await) != 70 {
+        parts += 1;
+    }
+    let most = started.elapsed().as_millis() / dbd::BATCH.as_millis() + 2;
+    assert!(parts <= most, "{parts} parts, at most {most} expected");
+}
+
 /// A live query whose result is bigger than a bus message used to end with
 /// `limit_exceeded` before its first part (the Mail app on a real mailbox: 10,000
 /// threads are about 6 MB). It now comes in parts, all but the last marked `more`.

@@ -642,7 +642,7 @@ const N = [
     summary: "Filters ($eq, $in, $contains, $and, $or, link operators …) compile to SQL that matches the expression indexes. Values are always bound.",
     points: ["A reference evaluator agrees with the SQL on 100,000 random filters", "Search matches every word, with FTS5 syntax treated as text"] },
   { id: "d-live", parent: "dbd", group: "Reading", name: "Live queries", sub: "watch", status: "built", ms: ["M3"],
-    summary: "A streamed request: the result, then diffs (added, changed, removed, order). Writes collect for 16 ms, and a query re-runs only if a changed document could affect it.",
+    summary: "A streamed request: the result, then diffs (added, changed, removed, order). A lone write is shown at once, a burst collected for 16 ms at a time, and a query re-runs only if a changed document could affect it.",
     facts: [["Effect", "20 live queries refresh in under 1.5 ms after a write (was 126 ms)"]] },
   { id: "d-links", parent: "dbd", group: "Reading", name: "Links", sub: "{\"$link\": id}", status: "built", ms: ["M3"],
     summary: "Links live in a document's data, so history and undo carry them, and a links table follows them both ways ($linksTo, $linkedFrom). One hop for now." },
