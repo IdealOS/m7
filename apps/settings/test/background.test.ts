@@ -2,6 +2,7 @@
 // does (crates/compositor/src/background.rs), and editing a gradient.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -111,6 +112,19 @@ test("the globe needs its maps, and keeps a place it's seen from", () => {
   assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, lat: 51.5, lon: 0 })), { kind: "globe", ...maps, lat: 51.5, lon: 0 });
   assert.deepEqual(backgroundOf(doc({ kind: "globe", day: HASH })), { kind: "theme" });
   assert.equal(takesGrain({ kind: "globe", ...maps }), false, "the globe covers the grain");
+});
+
+test("the manifest asks for the settings used here, and only to read the globe's maps", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
+  };
+  // What the Setting entries naming `key` let the app do with it.
+  const may = (key: string) =>
+    manifest.idealos.permissions
+      .filter((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(JSON.stringify(key)))
+      .flatMap((p) => p.access);
+  assert.deepEqual(may(GLOBE_MAPS_KEY), ["read"], "without it, Settings can't offer the globe");
+  for (const key of [BACKGROUND_KEY, GRAIN_KEY]) assert.deepEqual(may(key), ["read", "write", "create"]);
 });
 
 test("pictures are saved as references, which keep them, and read back either way", () => {
