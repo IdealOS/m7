@@ -354,7 +354,7 @@ terminal: **Preview** says what ui-save would change in the chosen window's app,
 and **Save** writes it, listing each change as saved or not and why. They go
 through `devd`, a service only that desktop runs, which finds the app's folder
 by the window's owner and runs ui-save with `--json`. The device has no devd, so
-there the Inspector shows neither button. Save changes only the source: the app
+there the Inspector shows neither button (its Source tab works on both). Save changes only the source: the app
 keeps running the sources it was installed with, and so does a relaunch from the
 app menu, until the app is built and installed again. The edit–save loop below
 does that for you.
@@ -371,7 +371,13 @@ straight away, **Done** (or Enter, or a double-click) keeps it, and **Cancel**
 (or Escape) puts back what was there. Changed props are
 marked, with the app's own value under them and a button to put it back; **Reset
 all** puts back the whole window. A line along the bottom shows what the chosen
-window takes in the compositor, as `osctl inspect windows` does. It holds the `inspect` capability, which the
+window takes in the compositor, as `osctl inspect windows` does. The **Source**
+tab lists the source files of the window's app and shows the one you pick, to
+read and copy but not change; with a node chosen it opens the file that made
+it, at that line. On the Mac's desktop it shows the files in the repository as
+they are now, through `devd`; on the device, the ones the app was installed
+with (`inspect_source`), so an app installed as one `app.js` bundle has none to
+show. The Inspector holds the `inspect` capability, which the
 compositor's `inspect_*` methods need from an app (tools need nothing), so no
 other app can read what's in your windows.
 

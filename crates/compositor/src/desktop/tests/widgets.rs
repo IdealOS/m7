@@ -804,3 +804,79 @@ fn code_text_areas_comment_move_and_pair_brackets() {
     assert_eq!(d.edits[&plain].text(), "one\n\ntwo", "unchanged");
     assert_eq!(prop(&d, plain, "_brackets"), Value::Null);
 }
+
+/// A read-only text area (`readOnly`): its text is selected, copied, scrolled and
+/// marked as any other, and no key, menu or paste changes it.
+#[test]
+fn read_only_text_is_selected_and_copied_but_not_changed() {
+    let mut d = desk();
+    let text = (1..=40).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {
+                "x": 10, "y": 10, "w": 300, "h": 200, "value": text, "readOnly": true, "tabs": "  ", "syntax": "typescript"}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"x": 10, "y": 220, "w": 100}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "listen", "id": 2, "events": ["change"]}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    assert_eq!(d.focus, Some(area));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let emacs = Mods { ctrl: true, ..Mods::default() };
+    let shift = Mods { shift: true, ..Mods::default() };
+    let press = |d: &mut Desktop, key: Key, mods: Mods| d.input(Input::Key { key, mods }).1;
+    press(&mut d, Key::Home, cmd);
+    for _ in 0..4 {
+        press(&mut d, Key::Right, shift);
+    }
+    d.clipboard = protocol::Clipboard::text("pasted".into());
+    let mut out = Vec::new();
+    for (key, mods) in [
+        (Key::Char('q'), Mods::default()),
+        (Key::Enter, Mods::default()),
+        (Key::Backspace, Mods::default()),
+        (Key::Delete, Mods::default()),
+        (Key::Backspace, cmd),
+        (Key::Char('v'), cmd),
+        (Key::Char('x'), cmd),
+        (Key::Char('z'), cmd),
+        (Key::Char(';'), cmd),
+        (Key::Char('k'), emacs),
+        (Key::Char('t'), emacs),
+    ] {
+        out.extend(press(&mut d, key, mods));
+        assert_eq!(d.text_value(area), text, "{key:?} {mods:?}");
+        assert_eq!(d.edits[&area].text(), text, "{key:?} {mods:?}");
+    }
+    assert!(!events(&out).iter().any(|(_, e, _)| e == "change"), "{:?}", events(&out));
+    assert_eq!(d.clipboard.text, "pasted", "a cut takes nothing");
+    assert_eq!(d.edits[&area].selected_text(), "line", "the selection stays");
+    // Copying works, and the menu offers only what does.
+    press(&mut d, Key::Char('c'), cmd);
+    assert_eq!(d.clipboard.text, "line");
+    use crate::desktop::editmenu::EditCmd;
+    let can: Vec<_> = EditCmd::ALL.into_iter().filter(|&c| d.edit_enabled(c)).collect();
+    assert_eq!(can, [EditCmd::Copy, EditCmd::SelectAll]);
+    assert_eq!(d.text_edit_cmds(area), Some(&[EditCmd::Copy, EditCmd::SelectAll][..]));
+    // The caret still moves and scrolls it.
+    press(&mut d, Key::End, cmd);
+    press(&mut d, Key::End, emacs);
+    assert!(prop(&d, area, "_scroll").as_f64().unwrap() > 0.0);
+    // Tab can't indent it, so it goes on to the next control.
+    press(&mut d, Key::Tab, Mods::default());
+    assert_eq!(d.focus, Some(global(&d, w, 3)));
+    // The app still sets the text, and can let it be typed in again.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"value": "new"}}]));
+    assert_eq!(d.text_value(area), "new");
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 2, "props": {"readOnly": false}}]));
+    click(&mut d, at);
+    typed(&mut d, "!");
+    assert_ne!(d.text_value(area), "new");
+}

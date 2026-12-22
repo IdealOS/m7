@@ -4392,6 +4392,66 @@
       ],
       "type": "object"
     },
+    "InspectSourceParams": {
+      "description": "Params of `inspect_source`: the installed source of the app that window\n`window` belongs to, or of app `app`'s newest window, or of the frontmost\nwindow.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "description": "The file whose text to send, one of `files`\n(`apps/notes/src/main.ts`, as a node's `debug_src` names it). Without it,\nonly the names.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InspectSourceResult": {
+      "description": "Result of `inspect_source`.",
+      "properties": {
+        "app": {
+          "description": "The app's id.",
+          "type": "string"
+        },
+        "entry": {
+          "description": "The module it starts at, such as `apps/notes/src/main.ts`: its own files\nare those in the same folder of `apps`, the rest are the SDK's.",
+          "type": "string"
+        },
+        "files": {
+          "description": "Every file it was installed with, by path, in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "description": "The text of the file asked for.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "app",
+        "entry",
+        "files"
+      ],
+      "type": "object"
+    },
     "InspectStyle": {
       "description": "A node's computed style: the colours and font it's drawn with.",
       "properties": {
@@ -5915,7 +5975,7 @@
         },
         {
           "const": "text_area",
-          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours. For\ncode, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a\nlevel of indent, or `true` for a tab) has Tab and Shift-Tab indent and\nEnter keep the indent. With `pasteHtml: true` a paste that has styled\ntext (`html`) goes to the app's `paste` listener instead, to put in\nas it likes (the Editor, as Markdown).",
+          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours. For\ncode, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a\nlevel of indent, or `true` for a tab) has Tab and Shift-Tab indent and\nEnter keep the indent. With `pasteHtml: true` a paste that has styled\ntext (`html`) goes to the app's `paste` listener instead, to put in\nas it likes (the Editor, as Markdown). With `readOnly: true` nothing the\nuser does changes it: its text can be selected, copied and scrolled.",
           "type": "string"
         },
         {
@@ -9851,6 +9911,55 @@
           "type": "object"
         }
       ]
+    },
+    "SourceFilesParams": {
+      "description": "Params of `source_files`: the app that window `window` belongs to.",
+      "properties": {
+        "file": {
+          "description": "The file whose text to send, one of `files`.\nWithout it, only the names.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "SourceFilesResult": {
+      "description": "Result of `source_files`.",
+      "properties": {
+        "app": {
+          "description": "The app's folder, from the repository: `apps/notes`.",
+          "type": "string"
+        },
+        "files": {
+          "description": "Its source files, from the app's folder (`src/main.ts`), in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "description": "The text of the file asked for.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "app",
+        "files"
+      ],
+      "type": "object"
     },
     "SourceReadParams": {
       "description": "Params of `source_read`: where node `node` in window `window` was made.",

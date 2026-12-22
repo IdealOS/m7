@@ -149,6 +149,7 @@ fn apps_may_not_inspect_or_change_the_overlay() {
         "inspect_set",
         "inspect_reset",
         "inspect_background",
+        "inspect_source",
         "inspect_pick",
     ] {
         let params = json!({"x": 1, "y": 1, "hover": true, "node": 3, "props": {"label": "Mine now"}});
@@ -564,4 +565,67 @@ fn a_highlight_boxes_the_chosen_node_until_it_ends() {
     // Not streamed: refused.
     let out = d.call(tool(74, "inspect_highlight", json!({"window": w, "node": 3})));
     assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "{out:?}");
+}
+
+/// `inspect_source` reads the code of the app a window belongs to, for tools and
+/// an app granted `inspect`; the app read is the window's, never one just named.
+#[test]
+fn an_apps_source_is_read_only_for_those_who_may_inspect() {
+    let mut d = desk();
+    let w = inspected(&mut d);
+    let file = "apps/test/src/main.ts";
+    let reads = |id: u64, file: Option<&str>| Out::ReadSource {
+        id,
+        app: "org.example.test".into(),
+        file: file.map(str::to_owned),
+    };
+    let ask = |d: &mut Desktop, id: u64, app: &str, params: Value| {
+        let from = Some(Sender::App { app: app.into(), conn: 8 });
+        d.call(Call::Request { id, from, method: "inspect_source".into(), params, stream: false })
+    };
+    let refused = |out: &[Out], code: &str| {
+        assert!(matches!(out, [Out::Respond { result: Err(e), .. }] if e.code == code), "{code}: {out:?}");
+    };
+    let inspector = "org.idealos.inspector";
+    // No grant, or another inspector's capability, isn't enough: nothing's read.
+    refused(&ask(&mut d, 1, inspector, json!({"window": w})), code::PERMISSION_DENIED);
+    let grants = |capability: &str| json!([{"id": 1, "app": inspector, "capability": capability, "granted": 0, "by": "t"}]);
+    grant(&mut d, 1, grants("inspect_data"));
+    refused(&ask(&mut d, 2, inspector, json!({"window": w, "file": file})), code::PERMISSION_DENIED);
+    grant(&mut d, 2, grants("inspect"));
+    assert_eq!(ask(&mut d, 3, inspector, json!({"window": w})), [reads(3, None)]);
+    assert_eq!(ask(&mut d, 4, inspector, json!({"window": w, "file": file})), [reads(4, Some(file))]);
+    // The grant is the Inspector's alone.
+    refused(&ask(&mut d, 5, "org.example.other", json!({"window": w})), code::PERMISSION_DENIED);
+    refused(&ask(&mut d, 6, "org.example.test", json!({"window": w})), code::PERMISSION_DENIED);
+    // An app with no window open can't be named.
+    refused(&ask(&mut d, 7, inspector, json!({"app": "org.example.other"})), "not_found");
+    refused(&ask(&mut d, 8, inspector, json!({"window": 99})), "not_found");
+    // Tools may.
+    assert_eq!(d.call(tool(9, "inspect_source", json!({"window": w}))), [reads(9, None)]);
+}
+
+/// A window whose app wasn't installed has no source to read, and says so.
+#[test]
+fn a_window_of_no_installed_app_has_no_source() {
+    let mut d = desk();
+    let open = json!({"title": "By hand", "width": 200, "height": 100});
+    for (id, from) in [(1, Sender::Conn(5)), (2, Sender::Service("print".into()))] {
+        let out = d.call(Call::Request {
+            id,
+            from: Some(from),
+            method: "open_window".into(),
+            params: open.clone(),
+            stream: true,
+        });
+        let Some(Out::Part { data, .. }) = out.first() else { panic!("{out:?}") };
+        let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else {
+            panic!()
+        };
+        let out = d.call(tool(id + 10, "inspect_source", json!({"window": window})));
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == protocol::scene::NO_SOURCE),
+            "{out:?}"
+        );
+    }
 }

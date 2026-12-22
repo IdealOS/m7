@@ -423,6 +423,9 @@ pub enum Out {
     /// Write a file off this thread, store it in `db`, and answer request `id` with
     /// where it is.
     Export { id: u64, job: Box<exports::Job> },
+    /// Read the source app `app` was installed with, and answer request `id` with
+    /// its files' names and the text of `file`, if given (see [`crate::source`]).
+    ReadSource { id: u64, app: String, file: Option<String> },
     /// Attach terminal node `node` to its pty session (`params` for `attach`);
     /// frames come back as [`Call::Screen`].
     Attach { node: NodeId, params: Value },

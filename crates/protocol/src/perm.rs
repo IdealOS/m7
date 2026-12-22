@@ -67,7 +67,8 @@ pub mod capability {
     /// Settings.
     pub const STORAGE: &str = "storage";
     /// Seeing what's in every app's windows, and changing how it looks while it
-    /// runs, with the compositor's `inspect_*` methods: the Inspector.
+    /// runs, and reading the source it was installed with, with the compositor's
+    /// `inspect_*` methods: the Inspector.
     pub const INSPECT: &str = "inspect";
     /// Reading what other apps print (session's `logs`): the Inspector. Apps
     /// print whatever they like, tokens included, so it's kept apart from
@@ -196,7 +197,9 @@ impl Rule {
                 capability::CLIPBOARD => "read what you copy".into(),
                 capability::PERMISSIONS => "change what other apps may do".into(),
                 capability::STORAGE => "see how much is stored, and make backups".into(),
-                capability::INSPECT => "see and change what's in every app's windows".into(),
+                capability::INSPECT => {
+                    "see and change what's in every app's windows, and read its code".into()
+                }
                 capability::INSPECT_LOGS => "read what every app prints to its logs".into(),
                 capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
                 capability::INSPECT_BUS => "see the messages every app sends and gets".into(),

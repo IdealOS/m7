@@ -34,7 +34,7 @@ A **capability** covers something else:
 | `clipboard` | reading the clipboard (copying, and pasting into text widgets, need nothing) |
 | `storage` | the database's sizes and snapshots |
 | `permissions` | managing other apps' grants (Settings) |
-| `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps (the Inspector) |
+| `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps, their source included (the Inspector) |
 | `share` | turning screen sharing on and off |
 | `printers` | seeing and cancelling every app's print jobs (Settings) |
 | `wakeups` | seeing every app's wakeups, without their notes (the Activity Monitor) |

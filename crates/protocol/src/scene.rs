@@ -70,7 +70,8 @@ pub enum NodeKind {
     /// level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
     /// Enter keep the indent. With `pasteHtml: true` a paste that has styled
     /// text (`html`) goes to the app's `paste` listener instead, to put in
-    /// as it likes (the Editor, as Markdown).
+    /// as it likes (the Editor, as Markdown). With `readOnly: true` nothing the
+    /// user does changes it: its text can be selected, copied and scrolled.
     TextArea,
     /// A virtual list: `count` rows of `row_height`, of which the app creates only
     /// the visible ones (it hears which, as `range` events: `[first, last, end]`,
@@ -236,6 +237,7 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_highlight` | [`InspectPicked`] | streamed, nothing sent |
 /// | `inspect_input` | [`InspectInputParams`] | [`InspectInputResult`] |
 /// | `inspect_background` | none          | [`InspectBackgroundResult`] |
+/// | `inspect_source` | [`InspectSourceParams`] | [`InspectSourceResult`] |
 /// | `share_start` | none                 | [`ShareStatus`] |
 /// | `share_stop`  | none                 | [`ShareStatus`] |
 /// | `share_watch` | none                 | streamed [`ShareStatus`] |
@@ -269,7 +271,9 @@ pub const SERVICE: &str = "compositor";
 /// (window and the app's own id, as an [`InspectPicked`]) for as long as it's
 /// open, so what's chosen in the Inspector's tree can be found in the window. It
 /// sends nothing; it ends when it's cancelled, when another takes its place, or
-/// when the window closes.
+/// when the window closes. `inspect_source` reads the source files of the app a
+/// window belongs to, as it was installed (its `App` document's `sources.json`):
+/// their names, and one's text.
 /// They are for tools, system services and apps granted `inspect` (the
 /// Inspector); `screenshot` only for tools and system services.
 ///
@@ -335,6 +339,7 @@ pub mod method {
     pub const INSPECT_HIGHLIGHT: &str = "inspect_highlight";
     pub const INSPECT_INPUT: &str = "inspect_input";
     pub const INSPECT_BACKGROUND: &str = "inspect_background";
+    pub const INSPECT_SOURCE: &str = "inspect_source";
     pub const SHARE_START: &str = "share_start";
     pub const SHARE_STOP: &str = "share_stop";
     pub const SHARE_WATCH: &str = "share_watch";
@@ -765,6 +770,47 @@ fn is_zero(n: &u64) -> bool {
 
 /// Most nodes `inspect_tree` describes, so its answer fits in a bus frame.
 pub const MAX_INSPECT_NODES: usize = 4_000;
+
+/// Params of `inspect_source`: the installed source of the app that window
+/// `window` belongs to, or of app `app`'s newest window, or of the frontmost
+/// window.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectSourceParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The file whose text to send, one of [`InspectSourceResult::files`]
+    /// (`apps/notes/src/main.ts`, as a node's `debug_src` names it). Without it,
+    /// only the names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+/// Result of `inspect_source`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectSourceResult {
+    /// The app's id.
+    pub app: String,
+    /// The module it starts at, such as `apps/notes/src/main.ts`: its own files
+    /// are those in the same folder of `apps`, the rest are the SDK's.
+    pub entry: String,
+    /// Every file it was installed with, by path, in order.
+    pub files: Vec<String>,
+    /// The text of the file asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// The error code of `inspect_source` when there's no source to read: the
+/// window is a service's, its app was run by hand, or the app was installed as
+/// one JavaScript bundle. The message says which.
+pub const NO_SOURCE: &str = "no_source";
+
+/// Longest file `inspect_source` sends, in bytes, so its answer fits in a bus frame.
+pub const MAX_SOURCE_FILE_BYTES: usize = 1024 * 1024;
 
 /// Params of `inspect_at`: a point on screen, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

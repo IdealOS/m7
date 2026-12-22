@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chainOf, editsFrom, findCall, line, literal, lookup, patchCall, report, save, type Edit, type TreeNode } from "./ui-save.ts";
+import { chainOf, findCall } from "./source-calls.ts";
+import { editsFrom, line, literal, lookup, patchCall, report, save, type Edit, type TreeNode } from "./ui-save.ts";
 
 /** Patch the call at the first `needle` in `src` (line and column found from it). */
 function patch(src: string, needle: string, prop: string, value: unknown, nth = 0, chain?: string[]) {

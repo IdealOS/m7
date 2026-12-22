@@ -9,7 +9,7 @@
 // --chain is the kinds of the nodes made there, innermost first, ending with the
 // node's own (`label,hstack`): QuickJS gives a stack the place of the last call
 // in its arguments, so the kinds say which call around it is the node's (see
-// findCall in tools/ui-save.ts);
+// findCall in tools/source-calls.ts);
 // see `locate` in tools/ui-save.ts. With --json it prints `{ file, line, col, text, stale }`:
 // the file from the app's folder (`src/main.ts`), the place, the whole file's
 // text, and whether the file changed since the app was built (so the line may
@@ -22,7 +22,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { findCall, locate } from "./ui-save.ts";
+import { madeAt } from "./source-calls.ts";
+import { locate } from "./ui-save.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -45,24 +46,11 @@ export function source(appDir: string, src: string, repo = REPO, chain?: string[
   if (relative(repo, file).split("/")[0] === "..") throw new Error(`the source map points outside the repository, at ${relative(appDir, file)}`);
   if (!existsSync(file)) throw new Error(`${relative(appDir, file)} is gone since the app was built`);
   const text = readFileSync(file, "utf8");
-  let { line: atLine, col: atCol } = place;
-  if (chain && chain.length > 0) {
-    const lines = text.split("\n");
-    if (atLine <= lines.length) {
-      const offset = lines.slice(0, atLine - 1).reduce((n, l) => n + l.length + 1, 0) + atCol - 1;
-      try {
-        const at = findCall(text, offset, chain);
-        atLine = text.slice(0, at).split("\n").length;
-        atCol = at - text.lastIndexOf("\n", at - 1);
-      } catch {
-        // A file the scanner can't read: the place the source map gave.
-      }
-    }
-  }
+  const made = madeAt(text, place.line, place.col, chain ?? []);
   return {
     file: relative(appDir, file),
-    line: atLine,
-    col: atCol,
+    line: made.line,
+    col: made.col,
     text,
     stale: place.built !== undefined && statSync(file).mtimeMs > place.built,
   };

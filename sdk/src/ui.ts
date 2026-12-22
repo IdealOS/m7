@@ -1014,6 +1014,11 @@ export interface TextAreaProps extends TextProps {
    * pastes as usual.
    */
   pasteHtml?: Prop<boolean>;
+  /**
+   * Only show the text: it can be selected, copied and scrolled, but typing,
+   * pasting and cutting do nothing. The app still sets `value`.
+   */
+  readOnly?: Prop<boolean>;
 }
 
 /** Several lines of editable text. */
