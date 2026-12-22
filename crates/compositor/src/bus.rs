@@ -80,6 +80,7 @@ pub fn connect_with(
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_app_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(ask_saved_windows(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
@@ -312,6 +313,26 @@ pub fn connect_with(
             log::warn!("bus: no answer from the broker; running without app windows");
             None
         }
+    }
+}
+
+/// Ask session for the windows that were open before a restart, for the frame loop
+/// to put back as their apps open them. Asking also tells session the compositor is
+/// up, so it starts those apps. Without an answer (no session, or an older one)
+/// nothing comes back, and the frame loop reports no windows.
+async fn ask_saved_windows(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::session::{SERVICE as SESSION, WindowLayout, method};
+    let layout = match bus.request(SESSION, method::SAVED_WINDOWS, serde_json::Value::Null).await {
+        Ok(v) => serde_json::from_value::<WindowLayout>(v).map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    match layout {
+        Ok(layout) => {
+            if calls.send(Call::SavedWindows { layout }).is_ok() {
+                wake();
+            }
+        }
+        Err(e) => log::info!("bus: session isn't keeping windows across restarts: {e}"),
     }
 }
 

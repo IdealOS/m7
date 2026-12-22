@@ -32,6 +32,12 @@
 //! Inspector), and system services and tools may read any. Apps run by hand print
 //! to their own terminal, so session has nothing of theirs.
 //!
+//! `windows` and `saved_windows` are how the apps that were open come back after a
+//! restart. The compositor reports its windows as they change, session keeps the
+//! last report on disk, and a compositor that has just started asks for it back:
+//! session then starts those apps again, and the compositor opens their windows
+//! where they were. Only the compositor may call either.
+//!
 //! `shutdown` stops every app and service and ends session. On a device, where
 //! init started session, it then turns the device off; anywhere else (a Mac,
 //! where `tools/hosted-session` started it) only idealos stops. Only system
@@ -55,6 +61,8 @@ pub const SERVICE: &str = "session";
 /// | `open_url` | [`OpenUrlParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
+/// | `windows` | [`WindowLayout`] | null (the compositor only) |
+/// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 /// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
@@ -68,6 +76,8 @@ pub mod method {
     pub const OPEN_URL: &str = "open_url";
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
+    pub const WINDOWS: &str = "windows";
+    pub const SAVED_WINDOWS: &str = "saved_windows";
     pub const SHUTDOWN: &str = "shutdown";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
@@ -248,6 +258,39 @@ pub struct Space {
 pub struct AppParams {
     /// The app id, such as `org.idealos.notes`.
     pub app: String,
+}
+
+/// The apps' windows as the compositor has them: params of `windows`, and result
+/// of `saved_windows`. Desktop widgets and floating windows aren't in it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowLayout {
+    /// The workspace shown, from 1.
+    pub workspace: u32,
+    /// Bottom to top.
+    pub windows: Vec<WindowPlace>,
+}
+
+/// Where one of an app's windows is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowPlace {
+    /// The app's id.
+    pub app: String,
+    /// Which of the app's windows it is, in the order they opened, from 0.
+    pub nth: u32,
+    /// Its frame's top left corner, in logical pixels: for a maximized window,
+    /// where it goes back to.
+    pub x: f32,
+    pub y: f32,
+    /// Its content area's size, likewise.
+    pub width: u32,
+    pub height: u32,
+    pub workspace: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub minimized: bool,
 }
 
 /// Params of `time_zone`, which only system services and tools may send (the

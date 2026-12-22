@@ -5236,6 +5236,37 @@ export type WindowEvent =
   | { kind: "moved"; x: number; y: number };
 
 /**
+ * The apps' windows as the compositor has them: params of `windows`, and result
+ * of `saved_windows`. Desktop widgets and floating windows aren't in it.
+ */
+export type WindowLayout = {
+  /** The workspace shown, from 1. */
+  workspace: number;
+  /** Bottom to top. */
+  windows: WindowPlace[];
+};
+
+/** Where one of an app's windows is. */
+export type WindowPlace = {
+  /** The app's id. */
+  app: string;
+  /** Which of the app's windows it is, in the order they opened, from 0. */
+  nth: number;
+  /**
+   * Its frame's top left corner, in logical pixels: for a maximized window,
+   * where it goes back to.
+   */
+  x: number;
+  y: number;
+  /** Its content area's size, likewise. */
+  width: number;
+  height: number;
+  workspace: number;
+  maximized?: boolean;
+  minimized?: boolean;
+};
+
+/**
  * Params of `write`: bytes for the shell, as text (keys are text, or escape
  * sequences, which are too).
  */
