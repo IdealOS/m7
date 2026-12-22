@@ -19,6 +19,8 @@ await win.closed;
 - `width` and `height` are the content area's size in logical pixels (the
   compositor scales for the display, 2x on a Retina Mac). The user can resize
   it; `win.size()` follows.
+- `title` may be a function, like any prop: ``title: () => `Cards - ${game()}` `` keeps the
+  title bar and the window switcher up to date.
 - The build function runs once. Everything reactive in the window is a signal
   read inside it, and effects made in it end when the window closes.
 - `onClose` is called when the user closes the window or quits the app. Return

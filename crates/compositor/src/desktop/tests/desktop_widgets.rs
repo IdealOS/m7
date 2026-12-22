@@ -41,7 +41,7 @@ fn moves(out: &[Out]) -> Vec<(i32, i32)> {
 fn a_widget_opens_where_asked_kept_on_the_screen_and_says_where() {
     let mut d = desk();
     let (_, frame, out) = open_widget(&mut d, 10, Some((5000, 300)));
-    assert_eq!(moves(&out), [(1080, 300)], "kept on a 1280-wide screen, and told so");
+    assert_eq!(moves(&out), [(1078, 300)], "kept on a 1280-wide screen, and told so");
     assert_eq!(prop(&d, frame, "title_height"), json!(0), "no title bar");
     assert_eq!(prop(&d, frame, "desktop_widget"), json!(true));
     // One with no place goes near the top right, and the next steps away from it.

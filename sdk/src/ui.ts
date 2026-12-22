@@ -2255,7 +2255,9 @@ function keyed<T>(list: UiNode, items: () => T[], key: (item: T) => string, rend
 }
 
 export interface WindowOptions {
-  title: string;
+  /** What the title bar and lists of windows call it. A function makes it follow
+   * signals (the document it shows, say). */
+  title: Prop<string>;
   /** Content size in logical pixels. */
   width?: number;
   height?: number;
@@ -2366,6 +2368,17 @@ function followStyle(style: () => string, sent: string, setStyle: (css: string) 
   });
 }
 
+/** Retitle window `w` each time `title` changes from `sent`. */
+function followTitle(w: Win, title: () => string, sent: string) {
+  let last = sent;
+  effect(() => {
+    const now = title();
+    if (now === last) return;
+    last = now;
+    w.send({ op: "set", id: CONTENT, props: { title: now } });
+  });
+}
+
 /** Say what actions node `id` does, following them if they're a function, and run
  * each as it's asked for. */
 function declare(w: Win, id: number, actions: Prop<readonly AppAction[]>) {
@@ -2434,7 +2447,8 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     let ended = () => {};
     const closed = new Promise<void>((r) => (ended = r));
     const [size, setSize] = signal({ width: options.width ?? 0, height: options.height ?? 0 });
-    const { style } = options;
+    const { style, title } = options;
+    const firstTitle = typeof title === "function" ? untrack(title) : title;
     const firstStyle = typeof style === "function" ? untrack(style) : style;
     const finish = () => {
       if (w) w.closed = true;
@@ -2444,7 +2458,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
+      { title: firstTitle, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
       (event) => {
         if (event.kind === "opened") {
           logStyleErrors(event.style_errors ?? []);
@@ -2466,6 +2480,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
               if (options.actions !== undefined) declare(opened, CONTENT, options.actions);
               appMenu(opened, options);
+              if (typeof title === "function") followTitle(opened, title, firstTitle);
               if (typeof style === "function") followStyle(style, firstStyle ?? "", setStyle);
             } finally {
               building = previous;

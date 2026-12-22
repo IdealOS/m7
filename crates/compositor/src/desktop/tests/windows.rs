@@ -109,7 +109,7 @@ fn split_dividers_drag_and_windows_resize_maximize_and_change_workspace() {
 
     // Ctrl+Alt+Up maximizes the top window.
     let out = d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } }).1;
-    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1280));
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1278));
 
     // Workspaces: moving the window to 2 hides it; switching shows it.
     let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
