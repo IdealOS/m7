@@ -398,7 +398,8 @@ fn a_canvas_that_stops_zooming_is_drawn_again_until_none_of_it_is_soft() {
     d.input(Input::Pinch { scale: 1.1 });
     let zooming = |d: &mut Desktop| d.draw_list().layers.iter().map(|l| l.zooming).max().unwrap();
     assert_eq!(zooming(&mut d), 1);
-    let start = Instant::now();
+    // Counted from the zoom itself: on a slow machine, now is some way past it.
+    let start = *d.zooming.values().next().unwrap();
     let at = |ms| start + Duration::from_millis(ms);
     d.set_soft(true);
     d.tick(at(20));

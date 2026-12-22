@@ -119,6 +119,12 @@ import { type ErrorsByKey, withError } from "./errors.ts";
 import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
   delayLabel,
+  pointerAccelerates,
+  pointerAcceleration,
+  pointerSpeed,
+  pointerSpeedLabel,
+  POINTER_SPEED_MAX,
+  POINTER_SPEED_MIN,
   rateLabel,
   repeatDelay,
   repeatRate,
@@ -972,25 +978,58 @@ function soundSection(shown: () => boolean): UiNode {
 }
 
 /** The settings the compositor follows for the mouse and keyboard: the scroll
- * wheel turned around, how far it scrolls (a multiple of its usual step),
+ * wheel turned around, how far it scrolls (a multiple of its usual step), how a
+ * mouse moves the pointer (on a device; macOS moves the hosted window's),
  * Caps Lock as another Control key, and how a held key repeats. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 const SCROLL_SPEED_KEY = "input.scroll_speed";
+const POINTER_SPEED_KEY = "input.pointer_speed";
+const POINTER_ACCELERATION_KEY = "input.pointer_acceleration";
 const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
 const REPEAT_DELAY_KEY = "input.key_repeat_delay";
 const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
 function mouseSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
+  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
   const [dragged, setDragged] = signal<number | null>(null);
   const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
   const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
+  const [draggedPointer, setDraggedPointer] = signal<number | null>(null);
+  const savePointer = latestOnly((v: number) => save(POINTER_SPEED_KEY, v));
+  const pointer = () => draggedPointer() ?? pointerSpeed(setting(POINTER_SPEED_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Mouse"),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Pointer speed", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: POINTER_SPEED_MIN,
+        max: POINTER_SPEED_MAX,
+        step: 0.1,
+        w: 200,
+        value: pointer,
+        onChange: (v) => {
+          setDraggedPointer(v);
+          savePointer(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => pointerSpeedLabel(pointer())),
+    ),
+    errorFor(POINTER_SPEED_KEY),
+    muted("How far moving the mouse moves the pointer."),
+    toggle({
+      label: "Pointer acceleration",
+      checked: () => pointerAccelerates(setting(POINTER_ACCELERATION_KEY)?.data.value),
+      onChange: (on) => void save(POINTER_ACCELERATION_KEY, pointerAcceleration(on)),
+    }),
+    errorFor(POINTER_ACCELERATION_KEY),
+    muted("Moving the mouse faster moves the pointer further. With this off, the pointer goes as far as the mouse does, however fast it's moved."),
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,

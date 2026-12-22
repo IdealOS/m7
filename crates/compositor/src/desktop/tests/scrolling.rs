@@ -168,6 +168,18 @@ fn the_key_repeat_settings_are_kept_for_the_backend() {
 }
 
 #[test]
+fn the_pointer_settings_are_kept_for_the_backend() {
+    use crate::input::{PointerAcceleration, PointerMotion};
+    let mut d = desk();
+    assert_eq!(d.pointer_motion(), PointerMotion::default(), "each device's own");
+    let motion = PointerMotion { speed: Some(0.5), acceleration: Some(PointerAcceleration::Flat) };
+    d.call(Call::PointerMotion { motion });
+    assert_eq!(d.pointer_motion(), motion);
+    d.call(Call::PointerMotion { motion: PointerMotion::default() });
+    assert_eq!(d.pointer_motion(), PointerMotion::default(), "and again once they're unset");
+}
+
+#[test]
 fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
     // A document's pages: a list the keyboard scrolls, with no selection,
     // whose rows show surfaces that take no input of their own.

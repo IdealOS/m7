@@ -86,6 +86,50 @@ pub fn scroll_speed(value: Option<&serde_json::Value>) -> f32 {
     }
 }
 
+/// The least and the most the pointer's speed may be (`input.pointer_speed`), as
+/// libinput counts it: 0 is a device's usual speed.
+pub const POINTER_SPEEDS: (f64, f64) = (-1.0, 1.0);
+
+/// How the pointer's speed follows the mouse's (`input.pointer_acceleration`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerAcceleration {
+    /// Moving the mouse faster moves the pointer further.
+    Adaptive,
+    /// The pointer goes as far as the mouse does, however fast it's moved.
+    Flat,
+}
+
+/// What the user set for how a mouse moves the pointer. `None` is what each
+/// device does by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PointerMotion {
+    /// Within [`POINTER_SPEEDS`].
+    pub speed: Option<f64>,
+    pub acceleration: Option<PointerAcceleration>,
+}
+
+impl PointerMotion {
+    /// What the `input.pointer_speed` and `input.pointer_acceleration` settings'
+    /// values ask for: a number, kept within [`POINTER_SPEEDS`], and `"adaptive"`
+    /// or `"flat"`. Anything else leaves that to the device.
+    pub fn from_settings(
+        speed: Option<&serde_json::Value>,
+        acceleration: Option<&serde_json::Value>,
+    ) -> PointerMotion {
+        PointerMotion {
+            speed: speed
+                .and_then(serde_json::Value::as_f64)
+                .filter(|v| v.is_finite())
+                .map(|v| v.clamp(POINTER_SPEEDS.0, POINTER_SPEEDS.1)),
+            acceleration: match acceleration.and_then(serde_json::Value::as_str) {
+                Some("adaptive") => Some(PointerAcceleration::Adaptive),
+                Some("flat") => Some(PointerAcceleration::Flat),
+                _ => None,
+            },
+        }
+    }
+}
+
 /// The media key for an XKB keysym (the `XF86Audio…` ones), if it is one.
 pub fn media_from_keysym(keysym: u32) -> Option<MediaKey> {
     Some(match keysym {
@@ -576,6 +620,29 @@ mod tests {
         assert_eq!(scroll_speed(Some(&json!(2.5))), 2.5);
         assert_eq!(scroll_speed(Some(&json!(0))), SCROLL_SPEEDS.0);
         assert_eq!(scroll_speed(Some(&json!(100))), SCROLL_SPEEDS.1);
+    }
+
+    #[test]
+    fn the_pointer_speed_is_a_number_within_bounds_or_the_devices_own() {
+        use serde_json::json;
+        let speed = |v| PointerMotion::from_settings(Some(&v), None).speed;
+        assert_eq!(PointerMotion::from_settings(None, None), PointerMotion::default());
+        assert_eq!(speed(json!(0.5)), Some(0.5));
+        assert_eq!(speed(json!(0)), Some(0.0));
+        assert_eq!(speed(json!(-7)), Some(POINTER_SPEEDS.0));
+        assert_eq!(speed(json!(7)), Some(POINTER_SPEEDS.1));
+        assert_eq!(speed(json!("fast")), None);
+        assert_eq!(speed(json!(null)), None);
+    }
+
+    #[test]
+    fn the_pointer_acceleration_is_adaptive_flat_or_the_devices_own() {
+        use serde_json::json;
+        let acceleration = |v| PointerMotion::from_settings(None, Some(&v)).acceleration;
+        assert_eq!(acceleration(json!("adaptive")), Some(PointerAcceleration::Adaptive));
+        assert_eq!(acceleration(json!("flat")), Some(PointerAcceleration::Flat));
+        assert_eq!(acceleration(json!("Flat")), None);
+        assert_eq!(acceleration(json!(true)), None);
     }
 
     /// The same key is Mod or Sys by the user's choice; what it does to the caret
