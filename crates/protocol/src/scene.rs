@@ -228,6 +228,7 @@ pub const SERVICE: &str = "compositor";
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
 /// | `raise_app`   | [`RaiseAppParams`]   | [`RaiseWindowResult`] |
+/// | `keep_window` | [`KeepWindowParams`] | null                 |
 /// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
@@ -352,6 +353,7 @@ pub mod method {
     pub const WAKE: &str = "wake";
     pub const ACTIVATE: &str = "activate";
     pub const RAISE_APP: &str = "raise_app";
+    pub const KEEP_WINDOW: &str = "keep_window";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
     pub const OFFER_SURFACE: &str = "offer_surface";
@@ -369,6 +371,21 @@ pub mod method {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RaiseWindowParams {
     pub window: u64,
+}
+
+/// Most bytes of `state` one window keeps.
+pub const MAX_KEPT: usize = 8 * 1024;
+
+/// Params of `keep_window`: what the asking app's window `window` is showing, in a
+/// form of the app's own. After a restart, session's `kept` hands it back to the
+/// app, which can show it again. It goes when the window closes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeepWindowParams {
+    pub window: u64,
+    /// At most [`MAX_KEPT`] bytes (more is refused, and what was kept before goes
+    /// too, being out of date); `None` keeps nothing.
+    pub state: Option<String>,
 }
 
 /// Params of `raise_app`: bring app `app`'s topmost window forward (restored if

@@ -459,6 +459,13 @@ impl Desktop {
                     Err(e) => fail(e),
                 });
             }
+            method::KEEP_WINDOW => {
+                let kept = parse(params).and_then(|p| self.keep_window(&from, p));
+                self.outbox.push(match kept {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
+                    Err(e) => fail(e),
+                });
+            }
             method::RAISE_APP => {
                 if !matches!(&from, Sender::Service(s) if s == protocol::session::SERVICE) {
                     let message = format!("only session may ask for {method}");

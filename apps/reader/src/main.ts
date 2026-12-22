@@ -17,12 +17,14 @@ import {
   signal,
   table,
   vstack,
+  windowsKept,
   type AppWindow,
   type Sort,
 } from "@idealos/sdk";
 import { dayText } from "../../../sdk/src/date.ts";
 import { openReader, type ReaderWindow } from "./reader.ts";
 import { SHELF_FIELDS, shelfFrom, sortShelf } from "./shelf.ts";
+import { docKept } from "./places.ts";
 import { places as remembered } from "./store.ts";
 import style from "./style.css";
 
@@ -38,18 +40,19 @@ const places = remembered();
 const shown = new Map<string, Promise<ReaderWindow | undefined>>();
 let hint: AppWindow | undefined;
 let heard = false;
+/** The windows from before a restart are being opened again. */
+let returning = false;
 
 /** Show Document `doc` in a window of its own, or bring back the one it's in;
- * at `at`, a link's place (`page=3&text=...`), if given. */
-function show(doc: string, at?: string): void {
+ * at `at`, a link's place (`page=3&text=...`), if given. Resolves once it's open. */
+async function show(doc: string, at?: string): Promise<void> {
   const place = links.parsePdfPlace(at);
   const had = shown.get(doc);
   if (had) {
-    void had.then((r) => {
-      if (!r) return;
-      void r.win.raise();
-      if (place) r.go(place);
-    });
+    const r = await had;
+    if (!r) return;
+    void r.win.raise();
+    if (place) r.go(place);
     return;
   }
   const win = openReader(doc, places, place).catch((e: unknown) => {
@@ -62,6 +65,7 @@ function show(doc: string, at?: string): void {
     shown.delete(doc);
     quitIfDone();
   });
+  await win;
 }
 
 const stop = opens.onOpen(
@@ -69,16 +73,34 @@ const stop = opens.onOpen(
     heard = true;
     if (type !== "Document") return;
     hint?.close();
-    show(doc, at);
+    void show(doc, at);
   },
   (error) => {
     if (error) console.error("Reader stopped hearing of documents:", error.message);
   },
 );
 
-setTimeout(() => {
-  if (!heard && shown.size === 0) void showHint();
-}, NOTHING_AFTER_MS);
+void comeBack().then(() => {
+  setTimeout(() => {
+    if (!heard && shown.size === 0 && hint === undefined) void showHint();
+  }, NOTHING_AFTER_MS);
+});
+
+/** After a restart, show the documents that were open, each at the page it was
+ * left at, and the list if that was too. One at a time, in the order they were
+ * opened, as that's how each window finds its place. */
+async function comeBack(): Promise<void> {
+  const docs = (await windowsKept()).map(docKept);
+  // The list alone is what the Reader opens anyway.
+  if (docs.every((d) => d === undefined)) return;
+  returning = true;
+  for (const doc of docs) {
+    if (doc !== undefined) await show(doc);
+    else if (hint === undefined) await showHint();
+  }
+  returning = false;
+  quitIfDone();
+}
 
 /** The PDFs in the library, in a table: a double-click or Return opens one. It
  * stays open beside the documents opened from it, and follows the library as
@@ -126,7 +148,7 @@ async function showHint(): Promise<void> {
           onSelectionChange: (rows) => setSelected(shelf()[rows[0] ?? -1]?.id),
           onActivate: (row) => {
             const e = shelf()[row];
-            if (e) show(e.id);
+            if (e) void show(e.id);
           },
         },
         (i) => {
@@ -146,12 +168,13 @@ async function showHint(): Promise<void> {
       ),
     );
   });
-  await hint.closed;
-  hint = undefined;
-  quitIfDone();
+  void hint.closed.then(() => {
+    hint = undefined;
+    quitIfDone();
+  });
 }
 
 /** With no window left, stop listening, so the Reader ends. */
 function quitIfDone(): void {
-  if (shown.size === 0 && hint === undefined) stop();
+  if (shown.size === 0 && hint === undefined && !returning) stop();
 }

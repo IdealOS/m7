@@ -916,6 +916,15 @@ fn windows_request(
     }
 }
 
+/// `kept`: what the asking app's windows kept before the restart.
+fn kept_request(keeper: &mut windows::Keeper, from: Option<&Sender>) -> Result<Value, BusError> {
+    let Some(Sender::App { app, .. }) = from else {
+        let message = "only an app's windows keep anything".to_owned();
+        return Err(BusError { code: code::PERMISSION_DENIED.into(), message });
+    };
+    Ok(json!(protocol::session::KeptResult { windows: keeper.take_kept(app) }))
+}
+
 /// Ask every running service to exit, wait up to `STOP_GRACE`, then kill the rest.
 fn stop_all(services: &mut [Service]) {
     for svc in services.iter_mut() {
@@ -1045,6 +1054,13 @@ fn main() {
                     let answer = windows_request(&mut keeper, req.from.as_ref(), &req.method, req.params);
                     if let Err(e) = l.respond(req.id, answer) {
                         say!("cannot answer {}: {e}", req.method);
+                    }
+                    continue;
+                }
+                if req.method == method::KEPT {
+                    let answer = kept_request(&mut keeper, req.from.as_ref());
+                    if let Err(e) = l.respond(req.id, answer) {
+                        say!("cannot answer kept: {e}");
                     }
                     continue;
                 }

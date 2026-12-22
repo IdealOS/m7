@@ -22,6 +22,7 @@ import {
   toolbar,
   vstack,
   type AppAction,
+  windowsKept,
   type WebLitePage,
   type WebLitePicture,
 } from "@idealos/sdk";
@@ -44,9 +45,11 @@ import {
 /** The window's actions, set once it's built: a function, so they follow the
  * signals they read. */
 let actions = (): AppAction[] => [];
+/** The address shown, likewise: kept, so the page comes back after a restart. */
+let showing = (): string | undefined => undefined;
 
 await openWindow(
-  { title: "Web Lite", width: 1000, height: 760, style, menu: [{ action: "find" }, { action: "web-lite.open-in-web" }], actions: () => actions() },
+  { title: "Web Lite", width: 1000, height: 760, style, menu: [{ action: "find" }, { action: "web-lite.open-in-web" }], actions: () => actions(), keep: () => showing() },
   () => {
     const [hist, setHist] = signal<History>(emptyHistory);
     const dispatch = (a: HistoryAction) => setHist(history(hist(), a));
@@ -169,6 +172,11 @@ await openWindow(
       { id: "zoom-reset", run: () => setTextScale(1) },
       { id: "web-lite.open-in-web", label: "Open in Web", enabled: !none(), run: openInWeb },
     ];
+
+    showing = () => current(hist());
+    void windowsKept().then(([url]) => {
+      if (typeof url === "string" && none()) go(url);
+    });
 
     // --- The window -------------------------------------------------------------
 
