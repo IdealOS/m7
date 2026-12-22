@@ -90,7 +90,17 @@ pub struct WindowPlane {
     tested: HashMap<Shape, bool>,
 }
 
+impl PlaneBuffer {
+    pub(super) fn bytes(&self) -> u64 {
+        super::display::dumb_bytes(&self.buffer)
+    }
+}
+
 impl WindowPlane {
+    pub fn buffer_bytes(&self) -> u64 {
+        self.buffers.iter().flatten().map(PlaneBuffer::bytes).sum()
+    }
+
     /// The overlay plane `crtc` can use with the highest `zpos` that takes
     /// ARGB8888, `alpha` and premultiplied blending, other than `not` (video's).
     pub fn find(

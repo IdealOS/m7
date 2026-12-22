@@ -748,6 +748,11 @@ struct ImageInstance {
     uv: [f32; 4],
 }
 
+/// The bytes a texture of `size` takes, at four a pixel.
+pub(crate) fn rgba_bytes((w, h): (u32, u32)) -> u64 {
+    u64::from(w) * u64::from(h) * 4
+}
+
 /// An image uploaded to the GPU, kept while it's drawn.
 struct GpuImage {
     bind_group: wgpu::BindGroup,
@@ -757,6 +762,8 @@ struct GpuImage {
     /// The pixels' size: a blob decoded again bigger (shown larger than before)
     /// is uploaded again.
     size: (u32, u32),
+    /// Its pixels are a texture of its own, not a shader node's or a shared frame's.
+    own: bool,
 }
 
 /// A picture being uploaded a strip of rows at a time, ahead of being shown
@@ -1741,6 +1748,28 @@ impl Renderer {
         self.effects.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
     }
 
+    /// The GPU memory its textures take, by kind, each texture in one: every kind but
+    /// the display's own buffers and the frames services share, which it only borrows.
+    pub fn gpu_memory(&self) -> protocol::scene::CompositorGpuMemory {
+        let layers = |l: &Option<crate::buffered::LayerBuffers>| {
+            l.as_ref().map_or(0, |l| l.bytes() + l.scratch_bytes())
+        };
+        let images = self.images.values().filter(|i| i.own).map(|i| rgba_bytes(i.size)).sum::<u64>();
+        let backdrop = self.backdrop_cache.texture.as_ref().map_or(0, |(size, _, _)| rgba_bytes(*size));
+        let converted = self.video_targets.values().map(|v| {
+            let size = v.texture().size();
+            rgba_bytes((size.width, size.height))
+        });
+        protocol::scene::CompositorGpuMemory {
+            windows: layers(&self.layers),
+            images: images + self.partial_bytes() as u64 + self.shaders.picture_bytes(),
+            text: self.atlas.texture_bytes() + self.curves.texture_bytes() + self.stills.kept().0,
+            effects: layers(&self.effects) + self.groups.bytes() + self.shaders.target_bytes() + backdrop,
+            surfaces: converted.sum(),
+            ..Default::default()
+        }
+    }
+
     /// Put the frame together with [`crate::buffered`] for its layers with effects,
     /// when not buffered: returns `None` (and frees their textures) if none has one.
     #[allow(clippy::too_many_arguments)]
@@ -1856,7 +1885,8 @@ impl Renderer {
         let view = p.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("image", &view, device);
         // Drawn next frame: kept until then like an image drawn this one.
-        self.images.insert(blob.to_owned(), GpuImage { bind_group, used: true, flip: false, size });
+        self.images
+            .insert(blob.to_owned(), GpuImage { bind_group, used: true, flip: false, size, own: true });
         true
     }
 
@@ -1878,7 +1908,10 @@ impl Renderer {
             );
             let Some(view) = self.shaders.run(device, queue, spec, size, scale) else { return false };
             let bind_group = self.image_bind_group("shader node", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+            self.images.insert(
+                item.blob.clone(),
+                GpuImage { bind_group, used: true, flip: false, size, own: false },
+            );
             return true;
         }
         let size = item.pixels.as_ref().map(|p| (p.width, p.height));
@@ -1917,7 +1950,8 @@ impl Renderer {
                 }
             };
             let bind_group = self.image_bind_group("shared image", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size });
+            self.images
+                .insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size, own: false });
             return true;
         }
         let Some(img) = &item.pixels else { return false };
@@ -1950,7 +1984,8 @@ impl Renderer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("image", &view, device);
         let size = (img.width, img.height);
-        self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+        self.images
+            .insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size, own: true });
         true
     }
 

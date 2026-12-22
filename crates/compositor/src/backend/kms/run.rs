@@ -282,6 +282,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             crate::stats::log_phases(&timer, opts.continuous);
             desktop.scene.apply(demo::hud(&summary));
             desktop.set_frame_stats(timer.stats());
+            desktop.set_gpu_memory({
+                let mut held = target.gpu_memory();
+                held.display += display.buffer_bytes();
+                for a in aliases.iter().chain(display.canvas_aliases()) {
+                    let (count, claim) = a.claimed();
+                    held.aliases += count;
+                    held.aliases_claim += claim;
+                }
+                held
+            });
             timer.reset_window();
             if now >= next_alias_report
                 && let Some(line) = aliases.as_mut().and_then(Aliases::report)

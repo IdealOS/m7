@@ -44,6 +44,8 @@ pub enum ProcessSort {
     Cpu,
     /// Largest resident memory first.
     Memory,
+    /// Most GPU memory first; processes with none last, busiest first.
+    Gpu,
 }
 
 /// Params of `sample` and `watch`. All optional: `{}` or null asks for no processes.
@@ -108,6 +110,21 @@ pub struct Memory {
     pub cached: u64,
     pub swap_total: u64,
     pub swap_used: u64,
+    /// The kernel's contiguous memory (CMA), which on a Pi holds the display's
+    /// buffers. Null on a kernel that keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cma: Option<Cma>,
+}
+
+/// The contiguous memory area (CMA), in bytes. Part of `Memory::total`, not beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Cma {
+    pub total: u64,
+    /// What nothing holds at all. The kernel lends free CMA to the page cache and
+    /// takes it back when a buffer needs it, so a small figure here doesn't mean
+    /// that it has run out.
+    pub free: u64,
 }
 
 /// The GPU.
@@ -124,6 +141,43 @@ pub struct Gpu {
     /// `bin`, `render`, `tfu`, `csd`, `cache_clean` and `cpu`.
     #[serde(default)]
     pub engines: Vec<GpuEngine>,
+    /// The memory its buffers take, over every process. Read along with the
+    /// processes, so it can be null when none are asked for, and is where the kernel's driver doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<GpuMemory>,
+}
+
+/// The memory the GPU's buffers take, over every process, in bytes, from the DRM
+/// `fdinfo` of each open client.
+///
+/// The kernel gives each client's sizes and not which buffers they are, so a buffer
+/// that two clients share can't be recognised, and the total is an estimate between
+/// two bounds. `at_least` counts every client's own memory, and of the shared only
+/// the client with the most of it: exact when one client (the compositor) holds
+/// every shared buffer. `at_most` counts each client's shared memory as its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GpuMemory {
+    pub at_least: u64,
+    pub at_most: u64,
+    /// How many clients (opens of the GPU's device) that is.
+    pub clients: u32,
+}
+
+/// The GPU memory of one process's clients, in bytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ProcessGpuMemory {
+    /// Every buffer it has open, those it shares included.
+    pub total: u64,
+    /// Of `total`, the buffers shared with another process or device, such as a web
+    /// page's frames or the display's. They count in each process that has them.
+    pub shared: u64,
+    /// Of `total`, what has memory behind it now, as the driver counts it (V3D
+    /// leaves out buffers imported from elsewhere, so there it's `total - shared`);
+    /// null where it doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resident: Option<u64>,
 }
 
 /// One GPU engine (a V3D queue).
@@ -188,6 +242,10 @@ pub struct Process {
     /// Resident memory, in bytes.
     pub memory: u64,
     pub threads: u32,
+    /// Its GPU memory. Null when it doesn't have the GPU open, or where the kernel's
+    /// driver doesn't say (then `Gpu::memory` is null too).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_memory: Option<ProcessGpuMemory>,
 }
 
 #[cfg(test)]
@@ -204,8 +262,8 @@ mod tests {
     }
 
     #[test]
-    fn an_unmeasured_gpu_leaves_busy_out() {
-        let g = Gpu { driver: "virtio_gpu".into(), busy: None, engines: vec![] };
+    fn an_unmeasured_gpu_leaves_busy_and_memory_out() {
+        let g = Gpu { driver: "virtio_gpu".into(), busy: None, engines: vec![], memory: None };
         assert_eq!(serde_json::to_value(&g).unwrap(), json!({"driver": "virtio_gpu", "engines": []}));
     }
 }

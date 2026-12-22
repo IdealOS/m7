@@ -219,6 +219,7 @@ pub const SERVICE: &str = "compositor";
 /// | `ask_passphrase` | [`AskPassphraseParams`] | [`AskPassphraseResult`] |
 /// | `ask_print`   | [`AskPrintParams`]   | [`AskPrintResult`] |
 /// | `screen`      | none                 | [`ScreenInfo`] |
+/// | `gpu_memory`  | none                 | [`CompositorGpuMemory`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
@@ -318,6 +319,7 @@ pub mod method {
     pub const ASK_PASSPHRASE: &str = "ask_passphrase";
     pub const ASK_PRINT: &str = "ask_print";
     pub const SCREEN: &str = "screen";
+    pub const GPU_MEMORY: &str = "gpu_memory";
     pub const CHECK_STYLE: &str = "check_style";
     pub const SET_STYLE: &str = "set_style";
     pub const ANSWER_CLOSE: &str = "answer_close";
@@ -660,6 +662,52 @@ pub struct InspectMemory {
     /// Its surfaces' frame buffers (a web page's), shared with the service
     /// that draws them.
     pub surfaces: u64,
+}
+
+/// Result of `gpu_memory`: the GPU memory the compositor holds, in bytes, by its own
+/// count as of the last second or so. No buffer is in two kinds, so they add up to
+/// `total`.
+///
+/// It counts pixels: textures, and the buffers the display shows. The driver's own
+/// padding, its copies (V3D copies a shared frame to sample it) and small vertex and
+/// uniform buffers aren't in it, so the kernel's figure for the process (sysmond's
+/// `gpu_memory`) is larger.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CompositorGpuMemory {
+    /// All of the kinds below together.
+    pub total: u64,
+    /// The buffers windows are drawn into, when they have their own.
+    pub windows: u64,
+    /// Pictures uploaded to draw from, and those part uploaded.
+    pub images: u64,
+    /// The glyph atlases, large glyphs' curves, and curves kept as pixels.
+    pub text: u64,
+    /// Groups and windows with effects, shader nodes and their blurs, and the
+    /// desktop's gradient kept as a picture.
+    pub effects: u64,
+    /// Frames services share with it (web pages, video), and each video's latest
+    /// frame converted to RGB. The service that made a frame has the same memory
+    /// open, so it counts there too.
+    pub surfaces: u64,
+    /// The buffers the display shows: the screen's, the cursor's and those on planes
+    /// of their own. With no direct scanout, also the picture frames are drawn into
+    /// and read back through. 0 in a window on a computer.
+    pub display: u64,
+    /// The display's buffers imported again in part, to draw only what changed, and
+    /// kept for the next frame. They take no memory, and aren't in `total`.
+    pub aliases: u32,
+    /// What those count for against the GPU driver's limit: V3D's counts each as the
+    /// whole of its buffer, and refuses to allocate past half the RAM.
+    pub aliases_claim: u64,
+}
+
+impl CompositorGpuMemory {
+    /// With `total` made the sum of the kinds.
+    pub fn summed(mut self) -> CompositorGpuMemory {
+        self.total = self.windows + self.images + self.text + self.effects + self.surfaces + self.display;
+        self
+    }
 }
 
 /// Result of `inspect_windows`: every app window, frontmost first.

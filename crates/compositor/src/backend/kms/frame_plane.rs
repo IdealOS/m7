@@ -107,6 +107,11 @@ pub struct FramePlane {
 }
 
 impl FramePlane {
+    /// The bytes of the background's buffers. The frame's are the screen's.
+    pub fn buffer_bytes(&self) -> u64 {
+        self.backgrounds.iter().flatten().map(|(b, _)| b.bytes()).sum()
+    }
+
     /// The plane.
     pub fn plane(&self) -> plane::Handle {
         self.plane

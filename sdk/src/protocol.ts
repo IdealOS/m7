@@ -996,6 +996,17 @@ export type CloseOutcome =
   /** The app kept it open. */
   | "refuse";
 
+/** The contiguous memory area (CMA), in bytes. Part of `Memory::total`, not beside it. */
+export type Cma = {
+  total: number;
+  /**
+   * What nothing holds at all. The kernel lends free CMA to the page cache and
+   * takes it back when a buffer needs it, so a small figure here doesn't mean
+   * that it has run out.
+   */
+  free: number;
+};
+
 /** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
 export type Colour = {
   /** Full range (0–255) rather than limited (16–235 for luma, 16–240 for chroma). */
@@ -1025,6 +1036,54 @@ export type CompactResult = {
   change_sets: number;
   blobs: number;
   blob_bytes: number;
+};
+
+/**
+ * Result of `gpu_memory`: the GPU memory the compositor holds, in bytes, by its own
+ * count as of the last second or so. No buffer is in two kinds, so they add up to
+ * `total`.
+ *
+ * It counts pixels: textures, and the buffers the display shows. The driver's own
+ * padding, its copies (V3D copies a shared frame to sample it) and small vertex and
+ * uniform buffers aren't in it, so the kernel's figure for the process (sysmond's
+ * `gpu_memory`) is larger.
+ */
+export type CompositorGpuMemory = {
+  /** All of the kinds below together. */
+  total: number;
+  /** The buffers windows are drawn into, when they have their own. */
+  windows: number;
+  /** Pictures uploaded to draw from, and those part uploaded. */
+  images: number;
+  /** The glyph atlases, large glyphs' curves, and curves kept as pixels. */
+  text: number;
+  /**
+   * Groups and windows with effects, shader nodes and their blurs, and the
+   * desktop's gradient kept as a picture.
+   */
+  effects: number;
+  /**
+   * Frames services share with it (web pages, video), and each video's latest
+   * frame converted to RGB. The service that made a frame has the same memory
+   * open, so it counts there too.
+   */
+  surfaces: number;
+  /**
+   * The buffers the display shows: the screen's, the cursor's and those on planes
+   * of their own. With no direct scanout, also the picture frames are drawn into
+   * and read back through. 0 in a window on a computer.
+   */
+  display: number;
+  /**
+   * The display's buffers imported again in part, to draw only what changed, and
+   * kept for the next frame. They take no memory, and aren't in `total`.
+   */
+  aliases: number;
+  /**
+   * What those count for against the GPU driver's limit: V3D's counts each as the
+   * whole of its buffer, and refuses to allocate past half the RAM.
+   */
+  aliases_claim: number;
 };
 
 /**
@@ -1537,10 +1596,33 @@ export type Gpu = {
    * `bin`, `render`, `tfu`, `csd`, `cache_clean` and `cpu`.
    */
   engines?: GpuEngine[];
+  /**
+   * The memory its buffers take, over every process. Read along with the
+   * processes, so it can be null when none are asked for, and is where the kernel's driver doesn't
+   * say.
+   */
+  memory?: GpuMemory | null;
 };
 
 /** One GPU engine (a V3D queue). */
 export type GpuEngine = { name: string; busy: number };
+
+/**
+ * The memory the GPU's buffers take, over every process, in bytes, from the DRM
+ * `fdinfo` of each open client.
+ *
+ * The kernel gives each client's sizes and not which buffers they are, so a buffer
+ * that two clients share can't be recognised, and the total is an estimate between
+ * two bounds. `at_least` counts every client's own memory, and of the shared only
+ * the client with the most of it: exact when one client (the compositor) holds
+ * every shared buffer. `at_most` counts each client's shared memory as its own.
+ */
+export type GpuMemory = {
+  at_least: number;
+  at_most: number;
+  /** How many clients (opens of the GPU's device) that is. */
+  clients: number;
+};
 
 /** One grant. */
 export type Grant = {
@@ -2275,6 +2357,11 @@ export type Memory = {
   cached: number;
   swap_total: number;
   swap_used: number;
+  /**
+   * The kernel's contiguous memory (CMA), which on a Pi holds the display's
+   * buffers. Null on a kernel that keeps none.
+   */
+  cma?: Cma | null;
 };
 
 /** One bus frame's JSON. */
@@ -3169,6 +3256,28 @@ export type Process = {
   threads: number;
   /** The app it runs, for an `app-host`. */
   app?: string | null;
+  /**
+   * Its GPU memory. Null when it doesn't have the GPU open, or where the kernel's
+   * driver doesn't say (then `Gpu::memory` is null too).
+   */
+  gpu_memory?: ProcessGpuMemory | null;
+};
+
+/** The GPU memory of one process's clients, in bytes. */
+export type ProcessGpuMemory = {
+  /** Every buffer it has open, those it shares included. */
+  total: number;
+  /**
+   * Of `total`, the buffers shared with another process or device, such as a web
+   * page's frames or the display's. They count in each process that has them.
+   */
+  shared: number;
+  /**
+   * Of `total`, what has memory behind it now, as the driver counts it (V3D
+   * leaves out buffers imported from elsewhere, so there it's `total - shared`);
+   * null where it doesn't say.
+   */
+  resident?: number | null;
 };
 
 /** How to order the processes in a sample. */
@@ -3176,7 +3285,9 @@ export type ProcessSort =
   /** Busiest first. */
   | "cpu"
   /** Largest resident memory first. */
-  | "memory";
+  | "memory"
+  /** Most GPU memory first; processes with none last, busiest first. */
+  | "gpu";
 
 /** How far something has got: `done` of `total` (if known) `unit`s. */
 export type Progress = {

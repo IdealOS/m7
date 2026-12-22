@@ -242,6 +242,11 @@ impl LayerBuffers {
         self.buffers.values().map(Buffer::bytes).sum()
     }
 
+    /// The bytes of the texture parts of buffers are redrawn through.
+    pub(crate) fn scratch_bytes(&self) -> u64 {
+        self.scratch.as_ref().map_or(0, |s| crate::render::rgba_bytes(s.size))
+    }
+
     /// [`Self::bytes`] by the root child each layer was drawn from (a window's
     /// frame), its parts (a dialog's) added together.
     pub(crate) fn bytes_by_root(&self) -> HashMap<NodeId, u64> {
@@ -1559,6 +1564,24 @@ mod tests {
         assert_eq!(front % u64::from(STEP * STEP * 4), 0);
         t.set_buffered(false);
         assert!(t.buffer_bytes_by_root().is_empty());
+    }
+
+    #[test]
+    fn the_renderers_memory_is_counted_by_kind_and_once() {
+        let mut scene = demo(1200.0, 800.0);
+        let Some(mut t) = target(1200, 800) else { return };
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        let m = t.gpu_memory();
+        assert!(m.windows >= t.buffer_bytes() && t.buffer_bytes() > 0);
+        assert!(m.text >= 256 * 256 * 5, "both glyph atlases, at their smallest: {m:?}");
+        // What frames are drawn into, and as much again to read them back.
+        assert!(m.display >= 2 * 1200 * 800 * 4 && m.display < 3 * 1200 * 800 * 4, "{m:?}");
+        assert_eq!((m.images, m.surfaces, m.aliases), (0, 0, 0));
+        scene.apply(SceneOp::Destroy { id: front(&scene) });
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        assert!(t.gpu_memory().windows < m.windows, "a closed window's goes");
+        t.set_buffered(false);
+        assert_eq!(t.gpu_memory().windows, 0);
     }
 
     #[test]

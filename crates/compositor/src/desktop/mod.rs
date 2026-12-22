@@ -1092,6 +1092,7 @@ pub struct Desktop {
     curve_threshold: f32,
     /// The frames of the last whole second, for the `screen` method.
     frame_stats: protocol::scene::FrameStats,
+    gpu_memory: protocol::scene::CompositorGpuMemory,
     /// Whether `inspect_input` may feed input in: off unless the backend was
     /// started with `--inject`.
     injected_input: bool,
@@ -1250,6 +1251,7 @@ impl Desktop {
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
+            gpu_memory: Default::default(),
             injected_input: false,
             revealing: HashMap::new(),
             zooming: HashMap::new(),
@@ -1377,6 +1379,15 @@ impl Desktop {
     /// with `screen`.
     pub fn set_frame_stats(&mut self, stats: protocol::scene::FrameStats) {
         self.frame_stats = stats;
+    }
+
+    /// The GPU memory the renderer and the display hold, which tools and sysmond read
+    /// with `gpu_memory`: the backends' to pass on about once a second. The surfaces'
+    /// shared frames are added here, as the desktop holds those, whether the GPU or
+    /// a display plane shows them.
+    pub fn set_gpu_memory(&mut self, mut held: protocol::scene::CompositorGpuMemory) {
+        held.surfaces += self.surfaces.values().map(surface::View::shared_bytes).sum::<u64>();
+        self.gpu_memory = held.summed();
     }
 
     /// The backends' last frame drew curves of a canvas being zoomed soft, that

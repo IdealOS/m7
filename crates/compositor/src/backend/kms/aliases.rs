@@ -14,6 +14,8 @@ pub struct Aliases {
     buffers: Vec<OwnedFd>,
     /// The buffers' row pitch in bytes.
     pitch: u32,
+    /// The bytes of each buffer.
+    buffer_bytes: u64,
     /// The aliases kept, most recently used last, at most `keep` of them.
     kept: Vec<Kept>,
     keep: usize,
@@ -48,11 +50,13 @@ impl Aliases {
                 alias::OFFSET_ALIGN
             ));
         }
+        let buffer_bytes = u64::from(pitch) * u64::from(rows);
         Ok(Aliases {
             buffers,
             pitch,
+            buffer_bytes,
             kept: Vec::new(),
-            keep: alias::keep(u64::from(pitch) * u64::from(rows), claim),
+            keep: alias::keep(buffer_bytes, claim),
             imports: 0,
             import_time: Duration::ZERO,
             slowest: Duration::ZERO,
@@ -129,6 +133,12 @@ impl Aliases {
     pub fn failed(&mut self) -> bool {
         self.failures += 1;
         self.failures >= GIVE_UP
+    }
+
+    /// How many aliases are kept, and what they count for against the driver's limit:
+    /// each as the whole of its buffer (see [`alias::keep`]).
+    pub fn claimed(&self) -> (u32, u64) {
+        (self.kept.len() as u32, self.kept.len() as u64 * self.buffer_bytes)
     }
 
     /// A line on imports and reuses since the last report, if there were any.

@@ -1826,6 +1826,27 @@
         }
       ]
     },
+    "Cma": {
+      "description": "The contiguous memory area (CMA), in bytes. Part of `Memory::total`, not beside it.",
+      "properties": {
+        "free": {
+          "description": "What nothing holds at all. The kernel lends free CMA to the page cache and\ntakes it back when a buffer needs it, so a small figure here doesn't mean\nthat it has run out.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "free"
+      ],
+      "type": "object"
+    },
     "Colour": {
       "description": "How a video frame's YCbCr values map to RGB: the matrix and the range of values.",
       "properties": {
@@ -1904,6 +1925,77 @@
         "change_sets",
         "blobs",
         "blob_bytes"
+      ],
+      "type": "object"
+    },
+    "CompositorGpuMemory": {
+      "description": "Result of `gpu_memory`: the GPU memory the compositor holds, in bytes, by its own\ncount as of the last second or so. No buffer is in two kinds, so they add up to\n`total`.\n\nIt counts pixels: textures, and the buffers the display shows. The driver's own\npadding, its copies (V3D copies a shared frame to sample it) and small vertex and\nuniform buffers aren't in it, so the kernel's figure for the process (sysmond's\n`gpu_memory`) is larger.",
+      "properties": {
+        "aliases": {
+          "description": "The display's buffers imported again in part, to draw only what changed, and\nkept for the next frame. They take no memory, and aren't in `total`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "aliases_claim": {
+          "description": "What those count for against the GPU driver's limit: V3D's counts each as the\nwhole of its buffer, and refuses to allocate past half the RAM.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "display": {
+          "description": "The buffers the display shows: the screen's, the cursor's and those on planes\nof their own. With no direct scanout, also the picture frames are drawn into\nand read back through. 0 in a window on a computer.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "effects": {
+          "description": "Groups and windows with effects, shader nodes and their blurs, and the\ndesktop's gradient kept as a picture.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "images": {
+          "description": "Pictures uploaded to draw from, and those part uploaded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "surfaces": {
+          "description": "Frames services share with it (web pages, video), and each video's latest\nframe converted to RGB. The service that made a frame has the same memory\nopen, so it counts there too.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "description": "The glyph atlases, large glyphs' curves, and curves kept as pixels.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "All of the kinds below together.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "windows": {
+          "description": "The buffers windows are drawn into, when they have their own.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "windows",
+        "images",
+        "text",
+        "effects",
+        "surfaces",
+        "display",
+        "aliases",
+        "aliases_claim"
       ],
       "type": "object"
     },
@@ -3227,6 +3319,17 @@
             "$ref": "#/$defs/GpuEngine"
           },
           "type": "array"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GpuMemory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The memory its buffers take, over every process. Read along with the\nprocesses, so it can be null when none are asked for, and is where the kernel's driver doesn't say."
         }
       },
       "required": [
@@ -3248,6 +3351,33 @@
       "required": [
         "name",
         "busy"
+      ],
+      "type": "object"
+    },
+    "GpuMemory": {
+      "description": "The memory the GPU's buffers take, over every process, in bytes, from the DRM\n`fdinfo` of each open client.\n\nThe kernel gives each client's sizes and not which buffers they are, so a buffer\nthat two clients share can't be recognised, and the total is an estimate between\ntwo bounds. `at_least` counts every client's own memory, and of the shared only\nthe client with the most of it: exact when one client (the compositor) holds\nevery shared buffer. `at_most` counts each client's shared memory as its own.",
+      "properties": {
+        "at_least": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "at_most": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "clients": {
+          "description": "How many clients (opens of the GPU's device) that is.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at_least",
+        "at_most",
+        "clients"
       ],
       "type": "object"
     },
@@ -5403,6 +5533,17 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "cma": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cma"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kernel's contiguous memory (CMA), which on a Pi holds the display's\nbuffers. Null on a kernel that keeps none."
         },
         "swap_total": {
           "format": "uint64",
@@ -7640,6 +7781,17 @@
           "format": "float",
           "type": "number"
         },
+        "gpu_memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessGpuMemory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its GPU memory. Null when it doesn't have the GPU open, or where the kernel's\ndriver doesn't say (then `Gpu::memory` is null too)."
+        },
         "memory": {
           "description": "Resident memory, in bytes.",
           "format": "uint64",
@@ -7670,6 +7822,37 @@
       ],
       "type": "object"
     },
+    "ProcessGpuMemory": {
+      "description": "The GPU memory of one process's clients, in bytes.",
+      "properties": {
+        "resident": {
+          "description": "Of `total`, what has memory behind it now, as the driver counts it (V3D\nleaves out buffers imported from elsewhere, so there it's `total - shared`);\nnull where it doesn't say.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "shared": {
+          "description": "Of `total`, the buffers shared with another process or device, such as a web\npage's frames or the display's. They count in each process that has them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Every buffer it has open, those it shares included.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "shared"
+      ],
+      "type": "object"
+    },
     "ProcessSort": {
       "description": "How to order the processes in a sample.",
       "oneOf": [
@@ -7681,6 +7864,11 @@
         {
           "const": "memory",
           "description": "Largest resident memory first.",
+          "type": "string"
+        },
+        {
+          "const": "gpu",
+          "description": "Most GPU memory first; processes with none last, busiest first.",
           "type": "string"
         }
       ]

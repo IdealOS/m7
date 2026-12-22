@@ -745,7 +745,8 @@ it). It reads only while asked: for a `sample`, or while a `watch` is open.
 | `activity` | none; streamed or not | `{activities}`: the background work going on now, then as it changes |
 
 `processes` is how many processes to list (0, the default, lists none; at most
-200), busiest first, or largest first with `sort: "memory"`. A sample is
+200), busiest first, largest first with `sort: "memory"`, or most GPU memory first
+with `sort: "gpu"`. A sample is
 `{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, net,
 process_count, processes}`, rates over `interval_secs` since sysmond's previous
 reading:
@@ -753,24 +754,42 @@ reading:
 - `cpu`: `{busy, cores, load}`: the fraction of time not idle (0 to 1), overall
   and per core (from `/proc/stat`; iowait counts as idle), and the 1, 5 and 15
   minute load averages.
-- `memory`: `{total, available, used, cached, swap_total, swap_used}` in bytes,
-  `used` being `total - available` (`/proc/meminfo`).
-- `gpu`: `{driver, busy?, engines}`, or absent with no DRM device. On a Pi 4
+- `memory`: `{total, available, used, cached, swap_total, swap_used, cma?}` in
+  bytes, `used` being `total - available` (`/proc/meminfo`). `cma` is `{total,
+  free}` of the kernel's contiguous area, where a Pi keeps the display's buffers; it's
+  part of `total`. The kernel lends free CMA to the page cache and takes it back
+  when a buffer needs it, so a small `free` doesn't mean it has run out.
+- `gpu`: `{driver, busy?, engines, memory?}`, or absent with no DRM device. On a Pi 4
   (V3D, Linux 6.8 on) `busy` is the busiest engine's share of the time and
   `engines` lists each queue (`bin`, `render`, `tfu`, `csd`, `cache_clean`,
   `cpu`), from the driver's `gpu_stats`. Elsewhere (QEMU's `virtio_gpu`, a
   Pi 3's vc4) the kernel keeps no busy counter: `busy` is absent and nothing is
-  guessed. GPU memory and per-process GPU time aren't reported.
+  guessed. Per-process GPU time isn't reported.
+- `gpu.memory`: `{at_least, at_most, clients}`, the bytes of every process's GPU
+  buffers, read along with the processes (so ask for some). It comes from the DRM
+  `fdinfo` of each open client, counted once by its `drm-client-id` and device
+  however many descriptors are on it. The kernel gives sizes and not which buffers
+  they are, so buffers two clients share can't be matched up and the total is an
+  **estimate between two bounds**: `at_least` is every client's private memory plus
+  the largest client's shared memory, and `at_most` adds every client's shared
+  memory. `at_least` is right when one client has every shared buffer, as the
+  compositor does. Absent where the driver doesn't say (nothing is guessed, and it's
+  never 0 for that). Memory allocated only on the Pi's display device (vc4), which
+  has no such counter, isn't in it; the display's buffers are, as the GPU opens them.
 - `volumes`: `{mount, total, available, used}` for `/` and `/data` (statvfs).
 - `disks`: `{name, read_rate, write_rate, read_total, written_total}` for whole
   disks (`mmcblk0`, `vda`; not partitions, RAM disks or loops), in bytes
   (`/proc/diskstats`).
 - `net`: `{name, rx_rate, tx_rate, rx_total, tx_total}` per interface but
   loopback (`/proc/net/dev`).
-- `processes`: `{pid, name, app?, cpu, memory, threads}`. `name` is the
+- `processes`: `{pid, name, app?, cpu, memory, threads, gpu_memory?}`. `name` is the
   program's file name; an `app-host` also carries its `app` id. Nothing else
   from a command line is sent. `cpu` is in cores (1.0 is one core kept busy), and
-  `memory` is resident bytes.
+  `memory` is resident bytes. `gpu_memory` is `{total, shared, resident?}` in bytes,
+  its DRM clients added up; `shared` buffers (a web page's frames, the display's) are in
+  `total` and count in each process that has them, so adding up the processes counts
+  them more than once. V3D's `resident` leaves out imported buffers. Absent for a
+  process without the GPU open, and where `gpu.memory` is.
 
 **Background work.** A service doing slow work for apps (an import, a mail sync,
 loading pictures) publishes `{service, id, title, progress?, ended?}` on
@@ -1116,11 +1135,25 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `capture_chord` | `{window}` | `{chord?}`, once keys with Mod, Sys or Alt are pressed in the asking app's window `window`; they do nothing else. None after Escape or a click. Only Settings may ask |
 | `watch_devices` (streamed) | `{window}` | `{kind: "devices", devices: [{id, name}]}`, the keyboards and macro pads plugged in, now and as they change; and while the asking app's window `window` is on top, `{kind: "pressed", device, button}` for a pad's button, which does nothing else. Only Settings may ask |
 | `screen` | none | `{width, height, workspace, workspaces}` |
+| `gpu_memory` | none | `{total, windows, images, text, effects, surfaces, display, aliases, aliases_claim}`: the GPU memory the compositor holds, below |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css, fonts}`: the built-in system sheet, and the font families installed |
 | `prompt` | for permd only | the user's answer |
 | `ask_print` | for printd only: `{name, title, pages?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog. Cancelling the request takes the dialog down |
+
+`gpu_memory` is the compositor's own count, in bytes, made about once a second:
+`windows` (the buffers windows are drawn into), `images` (pictures uploaded),
+`text` (glyph atlases, large glyphs' curves and curves kept as pixels), `effects`
+(groups and windows with effects, shader nodes, the desktop's gradient kept as a
+picture), `surfaces` (frames shared by services, and video converted to RGB) and
+`display` (the buffers the display shows, on every plane). No buffer is in two of
+them, and `total` is their sum. The `surfaces` are the service's memory too. It's less
+than the kernel's figure for the process (`sysmon`'s `gpu_memory`), which has the
+driver's padding, copies and small buffers. `aliases` are parts of the display's
+buffers imported again to draw only what changed: they take no memory and aren't in
+`total`, but V3D's driver counts each as its whole buffer, `aliases_claim` in all, and
+refuses to allocate past half the RAM. Asking draws nothing.
 
 The clipboard holds one item in the forms it was copied in. `text` is always
 there (empty for a picture with no words), so a target that takes only text

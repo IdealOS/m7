@@ -229,6 +229,11 @@ fn fourcc_name(code: u32) -> String {
     code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
 }
 
+/// The bytes a dumb buffer takes: its rows, in whole pages, as the kernel makes it.
+pub(super) fn dumb_bytes(b: &DumbBuffer) -> u64 {
+    (u64::from(b.pitch()) * u64::from(b.size().1)).next_multiple_of(4096)
+}
+
 struct Cursor {
     buffer: DumbBuffer,
     hotspot: (i32, i32),
@@ -489,6 +494,20 @@ impl Display {
     /// until then the back buffer is still on screen.
     pub fn back_index(&self) -> usize {
         self.back
+    }
+
+    /// The bytes of every buffer made for the display: the screen's, the cursor's and
+    /// the planes'. The GPU draws into the same memory, so none of it is the
+    /// renderer's too.
+    pub fn buffer_bytes(&self) -> u64 {
+        let screen: u64 = self.buffers.iter().map(|b| dumb_bytes(&b.buffer)).sum();
+        let cursor = self.cursor.as_ref().map_or(0, |c| dumb_bytes(&c.buffer));
+        screen + cursor + self.atomic.as_ref().map_or(0, Atomic::buffer_bytes)
+    }
+
+    /// The canvas plane's aliases of its buffers, if it has any.
+    pub fn canvas_aliases(&self) -> Option<&super::aliases::Aliases> {
+        self.atomic.as_ref().and_then(Atomic::canvas_aliases)
     }
 
     /// Each scanout buffer as a dma-buf, with its row pitch in bytes, in buffer order,

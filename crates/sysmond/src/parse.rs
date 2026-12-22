@@ -46,12 +46,15 @@ pub struct MemInfo {
     pub cached: u64,
     pub swap_total: u64,
     pub swap_free: u64,
+    /// The contiguous area's total and free; None on a kernel without one.
+    pub cma: Option<(u64, u64)>,
 }
 
 /// `/proc/meminfo` (values are in kB, meaning KiB).
 pub fn meminfo(text: &str) -> MemInfo {
     let mut m = MemInfo::default();
     let mut free = None;
+    let (mut cma_total, mut cma_free) = (0, None);
     for line in text.lines() {
         let Some((key, rest)) = line.split_once(':') else { continue };
         let Some(kb) = rest.split_ascii_whitespace().next().and_then(|v| v.parse::<u64>().ok()) else {
@@ -65,6 +68,8 @@ pub fn meminfo(text: &str) -> MemInfo {
             "Cached" => m.cached = bytes,
             "SwapTotal" => m.swap_total = bytes,
             "SwapFree" => m.swap_free = bytes,
+            "CmaTotal" => cma_total = bytes,
+            "CmaFree" => cma_free = Some(bytes),
             _ => {}
         }
     }
@@ -72,6 +77,8 @@ pub fn meminfo(text: &str) -> MemInfo {
     if !text.contains("MemAvailable:") {
         m.available = free.unwrap_or(0);
     }
+    // A kernel built with CMA but given none says 0 of 0.
+    m.cma = cma_free.filter(|_| cma_total > 0).map(|free| (cma_total, free));
     m
 }
 
@@ -155,6 +162,80 @@ pub fn gpu_stats(text: &str) -> Option<GpuCounters> {
         engines.push((f[0].to_owned(), runtime));
     }
     Some(GpuCounters { timestamp: timestamp?, engines })
+}
+
+/// One open of a DRM device, from the `fdinfo` of a descriptor on it. A process can
+/// hold several descriptors for one client, and pass one to another process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrmClient {
+    pub driver: String,
+    /// The device's PCI address; none for a GPU on the chip, such as the Pi's.
+    pub device: Option<String>,
+    pub id: u64,
+    /// None where the driver doesn't say what its clients' memory is.
+    pub memory: Option<DrmMemory>,
+}
+
+/// A DRM client's buffers, in bytes, over all of its memory regions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DrmMemory {
+    /// Private and shared together.
+    pub total: u64,
+    pub shared: u64,
+    pub resident: Option<u64>,
+}
+
+/// `/proc/<pid>/fdinfo/<fd>` of a DRM device (Documentation/gpu/drm-usage-stats.rst).
+/// None if the driver writes no client there, as the Pi's display driver doesn't.
+///
+/// Sizes are `drm-<total|shared|resident>-<region>: <n> [KiB|MiB]`, one line a region.
+pub fn drm_fdinfo(text: &str) -> Option<DrmClient> {
+    let (mut driver, mut device, mut id) = (None, None, None);
+    let mut m = DrmMemory::default();
+    let mut measured = false;
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once(':') else { continue };
+        let value = value.trim();
+        match key {
+            "drm-driver" => driver = Some(value.to_owned()),
+            "drm-pdev" => device = Some(value.to_owned()),
+            "drm-client-id" => id = value.parse().ok(),
+            _ => {
+                let Some(stat) = key.strip_prefix("drm-") else { continue };
+                // "drm-total-cycles-<engine>" is a time, not a size.
+                if stat.starts_with("total-cycles-") {
+                    continue;
+                }
+                let Some((stat, _region)) = stat.split_once('-') else { continue };
+                if !matches!(stat, "total" | "shared" | "resident") {
+                    continue;
+                }
+                let Some(bytes) = drm_size(value) else { continue };
+                match stat {
+                    "total" => {
+                        m.total += bytes;
+                        measured = true;
+                    }
+                    "shared" => m.shared += bytes,
+                    _ => *m.resident.get_or_insert(0) += bytes,
+                }
+            }
+        }
+    }
+    Some(DrmClient { driver: driver?, device, id: id?, memory: measured.then_some(m) })
+}
+
+/// "4096", "128 KiB" or "12 MiB", in bytes.
+fn drm_size(value: &str) -> Option<u64> {
+    let mut words = value.split_ascii_whitespace();
+    let n: u64 = words.next()?.parse().ok()?;
+    let unit = match words.next() {
+        None => 1,
+        Some("KiB") => 1 << 10,
+        Some("MiB") => 1 << 20,
+        Some(_) => return None,
+    };
+    n.checked_mul(unit)
 }
 
 /// `/proc/loadavg`: the 1, 5 and 15 minute load averages.
@@ -270,6 +351,10 @@ mod tests {
         assert_eq!(m.total, 1887700 * 1024);
         assert!(m.available > 0 && m.available < m.total);
         assert_eq!(m.swap_total, 0);
+        let (total, free) = m.cma.unwrap();
+        assert!(total > 0 && free < total);
+        assert_eq!(meminfo("MemTotal: 100 kB\n").cma, None, "a kernel without CMA");
+        assert_eq!(meminfo("CmaTotal: 0 kB\nCmaFree: 0 kB\n").cma, None, "one given none");
         assert_eq!(meminfo("MemTotal: 100 kB\nMemFree: 40 kB\n").available, 40 * 1024);
     }
 
@@ -304,6 +389,38 @@ mod tests {
         assert!(g.timestamp > 0);
         assert!(g.engines[1].1 > g.engines[0].1, "render runs longest");
         assert_eq!(gpu_stats("queue\ttimestamp\tjobs\truntime\n"), None);
+    }
+
+    #[test]
+    fn drm_sizes_come_in_three_units() {
+        let text = "drm-driver:\tv3d\ndrm-client-id:\t7\ndrm-total-memory:\t12 MiB\n\
+                    drm-shared-memory:\t516 KiB\ndrm-resident-memory:\t4097\n";
+        let c = drm_fdinfo(text).unwrap();
+        assert_eq!((c.driver.as_str(), c.device, c.id), ("v3d", None, 7));
+        let m = DrmMemory { total: 12 << 20, shared: 516 << 10, resident: Some(4097) };
+        assert_eq!(c.memory, Some(m));
+    }
+
+    #[test]
+    fn drm_regions_add_up_and_times_are_not_sizes() {
+        let text = "drm-driver: amdgpu\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 9\n\
+                    drm-engine-gfx: 55 ns\ndrm-total-cycles-gfx: 1000\ndrm-memory-vram: 9 KiB\n\
+                    drm-total-vram: 4 KiB\ndrm-total-gtt: 2 KiB\ndrm-shared-gtt: 1 KiB\n";
+        let c = drm_fdinfo(text).unwrap();
+        assert_eq!(c.device.as_deref(), Some("0000:03:00.0"));
+        assert_eq!(c.memory, Some(DrmMemory { total: 6 << 10, shared: 1 << 10, resident: None }));
+    }
+
+    #[test]
+    fn a_drm_client_whose_driver_gives_no_sizes_is_unmeasured_not_zero() {
+        let c = drm_fdinfo("pos:\t0\ndrm-driver:\tvirtio_gpu\ndrm-client-id:\t3\n").unwrap();
+        assert_eq!(c.memory, None);
+        // A client that has allocated nothing yet does say so.
+        let c = drm_fdinfo("drm-driver: v3d\ndrm-client-id: 3\ndrm-total-memory: 0\n").unwrap();
+        assert_eq!(c.memory, Some(DrmMemory::default()));
+        assert_eq!(drm_fdinfo("pos:\t0\nflags:\t02\nmnt_id:\t9\n"), None, "no client at all");
+        let odd = drm_fdinfo("drm-driver: v3d\ndrm-client-id: 3\ndrm-total-memory: 5 GiB\n").unwrap();
+        assert_eq!(odd.memory, None, "a unit the kernel doesn't write");
     }
 
     #[test]
