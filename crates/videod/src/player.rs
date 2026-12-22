@@ -16,8 +16,8 @@
 //! (for [`SOUND_WAIT`] at most, longer for a sound from a server, then the
 //! player keeps time itself until the sound says, or the next set). After a seek
 //! the sound isn't started until [`AHEAD`] frames past the one it landed on are
-//! decoded: started at once, it would run ahead of frames still coming over the
-//! network.
+//! decoded, nor, from a server, until [`CUSHION`] seconds of the film are here:
+//! started at once, it would run ahead of frames still coming over the network.
 
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
@@ -29,7 +29,7 @@ use protocol::audio::monotonic_ns;
 
 use crate::sound::{Follow, SoundClock};
 use crate::source::{Layout, MakeSource, Polled, Source};
-use crate::stream::{Demux, Times};
+use crate::stream::{Ahead, Demux, Times};
 
 /// What the service tells a player.
 #[derive(Debug, PartialEq)]
@@ -108,6 +108,9 @@ pub const SOUND_WAIT: Duration = Duration::from_secs(1);
 /// Frames decoded past the one a seek landed on before its sound starts: as many
 /// as every decoder has buffers for.
 const AHEAD: usize = 2;
+/// Seconds of a server's film read ahead before its sound starts: a new connection
+/// is often quiet a moment after its first bytes.
+const CUSHION: f64 = 1.5;
 
 /// Play `demux`'s stream from a source `make` makes, following `sound` when it
 /// has some, steered by `commands`, until they stop (the service dropped its
@@ -120,11 +123,12 @@ pub fn run(
     mut out: impl FnMut(Out),
 ) {
     let (frames, frame_rate, times) = (demux.frames(), demux.frame_rate(), demux.times());
+    let ahead = demux.ahead();
     let mut source = match make(demux) {
         Ok(s) => s,
         Err(e) => return out(Out::NoDecoder(e)),
     };
-    let mut p = Player::new(frame_rate, times, sound);
+    let mut p = Player { ahead, ..Player::new(frame_rate, times, sound) };
     if let Err(e) = p.run(&mut *source, frames, commands, &mut out) {
         out(Out::Failed(e));
     }
@@ -143,6 +147,8 @@ struct Player {
     /// they're counted at the frame rate.
     times: Option<Arc<Times>>,
     sound: Arc<SoundClock>,
+    /// How many seconds of a server's film are read ahead.
+    ahead: Option<Ahead>,
     /// The next frame out of the decoder, as counted.
     next: u32,
     /// The frame shown: its time, at the frame rate.
@@ -186,6 +192,7 @@ impl Player {
             frame_rate,
             times,
             sound,
+            ahead: None,
             next: 0,
             shown: 0,
             landed: 0,
@@ -327,11 +334,17 @@ impl Player {
         if self.show_next { self.landed } else { self.shown }
     }
 
+    /// Whether enough past what's showing is here for the sound to start.
+    fn stocked(&self) -> bool {
+        let read = self.ahead.as_ref().and_then(|a| a()).is_none_or(|secs| secs >= CUSHION);
+        self.drained || (!self.show_next && self.ready.len() >= AHEAD && read)
+    }
+
     /// Have the sound play from here (or pause, if that's how it is): at once, or
-    /// after a seek once frames enough are ready.
+    /// once enough is here to go with it.
     fn play_sound(&mut self, out: &mut impl FnMut(Out)) {
         self.cue = None;
-        if self.playing && self.show_next && self.sound.is_open() {
+        if self.playing && self.sound.is_open() && !self.stocked() {
             self.cue = Some((self.here(), Instant::now()));
         } else {
             self.tell_sound(self.here(), out);
@@ -341,8 +354,7 @@ impl Player {
     /// Start the sound if it's been waiting for frames and they're ready.
     fn start_sound(&mut self, out: &mut impl FnMut(Out)) {
         if let Some((frame, _)) = self.cue
-            && !self.show_next
-            && (self.ready.len() >= AHEAD || self.drained || !self.sound.is_open())
+            && (self.stocked() || !self.sound.is_open())
         {
             self.cue = None;
             self.tell_sound(frame, out);
@@ -780,6 +792,53 @@ pub(crate) mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn a_servers_film_plays_once_a_cushion_of_it_is_here() {
+        /// A stream with the seconds of it that are here.
+        struct Coming(Box<dyn Demux>, Arc<std::sync::Mutex<f64>>);
+        impl Demux for Coming {
+            fn frames(&self) -> u32 {
+                self.0.frames()
+            }
+            fn frame_rate(&self) -> f64 {
+                self.0.frame_rate()
+            }
+            fn ahead(&self) -> Option<Ahead> {
+                let here = self.1.clone();
+                Some(Box::new(move || Some(*here.lock().unwrap())))
+            }
+            fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
+                self.0.next_unit()
+            }
+            fn seek(&mut self, frame: u32) -> Result<u32, String> {
+                self.0.seek(frame)
+            }
+        }
+        let here = Arc::new(std::sync::Mutex::new(0.2));
+        let clock = Arc::new(SoundClock::default());
+        clock.opened();
+        let (tx, commands) = mpsc::channel();
+        let (outs, rx) = mpsc::channel();
+        let film = Box::new(Coming(stream(90, 10, 30.0), here.clone()));
+        std::thread::spawn(move || run(&fake::make(4), film, clock, &commands, |o| _ = outs.send(o)));
+        tx.send(Command::Play).unwrap();
+        // Waiting, it says so, and the sound isn't told to play.
+        let mut buffering = false;
+        while let Ok(o) = rx.recv_timeout(Duration::from_millis(500)) {
+            match o {
+                Out::Sound { .. } => panic!("told to play already"),
+                Out::Buffering(on) => buffering = on,
+                _ => {}
+            }
+        }
+        assert!(buffering);
+        *here.lock().unwrap() = 2.0;
+        let playing = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(1)).ok()).find_map(|o| {
+            if let Out::Sound { frame, playing, .. } = o { Some((frame, playing)) } else { None }
+        });
+        assert_eq!(playing, Some((0, true)));
     }
 
     #[test]
