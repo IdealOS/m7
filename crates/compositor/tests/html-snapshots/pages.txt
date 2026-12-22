@@ -45,6 +45,7 @@ store/fractal
 store/weather
 editor/sample
 # The stress pages (fixtures/html/stress), as first-party pages.
+stress/cjk
 stress/corners
 stress/pictures
 stress/shadows
