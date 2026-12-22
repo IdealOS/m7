@@ -55,9 +55,14 @@ pub struct Index {
 /// `source` from its top, to give symphonia, and its index: an empty one if it
 /// isn't Matroska or has none.
 pub fn open(mut source: Box<dyn MediaSource>) -> io::Result<(Box<dyn MediaSource>, Index)> {
-    let index = index(&mut source)
-        .or_else(|| Some(Index { times: mp4::times(&mut source)?, within: Vec::new() }))
-        .unwrap_or_default();
+    let Some(index) = index(&mut source) else {
+        let Some(mp4::Tables { times, moov, at }) = mp4::tables(&mut source) else {
+            source.seek(SeekFrom::Start(0))?;
+            return Ok((source, Index::default()));
+        };
+        let read = Partly { source, pos: 0, at, held: moov };
+        return Ok((Box::new(read), Index { times, within: Vec::new() }));
+    };
     source.seek(SeekFrom::Start(0))?;
     if index.within.is_empty() {
         return Ok((source, index));
@@ -105,6 +110,63 @@ impl Seek for Whole {
 }
 
 impl MediaSource for Whole {
+    fn is_seekable(&self) -> bool {
+        self.source.is_seekable()
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.source.byte_len()
+    }
+}
+
+/// A file with a part of it read already, given out from here: a long film's
+/// tables are a few megabytes, which take seconds to fetch again over a network.
+struct Partly {
+    source: Box<dyn MediaSource>,
+    /// Where the reader is; the source is sought there when it's read.
+    pos: u64,
+    /// The part held, and where it is: let go once it's been read to its end.
+    at: u64,
+    held: Vec<u8>,
+}
+
+impl Read for Partly {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let end = self.at + self.held.len() as u64;
+        let n = if self.pos >= self.at && self.pos < end {
+            let n = (&self.held[(self.pos - self.at) as usize..]).read(out)?;
+            if self.pos + n as u64 == end {
+                self.held = Vec::new();
+            }
+            n
+        } else {
+            // No further than the part held, if that's to come.
+            let most =
+                if self.pos < self.at && !self.held.is_empty() { self.at - self.pos } else { u64::MAX };
+            let most = out.len().min(usize::try_from(most).unwrap_or(usize::MAX));
+            self.source.seek(SeekFrom::Start(self.pos))?;
+            self.source.read(&mut out[..most])?
+        };
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for Partly {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.pos = match to {
+            SeekFrom::Start(n) => n,
+            SeekFrom::Current(d) => self
+                .pos
+                .checked_add_signed(d)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "before the start"))?,
+            SeekFrom::End(_) => self.source.seek(to)?,
+        };
+        Ok(self.pos)
+    }
+}
+
+impl MediaSource for Partly {
     fn is_seekable(&self) -> bool {
         self.source.is_seekable()
     }
@@ -316,10 +378,10 @@ mod tests {
         }
         let whole = clip("clip.mp4");
         for cut in 0..whole.len() {
-            mp4::times(&mut Cursor::new(&whole[..cut]));
+            mp4::tables(&mut Cursor::new(&whole[..cut]));
             let mut wrong = whole.clone();
             wrong[cut] ^= 0xff;
-            mp4::times(&mut Cursor::new(wrong));
+            mp4::tables(&mut Cursor::new(wrong));
         }
     }
 
@@ -329,5 +391,59 @@ mod tests {
         let ms: Vec<u64> = index.times.iter().map(|p| p.1 / 1_000_000).collect();
         assert_eq!(ms, [0, 333, 666], "{:?}", index.times);
         assert!(index.within.is_empty(), "nothing hidden");
+    }
+
+    /// A file that notes which of its bytes are read.
+    struct Noted(Cursor<Vec<u8>>, std::sync::Arc<std::sync::Mutex<Vec<u32>>>);
+
+    impl Read for Noted {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            let at = self.0.position() as usize;
+            let n = self.0.read(out)?;
+            self.1.lock().unwrap()[at..at + n].iter_mut().for_each(|c| *c += 1);
+            Ok(n)
+        }
+    }
+
+    impl Seek for Noted {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    impl MediaSource for Noted {
+        fn is_seekable(&self) -> bool {
+            true
+        }
+        fn byte_len(&self) -> Option<u64> {
+            Some(self.0.get_ref().len() as u64)
+        }
+    }
+
+    #[test]
+    fn an_mp4s_tables_are_read_from_the_file_once() {
+        let whole = clip("clip.mp4");
+        let tables = mp4::tables(&mut Cursor::new(&whole)).unwrap();
+        let (from, to) = (tables.at as usize, tables.at as usize + tables.moov.len());
+        assert_eq!(&whole[from - 4..from], b"moov");
+        for step in [1, 7, 4096, 1 << 20] {
+            let counts = std::sync::Arc::new(std::sync::Mutex::new(vec![0; whole.len()]));
+            let noted = Noted(Cursor::new(whole.clone()), counts.clone());
+            let (mut source, _) = open(Box::new(noted)).unwrap();
+            for again in [1, 2] {
+                source.seek(SeekFrom::Start(0)).unwrap();
+                let mut read: Vec<u8> = Vec::new();
+                let mut b = vec![0; step];
+                loop {
+                    match source.read(&mut b).unwrap() {
+                        0 => break,
+                        n => read.extend(&b[..n]),
+                    }
+                }
+                assert!(read == whole, "the same bytes, {step} at a time");
+                // The second time through they're let go of, and read again.
+                assert!(counts.lock().unwrap()[from..to].iter().all(|&c| c == again), "time {again}");
+            }
+        }
     }
 }
