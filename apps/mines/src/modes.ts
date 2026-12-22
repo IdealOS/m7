@@ -11,6 +11,17 @@ export interface Size {
   readonly mines: number;
 }
 
+/** How mines pile up, in a mode where a cell may hold more than one. */
+export interface Piles {
+  /** The most a cell may hold. */
+  readonly most: 2 | 3;
+  readonly often: Often;
+}
+export type Often = "few" | "some" | "many";
+
+/** Of the mined cells, the share that hold more than one mine. */
+export const SHARES: Record<Often, number> = { few: 0.2, some: 0.35, many: 0.5 };
+
 export interface Mode {
   readonly id: string;
   readonly name: string;
@@ -19,6 +30,8 @@ export interface Mode {
   readonly sizes: readonly Size[];
   /** One board a day, at its one size, in place of any size and seed. */
   readonly daily?: boolean;
+  /** For a mode whose cells may hold more than one mine: how, unless told otherwise. */
+  readonly piles?: Piles;
   topology(cols: number, rows: number): Topology;
   /** The number a safe `cell` shows, with `mines[c]` mines in each cell c. */
   number(topology: Topology, mines: readonly number[], cell: number): number;
@@ -61,6 +74,20 @@ export const wrapped: Mode = {
   topology: torus,
 };
 
+/** More mines than the classic sizes, in about as many cells. */
+export const piled: Mode = {
+  ...classic,
+  id: "piled",
+  name: "Multi-mine",
+  summary: "A cell can hold more than one mine, and a number counts them all. Flag a cell once for each.",
+  sizes: [
+    { id: "beginner", name: "Beginner", cols: 9, rows: 9, mines: 13 },
+    { id: "intermediate", name: "Intermediate", cols: 16, rows: 16, mines: 52 },
+    { id: "expert", name: "Expert", cols: 30, rows: 16, mines: 110 },
+  ],
+  piles: { most: 2, often: "some" },
+};
+
 export const daily: Mode = {
   ...classic,
   id: "daily",
@@ -70,7 +97,7 @@ export const daily: Mode = {
   daily: true,
 };
 
-export const MODES: readonly Mode[] = [classic, hexagons, wrapped, daily];
+export const MODES: readonly Mode[] = [classic, hexagons, wrapped, piled, daily];
 
 /** What a custom size may be. */
 export const LIMITS = { cols: [5, 40], rows: [5, 24] } as const;

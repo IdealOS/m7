@@ -6,8 +6,8 @@
 // Each change also records the step that made it, so a game can be saved as its
 // seed and steps, and rebuilt, undo history and all, by replaying them (`resume`).
 
-import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, middle, reveal, status } from "./board.ts";
-import type { Mode, Size } from "./modes.ts";
+import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, middle, mostIn, reveal, status } from "./board.ts";
+import type { Mode, Piles, Size } from "./modes.ts";
 import { findHint, type Hint } from "./solver.ts";
 import type { Direction } from "./topology.ts";
 
@@ -51,12 +51,12 @@ export type Action =
   /** Show a cell that can be told for certain. */
   | { readonly type: "hint" }
   /** Another game: the same mode, size and dealing unless given others. */
-  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size; readonly noGuess?: boolean }
+  | { readonly type: "new"; readonly seed: number; readonly mode?: Mode; readonly size?: Size; readonly noGuess?: boolean; readonly piles?: Piles | null }
   /** The daily puzzle of `date`. */
   | { readonly type: "daily"; readonly mode: Mode; readonly date: string; readonly practice: boolean };
 
-export function start(mode: Mode, size: Size, seed: number, noGuess: boolean): Session {
-  return begin(makeGame(mode, size, seed, noGuess));
+export function start(mode: Mode, size: Size, seed: number, noGuess: boolean, piles?: Piles | null): Session {
+  return begin(makeGame(mode, size, seed, noGuess, piles));
 }
 
 export function begin(game: Game, practice = false): Session {
@@ -102,7 +102,7 @@ export function resume(game: Game, steps: readonly Step[], undone: readonly Step
 function make(s: Session, step: Step): Session | null {
   const [kind, cell] = step;
   if (cell >= s.game.topology.count) return null;
-  const board = kind === "reveal" ? reveal(s.game, s.board, cell) : kind === "chord" ? chord(s.game, s.board, cell) : flag(s.board, cell);
+  const board = kind === "reveal" ? reveal(s.game, s.board, cell) : kind === "chord" ? chord(s.game, s.board, cell) : flag(s.game, s.board, cell);
   if (!board) return null;
   return {
     ...s,
@@ -129,7 +129,7 @@ export function reduce(s: Session, a: Action): Session {
 function act(s: Session, a: Action): Session {
   switch (a.type) {
     case "new": {
-      const next = start(a.mode ?? s.game.mode, a.size ?? s.game.size, a.seed, a.noGuess ?? s.game.noGuess);
+      const next = start(a.mode ?? s.game.mode, a.size ?? s.game.size, a.seed, a.noGuess ?? s.game.noGuess, a.piles ?? s.game.piles);
       return s.cursor === null ? next : { ...next, cursor: middle(next.game.topology) };
     }
     case "daily": {
@@ -150,7 +150,7 @@ function act(s: Session, a: Action): Session {
     case "hint": {
       if (status(s.board) !== "playing") return s;
       const { field, open, flags } = s.board;
-      const hint = findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags);
+      const hint = findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags, mostIn(s.game));
       return hint ? { ...s, hint, assisted: true } : { ...s, hint: "none" };
     }
     case "undo": {

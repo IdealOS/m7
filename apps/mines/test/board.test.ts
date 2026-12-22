@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Board, chord, emptyBoard, flag, type Game, layField, look, makeGame, minesLeft, reveal, status } from "../src/board.ts";
-import { classic, customSize, MODES, mostMines } from "../src/modes.ts";
+import { amount, type Board, chord, emptyBoard, flag, type Game, layField, look, makeGame, minesLeft, mostIn, reveal, status } from "../src/board.ts";
+import { classic, customSize, MODES, mostMines, type Piles, piled } from "../src/modes.ts";
 import { cellUnder, follow, framed, tiles } from "../src/table.ts";
 import { hexagonal, square, torus } from "../src/topology.ts";
 
@@ -16,7 +16,7 @@ function drawn(picture: readonly string[]): { game: Game; board: Board } {
   const count = mines.filter((m) => m > 0).length;
   const topology = square(picture[0].length, picture.length);
   const size = { id: "test", name: "Test", cols: topology.width, rows: topology.height, mines: count };
-  const game: Game = { mode: classic, size, seed: 1, noGuess: false, date: null, start: null, topology };
+  const game: Game = { mode: classic, size, seed: 1, noGuess: false, date: null, start: null, piles: null, topology };
   const numbers = mines.map((m, c) => (m > 0 ? 0 : classic.number(topology, mines, c)));
   return { game, board: { ...emptyBoard(game), field: { mines, numbers, sure: false } } };
 }
@@ -108,7 +108,7 @@ test("opening and chording go across the edges of a board that wraps", () => {
   assert.equal(b.field!.numbers[0], 2);
   assert.equal(b.field!.numbers[24], 1);
   assert.deepEqual(shown(reveal(game, b, 12)!), ["oooo.", "oooo.", "ooooo", "ooooo", "ooooo"]);
-  const flagged = flag(flag(reveal(game, b, 0)!, 4)!, 9)!;
+  const flagged = flag(game, flag(game, reveal(game, b, 0)!, 4)!, 9)!;
   const after = chord(game, flagged, 0)!;
   assert.ok(after.open[24] && after.open[20] && after.exploded === null);
 });
@@ -186,7 +186,7 @@ test("opening a blank cell opens the blanks it's joined to and the numbers round
   assert.deepEqual(shown(after), ["ooooo", "ooooo", ".....", ".....", "....."]);
   assert.equal(after.left, 10);
   assert.equal(status(after), "playing");
-  const flagged = reveal(game, flag(board, 3)!, 0)!;
+  const flagged = reveal(game, flag(game, board, 3)!, 0)!;
   assert.equal(shown(flagged)![0], "ooo..", "the flag, and what only it led to, stay closed");
 });
 
@@ -201,12 +201,12 @@ test("numbers count the mines round a cell", () => {
 
 test("a flagged cell can't be opened, and an open one can't be flagged", () => {
   const { game, board } = drawn(["*....", ".....", ".....", ".....", "....."]);
-  const flagged = flag(board, 0)!;
+  const flagged = flag(game, board, 0)!;
   assert.equal(minesLeft(game, flagged), 0);
   assert.equal(reveal(game, flagged, 0), null);
-  assert.equal(minesLeft(game, flag(flagged, 0)!), 1);
+  assert.equal(minesLeft(game, flag(game, flagged, 0)!), 1);
   const open = reveal(game, board, 1)!;
-  assert.equal(flag(open, 1), null);
+  assert.equal(flag(game, open, 1), null);
   assert.equal(reveal(game, open, 1), null);
 });
 
@@ -214,7 +214,7 @@ test("a chord opens the rest round a number whose mines are flagged", () => {
   const { game, board } = drawn(["*....", ".....", "..*..", ".....", "....."]);
   const one = reveal(game, board, 6)!; // a 2
   assert.equal(chord(game, one, 6), null, "not without its flags");
-  const both = flag(flag(one, 0)!, 12)!;
+  const both = flag(game, flag(game, one, 0)!, 12)!;
   const after = chord(game, both, 6)!;
   assert.ok([1, 2, 5, 7, 10, 11].every((c) => after.open[c]));
   assert.equal(status(after), "won", "the blanks it opened opened the rest");
@@ -223,7 +223,7 @@ test("a chord opens the rest round a number whose mines are flagged", () => {
 
 test("a chord with a wrong flag opens a mine", () => {
   const { game, board } = drawn(["*....", ".....", "....*", ".....", "....."]);
-  const wrong = flag(reveal(game, board, 6)!, 1)!;
+  const wrong = flag(game, reveal(game, board, 6)!, 1)!;
   const after = chord(game, wrong, 6)!;
   assert.equal(status(after), "lost");
   assert.equal(after.exploded, 0);
@@ -234,11 +234,11 @@ test("a chord with a wrong flag opens a mine", () => {
 
 test("opening a mine loses, and nothing more can be done", () => {
   const { game, board } = drawn(["*....", "*....", ".....", ".....", "....."]);
-  const after = reveal(game, flag(board, 5)!, 0)!;
+  const after = reveal(game, flag(game, board, 5)!, 0)!;
   assert.equal(status(after), "lost");
   assert.equal(look(after, 5), "flag", "a right flag stays");
   assert.equal(reveal(game, after, 20), null);
-  assert.equal(flag(after, 20), null);
+  assert.equal(flag(game, after, 20), null);
 });
 
 test("opening every safe cell wins, and flags the mines", () => {
@@ -248,4 +248,72 @@ test("opening every safe cell wins, and flags the mines", () => {
   assert.equal(look(after, 0), "flag");
   assert.equal(minesLeft(game, after), 0);
   assert.equal(status(emptyBoard(makeGame(classic, beginner, 1, false))), "ready");
+});
+
+/** The drawn game with some of its mines piled up: a digit is a cell of that many. */
+function drawnPiles(picture: readonly string[]): { game: Game; board: Board } {
+  const { game: flat, board } = drawn(picture);
+  const mines = [...picture.join("")].map((c) => Number(c) || 0);
+  const game: Game = { ...flat, mode: piled, piles: { most: 3, often: "some" }, size: { ...flat.size, mines: mines.reduce((a, b) => a + b, 0) } };
+  const numbers = mines.map((m, c) => (m > 0 ? 0 : piled.number(game.topology, mines, c)));
+  return { game, board: { ...board, field: { mines, numbers, sure: false }, left: mines.filter((m) => m === 0).length } };
+}
+
+test("with piled mines, numbers and the mines left count every mine", () => {
+  const { game, board } = drawnPiles(["2.1..", ".....", "...3.", ".....", "....."]);
+  assert.deepEqual(board.field!.numbers.slice(0, 5), [0, 3, 0, 1, 0]);
+  assert.equal(board.field!.numbers[7], 4);
+  assert.equal(minesLeft(game, board), 6);
+  assert.equal(minesLeft(game, flag(game, flag(game, board, 0)!, 0)!), 4);
+});
+
+test("flagging a cell again counts its flags up to the most, then clears it", () => {
+  const { game, board } = drawnPiles(["2.1..", ".....", "...3.", ".....", "....."]);
+  let b = board;
+  const seen = [1, 2, 3, 0, 1].map(() => (b = flag(game, b, 0)!).flags[0]);
+  assert.deepEqual(seen, [1, 2, 3, 0, 1]);
+  const two: Game = { ...game, piles: { most: 2, often: "some" } };
+  assert.equal(flag(two, flag(two, flag(two, board, 0)!, 0)!, 0)!.flags[0], 0);
+});
+
+test("a chord on piled mines wants as many flags as mines", () => {
+  const { game, board } = drawnPiles(["2.1..", ".....", "...3.", ".....", "....."]);
+  const once = flag(game, flag(game, reveal(game, board, 1)!, 0)!, 2)!;
+  assert.equal(chord(game, once, 1), null, "two flags for three mines");
+  const after = chord(game, flag(game, once, 0)!, 1)!;
+  assert.equal(after.exploded, null);
+  assert.ok(after.open[5] && after.open[6] && after.open[7]);
+});
+
+test("a lost board of piled mines shows how many were where the flags were wrong", () => {
+  const { game, board } = drawnPiles(["2.1..", ".....", "...3.", ".....", "....."]);
+  const b = reveal(game, flag(game, flag(game, board, 0)!, 24)!, 13)!;
+  assert.equal(status(b), "lost");
+  assert.deepEqual([look(b, 0), amount(b, 0)], ["mine", 2]);
+  assert.deepEqual([look(b, 13), amount(b, 13)], ["exploded", 3]);
+  assert.equal(look(b, 24), "wrong");
+});
+
+test("piled mines are dealt to the count, no more than may be in a cell, and the board can be won", () => {
+  for (const most of [2, 3] as const) {
+    for (const often of ["few", "some", "many"] as const) {
+      const piles: Piles = { most, often };
+      let highest = 0;
+      for (let seed = 1; seed <= 50; seed++) {
+        const game = makeGame(piled, piled.sizes[1], seed, seed % 2 === 0, piles);
+        let b = reveal(game, emptyBoard(game), 100)!;
+        const { mines } = b.field!;
+        highest = Math.max(highest, ...mines);
+        assert.equal(mines.reduce((x, y) => x + y, 0), game.size.mines);
+        mines.forEach((m, c) => m === 0 && (b = reveal(game, b, c) ?? b));
+        assert.equal(status(b), "won");
+        assert.equal(minesLeft(game, b), 0);
+        const at = mines.indexOf(Math.max(...mines));
+        assert.deepEqual([look(b, at), amount(b, at)], ["flag", mines[at]]);
+      }
+      assert.equal(highest, most);
+      assert.equal(mostIn(makeGame(piled, piled.sizes[1], 1, true, piles)), most);
+    }
+  }
+  assert.equal(mostIn(makeGame(classic, expert, 1, true, { most: 3, often: "some" })), 1);
 });
