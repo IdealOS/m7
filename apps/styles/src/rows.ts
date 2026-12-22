@@ -1,7 +1,7 @@
 // The panel's rows, worked out from the sheets: for each property of a part (or
 // variable), the value in use, where it's from, and what the sheet itself says.
 
-import { type Cascade, resolveAll, type VariableSource } from "./cascade.ts";
+import { type Cascade, type From, resolveAll, type VariableSource } from "./cascade.ts";
 import { CLASSES, type Part, partKey, readsProperty, type Section } from "./catalog.ts";
 import { type Decl, isRoot, locate, propName, type Rule, same, type Scope, type State } from "./rules.ts";
 import type { VarValues } from "./sheet.ts";
@@ -9,9 +9,9 @@ import type { VarValues } from "./sheet.ts";
 export type Theme = "light" | "dark";
 
 /** Where the value in use is from: the sheet's rule for this very part
- * (`here`), another of its rules, the built-in sheet, the part's Normal state
- * (for a state's row), or nowhere. */
-export type Origin = "here" | "elsewhere" | "builtin" | "normal-state" | "unset";
+ * (`here`), another of its rules, the sheet the app came with (`app`), the built-in
+ * sheet, the part's Normal state (for a state's row), or nowhere. */
+export type Origin = "here" | "elsewhere" | "app" | "builtin" | "normal-state" | "unset";
 
 export interface Row {
   /** The property's name, or the variable's. */
@@ -22,7 +22,7 @@ export interface Row {
   resolved: string;
   origin: Origin;
   /** The rule the value in use is from, for a property. */
-  source: { rule: Rule; from: "builtin" | "sheet" } | null;
+  source: { rule: Rule; from: From } | null;
   /** What the sheet says for exactly this part, in the scope being edited. */
   own: { decl: Decl; rule: Rule } | null;
   /** The sheet says something, and something else wins. */
@@ -103,7 +103,7 @@ export function variableRow(view: View, name: string, resolve: (value: string) =
     name,
     value,
     resolved: resolve(value),
-    origin: wins ? "here" : !used ? "unset" : used.from === "sheet" ? "elsewhere" : "builtin",
+    origin: wins ? "here" : !used ? "unset" : used.from === "sheet" ? "elsewhere" : used.from,
     source: null,
     own,
     beaten: own !== null && !wins,
@@ -111,9 +111,9 @@ export function variableRow(view: View, name: string, resolve: (value: string) =
   };
 }
 
-/** The variables to list: the built-in ones, then the sheet's own. */
-export function variableNames(builtin: ReadonlyMap<string, VarValues>, own: ReadonlyMap<string, VarValues>): string[] {
-  return [...builtin.keys(), ...[...own.keys()].filter((n) => !builtin.has(n))];
+/** The variables to list: each sheet's in turn, without repeats. */
+export function variableNames(...sheets: ReadonlyMap<string, VarValues>[]): string[] {
+  return [...new Set(sheets.flatMap((s) => [...s.keys()]))];
 }
 
 /** Whether the sheet sets anything of `part`, in any theme and state. */
@@ -197,7 +197,7 @@ export function explainProperty(row: Row, scope: Scope, sheet: (source: NonNulla
 
 /** The same for a variable. `used` is where its value is from. */
 export function explainVariable(row: Row, scope: Scope, used: VariableSource | undefined): string {
-  const sheet = used?.from === "builtin" ? "the built-in sheet" : "this sheet";
+  const sheet = used?.from === "builtin" ? "the built-in sheet" : used?.from === "app" ? "the sheet the app came with" : "this sheet";
   if (row.beaten) {
     return used
       ? `The sheet says ${row.own!.decl.value} for ${THEMES[scope]}, but ${sheet}'s value${FOR[used.scope]} wins.${instead(scope, used.scope)}`

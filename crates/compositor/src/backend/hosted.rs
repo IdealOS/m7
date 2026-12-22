@@ -45,6 +45,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         next_hud: Instant::now(),
         cursor: crate::cursor::Shape::Arrow,
         control_click: false,
+        keys: input::KeysDown::default(),
     };
     event_loop.run_app(&mut app)?;
     Ok(())
@@ -74,6 +75,8 @@ struct App {
     /// The left button went down with Control held on a Mac, so it's a
     /// secondary click, and letting it go is too.
     control_click: bool,
+    /// The keys down in this window, and what each was when pressed.
+    keys: input::KeysDown<winit::keyboard::PhysicalKey>,
 }
 
 impl App {
@@ -104,6 +107,7 @@ impl App {
                 Shape::ResizeNwse => CursorIcon::NwseResize,
                 Shape::ResizeNesw => CursorIcon::NeswResize,
                 Shape::Text => CursorIcon::Text,
+                Shape::Hand => CursorIcon::Grab,
             });
             self.cursor = shape;
         }
@@ -286,8 +290,27 @@ impl ApplicationHandler<Wake> for App {
                 if let Some(media) = winit_media(&event.logical_key) {
                     self.input(Input::Media(media));
                 } else if let Some(key) = winit_key(&event.logical_key) {
+                    if !event.repeat {
+                        let lost = self.keys.press(event.physical_key, key);
+                        if let Some(key) = lost {
+                            self.input(Input::KeyUp { key });
+                        }
+                    } else if self.keys.get(&event.physical_key).is_some_and(|k| self.desktop.holds(k)) {
+                        // Held for an action: a repeat is nothing, even if Shift changed it.
+                        return;
+                    }
                     self.input(Input::Key { key, mods });
                 }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let Some(key) = self.keys.release(&event.physical_key) {
+                    self.input(Input::KeyUp { key });
+                }
+            }
+            // The keys down now come up in some other window.
+            WindowEvent::Focused(false) => {
+                self.keys.clear();
+                self.input(Input::KeysUp);
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let Some(gpu) = &self.gpu else { return };

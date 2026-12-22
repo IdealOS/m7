@@ -282,16 +282,16 @@ fn the_window_shadows_setting_turns_them_off_and_on_at_once() {
 }
 
 #[test]
-fn the_gpu_overlap_setting_is_off_until_turned_on_and_redraws_nothing() {
+fn the_gpu_overlap_setting_is_on_until_turned_off_and_redraws_nothing() {
     let mut d = desk();
-    assert!(!d.gpu_overlap(), "off unless turned on");
+    assert!(d.gpu_overlap(), "on unless turned off");
     d.relayout();
     d.scene.clear_dirty();
-    d.call(Call::GpuOverlap { on: true });
-    assert!(d.gpu_overlap());
-    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
     d.call(Call::GpuOverlap { on: false });
     assert!(!d.gpu_overlap());
+    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
+    d.call(Call::GpuOverlap { on: true });
+    assert!(d.gpu_overlap());
 }
 
 #[test]

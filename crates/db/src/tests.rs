@@ -1712,6 +1712,38 @@ fn splicing_text_edits_a_field_as_collaborative_text() {
 }
 
 #[test]
+fn typing_undone_together_is_redone_together() {
+    // An empty field, and one with words in it already.
+    for start in ["", "héllo "] {
+        let mut s = Store::open_in_memory().unwrap();
+        let d = s.create("Note", &obj(json!({"title": "", "body": start})), "t").unwrap();
+        let at = start.chars().count();
+        let mut last: Vec<i64> = ["x", "y", "z"]
+            .iter()
+            .enumerate()
+            .map(|(i, c)| s.splice(&d.id, "body", at + i, 0, c, "t").unwrap())
+            .collect();
+        // Back and forth more than once: each undo is itself undone.
+        for _ in 0..2 {
+            last = last.iter().rev().map(|&c| s.undo(c, "t").unwrap()).collect();
+            assert_eq!(data(&s, &d.id)["body"], start);
+            last = last.iter().rev().map(|&c| s.undo(c, "t").unwrap()).collect();
+            assert_eq!(data(&s, &d.id)["body"], format!("{start}xyz"));
+        }
+        assert!(s.verify(&d.id).unwrap());
+    }
+}
+
+#[test]
+fn splicing_nothing_into_a_plain_string_writes_nothing() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Note", &obj(json!({"body": "hi"})), "t").unwrap();
+    assert_eq!(s.splice(&d.id, "body", 0, 0, "", "t").unwrap(), 0);
+    assert_eq!(s.history(&d.id).unwrap().len(), 1);
+    assert!(s.verify(&d.id).unwrap());
+}
+
+#[test]
 fn creators_are_recorded_and_backfilled_by_the_migration() {
     let dir = std::env::temp_dir().join(format!("db-creator-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

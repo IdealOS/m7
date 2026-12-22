@@ -45,11 +45,13 @@
 //!                                    # draw videos on the GPU, never on an overlay
 //!                                    # plane ("on", the default, when nothing covers one)
 //! compositor --backend kms --overlay-windows off
-//! compositor --backend kms --canvas-plane off
-//!                                    # draw the window being dragged, or one opening,
-//!                                    # closing or minimizing, on the GPU, never on an
-//!                                    # overlay plane ("on", the default, while nothing
+//!                                    # draw the window being dragged, or one opening
+//!                                    # or closing, on the GPU, never on an overlay
+//!                                    # plane ("on", the default, while nothing
 //!                                    # covers it)
+//! compositor --backend kms --canvas-plane off
+//!                                    # draw a canvas with many children on the GPU,
+//!                                    # never on an overlay plane ("on", the default)
 //! compositor --buffered on           # draw each window into a buffer of its own and
 //!                                    # put the screen together from them, so moving
 //!                                    # a window draws nothing again; "off" (the
@@ -466,10 +468,14 @@ fn serve(desktop: &mut Desktop, secs: f64, steps: &[Step]) -> Result<(), Box<dyn
                         Input::Button { pressed: false },
                     ]
                 }
-                Step::Type(text) => {
-                    text.chars().map(|c| Input::Key { key: Key::Char(c), mods: Mods::default() }).collect()
+                Step::Type(text) => text
+                    .chars()
+                    .map(Key::Char)
+                    .flat_map(|key| [Input::Key { key, mods: Mods::default() }, Input::KeyUp { key }])
+                    .collect(),
+                Step::Key(key, mods) => {
+                    vec![Input::Key { key: *key, mods: *mods }, Input::KeyUp { key: *key }]
                 }
-                Step::Key(key, mods) => vec![Input::Key { key: *key, mods: *mods }],
                 Step::Scroll(dy) => vec![Input::Scroll { dx: 0.0, dy: *dy }],
                 Step::Media(key) => vec![Input::Media(*key)],
             };

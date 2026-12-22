@@ -79,7 +79,7 @@ which can't be changed, only copied. The user's own are settings, backed up with
 | Setting | Holds |
 |---|---|
 | `input.keymap` | the name of the profile in use |
-| `input.keymaps/<name>` | a profile: `{mod_key, sys_key, keys: {context: {chord: action}}}` |
+| `input.keymaps/<name>` | a profile: `{mod_key, sys_key, keys: {context: {chord: action}}, pointer: {name: modifier}}` |
 
 ```json
 {"mod_key": "ctrl", "sys_key": "command",
@@ -103,6 +103,29 @@ They're the same keys on the keyboard, whatever Mod and Sys are there.
 Settings > Keyboard lists every action with its keys and where they come from. It asks
 the compositor what a profile comes to (`describe_keymap`) and for the next keys pressed
 (`capture_chord`), which do nothing else.
+
+## Pointer modifiers
+
+A modifier held as the pointer clicks or drags asks for something by name too:
+
+| Name | Asks | Default |
+|---|---|---|
+| `constrain` | a drag keeps to one direction, a shape or even steps | `Shift` |
+| `add-to-selection` | a click adds to what's selected, or takes away from it | `Shift` |
+| `duplicate` | a drag moves a copy, and leaves what was there | `Alt` |
+
+A profile's `pointer` changes them. Each is one modifier (`Mod`, `Sys`, `Alt` or `Shift`),
+or `false` for none, and one it doesn't name keeps its default:
+
+```json
+{"pointer": {"constrain": "Alt", "duplicate": "Mod"}}
+```
+
+An app hears the names in its [click and track events](sdk/ui.md#modifiers-on-clicks-and-drags),
+never the keys. The compositor goes by them too where it does the dragging: on a canvas
+that's [edited](api.md). The keys that go with the arrows there (`Shift` for further, `Alt`
+to resize), and those that select rows in lists and text, are still fixed. Settings keeps
+a profile's `pointer` but doesn't show it yet.
 
 ## Devices
 
@@ -174,6 +197,23 @@ area, a terminal or a view an app draws itself, and a focused widget that uses t
 key keeps it (a button its `Space` and `Enter`, a slider its arrows and `Home`, a
 list all of them). Only a key the focused widget passes on asks for the action,
 before the app's `onKey` hears it. Menus show it beside the action while that's so.
+
+### Held actions
+
+An app may say one of its own actions is held (`"held": true`): it's done for as long as
+the keys for it are down, like a hand tool while `Space` is. The app hears it `begin`
+as they go down and `end` as they come up. A key that repeats doesn't begin it again.
+It also ends, whatever keys are still down, when:
+
+- a modifier its chord needs is let go;
+- another window comes to the top, or the desktop's own window loses the keyboard;
+- a dialog, a menu or a prompt opens, or the screen sleeps;
+- the focus goes somewhere typing goes, for a key alone;
+- the app turns the action off, or stops declaring it.
+
+After that the key does nothing until it's let go and pressed again. Two keys for the
+same action hold it until both are up. Only a key can hold one: in a menu it's dimmed,
+the assistant isn't told of it, and a script that asks for it gets `none`.
 
 ## Menus
 

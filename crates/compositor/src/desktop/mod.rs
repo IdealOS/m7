@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use glyphon::FontSystem;
 use protocol::bus::code;
-use protocol::keymap::{Bindings, Keymap, ModKeys, Profile};
+use protocol::keymap::{Bindings, Keymap, ModKeys, PointerKeys, PointerMods, Profile};
 use protocol::perm::{AppGrants, GrantsResult, capability};
 use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
@@ -70,6 +70,7 @@ mod find;
 mod floating;
 mod focus;
 mod frames;
+mod holds;
 mod html;
 mod images;
 mod keymaps;
@@ -560,10 +561,10 @@ impl Follow {
 enum Drag {
     Slider(NodeId),
     /// A node whose app listens for `track`, held: the app hears where, from the
-    /// node's top left, and did last at `at`.
+    /// node's top left, and did last at `at`, with these modifiers.
     Track {
         node: NodeId,
-        at: (f32, f32),
+        at: Tracked,
     },
     /// A number field held, then dragged to change it (see `scrub`).
     Scrub(Scrub),
@@ -626,6 +627,13 @@ enum Drag {
     /// A press on a canvas being edited, then dragging its objects, a handle or a
     /// path's point (see `objects`).
     Canvas(Box<objects::CanvasDrag>),
+    /// A canvas with `pan` held, moving its view with the pointer, which was last at
+    /// `last` (on the canvas), while it's in the top window (`window`).
+    Pan {
+        canvas: NodeId,
+        window: NodeId,
+        last: (f32, f32),
+    },
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
     /// `from` (the pointer's x then), with the columns as they were then.
     Column {
@@ -649,6 +657,9 @@ enum Drag {
     },
 }
 
+/// Where a node tracked was last pressed, and what the modifiers held asked.
+type Tracked = ((f32, f32), PointerMods);
+
 /// Nodes a drag left where they were dropped, until their app answers the drop
 /// (its next commit to `window`) or `until`: then they go to the places it gives
 /// them, sliding there from where they were let go.
@@ -659,6 +670,8 @@ struct Settling {
     /// Wait until the app's props agree with what's shown (an edit's), not just for
     /// its next commit.
     agree: bool,
+    /// A copy was dragged: what stands where the nodes were, until they're back.
+    stand_ins: Vec<NodeId>,
 }
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
@@ -1045,6 +1058,8 @@ pub struct Desktop {
     pub minimize_effect: crate::winanim::MinimizeEffect,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
+    /// Which modifiers ask what of the pointer, as that profile says too.
+    pointer_keys: PointerKeys,
     /// The chords that ask for actions.
     keymap: Keymap,
     /// The profiles and apps' keys it's made from.
@@ -1070,6 +1085,8 @@ pub struct Desktop {
     /// `input.pointer_acceleration`); the KMS backend reads it, as it sets up
     /// the devices.
     pointer_motion: crate::input::PointerMotion,
+    /// The actions held, by the keys down for them (see `holds`).
+    holds: Vec<holds::Hold>,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1112,7 +1129,7 @@ pub struct Desktop {
     buffered_direct_resize: bool,
     /// The KMS backend flips to a frame once it's submitted, overlapping the next
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
-    /// `--gpu-overlap on` until it's read.
+    /// `--gpu-overlap` until it's read.
     gpu_overlap: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
     /// `display.background_plane` setting, or `--background-plane` until it's read;
@@ -1187,6 +1204,7 @@ impl Desktop {
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),
+            holds: Vec::new(),
             drag: None,
             settling: None,
             exports: Vec::new(),
@@ -1259,6 +1277,7 @@ impl Desktop {
             minimize_effect: crate::winanim::MinimizeEffect::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
+            pointer_keys: PointerKeys::default(),
             keymap: Keymap::system(),
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
@@ -1288,7 +1307,7 @@ impl Desktop {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
-            gpu_overlap: false,
+            gpu_overlap: true,
             background_plane: true,
             curve_overlay: false,
             night: crate::night::NightShift::default(),
@@ -1550,6 +1569,8 @@ impl Desktop {
     }
 
     fn drain(&mut self) -> Vec<Out> {
+        self.end_lapsed_holds();
+        self.end_lapsed_pan();
         if self.sharing.take_changed() {
             shell::set_sharing(&mut self.scene, self.sharing.indicator());
         }

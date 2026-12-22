@@ -907,3 +907,32 @@ async fn a_file_is_copied_in_as_a_blob_without_importing_it() {
         assert!(call(&c, "copy_file", json!({"source": source, "path": bad})).await.is_err(), "{bad}");
     }
 }
+
+/// `read_text` gives a file's text back and leaves nothing in the database; other
+/// files, and files out of the source, are refused.
+#[tokio::test]
+async fn a_text_file_is_read_without_keeping_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-text-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Exports")).unwrap();
+    let csv = "Title,URL\nCaf\u{e9},https://cafe.example\n";
+    std::fs::write(files.join("Exports/Passwords.csv"), csv).unwrap();
+    std::fs::write(files.join("Exports/photo.csv"), [0xff, 0xd8, 0xff]).unwrap();
+    let too_big = protocol::import::MAX_READ_TEXT_BYTES as usize + 1;
+    std::fs::write(files.join("Exports/big.csv"), vec![b'a'; too_big]).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let read = async |path: &str| call(&c, "read_text", json!({"source": source, "path": path})).await;
+    assert_eq!(read("Exports/Passwords.csv").await.unwrap(), json!({"text": csv}));
+    let blobs = std::fs::read_dir(dir.0.join("blobs")).map_or(0, |d| d.count());
+    assert_eq!(blobs, 0, "no copy is kept");
+    for bad in [
+        "Exports",
+        "../files/Exports/Passwords.csv",
+        "Exports/gone.csv",
+        "Exports/photo.csv",
+        "Exports/big.csv",
+    ] {
+        assert!(read(bad).await.is_err(), "{bad}");
+    }
+}

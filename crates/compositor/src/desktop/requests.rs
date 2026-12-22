@@ -461,6 +461,8 @@ impl Desktop {
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);
                 let held = self.held_slider();
+                // Its nodes' places among the others are as it knows them.
+                let copying = window.is_some_and(|w| self.lift_stand_ins(w));
                 let result =
                     parse::<Commit>(params).and_then(|c| self.apps.commit(&mut self.scene, &from, c));
                 match result {
@@ -475,6 +477,10 @@ impl Desktop {
                             self.settle();
                         }
                         self.forget_gone();
+                        if copying {
+                            self.relayout();
+                            self.motion();
+                        }
                         self.load_bound(&created);
                         for (node, asked) in self.apps.take_asked() {
                             self.do_asked(node, asked);

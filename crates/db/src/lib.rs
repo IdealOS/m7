@@ -544,10 +544,9 @@ impl Store {
             return Err(Error::NotFound(id.into()));
         };
         let doc = load(&tx, row, peer)?;
-        let before = Before::of(&doc);
-        loro_json::splice(&doc, &keys, at, delete, insert).map_err(Error::Invalid)?;
-        doc.commit();
-        if doc.oplog_vv() == before.vv {
+        let mut before = Before::of(&doc);
+        before.frontiers = loro_json::splice(&doc, &keys, at, delete, insert).map_err(Error::Invalid)?;
+        if doc.oplog_frontiers() == before.frontiers {
             return Ok(0);
         }
         let now = now_ms();

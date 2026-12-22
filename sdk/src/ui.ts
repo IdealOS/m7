@@ -54,14 +54,27 @@ export function isCommand(e: KeyEvent, letter: string): boolean {
  * ones are in docs/keymap.md), or one of its own, named `app.name-of-action`
  * (`mail.archive`). The app never hears which key, menu or script asked.
  */
-export interface AppAction {
+export type AppAction = {
   id: string;
   /** What menus call it. A standard action has a name of its own without one. */
   label?: string;
   /** Whether it can be done now: it's dimmed in menus when it can't. */
   enabled?: boolean;
-  run: () => void;
-}
+} & (
+  | { run: () => void; hold?: undefined }
+  | {
+      /**
+       * Instead of `run`, for something done as long as its keys are down (a hand
+       * tool): called with `true` as they go down and `false` once they're up. The
+       * `false` always comes, and once: also when the window stops being the one on
+       * top, a dialog or menu opens, or the action's turned off or taken away. A key
+       * that repeats doesn't call it again. Only for an action of the app's own, and
+       * only keys ask for it, so there's no use putting it in a menu.
+       */
+      hold: (held: boolean) => void;
+      run?: undefined;
+    }
+);
 
 /** An item of a menu: a label the app hears, or one of its `actions`, shown with
  * its name there and the keys that ask for it. */
@@ -112,6 +125,7 @@ const HANDLERS: Record<string, string> = {
   onReorder: "reorder",
   onScrub: "scrub",
   onTrack: "track",
+  onSecondaryClick: "secondary",
   onHover: "hover",
   onSelectionChange: "selection",
   onActivate: "activate",
@@ -149,18 +163,37 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track", "hover"]);
+const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track", "secondary", "hover"]);
 
 type Handler = (value: unknown) => void;
 
+/**
+ * What the modifier keys held ask of a click or a drag. The user's keymap says
+ * which key is which, so an app goes by these and never by the keys: the usual
+ * ones are given here.
+ */
+export interface PointerModifiers {
+  /** Keep to one direction, a shape or even steps (Shift). */
+  readonly constrain: boolean;
+  /** Add to what's selected, or take away from it, rather than selecting anew (Shift). */
+  readonly add_to_selection: boolean;
+  /** Drag a copy, and leave what's dragged where it is (Alt). */
+  readonly duplicate: boolean;
+}
+
+function pointerModifiers(value: unknown): PointerModifiers {
+  const held = (value ?? {}) as Partial<Record<keyof PointerModifiers, unknown>>;
+  return { constrain: held.constrain === true, add_to_selection: held.add_to_selection === true, duplicate: held.duplicate === true };
+}
+
 /** A click heard by `onClick`. */
-export interface ClickEvent {
+export interface ClickEvent extends PointerModifiers {
   /** Mod (Command, or Ctrl on a PC) was held: do more, such as open in a new window. */
   readonly mod: boolean;
 }
 
 function clickEvent(value: unknown): ClickEvent {
-  return { mod: (value as { mod?: unknown } | null)?.mod === true };
+  return { mod: (value as { mod?: unknown } | null)?.mod === true, ...pointerModifiers(value) };
 }
 
 class Win {
@@ -230,7 +263,7 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     if (k in HANDLERS) {
       if (typeof v === "function") {
         const h = v as Handler;
-        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
+        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : k === "onTrack" ? (value) => h({ ...(value as object), ...pointerModifiers(value) }) : h;
         handlers.push([HANDLERS[k], wrapped]);
       }
       continue;
@@ -262,9 +295,21 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
   return { id };
 }
 
-/** Layout props every node takes. */
-/** Where a node is being pressed: see `onTrack`. */
-export interface TrackEvent {
+/** Where on a node something happened: see `onSecondaryClick`. */
+export interface ClickPlace {
+  /** Where, from the node's left. */
+  x: number;
+  /** Where, from its top. */
+  y: number;
+  /** The node's width. */
+  w: number;
+  /** Its height. */
+  h: number;
+}
+
+/** Where a node is being pressed: see `onTrack`. The modifiers may change while
+ * it's held, and it hears a `move` as they do. */
+export interface TrackEvent extends PointerModifiers {
   /** Just pressed, dragged since, let go, or taken back with Escape (put back
    * what the drag changed). */
   phase: "start" | "move" | "end" | "cancel";
@@ -281,6 +326,7 @@ export interface TrackEvent {
 /** A state a style sheet can ask for (`button:hover`). */
 export type WidgetState = "hover" | "active" | "focus" | "disabled" | "checked" | "selected" | "odd";
 
+/** Layout props every node takes. */
 export interface Common {
   /** Position in the parent, for a node not placed by a stack, grid or split. */
   x?: Prop<number>;
@@ -366,6 +412,14 @@ export interface Common {
    * node focuses it), or offer a field for the same value.
    */
   onTrack?: (e: TrackEvent) => void;
+  /**
+   * A secondary click on the node (the right button, a two-finger click,
+   * Control-click on a Mac), and where: for a quick second thing a click can do,
+   * such as putting a flag on a game's board. A node with a `contextMenu` opens
+   * that instead, and most apps want one: it says what it offers. Offer the same
+   * from the keyboard.
+   */
+  onSecondaryClick?: (e: ClickPlace) => void;
   /**
    * The pointer came onto the node (true) or left it (false). Of nodes over each
    * other that listen, only the topmost hears. For a widget's own look, a
@@ -2034,6 +2088,10 @@ export interface CanvasEditEvent {
   /** `end`: it's done. With `live`, `move` while a drag goes on, and `cancel` if it's put back. */
   readonly phase: "end" | "move" | "cancel";
   readonly by: "move" | "scale" | "rotate" | "points";
+  /** Copies were dragged (Alt, unless the user's keymap says otherwise): make a
+   * new object of each in `changes`, with these props, and leave the ones named
+   * as they are. Select the copies, as the user goes on with them. */
+  readonly duplicate?: boolean;
   readonly changes: readonly ObjectChange[];
 }
 
@@ -2041,7 +2099,8 @@ export interface CanvasProps extends Common {
   /**
    * Let the user edit what's on it: the children with an `object` name. A click
    * selects one by its true shape (Shift adds to them), and a drag moves what's
-   * selected or, by its handles, scales or turns it; a double click on a path, or
+   * selected or, by its handles, scales or turns it. Shift constrains a drag and
+   * Alt drags a copy, unless the user's keymap has other keys for them. A double click on a path, or
    * Enter, shows its points to drag. The keyboard does the same: Tab goes from one
    * to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]`
    * turn, and Escape cancels a drag or lets go. The compositor does it all, so it
@@ -2071,6 +2130,12 @@ export interface CanvasProps extends Common {
   zoom_min?: Prop<number>;
   /** How far it zooms in (32 unless set). */
   zoom_max?: Prop<number>;
+  /**
+   * The hand tool: a drag anywhere on it moves the view, and nothing on it hears the
+   * press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For
+   * a key that pans while it's held, turn it on and off from an action's `hold`.
+   */
+  pan?: Prop<boolean>;
   /**
    * A page `[w, h]` in document units, shown scaled to fit and centred (a
    * slide), clipped to it. A canvas with a page doesn't pan or zoom; `null`
@@ -2278,15 +2343,30 @@ function followStyle(style: () => string, sent: string, setStyle: (css: string) 
 function declare(w: Win, id: number, actions: Prop<readonly AppAction[]>) {
   let now: readonly AppAction[] = [];
   let last = "";
+  // What's held now, by its action's name, as it was when it began: it ends though
+  // the action is off, or gone, by then.
+  const held = new Map<string, (held: boolean) => void>();
+  const letGo = (id: string) => {
+    const hold = held.get(id);
+    held.delete(id);
+    hold?.(false);
+  };
   w.on(id, "action", (value) => {
-    const asked = (value as { id?: unknown } | null)?.id;
+    const { id: asked, phase } = (value ?? {}) as { id?: unknown; phase?: unknown };
+    if (phase === "end") return letGo(String(asked));
     const action = now.find((a) => a.id === asked);
     // One turned off since it was asked for isn't run.
-    if (action && action.enabled !== false) action.run();
+    if (!action || action.enabled === false) return;
+    if (action.run) return action.run();
+    if (phase !== "begin" || held.has(action.id)) return;
+    held.set(action.id, action.hold);
+    action.hold(true);
   });
+  // The dialog or window went, so no more events come.
+  onCleanup(() => [...held.keys()].forEach(letGo));
   effect(() => {
     now = typeof actions === "function" ? actions() : actions;
-    const shown = now.map(({ id, label, enabled }) => ({ id, label, enabled }));
+    const shown = now.map(({ id, label, enabled, hold }) => ({ id, label, enabled, held: hold ? true : undefined }));
     const seen = JSON.stringify(shown);
     if (seen === last) return;
     last = seen;

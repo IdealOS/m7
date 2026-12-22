@@ -503,3 +503,132 @@ fn a_clickable_path_is_clicked_only_on_its_shape() {
     assert_eq!(heard(&click(&mut d, (r.x + 50.0, r.y + 45.0)), "click").len(), 1);
     assert!(heard(&click(&mut d, (r.x + 5.0, r.y + 5.0)), "click").is_empty());
 }
+
+const SHIFT: Mods = Mods { ctrl: false, logo: false, alt: false, shift: true };
+const ALT: Mods = Mods { ctrl: false, logo: false, alt: true, shift: false };
+
+/// Use a profile whose `pointer` is this.
+fn pointer_keys(d: &mut Desktop, pointer: Value) {
+    let (own, problems) = protocol::keymap::Profile::read("Mine", &json!({"pointer": pointer}));
+    assert!(problems.is_empty(), "{problems:?}");
+    d.call(Call::Keymaps { chosen: Some("Mine".into()), doc: None, profiles: vec![own] });
+}
+
+/// How many nodes canvas `c` holds.
+fn count(d: &Desktop, c: NodeId) -> usize {
+    d.scene.node(c).unwrap().children.len()
+}
+
+#[test]
+fn constraining_a_drag_is_the_same_whichever_key_asks_for_it() {
+    let drag = |pointer: Value, mods: Mods| {
+        let mut d = desk();
+        let (_, c) = drawing(&mut d, json!({"edit": {"snap": false}}));
+        pointer_keys(&mut d, pointer);
+        let moved = edited(&pull(&mut d, c, (110.0, 60.0), (150.0, 70.0), mods));
+        d.settle();
+        click_at(&mut d, c, 240.0, 120.0);
+        let turned = edited(&pull(&mut d, c, (240.0, 76.0), (290.0, 116.0), mods));
+        (moved, turned)
+    };
+    let usual = drag(json!({}), SHIFT);
+    assert_eq!(usual.0, json!({"object": "box", "x": 140.0}));
+    assert_eq!(usual.1, json!({"object": "card", "rotate": 90.0}));
+    let own = json!({"constrain": "Alt", "duplicate": "Shift"});
+    assert_eq!(drag(own.clone(), ALT), usual);
+    assert_eq!(drag(own, Mods::default()).0, json!({"object": "box", "x": 140.0, "y": 60.0}));
+    assert_eq!(drag(json!({"constrain": "Mod"}), Mods { logo: true, ..Mods::default() }), usual);
+}
+
+#[test]
+fn adding_to_the_selection_goes_by_its_key_and_can_be_a_drag() {
+    let mut d = desk();
+    let (_, c) = drawing(&mut d, json!({"selected": ["box", "card"], "edit": {"snap": false}}));
+    // Held on one that's selected already, and dragged: the drag's constrained, and
+    // both are still selected.
+    d.input(Input::Modifiers(SHIFT));
+    let out = pull(&mut d, c, (110.0, 60.0), (150.0, 65.0), SHIFT);
+    let e = heard(&out, "edit");
+    assert_eq!(e[0]["changes"], json!([{"object": "box", "x": 140.0}, {"object": "card", "x": 240.0}]));
+    assert_eq!(selected(&d, c), ["box", "card"]);
+    d.settle();
+    pointer_keys(&mut d, json!({"add-to-selection": "Mod"}));
+    d.input(Input::Modifiers(Mods { logo: true, ..Mods::default() }));
+    click_at(&mut d, c, 110.0, 60.0);
+    assert_eq!(selected(&d, c), ["card"], "taken away, once let go");
+    d.input(Input::Modifiers(SHIFT));
+    click_at(&mut d, c, 110.0, 60.0);
+    assert_eq!(selected(&d, c), ["box"], "Shift's a plain click now");
+}
+
+#[test]
+fn a_drag_with_duplicate_moves_a_copy_and_leaves_what_was_there() {
+    let mut d = desk();
+    let (w, c) = drawing(&mut d, json!({"edit": {"snap": false}}));
+    let card = d.scene.object_named(c, "card").unwrap();
+    let from = at(&d, c, 240.0, 120.0);
+    press_at(&mut d, from);
+    d.input(Input::Modifiers(ALT));
+    assert_eq!(count(&d, c), 3, "not a drag yet");
+    move_to(&mut d, (from.0 + 30.0, from.1 + 10.0));
+    // One stands where it was, under it, with what's in it.
+    let kids = d.scene.node(c).unwrap().children.clone();
+    assert_eq!((kids.len(), kids[2]), (4, card));
+    assert_eq!((prop(&d, kids[1], "x"), prop(&d, card, "x")), (json!(200), json!(230.0)));
+    assert_eq!(d.scene.node(kids[1]).unwrap().children.len(), 1);
+    // The key let go and pressed again, without moving the pointer.
+    d.input(Input::Modifiers(Mods::default()));
+    assert_eq!(count(&d, c), 3);
+    d.input(Input::Modifiers(ALT));
+    assert_eq!(count(&d, c), 4);
+    // The app changes something meanwhile: its places are its own, and it goes on.
+    commit(&mut d, 9, w, json!([{"op": "insert", "parent": 2, "child": 6, "index": 0}]));
+    assert_eq!(count(&d, c), 4);
+    let out = d.input(Input::Button { pressed: false }).1;
+    let e = heard(&out, "edit");
+    let changes = json!([{"object": "card", "x": 230.0, "y": 110.0}]);
+    assert_eq!(e, [json!({"phase": "end", "by": "move", "duplicate": true, "changes": changes})]);
+    // Both are shown till the app makes the copy, and then it's all its own.
+    assert_eq!((count(&d, c), prop(&d, card, "x")), (4, json!(230.0)));
+    let made = json!([
+        {"op": "create", "id": 30, "type": "group", "props": {"object": "card 2", "x": 230, "y": 110, "w": 80, "h": 40}},
+        {"op": "insert", "parent": 2, "child": 30, "index": 3}
+    ]);
+    commit(&mut d, 10, w, made);
+    assert_eq!((count(&d, c), prop(&d, card, "x"), prop(&d, card, "y")), (4, json!(200), json!(100)));
+    let last = *d.scene.node(c).unwrap().children.last().unwrap();
+    assert_eq!(prop(&d, last, "object"), json!("card 2"));
+    assert!(d.settling.is_none() && d.scene.overridden_nodes().is_empty());
+}
+
+#[test]
+fn a_copy_cancelled_refused_or_not_moved_leaves_nothing_behind() {
+    let mut d = desk();
+    let (_, c) = drawing(&mut d, json!({"edit": {"snap": false}}));
+    let node = d.scene.object_named(c, "box").unwrap();
+    let from = at(&d, c, 110.0, 60.0);
+    d.input(Input::Modifiers(ALT));
+    // A click is only a click.
+    assert!(heard(&click(&mut d, from), "edit").is_empty());
+    press_at(&mut d, from);
+    move_to(&mut d, (from.0 + 30.0, from.1));
+    assert_eq!(count(&d, c), 4);
+    key(&mut d, Key::Escape);
+    assert_eq!((count(&d, c), prop(&d, node, "x")), (3, json!(100)));
+    d.input(Input::Button { pressed: false });
+    // An app that knows nothing of copies.
+    d.input(Input::Modifiers(ALT));
+    pull(&mut d, c, (110.0, 60.0), (150.0, 60.0), ALT);
+    assert_eq!(count(&d, c), 4);
+    d.settling.as_mut().unwrap().until = Instant::now();
+    d.tick(Instant::now());
+    assert_eq!((count(&d, c), prop(&d, node, "x")), (3, json!(100)));
+    // Back where it started, there's nothing to copy.
+    d.input(Input::Modifiers(ALT));
+    press_at(&mut d, from);
+    move_to(&mut d, (from.0 + 30.0, from.1));
+    move_to(&mut d, from);
+    assert!(heard(&d.input(Input::Button { pressed: false }).1, "edit").is_empty());
+    assert_eq!(count(&d, c), 3);
+    assert!(d.scene.overridden_nodes().is_empty());
+}

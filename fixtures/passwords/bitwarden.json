@@ -1,0 +1,21 @@
+{
+  "encrypted": false,
+  "folders": [],
+  "items": [
+    {
+      "type": 1,
+      "name": "GitHub",
+      "notes": null,
+      "creationDate": "2026-01-01T10:00:00Z",
+      "revisionDate": "2026-05-01T10:00:00Z",
+      "login": {
+        "uris": [{ "match": null, "uri": "https://github.com/login" }, { "match": null, "uri": "https://gist.github.com" }],
+        "username": "rosamendes",
+        "password": "orbit-lantern",
+        "totp": "JBSW Y3DP EHPK 3PXP",
+        "passwordRevisionDate": "2026-03-01T10:00:00Z"
+      }
+    },
+    { "type": 2, "name": "Safe", "notes": "The code is on the back.", "secureNote": { "type": 0 } }
+  ]
+}

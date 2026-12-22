@@ -224,6 +224,27 @@ test("a list's status says Loading… until its query arrives, then why it's emp
   assert.equal(last("hidden"), true, "hidden while the list has rows");
 });
 
+test("clicks and tracks say what the modifiers held ask, by name", async () => {
+  const host = fresh();
+  const heard: unknown[] = [];
+  void openWindow({ title: "Dial" }, () =>
+    button({ onClick: (e) => void heard.push(e), onTrack: (e) => void heard.push(e) }));
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 4, width: 300, height: 240 });
+  await tick();
+  const listen = host.commits()[0].find((op) => op.op === "listen") as { id: number };
+  s.part({ kind: "event", node: listen.id, event: "click" });
+  s.part({ kind: "event", node: listen.id, event: "click", value: { mod: true, duplicate: true } });
+  const at = { phase: "move", x: 1, y: 2, w: 3, h: 4 };
+  s.part({ kind: "event", node: listen.id, event: "track", value: { ...at, constrain: true, add_to_selection: true } });
+  const none = { constrain: false, add_to_selection: false, duplicate: false };
+  assert.deepEqual(heard, [
+    { mod: false, ...none },
+    { mod: true, ...none, duplicate: true },
+    { ...at, constrain: true, add_to_selection: true, duplicate: false },
+  ]);
+});
+
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {
   const host = fresh();
   const opened = openWindow({ title: "Counter", width: 300 }, () => {
@@ -344,6 +365,41 @@ test("a window's actions follow signals, and run when asked for while enabled", 
   assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { actions: declared(true) } }]);
   ask(1, "print");
   assert.deepEqual(ran, ["new", "dialog", "print"]);
+});
+
+test("a held action begins and always ends, once each", async () => {
+  const host = fresh();
+  const [on, setOn] = signal(true);
+  const [open, setOpen] = signal(true);
+  const heard: string[] = [];
+  const hold = (what: string) => (held: boolean) => heard.push(`${what} ${held}`);
+  const opened = openWindow({ title: "Held", actions: () => (on() ? [{ id: "x.pan", label: "Pan", hold: hold("pan") }] : []) }, () =>
+    vstack({}, each(() => (open() ? ["only"] : []), (k) => k, () => dialog({ actions: [{ id: "x.peek", hold: hold("peek") }] }))),
+  );
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  const sets = host.commits()[0].flatMap((op) => (op.op === "set" && "actions" in op.props ? [op] : []));
+  assert.deepEqual(sets.find((op) => op.id === 1)?.props, { actions: [{ id: "x.pan", label: "Pan", held: true }] });
+  const ask = (node: number, id: string, phase: string) => s.part({ kind: "event", node, event: "action", value: { id, phase } });
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "end");
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"]);
+  ask(1, "x.pan", "begin");
+  setOn(false);
+  await tick();
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"], "though it's gone by then");
+  ask(1, "x.pan", "begin");
+  assert.deepEqual(heard, [], "and not begun");
+  const peek = sets.find((op) => op.id !== 1)!;
+  ask(peek.id, "x.peek", "begin");
+  setOpen(false);
+  await tick();
+  assert.deepEqual(heard, ["peek true", "peek false"], "its dialog went");
 });
 
 test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {
@@ -565,6 +621,20 @@ test("a context menu goes to the compositor as context_menu and its choice to on
   assert.deepEqual(sets(list.id).at(-1)?.props, { context_menu: ["Play next", "Remove"] });
   host.streams[0].part({ kind: "event", node: list.id, event: "context", value: "Remove" });
   assert.deepEqual(seen, ["Remove"]);
+});
+
+test("a node listens for a secondary click only when it's asked to hear it", async () => {
+  const host = fresh();
+  const seen: unknown[] = [];
+  const opened = openWindow({ title: "Game" }, () => vstack({ onSecondaryClick: (e) => seen.push(e) }, label({ text: "Board" })));
+  host.streams[0].part({ kind: "opened", window: 2, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const listens = host.commits()[0].filter((op) => op.op === "listen") as { id: number; events: string[] }[];
+  assert.deepEqual(listens.map((l) => l.events), [["secondary"]]);
+  const at = { x: 12, y: 4, w: 280, h: 20 };
+  host.streams[0].part({ kind: "event", node: listens[0].id, event: "secondary", value: at });
+  assert.deepEqual(seen, [at]);
 });
 
 test("a drag-out list and a list taking drops on some rows hear the drop and where it came from", async () => {
@@ -1010,14 +1080,23 @@ test("web.open streams a page: its id, where it goes, and steering it", async ()
 test("pdf.open streams a document: its pages and sizes, failed pages, and closing", async () => {
   const host = fresh();
   const failed: [number, string][] = [];
-  const opening = pdf.open("d1", { onFailed: (page, reason) => failed.push([page, reason]) });
+  const slow: [number, boolean][] = [];
+  const opening = pdf.open("d1", {
+    onFailed: (page, reason) => failed.push([page, reason]),
+    onSlow: (page, is) => slow.push([page, is]),
+  });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["pdf", "open", { doc: "d1" }]);
   s.part({ event: "opened", id: "4", pages: 3, sizes: [{ width: 612, height: 792, count: 2 }, { width: 792, height: 612, count: 1 }] });
   const doc = await opening;
   assert.deepEqual([doc.id, doc.pages, pdf.pageId(doc.id, 2)], ["4", 3, "4/2"]);
   assert.deepEqual(doc.sizes, [{ width: 612, height: 792 }, { width: 612, height: 792 }, { width: 792, height: 612 }]);
+  s.part({ event: "slow", page: 1 });
+  s.part({ event: "drawn", page: 1 });
+  s.part({ event: "slow", page: 2 });
+  assert.deepEqual(slow, [[1, true], [1, false], [2, true]]);
   s.part({ event: "failed", page: 2, reason: "took too long" });
+  assert.deepEqual(slow.at(-1), [2, false], "a failed page isn't slow any more");
   assert.deepEqual(failed, [[2, "took too long"]]);
   s.part({ event: "crashed", reason: "the worker kept failing" });
   assert.equal(await doc.closed, "the worker kept failing");

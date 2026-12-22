@@ -27,6 +27,7 @@ import {
   treeTable,
   untrack,
   vstack,
+  type AppAction,
   type BrowseResult,
   type ClipFile,
   type CopiedFile,
@@ -63,7 +64,14 @@ export interface ListingProps {
   hidden: () => boolean;
 }
 
-export function listing(props: ListingProps): UiNode {
+/** The table, what can be asked of it by name, and reading it all again. */
+export interface Listing {
+  node: UiNode;
+  actions: () => AppAction[];
+  rescan: () => void;
+}
+
+export function listing(props: ListingProps): Listing {
   const [top, setTop] = signal<Item[]>([]);
   const [message, setMessage] = signal("");
   const [ticked, setTicked] = signal<ReadonlySet<string>>(new Set());
@@ -279,7 +287,15 @@ export function listing(props: ListingProps): UiNode {
 
   const now = Date.now();
   const muted = (i: () => Item | undefined) => (i() && !importable(i()!.entry) ? "$muted" : "$text");
-  return vstack(
+  const canOpen = () => {
+    const s = selected();
+    return s !== undefined && openable(s.entry) && !opening() && status()?.running !== true;
+  };
+  const actions = (): AppAction[] => [
+    { id: "open", label: "Open", enabled: canOpen(), run: () => selected() && void open(selected()!) },
+    { id: "files.import", label: importLabel(), enabled: props.source() !== null && status()?.running !== true, run: () => void start() },
+  ];
+  const node = vstack(
     { grow: 1, hidden: props.hidden, onCopy: () => void copy() },
     hstack(
       { gap: 8, align: "center", padding: [10, 12] },
@@ -356,4 +372,5 @@ export function listing(props: ListingProps): UiNode {
       }),
     ),
   );
+  return { node, actions, rescan: () => void rescanAll() };
 }

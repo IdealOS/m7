@@ -142,3 +142,28 @@ test("the built-in sheet's own rules come out as it says", () => {
     }
   }
 });
+
+test("the edits to an app's sheet are as if at the end of the one it came with", () => {
+  const sheets = {
+    builtin: "button { background: #eee; gap: 1px } button:hover { background: #ddd }",
+    app: "button { background: #333; color: app } button:hover { background: #444 }",
+    sheet: "button { background: #ccc }",
+  };
+  assert.deepEqual(look(sheets, "button"), { gap: ["1px", "builtin"], color: ["app", "app"], background: ["#ccc", "sheet"] });
+  // A more specific rule of the app's still wins.
+  assert.deepEqual(look(sheets, "button:hover").background, ["#444", "app"]);
+  assert.equal(look(sheets, "button:hover").color![1], "normal-state");
+});
+
+test("an app's variables come between the built-in ones and the edits", () => {
+  const builtin = ":root { --a: 1; --b: 1; --c: 1 } @dark { :root { --a: 1d; --b: 1d } }";
+  const app = ":root { --a: 2; --b: 2 } @dark { :root { --b: 2d } }";
+  const c = cascade({ builtin, app, sheet: ":root { --b: 3 }", target: "app" });
+  const at = (name: string, theme: "light" | "dark") => {
+    const v = c.variableSource(name, theme)!;
+    return [v.value, v.from];
+  };
+  assert.deepEqual([at("--a", "light"), at("--a", "dark")], [["2", "app"], ["2", "app"]]);
+  assert.deepEqual([at("--b", "light"), at("--b", "dark")], [["3", "sheet"], ["2d", "app"]]);
+  assert.deepEqual(at("--c", "light"), ["1", "builtin"]);
+});

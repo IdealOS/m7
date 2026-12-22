@@ -194,7 +194,8 @@ impl Desktop {
         // Our positive dy moves content up (toward the top of a page); the web's
         // positive deltaY goes down the page.
         let (dx, dy) = (-dx * self.pixel_scale, -dy * self.pixel_scale);
-        self.surface_input(node, protocol::surface::SurfaceInput::Wheel { x, y, dx, dy });
+        let mods = surface::mods(self.seat.mods());
+        self.surface_input(node, protocol::surface::SurfaceInput::Wheel { x, y, dx, dy, mods });
         true
     }
 

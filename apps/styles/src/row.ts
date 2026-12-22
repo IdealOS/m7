@@ -25,7 +25,7 @@ export interface RowActions extends ControlActions {
   draft?: () => boolean;
 }
 
-const ICONS = { here: "circle-dot", elsewhere: "circle-dot", builtin: "circle", "normal-state": "circle", unset: "circle-dashed" } as const;
+const ICONS = { here: "circle-dot", elsewhere: "circle-dot", app: "package", builtin: "circle", "normal-state": "circle", unset: "circle-dashed" } as const;
 
 /** `now` changes with every edit to the sheet, if only in where things are. */
 export function valueRow(now: () => Row, on: RowActions): UiNode {
@@ -53,7 +53,7 @@ export function valueRow(now: () => Row, on: RowActions): UiNode {
             size: 12,
             w: 20,
             h: 20,
-            class: () => `flat dot ${wrong() ? "dot-beaten" : row().origin === "here" ? "dot-here" : ""}`,
+            class: () => `flat dot ${wrong() ? "dot-beaten" : row().origin === "here" ? "dot-here" : row().origin === "app" ? "dot-app" : ""}`,
             onClick: () => setOpen(!open()),
           }),
           label({ text: () => row().name, class: () => `code prop ${row().own ? "changed" : row().origin === "normal-state" ? "inherited" : ""}`, w: 136, truncate: true }),

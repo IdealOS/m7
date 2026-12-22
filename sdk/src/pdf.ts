@@ -34,6 +34,9 @@ export interface PdfDocument {
 export interface DocumentListener {
   /** Page `page` (from 1) couldn't be drawn; the others still can. */
   onFailed?: (page: number, reason: string) => void;
+  /** Page `page` (from 1), on screen, is taking a while to draw (`slow`), or isn't
+   * waited for any more: it's been drawn, it failed, or it's off the screen. */
+  onSlow?: (page: number, slow: boolean) => void;
 }
 
 /** The surface id of page `page` (from 1) of the document opened as `id`. */
@@ -83,7 +86,12 @@ export function open(doc: string, listener: DocumentListener = {}): Promise<PdfD
               },
             });
             break;
+          case "slow":
+          case "drawn":
+            listener.onSlow?.(event.page, event.event === "slow");
+            break;
           case "failed":
+            listener.onSlow?.(event.page, false);
             listener.onFailed?.(event.page, event.reason);
             break;
           case "crashed":

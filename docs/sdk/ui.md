@@ -36,6 +36,21 @@ await win.closed;
 - A button's `onClick` hears `{mod}`: whether Mod was held, to do more with the
   click (open a document in a new window).
 
+### Modifiers on clicks and drags
+
+`onClick` and `onTrack` also hear what the modifier keys ask, by name: `constrain`
+(keep to one direction, a shape or even steps), `add_to_selection` and `duplicate`
+(drag a copy). They're Shift, Shift and Alt until the user's
+[keymap](../keymap.md#pointer-modifiers) says otherwise, so go by the names:
+
+```ts
+rect({ w: 200, h: 24, onTrack: (e) => setAngle(e.constrain ? Math.round(e.x / 15) * 15 : e.x) })
+```
+
+`onTrack` hears a `move` when they change while the node is held, even if the pointer
+doesn't move. A canvas with `edit` does all this itself, and its `onEdit` says
+`duplicate: true` when copies were dragged.
+
 ## Actions
 
 An app never handles shortcuts. It says what it does, by name, and the system asks:
@@ -57,6 +72,18 @@ await openWindow({
   their first keys in [`keymap.json`](app-structure.md#keys). Your own may have keys
   alone there, such as a player's `Space` or `K`: they act only where the focus isn't
   in a text field, terminal or surface and the focused widget doesn't use the key.
+- Give `hold` instead of `run` for something done only while its keys are down. It's
+  called with `true`, then always with `false`, even if the window loses the focus
+  first ([when it ends](../keymap.md#held-actions)). With `"Space": "drawing.pan"` in
+  `keymap.json`, this pans a canvas while Space is held:
+
+  ```ts
+  const [panning, setPanning] = signal(false);
+  // in actions:
+  { id: "drawing.pan", label: "Pan", hold: setPanning }
+  // and the canvas:
+  canvas({ view, onView: setView, pan: panning }, ...shapes)
+  ```
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
@@ -224,7 +251,9 @@ new come; `children.forget()` drops them, to load when next opened.
 - **App menu**: `openWindow`'s `menu` and `onMenu` (above).
 - **Context menus**: any node takes `contextMenu: ["Rename", "Delete"]` and
   `onContextMenu(item)`, shown on a right-click, two-finger click or
-  Control-click. On a selectable list the click selects the row first.
+  Control-click. On a selectable list the click selects the row first. For a
+  click that does something at once instead (a flag on a game's board),
+  `onSecondaryClick({ x, y, w, h })` hears it and where it was.
 - **Dialogs**: put a `dialog` last in the window's content and show it with
   `hidden`. It takes all the window's input while shown; `onCancel` hears
   Escape.

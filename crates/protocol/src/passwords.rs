@@ -10,7 +10,9 @@
 //! - **The Passwords app** ([`APP`]) may do everything but type the passphrase.
 //! - **Web** (the `web` service, browser-host) may ask for the logins of an
 //!   origin it names itself (`matches`), read one of them (`get` with that
-//!   `origin`), and save one for that origin (`put` with `origin`).
+//!   `origin`), and save one for that origin (`put` with `origin`). A login for
+//!   another address of the same site it may read only by saying so (`related`),
+//!   once the person has agreed.
 //! - **The compositor and tools** (`osctl`) may `setup`, `unlock` and
 //!   `change_passphrase`, since that's where the passphrase is typed, and `list`
 //!   (no passwords). Nothing outside the Passwords app and Web sees a password.
@@ -60,6 +62,7 @@ pub const MAX_NOTES_BYTES: usize = 32 * 1024;
 /// | `get`               | [`GetLoginParams`]            | [`SavedLogin`] | Passwords app; Web with `origin` |
 /// | `put`               | [`PutLoginParams`]            | [`PutLoginResult`] | Passwords app; Web with `origin` |
 /// | `delete`            | [`LoginIdParams`]             | null | Passwords app |
+/// | `import`            | [`ImportLoginsParams`]        | [`ImportedLogins`] | Passwords app |
 /// | `restore`           | [`RestoreVaultParams`]        | [`RestoredVault`] | backupd |
 pub mod method {
     pub const STATUS: &str = "status";
@@ -74,6 +77,7 @@ pub mod method {
     pub const GET: &str = "get";
     pub const PUT: &str = "put";
     pub const DELETE: &str = "delete";
+    pub const IMPORT: &str = "import";
     pub const RESTORE: &str = "restore";
 }
 
@@ -169,13 +173,17 @@ pub struct OriginParams {
 }
 
 /// Params of `get`. Web must name the page's `origin`, and gets the login only if
-/// it's for that origin.
+/// it's for that origin (or, with `related`, for another address of its site).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GetLoginParams {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    /// Web only: the person agreed to use a login saved for another address of the
+    /// same site (one of `matches`' `related`) on this page.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub related: bool,
 }
 
 /// Params of `delete`.
@@ -224,6 +232,12 @@ pub struct LoginSummary {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedLoginsResult {
     pub entries: Vec<LoginSummary>,
+    /// From `matches`: logins saved for another address of the same site
+    /// (`google.com` for `accounts.google.com`), to fill in only once the person
+    /// agrees, each with only its addresses of that site. Empty for a page that isn't
+    /// https.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related: Vec<LoginSummary>,
 }
 
 /// A whole login, as `get` gives it and as it's sealed in the vault.
@@ -287,6 +301,77 @@ impl std::fmt::Debug for PutLoginParams {
             .field("origins", &self.origins)
             .finish_non_exhaustive()
     }
+}
+
+/// A login from another password manager's export.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LoginToImport {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub origins: Vec<String>,
+    #[serde(default)]
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otp: Option<String>,
+    /// When its password was last changed (ms since 1970), if the export says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<i64>,
+}
+
+impl std::fmt::Debug for LoginToImport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginToImport").field("origins", &self.origins).finish_non_exhaustive()
+    }
+}
+
+/// Params of `import`: logins to add to the vault, all at once or not at all.
+///
+/// One the vault has already (the same username for one of the same origins, or
+/// with no origins the same title) isn't added again. If its password differs, the
+/// one changed last stays. An export that doesn't say when leaves the vault's,
+/// unless `replace`. Either way the vault's login gains the origins, notes and
+/// one-time-code setup it lacked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImportLoginsParams {
+    pub logins: Vec<LoginToImport>,
+    /// Take the export's password where it can't be told which is newer.
+    #[serde(default)]
+    pub replace: bool,
+    /// Change nothing, only say what would happen.
+    #[serde(default)]
+    pub preview: bool,
+}
+
+/// Result of `import`: every login given is counted in one of these.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImportedLogins {
+    pub added: u32,
+    /// In the vault already, and given a newer password or details it lacked.
+    pub updated: u32,
+    /// In the vault already, and left as they were.
+    pub same: u32,
+    /// The titles of those with another password in the vault that was changed
+    /// later, so it stayed.
+    pub older: Vec<String>,
+    /// The titles of those with another password in the vault, where the export
+    /// doesn't say when: the vault's stayed, or with `replace` the export's was taken.
+    pub unsure: Vec<String>,
+    pub refused: Vec<RefusedLogin>,
+}
+
+/// A login `import` couldn't take.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RefusedLogin {
+    pub title: String,
+    pub why: String,
 }
 
 /// Result of `put`: the login's id.

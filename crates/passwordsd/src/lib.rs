@@ -9,6 +9,8 @@
 //! waits twice as long as the last, up to [`MAX_WAIT`].
 
 pub mod backup;
+pub mod import;
+pub mod site;
 pub mod store;
 
 use std::path::{Path, PathBuf};
@@ -19,9 +21,9 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::passwords::{
-    self as pw, ChangePassphraseParams, GetLoginParams, LoginIdParams, OriginParams, PutLoginParams,
-    PutLoginResult, ResetPassphraseParams, RestoreVaultParams, RestoredVault, SavedLogin, SavedLoginsResult,
-    SetResetKeyParams, SetupParams, UnlockParams, VaultStatus, method,
+    self as pw, ChangePassphraseParams, GetLoginParams, ImportLoginsParams, LoginIdParams, OriginParams,
+    PutLoginParams, PutLoginResult, ResetPassphraseParams, RestoreVaultParams, RestoredVault, SavedLogin,
+    SavedLoginsResult, SetResetKeyParams, SetupParams, UnlockParams, VaultStatus, method,
 };
 use serde_json::Value;
 
@@ -136,7 +138,7 @@ fn origin_of(typed: &str) -> Result<String, BusError> {
 }
 
 /// The host in a normalised origin, for a login's default title.
-fn host_of(origin: &str) -> &str {
+pub(crate) fn host_of(origin: &str) -> &str {
     let rest = origin.split_once("://").map_or(origin, |(_, r)| r);
     rest.strip_prefix("www.").unwrap_or(rest)
 }
@@ -246,19 +248,18 @@ impl Service {
                 _ => Err(denied("say which recovery code resets the passphrase")),
             },
             method::LIST => match caller {
-                Caller::App | Caller::Prompt => {
-                    self.vault.list().map(|entries| to_value(SavedLoginsResult { entries })).map_err(err)
-                }
+                Caller::App | Caller::Prompt => self
+                    .vault
+                    .list()
+                    .map(|entries| to_value(SavedLoginsResult { entries, related: vec![] }))
+                    .map_err(err),
                 _ => Err(denied("list every login")),
             },
             method::MATCHES => match caller {
                 Caller::App | Caller::Web => {
                     let p: OriginParams = parse(params)?;
                     let origin = origin_of(&p.origin)?;
-                    self.vault
-                        .matches(&origin)
-                        .map(|entries| to_value(SavedLoginsResult { entries }))
-                        .map_err(err)
+                    self.vault.matches(&origin).map(to_value).map_err(err)
                 }
                 _ => Err(denied("look up logins")),
             },
@@ -272,7 +273,8 @@ impl Service {
                         };
                         let origin = origin_of(origin)?;
                         let mut e = self.vault.get(&p.id).map_err(err)?;
-                        if !e.origins.contains(&origin) {
+                        let agreed = p.related && e.origins.iter().any(|o| site::related(o, &origin));
+                        if !e.origins.contains(&origin) && !agreed {
                             // Don't tell a page whether the id exists.
                             return Err(err(Error::NotFound));
                         }
@@ -298,6 +300,13 @@ impl Service {
                     self.vault.delete(&p.id).map(|()| Value::Null).map_err(err)
                 }
                 _ => Err(denied("delete a login")),
+            },
+            method::IMPORT => match caller {
+                Caller::App => {
+                    let p: ImportLoginsParams = parse(params)?;
+                    self.vault.import(p.logins, p.replace, p.preview, now_ms()).map(to_value).map_err(err)
+                }
+                _ => Err(denied("import logins")),
             },
             method::RESTORE => match caller {
                 Caller::Backup => {
@@ -524,6 +533,7 @@ mod tests {
             ("get", json!({"id": id})),
             ("put", json!({"password": "x"})),
             ("delete", json!({"id": id})),
+            ("import", json!({"logins": []})),
         ] {
             assert_eq!(call(&mut s, &other, m, p).unwrap_err().code, code::PERMISSION_DENIED, "{m}");
         }
@@ -564,6 +574,38 @@ mod tests {
         assert_eq!(call(&mut s, &web(), "get", json!({"id": bsky})).unwrap_err().code, code::BAD_REQUEST);
         let bad = call(&mut s, &web(), "matches", json!({"origin": "javascript:alert(1)"})).unwrap_err();
         assert_eq!(bad.code, code::BAD_REQUEST);
+    }
+
+    #[test]
+    fn web_reads_a_related_login_only_once_agreed_to() {
+        let mut s = unlocked();
+        let mut put = |origin: &str| {
+            let p = json!({"origins": [origin], "username": "josh", "password": "pw"});
+            call(&mut s, &app(), "put", p).unwrap()["id"].as_str().unwrap().to_string()
+        };
+        let google = put("https://google.com");
+        let exact = put("https://accounts.google.com");
+        let bsky = put("https://bsky.app");
+
+        let page = "https://accounts.google.com";
+        let m = call(&mut s, &web(), "matches", json!({"origin": page})).unwrap();
+        assert_eq!(m["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(m["entries"][0]["id"], exact.as_str());
+        assert_eq!(m["related"].as_array().unwrap().len(), 1);
+        assert_eq!(m["related"][0]["id"], google.as_str());
+
+        let mut get = |id: &str, origin: &str, related: bool| {
+            call(&mut s, &web(), "get", json!({"id": id, "origin": origin, "related": related}))
+        };
+        assert_eq!(get(&google, page, false).unwrap_err().code, "not_found");
+        assert_eq!(get(&google, page, true).unwrap()["password"], "pw");
+        assert_eq!(get(&bsky, page, true).unwrap_err().code, "not_found", "another site's");
+        let http = get(&google, "http://accounts.google.com", true).unwrap_err();
+        assert_eq!(http.code, "not_found", "not into a page anyone can read");
+
+        // Agreeing to a fill doesn't let Web change the login.
+        let change = json!({"id": google, "origin": page, "username": "josh", "password": "x"});
+        assert_eq!(call(&mut s, &web(), "put", change).unwrap_err().code, "not_found");
     }
 
     #[test]

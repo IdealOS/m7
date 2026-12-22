@@ -223,7 +223,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import` (Files and Music have it); importd writes with its own rights.
+`service:import` (Files, Music and Passwords have it); importd writes with its own rights.
 
 | method | params | result |
 | --- | --- | --- |
@@ -231,6 +231,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `login` | `{host, user, password}` | null: the password is kept in secretsd |
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
 | `import` | `{source, paths}` | the status: the import has started |
+| `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -867,10 +868,11 @@ nothing but the Passwords app and Web sees a password.
 | `reset_passphrase` | `{recovery_code, new}` | null; unlocked | compositor, tools |
 | `set_reset_key` | `{key}` | null | backupd |
 | `list` | none | `{entries}`: `{id, title, origins, username, modified, last_used?}` by title | Passwords app, compositor, tools |
-| `matches` | `{origin}` | `{entries}` for exactly that origin | Passwords app, Web |
-| `get` | `{id, origin?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
+| `matches` | `{origin}` | `{entries, related?}`: those for exactly that origin, and those for another address of its site | Passwords app, Web |
+| `get` | `{id, origin?, related?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
 | `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
 | `delete` | `{id}` | null | Passwords app |
+| `import` | `{logins, replace?, preview?}` | `{added, updated, same, older, unsure, refused}` | Passwords app |
 | `restore` | `{file}` | `{brought_back, other_vault}` | backupd |
 
 The passphrase is typed in the compositor's trusted prompt: the Passwords app
@@ -892,6 +894,22 @@ or `no_code` if none can). The vault key is sealed to a public key that comes fr
 code (`docs/backup-encryption.md`), which backupd gives passwordsd (`set_reset_key`) at
 setup, and it counts from when the vault is next unlocked. Nothing on the device can
 open it without the code. `can_reset` in `status` says whether there is one.
+
+`import` takes logins from another password manager's export (which the Passwords app
+reads), all in one write. Each is `{title, origins, username, password, notes, otp?,
+modified?}`. One the vault has (the same username for one of the same origins, or the
+same title where neither has an origin) isn't added again: it gains the origins, notes
+and one-time-code setup it lacked, and of two passwords the one changed last stays.
+If the export doesn't say when (no `modified`), the vault's stays unless `replace`, and
+its title is in `unsure`. `older` has the titles whose password here is newer, and
+`refused` those that can't be kept, with why. `preview` changes nothing and answers the
+same.
+
+A login saved for another address of a page's site (`google.com` on
+`accounts.google.com`) is in `related`, and Web gets it only with `related: true`,
+once the person has agreed. A site is what's registered under a suffix of the public
+suffix list, so neighbours under `co.uk` or `github.io` aren't one, and neither are IP
+addresses or local names. A page that isn't https has no `related` logins.
 
 Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
 down to one. From Web, `put` without an `id` saves a login for its `origin`
@@ -925,13 +943,14 @@ fetches pages itself, so they need no network grant.
 | `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
-| `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username}]}`: the vault's logins for the page's origin, and whether it has a field to fill; `unlock` asks for the passphrase first |
-| `fill` | `{id, login}` | `{fields}`: how many fields of the page's sign-in form it filled |
+| `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username, site?}]}`: the vault's logins for the page's origin, then those for other addresses of its site (`site` says which), and whether it has a field to fill; `unlock` asks for the passphrase first |
+| `fill` | `{id, login, related?}` | `{fields}`: how many fields of the page's sign-in form it filled |
 
 Saved passwords go from the vault (passwordsd) into the page through
 browser-host, never through the app: the origin is browser-host's own for the
 page, and the app sees titles and usernames only. A fill runs only when asked,
-in the top-level page, and only for a login saved for that origin.
+in the top-level page, and only for a login saved for that origin, or for another
+address of its site when `related` says the person agreed.
 
 An app shows a page with a `surface` node (`service: "web"`, `id`); cancelling
 `open` closes the page. A page belongs to whoever opened it. At most 8 are open.
@@ -955,9 +974,9 @@ never pass through the app. Every surface service has these methods:
 Sizes and positions are in the surface's pixels; `scale` is how many make one of
 the screen's logical pixels (a page's CSS pixel). Buffers are 8-bit RGBA, top row
 first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
-y, dx, dy}` (positive `dy` goes down the page), `key {key, pressed, mods}`
+y, dx, dy, mods}` (positive `dy` goes down the page), `key {key, pressed, mods}`
 (`key` as the web's `KeyboardEvent.key`), `focus {on}` and `edit {action,
-text}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
+text}`. `mods` are the modifier keys held: `{shift?, ctrl?, alt?, logo?}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
 `copy`, `cut`, `paste`, `select_all`), from Command or Ctrl with C, X, V or A
 or from the Edit menu, sent to `web` surfaces instead of those keys; a paste
 carries the clipboard's `text`, so the service never reads the clipboard
@@ -1340,6 +1359,17 @@ edges too) and an `end`, or a `cancel` if Escape is pressed, for the app to put
 back what it changed. It takes the focus when it's pressed. A `click` listener
 over it keeps its own presses.
 
+A `track` or a `click` event also says what the modifiers held ask of it, only
+those held: `"constrain": true`, `"add_to_selection": true`, `"duplicate": true`
+(see [keymap.md](keymap.md#pointer-modifiers)), and for a click `"mod": true`,
+Mod or Sys. A `track` hears a `move` when they change, in the same place too.
+
+A node that listens for `secondary` hears a secondary click on it (the right
+button, a two-finger click, Control-click on a Mac): `{"x": 12, "y": 4, "w": 280,
+"h": 20}`, the place and the node's size as for `track`. A node with a
+`context_menu` opens that instead; where such nodes are inside each other, the
+innermost decides.
+
 A node that listens for `click` and has a `drag` prop, `{"group": "3", "rank":
 5}`, can be dragged. Moved more than 4 pixels while pressed, it lets go unclicked
 and takes the nodes of its group of that rank or higher with it (a card and the
@@ -1388,7 +1418,8 @@ own, sent with `open_window`. Layout stays in props.
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
-  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
+  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px, one to four
+  sizes; see Corners), `border-top-left-radius` and the other three, and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
   out is `medium`, `none` and `currentcolor`), `box-shadow`, `background-grain`,
   `text-shadow`, `text-outline` and `background-clip` (`text` or `border-box`;
@@ -1396,6 +1427,12 @@ own, sent with `open_window`. Layout stays in props.
   state sets colours, gradients, borders, shadows, outlines, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
+- **Corners**: `border-radius: 12px 12px 4px 4px` rounds each corner by its own
+  size, in CSS's order: top left, top right, bottom right, bottom left.
+  `border-top-left-radius` and the like set one. The background, the border,
+  outer shadows and the outline all follow. Two things draw with one radius, so
+  there every corner that isn't 0 gets the largest: `inset` shadows, and a box
+  with a gradient border.
 - **Shadows**: `box-shadow` takes up to four shadows, comma-separated, the
   first on top, as in CSS: each two to four sizes in px (x and y offsets, blur,
   spread), a colour (`currentcolor` without one) and `inset` anywhere in it, or
@@ -1584,6 +1621,8 @@ own, sent with `open_window`. Layout stays in props.
   until the setting is read), and while buffered `display.buffered_opaque` (copy
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
+  and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
+  on without the document, on the Pi 4 only, and not while the screen is shared),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),
@@ -1637,8 +1676,10 @@ look. Three ways to edit:
 - The **Style Editor** app: a panel with a section for each kind of element,
   whose values are edits to the document's text; a preview; and a code pane with
   the text, bound to the document. Changes made the other two ways show in it
-  as they happen. (It doesn't know an app's own sheet, only the built-in one and
-  the edits, so a value the app itself sets shows as built in.)
+  as they happen. An app's own sheet is its App document's `style`: the
+  `style.css` beside its entry module, saved when it's installed. The preview
+  shows it with the edits over it, and the panel marks the values it sets. A
+  sheet the app changes while it runs (`set_style`) isn't in either.
 - `osctl style get [system | app:ID | builtin]`, `set TARGET FILE` (`-` for
   standard input; it lists what each mistake leaves out), `check FILE` (fails
   with every mistake) and `reset TARGET`.
@@ -1703,17 +1744,22 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   `zoom_min` and `zoom_max` bound the zoom (0.1 and 32). With `page: [w, h]` it
   shows that page scaled to fit and centred, and doesn't pan or zoom: a slide.
   Children wholly out of view aren't drawn, and moving the view changes only
-  the transform the rest are drawn through.
+  the transform the rest are drawn through. With `pan: true` it has the hand tool: a
+  drag anywhere on it moves the view, and what's on it isn't pressed, selected or
+  focused. The drag ends with the button, when `pan` goes off, or when another window
+  comes to the top.
 - **Editing a canvas**: with `edit: true`, or `{grid, guides: {x, y}, snap,
   live}`, the user can select and change the nodes on it named by an `object`
   prop. The compositor does it all, handles included, with no round trip:
   - A click selects the object whose shape is under the pointer (a path by its
     fill or within 4 px of its line; what's in a group, as the outermost named
-    group), and on nothing, none. Shift adds or takes one away. The canvas's
+    group), and on nothing, none. With `add-to-selection` held (Shift: see
+    [keymap.md](keymap.md#pointer-modifiers)) it adds one, or takes it away. The canvas's
     `selected` lists their names, and an `objects` event, `{selected}`, says when
     the user changes it.
   - Dragging moves what's selected; its box's handles scale it, and the one above
-    turns it. Shift keeps to one direction, a shape or 15° steps. A `group` (which
+    turns it. `constrain` (Shift) keeps to one direction, a shape or 15° steps, and
+    `duplicate` (Alt) moves a copy: the compositor shows both meanwhile. A `group` (which
     needs a `w` and `h`) changes `scale_x`, `scale_y` and `rotate`; any other node
     changes `w` and `h` and doesn't turn. Several scale together from the corners.
   - A second click on an object with a path in it, or Enter, shows the path's
@@ -1729,6 +1775,8 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
     "end", by, changes}`: `by` is `move`, `scale`, `rotate` or `points`, and each
     change is an object's name and the props that changed. It sets them on its
     nodes; if it hasn't in 0.6 s, they go back. So each `end` is one step to undo.
+    With `duplicate: true` the changes are for copies of the objects named: the app
+    makes them, and leaves those as they are.
     With `live: true` it also hears `phase: "move"` at most every 50 ms during a
     drag, and `cancel` if it's put back.
   A canvas with something selected doesn't get a display plane of its own.
@@ -1815,9 +1863,11 @@ SDK, give `openWindow` `menu` (a list, or a function returning one) and
 
 An app says what [actions](keymap.md) it does in `actions`, a prop of node 1 or of a
 `dialog` (whose own replace the window's while it's open): a list of at most 128
-`{"id", "label"?, "enabled"?}`, of the standard editing and app actions and its own
+`{"id", "label"?, "enabled"?, "held"?}`, of the standard editing and app actions and its own
 (`notes.archive`). When a key, a menu or anything else asks for one that's enabled, the
-node gets an `action` event with `{"id"}`. `app_menu` and `actions` are the only props
+node gets an `action` event with `{"id"}`. One of its own with `held: true` lasts as long as
+its keys are down: the event has a `phase`, `begin` or `end`, and every `begin` is followed by
+one `end` ([keymap.md](keymap.md#held-actions)). `app_menu` and `actions` are the only props
 an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
 
 ## The app SDK
@@ -1881,6 +1931,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
   `onTrack` (any node: where it's pressed and dragged, as a `TrackEvent`),
+  `onSecondaryClick` (any node with no `contextMenu`: a right-click, and where),
   `onHover` (any node: the pointer came onto it, or left it),
   `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
@@ -1919,8 +1970,10 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory})`
   gives a page to show in a `surface` node, with `navigate(url)`, `back()`,
   `forward()`, `reload()`, `logins({unlock?})`, `fill(login)` and `close()`.
-- **PDFs** (`pdf.`): `open(doc, {onFailed})` gives a document's `id`, `pages`
-  and every page's size; show page `n` in a `surface` node with `service:
-  "pdf"`, `id: pageId(doc.id, n)` and `input: false`.
+- **PDFs** (`pdf.`): `open(doc, {onFailed, onSlow})` gives a document's `id`,
+  `pages` and every page's size; show page `n` in a `surface` node with
+  `service: "pdf"`, `id: pageId(doc.id, n)` and `input: false`. `onSlow(page,
+  slow)` says when a page on screen has been blank for a moment, to show that
+  it's coming, and when it isn't waited for any more.
 - **Opened documents** (`opens.`): `onOpen((doc, type) => ...)` hears each
   document session opens in the app (it needs `service:session`).

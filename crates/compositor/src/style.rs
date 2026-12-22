@@ -28,8 +28,9 @@
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
 //! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
 //! `border-radius` (one size, or two to four for the corners as CSS orders
-//! them, and `border-top-left-radius` and the like: a corner of 0 is square,
-//! and the others share the largest radius), and the `border` shorthand, which as in CSS sets what it
+//! them, and `border-top-left-radius` and the like; an inset shadow, and a box
+//! with a gradient border, round every corner that isn't 0 by the largest),
+//! and the `border` shorthand, which as in CSS sets what it
 //! leaves out to `medium`, `none` and `currentcolor`; one side's border,
 //! `border-top` (and `-right`, `-bottom`, `-left`, each with a `-width` too),
 //! drawn as a straight rule in the border's one colour; `outline` (width,
@@ -128,7 +129,7 @@ use protocol::NodeKind;
 use serde_json::Value;
 
 use crate::css_gradient::GradientRef;
-use crate::scene::{BorderGradient, BorderMode, ColorStop, Gradient, Length, Rgba};
+use crate::scene::{BorderGradient, BorderMode, ColorStop, Gradient, Length, Radii, Rect, Rgba};
 
 /// The system's style sheet: the light theme, and the dark one in `@dark`.
 pub const SYSTEM: &str = include_str!("system.css");
@@ -1970,9 +1971,7 @@ pub struct Style {
     pub radius: Option<f32>,
     /// Each corner's own radius where a rule gives one (`border-radius` with
     /// several sizes, `border-top-left-radius`), from the top left clockwise;
-    /// the others are `radius`. The quad shader draws one radius, so a corner
-    /// is either square (0) or rounded by the largest: see [`Style::round`].
-    /// Not inherited.
+    /// the others are `radius`. See [`Style::rounding`]. Not inherited.
     pub corners: [Option<f32>; 4],
     /// `padding` (top, right, bottom, left) and `height`, in px, when a rule
     /// sets them: the room round a control's content, and its height. Not
@@ -2014,17 +2013,35 @@ pub struct Style {
     pub transition: Option<Arc<crate::css_transition::Transition>>,
 }
 
-impl Style {
-    /// The radius to draw a box with whose radius is `r` otherwise: the
-    /// largest of it and its corners' own.
-    pub fn round(&self, r: f32) -> f32 {
-        self.corners.iter().flatten().fold(r, |a, b| a.max(*b))
-    }
+/// How a quad's corners are rounded, as [`crate::scene::QuadItem`]'s fields of
+/// the same names: see [`Style::rounding`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rounding {
+    pub radius: f32,
+    pub square: u8,
+    pub corners: Option<Radii>,
+}
 
-    /// Its square corners, as [`crate::scene::QuadItem::square`] bits: those
-    /// whose own radius is 0.
-    pub fn square_corners(&self) -> u8 {
-        self.corners.iter().enumerate().filter(|(_, c)| **c == Some(0.0)).fold(0, |m, (i, _)| m | 1 << i)
+impl Style {
+    /// How to round the corners of `rect`, a box in this style whose radius is
+    /// `r` where no corner has its own, or a shape `by` out from that box all
+    /// round (its shadow's spread, its outline), or in if it's negative (what's
+    /// inside its border). A square corner of its own stays square.
+    pub fn rounding(&self, r: f32, by: f32, rect: &Rect) -> Rounding {
+        if self.corners == [None; 4] {
+            return Rounding { radius: (r + by).max(0.0), square: 0, corners: None };
+        }
+        let each =
+            self.corners.map(|c| c.unwrap_or(r)).map(|c| if c > 0.0 { (c + by).max(0.0) } else { 0.0 });
+        let radius = each.into_iter().fold(0.0, f32::max);
+        let square = each.iter().enumerate().filter(|(_, c)| **c == 0.0).fold(0, |m, (i, _)| m | 1 << i);
+        // One radius and the square corners say it, unless two round corners
+        // differ. Each is then a circle that fits in its quarter of the box, as
+        // the shader keeps one radius.
+        let half = (rect.w.min(rect.h) * 0.5).max(0.0);
+        let differ = each.iter().any(|&c| c > 0.0 && c != radius);
+        let corners = differ.then(|| Radii::new(each.map(|c| [c.min(half); 2])));
+        Rounding { radius, square, corners }
     }
 
     /// Whether the two are the same style: what they'd draw, and pass on to
@@ -2980,17 +2997,30 @@ mod tests {
     fn border_radius_takes_a_size_for_each_corner() {
         let css = "button { border-radius: 4px 0 } .first { border-radius: 3px 0 0 3px }
             .last { border-radius: 3px; border-top-left-radius: 0; border-bottom-left-radius: 0 }
-            .three { border-radius: 1px 2px 3px }";
+            .three { border-radius: 1px 2px 3px } .one { border-radius: 0; border-top-left-radius: 5px }
+            .pill { border-radius: 999px 4px 0 999px }";
         let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
         let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
         let two = of("");
-        assert_eq!(
-            (two.corners, two.square_corners(), two.round(0.0)),
-            ([Some(4.0), Some(0.0), Some(4.0), Some(0.0)], 0b1010, 4.0)
-        );
-        assert_eq!((of("first").square_corners(), of("first").round(0.0)), (0b0110, 3.0));
-        assert_eq!((of("last").square_corners(), of("last").radius), (0b1001, Some(3.0)));
-        assert_eq!(of("three").corners, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)]);
+        assert_eq!(two.corners, [Some(4.0), Some(0.0), Some(4.0), Some(0.0)]);
+        // Round corners that match are one radius and the square ones.
+        let rect = Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 };
+        let one = |radius, square| Rounding { radius, square, corners: None };
+        assert_eq!(two.rounding(0.0, 0.0, &rect), one(4.0, 0b1010));
+        assert_eq!(of("first").rounding(0.0, 0.0, &rect), one(3.0, 0b0110));
+        assert_eq!(of("last").radius, Some(3.0));
+        assert_eq!(of("last").rounding(3.0, 0.0, &rect), one(3.0, 0b1001));
+        assert_eq!(of("one").rounding(0.0, 0.0, &rect), one(5.0, 0b1110), "the rest have the box's 0");
+        // Ones that differ are each their own, a square one square however far
+        // out the shape is, and none past half the box.
+        let three = of("three");
+        assert_eq!(three.corners, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)]);
+        let each = |c: [f32; 4]| Some(Radii::new(c.map(|r| [r; 2])));
+        let r = three.rounding(0.0, 0.0, &rect);
+        assert_eq!((r.radius, r.corners), (3.0, each([1.0, 2.0, 3.0, 2.0])));
+        assert_eq!(three.rounding(0.0, -2.0, &rect), one(1.0, 0b1011), "inside a 2px border");
+        let pill = of("pill").rounding(0.0, 1.0, &rect);
+        assert_eq!((pill.square, pill.corners), (0b0100, each([12.0, 5.0, 0.0, 12.0])));
         let child = s.compute(&of("first"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.corners, [None; 4], "not inherited");
         for bad in

@@ -764,7 +764,7 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it; a double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
+| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it. Shift constrains a drag and Alt drags a copy, unless the user's keymap has other keys for them. A double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
 | `selected` | `Prop<readonly string[]>` | The names of the objects selected. The user changes them without asking, and `onObjects` hears. |
 | `points` | `Prop<string \| null>` | The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. |
 | `onObjects` | `(selected: string[]) => void` | The user selected other objects: these. |
@@ -773,6 +773,7 @@ export default () => {
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
 | `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
+| `pan` | `Prop<boolean>` | The hand tool: a drag anywhere on it moves the view, and nothing on it hears the press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For a key that pans while it's held, turn it on and off from an action's `hold`. |
 | `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
 | `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
 
@@ -1139,6 +1140,7 @@ Every node takes these, as well as its own.
 | `onCut` | `(e: CopyEvent) => void` | Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. |
 | `onPaste` | `(e: PasteEvent) => void` | Command-V (Ctrl+V), heard as `onCopy` is, with what's on the clipboard. The app needs no `clipboard` capability for this: the user pasted. |
 | `onTrack` | `(e: TrackEvent) => void` | The pointer pressed the node and, until it's let go, where it goes: to make a control of your own that's dragged, such as a dial. The node holds the pointer meanwhile, off its edges too. A node over it that takes clicks keeps its own presses; other widgets in it don't get theirs. Dragging needs a pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the node focuses it), or offer a field for the same value. |
+| `onSecondaryClick` | `(e: ClickPlace) => void` | A secondary click on the node (the right button, a two-finger click, Control-click on a Mac), and where: for a quick second thing a click can do, such as putting a flag on a game's board. A node with a `contextMenu` opens that instead, and most apps want one: it says what it offers. Offer the same from the keyboard. |
 | `onHover` | `(over: boolean) => void` | The pointer came onto the node (true) or left it (false). Of nodes over each other that listen, only the topmost hears. For a widget's own look, a style sheet's `:hover` does, without asking the app. |
 | `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
 | `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |

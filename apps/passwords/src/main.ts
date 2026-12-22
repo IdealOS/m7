@@ -40,6 +40,7 @@ import {
   type UiNode,
   type VaultStatus,
 } from "@idealos/sdk";
+import { importer } from "./importer.ts";
 import {
   badge,
   CLEAR_AFTER_MS,
@@ -98,6 +99,16 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
   const shown = memo(() => listed(logins(), search()));
   const opened = (): LoginSummary | null => logins().find((l) => l.id === openId()) ?? null;
 
+  const importing = importer(
+    () => void load(),
+    (err) => {
+      if (!isLockedError(err)) return false;
+      forget();
+      void refresh();
+      return true;
+    },
+  );
+
   /** The vault went locked under us: forget everything it showed. */
   const forget = () => {
     setLogins([]);
@@ -106,6 +117,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     setShowPassword(false);
     setDeleted(null);
     setLoaded(false);
+    importing.close();
   };
   const fail = (what: string, err: unknown) => {
     if (isLockedError(err)) {
@@ -358,6 +370,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     hstack(
       { padding: 10, gap: 8, align: "center" },
       label({ text: () => countText(logins().length, "password", "passwords"), size: 12, color: "$muted", grow: 1 }),
+      button({ icon: "download", label: "Import…", onClick: importing.open }),
     ),
   );
 
@@ -497,7 +510,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
 
   const nothing = vstack(
     { grow: 1, align: "center", justify: "center", hidden: () => editing() !== null || opened() !== null },
-    label({ text: () => (logins().length === 0 ? "Add your first password with New." : "Choose a password."), color: "$muted" }),
+    label({ text: () => (logins().length === 0 ? "Add your first password with New, or bring yours from another password manager with Import…" : "Choose a password."), color: "$muted" }),
   );
 
   // Copied, or deleted with a way back.
@@ -532,5 +545,5 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     bar,
   );
 
-  return vstack({ grow: 1 }, closed, unlocked, confirm);
+  return vstack({ grow: 1 }, closed, unlocked, confirm, importing.node);
 });

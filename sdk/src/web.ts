@@ -38,8 +38,12 @@ export interface Page {
    * With `unlock`, a locked vault asks for its passphrase first.
    */
   logins(options?: { unlock?: boolean }): Promise<PageLogins>;
-  /** Fill the page's sign-in form with saved login `login` (from `logins`). */
-  fill(login: string): Promise<Filled>;
+  /**
+   * Fill the page's sign-in form with saved login `login` (from `logins`). One with
+   * a `site` was saved for another address of the page's site: ask the person
+   * first, and say `related` once they agree.
+   */
+  fill(login: string, options?: { related?: boolean }): Promise<Filled>;
   close(): void;
 }
 
@@ -69,7 +73,7 @@ export function open(url?: string, listener: PageListener = {}): Promise<Page> {
               reload: () => call("reload"),
               logins: (o = {}) =>
                 request<PageLogins>("web", "logins", { id, unlock: !!o.unlock }, o.unlock ? { timeoutMs: UNLOCK_WAIT_MS } : undefined),
-              fill: (login) => request<Filled>("web", "fill", { id, login }),
+              fill: (login, o = {}) => request<Filled>("web", "fill", { id, login, related: !!o.related }),
               close: () => {
                 close();
                 done();
