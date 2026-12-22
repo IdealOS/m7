@@ -69,9 +69,15 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
+/// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
+/// | `delete_text` | [`DeleteTextParams`] | null: the file is gone |
 ///
 /// `read_text` is for the Passwords app only: it reads another password manager's
 /// export, which mustn't end up in the database (or its backups) as a blob would.
+/// Beside it, and for that app only too, are the two methods that write to a USB
+/// drive: `save_text` makes a new file at its top (an export of the vault), and
+/// `delete_text` deletes a `.csv` or `.json` file (an export that's been imported).
+/// Shares are never written to.
 ///
 /// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
 /// blob and imports nothing: Files copies it so it can be pasted (into Mail, as
@@ -109,11 +115,38 @@ pub mod method {
     pub const OPEN_FILE: &str = "open_file";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
+    pub const SAVE_TEXT: &str = "save_text";
+    pub const DELETE_TEXT: &str = "delete_text";
 }
 
 /// The largest file `read_text` reads, in bytes: it has to fit in one message
 /// ([`crate::bus::MAX_FRAME_BYTES`]) once its quotes are escaped.
 pub const MAX_READ_TEXT_BYTES: u64 = 2 * 1000 * 1000;
+
+/// Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
+/// the USB drive with this `serial`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveTextParams {
+    pub serial: String,
+    pub name: String,
+    pub text: String,
+}
+
+impl std::fmt::Debug for SaveTextParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SaveTextParams({} on {}, {} bytes)", self.name, self.serial, self.text.len())
+    }
+}
+
+/// Params of `delete_text`: delete the file at `path` on the USB drive with this
+/// `serial`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeleteTextParams {
+    pub serial: String,
+    pub path: String,
+}
 
 /// Result of `read_text`.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

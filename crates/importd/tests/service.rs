@@ -936,3 +936,37 @@ async fn a_text_file_is_read_without_keeping_it() {
         assert!(read(bad).await.is_err(), "{bad}");
     }
 }
+
+/// `save_text` makes a new file on a USB drive and never replaces one, and
+/// `delete_text` deletes an export and nothing else.
+#[tokio::test]
+async fn an_export_is_saved_to_a_drive_and_deleted() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-save-{}", std::process::id())));
+    let drive = dir.0.join("files/drive");
+    std::fs::create_dir_all(drive.join("Old")).unwrap();
+    std::fs::write(drive.join("Old/Passwords.CSV"), "x").unwrap();
+    std::fs::write(drive.join("photo.jpg"), "x").unwrap();
+    let c = start(&dir.0, &dir.0.join("files")).await;
+    let serial = call(&c, "drives", Value::Null).await.unwrap()["drives"][0]["serial"].clone();
+    let save = async |name: &str, text: &str| {
+        call(&c, "save_text", json!({"serial": serial, "name": name, "text": text})).await
+    };
+    save("Passwords.csv", "name,url\n").await.unwrap();
+    assert_eq!(std::fs::read_to_string(drive.join("Passwords.csv")).unwrap(), "name,url\n");
+    let e = save("Passwords.csv", "other").await.unwrap_err();
+    assert!(e.to_string().contains("on the drive already"), "{e}");
+    assert_eq!(std::fs::read_to_string(drive.join("Passwords.csv")).unwrap(), "name,url\n");
+    for bad in ["", "..", "../out.csv", "Old/new.csv", "/x.csv", ".hidden.csv"] {
+        assert!(save(bad, "x").await.is_err(), "{bad:?}");
+    }
+
+    let delete = async |path: &str| call(&c, "delete_text", json!({"serial": serial, "path": path})).await;
+    delete("Old/Passwords.CSV").await.unwrap();
+    assert!(!drive.join("Old/Passwords.CSV").exists());
+    for bad in ["photo.jpg", "Old", "gone.csv", "../drive/Passwords.csv"] {
+        assert!(delete(bad).await.is_err(), "{bad:?}");
+    }
+    assert!(drive.join("photo.jpg").exists() && drive.join("Passwords.csv").exists());
+    let gone = json!({"serial": "1A2B-3C4D", "name": "a.csv", "text": ""});
+    assert_eq!(call(&c, "save_text", gone).await.unwrap_err().code(), code::NOT_FOUND);
+}

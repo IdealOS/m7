@@ -39,7 +39,9 @@ import {
   type SavedLoginsResult,
   type UiNode,
   type VaultStatus,
+  type AskPassphraseResult,
 } from "@idealos/sdk";
+import { exporter } from "./exporter.ts";
 import { importer } from "./importer.ts";
 import {
   badge,
@@ -172,6 +174,15 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     }
   };
   onCleanup(() => clearInterval(poll));
+
+  const exporting = exporter(async (options) => {
+    try {
+      const r = await request<AskPassphraseResult>(SYSTEM, "ask_passphrase", { setup: false }, options);
+      return r.unlocked;
+    } finally {
+      await refresh();
+    }
+  });
 
   /** Open login `id`, fetching its password and notes. */
   const open = async (id: string | null) => {
@@ -371,6 +382,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
       { padding: 10, gap: 8, align: "center" },
       label({ text: () => countText(logins().length, "password", "passwords"), size: 12, color: "$muted", grow: 1 }),
       button({ icon: "download", label: "Import…", onClick: importing.open }),
+      button({ icon: "upload", label: "Export…", hidden: () => logins().length === 0, onClick: exporting.open }),
     ),
   );
 
@@ -545,5 +557,5 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
     bar,
   );
 
-  return vstack({ grow: 1 }, closed, unlocked, confirm, importing.node);
+  return vstack({ grow: 1 }, closed, unlocked, confirm, importing.node, exporting.node);
 });

@@ -2,7 +2,7 @@
 // Brave, …), Firefox, Bitwarden and 1Password. Which one a file is from is told by
 // its columns. Kept free of the UI so the tests can run it in Node.
 
-import type { LoginToImport } from "@idealos/sdk";
+import type { LoginToImport, SavedLogin } from "@idealos/sdk";
 import { hostOf, siteOf } from "./logins.ts";
 
 /** What a file of logins holds. */
@@ -262,4 +262,15 @@ export function readExport(text: string): Export {
 /** Whether a file might be an export, by its name. */
 export function maybeExport(name: string): boolean {
   return /\.(csv|json)$/i.test(name);
+}
+
+/** `logins` as Chrome writes them, which every other manager reads: a row for each
+ * website of a login. Chrome has no column for one-time-code setups. */
+export function toChromeCsv(logins: readonly SavedLogin[]): string {
+  const cell = (s: string) => (/[",\r\n]|^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
+  const rows = [["name", "url", "username", "password", "note"]];
+  for (const l of logins) {
+    for (const url of l.origins.length > 0 ? l.origins : [""]) rows.push([l.title, url, l.username, l.password, l.notes ?? ""]);
+  }
+  return rows.map((r) => `${r.map(cell).join(",")}\r\n`).join("");
 }
