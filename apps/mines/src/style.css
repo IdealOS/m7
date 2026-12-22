@@ -76,3 +76,7 @@
 .g5 { color: #f0a070; font-weight: bold; }
 .g6 { color: #5fd0e0; font-weight: bold; }
 .g7, .g8 { color: #dbe3eb; font-weight: bold; }
+.picker { background: #1f2b36; border: 1px solid #64876a; border-radius: 8px; box-shadow: 0 6px 18px #0009; }
+.pick { border-radius: 6px; }
+.pick:hover { background: #34485a; }
+.picked { background: #4c6b4f; }

@@ -35,7 +35,7 @@ import { amount, closedRound, type Look, look, minesLeft, status } from "./board
 import { keyAction } from "./cursor.ts";
 import { type Day, dayText } from "./daily.ts";
 import { CREATURES, creatureFile, fright, nextLevel, START, stillOut, TEA_FILE, TOP } from "./garden.ts";
-import { CONTROLS, RULES } from "./howto.ts";
+import { CONTROLS, GARDEN, RULES } from "./howto.ts";
 import { daily, MODES, sizeText } from "./modes.ts";
 import { type Choice, newGameDialog } from "./newgame.ts";
 import { dayOf, keyOf, keyText, runOfDays, type Stats, timeText, winRate } from "./stats.ts";
@@ -130,6 +130,19 @@ const win = await openWindow(
     const canDrink = () => now() === "playing" && you().tea > 0 && you().hearts < you().mostHearts;
     const sip = () => dispatch({ type: "tea" });
 
+    /** The cell being marked, in Night Garden, with the picker by it. */
+    const [marking, setMarking] = signal<number | null>(null);
+    const markable = (cell: number | null): cell is number => cell !== null && !session().board.open[cell] && now() !== "won" && now() !== "lost";
+    const flagHere = () => {
+      const { cursor } = session();
+      if (night() && cursor !== null) setMarking(markable(cursor) ? cursor : null);
+      else dispatch({ type: "flagCursor" });
+    };
+    const markAs = (level: number) => {
+      dispatch({ type: "mark", cell: marking(), level });
+      setMarking(null);
+    };
+
     const chooser = newGameDialog(newGame, () => {
       const date = today();
       const done = dayOf(dailyStats(), date);
@@ -141,14 +154,19 @@ const win = await openWindow(
       { id: "undo", enabled: canUndo(), run: undo },
       { id: "redo", enabled: canRedo(), run: () => dispatch({ type: "redo" }) },
       { id: "mines.again", label: "Another Game", run: again },
-      { id: "mines.flag", label: night() ? "Mark" : "Flag", run: () => dispatch({ type: "flagCursor" }) },
-      { id: "mines.hint", label: "Hint", enabled: now() === "playing" && !night(), run: () => dispatch({ type: "hint" }) },
+      { id: "mines.flag", label: night() ? "Mark" : "Flag", run: flagHere },
+      { id: "mines.hint", label: "Hint", enabled: now() === "playing", run: () => dispatch({ type: "hint" }) },
       { id: "mines.tea", label: "Drink Tea", enabled: canDrink(), run: sip },
       { id: "mines.undo", label: undoOn() ? NO_UNDO : ALLOW_UNDO, run: () => setting.save(!undoOn()) },
       { id: "mines.help", label: "How to Play", run: () => setShowHelp(true) },
     ];
 
     const onKey = (e: KeyEvent) => {
+      if (night() && !e.mods.logo && !e.mods.ctrl && !e.mods.alt) {
+        if (/^[0-8]$/.test(e.key)) return markAs(Number(e.key));
+        if (e.key === "Escape") return setMarking(null);
+      }
+      if (keyAction(e)) setMarking(null);
       const a = keyAction(e);
       const { cursor } = session();
       if (a?.type === "cursor" && cursor !== null) setPan(follow(topology(), pan(), cursor, a.dir));
@@ -163,6 +181,7 @@ const win = await openWindow(
       const { game, board, hint, past } = session();
       const scare = past.length > 0 ? fright(past[past.length - 1], board) : null;
       if (scare) return scare;
+      if (night() && hint) return hint === "none" ? "Nothing here is certain to be free." : "The cell in green costs you nothing.";
       if (hint === "none") return "Nothing is certain here: take a guess.";
       if (hint) return hint.mine ? (game.piles === null ? "The cell in red is a mine." : hint.count ? `The cell in red holds ${countText(hint.count, "mine", "mines")}.` : "The cell in red holds a mine, or more.") : "The cell in green is safe to open.";
       if (game.date !== null) {
@@ -177,7 +196,7 @@ const win = await openWindow(
       button({ icon: "plus", label: "New Game", onClick: openNewGame }),
       button({ icon: face, label: "Again", onClick: again }),
       button({ icon: "undo-2", label: "Undo", hidden: () => !undoOn(), onClick: undo }),
-      button({ icon: "lightbulb", label: "Hint", hidden: () => night() !== null, onClick: () => dispatch({ type: "hint" }) }),
+      button({ icon: "lightbulb", label: "Hint", onClick: () => dispatch({ type: "hint" }) }),
       button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
       button({ icon: "circle-help", label: "How to Play", onClick: () => setShowHelp(true) }),
       label({ grow: 1, align: "right", truncate: true, color: () => (problem() ? "$danger" : "$muted"), text: said }),
@@ -237,6 +256,7 @@ const win = await openWindow(
     effect(() => {
       game();
       setPan({ x: 0, y: 0 });
+      setMarking(null);
     });
     /** How big a cell's box is. */
     const w = () => topology().shape.w * at().cell;
@@ -365,12 +385,15 @@ const win = await openWindow(
     // Where a daily puzzle must be begun.
     const begin = outline(() => (session().board.field ? null : session().game.start), "$safe");
     const cursor = outline(() => session().cursor, "$accent");
+    const marked = outline(marking, "#ffe9a8");
 
     /** Where the pointer is, in cells from the frame's top left. */
     const under = (e: Point): Point => ({ x: e.x / at().cell - stripOf(topology()), y: e.y / at().cell - stripOf(topology()) });
     const cellAt = (e: Point) => cellUnder(topology(), pan(), under(e).x, under(e).y);
     let from: { cell: number | null; at: Point; pan: Point; moved: boolean } | null = null;
     const onTrack = (e: TrackEvent) => {
+      // A press beside the picker only puts it away.
+      if (e.phase === "start" && marking() !== null) return setMarking(null);
       if (e.phase === "start") from = { cell: cellAt(e), at: under(e), pan: pan(), moved: false };
       if (!from) return;
       const { period } = topology();
@@ -389,7 +412,8 @@ const win = await openWindow(
     };
     const onSecondaryClick = (e: { x: number; y: number }) => {
       const cell = cellAt(e);
-      if (cell !== null) dispatch({ type: "flag", cell });
+      if (night()) setMarking(markable(cell) ? cell : null);
+      else if (cell !== null) dispatch({ type: "flag", cell });
     };
     const board = group(
       {
@@ -407,6 +431,38 @@ const win = await openWindow(
       hint,
       begin,
       cursor,
+      marked,
+    );
+
+    // The picker: every creature, and no mark, by the cell being marked.
+    const PICK = 52;
+    const PICKER = { w: 4 * PICK + 12, h: 2 * PICK + 50 };
+    const picked = () => session().board.flags[marking() ?? 0];
+    const choice = (level: number) =>
+      vstack(
+        { w: PICK, h: PICK, align: "center", justify: "center", class: () => (picked() === level ? "pick picked" : "pick"), onClick: () => markAs(level) },
+        image({ blob: asset(creatureFile(level)), w: 30, h: 30 }),
+        label({ text: String(level), size: 13, weight: "bold", class: "mark" }),
+      );
+    const spot = memo(() => framed(topology(), pan(), marking() ?? 0));
+    const keepIn = (at: number, room: number) => Math.max(4, Math.min(at, room - 4));
+    const picker = vstack(
+      {
+        hidden: () => marking() === null,
+        class: "picker",
+        padding: 6,
+        gap: 4,
+        w: PICKER.w,
+        h: PICKER.h,
+        x: () => keepIn(at().x + px(spot().x) + (w() - PICKER.w) / 2, area().width - PICKER.w),
+        // Under the cell, or over it if there's no room.
+        y: () => {
+          const top = at().y + px(spot().y);
+          return keepIn(top + h() + 4 + PICKER.h <= area().height ? top + h() + 4 : top - 4 - PICKER.h, area().height - PICKER.h);
+        },
+      },
+      ...[0, 4].map((from) => hstack({ gap: 0 }, ...[1, 2, 3, 4].map((i) => choice(from + i)))),
+      button({ label: "No Mark", onClick: () => markAs(0) }),
     );
 
     const done = dialog(
@@ -479,14 +535,15 @@ const win = await openWindow(
       label({ text: "How to play Mines", size: 20, weight: "bold" }),
       scroll(
         { h: 380, gap: 10, padding: [0, 18, 0, 0] },
-        ...paragraphs(RULES),
-        label({ text: "Playing", weight: "bold" }),
-        ...paragraphs(CONTROLS),
+        // Night Garden's rules come after the rest, or alone when it's being played.
+        vstack({ gap: 10, hidden: () => night() !== null }, ...paragraphs(RULES), label({ text: "Playing", weight: "bold" }), ...paragraphs(CONTROLS)),
+        label({ text: "Night Garden", weight: "bold" }),
+        ...paragraphs(GARDEN),
       ),
       hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowHelp(false) })),
     );
 
-    return vstack({ grow: 1, onKey }, bar, youBar, whoBar, vstack({ grow: 1, class: () => (night() ? "night" : "board") }, group({ grow: 1, clip: true }, board)), done, statsDialog, helpDialog, chooser.node);
+    return vstack({ grow: 1, onKey }, bar, youBar, whoBar, vstack({ grow: 1, class: () => (night() ? "night" : "board") }, group({ grow: 1, clip: true }, board, picker)), done, statsDialog, helpDialog, chooser.node);
   },
 );
 

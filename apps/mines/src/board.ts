@@ -183,6 +183,12 @@ export function flag(game: Game, b: Board, cell: number): Board | null {
   return { ...b, flags: b.flags.map((f, c) => (c === cell ? (f + 1) % (mostIn(game) + 1) : f)) };
 }
 
+/** In Night Garden, mark a closed cell with the level it's thought to hold; 0 takes the mark off. */
+export function mark(b: Board, cell: number, level: number): Board | null {
+  if (!b.you || over(b) || b.open[cell] || level > TOP || b.flags[cell] === level) return null;
+  return { ...b, flags: b.flags.map((f, c) => (c === cell ? level : f)) };
+}
+
 /** The closed, unflagged cells round `cell`. */
 export function closedRound(game: Game, b: Board, cell: number): number[] {
   return game.topology.neighbors(cell).filter((c) => !b.open[c] && b.flags[c] === 0);

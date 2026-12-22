@@ -43,6 +43,7 @@ export function saved(s: Session): SavedGame {
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
 
 function isStep(x: unknown): x is Step {
+  if (Array.isArray(x) && x[0] === "mark") return x.length === 3 && whole(x[1]) && whole(x[2]);
   return Array.isArray(x) && x.length === 2 && ["reveal", "flag", "chord", "tea"].includes(x[0]) && whole(x[1]);
 }
 
