@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use app_host::install;
 use bus_client::Client;
 use compositor::bus::{self, Bridge};
 use compositor::desktop::Desktop;
@@ -91,7 +92,39 @@ async fn until(what: &str, mut ok: impl FnMut() -> bool) {
 
 #[tokio::test]
 async fn an_app_window_round_trips_through_the_compositor_and_the_database() {
-    let dir = Dir(std::env::temp_dir().join(format!("ah-e2e-{}", std::process::id())));
+    round_trip("E2E", |client| async move { app_host::runtime::run(client, "e2e.js", APP).await }).await;
+}
+
+/// The same app in Rust (tests/guest), installed from its built folder and started
+/// by its id.
+#[tokio::test]
+async fn so_does_a_webassembly_apps() {
+    round_trip("Wasm", |client| async move {
+        let id = "org.example.wasm";
+        let dir = Dir(std::env::temp_dir().join(format!("ah-e2e-app-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::write(
+            dir.0.join("manifest.json"),
+            format!(r#"{{"id": "{id}", "name": "Wasm", "version": "0.1.0"}}"#),
+        )
+        .unwrap();
+        let guest = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm");
+        std::fs::copy(guest, dir.0.join("app.wasm")).unwrap();
+        let manifest = install::Manifest::read(&dir.0.join("manifest.json")).unwrap();
+        let code = install::code_file(&dir.0).unwrap();
+        install::install(&client, &manifest, &code).await.unwrap();
+        let program = install::fetch_program(&client, id).await.unwrap();
+        app_host::runtime::run_program(client, program, Some(id)).await
+    })
+    .await;
+}
+
+/// Runs an app with `run`: its window, called `title`, counts Notes and adds them.
+async fn round_trip<F>(title: &str, run: impl FnOnce(Client) -> F + Send + 'static)
+where
+    F: Future<Output = Result<app_host::runtime::Exit, String>>,
+{
+    let dir = Dir(std::env::temp_dir().join(format!("ah-e2e-{title}-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     std::fs::create_dir_all(&dir.0).unwrap();
     let socket = dir.0.join("bus.sock");
@@ -135,13 +168,13 @@ async fn an_app_window_round_trips_through_the_compositor_and_the_database() {
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let client = Client::connect(&app_socket).await.unwrap();
-            app_host::runtime::run(client, "e2e.js", APP).await
+            run(client).await
         })
     });
 
     until("the app's window", || shows(&shared, "Notes: 0")).await;
     assert_eq!(shared.lock().unwrap().0.apps.len(), 1);
-    assert!(shows(&shared, "E2E"), "the compositor drew the title");
+    assert!(shows(&shared, title), "the compositor drew the title");
 
     click(&shared, "Add");
     until("the first note", || shows(&shared, "Notes: 1")).await;

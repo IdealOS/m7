@@ -1,0 +1,24 @@
+[package]
+name = "wasm-guest"
+description = "The WebAssembly app app-host's tests run (tests/wasm.rs)"
+publish = false
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.64", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+# Function names stay, for the stacks of traps.
+strip = "debuginfo"
+
+[workspace]

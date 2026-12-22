@@ -15,7 +15,7 @@ use rquickjs::{CatchResultExt, Context, Function, Module, Object, Runtime, promi
 
 use crate::host::{Event, Host, MAX_STORED};
 use crate::modules::{App, AppLoader};
-use crate::runtime::{Engine, LoadStats, MEMORY_LIMIT};
+use crate::runtime::{Engine, Exit, LoadStats, MEMORY_LIMIT};
 
 const PRELUDE: &str = include_str!("prelude.js");
 
@@ -116,7 +116,7 @@ impl JsEngine {
 
 impl Engine for JsEngine {
     /// Run the pending jobs (promise reactions).
-    fn settle(&mut self) -> Result<(), String> {
+    fn settle(&mut self) -> Result<(), Exit> {
         loop {
             match self.runtime.execute_pending_job() {
                 Ok(true) => {}
@@ -132,7 +132,7 @@ impl Engine for JsEngine {
         }
         // A module whose top level threw (or rejected) failed to load.
         match self.context.with(|ctx| load_failure(&ctx)) {
-            Some(failure) => Err(failure),
+            Some(failure) => Err(Exit::Failed(failure)),
             None => Ok(()),
         }
     }

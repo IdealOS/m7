@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rebuild ../guest.wasm, the WebAssembly app app-host's tests run. It's checked in so
+# that running the tests needs no WebAssembly toolchain; run this after changing it.
+# Needs: rustup target add wasm32-wasip2
+set -eu
+cd "$(dirname "$0")"
+# Paths in panics as they'd be for anyone.
+RUSTFLAGS="--remap-path-prefix=$PWD=guest --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo" \
+	cargo build --release --locked --target wasm32-wasip2
+cp target/wasm32-wasip2/release/wasm_guest.wasm ../guest.wasm
+ls -l ../guest.wasm
