@@ -146,8 +146,9 @@ impl Lifted {
 /// Take a window out of `list` to show on a plane: the one being `dragged`, or one
 /// animating (its layers have an effect), whose layers nothing drawn after them
 /// overlaps. Its layers must be one run in the list, with no transform (a rotated
-/// group needs the GPU) and one effect between them. `scale` physical pixels to a
-/// logical one. `None` (and `list` untouched) if there is no such window.
+/// group needs the GPU) and one effect between them, which doesn't bend it (the
+/// genie does). `scale` physical pixels to a logical one. `None` (and `list`
+/// untouched) if there is no such window.
 pub fn take_window(list: &mut DrawList, dragged: Option<NodeId>, scale: f32) -> Option<Lifted> {
     let mut candidates: Vec<NodeId> = dragged.into_iter().collect();
     for l in list.layers.iter().rev() {
@@ -164,6 +165,11 @@ pub fn take_window(list: &mut DrawList, dragged: Option<NodeId>, scale: f32) -> 
         }
         let effect = run[0].effect;
         if run.iter().any(|l| l.transform.is_some() || l.effect != effect) {
+            return None;
+        }
+        // Bent by the genie: a plane shows only a rectangle, and `Effect::map` of a
+        // warp is just the box around the bent shape.
+        if effect.is_some_and(|e| e.warp.is_some()) {
             return None;
         }
         let bounds = run.iter().filter_map(crate::render::layer_bounds).reduce(|a, b| a.union(&b))?;
@@ -494,5 +500,21 @@ mod tests {
         assert_eq!(lifted.opacity, 0.4);
         assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to, warp: None }.map(lifted.bounds));
         assert!(lifted.layers[0].effect.is_none(), "drawn into the buffer unfaded");
+    }
+
+    /// A plane shows a rectangle: a window the genie bends would be a plain
+    /// shrinking box on one (#380).
+    #[test]
+    fn a_window_poured_by_the_genie_stays_drawn() {
+        let mut list = windows();
+        let frame = rect(100.0, 100.0, 400.0, 300.0);
+        let into = rect(600.0, 3.0, 120.0, 24.0);
+        for t in [0.0, 0.3, 0.9] {
+            let warp = Some(crate::scene::Genie { into, t });
+            list.layers[1].effect = Some(Effect { opacity: 1.0, from: frame, to: frame, warp });
+            let before = list.clone();
+            assert_eq!(take_window(&mut list, None, 1.0), None, "t {t}");
+            assert_eq!(list, before, "left as it was");
+        }
     }
 }
