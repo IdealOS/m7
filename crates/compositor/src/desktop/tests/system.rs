@@ -359,3 +359,27 @@ fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
         .contains("sender")
     );
 }
+
+#[test]
+fn night_shift_tints_the_screen_and_redraws_it_until_it_settles() {
+    use crate::night::Setting;
+    let mut d = desk();
+    let start = Instant::now();
+    d.tick(start);
+    assert_eq!(d.tint(), None, "off without a setting");
+    let on = Setting::from_value(Some(&json!({"schedule": "always", "kelvin": 3400})));
+    d.call(Call::NightShift { setting: on });
+    d.scene.clear_dirty();
+    d.tick(start);
+    assert_eq!(d.tint(), Some(crate::night::warm(3400.0)));
+    assert!(d.scene.is_dirty(), "the whole screen is drawn again");
+    // Off again fades: it wakes for each step, and draws nothing once it's done.
+    d.call(Call::NightShift { setting: Setting::default() });
+    d.tick(start);
+    assert!(d.next_wake(start) <= start + Duration::from_millis(50));
+    d.tick(start + Duration::from_secs(2));
+    assert_eq!(d.tint(), None);
+    d.scene.clear_dirty();
+    d.tick(start + Duration::from_secs(3));
+    assert!(!d.scene.is_dirty());
+}

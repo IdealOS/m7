@@ -155,6 +155,7 @@ impl App {
             gpu.renderer.set_buffered(self.desktop.buffered_windows());
         }
         gpu.renderer.set_buffering(self.desktop.buffering());
+        gpu.renderer.set_tint(self.desktop.tint());
         gpu.renderer.set_curve_overlay(self.desktop.curve_overlay());
         gpu.renderer.set_curve_threshold(self.desktop.curve_threshold());
         let stats = gpu.renderer.render(

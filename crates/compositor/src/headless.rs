@@ -115,9 +115,22 @@ pub fn render_as(
     scale: f32,
     buffered: bool,
 ) -> Result<Image, String> {
+    render_tinted(list, width, height, scale, buffered, None)
+}
+
+/// [`render_as`], through the screen's colour matrix (see [`crate::night`]).
+pub fn render_tinted(
+    list: &DrawList,
+    width: u32,
+    height: u32,
+    scale: f32,
+    buffered: bool,
+    tint: Option<crate::night::Matrix>,
+) -> Result<Image, String> {
     let (pw, ph) = ((width as f32 * scale) as u32, (height as f32 * scale) as u32);
     let mut target = Offscreen::new(pw, ph, wgpu::TextureFormat::Rgba8UnormSrgb)?;
     target.set_buffered(buffered);
+    target.set_tint(tint);
     let mut pixels = Vec::with_capacity((pw * ph * 4) as usize);
     target.render(list, scale, Rgba::BLACK, None, |row| pixels.extend_from_slice(row))?;
     Ok(Image { width: pw, height: ph, pixels })
@@ -271,6 +284,15 @@ impl Offscreen {
 
     pub fn buffered(&self) -> bool {
         self.renderer.buffered()
+    }
+
+    /// See [`Renderer::set_tint`].
+    pub fn set_tint(&mut self, m: Option<crate::night::Matrix>) {
+        self.renderer.set_tint(m);
+    }
+
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        self.renderer.tint()
     }
 
     /// See [`Renderer::set_curve_overlay`].

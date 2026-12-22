@@ -1591,7 +1591,12 @@ own, sent with `open_window`. Layout stays in props.
   stripes; off without the document), and `display.sleep_after_minutes` (how many
   minutes without keyboard or pointer input before the display sleeps by itself,
   as the compositor's `sleep` does; `0` for never, 10 without the document; never
-  while the screen is shared), all of
+  while the screen is shared), and `display.night_shift` (warmer colours in the
+  evening: `{"schedule": "off" | "sunset" | "times" | "always", "kelvin": 4000,
+  "from": 1320, "to": 420}`, `kelvin` from 2700, the warmest, to 6000, and `from`
+  and `to` in minutes after midnight, for `times`; `sunset` goes by
+  `location.place`, or without it the time zone's city; off without the
+  document), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what

@@ -21,6 +21,7 @@ struct Snow {
     time: f32,  // seconds, already scaled by the speed
     scale: f32, // physical pixels per logical pixel
     _pad: vec2<f32>,
+    color: vec4<f32>, // the flakes' colour, linear: white, but for the screen's tint
 };
 
 @group(1) @binding(0) var<uniform> snow: Snow;
@@ -87,5 +88,5 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let edge = clamp(in.radius - d + 0.5, 0.0, 1.0);
     let glow = 1.0 - smoothstep(in.radius * 0.4, in.radius, d);
     let a = in.alpha * edge * mix(0.55, 1.0, glow);
-    return vec4<f32>(a, a, a, a);
+    return snow.color * a;
 }
