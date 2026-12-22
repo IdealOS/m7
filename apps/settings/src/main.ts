@@ -755,7 +755,7 @@ function displaySection(shown: () => boolean): UiNode {
       onChange: (v) => void save(GPU_OVERLAP_KEY, v),
     }),
     errorFor(GPU_OVERLAP_KEY),
-    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. Screen sharing draws without it."),
+    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. It pauses while someone watches your shared screen."),
     toggle({
       label: "Show the background on a display layer of its own",
       checked: () => backgroundPlaneOn(setting(BACKGROUND_PLANE_KEY)),

@@ -343,8 +343,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
         // Overlapping (the display.gpu_overlap setting): a frame flips once it's
         // submitted, and the kernel holds the flip until the GPU has drawn it. Not
-        // while sharing: the video hardware reads the frame without that wait.
-        let overlap = desktop.gpu_overlap() && holds_flips && share.is_none();
+        // while a viewer watches: the video hardware reads the frame without that wait.
+        // One is let in by `sync_share` below, so the wait here comes before the first
+        // frame it's sent (`Share::service`).
+        let watched = share.as_ref().is_some_and(Share::watched);
+        let overlap = desktop.gpu_overlap() && holds_flips && !watched;
         if target.skip_gpu_wait != overlap {
             target.skip_gpu_wait = overlap;
             if !overlap {

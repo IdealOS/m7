@@ -55,7 +55,7 @@ pub struct Options {
     /// leaving the wait for the GPU to the kernel, so the next frame's CPU work
     /// overlaps this one's GPU work (on by default; `--gpu-overlap off`). The
     /// `display.gpu_overlap` setting, once read, decides. Only where
-    /// [`kernel_holds_flips`], and not while the screen is shared.
+    /// [`kernel_holds_flips`], and not while a viewer watches the shared screen.
     pub gpu_overlap: bool,
     /// Start with the KMS backend showing the frame on an overlay plane, over the
     /// background on the primary plane (on by default; `--background-plane off`).
