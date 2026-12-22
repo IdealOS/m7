@@ -6369,6 +6369,19 @@ mod culling_tests {
         assert_eq!(apart.pixels, 0, "{apart:?}");
     }
 
+    /// The same but for rounding: no channel off by more than one step of 255.
+    ///
+    /// For text straight on a flat background. A whole frame clears to the
+    /// background's colour and a partial one paints it with the backdrop's shader.
+    /// On the Pi 4's GPU (V3D) glyphs' soft edges, blended over the two, come out a
+    /// step apart here and there. It isn't the damage's edge cutting glyphs: a
+    /// partial frame of the whole screen has it too, and text on a quad, which both
+    /// frames paint, has none of it (#297).
+    fn assert_same_but_rounding(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert!(apart.worst <= 1, "{apart:?}");
+    }
+
     /// A small damage over a busy layer draws only what overlaps it, and the
     /// same pixels as a whole frame.
     #[test]
@@ -6424,7 +6437,7 @@ mod culling_tests {
         let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
         let (got, partial) = frame(&mut t, &list, Some(&damage));
         assert_eq!(partial.texts, 1);
-        assert_same(&got, &want, 300);
+        assert_same_but_rounding(&got, &want, 300);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 20, "the uncovered text shows: {inked}");
     }
@@ -6457,64 +6470,6 @@ mod culling_tests {
         let (want, _) = frame(&mut fresh, &list(&all), None);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 1000, "the text is drawn: {inked}");
-        assert_same(&got, &want, 320);
-    }
-
-    /// TEMPORARY (#297): which part of a partial frame differs from a whole one.
-    /// `all` is a partial frame of everything: the background painted, not cleared,
-    /// and no glyph cut.
-    #[test]
-    fn issue_297_probe() {
-        let screen = Rect { x: 0.0, y: 0.0, w: 320.0, h: 240.0 };
-        let words: Vec<String> = (0..300).map(|i| format!("word{i}")).collect();
-        let body = Rect { x: 8.0, y: 8.0, w: 300.0, h: 224.0 };
-        let damage =
-            [Rect { x: 40.0, y: 70.0, w: 200.0, h: 25.0 }, Rect { x: 0.0, y: 151.5, w: 320.0, h: 9.0 }];
-        for grey in [250u8, 240, 255] {
-            // Straight on the background, then on a card painted in both frames.
-            for card in [false, true] {
-                let Ok(mut t) = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb) else {
-                    return eprintln!("no GPU adapter: skipped");
-                };
-                let mut quads = vec![quad(screen, Rgba([grey, grey, grey, 255]))];
-                if card {
-                    quads.push(quad(
-                        Rect { x: 1.0, y: 1.0, w: 318.0, h: 238.0 },
-                        Rgba([grey, grey, grey, 255]),
-                    ));
-                }
-                let list = DrawList {
-                    layers: vec![Layer {
-                        key: (1, 0),
-                        quads,
-                        texts: vec![text(1, body, words.join(" "))],
-                        ..Layer::default()
-                    }],
-                    ..DrawList::default()
-                };
-                let (whole, _) = frame(&mut t, &list, None);
-                let (again, _) = frame(&mut t, &list, None);
-                let (all, _) = frame(&mut t, &list, Some(&[screen]));
-                frame(&mut t, &list, None);
-                let (part, _) = frame(&mut t, &list, Some(&damage));
-                eprintln!("probe {} grey {grey} card {card}", t.adapter.name);
-                eprintln!("  whole/whole {:?}", apart(&again, &whole, 320));
-                eprintln!("  all/whole   {:?}", apart(&all, &whole, 320));
-                eprintln!("  part/whole  {:?}", apart(&part, &whole, 320));
-                // Only inside the damage: outside it `part` is the whole frame's.
-                let inside = |p: &[u8]| -> Vec<u8> {
-                    [&p[70 * 1280..95 * 1280], &p[151 * 1280..161 * 1280]]
-                        .concat()
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| i / 320 >= 25 || (40..240).contains(&(i % 320)))
-                        .flat_map(|(_, c)| *c)
-                        .collect()
-                };
-                eprintln!("  part/all    {:?} (inside)", apart(&inside(&part), &inside(&all), 1));
-            }
-        }
+        assert_same_but_rounding(&got, &want, 320);
     }
 }
