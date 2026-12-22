@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 
-wit_bindgen::generate!({ world: "app", path: "../../../../sdk/wit" });
+wit_bindgen::generate!({ world: "app-with-workers", path: "../../../../sdk/wit" });
 
 use idealos::app::host::{self, Level};
 
@@ -52,6 +52,18 @@ impl Guest for App {
                 request(1, "db", "create", r#"{"type":"Note","data":{"n":1}}"#);
                 request(2, "db", "create", r#"{"type":"Secret","data":{}}"#);
             }
+            "jobs" => {
+                assert!(host::cores() >= 1);
+                for n in 0..20 {
+                    host::job(n, format!("double {n}").as_bytes());
+                }
+                host::job(20, b"");
+                host::job(21, b"bus");
+                host::job(22, b"panic");
+                host::job(23, b"double cancelled");
+                host::cancel(23);
+            }
+            "jobs-idle" => {}
             "paint" => {
                 host::surface(2, "mine");
                 host::stream(1, "compositor", "open_window", r#"{"title":"Paint","width":300,"height":160}"#);
@@ -60,6 +72,32 @@ impl Guest for App {
             _ => host::stream(1, "compositor", "open_window", r#"{"title":"Wasm","width":300,"height":160}"#),
         }
         TEST.set(test);
+    }
+
+    fn work(input: Vec<u8>) -> Vec<u8> {
+        let job = String::from_utf8(input).unwrap();
+        // Each instance does as many jobs as come its way, and was never started.
+        assert_eq!(TEST.take(), "");
+        match job.split_once(' ').unwrap_or((&job, "")) {
+            ("double", what) => format!("{what}{what}").into_bytes(),
+            ("wait", ms) => {
+                std::thread::sleep(std::time::Duration::from_millis(ms.parse().unwrap()));
+                b"waited".to_vec()
+            }
+            ("loop", _) => loop {
+                std::hint::black_box(&job);
+            },
+            ("memory", _) => {
+                fill();
+                panic!("full");
+            }
+            ("bus", _) => {
+                request(1, "svc", "echo", "null");
+                Vec::new()
+            }
+            ("panic", _) => explode(),
+            _ => Vec::new(),
+        }
     }
 
     fn dispatch(id: u64, kind: String, data: String) {
@@ -74,6 +112,7 @@ impl Guest for App {
                 _ => panic!("{id} {kind} {data}"),
             },
             "paint" => paint(id, &kind, &data),
+            "jobs" => jobs(id, &kind, &data),
             "panic-later" => explode(),
             "loop" => loop {
                 std::hint::black_box(id);
@@ -84,9 +123,29 @@ impl Guest for App {
 }
 
 #[inline(never)]
-fn explode() {
+fn explode() -> ! {
     let none: Option<u32> = std::hint::black_box(None);
-    none.expect("on purpose, later");
+    panic!("{}", none.expect("on purpose, later"));
+}
+
+/// Every job's answer, whatever order they come in.
+fn jobs(id: u64, kind: &str, data: &str) {
+    let output = host::output(id);
+    match (id, kind) {
+        (0..20, "ok") => assert_eq!(output, format!("{id}{id}").as_bytes()),
+        (20, "ok") => assert!(output.is_empty()),
+        (21, "err") => assert!(data.contains("a worker can only compute"), "{data}"),
+        (22, "err") => assert!(data.contains("unreachable") && data.contains("::explode"), "{data}"),
+        _ => panic!("{id} {kind} {data}"),
+    }
+    assert!(host::output(id).is_empty(), "taken twice");
+    let done = SEEN.with_borrow_mut(|seen| {
+        seen.push(kind.to_owned());
+        seen.len() == 23
+    });
+    if done {
+        host::exit(0);
+    }
 }
 
 /// Every kind of answer, then cancel the stream that has no end.
@@ -141,16 +200,20 @@ fn standard_library() {
 
 /// Takes memory until there's no more.
 fn memory() {
+    host::exit(fill() as i32);
+}
+
+/// How many blocks of 16 MB there's room for.
+fn fill() -> usize {
     let mut all: Vec<Vec<u8>> = Vec::new();
     loop {
         let mut more = Vec::new();
         if more.try_reserve_exact(16 << 20).is_err() {
-            break;
+            return all.len();
         }
         all.push(more);
         assert!(all.len() < 100, "no limit");
     }
-    host::exit(all.len() as i32);
 }
 
 /// A window with a count of Notes and a button that adds one, as `tests/e2e.rs` has.

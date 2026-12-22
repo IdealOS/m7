@@ -2,7 +2,7 @@
 
 /// Where the picture looks: the point at its middle, and how much of the plane it's
 /// tall.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct View {
     pub x: f64,
     pub y: f64,

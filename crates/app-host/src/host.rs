@@ -14,15 +14,16 @@ use std::time::{Duration, Instant};
 
 use bus_client::Client;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::surface::{self, Frame, Next};
+use crate::workers::Answer;
 
 /// Something for the app: what became of the timer, request or stream it calls `id`.
 pub(crate) struct Event {
     pub id: u64,
-    /// `timer`; `ok` or `err`, a request's answer; `part`, `end` or `err`, a stream's.
+    /// `timer`; `ok` or `err`, a request's or a job's answer; `part`, `end` or `err`, a stream's.
     pub kind: &'static str,
     /// JSON, or empty.
     pub data: String,
@@ -42,6 +43,8 @@ struct State {
     tasks: HashMap<u64, JoinHandle<()>>,
     /// The surfaces among those: each one's next frame.
     surfaces: HashMap<u64, Next>,
+    /// What the jobs that have just finished came to.
+    outputs: HashMap<u64, Vec<u8>>,
     exit: Option<i32>,
 }
 
@@ -57,6 +60,7 @@ impl Host {
             timer_due: HashMap::new(),
             tasks: HashMap::new(),
             surfaces: HashMap::new(),
+            outputs: HashMap::new(),
             exit: None,
         };
         (Host(Rc::new(RefCell::new(state))), queue)
@@ -185,11 +189,31 @@ impl Host {
         }
     }
 
-    /// Stop request or stream `id`.
+    /// Tell the app when job `id`, which a worker has, is `done`.
+    pub fn job(&self, id: u64, done: oneshot::Receiver<Answer>) {
+        let host = self.clone();
+        self.answer(id, |_| async move {
+            match done.await.unwrap_or_else(|_| Err("the worker stopped".into())) {
+                Ok(output) => {
+                    host.0.borrow_mut().outputs.insert(id, output);
+                    Ok(String::new())
+                }
+                Err(message) => Err(json!({"code": "crashed", "message": message}).to_string()),
+            }
+        });
+    }
+
+    /// Take what job `id`, which has just finished, came to.
+    pub fn output(&self, id: u64) -> Option<Vec<u8>> {
+        self.0.borrow_mut().outputs.remove(&id)
+    }
+
+    /// Stop request, stream or job `id`.
     pub fn cancel(&self, id: u64) {
         // Aborting drops the request or stream, which tells the broker.
         let mut h = self.0.borrow_mut();
         h.surfaces.remove(&id);
+        h.outputs.remove(&id);
         if let Some(task) = h.tasks.remove(&id) {
             task.abort();
         }
@@ -233,7 +257,7 @@ impl Host {
         self.0.borrow().exit
     }
 
-    /// Nothing is pending: no timers, requests or streams.
+    /// Nothing is pending: no timers, requests, streams or jobs.
     pub fn is_idle(&self) -> bool {
         let h = self.0.borrow();
         h.timers.is_empty() && h.tasks.is_empty()
