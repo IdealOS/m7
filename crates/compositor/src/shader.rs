@@ -19,6 +19,7 @@
 //! Each frame the node draws, [`ShaderRunner::run`] renders the effect into a
 //! texture of the node's size, which is then drawn as any image is.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -692,42 +693,49 @@ impl ShaderRunner {
             bind_group_layouts: &[Some(&blur_layout)],
             immediate_size: 0,
         });
-        let blur_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("shader blur"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("blur.wgsl").into()),
-        });
+        let blur_module = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("shader blur"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("blur.wgsl").into()),
+            },
+        );
         let blur_pipeline = |entry: &str| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&blur_pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &blur_module,
-                    entry_point: Some("vs"),
-                    buffers: &[],
-                    compilation_options: Default::default(),
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(&blur_pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &blur_module,
+                        entry_point: Some("vs"),
+                        buffers: &[],
+                        compilation_options: Default::default(),
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &blur_module,
+                        entry_point: Some(entry),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: BLUR_FORMAT,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                        compilation_options: Default::default(),
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                fragment: Some(wgpu::FragmentState {
-                    module: &blur_module,
-                    entry_point: Some(entry),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: BLUR_FORMAT,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let (prep_src, prep_bg, blur) =
             (blur_pipeline("prep_src"), blur_pipeline("prep_bg"), blur_pipeline("blur"));
         // Textures start cleared, so this one is clear without an upload.
-        let no_blur = device
-            .create_texture(&wgpu::TextureDescriptor {
+        let no_blur = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
                 label: Some("shader no blur"),
                 size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
                 mip_level_count: 1,
@@ -736,8 +744,9 @@ impl ShaderRunner {
                 format: BLUR_FORMAT,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default());
+            },
+        )
+        .create_view(&wgpu::TextureViewDescriptor::default());
         ShaderRunner {
             globals_layout,
             picture_layout,
@@ -804,33 +813,39 @@ impl ShaderRunner {
                 {
                     let (source, _) = module(code);
                     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-                    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                        label: Some("shader node"),
-                        source: wgpu::ShaderSource::Wgsl(source.into()),
-                    });
+                    let shader = gpu_work::shader(
+                        device,
+                        wgpu::ShaderModuleDescriptor {
+                            label: Some("shader node"),
+                            source: wgpu::ShaderSource::Wgsl(source.into()),
+                        },
+                    );
                     let target =
                         wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL };
-                    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                        label: Some("shader node"),
-                        layout: Some(&self.pipeline_layout),
-                        vertex: wgpu::VertexState {
-                            module: &shader,
-                            entry_point: Some("vs"),
-                            buffers: &[],
-                            compilation_options: Default::default(),
+                    let pipeline = gpu_work::pipeline(
+                        device,
+                        &wgpu::RenderPipelineDescriptor {
+                            label: Some("shader node"),
+                            layout: Some(&self.pipeline_layout),
+                            vertex: wgpu::VertexState {
+                                module: &shader,
+                                entry_point: Some("vs"),
+                                buffers: &[],
+                                compilation_options: Default::default(),
+                            },
+                            fragment: Some(wgpu::FragmentState {
+                                module: &shader,
+                                entry_point: Some("fs"),
+                                targets: &[Some(target)],
+                                compilation_options: Default::default(),
+                            }),
+                            primitive: wgpu::PrimitiveState::default(),
+                            depth_stencil: None,
+                            multisample: wgpu::MultisampleState::default(),
+                            multiview_mask: None,
+                            cache: None,
                         },
-                        fragment: Some(wgpu::FragmentState {
-                            module: &shader,
-                            entry_point: Some("fs"),
-                            targets: &[Some(target)],
-                            compilation_options: Default::default(),
-                        }),
-                        primitive: wgpu::PrimitiveState::default(),
-                        depth_stencil: None,
-                        multisample: wgpu::MultisampleState::default(),
-                        multiview_mask: None,
-                        cache: None,
-                    });
+                    );
                     match pollster::block_on(scope.pop()) {
                         Some(e) => {
                             log::warn!("shader: wgpu refused an effect: {e}");
@@ -853,17 +868,21 @@ impl ShaderRunner {
             return;
         }
         let size = wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("shader picture"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("shader picture"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
+        gpu_work::write_texture(
+            queue,
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
                 mip_level: 0,
@@ -899,23 +918,29 @@ impl ShaderRunner {
         if self.targets.get(&node).is_some_and(|t| t.size == size) {
             return;
         }
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("shader node"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("shader node"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
         let buffer = |label: &str, size: usize| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: size as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
+            gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: size as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            )
         };
         let globals = buffer("shader globals", std::mem::size_of::<Globals>());
         let layer = buffer("shader layer", std::mem::size_of::<LayerUniform>());
@@ -986,10 +1011,10 @@ impl ShaderRunner {
         let (layer, lab) = uniforms(spec, size, scale);
         let globals = Globals { viewport: [size.0 as f32, size.1 as f32], _pad: [0.0; 2] };
         let params = pack(&params_of(spec.code), Some(&spec.params));
-        queue.write_buffer(&target.globals, 0, bytemuck::bytes_of(&globals));
-        queue.write_buffer(&target.layer, 0, bytemuck::bytes_of(&layer));
-        queue.write_buffer(&target.params, 0, bytemuck::cast_slice(&params));
-        queue.write_buffer(&target.lab, 0, bytemuck::bytes_of(&lab));
+        gpu_work::write_buffer(queue, &target.globals, 0, bytemuck::bytes_of(&globals));
+        gpu_work::write_buffer(queue, &target.layer, 0, bytemuck::bytes_of(&layer));
+        gpu_work::write_buffer(queue, &target.params, 0, bytemuck::cast_slice(&params));
+        gpu_work::write_buffer(queue, &target.lab, 0, bytemuck::bytes_of(&lab));
         let (pipeline, uses) = self.pipelines.get(&code_hash(spec.code))?;
         let pipeline = pipeline.as_ref()?;
         let mut encoder =
@@ -1027,7 +1052,7 @@ impl ShaderRunner {
             let from = if which == 0 { layer.uv } else { [0.0, 0.0, 1.0, 1.0] };
             let passes = b.plan.passes(size, from);
             for (buffer, p) in b.uniforms.iter().zip(&passes) {
-                queue.write_buffer(buffer, 0, bytemuck::bytes_of(p));
+                gpu_work::write_buffer(queue, buffer, 0, bytemuck::bytes_of(p));
             }
             let boxing = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("shader blur box"),
@@ -1051,7 +1076,7 @@ impl ShaderRunner {
         }
         let map = |b: &Option<Blurred>| b.as_ref().map_or([0.0; 4], |b| b.plan.map(size));
         let blur_map = [map(&target.blur_src), map(&target.blur_bg)];
-        queue.write_buffer(&target.blur_map, 0, bytemuck::cast_slice(&blur_map));
+        gpu_work::write_buffer(queue, &target.blur_map, 0, bytemuck::cast_slice(&blur_map));
         if fresh || target.under_group.as_ref().is_none_or(|(k, _)| *k != under_key) {
             let view = |b: &Option<Blurred>| b.as_ref().map_or(self.no_blur.clone(), |b| b.a.clone());
             let (src_view, bg_view) = (view(&target.blur_src), view(&target.blur_bg));
@@ -1105,7 +1130,7 @@ impl ShaderRunner {
             pass.set_bind_group(3, under_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        queue.submit([encoder.finish()]);
+        gpu_work::submit(queue, Some(encoder));
         let target = self.targets.get_mut(&spec.node)?;
         target.last = Some((spec.clone(), scale));
         target.used = true;
@@ -1122,8 +1147,9 @@ impl Blurred {
         plan: BlurPlan,
     ) -> Blurred {
         let texture = || {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
+            gpu_work::texture(
+                device,
+                &wgpu::TextureDescriptor {
                     label: Some("shader blur"),
                     size: wgpu::Extent3d {
                         width: plan.size.0,
@@ -1136,17 +1162,21 @@ impl Blurred {
                     format: BLUR_FORMAT,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
-                })
-                .create_view(&wgpu::TextureViewDescriptor::default())
+                },
+            )
+            .create_view(&wgpu::TextureViewDescriptor::default())
         };
         let (a, b) = (texture(), texture());
         let uniforms = [0, 1, 2].map(|_| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("shader blur pass"),
-                size: std::mem::size_of::<PassUniform>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
+            gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("shader blur pass"),
+                    size: std::mem::size_of::<PassUniform>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            )
         });
         let group = |input: &wgpu::TextureView, uniform: &wgpu::Buffer| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {

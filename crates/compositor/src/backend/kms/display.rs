@@ -700,11 +700,16 @@ impl Display {
     /// Block until the pending page flip (if any) has happened, i.e. until vblank.
     /// Returns how long it waited.
     pub fn wait_for_flip(&mut self) -> Result<Duration, String> {
-        let started = Instant::now();
-        while self.pending {
-            self.dispatch_events()?;
+        if !self.pending {
+            return Ok(Duration::ZERO);
         }
-        Ok(started.elapsed())
+        let started = Instant::now();
+        crate::gpu_work::flip_wait(|| {
+            while self.pending {
+                self.dispatch_events()?;
+            }
+            Ok(started.elapsed())
+        })
     }
 
     /// Show `image` as the hardware cursor. Call after the first [`Display::flip`]:
