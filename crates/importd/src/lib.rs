@@ -54,11 +54,11 @@ use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, Computer, ComputersResult, CopiedFile, DrivesResult, Entry, FindCoversParams,
-    FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams, LoginsResult,
-    LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES,
+    BrowseParams, BrowseResult, Computer, ComputersResult, CopiedFile, DeleteTextParams, DrivesResult, Entry,
+    FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
+    LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES,
     MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare,
-    SOURCE_FIELD, SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
+    SOURCE_FIELD, SaveTextParams, SharesParams, SharesResult, Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -126,8 +126,8 @@ fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Who may see what's in a file without importing it: the Passwords app, and tools.
-fn may_read_text(from: Option<&Sender>) -> bool {
+/// Who may read a file without importing it, and write one: the Passwords app, and tools.
+fn may_use_text_files(from: Option<&Sender>) -> bool {
     match from {
         Some(Sender::App { app, .. }) => app == protocol::passwords::APP,
         Some(Sender::Conn(_)) => true,
@@ -290,6 +290,16 @@ impl Service {
                 .map_err(|e| error(code::UNREACHABLE, e.to_string()))??;
                 Ok(to_value(TextFile { text }))
             }
+            method::SAVE_TEXT => {
+                let p: SaveTextParams = parse(params)?;
+                let drive = self.mount(&p.serial, drives::Access::ReadWrite).await?;
+                self.on_drive(move || source::save_new(&drive.path, &p.name, p.text.as_bytes())).await
+            }
+            method::DELETE_TEXT => {
+                let p: DeleteTextParams = parse(params)?;
+                let drive = self.mount(&p.serial, drives::Access::ReadWrite).await?;
+                self.on_drive(move || source::delete_export(&drive.path, &p.path)).await
+            }
             method::UNDO => {
                 // Apps may only undo their own change sets; an import's are importd's.
                 let p: UndoParams = parse(params)?;
@@ -302,24 +312,36 @@ impl Service {
         }
     }
 
+    /// Mount the USB drive with this `serial`, until the result is dropped.
+    async fn mount(&self, serial: &str, access: drives::Access) -> Result<drives::Mounted, BusError> {
+        let (drives, serial) = (self.config.drives.clone(), serial.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let Some(volume) = drives.list().into_iter().find(|v| v.serial == serial) else {
+                return Err(error(code::NOT_FOUND, format!("no drive {serial} is plugged in")));
+            };
+            drives.mount(&volume.dev, access).map_err(|e| error(code::UNREACHABLE, e))
+        })
+        .await
+        .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+    }
+
+    /// Change something on a drive `work` holds, off this thread.
+    async fn on_drive(
+        &self,
+        work: impl FnOnce() -> Result<(), String> + Send + 'static,
+    ) -> Result<Value, BusError> {
+        tokio::task::spawn_blocking(work)
+            .await
+            .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+            .map(|()| Value::Null)
+            .map_err(|e| error(code::UNREACHABLE, e))
+    }
+
     /// Open `source`: mount a drive or a share (with its kept password)
     /// read-only, or check a folder.
     async fn open(&self, source: &Source) -> Result<Opened, BusError> {
         match source {
-            Source::Drive { serial } => {
-                let (drives, serial) = (self.config.drives.clone(), serial.clone());
-                tokio::task::spawn_blocking(move || {
-                    let Some(volume) = drives.list().into_iter().find(|v| v.serial == serial) else {
-                        return Err(error(code::NOT_FOUND, format!("no drive {serial} is plugged in")));
-                    };
-                    drives
-                        .mount(&volume.dev, drives::Access::ReadOnly)
-                        .map(Opened::drive)
-                        .map_err(|e| error(code::UNREACHABLE, e))
-                })
-                .await
-                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
-            }
+            Source::Drive { serial } => self.mount(serial, drives::Access::ReadOnly).await.map(Opened::drive),
             Source::Dir { path } => {
                 Opened::dir(path, self.config.dir_root.as_deref()).map_err(|e| error(code::NOT_FOUND, e))
             }
@@ -1670,10 +1692,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 });
             }
             Incoming::Request { id, method, from, .. }
-                if method == method::READ_TEXT && !may_read_text(from.as_ref()) =>
+                if [method::READ_TEXT, method::SAVE_TEXT, method::DELETE_TEXT].contains(&method.as_str())
+                    && !may_use_text_files(from.as_ref()) =>
             {
-                let refused =
-                    error(bus_code::PERMISSION_DENIED, "only the Passwords app may read a file's text");
+                let refused = error(
+                    bus_code::PERMISSION_DENIED,
+                    "only the Passwords app may read and write text files",
+                );
                 let _ = bus.respond(id, Err(refused)).await;
             }
             Incoming::Request { id, method, params, .. } => {

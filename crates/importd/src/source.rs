@@ -95,6 +95,43 @@ pub fn open_in(root: &Path, path: &str) -> Result<std::fs::File, String> {
     }
 }
 
+/// Make file `name` at the top of the drive mounted at `root`, all of it or nothing.
+/// One of that name there already is left alone.
+pub fn save_new(root: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let rel = relative(name)?;
+    if rel.as_os_str() != name || rel.components().count() != 1 || hidden(name) {
+        return Err(format!("{name:?} isn't a file name"));
+    }
+    let path = root.join(rel);
+    let mut file =
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => format!("{name} is on the drive already"),
+            _ => format!("{name}: {e}"),
+        })?;
+    // On the drive before anyone is told so and pulls it out.
+    file.write_all(bytes).and_then(|()| file.sync_all()).map_err(|e| {
+        let _ = std::fs::remove_file(&path);
+        format!("{name}: {e}")
+    })
+}
+
+/// Delete the `.csv` or `.json` file at `path` on the drive mounted at `root`.
+pub fn delete_export(root: &Path, path: &str) -> Result<(), String> {
+    let rel = relative(path)?;
+    let ext = rel.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !["csv", "json"].contains(&ext.as_str()) {
+        return Err(format!("{path} isn't a .csv or .json file"));
+    }
+    // Opened as reading does, so nothing on the way is a link.
+    let file = open_in(root, path)?;
+    drop(file);
+    std::fs::remove_file(root.join(&rel)).map_err(|e| format!("{path}: {e}"))?;
+    // The folder's change is on the drive before it's unmounted.
+    let folder = root.join(rel.parent().unwrap_or(Path::new("")));
+    std::fs::File::open(folder).and_then(|d| d.sync_all()).map_err(|e| format!("{path}: {e}"))
+}
+
 /// What mounting a share needs.
 #[derive(Debug, Clone)]
 pub struct Share {
