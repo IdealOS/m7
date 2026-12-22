@@ -245,6 +245,10 @@ pub enum Call {
     SleepAfter {
         after: Option<Duration>,
     },
+    /// The `display.night_shift` setting changed (see [`crate::night`]).
+    NightShift {
+        setting: crate::night::Setting,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -1097,6 +1101,7 @@ pub struct Desktop {
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
     curve_overlay: bool,
+    night: crate::night::NightShift,
     /// Text from this many physical px up is drawn from its curves.
     curve_threshold: f32,
     /// The frames of the last whole second, for the `screen` method.
@@ -1258,6 +1263,7 @@ impl Desktop {
             gpu_overlap: false,
             background_plane: true,
             curve_overlay: false,
+            night: crate::night::NightShift::default(),
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
             injected_input: false,
@@ -1353,6 +1359,11 @@ impl Desktop {
 
     pub fn buffered_windows(&self) -> bool {
         self.buffered
+    }
+
+    /// The colour matrix the screen shows through now (Night Shift's), if any.
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        self.night.matrix()
     }
 
     /// Whether text is tinted by how it's drawn (see [`crate::curves`]).

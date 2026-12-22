@@ -138,6 +138,11 @@ impl Desktop {
                 }
                 self.sleep.set_after(after, Instant::now());
             }
+            Call::NightShift { setting } => {
+                log::info!("desktop: night shift: {:?}, {} K", setting.schedule, setting.kelvin);
+                self.night.set(setting);
+                self.scene.mark_dirty();
+            }
             Call::CandyCaneTitleBars { on } => {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
                 self.set_candy_cane(on);

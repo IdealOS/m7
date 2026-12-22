@@ -273,6 +273,15 @@ impl Offscreen {
         self.renderer.buffered()
     }
 
+    /// See [`Renderer::set_tint`].
+    pub fn set_tint(&mut self, m: Option<crate::night::Matrix>) {
+        self.renderer.set_tint(m);
+    }
+
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        self.renderer.tint()
+    }
+
     /// See [`Renderer::set_curve_overlay`].
     pub fn set_curve_overlay(&mut self, on: bool) {
         self.renderer.set_curve_overlay(on);

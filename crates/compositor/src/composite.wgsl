@@ -46,6 +46,27 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     return textureSample(tex, samp, in.uv) * in.opacity;
 }
 
+// The screen's colour matrix (see night.rs), by rows. Only the tinted entry points
+// read it: an untinted frame's pipelines are the plain ones.
+struct Tint {
+    r: vec4<f32>,
+    g: vec4<f32>,
+    b: vec4<f32>,
+};
+
+@group(2) @binding(0) var<uniform> tint: Tint;
+
+// Premultiplied linear `c` through the matrix. Linear, so the layers blended after
+// come out as the blend tinted.
+fn tinted(c: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(dot(tint.r.rgb, c.rgb), dot(tint.g.rgb, c.rgb), dot(tint.b.rgb, c.rgb), c.a);
+}
+
+@fragment
+fn fs_main_tinted(in: VOut) -> @location(0) vec4<f32> {
+    return tinted(textureSample(tex, samp, in.uv) * in.opacity);
+}
+
 // A buffer drawn scaled (a window animating), sampled linearly (see buffered.rs).
 // Kept apart from the plain copy above, which the Pi's GPU runs over every pixel a
 // frame redraws and which slows by about a tenth with this one's extra work.
@@ -68,13 +89,22 @@ fn vs_scaled(@builtin(vertex_index) vi: u32, inst: Instance) -> VScaled {
     return out;
 }
 
-@fragment
-fn fs_scaled(in: VScaled) -> @location(0) vec4<f32> {
+fn scaled(in: VScaled) -> vec4<f32> {
     // Half a texel inside its part, so nothing from beyond it (an old, bigger
     // layer) bleeds in at the edges.
     let half = 0.5 / vec2<f32>(textureDimensions(tex));
     let uv = clamp(in.uv, in.bounds.xy + half, in.bounds.zw - half);
     return textureSample(tex, samp, uv) * in.opacity;
+}
+
+@fragment
+fn fs_scaled(in: VScaled) -> @location(0) vec4<f32> {
+    return scaled(in);
+}
+
+@fragment
+fn fs_scaled_tinted(in: VScaled) -> @location(0) vec4<f32> {
+    return tinted(scaled(in));
 }
 
 // A buffer bent by the genie effect (a window pouring into its entry in the top

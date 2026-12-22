@@ -74,12 +74,16 @@ impl Desktop {
     /// The globe's effect parameters now, while the background is the globe.
     fn globe_params(&self) -> Option<Value> {
         let now = self.wall_clock();
-        let home = background::Home {
+        self.background.globe_params(now, self.home(now))
+    }
+
+    /// What's known of where the user is, at `now`.
+    pub(super) fn home(&self, now: SystemTime) -> background::Home {
+        background::Home {
             place: self.home_place,
             zone_city: self.zone_city,
             utc_offset: crate::shell::utc_offset(now, self.time_zone.as_ref()),
-        };
-        self.background.globe_params(now, home)
+        }
     }
 
     /// Where the user is changed: the globe, if it shows, turns to face them now.

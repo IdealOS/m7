@@ -2,7 +2,8 @@
   "docs": [
     { "type": "Setting", "data": { "key": "display.gpu_overlap", "value": true } },
     { "type": "Setting", "data": { "key": "display.background_plane", "value": true } },
-    { "type": "Setting", "data": { "key": "appearance.minimize_effect", "value": "genie" } }
+    { "type": "Setting", "data": { "key": "appearance.minimize_effect", "value": "genie" } },
+    { "type": "Setting", "data": { "key": "display.night_shift", "value": { "schedule": "times", "kelvin": 3600 } } }
   ],
   "steps": ["Display"]
 }

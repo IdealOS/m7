@@ -121,6 +121,26 @@ pub struct Bitmap {
     pub pixels: Vec<u32>,
 }
 
+impl Bitmap {
+    /// The same picture through the screen's colour matrix (see [`crate::night`]):
+    /// the display puts the hardware cursor over the frame, past the shader that
+    /// tints everything else.
+    pub fn tinted(mut self, tint: Option<&crate::night::Matrix>) -> Bitmap {
+        let Some(m) = tint else { return self };
+        for px in &mut self.pixels {
+            let [b, g, r, a] = px.to_le_bytes().map(|v| f32::from(v) / 255.0);
+            // Premultiplied, sRGB-encoded.
+            let c = crate::night::apply(m, crate::scene::premultiplied_to_linear([r, g, b, a]));
+            let encode = |v: f32| {
+                let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+                (v * a * 255.0).round() as u8
+            };
+            *px = u32::from_le_bytes([encode(c[2]), encode(c[1]), encode(c[0]), (a * 255.0).round() as u8]);
+        }
+        self
+    }
+}
+
 pub fn arrow() -> Bitmap {
     let width = ARROW.iter().map(|row| row.len()).max().unwrap_or(0);
     let mut pixels = vec![0u32; width * ARROW.len()];
@@ -155,6 +175,23 @@ mod tests {
         }
         let ns = bitmap(Shape::ResizeNs);
         assert_eq!((ns.width, ns.height), (7, 17), "the left-right arrow turned");
+    }
+
+    #[test]
+    fn a_tint_colours_the_white_and_keeps_the_black_and_the_shape() {
+        let warm = crate::night::warm(2700.0);
+        let (plain, tinted) = (arrow(), arrow().tinted(Some(&warm)));
+        for (a, b) in plain.pixels.iter().zip(&tinted.pixels) {
+            match *a {
+                0xffff_ffff => {
+                    let [blue, green, red, alpha] = b.to_le_bytes();
+                    assert_eq!((red, alpha), (255, 255));
+                    assert!(green < 200 && blue < green, "{b:x}");
+                }
+                other => assert_eq!(*b, other),
+            }
+        }
+        assert_eq!(arrow().tinted(None).pixels, plain.pixels);
     }
 
     #[test]
