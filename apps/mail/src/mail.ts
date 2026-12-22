@@ -169,6 +169,14 @@ export function statusText(account: Doc | undefined, now: number, progress?: Pro
 }
 
 /** A place mail is shown from: one of Gmail's own, or a label of the user's. */
+/** What to say when Gmail refused a change since `since` (ms since the epoch):
+ * maild has put the thread back as it was. "" if it hasn't. */
+export function refusedText(account: Doc | undefined, since: number): string {
+  const r = account?.data.refused as { at?: unknown; subject?: unknown; why?: unknown } | undefined;
+  if (!r || num(r.at) <= since) return "";
+  return `Gmail refused the change to “${str(r.subject) || "(no subject)"}”, so it was put back: ${str(r.why)}`;
+}
+
 /** What to show when one of the window's live queries ended with an error (its
  * list would otherwise just stay empty); "" when none did. */
 export function loadProblem(errors: readonly (Error | undefined)[]): string {
@@ -232,10 +240,39 @@ export function boxFor(t: Thread, current: Mailbox, boxes: readonly Mailbox[]): 
   return inMailbox(t, current) ? current : (boxes.find((b) => inMailbox(t, b)) ?? current);
 }
 
-/** How many threads in `m` have unread mail. */
-export function unreadIn(threads: readonly Thread[], m: Mailbox): number {
-  return threads.filter((t) => t.unread > 0 && inMailbox(t, m)).length;
+/** How many threads each of `boxes` has with unread mail, by its key,
+ * counted in one pass over the threads. */
+export function unreadCounts(threads: readonly Thread[], boxes: readonly Mailbox[]): ReadonlyMap<string, number> {
+  const labels = new Map<string, number>();
+  const more = (key: string) => labels.set(key, (labels.get(key) ?? 0) + 1);
+  let all = 0;
+  for (const t of threads) {
+    if (t.unread === 0) continue;
+    if (t.labels.includes("TRASH") || t.labels.includes("SPAM")) {
+      // These show only in their own.
+      for (const l of ["TRASH", "SPAM"]) if (t.labels.includes(l)) more(l);
+      continue;
+    }
+    all++;
+    for (const l of t.labels) more(l);
+  }
+  return new Map(boxes.map((b) => [b.key, b.label === undefined ? all : (labels.get(b.label) ?? 0)]));
 }
+
+/** `threadOf`, the same thread each time for the same document: a live query
+ * keeps the documents that didn't change, and thousands needn't be read again. */
+export function threadReader(): (doc: Doc) => Thread {
+  const read = new WeakMap<Doc, Thread>();
+  return (doc) => {
+    let t = read.get(doc);
+    if (!t) read.set(doc, (t = threadOf(doc)));
+    return t;
+  };
+}
+
+/** What an email's HTML goes with, to fetch it again only when it may have
+ * changed: reading, labelling or starring an email leaves it as it was. */
+export const htmlKey = (e: Email): string => JSON.stringify([e.id, e.outbox, e.truncated, e.text]);
 
 /** The words of a search, lowercased. */
 export const words = (search: string): string[] => search.toLowerCase().split(/\s+/).filter(Boolean);

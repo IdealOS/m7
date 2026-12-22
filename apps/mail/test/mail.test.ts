@@ -35,7 +35,10 @@ import {
   storageText,
   sizeText,
   threadOf,
-  unreadIn,
+  unreadCounts,
+  threadReader,
+  htmlKey,
+  refusedText,
   who,
   words,
   type Thread,
@@ -63,7 +66,6 @@ test("threads are in the mailboxes their labels say, spam and trash only in thei
   assert.ok(inMailbox(inbox, box("INBOX")) && inMailbox(inbox, box("ALL")));
   assert.ok(!inMailbox(archived, box("INBOX")) && inMailbox(archived, box("ALL")));
   assert.ok(!inMailbox(trashed, box("INBOX")) && !inMailbox(trashed, box("ALL")) && inMailbox(trashed, box("TRASH")));
-  assert.equal(unreadIn([inbox, archived, trashed, thread(["INBOX"])], box("INBOX")), 1);
 
   const labels = labelBoxes([
     doc("Label", { gmailId: "Label_2", name: "Travel", kind: "user" }),
@@ -206,6 +208,50 @@ test("a live query that failed is shown, not left as an empty list", () => {
   const tooBig = new Error("limit_exceeded: a 6391066 byte message; the most is 4194304");
   assert.equal(loadProblem([tooBig, undefined]), `Couldn’t load mail: ${tooBig.message}`);
   assert.equal(loadProblem([undefined, new Error("denied")]), "Couldn’t load mail: denied");
+});
+
+test("unread threads are counted once over, each mailbox's as its list shows them", () => {
+  const labels = labelBoxes([doc("Label", { gmailId: "Label_1", name: "Receipts", kind: "user" })]);
+  const boxes = [...MAILBOXES, ...labels];
+  const threads = [
+    thread(["INBOX", "UNREAD", "Label_1"], 2),
+    thread(["INBOX"]),
+    thread(["Label_1", "UNREAD"], 1),
+    thread(["INBOX", "TRASH", "UNREAD"], 1),
+    thread(["SPAM", "UNREAD", "Label_1"], 1),
+    thread(["TRASH", "SPAM", "UNREAD"], 1),
+  ];
+  const counts = unreadCounts(threads, boxes);
+  for (const b of boxes) assert.equal(counts.get(b.key), threads.filter((t) => t.unread > 0 && inMailbox(t, b)).length, b.name);
+  assert.deepEqual([counts.get("INBOX"), counts.get("Label_1")], [1, 2]);
+});
+
+test("a document that didn't change is the same thread, not one read again", () => {
+  const read = threadReader();
+  const [a, b] = [doc("Thread", { threadId: "a" }, "a"), doc("Thread", { threadId: "b" }, "b")];
+  const before = [a, b].map(read);
+  const after = [{ ...a, data: { threadId: "a", unread: 1 } }, b].map(read);
+  assert.equal(after[0].unread, 1);
+  assert.notEqual(after[0], before[0]);
+  assert.equal(after[1], before[1]);
+});
+
+test("reading, labelling or starring an email doesn't fetch its HTML again; new contents do", () => {
+  const email = (data: Record<string, unknown>, id = "e1") => htmlKey(emailOf(doc("Email", { text: "Hi", labels: ["INBOX", "UNREAD"], read: false, ...data }, id)));
+  const opened = email({});
+  assert.equal(email({ labels: ["INBOX"], read: true, pending: true }), opened);
+  assert.equal(email({ labels: ["STARRED"], category: "personal", showWebImages: true }), opened);
+  assert.notEqual(email({}, "e2"), opened);
+  assert.notEqual(email({ text: "Hi again" }), opened);
+  assert.notEqual(email({ outbox: true }), opened);
+});
+
+test("a change Gmail refused is said once, until the next change", () => {
+  const account = doc("MailAccount", { refused: { at: 500, subject: "Lunch", why: "no such label" } });
+  assert.equal(refusedText(account, 400), "Gmail refused the change to “Lunch”, so it was put back: no such label");
+  assert.equal(refusedText(account, 500), "");
+  assert.equal(refusedText(doc("MailAccount", {}), 0), "");
+  assert.equal(refusedText(undefined, 0), "");
 });
 
 test("a mailto link starts a message, a web link is shown, and anything else does nothing", () => {

@@ -35,6 +35,9 @@ const MAX_TERMS: usize = 256;
 /// one term, since they're one indexed lookup.
 const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
 
+/// What a query selects: the columns [`crate::Store::query`] reads.
+const COLUMNS: &str = "d.id, d.type, d.created, d.updated, doc_json.json";
+
 pub struct Compiled {
     pub sql: String,
     pub params: Vec<Sql>,
@@ -67,7 +70,7 @@ pub fn compile(q: &Query) -> Result<Compiled> {
     c.params.push(Sql::Integer(limit.into()));
     c.params.push(Sql::Integer(q.offset.unwrap_or(0).into()));
     let sql = format!(
-        "SELECT d.id, d.type, d.created, d.updated, doc_json.json
+        "SELECT {COLUMNS}
          FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.type = ?1 AND {filter}
          ORDER BY {order}doc_json.doc LIMIT ?{} OFFSET ?{}",
@@ -94,6 +97,18 @@ pub fn compile_count(q: &Query) -> Result<Compiled> {
 /// `q`'s type and filter, ignoring its order and limit. Live queries use it to
 /// skip re-running when no changed document matches.
 pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
+    let mut c = compile_among(q, rows, "1")?;
+    c.sql.push_str(" LIMIT 1");
+    Ok(c)
+}
+
+/// SQL selecting the documents among `rows` (by row number) that match `q`'s type
+/// and filter, ignoring its order and limit, as the columns [`compile`] selects.
+pub fn compile_matching(q: &Query, rows: &[i64]) -> Result<Compiled> {
+    compile_among(q, rows, COLUMNS)
+}
+
+fn compile_among(q: &Query, rows: &[i64], select: &str) -> Result<Compiled> {
     if !valid_type(&q.doc_type) {
         return bad(format!("not a document type: {:?}", q.doc_type));
     }
@@ -101,10 +116,9 @@ pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
     let filter = c.filter(&q.filter, 0)?;
     let list = c.bind(Sql::Text(serde_json::to_string(rows).expect("numbers serialize")));
     let sql = format!(
-        "SELECT 1 FROM doc_json JOIN documents d ON d.doc = doc_json.doc
+        "SELECT {select} FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.doc IN (SELECT value FROM json_each({list}))
-           AND doc_json.type = ?1 AND {filter}
-         LIMIT 1"
+           AND doc_json.type = ?1 AND {filter}"
     );
     Ok(Compiled { sql, params: c.params })
 }
