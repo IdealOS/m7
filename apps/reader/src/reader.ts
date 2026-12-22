@@ -265,8 +265,13 @@ function pagesView(p: PagesProps): UiNode {
           class: "page",
         }),
         vstack(
-          { w: () => size().width, h: () => size().height, class: "page drawing", justify: "center", align: "center", hidden: () => !slow().has(n) },
-          label({ text: "Drawing…", color: "$muted" }),
+          { w: () => size().width, h: () => size().height, class: "page drawing", hidden: () => !slow().has(n) },
+          // In the middle of what a page scrolled to its top shows: the middle of
+          // a page bigger than the view may be out of sight.
+          vstack(
+            { w: () => Math.min(size().width, pagesView().width), h: () => Math.min(size().height, pagesView().height), justify: "center", align: "center" },
+            label({ text: "Drawing…", color: "$muted" }),
+          ),
         ),
         // The selection over the page, and what takes presses to select.
         ...selecting.overlay(n, size),
