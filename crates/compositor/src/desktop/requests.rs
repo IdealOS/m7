@@ -548,6 +548,10 @@ impl Desktop {
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });
             }
+            method::GPU_MEMORY => {
+                let memory = serde_json::to_value(self.gpu_memory).expect("serializes");
+                self.outbox.push(Out::Respond { id, result: Ok(memory) });
+            }
             method::PROMPT => {
                 if from != Sender::Service(protocol::perm::SERVICE.into()) {
                     let message = "only perm may prompt".to_owned();

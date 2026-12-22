@@ -121,3 +121,31 @@ async fn an_app_sees_the_work_services_publish() {
     job.await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The line sysmond logs once a minute has the kernel's count and the compositor's,
+/// and goes without the compositor's when there's none.
+#[tokio::test]
+async fn the_logs_line_asks_the_compositor_what_it_holds() {
+    let (bus, dir) = start("gpuline", Source::Fake(Default::default())).await;
+    let sysmond = bus.system().await;
+    let monitor = Monitor::new(Source::Fake(Default::default()));
+    let alone = sysmond::gpu_line::now(&sysmond, &monitor).await.unwrap();
+    assert!(alone.starts_with("gpu memory ") && !alone.contains("counts"), "{alone}");
+
+    let compositor = bus.system().await;
+    compositor.claim("compositor").await.unwrap();
+    let mut requests = compositor.take_requests().unwrap();
+    tokio::spawn(async move {
+        while let Some(bus_client::Incoming::Request { id, method, .. }) = requests.next().await {
+            assert_eq!(method, "gpu_memory");
+            let held = protocol::scene::CompositorGpuMemory { display: 60 << 20, ..Default::default() };
+            let _ = compositor.respond(id, Ok(serde_json::to_value(held.summed()).unwrap())).await;
+        }
+    });
+    let both = sysmond::gpu_line::now(&sysmond, &monitor).await.unwrap();
+    assert!(
+        both.contains("(compositor 2") && both.contains("counts 60: ") && both.ends_with("display 60"),
+        "{both}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

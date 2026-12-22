@@ -130,6 +130,12 @@ impl View {
         self.frame_bytes * self.buffers.len() as u64
     }
 
+    /// [`View::bytes`] if they're GPU memory shared with the service (dma-bufs): 0 for
+    /// ordinary memory, whose frames are uploaded as pictures.
+    pub fn shared_bytes(&self) -> u64 {
+        if matches!(self.buffers, Buffers::Gpu(_)) { self.bytes() } else { 0 }
+    }
+
     pub fn new(service: String, session: String, app: Option<String>) -> View {
         View {
             service,
