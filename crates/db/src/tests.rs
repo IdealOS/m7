@@ -2846,3 +2846,97 @@ fn email_rows_follow_every_change() {
         .collect();
     assert!(plan.iter().any(|p| p.contains("COVERING INDEX email_rows_read")), "{plan:?}");
 }
+
+/// A store on disk in a folder of its own, checkpointed in the background.
+fn checkpointed(name: &str, limits: checkpoint::Limits) -> (std::path::PathBuf, Store) {
+    let dir = std::env::temp_dir().join(format!("db-checkpoint-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    s.checkpoint_in_background(limits).unwrap();
+    (path, s)
+}
+
+/// (pages in the log, pages of it in the database file)
+fn wal_frames(s: &Store) -> (i64, i64) {
+    s.connection().query_row("PRAGMA wal_checkpoint(NOOP)", [], |r| Ok((r.get(1)?, r.get(2)?))).unwrap()
+}
+
+fn wal_bytes(path: &std::path::Path) -> u64 {
+    std::fs::metadata(path.with_extension("db-wal")).map_or(0, |m| m.len())
+}
+
+/// Wait for `done`, up to 20 s.
+fn eventually(what: &str, mut done: impl FnMut() -> bool) {
+    let started = std::time::Instant::now();
+    while !done() {
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn millis(n: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(n)
+}
+
+#[test]
+fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
+    let limits = checkpoint::Limits { pages: 100, settle: millis(50), quiet: millis(200) };
+    let (path, mut s) = checkpointed("quiet", limits);
+    s.create("Note", &obj(json!({"n": 0})), "t").unwrap();
+    let auto: i64 = s.connection().query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0)).unwrap();
+    assert_eq!(auto, 1600, "commits leave it to the thread, but for a log gone wild");
+    // One big commit, past the size a quiet log is left at.
+    s.connection().execute_batch("CREATE TABLE filler AS SELECT randomblob(5000000) AS bytes").unwrap();
+    assert!(wal_frames(&s).0 > 800, "{:?}", wal_frames(&s));
+    eventually("the log was emptied", || wal_bytes(&path) == 0);
+    // Too little to bother with stays in the log.
+    s.create("Note", &obj(json!({"n": 1})), "t").unwrap();
+    std::thread::sleep(millis(400));
+    let (held, copied) = wal_frames(&s);
+    assert!(held > 0 && copied == 0, "{held} {copied}");
+    assert_eq!(s.count(&Query::all("Note")).unwrap(), 2);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn the_log_stays_bounded_while_writes_never_pause() {
+    let limits = checkpoint::Limits { pages: 100, settle: millis(5), quiet: millis(60_000) };
+    let (path, s) = checkpointed("busy", limits);
+    s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    let mut most = 0;
+    // 40 MB, 40 KB a commit.
+    for _ in 0..1000 {
+        s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+        std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
+        most = most.max(wal_bytes(&path));
+    }
+    // Without checkpoints the log would hold every page written.
+    assert!(most < 20_000_000, "the log grew to {most} bytes");
+    assert!(most > 100 * 4096, "and was left alone at first: {most}");
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+/// Vacuuming needs the file to itself, and the store's new connection must leave
+/// checkpoints to the thread as the old one did.
+#[test]
+fn vacuuming_works_between_background_checkpoints_and_they_go_on_after() {
+    let limits = checkpoint::Limits { pages: 1, settle: millis(1), quiet: millis(1) };
+    let (path, mut s) = checkpointed("vacuum", limits);
+    for round in 0..10 {
+        for n in 0..5 {
+            s.create("Note", &obj(json!({"n": n, "round": round})), "t").unwrap();
+        }
+        s.vacuum().unwrap();
+        s.create("Note", &obj(json!({"round": round})), "t").unwrap();
+        eventually("checkpointed after vacuuming", || {
+            wal_bytes(&path) == 0 || {
+                let (held, copied) = wal_frames(&s);
+                held == copied
+            }
+        });
+    }
+    assert_eq!(s.count(&Query::all("Note")).unwrap(), 60);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}

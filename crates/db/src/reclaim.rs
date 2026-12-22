@@ -170,6 +170,9 @@ impl Store {
             remove_with_journal(&tmp);
             return Err(e);
         }
+        // The checkpoint thread's connection would count as another one.
+        let gate = self.checkpointer.as_ref().map(|c| c.gate());
+        let _closed = gate.as_deref().map(crate::checkpoint::lock);
         // Close the live connection, which checkpoints the write-ahead log into the
         // file and deletes it: unless another connection has the file open.
         let old = std::mem::replace(&mut self.conn, Connection::open_in_memory()?);
@@ -181,7 +184,7 @@ impl Store {
         let wal = sibling(&path, "-wal");
         if std::fs::metadata(&wal).is_ok_and(|m| m.len() > 0) {
             remove_with_journal(&tmp);
-            self.conn = reopen(&path);
+            self.reopen(&path)?;
             return Err(Error::Invalid("another connection has the database open; vacuum later".into()));
         }
         let swapped = std::fs::rename(&tmp, &path).map_err(|e| io(&path, e));
@@ -192,9 +195,17 @@ impl Store {
         if let Some(dir) = path.parent().and_then(|d| std::fs::File::open(d).ok()) {
             let _ = dir.sync_all();
         }
-        self.conn = reopen(&path);
+        self.reopen(&path)?;
         swapped?;
         Ok(Vacuumed { bytes_before, bytes_after: self.file_bytes()? })
+    }
+
+    fn reopen(&mut self, path: &Path) -> Result<()> {
+        self.conn = reopen(path);
+        match &self.checkpointer {
+            Some(c) => c.attach(&mut self.conn),
+            None => Ok(()),
+        }
     }
 }
 
