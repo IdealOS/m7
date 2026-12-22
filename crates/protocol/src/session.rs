@@ -62,6 +62,7 @@ pub const SERVICE: &str = "session";
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
 /// | `windows` | [`WindowLayout`] | null (the compositor only) |
+/// | `kept`    | none               | [`KeptResult`]: what the asking app's windows kept, once, after a restart |
 /// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
@@ -78,6 +79,7 @@ pub mod method {
     pub const LOGS: &str = "logs";
     pub const WINDOWS: &str = "windows";
     pub const SAVED_WINDOWS: &str = "saved_windows";
+    pub const KEPT: &str = "kept";
     pub const SHUTDOWN: &str = "shutdown";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
@@ -291,6 +293,18 @@ pub struct WindowPlace {
     pub maximized: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub minimized: bool,
+    /// What the app keeps with it (`keep_window`), for `kept` to hand back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+/// Result of `kept`: what each window the asking app had before the restart was
+/// keeping, in the order they opened (`None` for one that kept nothing). Empty if
+/// the app was started any other way, or has asked already.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeptResult {
+    pub windows: Vec<Option<String>>,
 }
 
 /// Params of `time_zone`, which only system services and tools may send (the

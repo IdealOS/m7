@@ -25,6 +25,12 @@ export function zoomFrom(v: unknown): Zoom | undefined {
   return undefined;
 }
 
+/** The document a window was showing before a restart, from what it kept. */
+export function docKept(v: unknown): string | undefined {
+  const doc = (v as { doc?: unknown } | null | undefined)?.doc;
+  return typeof doc === "string" && doc !== "" && doc.length <= 64 ? doc : undefined;
+}
+
 /** Places by document id, from a stored value: malformed ones left out, and
  * only the latest `MAX_PLACES`. */
 export function placesFrom(v: unknown): Record<string, Place> {

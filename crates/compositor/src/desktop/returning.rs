@@ -12,6 +12,7 @@
 //! windows closes, or after [`WAIT`], so quitting it doesn't bring it back.
 
 use super::*;
+use protocol::scene::{KeepWindowParams, MAX_KEPT};
 use protocol::session::{self, WindowLayout, WindowPlace};
 
 /// Least time between reports, and how long after a change one is sent.
@@ -99,6 +100,8 @@ impl Desktop {
     /// Put window `window`, just opened, where it was before the restart.
     pub(super) fn put_back(&mut self, window: u64, (turn, place): (usize, WindowPlace)) {
         let Some(frame) = self.apps.frame_of(window) else { return };
+        // Until its app says what it shows now: another restart may come first.
+        self.apps.keep(window, place.state);
         // Its title bar stays within reach if the screen is smaller now.
         let (sw, sh) = self.seat.bounds();
         let width = self.scene.local_rect(frame).map_or(0.0, |r| r.w);
@@ -138,6 +141,17 @@ impl Desktop {
         self.restack();
         self.mark_active();
         log::info!("wm: put window {frame} of {} back at ({x}, {y})", place.app);
+    }
+
+    /// `keep_window`: what one of the asking app's windows is showing, kept with its
+    /// place.
+    pub(super) fn keep_window(&mut self, from: &Sender, p: KeepWindowParams) -> Result<(), String> {
+        if !self.apps.owned_by(p.window, from) {
+            return Err(format!("no window {} of yours", p.window));
+        }
+        let fits = p.state.as_ref().is_none_or(|s| s.len() <= MAX_KEPT);
+        self.apps.keep(p.window, p.state.filter(|_| fits));
+        if fits { Ok(()) } else { Err(format!("a window keeps at most {MAX_KEPT} bytes")) }
     }
 
     /// Tell session where the windows are, if that changed: at most once every
@@ -189,6 +203,7 @@ impl Desktop {
                 workspace: self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32,
                 maximized: self.apps.is_maximized(window),
                 minimized: self.wm.is_minimized(frame),
+                state: self.apps.kept(window),
             };
             open.push((window, place));
         }

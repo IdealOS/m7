@@ -10,10 +10,15 @@
 //! apps may go before session hears of it, and their windows closing then isn't
 //! the user quitting them.
 //!
+//! What an app keeps with its windows (`keep_window`, the document each shows) is
+//! in the report too, and waits for the app to ask for it (`kept`) once it has been
+//! started again. Started any other way, it's told of nothing.
+//!
 //! An app that takes the desktop down with it mustn't do so at every start. So the
 //! file says while apps are being tried ([`TRIAL`]), and if session or the
 //! compositor dies in that time, they're not started again.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -52,6 +57,8 @@ pub struct Keeper {
     tried: Option<Instant>,
     /// The compositor running now has asked for the windows.
     asked: bool,
+    /// What the windows of the apps started again kept, until each app asks.
+    kept: HashMap<String, Vec<Option<String>>>,
 }
 
 impl Keeper {
@@ -101,6 +108,7 @@ impl Keeper {
             let apps = self.apps();
             self.now = Saved::default();
             self.pending = false;
+            self.kept.clear();
             self.write();
             return Err(apps);
         }
@@ -118,7 +126,19 @@ impl Keeper {
         self.now.trying = true;
         // At once: whatever they do next, the file has to say so.
         self.write();
+        let mut windows: Vec<_> = self.now.layout.windows.iter().collect();
+        windows.sort_by_key(|w| w.nth);
+        self.kept.clear();
+        for w in windows {
+            self.kept.entry(w.app.clone()).or_default().push(w.state.clone());
+        }
         self.apps()
+    }
+
+    /// What `app`'s windows kept before the restart, in the order they opened: once,
+    /// and only for an app started again lately.
+    pub fn take_kept(&mut self, app: &str) -> Vec<Option<String>> {
+        self.kept.remove(app).unwrap_or_default()
     }
 
     /// The apps with windows, those at the bottom first.
@@ -137,6 +157,8 @@ impl Keeper {
         if self.tried.is_some_and(|t| now.duration_since(t) >= TRIAL) {
             self.tried = None;
             self.now.trying = false;
+            // An app that hasn't asked by now doesn't: not for the user's next launch.
+            self.kept.clear();
             // With the newest report, if that has settled; else soon, with it.
             self.changed.get_or_insert(now - SETTLED);
         }
@@ -191,6 +213,7 @@ mod tests {
             workspace: 1,
             maximized: false,
             minimized: false,
+            state: None,
         };
         WindowLayout { workspace: 1, windows: apps.iter().map(place).collect() }
     }
@@ -271,6 +294,28 @@ mod tests {
         assert_eq!(k.take_apps(true, t), ["a.reader"]);
         assert_eq!(k.compositor_gone(), Err(vec!["a.reader".to_owned()]), "twice in a minute");
         assert!(k.take_apps(true, t).is_empty());
+    }
+
+    #[test]
+    fn an_app_started_again_hears_once_what_its_windows_kept() {
+        let f = file("kept");
+        let t = Instant::now();
+        let mut open = layout(&["a.reader", "a.music", "a.reader"]);
+        // The second window it opened is under the first.
+        (open.windows[0].nth, open.windows[0].state) = (1, Some("two".into()));
+        open.windows[2].state = Some("one".into());
+        let mut k = Keeper::load(Some(f.clone()));
+        k.report(open, t);
+        k.tick(t + SETTLED);
+        assert!(k.take_kept("a.reader").is_empty(), "nothing restarted");
+        let mut k = Keeper::load(Some(f.clone()));
+        k.take_apps(true, t);
+        assert_eq!(k.take_kept("a.reader"), [Some("one".to_owned()), Some("two".to_owned())]);
+        assert!(k.take_kept("a.reader").is_empty(), "once");
+        assert!(k.take_kept("a.other").is_empty());
+        // One that never asked isn't told when the user starts it later.
+        k.tick(t + TRIAL);
+        assert!(k.take_kept("a.music").is_empty());
     }
 
     #[test]

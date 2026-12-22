@@ -191,6 +191,8 @@ struct Window {
     /// A desktop widget (`OpenWindowParams::widget`): no title bar or edges,
     /// under every other window, on every workspace, dragged by its body.
     widget: bool,
+    /// What the app keeps with it, for after a restart (`keep_window`).
+    kept: Option<String>,
 }
 
 impl Window {
@@ -969,6 +971,7 @@ impl Apps {
             ids: HashMap::new(),
             floating: floating && !widget,
             widget,
+            kept: None,
         };
         scene.apply_all(frame_ops(&win));
         self.windows.insert(window, win);
@@ -1552,6 +1555,18 @@ impl Apps {
     /// Whether `from` opened window `window`.
     pub fn owned_by(&self, window: u64, from: &Sender) -> bool {
         self.windows.get(&window).is_some_and(|w| &w.owner == from)
+    }
+
+    /// What window `window` keeps.
+    pub fn kept(&self, window: u64) -> Option<String> {
+        self.windows.get(&window)?.kept.clone()
+    }
+
+    /// Keep `state` with `window`, for after a restart.
+    pub fn keep(&mut self, window: u64, state: Option<String>) {
+        if let Some(w) = self.windows.get_mut(&window) {
+            w.kept = state;
+        }
     }
 
     /// The app session runs that opened window `window`: None for a tool's, or

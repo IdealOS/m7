@@ -9,6 +9,7 @@ import {
   emptyHistory,
   history,
   linkTarget,
+  visitKept,
   MAX_HISTORY,
   sizeText,
   stepScale,
@@ -84,4 +85,10 @@ test("zoom steps through the text sizes and stops at the ends", () => {
   assert.equal(stepScale(1, -1), 0.9);
   assert.equal(stepScale(2, 1), 2);
   assert.equal(stepScale(0.8, -1), 0.8);
+});
+
+test("only a page comes back from what the window kept", () => {
+  assert.deepEqual(visitKept({ archive: "w", path: "Otter" }), { archive: "w", path: "Otter" });
+  assert.deepEqual(visitKept({ archive: "w", path: null }), { archive: "w", path: null });
+  for (const v of [undefined, null, "w", {}, { archive: "w" }, { archive: 1, path: null }, { archive: "w", path: 2 }]) assert.equal(visitKept(v), undefined);
 });

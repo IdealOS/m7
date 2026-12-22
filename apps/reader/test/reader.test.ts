@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { GAP, layout, MAX_SIDE, pageShown, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
 import { entriesFrom, entryAt } from "../src/contents.ts";
-import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
+import { docKept, MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
 import { shelfFrom, sortShelf, type ShelfEntry } from "../src/shelf.ts";
 import { fileFacts, tagsOf, tagsTyped } from "../src/facts.ts";
 import { boxes, find, hit, isEmpty, ordered, selectedText, type Line } from "../src/selection.ts";
@@ -18,6 +18,11 @@ test("fitting the width fills the view across, less the gaps and scroll bar", ()
   assert.equal(l.scale, (636 - 2 * GAP - 12) / 612);
   assert.deepEqual(l.pages[0], { width: 600, height: Math.round(792 * l.scale) });
   assert.equal(l.rowHeight, l.pages[0].height + GAP);
+});
+
+test("only a document's id comes back from what a window kept", () => {
+  assert.equal(docKept({ doc: "d1" }), "d1");
+  for (const v of [undefined, null, "d1", {}, { doc: 7 }, { doc: "" }, { doc: "x".repeat(65) }]) assert.equal(docKept(v), undefined);
 });
 
 test("fitting the page shows the tallest whole, and the widest across", () => {

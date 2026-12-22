@@ -26,6 +26,18 @@ fn place(app: &str, nth: u32, x: f32, y: f32) -> WindowPlace {
         workspace: 1,
         maximized: false,
         minimized: false,
+        state: None,
+    }
+}
+
+/// App `app` keeps `state` with window `window`.
+fn keep(d: &mut Desktop, app: &str, window: u64, state: Value) -> Result<Value, String> {
+    let from = Some(Sender::App { app: app.into(), conn: 1 });
+    let params = json!({"window": window, "state": state});
+    let out = d.call(Call::Request { id: 90, from, method: "keep_window".into(), params, stream: false });
+    match &out[..] {
+        [Out::Respond { result, .. }] => result.clone().map_err(|e| e.message),
+        out => panic!("{out:?}"),
     }
 }
 
@@ -128,6 +140,23 @@ fn reports_changes_once_a_second_and_only_after_hearing_what_was_open() {
         stream: true,
     });
     assert_eq!(report(&mut d, t + Duration::from_secs(3)), None);
+}
+
+#[test]
+fn what_a_window_shows_is_kept_with_its_place() {
+    let t = Instant::now();
+    let mut d = restarted(vec![WindowPlace { state: Some("old".into()), ..place(READER, 0, 100.0, 200.0) }]);
+    let (frame, _) = opens(&mut d, 1, READER);
+    let window = d.apps.window_of(frame).unwrap();
+    let state = |l: Option<WindowLayout>| l.unwrap().windows[0].state.clone();
+    assert_eq!(state(report(&mut d, t)).as_deref(), Some("old"), "until the app says");
+    keep(&mut d, READER, window, json!("new")).unwrap();
+    assert_eq!(state(report(&mut d, t + Duration::from_secs(1))).as_deref(), Some("new"));
+    assert!(keep(&mut d, MUSIC, window, json!("mine")).is_err(), "another app's window");
+    // Too much: what it kept is out of date, so that goes too.
+    let long = "x".repeat(protocol::scene::MAX_KEPT + 1);
+    assert!(keep(&mut d, READER, window, json!(long)).is_err());
+    assert_eq!(state(report(&mut d, t + Duration::from_secs(2))), None);
 }
 
 #[test]

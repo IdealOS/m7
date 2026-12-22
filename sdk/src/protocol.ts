@@ -2162,6 +2162,27 @@ export type InspectWindow = {
 /** Result of `inspect_windows`: every app window, frontmost first. */
 export type InspectWindowsResult = { windows: InspectWindow[] };
 
+/**
+ * Params of `keep_window`: what the asking app's window `window` is showing, in a
+ * form of the app's own. After a restart, session's `kept` hands it back to the
+ * app, which can show it again. It goes when the window closes.
+ */
+export type KeepWindowParams = {
+  window: number;
+  /**
+   * At most `MAX_KEPT` bytes (more is refused, and what was kept before goes
+   * too, being out of date); `None` keeps nothing.
+   */
+  state?: string | null;
+};
+
+/**
+ * Result of `kept`: what each window the asking app had before the restart was
+ * keeping, in the order they opened (`None` for one that kept nothing). Empty if
+ * the app was started any other way, or has asked already.
+ */
+export type KeptResult = { windows: Array<string | null> };
+
 /** One of `actions`. */
 export type KeymapAction = {
   /** Its id, such as `print` or `mail.archive`. */
@@ -5264,6 +5285,8 @@ export type WindowPlace = {
   workspace: number;
   maximized?: boolean;
   minimized?: boolean;
+  /** What the app keeps with it (`keep_window`), for `kept` to hand back. */
+  state?: string | null;
 };
 
 /**

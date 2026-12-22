@@ -1143,6 +1143,7 @@ sandboxed `app-host`.
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
 | `windows` | `{workspace, windows}`: each app window's app, place, size and state, bottom to top | null | the compositor |
 | `saved_windows` | none | the same, as last reported: the windows of the apps session is starting again | the compositor |
+| `kept` | none | `{windows}`: what each window the app had before a restart kept (`keep_window`), in the order they opened, null for nothing; once, and empty unless session started the app again after a restart | apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 
 Every binary that uses the bus carries a build stamp, `{version, branch, commit,
@@ -1189,6 +1190,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
+| `keep_window` | `{window, state}` | null; keeps a string (at most 8 KB; null for none) of what one of the app's own windows is showing, for `session`'s `kept` to hand back after a restart. The SDK's `openWindow({keep})` and `windowsKept()` |
 | `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |

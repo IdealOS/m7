@@ -95,3 +95,9 @@ export function opening<P extends Navigable>(o: OpeningOptions<P>): Opening {
     retry,
   };
 }
+
+/** The address to start at, from what the window kept before a restart: a web
+ * page's, or undefined. */
+export function startFrom(kept: unknown): string | undefined {
+  return typeof kept === "string" && /^https?:\/\/[^/\s]/i.test(kept) ? kept : undefined;
+}

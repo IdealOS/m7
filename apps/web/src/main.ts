@@ -27,6 +27,7 @@ import {
   toolbar,
   vstack,
   web,
+  windowsKept,
   type AppAction,
   type LoginChoice,
   type PageLogins,
@@ -34,7 +35,7 @@ import {
 import { BOOKMARK, bookmarkFor, comparable, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
 import { DAY_MS, historyRows, KEEP_DAYS, LIST_LIMIT, recorder, VISIT, visitOf } from "./history.ts";
 import { type Asked, filledText, insecure, keyMenu, UNLOCK } from "./passwords.ts";
-import { opening, type Refusal } from "./opening.ts";
+import { opening, startFrom, type Refusal } from "./opening.ts";
 import { clearDialog, fillDialog, renameDialog, sidebar, type Tab } from "./sidebar.ts";
 import style from "./style.css";
 
@@ -113,8 +114,12 @@ const go = (url: string) => {
 };
 const reload = () => (page() ? void page()?.reload() : pages.retry());
 
+// After a restart, the page that was shown.
+const [kept] = await windowsKept();
+const start = startFrom(kept) ?? START;
+setAddress(start);
 // Seeding waits on nothing the page needs, so the two go together.
-await Promise.all([pages.start(START), seedOnce()]);
+await Promise.all([pages.start(start), seedOnce()]);
 void forgetOld();
 askLogins = () => {
   const at = address();
@@ -142,6 +147,7 @@ const win = await openWindow({
   style,
   menu: [{ action: "find" }, { action: "web.bookmark" }, { action: "show-view-1" }, { action: "show-view-2" }],
   actions: () => actions(),
+  keep: address,
 }, () => {
   const docs = db.live({ type: BOOKMARK, orderBy: [["$created", "asc"]], limit: 1000 });
   onCleanup(() => docs.close());
