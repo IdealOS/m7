@@ -169,6 +169,13 @@ pub struct Offscreen {
     /// The last frame's fence, until taken.
     #[cfg(target_os = "linux")]
     frame_fence: Option<std::os::fd::OwnedFd>,
+    /// For what's drawn aside: a semaphore of its own, as the frame drawn after it has
+    /// to be fenced too.
+    #[cfg(target_os = "linux")]
+    aside_fence: Option<crate::frame_fence::FrameFence>,
+    /// A submission that signals `aside_fence` was made, and its fence not taken yet.
+    #[cfg(target_os = "linux")]
+    aside_staged: bool,
     device: wgpu::Device,
     queue: wgpu::Queue,
     texture: wgpu::Texture,
@@ -246,6 +253,10 @@ impl Offscreen {
             fence: crate::frame_fence::FrameFence::new(&device),
             #[cfg(target_os = "linux")]
             frame_fence: None,
+            #[cfg(target_os = "linux")]
+            aside_fence: crate::frame_fence::FrameFence::new(&device),
+            #[cfg(target_os = "linux")]
+            aside_staged: false,
             device,
             queue,
             texture,
@@ -620,10 +631,15 @@ impl Offscreen {
         Ok(stats)
     }
 
-    /// Draw `list` whole into `view` (`size`), cleared to `clear`, and wait for the
-    /// GPU: something drawn beside the frame (a window for an overlay plane). It
-    /// isn't a frame: the window buffers aren't used or let go of, nor are cached
-    /// images and text, which the next frame keeps or drops as it would anyway.
+    /// Draw `list` whole into `view` (`size`), cleared to `clear`: something drawn
+    /// beside the frame (a window for an overlay plane). It isn't a frame: the window
+    /// buffers aren't used or let go of, nor are cached images and text, which the next
+    /// frame keeps or drops as it would anyway.
+    ///
+    /// Waits for the GPU, unless `fence` allows leaving a fence instead and frames
+    /// aren't waited for either ([`Offscreen::skip_gpu_wait`]). Returns whether it left
+    /// one: the GPU may be drawing into `view` until the fence that
+    /// [`Offscreen::take_aside_fence`] gives is signalled.
     pub fn render_aside(
         &mut self,
         view: &wgpu::TextureView,
@@ -631,9 +647,15 @@ impl Offscreen {
         list: &DrawList,
         scale: f32,
         clear: Rgba,
-    ) -> Result<FrameStats, String> {
+        fence: bool,
+    ) -> Result<bool, String> {
+        #[cfg(target_os = "linux")]
+        if self.aside_staged {
+            // Nobody took the last one's, and its semaphore can't be signalled twice.
+            drop(self.take_aside_fence()?);
+        }
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let stats = self.renderer.draw(
+        self.renderer.draw(
             &self.device,
             &self.queue,
             &mut encoder,
@@ -645,9 +667,44 @@ impl Offscreen {
             None,
             false,
         );
+        #[cfg(target_os = "linux")]
+        if let Some(f) = self.aside_fence.as_ref().filter(|_| fence && self.skip_gpu_wait) {
+            // Right before the last submission: see `stage_fence`.
+            f.stage(&self.queue);
+            gpu_work::submit(&self.queue, Some(encoder));
+            self.aside_staged = true;
+            return Ok(true);
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = fence;
         let index = gpu_work::submit(&self.queue, Some(encoder));
         gpu_work::gpu_wait(|| self.wait(index))?;
-        Ok(stats)
+        Ok(false)
+    }
+
+    /// The fence of what [`Offscreen::render_aside`] last drew and left one for, or
+    /// `None` if the GPU has finished it. Getting it waits until the driver has handed
+    /// the work to the kernel, so for a sleeping GPU to wake: best done once there's
+    /// nothing else to do, after submitting the frame it's shown with. If there's no
+    /// fence to be had, this waits for the GPU, and so does all drawn aside after it.
+    #[cfg(target_os = "linux")]
+    pub fn take_aside_fence(&mut self) -> Result<Option<std::os::fd::OwnedFd>, String> {
+        if !std::mem::take(&mut self.aside_staged) {
+            return Ok(None);
+        }
+        let Some(f) = &self.aside_fence else { return Ok(None) };
+        match f.export(&self.queue) {
+            Ok(fence) => {
+                self.poll();
+                Ok(fence)
+            }
+            Err(e) => {
+                log::warn!("gpu: {e}; windows drawn for their plane are waited for from now on");
+                self.wait_all()?;
+                self.aside_fence = None;
+                Ok(None)
+            }
+        }
     }
 
     /// [`Offscreen::render_aside`] drawing only `region` (logical rects; `None`,
@@ -829,6 +886,7 @@ impl Offscreen {
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn stop_fencing(&mut self) {
         self.fence = None;
+        self.aside_fence = None;
     }
 
     /// Have the submission about to be made signal the frame's fence, if it won't be
