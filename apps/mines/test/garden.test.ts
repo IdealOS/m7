@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Board, chord, emptyBoard, type Field, flag, type Game, look, makeGame, minesLeft, reveal, status } from "../src/board.ts";
+import { type Board, chord, emptyBoard, type Field, flag, type Game, look, makeGame, mark, minesLeft, reveal, status } from "../src/board.ts";
 import { drink, FLASKS, fright, START, stillOut, type You } from "../src/garden.ts";
 import { classic, garden, MODES, type Size } from "../src/modes.ts";
 import { restore, saved } from "../src/save.ts";
 import { reduce, start } from "../src/session.ts";
+import { findFree } from "../src/solver.ts";
 import { CAREFUL, CARELESS, play, type Player, SIMPLE } from "./bot.ts";
 
 const [easy, normal, hard] = garden.sizes;
@@ -137,6 +138,54 @@ test("a night is saved and restored, tea and all, and has no custom size", () =>
   assert.deepEqual([s.assisted, s.board.you!.tea], [false, 1], "taking back a drink isn't help");
   assert.equal(reduce(s, { type: "undo" }).assisted, true);
   assert.equal(reduce(start(classic, classic.sizes[0], 3, true), { type: "tea" }).steps.length, 0);
+});
+
+test("a cell is marked with a level, and the mark is saved, moved and taken off", () => {
+  let s = reduce(start(garden, easy, 3, false), { type: "press", cell: 200 });
+  const cell = s.board.open.indexOf(false);
+  s = reduce(s, { type: "mark", cell, level: 6 });
+  assert.equal(s.board.flags[cell], 6);
+  assert.equal(reduce(s, { type: "mark", cell, level: 6 }).steps.length, s.steps.length, "the same mark again is no step");
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(saved(s))), MODES)!.board, s.board);
+  const off = reduce(s, { type: "mark", cell, level: 0 });
+  assert.equal(off.board.flags[cell], 0);
+  assert.equal(reduce(off, { type: "undo" }).assisted, false);
+  assert.equal(mark(s.board, cell, 9), null);
+  assert.equal(mark(s.board, 200, 3), null, "it's open");
+  assert.equal(restore({ ...saved(s), steps: [["mark", cell]] }, MODES), null);
+  // With no cell, the keyboard's: the first key shows it.
+  const shown = reduce(s, { type: "mark", cell: null, level: 2 });
+  assert.equal(shown.steps.length, s.steps.length);
+  assert.notEqual(shown.cursor, null);
+  assert.equal(reduce(start(classic, classic.sizes[0], 3, true), { type: "mark", cell: 0, level: 1 }).steps.length, 0);
+});
+
+test("a hint is a cell that costs nothing, whatever it holds, and counts as help", () => {
+  let given = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    let s = reduce(start(garden, normal, seed, false), { type: "press", cell: 255 });
+    for (let i = 0; i < 40 && status(s.board) === "playing"; i++) {
+      s = reduce(s, { type: "hint" });
+      const { hint, board } = s;
+      if (hint === "none" || hint === null) break;
+      given++;
+      assert.ok(!board.open[hint.cell] && board.field!.mines[hint.cell] <= board.you!.level);
+      assert.ok(s.assisted);
+      s = reduce(s, { type: "press", cell: hint.cell });
+      assert.equal(s.board.you!.hearts >= board.you!.hearts, true);
+    }
+  }
+  assert.ok(given > 40, `only ${given} hints`);
+});
+
+test("a hint counts what has left, and says so when nothing's certain", () => {
+  // The 3 in the middle is all accounted for once the snail has gone.
+  const { game, board, at } = drawn(["300", "000", "000"]);
+  const { numbers, mines } = board.field!;
+  const open = mines.map((_, c) => c === at(1, 1));
+  assert.equal(findFree(game.topology, numbers, mines, open, 1, 8), null);
+  open[at(0, 0)] = true;
+  assert.notEqual(findFree(game.topology, numbers, mines, open, 1, 8), null);
 });
 
 test("careful play nearly always wins, and careless play finds each difficulty harder", () => {

@@ -9,7 +9,6 @@ export const RULES: readonly string[] = [
   "On a hexagonal board each cell has six cells round it instead of eight. The rest is the same.",
   "A wrap-around board has no edges: a number at one side also counts mines at the other. The faded strip round the board shows the cells that come next.",
   "On a multi-mine board a cell can hold two or three mines, and the numbers count every one. The mines left to find count them too, not the cells.",
-  "In Night Garden the cells hide creatures, from an aphid (1) to a badger (8), and a number adds up the levels of those round it. Open a cell to send its creature home. One at or below your own level goes for nothing; a bigger one costs as many hearts as its level. Each gives its level in experience, and a new level brings hearts back. Win by sending everyone home before your hearts run out.",
   "The daily puzzle is one board a day, the same on every device, begun from the outlined cell. Your first finished try sets the day's result; more tries are practice. Solve it day after day, without help, for a run: a day missed or lost ends it.",
 ];
 
@@ -17,11 +16,22 @@ export const RULES: readonly string[] = [
 export const CONTROLS: readonly string[] = [
   "Click a cell to open it. Right-click one (or Control-click on a Mac) to put a flag on it or take it off.",
   "On a multi-mine board, flag a cell again for a second flag, and a third, and once more to clear it.",
-  "In Night Garden, a right-click marks the level you think a cell holds, one more each time. You can still open a cell marked at or below your level. Drink Tea (or T) spends a flask you've found to get back 3 hearts.",
   "Hint (or H) outlines a cell you could work out: green is safe to open, red is a mine.",
   "Click a number that has all its mines flagged (as many flags as mines) to open the rest of the cells round it at once. If a flag is wrong, that can open a mine.",
   "The face starts another game of the same size; New Game lets you choose the size, and whether boards may need a guess.",
   "Undo takes back a move, even the one that lost. A game won after taking back an opening, or with a hint, counts as won with help: not for your best time or your run of wins. Turn Off Undo, in the window's menu, takes the temptation away.",
   "Drag a wrap-around board to move it round, so any cell can be in the middle. The arrow keys move it too, when the outline goes past an edge.",
   "Keys: the arrows move the outline from cell to cell, Space opens the cell in it, F flags it, and Enter or Space on a number opens the rest round it. On a hexagonal board, up and down zigzag between the rows. N starts another game, Command-Z undoes and Shift-Command-Z redoes.",
+];
+
+/** Night Garden, which has rules of its own. */
+export const GARDEN: readonly string[] = [
+  "The garden is overrun, and you're out with a lantern to send everyone home. Its cells hide creatures of eight levels, from aphids (1) to one badger (8), and an opened cell shows the levels of the creatures round it, added up. A 5 may be a toad, or an ant and a snail.",
+  "Open a cell to send its creature home. One at or below your own level goes for nothing. A bigger one goes too, but the fright costs you as many hearts as its level. The cell of a creature that has left shows its number as well, in the corner.",
+  "Each creature gives its level in experience. A new level makes room for one more heart and brings two back, and more of the garden can be opened for nothing.",
+  "Four cells hide a flask of tea, which goes in your bag. Drink Tea (or T) gives back three hearts, whenever you like. Tea adds nothing to the numbers.",
+  "Send everyone home to win. Run out of hearts, and the night is lost.",
+  "Right-click a cell (or Control-click on a Mac) to mark what you think it holds. With the arrow keys, 1 to 8 mark the cell in the outline, 0 clears it, and F shows the choice. A cell marked above your level can't be opened by mistake.",
+  "Click a number when your marks and the creatures already met round it add up to it, to open the rest of the cells there. If a mark is wrong, that can cost you hearts.",
+  "Hint (or H) outlines a cell that's certain to cost you nothing at your level. There isn't always one: a careful player still has to take a small fright now and then, best early on when small creatures are about.",
 ];

@@ -438,6 +438,23 @@ export function findHint(
   return mine === undefined ? null : { cell: mine, mine: true, count: count(mine) };
 }
 
+/** In Night Garden, a closed cell that can hold nothing above `level`, or null if
+ * none can be told: one that a single number gives away, if there is one. `levels`
+ * is what's in each cell, read only for the `open` ones and for their sum. */
+export function findFree(topology: Topology, numbers: readonly number[], levels: readonly number[], open: readonly boolean[], level: number, cap: number): Hint | null {
+  const total = levels.reduce((a, b) => a + b, 0);
+  const solver = new Solver(topology, numbers, total, false, cap);
+  open.forEach((o, c) => o && solver.open(c, levels[c]));
+  const free = () => open.findIndex((o, c) => !o && solver.most[c] <= level);
+  solver.single();
+  let cell = free();
+  if (cell < 0) {
+    solver.run();
+    cell = free();
+  }
+  return cell < 0 ? null : { cell, mine: false, count: null };
+}
+
 /** Whether the board can be cleared by logic alone, opening `first` first. */
 export function solvable(topology: Topology, numbers: readonly number[], mines: number, first: number, cap = 1): boolean {
   const solver = new Solver(topology, numbers, mines, true, cap);
