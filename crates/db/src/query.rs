@@ -67,13 +67,21 @@ pub fn compile(q: &Query) -> Result<Compiled> {
         };
         order.push_str(&format!("{column} {dir}, "));
     }
+    // Ties go the way of the last key, so an index on that key, which ends in the
+    // row number, read forwards or backwards gives this exact order. With ties
+    // always ascending, `date DESC` had to be sorted, and for the newest few of
+    // the Pi's 12,000 emails SQLite read and sorted all of them (6 s, not 0.3 ms).
+    let ties = match q.order_by.last() {
+        Some(key) if key.1 == Direction::Desc => "DESC",
+        _ => "ASC",
+    };
     c.params.push(Sql::Integer(limit.into()));
     c.params.push(Sql::Integer(q.offset.unwrap_or(0).into()));
     let sql = format!(
         "SELECT {COLUMNS}
          FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.type = ?1 AND {filter}
-         ORDER BY {order}doc_json.doc LIMIT ?{} OFFSET ?{}",
+         ORDER BY {order}doc_json.doc {ties} LIMIT ?{} OFFSET ?{}",
         c.params.len() - 1,
         c.params.len()
     );

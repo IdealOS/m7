@@ -78,7 +78,7 @@ fn updates_can_join_a_change_set_and_undo_together() {
 #[test]
 fn queries_can_order_by_when_documents_changed_and_were_made() {
     let mut s = Store::open_in_memory().unwrap();
-    // Apart in time, so neither creation nor the update ties (ties keep creation order).
+    // Apart in time, so neither creation nor the update ties (ties go by creation).
     let pause = || std::thread::sleep(std::time::Duration::from_millis(3));
     let a = s.create("Note", &obj(json!({"n": 1})), "t").unwrap();
     pause();
@@ -2129,6 +2129,115 @@ fn optimize_counts_each_type_exactly_so_lookups_beat_scanning_it() {
     assert!(after.iter().any(|step| step.contains("schema_gmailId (type=? AND <expr>=?)")), "{after:?}");
     let limit: i64 = s.connection().query_row("PRAGMA analysis_limit", [], |r| r.get(0)).unwrap();
     assert_eq!(limit, 400, "left as it was");
+}
+
+/// Documents alike in every sort key go by when they were made, the way of the
+/// last key, whichever index answers the query and however it's paged.
+#[test]
+fn ties_go_by_creation_the_way_of_the_last_key() {
+    let mut s = Store::open_in_memory().unwrap();
+    // `date` has an index; `rank` doesn't.
+    for n in 0..40 {
+        s.create("Mail", &obj(json!({"n": n, "date": n % 4, "rank": n % 4, "same": 1})), "t").unwrap();
+    }
+    let ordered = |keys: &[(&str, Direction)], limit: u32, offset: u32| -> Vec<i64> {
+        let q = Query {
+            order_by: keys.iter().map(|(k, d)| OrderBy((*k).into(), *d)).collect(),
+            limit: Some(limit),
+            offset: Some(offset),
+            ..Query::all("Mail")
+        };
+        s.query(&q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect()
+    };
+    use Direction::{Asc, Desc};
+    let mut up: Vec<i64> = (0..40).collect();
+    assert_eq!(ordered(&[], 100, 0), up, "no keys: oldest first");
+    assert_eq!(ordered(&[("same", Desc)], 100, 0), up.iter().rev().copied().collect::<Vec<_>>());
+    up.sort_by_key(|n| (n % 4, *n));
+    let down: Vec<i64> = up.iter().rev().copied().collect();
+    for key in ["date", "rank"] {
+        assert_eq!(ordered(&[(key, Asc)], 100, 0), up, "{key}");
+        assert_eq!(ordered(&[(key, Desc)], 100, 0), down, "{key}");
+        assert_eq!(ordered(&[("same", Asc), (key, Desc)], 100, 0), down, "{key}: the last key's way");
+        let pages: Vec<i64> = (0..6).flat_map(|page| ordered(&[(key, Desc)], 7, page * 7)).collect();
+        assert_eq!(pages, down, "{key}, paged");
+    }
+}
+
+/// Regression (Pi, 2026-12-22): the newest email took 6 s, and the newest 7
+/// 0.2 s. Ties always went oldest first, so `date desc` needed sorting even from
+/// its index, and sampled statistics said a type has 126 documents, so for a few
+/// rows SQLite read all 12,000 emails and sorted them instead.
+#[test]
+fn the_newest_few_of_a_type_come_from_the_index_unsorted() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..5000 {
+        let doc_type = ["Mail", "Mail", "Mail", "Talk", "Note"][i % 5];
+        let data = json!({
+            "date": i / 3, "threadId": format!("t{}", i / 10), "from": {"address": format!("a{}@x", i % 500)},
+        });
+        s.create(doc_type, &obj(data), "t").unwrap();
+    }
+    let newest = |doc_type: &str, filter: Value, limit: u32| Query {
+        order_by: vec![OrderBy("date".into(), Direction::Desc)],
+        limit: Some(limit),
+        ..query(doc_type, filter)
+    };
+    let unsorted = |s: &Store, when: &str| {
+        for (doc_type, limit) in [("Mail", 1), ("Mail", 6), ("Mail", 7), ("Mail", 50), ("Talk", 1)] {
+            let p = plan(s, &newest(doc_type, json!({}), limit));
+            assert!(p.iter().any(|step| step.contains("schema_date (type=?)")), "{when}, {limit}: {p:?}");
+            assert!(!p.iter().any(|step| step.contains("TEMP B-TREE")), "{when}, {limit}: {p:?}");
+        }
+    };
+    // The Pi's statistics: exact for doc_json_type alone, the rest sampled.
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 0; ANALYZE;
+             DELETE FROM sqlite_stat4 WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '23233 126 126' WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '23233 126 5' WHERE idx = 'schema_date';
+             UPDATE sqlite_stat1 SET stat = '29582 91 91' WHERE idx = 'schema_uid';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    unsorted(&s, "the Pi's statistics");
+
+    s.optimize().unwrap();
+    unsorted(&s, "after optimize");
+    let stat = |s: &Store, idx: &str| -> String {
+        let sql = "SELECT stat FROM sqlite_stat1 WHERE idx = ?1";
+        s.connection().query_row(sql, [idx], |r| r.get(0)).unwrap()
+    };
+    // Every type has 1667 documents on average, and every (type, thread) 3 or so.
+    assert_eq!(stat(&s, "schema_uid"), "5000 1667 1667", "a field no document has narrows nothing");
+    assert_eq!(stat(&s, "schema_threadId"), "5000 1667 4");
+    // Read from the index alone: samples would mean reading documents.
+    let sampled = "SELECT count(*) FROM sqlite_stat4 WHERE idx LIKE 'schema\\_%' ESCAPE '\\'";
+    assert_eq!(s.connection().query_row(sampled, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    // One sender's or one thread's few emails are looked up, not picked out of
+    // every email newest first (which the sampled counts made look as good).
+    for (field, value, index) in
+        [("from.address", "a7@x", "schema_from_address"), ("threadId", "t7", "schema_threadId")]
+    {
+        let p = plan(&s, &newest("Mail", json!({field: value}), 50));
+        assert!(
+            p.iter().any(|step| step.contains(&format!("{index} (type=? AND <expr>=?)"))),
+            "{field}: {p:?}"
+        );
+    }
+
+    // Counts that are about right are left alone, and read again once they aren't.
+    let doctor = |s: &Store, stat: &str| {
+        let sql = "UPDATE sqlite_stat1 SET stat = ?1 WHERE idx = 'schema_uid'";
+        s.connection().execute(sql, [stat]).unwrap();
+    };
+    doctor(&s, "4900 1600 1600");
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_uid"), "4900 1600 1600");
+    doctor(&s, "4000 1600 1600");
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_uid"), "5000 1667 1667");
 }
 
 /// An email-like document: a big HTML body (unlike the rest, compressible only

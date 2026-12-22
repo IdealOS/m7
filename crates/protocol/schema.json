@@ -8402,7 +8402,7 @@
           ]
         },
         "orderBy": {
-          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\nkeep creation order.",
+          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\ngo by when they were created, in the last key's direction: newest first\nafter a `desc` key, and oldest first after an `asc` one or with no keys.",
           "items": {
             "$ref": "#/$defs/OrderBy"
           },

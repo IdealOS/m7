@@ -429,10 +429,9 @@ impl Store {
     /// `index` has been built on another connection: gather statistics on it, so
     /// the query planner knows when it's worth using, and stop listing it missing.
     pub fn index_built(&mut self, index: &schemas::Index) -> Result<()> {
-        // Sampled, so it reads a few pages of the index, not all of it.
-        self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; ANALYZE \"{}\";", index.name))?;
         self.missing_indexes.retain(|i| i != index);
-        self.exact_type_stats()
+        // It has no statistics yet, so this reads it, and any others that need it.
+        self.exact_stats()
     }
 
     /// Create a document of `doc_type` holding `data`.
@@ -734,21 +733,68 @@ impl Store {
         // index with no statistics. Without 0x10 that ANALYZE reads every index of
         // the table: about 900 MB, a minute, for doc_json on the Pi.
         self.conn.execute_batch("PRAGMA optimize = 0x10012")?;
-        self.exact_type_stats()
+        self.exact_stats()
     }
 
-    /// Analyze `doc_json_type` in full, after sampling left it guessing.
+    /// Count `doc_json`'s indexes exactly, after sampling left them guessing.
     ///
-    /// Sampled at 2000 rows, its statistics said a type has about 400 documents
-    /// where the Pi's database had 28,000 emails (2026-12-10). Scanning a type
-    /// then looked cheaper than any index lookup with a few values, so SQLite
-    /// read every email for `gmailId $in [100 ids]`: 90 s. This index is small
-    /// (a type name and a row id per document), so reading all of it is cheap.
-    fn exact_type_stats(&self) -> Result<()> {
+    /// Sampled at 2000 rows, `doc_json_type`'s statistics said a type has about 400
+    /// documents where the Pi's database had 28,000 emails (2026-12-10). Scanning
+    /// a type then looked cheaper than any index lookup with a few values, so
+    /// SQLite read every email for `gmailId $in [100 ids]`: 90 s. This index is
+    /// small (a type name and a row id per document), so reading all of it is cheap.
+    ///
+    /// The schema indexes had it worse: about 126 documents to a type, and the same
+    /// 126 to a sender or a thread, as if those narrowed nothing (2026-12-22). So
+    /// SQLite read every email for the newest one, or for one sender's. They take
+    /// longer to read (20 MB in all on the Pi: 1.2 s from its card, 0.2 s from
+    /// memory), so only those whose counts are off are read.
+    fn exact_stats(&self) -> Result<()> {
         let limit: i64 = self.conn.query_row("PRAGMA analysis_limit", [], |r| r.get(0))?;
-        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        let counted = self.count_indexes();
         self.conn.execute_batch(&format!("PRAGMA analysis_limit = {limit}"))?;
+        counted
+    }
+
+    /// [`Store::exact_stats`], leaving `analysis_limit` changed.
+    fn count_indexes(&self) -> Result<()> {
+        // No limit: also samples of how many documents each type has (sqlite_stat4).
+        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        // None if there are no documents.
+        let Some(types) = self.index_stat("doc_json_type")? else { return Ok(()) };
+        let names: Vec<String> = self
+            .conn
+            .prepare(schemas::INDEX_NAMES)?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        // A limit too high to reach counts every row but takes no samples. Those
+        // are of the indexed values, which SQLite reads the documents for: some 24
+        // whole emails for each index.
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = {}", i32::MAX))?;
+        for name in names {
+            let exact = self
+                .index_stat(&name)?
+                .is_some_and(|(rows, per_type)| about(rows, types.0) && about(per_type, types.1));
+            if !exact {
+                self.conn.execute_batch(&format!("ANALYZE \"{name}\""))?;
+            }
+        }
         Ok(())
+    }
+
+    /// What the planner's statistics say of an index on `doc_json` led by the type:
+    /// its rows, and how many a type has on average. None if it has none.
+    fn index_stat(&self, name: &str) -> Result<Option<(u64, u64)>> {
+        let stat: Option<String> = self
+            .conn
+            .query_row("SELECT stat FROM sqlite_stat1 WHERE tbl = 'doc_json' AND idx = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(stat.and_then(|s| {
+            let mut numbers = s.split(' ').map_while(|n| n.parse().ok());
+            Some((numbers.next()?, numbers.next()?))
+        }))
     }
 
     /// Whether live document `id`'s JSON copy (what queries see) still equals its
@@ -831,6 +877,11 @@ pub(crate) const USAGE_SQL: &str = "SELECT count(*),
         + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
     FROM doc_json j CROSS JOIN doc_state s ON s.doc = j.doc
     WHERE j.type = ?1";
+
+/// Whether a count in the statistics is within a tenth of what it should be.
+fn about(count: u64, actual: u64) -> bool {
+    count.abs_diff(actual) <= actual / 10
+}
 
 /// A connection to the database file at `path`, set up as the store uses it.
 fn connect(path: &Path) -> Result<Connection> {

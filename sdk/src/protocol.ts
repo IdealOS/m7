@@ -3523,7 +3523,8 @@ export type Query = {
   /**
    * Sort keys, most significant first: field paths, or `$updated` and
    * `$created` for when a document last changed and when it was made. Ties
-   * keep creation order.
+   * go by when they were created, in the last key's direction: newest first
+   * after a `desc` key, and oldest first after an `asc` one or with no keys.
    */
   orderBy?: OrderBy[];
   /**

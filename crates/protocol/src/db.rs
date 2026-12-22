@@ -1087,7 +1087,8 @@ pub struct Query {
     pub filter: Map<String, Value>,
     /// Sort keys, most significant first: field paths, or `$updated` and
     /// `$created` for when a document last changed and when it was made. Ties
-    /// keep creation order.
+    /// go by when they were created, in the last key's direction: newest first
+    /// after a `desc` key, and oldest first after an `asc` one or with no keys.
     #[serde(default, rename = "orderBy", skip_serializing_if = "Vec::is_empty")]
     pub order_by: Vec<OrderBy>,
     /// At most this many documents (default 100, at most 10,000).
