@@ -74,6 +74,9 @@ grants them all, without asking, so ask for no more than the app uses: narrow
 types with a `filter`, and prefer `read` alone where the app only shows data.
 (When there's an app store, installing will show the user what's asked for.)
 
+Installing a new version replaces the last one's permissions, so what you take
+out of the manifest is taken away. What the user allowed at run time stays.
+
 ## Asking at run time
 
 For something only some people need, ask when they first use it:

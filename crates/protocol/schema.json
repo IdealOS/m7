@@ -3512,6 +3512,10 @@
         "app": {
           "type": "string"
         },
+        "replace": {
+          "description": "Also take away what tools granted the app before and `rules` (which may\nthen be empty) doesn't list: installing an app passes this, so an update\nreplaces the permissions of the version before. What the user allowed, and\nthe documents session opened in the app, stay.",
+          "type": "boolean"
+        },
         "rules": {
           "items": {
             "$ref": "#/$defs/Rule"

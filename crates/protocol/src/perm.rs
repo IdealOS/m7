@@ -309,6 +309,12 @@ pub struct RequestResult {
 pub struct GrantParams {
     pub app: String,
     pub rules: Vec<Rule>,
+    /// Also take away what tools granted the app before and `rules` (which may
+    /// then be empty) doesn't list: installing an app passes this, so an update
+    /// replaces the permissions of the version before. What the user allowed, and
+    /// the documents session opened in the app, stay.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
 }
 
 /// Params of `revoke`: the grants with these ids, and every grant of `app`.

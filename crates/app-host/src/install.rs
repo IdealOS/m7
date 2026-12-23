@@ -347,13 +347,12 @@ fn plain_asset_name(name: &str) -> bool {
 }
 
 /// Grant app `manifest` the permissions it lists, through permd, returning what
-/// was newly granted. Installing from the system image or with `osctl` (both
+/// was newly granted. They replace those an earlier version was installed with:
+/// kept, each version's rules would add to the filter every write is checked
+/// against, until the database refuses it as too long. Installing from the system image or with `osctl` (both
 /// trusted) grants them without a prompt.
 pub async fn grant(bus: &Client, manifest: &Manifest) -> Result<Vec<Grant>, CallError> {
-    if manifest.permissions.is_empty() {
-        return Ok(Vec::new());
-    }
-    let params = json!({"app": manifest.id, "rules": manifest.permissions});
+    let params = json!({"app": manifest.id, "rules": manifest.permissions, "replace": true});
     let made = bus.request(perm::SERVICE, perm::method::GRANT, params).await?;
     let made: GrantsResult = serde_json::from_value(made).map_err(|e| local(e.to_string()))?;
     Ok(made.grants)
