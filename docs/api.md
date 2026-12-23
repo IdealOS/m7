@@ -140,8 +140,8 @@ Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
 ### sql: read-only SQL over email, contacts and music
 
 `request("db", "sql", {sql, limit?})` answers `{columns, rows, truncated}`. It
-runs one SQLite statement that only reads, over three views of live documents,
-shaped like the tables the on-device model learned to write SQL for:
+runs one SQLite statement that only reads, over views of live documents. The first
+three are shaped like the tables the on-device model learned to write SQL for:
 
 - `emails (id, sender_name, sender_address, subject, date, is_read, is_starred, category)`:
   `date` as `'YYYY-MM-DD HH:MM'` local time; `category` is `sent` for mail with
@@ -149,13 +149,20 @@ shaped like the tables the on-device model learned to write SQL for:
 - `contacts (id, name, email, phone, birthday, city)`: the first email, phone and
   address city.
 - `tracks (id, title, artist, album, genre, year, duration_seconds, play_count)`.
+- `photos (id, caption, taken, camera, width, height, latitude, longitude, type)`.
+- `albums (id, name, photo_count)` and `playlists (id, name, track_count)`.
+- `pdfs (id, title, author, subject, summary, pages, created, tags)`.
+- `videos (id, title, duration_seconds, width, height)`.
+- `todos (id, title, notes, day, deadline, completed, tags)`.
+- `notes (id, title, body, format, tags)`.
 
 `emails` reads `email_rows`, a small table dbd keeps in step with every email
 write, so questions over all mail are quick (12,000 emails counted in 10 ms on a
 Pi). `id` is the document's id. Names and words compare without case. Anything else
 (other tables, pragmas, writes, attaching) is refused while the query is
 prepared; it's stopped after 5 s, and at most `limit` rows (200, up to 1,000)
-come back. An app may read a view only if it may read every document of its type.
+come back. A query can't get round that by giving a part of itself a view's name. An
+app may read a view only if it may read every document of its type.
 
 ## backup: backups to a USB drive, and offsite
 
