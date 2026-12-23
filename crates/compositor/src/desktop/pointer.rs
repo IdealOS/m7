@@ -700,6 +700,7 @@ impl Desktop {
             Over::Divider(_, false) | Over::Column(_) | Over::Number => Shape::ResizeEw,
             Over::Text => Shape::Text,
             Over::Editing(shape) => shape,
+            Over::Link => Shape::Link,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -917,6 +918,9 @@ impl Desktop {
                 }
                 _ => {}
             }
+        }
+        if self.over_link(root, x, y) {
+            return Over::Link;
         }
         if self.over_text(root, x, y) {
             let field = self.scene.hit(root, x, y, |id| self.kind(id) == Some(NodeKind::TextField));

@@ -554,6 +554,21 @@ impl Desktop {
         Some(Rect { x: end, w: 0.0, ..r })
     }
 
+    /// Whether (`x`, `y`) in `root` is over a link in a page that a click
+    /// follows: not a `<details>`'s summary or a button, which are pressed.
+    pub(super) fn over_link(&self, root: NodeId, x: f32, y: f32) -> bool {
+        use simplehtml::layout::{COMMAND, TOGGLE};
+        let Some(node) = self.scene.hit(root, x, y, |id| self.kind(id) == Some(NodeKind::Html)) else {
+            return false;
+        };
+        let Some(rect) = self.scene.screen_rects().get(&node).map(|r| r.0) else { return false };
+        let (x, y) = self.local(node, x, y);
+        let laid = self.scene.html_laid(node);
+        self.html_link_at(node, rect, x, y)
+            .and_then(|i| laid?.links.get(i))
+            .is_some_and(|l| l.link != TOGGLE && l.link != COMMAND)
+    }
+
     /// Whether (`x`, `y`) in `root` is over text the pointer selects or edits
     /// (but not a page's link), for the I-beam.
     pub(super) fn over_text(&self, root: NodeId, x: f32, y: f32) -> bool {

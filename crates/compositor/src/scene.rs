@@ -3478,6 +3478,9 @@ impl Scene {
         if let Some(Apart::Scroll(.., rows)) = &mut apart {
             drawing.layer = Layer { key: drawing.layer.key, ..std::mem::take(&mut **rows) };
         }
+        // The scroll views being drawn that have a scrollbar, innermost last:
+        // each bar goes over what its view holds, once that's drawn.
+        let mut bars: Vec<Bar> = Vec::new();
         let mut visit = |id: NodeId, node: &Node, rect: Rect, clip: Rect, xf: &Affine| {
             let ready = match &apart {
                 Some(Apart::Canvas(sizes)) => crate::export::loaded(node, sizes),
@@ -3491,6 +3494,9 @@ impl Scene {
             }
             if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
                 drawing.over(over);
+            }
+            while let Some(bar) = bars.pop_if(|b| !self.within(id, b.view)) {
+                self.draw_bar(&mut drawing, &bar, styles);
             }
             if id == child {
                 frame = Some(rect);
@@ -3604,6 +3610,20 @@ impl Scene {
             if std::mem::take(&mut in_scroll) {
                 drawing.append(std::mem::take(&mut scrolls));
             }
+            if node.kind == NodeKind::Scroll && !matches!(apart, Some(Apart::Canvas(_))) {
+                let parts = self.parts(id, node);
+                let m = crate::draw::scroll_metrics(parts.as_ref());
+                if crate::draw::scroll_thumb(rect, &node.props, m).is_some() {
+                    let layer = &drawing.layer;
+                    bars.push(Bar {
+                        view: id,
+                        rect,
+                        clip,
+                        transform: layer.transform,
+                        canvas: layer.canvas.clone(),
+                    });
+                }
+            }
             if node.kind == NodeKind::Canvas
                 && apart.is_none()
                 && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
@@ -3639,6 +3659,9 @@ impl Scene {
         if let Some((_, over)) = editing {
             drawing.over(over);
         }
+        while let Some(bar) = bars.pop() {
+            self.draw_bar(&mut drawing, &bar, styles);
+        }
         drawing.leave(|_| false);
         if let Some(part) = scroll {
             let after = scroll_end.map_or(Vec::new(), |(n, counts)| {
@@ -3669,6 +3692,25 @@ impl Scene {
             let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
             Rect { x: 0.0, y: index * h, w: width, h }
         })
+    }
+
+    /// Draw scroll view `bar.view`'s scrollbar over what's drawn so far, in a
+    /// part of the layer of its own: a layer's text goes over all its rects,
+    /// and the bar goes over the view's text too.
+    fn draw_bar(&self, drawing: &mut Drawing, bar: &Bar, styles: &HashMap<NodeId, Style>) {
+        let Some(node) = self.nodes.get(&bar.view) else { return };
+        let style = styles.get(&bar.view).unwrap_or(&styles[&ROOT]);
+        let parts = self.parts(bar.view, node);
+        drawing.part(bar.transform, bar.canvas.as_deref().cloned());
+        crate::draw::scroll_bar(
+            bar.view,
+            node,
+            bar.rect,
+            bar.clip,
+            style,
+            parts.as_ref(),
+            &mut drawing.layer,
+        );
     }
 
     /// Whether `id` is `group` or in it.
@@ -4286,6 +4328,16 @@ struct GroupFrame {
     /// What's around it: the part being drawn, and those done.
     layer: Layer,
     done: Vec<Layer>,
+}
+
+/// A scroll view whose scrollbar is still to draw, over what it holds: where
+/// it was drawn, and through what.
+struct Bar {
+    view: NodeId,
+    rect: Rect,
+    clip: Rect,
+    transform: Option<Affine>,
+    canvas: Option<Box<CanvasPart>>,
 }
 
 impl Drawing {

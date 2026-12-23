@@ -658,6 +658,39 @@ pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<R
     Some(Rect { x: rect.x + rect.w - w - 2.0, y, w, h })
 }
 
+/// A scroll view's scrollbar, drawn after what the view holds so that an
+/// opaque page doesn't cover it: thin when the content is taller than the
+/// view, wider and darker while hovered or dragged (`_thumb`). Nothing when
+/// the content fits.
+pub fn scroll_bar(
+    id: NodeId,
+    node: &Node,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    parts: Option<&Parts>,
+    layer: &mut Layer,
+) {
+    let p = &node.props;
+    let m = scroll_metrics(parts);
+    let Some(bar) = scroll_thumb(rect, p, m) else { return };
+    let ink = match p.get("_thumb").and_then(Value::as_str) {
+        Some("active") => style.var("scrollbar-active"),
+        Some(_) => style.var("scrollbar-hover"),
+        None => style.var("scrollbar"),
+    };
+    let mut o = Out { id, clip, layer };
+    o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
+}
+
+/// A scroll view's scrollbar sizes, from its parts.
+pub fn scroll_metrics(parts: Option<&Parts>) -> crate::table::Metrics {
+    match parts {
+        Some(Parts::Scroll(m)) => *m,
+        _ => crate::table::Metrics::default(),
+    }
+}
+
 /// One line of text at `size`, vertically centered in `rect`.
 fn line_in(rect: Rect, size: f32) -> Rect {
     let line = (size * 1.3).ceil();
@@ -1546,20 +1579,7 @@ pub fn draw(
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            // A thin scrollbar when the content is taller than the view, wider and
-            // darker while hovered or dragged (`_thumb`).
-            let m = match parts {
-                Some(Parts::Scroll(m)) => *m,
-                _ => crate::table::Metrics::default(),
-            };
-            if let Some(bar) = scroll_thumb(rect, p, m) {
-                let ink = match p.get("_thumb").and_then(Value::as_str) {
-                    Some("active") => style.var("scrollbar-active"),
-                    Some(_) => style.var("scrollbar-hover"),
-                    None => style.var("scrollbar"),
-                };
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
-            }
+            // Its scrollbar goes over what it holds: [`scroll_bar`].
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.
         NodeKind::Group
