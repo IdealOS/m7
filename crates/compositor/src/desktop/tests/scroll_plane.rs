@@ -119,7 +119,10 @@ impl Screen {
         let mut want = Vec::new();
         // Drawn with no plane in mind: the frame's list has the view's items made
         // from the picture's.
-        let plain = d.scene.draw_list_without_plane();
+        let mut plain = d.scene.draw_list_without_plane();
+        for i in plain.layers.iter_mut().flat_map(|l| &mut l.images) {
+            i.pixels = d.images.get(&i.blob).and_then(|c| c.image.clone());
+        }
         self.gpu.render(&plain, 1.0, Rgba::BLACK, None, |r| want.extend_from_slice(r)).unwrap();
         // Nothing to draw: read back what's there.
         let none = [Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }];
@@ -213,6 +216,38 @@ fn a_scroll_view_on_the_plane_shows_what_drawing_it_does() {
     // Still: nothing drawn.
     let f = s.frame(&mut d);
     assert_eq!((f.differ, f.plane, f.drawn), (0, Ok((false, 0.0)), 0.0));
+}
+
+/// Each row has a picture of its own, so ones past the view are first drawn into
+/// the plane's: the GPU hasn't them from the frame.
+#[test]
+fn images_coming_into_a_scrolled_view_are_drawn_into_its_picture() {
+    let mut d = desk();
+    let mut ops = tiles(80);
+    for op in ops.as_array_mut().unwrap() {
+        if op["type"] == "rect" {
+            let blob = format!("{:064x}", op["id"].as_u64().unwrap());
+            op["type"] = json!("image");
+            op["props"] = json!({"w": 90, "h": 40, "blob": blob});
+        }
+    }
+    for i in 0..80u64 {
+        let rgba = [(i * 3) as u8, 200, (255 - i * 3) as u8, 255].repeat(8);
+        let image = crate::image::Image { width: 4, height: 2, rgba };
+        let blob = format!("{:064x}", 101 + i * 10);
+        d.images.insert(blob, Cached::frame(Some(std::sync::Arc::new(image)), None, (4, 2), 0));
+    }
+    let (w, _) = big_window(&mut d, ops);
+    for i in 0..80 {
+        // As when it has loaded.
+        d.set(global(&d, w, 101 + i * 10), json!({"_iw": 4, "_ih": 2, "_px": true}));
+    }
+    d.relayout();
+    let Some(mut s) = Screen::new() else { return };
+    s.frame(&mut d);
+    let shown: usize = d.draw_list().layers.iter().map(|l| l.images.len()).sum();
+    assert!(shown > 5, "{shown} pictures shown");
+    check_steps(&mut d, &mut s, &[48.0, 48.0, 144.0, 48.0, 700.0, 48.0, -900.0, 48.0]);
 }
 
 #[test]

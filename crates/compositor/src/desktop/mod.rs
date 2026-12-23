@@ -1992,6 +1992,18 @@ impl Desktop {
             }
         }
         self.shader_live = live;
+        // The picture a scroll view has for its plane holds images of its own, some
+        // past what the frame shows.
+        for part in list.layers.iter_mut().filter_map(|l| l.scroll.as_mut()) {
+            if part.picture.iter().any(|l| !l.images.is_empty()) {
+                for item in std::sync::Arc::make_mut(&mut part.picture).iter_mut().flat_map(|l| &mut l.images)
+                {
+                    if let Some(c) = self.images.get(&item.blob) {
+                        (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
+                    }
+                }
+            }
+        }
         self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);
         self.inspect_chosen();
         if self.inspector.active() {

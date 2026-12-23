@@ -263,6 +263,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // flip seen, and the drag being measured.
     let mut cursor_at = desktop.seat.cursor();
     let mut input_at = Instant::now();
+    let mut wheel = WheelLag::default();
     let mut seen_vblank = display.last_vblank();
     let mut drag: Option<DragStats> = None;
     let mut next_alias_report = Instant::now() + ALIAS_REPORT;
@@ -294,6 +295,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
         // this is the only redraw.
+        wheel.look(&display);
         let now = Instant::now();
         if now >= next_hud {
             let summary = timer.summary();
@@ -325,11 +327,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // commit, so the canvas plane compares with drawing on the GPU.
             if busy.0 >= 5 {
                 log::info!(
-                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms",
+                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms{}",
                     busy.0,
                     busy.1,
                     busy.2 / f64::from(busy.0),
-                    busy.3
+                    busy.3,
+                    wheel.take()
                 );
             }
             busy = (0, 0, 0.0, 0.0);
@@ -681,6 +684,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // This waits for the last frame's flip first, so that one was shown.
                 let fence = target.take_fence();
                 display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref(), fence)?;
+                wheel.look(&display);
+                wheel.queued(&display);
                 last_frame = Some(Instant::now());
                 let took = ms(started.elapsed());
                 busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
@@ -720,7 +725,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let cost = started.elapsed();
                 let known = !after_flip || display.still_flipping();
                 let committed = display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                wheel.look(&display);
                 if committed {
+                    wheel.queued(&display);
                     let took = ms(started.elapsed());
                     busy = (busy.0 + 1, busy.1, busy.2 + took, busy.3.max(took));
                 }
@@ -901,6 +908,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             input_at = Instant::now();
             desktop.seat.coalesce(&mut inputs);
             crate::input::merge_scrolls(&mut inputs);
+            if inputs.iter().any(|i| matches!(i, crate::input::Input::Scroll { .. })) {
+                wheel.turned(input_at);
+            }
             for input in inputs.drain(..) {
                 let took = Instant::now();
                 let (effect, outs) = desktop.input(input);
@@ -1052,6 +1062,51 @@ fn draw_direct(
 fn put_cursor(display: &Display, seat: &Seat, at: &mut (f32, f32)) -> Result<(), String> {
     *at = seat.cursor();
     display.move_cursor(at.0, at.1)
+}
+
+/// How long after the wheel turned the screen showed it: until the flip of the first
+/// commit after it, so the GPU's work counts whether or not the commit waited for it.
+#[derive(Default)]
+struct WheelLag {
+    /// When it turned, if nothing has been committed since.
+    turned: Option<Instant>,
+    /// Those committed: the flip each waits for.
+    waiting: Vec<(u64, Instant)>,
+    /// This second's: how many, their sum and the most (ms).
+    seen: (u32, f64, f64),
+}
+
+impl WheelLag {
+    fn turned(&mut self, at: Instant) {
+        self.turned.get_or_insert(at);
+    }
+
+    /// A commit was just queued.
+    fn queued(&mut self, display: &Display) {
+        self.waiting.extend(self.turned.take().map(|at| (display.flips().0, at)));
+    }
+
+    /// Time those whose flip has happened, before the next one can.
+    fn look(&mut self, display: &Display) {
+        let (done, Some(vblank)) = (display.flips().1, display.last_vblank()) else { return };
+        let seen = &mut self.seen;
+        self.waiting.retain(|&(flip, at)| {
+            if flip <= done {
+                let took = ms(vblank.saturating_duration_since(at));
+                *seen = (seen.0 + 1, seen.1 + took, seen.2.max(took));
+            }
+            flip > done
+        });
+    }
+
+    /// The end of the busy second's line, if the wheel turned in it.
+    fn take(&mut self) -> String {
+        let (n, sum, most) = std::mem::take(&mut self.seen);
+        if n == 0 {
+            return String::new();
+        }
+        format!("; {n} wheel steps on screen after mean {:.1} ms, max {most:.1} ms", sum / f64::from(n))
+    }
 }
 
 /// If a page flip reached the screen since the last look, tell the pacer, and the drag
