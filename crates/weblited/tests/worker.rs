@@ -10,7 +10,14 @@ fn worker() -> &'static Path {
 }
 
 fn job() -> Job {
-    Job { url: "https://a.example/".into(), charset: None, plain: false, sheets: None, svg: false }
+    Job {
+        url: "https://a.example/".into(),
+        charset: None,
+        plain: false,
+        sheets: None,
+        imports: Vec::new(),
+        svg: false,
+    }
 }
 
 #[test]
