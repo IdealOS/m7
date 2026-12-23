@@ -14,6 +14,7 @@ import {
   Music,
   NotebookPen,
   Plus,
+  Send,
   Sun,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -55,6 +56,8 @@ interface Props {
   devices: boolean;
   /** Shows the devices, where the mouse and keyboard can be shared with one. */
   onDevices?: () => void;
+  /** Shows the files being sent, where files can be; whether it's showing, and how many are on their way. */
+  sending?: { open(): void; current: boolean; count: number };
   todos: Todo[];
   projects: Project[];
   areas: Area[];
@@ -64,7 +67,7 @@ interface Props {
 
 /** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
-  const { view, onView, notes, onNotes, section, onSection, devices, onDevices } = props;
+  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, sending } = props;
   const { todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
@@ -98,6 +101,7 @@ export function Sidebar(props: Props) {
           </ul>
         </section>
       )}
+      {sending && <ul>{entry("send", "Send Files", Send, sending.current, () => sending.open(), sending.count)}</ul>}
       {groups.map(({ area, projects: ps }) =>
         area === null && ps.length === 0 ? null : (
           <section key={area?.id ?? "projects"} aria-label={area?.title ?? "Projects"}>

@@ -532,10 +532,3 @@ impl Inner {
         Ok(me)
     }
 }
-
-/// What the user calls this Mac.
-pub fn mac_name() -> String {
-    let said = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output();
-    let name = said.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_default();
-    if name.is_empty() { "Mac".into() } else { name }
-}

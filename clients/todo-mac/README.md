@@ -14,7 +14,7 @@ never use the database at once.
   in `~/Library/Application Support/org.idealos.todo/todo.db`.
 - **Sync** is backupd's round (`offsite::sync::sync_once`): this Mac is one more
   device in the vault. It syncs `Todo`, `Project`, `Area`, `TextDocument`
-  (note) and the library's documents every minute, and two seconds after a change
+  (note), `SentFile` and the library's documents every minute, and two seconds after a change
   made here.
   `sync.json`, beside the database, has how far through the vault it is and the
   types it was syncing: when one is added, it reads the vault again from the start.
@@ -45,6 +45,12 @@ never use the database at once.
   was chosen is in `control.json`, and the key this Mac is known by is in the Keychain, as
   the account `computer`. macOS asks for the Accessibility permission, and in the bundled
   app for the local network.
+- **Sending files** (`src-tauri/src/send.rs`): one dropped on the window or the Dock icon,
+  or picked, is copied to `outbox/` beside the database, and a `SentFile` document says
+  it's on its way. It goes to the backup server like any synced file; the device imports
+  it and deletes the document, or says in it why it couldn't. Only the Rust side sees where
+  files are: the window can't name one to send. The device takes them in with
+  Import files sent from my other computers on (Settings › Backup).
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 
@@ -69,7 +75,8 @@ npm run typecheck && npm run lint && npm test
 
 `src-tauri/tests/sync.rs` runs a real backup server: a device sets up a vault,
 this app's core joins it with the recovery code, and to-dos and notes go both ways.
-`tests/library.rs` does the same for the library and its files. To time the first sync
+`tests/library.rs` does the same for the library and its files, and `tests/send.rs` for
+files sent to the device. To time the first sync
 of 3,000 documents:
 
 ```sh

@@ -50,7 +50,10 @@ Done in the pull request that adds this plan.
 ## 4. Quick file transfer
 
 - Drop a file on the window or the Dock icon. It goes in the Mac's database as a
-  blob with its document, and syncs to the device.
+  blob with a `SentFile` document, and syncs to the device, whose Settings › Backup has a
+  switch for taking files in.
+- The device imports it and deletes the `SentFile`, so the app can show what's on its
+  way, what arrived, and why a file was refused.
 - The kinds of file and their documents are importd's, so a PDF arrives as the
   same `Document` it would from a USB drive. What needs the device to work out (a
   PDF's text, a thumbnail) is done there when it arrives.

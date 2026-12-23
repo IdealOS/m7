@@ -30,12 +30,16 @@ use crate::cache::FileCache;
 pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
 /// A note.
 pub const NOTE: &str = "TextDocument";
+/// A file on its way to the device ([`crate::send`]).
+pub const SENT_FILE: &str = "SentFile";
 /// A note's fields that [`Core::splice`] edits: collaborative text in its schema.
 pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// The document types this app shows and syncs.
 #[cfg(not(target_os = "ios"))]
-pub const TYPES: &[&str] =
-    &["Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"];
+pub const TYPES: &[&str] = &[
+    "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
+    SENT_FILE,
+];
 /// The iPhone has to-dos only, until the rest has been tried on the Mac.
 #[cfg(target_os = "ios")]
 pub const TYPES: &[&str] = &TODO_TYPES;
@@ -175,6 +179,14 @@ pub struct Core {
     status: Mutex<Status>,
     /// Held during a round.
     syncing: Mutex<()>,
+    /// Held while files are sent to the backup server.
+    pub(crate) uploading: Mutex<()>,
+    /// Held while a file is added to the outbox, or it's tidied.
+    pub(crate) outbox: Mutex<()>,
+    /// Why the last upload failed, until one succeeds.
+    pub(crate) upload_problem: Mutex<Option<String>>,
+    /// Why files that were last added weren't, in words for the window.
+    pub(crate) refused: Mutex<Vec<String>>,
     /// Tests only: a server on a local port.
     allow_http: bool,
 }
@@ -216,6 +228,10 @@ impl Core {
             keys: Mutex::new(keys),
             status: Mutex::new(status),
             syncing: Mutex::new(()),
+            uploading: Mutex::new(()),
+            outbox: Mutex::new(()),
+            upload_problem: Mutex::new(None),
+            refused: Mutex::default(),
             allow_http,
         })
     }
@@ -227,6 +243,11 @@ impl Core {
     /// Where the vault's files are, as its devices told ([`files`]).
     pub(crate) fn file_record(&self) -> PathBuf {
         self.dir.join("files.db")
+    }
+
+    /// Files on their way to the device.
+    pub(crate) fn outbox_dir(&self) -> PathBuf {
+        self.dir.join("outbox")
     }
 
     pub fn status(&self) -> Status {
@@ -267,7 +288,7 @@ impl Core {
         Ok(notes)
     }
 
-    fn all(&self, types: &[&str]) -> Result<Vec<Doc>, String> {
+    pub(crate) fn all(&self, types: &[&str]) -> Result<Vec<Doc>, String> {
         let store = self.store.lock().expect("store lock");
         let mut all = Vec::new();
         for &t in types {

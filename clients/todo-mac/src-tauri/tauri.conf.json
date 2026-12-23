@@ -21,6 +21,20 @@
     "active": true,
     "targets": ["app"],
     "category": "Productivity",
+    "fileAssociations": [
+      {
+        "name": "Files to send to your Ideal OS device",
+        "ext": [
+          "txt", "text", "md", "markdown", "opml",
+          "png", "jpg", "jpeg", "gif", "heic", "heif", "webp",
+          "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac",
+          "pdf",
+          "mp4", "m4v", "mov", "mkv"
+        ],
+        "role": "Viewer",
+        "rank": "None"
+      }
+    ],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
     "macOS": { "infoPlist": "Info.mac.plist" }
   }
