@@ -16,6 +16,7 @@
 
 pub mod access;
 pub mod blobs;
+pub mod bodies;
 mod cache;
 pub mod checkpoint;
 mod erase;
@@ -397,7 +398,12 @@ impl Store {
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        // Temporary, but writes all the same.
+        bodies::add_function(&conn)?;
+        // Temporary, but writes all the same. A store makes the table as it opens;
+        // this is for a tool reading a database from before there was one.
+        if !conn.table_exists(None, "bodies")? {
+            conn.execute_batch(&format!("CREATE TEMP TABLE {};", bodies::TABLE))?;
+        }
         sql::make_views(&conn)?;
         conn.pragma_update(None, "query_only", true)?;
         let peer = read_peer(&conn)?;
@@ -414,6 +420,7 @@ impl Store {
 
     fn init(conn: Connection, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
         conn.pragma_update(None, "foreign_keys", true)?;
+        bodies::add_function(&conn)?;
         migrate(&conn)?;
         let mut missing = schemas::prune_indexes(&conn, indexes)?;
         if !missing.is_empty() && file_bytes(&conn)? < build_below {
@@ -600,8 +607,11 @@ impl Store {
     pub fn get(&self, id: &str) -> Result<Doc> {
         self.conn
             .query_row(
-                "SELECT d.id, d.type, d.created, d.updated, doc_json.json
-                 FROM documents d JOIN doc_json ON doc_json.doc = d.doc WHERE d.id = ?1",
+                &format!(
+                    "SELECT d.id, d.type, d.created, d.updated, {}
+                     FROM documents d JOIN doc_json ON doc_json.doc = d.doc WHERE d.id = ?1",
+                    bodies::whole_columns("doc_json")
+                ),
                 [id],
                 doc_from_row,
             )
@@ -913,7 +923,7 @@ impl Store {
 }
 
 /// One type's live documents for [`Store::usage`]: how many, and the bytes of
-/// their JSON, Loro snapshots and logged changes.
+/// their JSON, bodies kept apart, Loro snapshots and logged changes.
 ///
 /// octet_length, not length: the bytes, which SQLite has without reading each
 /// document (length counts a text's characters, reading all of it: 85 s for the
@@ -921,6 +931,7 @@ impl Store {
 pub(crate) const USAGE_SQL: &str = "SELECT count(*),
         IFNULL(sum(octet_length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
         + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
+        + IFNULL(sum((SELECT length(b.fields) FROM bodies b WHERE b.doc = j.doc)), 0)
     FROM doc_json j CROSS JOIN doc_state s ON s.doc = j.doc
     WHERE j.type = ?1";
 
@@ -936,6 +947,7 @@ fn connect(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
+    bodies::add_function(&conn)?;
     Ok(conn)
 }
 
@@ -1001,17 +1013,24 @@ fn schema_version(conn: &Connection) -> Result<i64> {
 /// Bring `conn`'s schema up to [`SCHEMA_VERSION`], creating it if it's empty.
 fn migrate(conn: &Connection) -> Result<()> {
     let version = schema_version(conn)?;
-    if version > SCHEMA_VERSION {
+    if version > bodies::VERSION {
         return invalid(format!(
-            "database schema version {version} is newer than this build ({SCHEMA_VERSION})"
+            "database schema version {version} is newer than this build ({})",
+            bodies::VERSION
         ));
     }
-    if version == SCHEMA_VERSION {
+    // Not a version of its own: with no rows it changes nothing for a build that
+    // doesn't know it, so going back to one still works.
+    if version > 0 {
+        conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {};", bodies::TABLE))?;
+    }
+    if version >= SCHEMA_VERSION {
         return Ok(());
     }
     let tx = conn.unchecked_transaction()?;
     if version == 0 {
         tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(&format!("CREATE TABLE {};", bodies::TABLE))?;
         // The random half of a UUIDv7: unique enough to tell devices apart.
         let peer = uuid::Uuid::now_v7().as_u64_pair().1 >> 1;
         tx.execute("INSERT INTO meta (key, value) VALUES ('peer', ?1)", [peer as i64])?;
@@ -1195,6 +1214,7 @@ fn log_state(
 fn delete_row(tx: &Transaction, row: i64, set: i64, at: i64, version: &Frontiers) -> Result<()> {
     tx.execute("UPDATE documents SET deleted = ?2, updated = ?2 WHERE doc = ?1", params![row, at])?;
     tx.execute("DELETE FROM doc_json WHERE doc = ?1", [row])?;
+    bodies::delete(tx, row)?;
     tx.execute("DELETE FROM fts WHERE rowid = ?1", [row])?;
     find::delete(tx, row)?;
     // The deleted state still refers to its blobs, for undo.
@@ -1231,11 +1251,7 @@ fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace
         schema.validate(json).map_err(|why| Error::Invalid(format!("not a valid {doc_type}: {why}")))?;
     }
     refs::write(tx, row, json)?;
-    tx.execute(
-        "INSERT INTO doc_json (doc, type, json) VALUES (?1, ?2, ?3)
-         ON CONFLICT (doc) DO UPDATE SET json = excluded.json",
-        params![row, doc_type, json.to_string()],
-    )?;
+    bodies::write(tx, row, doc_type, json)?;
     if replace {
         tx.execute("DELETE FROM fts WHERE rowid = ?1", [row])?;
     }
@@ -1246,10 +1262,9 @@ fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace
 }
 
 fn doc_from_row(r: &rusqlite::Row) -> rusqlite::Result<Result<Doc>> {
-    let json: String = r.get(4)?;
-    let data = match serde_json::from_str(&json) {
-        Ok(Value::Object(o)) => o,
-        _ => return Ok(invalid("a stored JSON copy is not an object")),
+    let data = match bodies::whole(r.get_ref(4)?.as_str()?, r.get_ref(5)?.as_blob_or_null()?) {
+        Ok(data) => data,
+        Err(e) => return Ok(Err(e)),
     };
     Ok(Ok(Doc { id: r.get(0)?, doc_type: r.get(1)?, created: r.get(2)?, updated: r.get(3)?, data }))
 }

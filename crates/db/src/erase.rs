@@ -150,7 +150,7 @@ pub fn erase(
 /// has. Its versions take their blob records with them.
 pub(crate) fn erase_row(tx: &Transaction, row: i64) -> Result<()> {
     refs::clear(tx, row)?;
-    for table in ["doc_json", "doc_versions", "changes", "doc_state", "sync_sent", "documents"] {
+    for table in ["doc_json", "bodies", "doc_versions", "changes", "doc_state", "sync_sent", "documents"] {
         tx.prepare_cached(&format!("DELETE FROM {table} WHERE doc = ?1"))?.execute([row])?;
     }
     Ok(())
@@ -272,6 +272,7 @@ mod tests {
                 ("doc_versions", "doc"),
                 ("version_blobs", "doc"),
                 ("doc_json", "doc"),
+                ("bodies", "doc"),
                 ("links", "src"),
                 ("blob_refs", "doc"),
                 ("fts", "rowid"),

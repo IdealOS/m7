@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::{Result, Store, loro_json};
+use crate::{Result, Store, bodies, loro_json};
 use protocol::db::{FIND_BODY_MIN_CHARS, FindParams, Hit, MAX_FIND_LIMIT, Matched};
 
 /// The table, created by migration 10. Documents there already get their
@@ -296,14 +296,22 @@ fn read_hits(
     }
     let markup: String = NOT_SNIPPETS.iter().map(|f| format!(", '$.{f}'")).collect();
     sql.push_str(&format!(", IIF(?2, json_remove(j.json{markup}), NULL)"));
-    let first_field = 3 + TITLES.len() + 1;
+    // Words kept apart from the JSON copy.
+    let apart: Vec<&String> =
+        bodies::fields().iter().filter(|f| !NOT_SNIPPETS.contains(&f.as_str())).collect();
+    for f in &apart {
+        sql.push_str(&format!(", IIF(?2, {} -> '$.{f}', NULL)", bodies::json_with("j", f)));
+    }
+    let first_apart = 3 + TITLES.len() + 1;
+    let first_field = first_apart + apart.len();
     let picks = crate::query::picks(fields);
     if picks {
         for f in fields {
-            sql.push_str(&format!(", j.json -> '$.{f}'"));
+            sql.push_str(&format!(", {} -> '$.{f}'", bodies::json_with("j", f)));
         }
     } else {
-        sql.push_str(if fields.is_empty() { ", NULL" } else { ", j.json" });
+        let whole = if fields.is_empty() { "NULL, NULL".into() } else { bodies::whole_columns("j") };
+        sql.push_str(&format!(", {whole}"));
     }
     sql.push_str(" FROM documents d JOIN doc_json j ON j.doc = d.doc WHERE d.doc = ?1");
     let mut stmt = conn.prepare_cached(&sql)?;
@@ -316,17 +324,25 @@ fn read_hits(
             title = title.or(r.get::<_, Option<String>>(3 + i)?.filter(|s| !s.is_empty()));
         }
         let words = r.get_ref(3 + TITLES.len())?.as_str_or_null().map_err(rusqlite::Error::from)?;
-        let snippet = words.and_then(|json| snippet(&serde_json::from_str(json).ok()?, lower));
         let column = |i: usize| -> Result<Option<Value>> {
-            let json = r.get_ref(first_field + i)?.as_str_or_null().map_err(rusqlite::Error::from)?;
+            let json = r.get_ref(i)?.as_str_or_null().map_err(rusqlite::Error::from)?;
             Ok(json.and_then(|j| serde_json::from_str(j).ok()))
         };
+        let mut said: Option<Map<String, Value>> = words.and_then(|json| serde_json::from_str(json).ok());
+        if let Some(said) = &mut said {
+            for (i, f) in apart.iter().enumerate() {
+                said.extend(column(first_apart + i)?.map(|v| (f.to_string(), v)));
+            }
+        }
+        let snippet = said.and_then(|said| snippet(&said, lower));
         let mut data = Map::new();
         if picks {
             for (i, f) in fields.iter().enumerate() {
-                data.extend(column(i)?.map(|v| (f.clone(), v)));
+                data.extend(column(first_field + i)?.map(|v| (f.clone(), v)));
             }
-        } else if let Some(Value::Object(mut whole)) = column(0)? {
+        } else if let Some(json) = r.get_ref(first_field)?.as_str_or_null().map_err(rusqlite::Error::from)? {
+            let apart = r.get_ref(first_field + 1)?.as_blob_or_null().map_err(rusqlite::Error::from)?;
+            let mut whole = bodies::whole(json, apart)?;
             data.extend(fields.iter().filter_map(|f| whole.remove_entry(f)));
         }
         let (id, doc_type, updated) = (r.get(0)?, r.get(1)?, r.get(2)?);

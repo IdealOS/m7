@@ -63,6 +63,10 @@ fn main() -> Result<()> {
     // The live database's tables, read-only; `titles` is the scratch one's.
     let uri = format!("file:{}?mode=ro", c.db.display());
     conn.execute("ATTACH DATABASE ?1 AS live", [uri])?;
+    db::bodies::add_function(&conn)?;
+    if !conn.table_exists(Some("live"), "bodies")? {
+        conn.execute_batch("CREATE TABLE bodies (doc INTEGER PRIMARY KEY, fields BLOB NOT NULL) STRICT;")?;
+    }
 
     let docs: i64 = conn.query_row("SELECT count(*) FROM live.doc_json", [], |r| r.get(0))?;
     // Filled as dbd does after opening: a batch at a time, each its own write.

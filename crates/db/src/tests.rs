@@ -3082,3 +3082,195 @@ fn a_reader_reads_one_moment_of_the_database_and_cannot_write() {
     assert_eq!(n(&store), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Write documents with their bodies apart from now on, as a moved database does.
+fn split_bodies(s: &Store) {
+    s.connection().execute("INSERT INTO meta (key, value) VALUES ('bodies_split', 1)", []).unwrap();
+    s.connection().pragma_update(None, "user_version", bodies::VERSION).unwrap();
+}
+
+fn bodies_kept_apart(s: &Store) -> i64 {
+    s.connection().query_row("SELECT count(*) FROM bodies", [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn documents_answer_the_same_with_bodies_apart_together_or_some_of_each() {
+    let mail = |n: i64, body: Value| {
+        let mut data = obj(json!({
+            "from": {"address": "a@example.com"}, "date": n, "subject": format!("Message {n}"), "read": n % 2 == 0,
+        }));
+        data.extend(obj(body));
+        data
+    };
+    let tree = json!({"tag": "p", "title": null, "children": ["Pears", {"n": 1.5, "on": true}]});
+    let make = |at: usize| {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut made = Vec::new();
+        let docs = [
+            mail(1, json!({"text": "We have apples", "htmlTree": tree})),
+            mail(2, json!({"text": "Café \"quoted\" \\ \u{1F34E} plums"})),
+            mail(3, json!({})),
+            mail(4, json!({"html": "<b>old</b>", "text": ""})),
+            mail(5, json!({"text": "Zebra", "htmlTree": {"text": "nested"}})),
+        ];
+        for (i, data) in docs.iter().enumerate() {
+            if i == at {
+                split_bodies(&s);
+            }
+            made.push(s.create("Email", data, "t").unwrap().id);
+        }
+        // A type without x-bodies may have a field of the same name.
+        made.push(s.create("Memo", &obj(json!({"text": "apples too", "date": 9})), "t").unwrap().id);
+        s.update(&made[1], &obj(json!({"subject": "Changed"})), "t").unwrap();
+        s.update(&made[4], &obj(json!({"text": "Yak apples", "htmlTree": null})), "t").unwrap();
+        let gone = s.delete(&made[0], "t").unwrap();
+        s.undo(gone, "t").unwrap();
+        (s, made)
+    };
+    let answers = |s: &mut Store, made: &[String]| -> Vec<String> {
+        // Ids differ from store to store: say which one instead.
+        let name =
+            |text: String| made.iter().enumerate().fold(text, |t, (i, id)| t.replace(id, &format!("#{i}")));
+        let mut out = Vec::new();
+        for id in made {
+            out.push(format!("{:?}", s.get(id).unwrap().data));
+            assert!(s.verify(id).unwrap());
+        }
+        let filters = [
+            json!({}),
+            json!({"text": "Zebra"}),
+            json!({"text": {"$gte": "Y"}}),
+            json!({"text": {"$ne": ""}}),
+            json!({"text": {"$in": ["", "We have apples"]}}),
+            json!({"text": {"$exists": false}}),
+            json!({"htmlTree": {"$exists": true}}),
+            json!({"htmlTree.tag": "p"}),
+            json!({"htmlTree.title": null}),
+            json!({"htmlTree.children": {"$contains": "Pears"}}),
+            json!({"htmlTree.children.1.n": {"$gt": 1}}),
+            json!({"$not": {"html": "<b>old</b>"}, "read": false}),
+        ];
+        let fields: [&[&str]; 4] =
+            [&[], &["subject", "text"], &["htmlTree", "nothing"], &["text", "odd.name"]];
+        for (f, only) in filters.iter().flat_map(|f| fields.iter().map(move |o| (f, o))) {
+            for order in ["date", "$created", "text"] {
+                let q = Query {
+                    order_by: vec![OrderBy(order.into(), Direction::Desc)],
+                    fields: only.iter().map(|f| f.to_string()).collect(),
+                    ..query("Email", f.clone())
+                };
+                let docs: Vec<_> = s.query(&q).unwrap().into_iter().map(|d| (d.id, d.data)).collect();
+                out.push(name(format!("{f} {only:?} {order}: {} {docs:?}", s.count(&q).unwrap())));
+                for id in made.iter().take(5) {
+                    out.push(format!("{}", s.matches(id, &q.filter).unwrap()));
+                }
+            }
+        }
+        for only in fields {
+            let only: Vec<String> = only.iter().map(|f| f.to_string()).collect();
+            let mut hits = s.search("apples", None, 10, &only).unwrap();
+            hits.extend(
+                s.find(&protocol::db::FindParams { text: "plum".into(), fields: only, ..Default::default() })
+                    .unwrap(),
+            );
+            let mut hits: Vec<String> = hits
+                .iter()
+                .map(|h| name(format!("{} {:?} {:?} {:?}", h.id, h.title, h.snippet, h.data)))
+                .collect();
+            hits.sort(); // equal ranks
+            out.push(format!("{hits:?}"));
+        }
+        out
+    };
+    let (mut together, made) = make(usize::MAX);
+    let expected = answers(&mut together, &made);
+    assert_eq!(bodies_kept_apart(&together), 0);
+    assert!(
+        expected.iter().any(|a| a.contains("Yak apples"))
+            && expected.iter().any(|a| a.contains("café") || a.contains("Café"))
+    );
+    for (at, apart) in [(0, 4), (2, 4), (4, 3)] {
+        let (mut s, made) = make(at);
+        assert_eq!(bodies_kept_apart(&s), apart, "from document {at}");
+        let left: i64 = s
+            .connection()
+            .query_row(
+                "SELECT count(*) FROM doc_json WHERE json LIKE '%apples%' AND type = 'Email'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0, "written bodies aren't in the JSON copy too");
+        for (got, want) in answers(&mut s, &made).iter().zip(&expected) {
+            assert_eq!(got, want, "from document {at}");
+        }
+    }
+}
+
+#[test]
+fn bodies_go_with_their_document_and_count_as_its_bytes() {
+    let mut s = Store::open_in_memory().unwrap();
+    split_bodies(&s);
+    let text = "word ".repeat(20_000);
+    let id =
+        s.create("Email", &obj(json!({"from": {"address": "a"}, "date": 1, "text": text})), "t").unwrap().id;
+    assert_eq!(bodies_kept_apart(&s), 1);
+    let packed: i64 =
+        s.connection().query_row("SELECT length(fields) FROM bodies", [], |r| r.get(0)).unwrap();
+    let rest: i64 = s
+        .connection()
+        .query_row(
+            "SELECT octet_length(json) + length(snapshot) FROM doc_json JOIN doc_state USING (doc)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(s.usage(Some("Email")).unwrap()["Email"].bytes, (packed + rest) as u64);
+    let gone = s.delete(&id, "t").unwrap();
+    assert_eq!(bodies_kept_apart(&s), 0, "only live documents have them");
+    s.undo(gone, "t").unwrap();
+    assert_eq!(s.get(&id).unwrap().data["text"], json!(text));
+}
+
+#[test]
+fn a_database_with_bodies_apart_opens_and_a_newer_one_does_not() {
+    let dir = std::env::temp_dir().join(format!("db-bodies-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let email = obj(json!({"from": {"address": "a"}, "date": 1, "text": "hello"}));
+    let mut s = Store::open(&path).unwrap();
+    let id = s.create("Email", &email, "t").unwrap().id;
+    // An older build opens version 11, and this one leaves it at that.
+    assert_eq!(schema_version(s.connection()).unwrap(), 11);
+    // It has no bodies table there: a tool can still read the file.
+    s.connection().execute_batch("DROP TABLE bodies").unwrap();
+    let reader = Store::open_reader(&path).unwrap();
+    assert_eq!(reader.get(&id).unwrap().data, email);
+    drop(reader);
+    drop(s);
+
+    let mut s = Store::open(&path).unwrap();
+    split_bodies(&s);
+    let apart = s.create("Email", &email, "t").unwrap().id;
+    drop(s);
+    let s = Store::open(&path).unwrap();
+    assert_eq!((bodies_kept_apart(&s), schema_version(s.connection()).unwrap()), (1, 12));
+    let reader = Store::open_reader(&path).unwrap();
+    for id in [&id, &apart] {
+        assert_eq!(s.get(id).unwrap().data, email);
+        assert_eq!(reader.get(id).unwrap().data, email);
+    }
+    s.connection().pragma_update(None, "user_version", 13).unwrap();
+    drop((s, reader));
+    assert!(matches!(Store::open(&path), Err(Error::Invalid(_))));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn stored_bodies_that_make_no_sense_are_an_error_not_a_crash() {
+    let s = Store::open_in_memory().unwrap();
+    for bytes in ["x''", "x'01'", "x'ffffffff00'", "x'0a00000001020304'"] {
+        let sql = format!("SELECT unpack_bodies({bytes})");
+        assert!(s.connection().query_row(&sql, [], |r| r.get::<_, String>(0)).is_err(), "{bytes}");
+    }
+}
