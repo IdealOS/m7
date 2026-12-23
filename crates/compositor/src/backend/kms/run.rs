@@ -276,7 +276,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut canvas_why: Option<&'static str> = None;
     // Why the scroll view scrolled last did, likewise.
     let mut scroll_why: Option<&'static str> = Some("nothing scrolled yet");
-    desktop.scene.set_scroll_plane(opts.scroll_plane && display.has_canvas_plane());
+    // Whether scroll views may go on the canvas plane now.
+    let mut scroll_plane = false;
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
@@ -418,6 +419,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Planes of their own: not while sharing, which sends the frame's buffer, nor
         // tinted, which the frame's shader does.
         let planes = share.is_none() && tint.is_none();
+        // Asked each time: the display finds its planes with the first frame.
+        let can_scroll = opts.scroll_plane && planes && display.has_canvas_plane();
+        if can_scroll != scroll_plane {
+            scroll_plane = can_scroll;
+            desktop.scene.set_scroll_plane(can_scroll);
+            log::info!(
+                "kms: scroll views {} go on the canvas plane",
+                if can_scroll { "can" } else { "can't" }
+            );
+        }
         // So is a new size for curve text (Type Lab's Curves and Atlas switch).
         if target.curve_threshold() != desktop.curve_threshold() {
             target.set_curve_threshold(desktop.curve_threshold());
