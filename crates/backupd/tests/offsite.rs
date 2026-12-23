@@ -5,7 +5,7 @@
 //! document and blob back from it. And a backup cut short carries on where it stopped.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use backup_crypto::{KeyFile, ObjectKind, RecoveryCode, VaultKey, decrypt};
 use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
@@ -13,7 +13,7 @@ use backup_server::server::{self, Config, Server};
 use backupd::drives::Drives;
 use backupd::offsite::client::Client as Http;
 use backupd::offsite::format::{At, Manifest, Piece, pack_index};
-use bus_client::{CallError, Client};
+use bus_client::{CallError, Client, Incoming};
 use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, OffsiteTested, Place, code};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -655,4 +655,115 @@ async fn two_devices_sync() {
     sync_now(&mac).await;
     let there = db_call(&mac, "get", json!({"id": doc["id"]})).await;
     assert_eq!(there["data"], json!({"title": "Trip", "body": "pack"}));
+}
+
+/// A stand-in for importd on the broker in `dir`: it answers each `import_file` with
+/// the next of `answers`, and keeps the names and contents of what it was sent.
+async fn import_stand_in(dir: &Path, answers: Vec<Result<Value, &'static str>>) -> Arc<Mutex<Vec<Imported>>> {
+    let c = Client::connect(dir.join("bus.sock")).await.unwrap();
+    c.claim(protocol::import::SERVICE).await.unwrap();
+    let mut requests = c.take_requests().unwrap();
+    let imported = Arc::new(Mutex::new(Vec::new()));
+    let heard = imported.clone();
+    tokio::spawn(async move {
+        let mut answers = answers.into_iter();
+        while let Some(incoming) = requests.next().await {
+            let Incoming::Request { id, method, params, fds, .. } = incoming else { continue };
+            assert_eq!(method, "import_file");
+            let mut bytes = Vec::new();
+            let mut file = std::fs::File::from(fds.into_iter().next().unwrap());
+            std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+            let name = params["name"].as_str().unwrap().to_owned();
+            heard.lock().unwrap().push((name, params["from"].as_str().unwrap().to_owned(), bytes));
+            let answer =
+                answers.next().unwrap().map_err(|code| bus_client::service::error(code, "it said why"));
+            c.respond(id, answer).await.unwrap();
+        }
+    });
+    imported
+}
+
+type Imported = (String, String, Vec<u8>);
+
+/// Files added on the Mac arrive on the Pi: it downloads and imports them, and the Mac
+/// hears of it. One it can't import says why; one that comes while an import runs waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_sent_from_the_mac_are_imported_on_the_pi() {
+    tokio::time::timeout(std::time::Duration::from_secs(300), files_are_sent())
+        .await
+        .expect("sending files took over 5 minutes");
+}
+
+async fn files_are_sent() {
+    let tmp = temp("sent");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let vault = server.vault(1 << 30);
+    // More than one part (16 MiB), so it's put together again.
+    let video = noise(17 << 20, 3);
+    let sent = json!({"name": "trip.mov", "from": "Josh's Mac"});
+    let (pi, _) = device(&tmp.0.join("pi"), |_, _| {}).await;
+    let (mac, _) = device(&tmp.0.join("mac"), |store, blobs| {
+        for (name, bytes) in [("a.pdf", &b"%PDF"[..]), ("trip.mov", &video), ("b.zip", b"PK")] {
+            let (blob, size) = blobs.write(&mut &bytes[..], u64::MAX).unwrap();
+            store.add_blob(&blob, size).unwrap();
+            let mut data = obj(sent.clone());
+            data.insert("name".into(), json!(name));
+            data.insert("blob".into(), json!({"$blob": blob}));
+            store.create("SentFile", &data, "companion").unwrap();
+        }
+    })
+    .await;
+    let done = || Ok(json!({"doc": "x"}));
+    // Whichever file comes first is refused, and the next has to wait once.
+    let answers = vec![Err("bad_request"), Err("busy"), done(), done()];
+    let imported = import_stand_in(&tmp.0.join("pi"), answers).await;
+
+    let setup = json!({"server": server.url, "invite": server.invite(&vault), "name": "pi"});
+    let set_up: OffsiteSetUp =
+        serde_json::from_value(call(&pi, "offsite_setup", setup).await.unwrap()).unwrap();
+    let join = json!({"server": server.url, "invite": server.invite(&vault), "name": "mac",
+                      "recovery_code": set_up.recovery_code});
+    call(&mac, "offsite_setup", join).await.unwrap();
+    call(&mac, "offsite_settings", json!({"limit": 0})).await.unwrap();
+    for c in [&mac, &pi] {
+        call(c, "sync_settings", json!({"on": true, "types": ["SentFile"]})).await.unwrap();
+        first_round_done(c).await;
+    }
+
+    // Rounds go on, as they do each minute, until only the refused file is left.
+    let left = async |c: &Client| {
+        sync_now(c).await;
+        let docs = db_call(c, "query", json!({"type": "SentFile"})).await["docs"].clone();
+        docs.as_array().unwrap().iter().map(|d| d["data"].clone()).collect::<Vec<_>>()
+    };
+    let until = tokio::time::Instant::now() + 2 * ROUND_LIMIT;
+    let on_the_mac = loop {
+        left(&pi).await;
+        let on_the_mac = left(&mac).await;
+        if on_the_mac.len() == 1 {
+            break on_the_mac;
+        }
+        assert!(tokio::time::Instant::now() < until, "still there: {on_the_mac:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    };
+    let imported = imported.lock().unwrap().clone();
+    let named: Vec<&str> = imported.iter().map(|i| &*i.0).collect();
+    let refused = named[0];
+    assert_eq!((&on_the_mac[0]["name"], &on_the_mac[0]["error"]), (&json!(refused), &json!("it said why")));
+    // The one that found importd busy came again, and the refused one didn't.
+    assert_eq!(named.len(), 4, "{named:?}");
+    assert_eq!(named.iter().filter(|n| **n == refused).count(), 1);
+    assert_eq!(named.iter().filter(|n| **n == named[1]).count(), 2);
+    let (_, from, bytes) = imported.iter().find(|i| i.0 == "trip.mov").unwrap();
+    assert_eq!(from, "Josh's Mac");
+    assert!(*bytes == video, "the video came whole");
+
+    // Nothing is left of the downloads once there's nothing to do.
+    sync_now(&pi).await;
+    let dir = tmp.0.join("pi/backup/incoming");
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
+    while dir.exists() {
+        assert!(tokio::time::Instant::now() < until, "the downloads were kept");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }

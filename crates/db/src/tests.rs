@@ -1765,7 +1765,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 28);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {

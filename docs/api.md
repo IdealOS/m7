@@ -225,6 +225,13 @@ unless `leave_out_mail` is false; `limit` is the upload rate in bytes a second
 `unreachable`, `refused` (a revoked key or a bad invite code), `full` (the vault's
 quota).
 
+A `SentFile` is a file the user sent from another computer (the Companion app): `{name,
+blob, size?, from?, error?}`. With that type syncing, backupd downloads its blob after each
+round of sync, has importd import it, and deletes the document, which tells the other
+computer that it arrived. One that can't be imported gets an `error` instead, and isn't tried
+again; when the server or importd can't be reached, or an import is running, the next round
+tries again. With two devices in one vault, turn it on for one.
+
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 `restore DRIVE NAME`, `forget-drives`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
 `offsite now`, `offsite test [keep]`, `offsite mail leave-out|include`, `offsite limit BYTES`.
@@ -244,6 +251,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
+| `import_file` | `{name, from}` and a file as a descriptor | `{doc}`: a file of at most 1 GB sent from another computer, imported (backupd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |

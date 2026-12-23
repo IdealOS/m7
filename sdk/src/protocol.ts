@@ -3053,7 +3053,7 @@ export type OpenAttachmentParams = { email: string; index: number };
 export type OpenDocParams = { doc: string };
 
 /**
- * Params of `open_file`: the file sent with it is called `name` (its
+ * Params of `open_file` and `import_file`: the file sent with it is called `name` (its
  * extension says its kind) and came `from` somewhere ("Mail"), as its
  * document's `Origin` says.
  */
@@ -3086,7 +3086,7 @@ export type OpenParams2 = { url?: string | null };
 /** Params of `open`: file `path` of `source`. */
 export type OpenPathParams = { source: Source; path: string };
 
-/** Result of `open` and `open_file`: the file's document. */
+/** Result of `open`, `open_file` and `import_file`: the file's document. */
 export type OpenResult = { doc: string };
 
 /**
