@@ -96,10 +96,11 @@ export class Solver {
     }
   }
 
-  /** `cell` is safe and its number shows. */
-  open(cell: number): void {
+  /** `cell` is open and its number shows. In Night Garden it may have held a creature,
+   * whose level is `mines`. */
+  open(cell: number, mines = 0): void {
     if (this.state[cell] === OPEN) return;
-    if (this.state[cell] === UNKNOWN) this.known(cell, OPEN);
+    if (this.state[cell] === UNKNOWN) this.known(cell, OPEN, mines);
     this.state[cell] = OPEN;
     this.look(cell);
   }
@@ -210,7 +211,7 @@ export class Solver {
     return true;
   }
 
-  private single(): boolean {
+  single(): boolean {
     let did = false;
     while (this.first.length > 0) {
       const c = this.first.pop()!;
@@ -353,7 +354,7 @@ function forced(sums: readonly Sum[], least: Int8Array, most: Int8Array, tries: 
   const fullest = sums.map((s) => s.cells.reduce((n, c) => n + most[c], 0));
   const value = new Int8Array(cells.length).fill(-1);
   /** Bit n: seen holding n. */
-  const seen = new Uint8Array(cells.length);
+  const seen = new Uint16Array(cells.length);
   let budget = 0;
 
   const put = (i: number, v: number): boolean => {
@@ -435,6 +436,23 @@ export function findHint(
   const count = (c: number) => (solver.state[c] === MINE ? solver.least[c] : null);
   const mine = solver.told.find((c) => solver.least[c] > 0 && (flags[c] === 0 || flags[c] !== (count(c) ?? flags[c])));
   return mine === undefined ? null : { cell: mine, mine: true, count: count(mine) };
+}
+
+/** In Night Garden, a closed cell that can hold nothing above `level`, or null if
+ * none can be told: one that a single number gives away, if there is one. `levels`
+ * is what's in each cell, read only for the `open` ones and for their sum. */
+export function findFree(topology: Topology, numbers: readonly number[], levels: readonly number[], open: readonly boolean[], level: number, cap: number): Hint | null {
+  const total = levels.reduce((a, b) => a + b, 0);
+  const solver = new Solver(topology, numbers, total, false, cap);
+  open.forEach((o, c) => o && solver.open(c, levels[c]));
+  const free = () => open.findIndex((o, c) => !o && solver.most[c] <= level);
+  solver.single();
+  let cell = free();
+  if (cell < 0) {
+    solver.run();
+    cell = free();
+  }
+  return cell < 0 ? null : { cell, mine: false, count: null };
 }
 
 /** Whether the board can be cleared by logic alone, opening `first` first. */

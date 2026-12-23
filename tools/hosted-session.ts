@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd,
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd,
 // browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
@@ -15,10 +15,10 @@
 // session then answers the menu's `launch` by running `app-host --app ID`.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build, type Manifest } from "./build-app.ts";
+import { build, codeFile, type Manifest } from "./build-app.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -57,6 +57,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // Offline wikis: the ZIM archives put in ~/.local/share/idealos/zim (with
     // none there, the Wiki app says how to add one).
     `zim         always  bus=system  ${bin}/zimd`,
+    // Simple web pages, for the Web Lite app.
+    `weblite     always  bus=system  ${bin}/weblited`,
     // Text to speech, with the voices tools/install-voices --local put in
     // ~/.local/share/idealos/voices (it lists none installed without them).
     `speech      always  bus=system  ${bin}/speechd`,
@@ -116,9 +118,9 @@ function newest(path: string): number {
 
 /** Whether the app in `dir` needs building: not built, or sources newer than the build. */
 export function stale(dir: string, sdk: string): boolean {
-  const built = Math.min(newest(join(dir, "dist", "sources.json")), newest(join(dir, "dist", "manifest.json")));
+  const built = Math.min(newest(codeFile(dir) ?? ""), newest(join(dir, "dist", "manifest.json")));
   if (built === 0) return true;
-  return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(sdk)) > built;
+  return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(join(dir, "Cargo.toml")), newest(sdk)) > built;
 }
 
 /** Every app folder in `apps` (one with a package.json), sorted. */
@@ -179,7 +181,8 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
     const m = JSON.parse(readFileSync(join(src, "dist", "manifest.json"), "utf8")) as Manifest;
     mkdirSync(join(out, name), { recursive: true });
     writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, autostart && named.includes(name)), null, 2) + "\n");
-    symlinkSync(join(src, "dist", "sources.json"), join(out, name, "sources.json"));
+    const code = codeFile(src)!;
+    symlinkSync(code, join(out, name, basename(code)));
     // The images it ships with, which installing stores as blobs.
     if (existsSync(join(src, "dist", "assets"))) symlinkSync(join(src, "dist", "assets"), join(out, name, "assets"));
   }

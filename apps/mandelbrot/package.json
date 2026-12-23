@@ -1,0 +1,15 @@
+{
+  "name": "@idealos/app-mandelbrot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.mandelbrot",
+    "name": "Mandelbrot",
+    "category": "Developer",
+    "autostart": false
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts ."
+  }
+}

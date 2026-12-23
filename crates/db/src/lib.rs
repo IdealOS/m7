@@ -16,7 +16,9 @@
 
 pub mod access;
 pub mod blobs;
+pub mod bodies;
 mod cache;
+pub mod checkpoint;
 mod erase;
 pub mod export;
 pub mod find;
@@ -53,7 +55,7 @@ use std::path::Path;
 
 use loro::{ExportMode, Frontiers, LoroDoc};
 use protocol::db::{Doc, Query, valid_type};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde_json::{Map, Value};
 
 /// Updates logged per document before they're folded into its snapshot.
@@ -363,6 +365,8 @@ pub struct Store {
     guard: Option<Map<String, Value>>,
     /// Schema indexes left to build after opening (see [`Store::missing_indexes`]).
     missing_indexes: Vec<schemas::Index>,
+    /// Checkpoints the write-ahead log, once asked to (see [`checkpoint`]).
+    checkpointer: Option<checkpoint::Checkpointer>,
 }
 
 impl Store {
@@ -375,6 +379,7 @@ impl Store {
     /// built as it opens only if the file is smaller than `build_below` bytes. For
     /// tests: [`Store::open`] drops any index the system schemas don't list.
     pub fn open_with(path: &Path, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
+        reclaim::remove_unfinished_copy(path);
         Store::init(connect(path)?, indexes, build_below)
     }
 
@@ -384,8 +389,39 @@ impl Store {
         Store::init(Connection::open_in_memory()?, &schemas::wanted()?, u64::MAX)
     }
 
+    /// The database at `path`, which a store has open, on another connection that
+    /// can only read. For the time of [`Store::begin_read`] to [`Store::end_read`] it
+    /// reads the database as it was at the first of the reads, whatever is written.
+    pub fn open_reader(path: &Path) -> Result<Store> {
+        // Not created if it isn't there, but a reader writes to the log's index.
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        bodies::add_function(&conn)?;
+        // Temporary, but writes all the same. A store makes the table as it opens;
+        // this is for a tool reading a database from before there was one.
+        if !conn.table_exists(None, "bodies")? {
+            conn.execute_batch(&format!("CREATE TEMP TABLE {};", bodies::TABLE))?;
+        }
+        sql::make_views(&conn)?;
+        conn.pragma_update(None, "query_only", true)?;
+        let peer = read_peer(&conn)?;
+        Ok(Store { conn, peer, guard: None, missing_indexes: Vec::new(), checkpointer: None })
+    }
+
+    pub fn begin_read(&self) -> Result<()> {
+        Ok(self.conn.execute_batch("BEGIN")?)
+    }
+
+    pub fn end_read(&self) -> Result<()> {
+        Ok(self.conn.execute_batch("COMMIT")?)
+    }
+
     fn init(conn: Connection, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
         conn.pragma_update(None, "foreign_keys", true)?;
+        bodies::add_function(&conn)?;
         migrate(&conn)?;
         let mut missing = schemas::prune_indexes(&conn, indexes)?;
         if !missing.is_empty() && file_bytes(&conn)? < build_below {
@@ -394,9 +430,21 @@ impl Store {
             }
         }
         let peer = read_peer(&conn)?;
-        let store = Store { conn, peer, guard: None, missing_indexes: missing };
+        let store = Store { conn, peer, guard: None, missing_indexes: missing, checkpointer: None };
         store.optimize()?;
         Ok(store)
+    }
+
+    /// Checkpoint the write-ahead log on a thread of its own from now on, rather than
+    /// inside whichever commit fills it (see [`checkpoint`]). An in-memory store has
+    /// no log.
+    pub fn checkpoint_in_background(&mut self, limits: checkpoint::Limits) -> Result<()> {
+        let Some(path) = self.conn.path().filter(|p| !p.is_empty()) else { return Ok(()) };
+        let checkpointer = checkpoint::Checkpointer::start(Path::new(path), limits)
+            .map_err(|e| Error::Io(format!("starting the checkpoint thread: {e}")))?;
+        checkpointer.attach(&mut self.conn)?;
+        self.checkpointer = Some(checkpointer);
+        Ok(())
     }
 
     /// The schema indexes the database was too big to build as it opened. Until
@@ -429,10 +477,9 @@ impl Store {
     /// `index` has been built on another connection: gather statistics on it, so
     /// the query planner knows when it's worth using, and stop listing it missing.
     pub fn index_built(&mut self, index: &schemas::Index) -> Result<()> {
-        // Sampled, so it reads a few pages of the index, not all of it.
-        self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; ANALYZE \"{}\";", index.name))?;
         self.missing_indexes.retain(|i| i != index);
-        self.exact_type_stats()
+        // It has no statistics yet, so this reads it, and any others that need it.
+        self.exact_stats()
     }
 
     /// Create a document of `doc_type` holding `data`.
@@ -454,7 +501,7 @@ impl Store {
             return invalid(format!("not a document type: {doc_type:?}"));
         }
         let doc = self.new_loro()?;
-        loro_json::create(&doc, data)?;
+        loro_json::create(&doc, data, schemas::text_fields(doc_type))?;
         doc.commit();
         let json = checked_json(&doc)?;
 
@@ -505,7 +552,7 @@ impl Store {
         };
         let doc = load(&tx, row, peer)?;
         let before = Before::of(&doc);
-        loro_json::merge(&loro_json::data(&doc), patch)?;
+        loro_json::merge(&loro_json::data(&doc), patch, schemas::text_fields(&doc_type))?;
         doc.commit();
         let mut updated: i64 =
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
@@ -561,8 +608,11 @@ impl Store {
     pub fn get(&self, id: &str) -> Result<Doc> {
         self.conn
             .query_row(
-                "SELECT d.id, d.type, d.created, d.updated, doc_json.json
-                 FROM documents d JOIN doc_json ON doc_json.doc = d.doc WHERE d.id = ?1",
+                &format!(
+                    "SELECT d.id, d.type, d.created, d.updated, {}
+                     FROM documents d JOIN doc_json ON doc_json.doc = d.doc WHERE d.id = ?1",
+                    bodies::whole_columns("doc_json")
+                ),
                 [id],
                 doc_from_row,
             )
@@ -602,31 +652,40 @@ impl Store {
     }
 
     pub fn query(&self, q: &Query) -> Result<Vec<Doc>> {
-        let compiled = query::compile(q)?;
-        let mut stmt = self.conn.prepare_cached(&compiled.sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(&compiled.params), doc_from_row)?;
-        let mut docs: Vec<Doc> = rows.map(|r| r?).collect::<Result<_>>()?;
-        if !q.fields.is_empty() {
-            for d in &mut docs {
-                d.data.retain(|k, _| q.fields.iter().any(|f| f == k));
-            }
+        if !query::sorts(q) {
+            return self.read_docs(&query::compile(q)?, &q.fields);
+        }
+        let sorted = query::compile_rows(q)?;
+        let mut rows = self.conn.prepare_cached(&sorted.sql)?;
+        let rows = rows
+            .query_map(rusqlite::params_from_iter(&sorted.params), |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        // One at a time, which keeps their order.
+        let mut one = query::Compiled { sql: query::by_row(&q.fields), params: Vec::new() };
+        let mut docs = Vec::with_capacity(rows.len());
+        for row in rows {
+            one.params = vec![row.into()];
+            docs.extend(self.read_docs(&one, &q.fields)?);
         }
         Ok(docs)
     }
 
-    /// Documents containing every word of `text`, best matches first, optionally
-    /// only of `doc_type`.
-    pub fn search(&self, text: &str, doc_type: Option<&str>, limit: u32) -> Result<Vec<Doc>> {
-        let Some(fts_query) = query::fts_words(text) else { return Ok(Vec::new()) };
-        let limit = limit.min(protocol::db::MAX_QUERY_LIMIT);
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT d.id, d.type, d.created, d.updated, doc_json.json
-             FROM fts JOIN doc_json ON doc_json.doc = fts.rowid JOIN documents d ON d.doc = fts.rowid
-             WHERE fts MATCH ?1 AND (?2 IS NULL OR doc_json.type = ?2)
-             ORDER BY fts.rank LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![fts_query, doc_type, limit], doc_from_row)?;
-        rows.map(|r| r?).collect()
+    /// The documents `compiled` selects, with only `fields` of their data (all, if none).
+    fn read_docs(&self, compiled: &query::Compiled, fields: &[String]) -> Result<Vec<Doc>> {
+        let mut stmt = self.conn.prepare_cached(&compiled.sql)?;
+        let params = rusqlite::params_from_iter(&compiled.params);
+        if query::picks(fields) {
+            let rows = stmt.query_map(params, |r| picked_from_row(r, fields))?;
+            return rows.map(|r| r?).collect();
+        }
+        let rows = stmt.query_map(params, doc_from_row)?;
+        let mut docs: Vec<Doc> = rows.map(|r| r?).collect::<Result<_>>()?;
+        if !fields.is_empty() {
+            for d in &mut docs {
+                d.data.retain(|k, _| fields.iter().any(|f| f == k));
+            }
+        }
+        Ok(docs)
     }
 
     /// How many documents match `q` (its order, limit and offset aside).
@@ -715,8 +774,9 @@ impl Store {
             .query_row("SELECT doc FROM documents WHERE id = ?1", [id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| Error::NotFound(id.into()))?;
-        let tx = self.conn.unchecked_transaction()?;
-        load(&tx, row, self.peer)
+        // One moment for all it reads, unless that's so already (`begin_read`).
+        let _tx = self.conn.is_autocommit().then(|| self.conn.unchecked_transaction()).transpose()?;
+        load(&self.conn, row, self.peer)
     }
 
     /// Refresh SQLite's statistics where they look stale (`PRAGMA optimize`), so the
@@ -730,21 +790,68 @@ impl Store {
         // index with no statistics. Without 0x10 that ANALYZE reads every index of
         // the table: about 900 MB, a minute, for doc_json on the Pi.
         self.conn.execute_batch("PRAGMA optimize = 0x10012")?;
-        self.exact_type_stats()
+        self.exact_stats()
     }
 
-    /// Analyze `doc_json_type` in full, after sampling left it guessing.
+    /// Count `doc_json`'s indexes exactly, after sampling left them guessing.
     ///
-    /// Sampled at 2000 rows, its statistics said a type has about 400 documents
-    /// where the Pi's database had 28,000 emails (2026-12-10). Scanning a type
-    /// then looked cheaper than any index lookup with a few values, so SQLite
-    /// read every email for `gmailId $in [100 ids]`: 90 s. This index is small
-    /// (a type name and a row id per document), so reading all of it is cheap.
-    fn exact_type_stats(&self) -> Result<()> {
+    /// Sampled at 2000 rows, `doc_json_type`'s statistics said a type has about 400
+    /// documents where the Pi's database had 28,000 emails (2026-12-10). Scanning
+    /// a type then looked cheaper than any index lookup with a few values, so
+    /// SQLite read every email for `gmailId $in [100 ids]`: 90 s. This index is
+    /// small (a type name and a row id per document), so reading all of it is cheap.
+    ///
+    /// The schema indexes had it worse: about 126 documents to a type, and the same
+    /// 126 to a sender or a thread, as if those narrowed nothing (2026-12-22). So
+    /// SQLite read every email for the newest one, or for one sender's. They take
+    /// longer to read (20 MB in all on the Pi: 1.2 s from its card, 0.2 s from
+    /// memory), so only those whose counts are off are read.
+    fn exact_stats(&self) -> Result<()> {
         let limit: i64 = self.conn.query_row("PRAGMA analysis_limit", [], |r| r.get(0))?;
-        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        let counted = self.count_indexes();
         self.conn.execute_batch(&format!("PRAGMA analysis_limit = {limit}"))?;
+        counted
+    }
+
+    /// [`Store::exact_stats`], leaving `analysis_limit` changed.
+    fn count_indexes(&self) -> Result<()> {
+        // No limit: also samples of how many documents each type has (sqlite_stat4).
+        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        // None if there are no documents.
+        let Some(types) = self.index_stat("doc_json_type")? else { return Ok(()) };
+        let names: Vec<String> = self
+            .conn
+            .prepare(schemas::INDEX_NAMES)?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        // A limit too high to reach counts every row but takes no samples. Those
+        // are of the indexed values, which SQLite reads the documents for: some 24
+        // whole emails for each index.
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = {}", i32::MAX))?;
+        for name in names {
+            let exact = self
+                .index_stat(&name)?
+                .is_some_and(|(rows, per_type)| about(rows, types.0) && about(per_type, types.1));
+            if !exact {
+                self.conn.execute_batch(&format!("ANALYZE \"{name}\""))?;
+            }
+        }
         Ok(())
+    }
+
+    /// What the planner's statistics say of an index on `doc_json` led by the type:
+    /// its rows, and how many a type has on average. None if it has none.
+    fn index_stat(&self, name: &str) -> Result<Option<(u64, u64)>> {
+        let stat: Option<String> = self
+            .conn
+            .query_row("SELECT stat FROM sqlite_stat1 WHERE tbl = 'doc_json' AND idx = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(stat.and_then(|s| {
+            let mut numbers = s.split(' ').map_while(|n| n.parse().ok());
+            Some((numbers.next()?, numbers.next()?))
+        }))
     }
 
     /// Whether live document `id`'s JSON copy (what queries see) still equals its
@@ -817,7 +924,7 @@ impl Store {
 }
 
 /// One type's live documents for [`Store::usage`]: how many, and the bytes of
-/// their JSON, Loro snapshots and logged changes.
+/// their JSON, bodies kept apart, Loro snapshots and logged changes.
 ///
 /// octet_length, not length: the bytes, which SQLite has without reading each
 /// document (length counts a text's characters, reading all of it: 85 s for the
@@ -825,8 +932,14 @@ impl Store {
 pub(crate) const USAGE_SQL: &str = "SELECT count(*),
         IFNULL(sum(octet_length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
         + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
+        + IFNULL(sum((SELECT length(b.fields) FROM bodies b WHERE b.doc = j.doc)), 0)
     FROM doc_json j CROSS JOIN doc_state s ON s.doc = j.doc
     WHERE j.type = ?1";
+
+/// Whether a count in the statistics is within a tenth of what it should be.
+fn about(count: u64, actual: u64) -> bool {
+    count.abs_diff(actual) <= actual / 10
+}
 
 /// A connection to the database file at `path`, set up as the store uses it.
 fn connect(path: &Path) -> Result<Connection> {
@@ -835,6 +948,7 @@ fn connect(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
+    bodies::add_function(&conn)?;
     Ok(conn)
 }
 
@@ -900,17 +1014,26 @@ fn schema_version(conn: &Connection) -> Result<i64> {
 /// Bring `conn`'s schema up to [`SCHEMA_VERSION`], creating it if it's empty.
 fn migrate(conn: &Connection) -> Result<()> {
     let version = schema_version(conn)?;
-    if version > SCHEMA_VERSION {
+    if version > bodies::VERSION {
         return invalid(format!(
-            "database schema version {version} is newer than this build ({SCHEMA_VERSION})"
+            "database schema version {version} is newer than this build ({})",
+            bodies::VERSION
         ));
     }
-    if version == SCHEMA_VERSION {
+    // Not versions of their own: with no rows they change nothing for a build that
+    // doesn't know them, so going back to one still works.
+    if version > 0 {
+        conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {};", bodies::TABLE))?;
+        conn.execute_batch(refs::ABSENT)?;
+    }
+    if version >= SCHEMA_VERSION {
         return Ok(());
     }
     let tx = conn.unchecked_transaction()?;
     if version == 0 {
         tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(&format!("CREATE TABLE {};", bodies::TABLE))?;
+        tx.execute_batch(refs::ABSENT)?;
         // The random half of a UUIDv7: unique enough to tell devices apart.
         let peer = uuid::Uuid::now_v7().as_u64_pair().1 >> 1;
         tx.execute("INSERT INTO meta (key, value) VALUES ('peer', ?1)", [peer as i64])?;
@@ -1094,6 +1217,7 @@ fn log_state(
 fn delete_row(tx: &Transaction, row: i64, set: i64, at: i64, version: &Frontiers) -> Result<()> {
     tx.execute("UPDATE documents SET deleted = ?2, updated = ?2 WHERE doc = ?1", params![row, at])?;
     tx.execute("DELETE FROM doc_json WHERE doc = ?1", [row])?;
+    bodies::delete(tx, row)?;
     tx.execute("DELETE FROM fts WHERE rowid = ?1", [row])?;
     find::delete(tx, row)?;
     // The deleted state still refers to its blobs, for undo.
@@ -1130,11 +1254,7 @@ fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace
         schema.validate(json).map_err(|why| Error::Invalid(format!("not a valid {doc_type}: {why}")))?;
     }
     refs::write(tx, row, json)?;
-    tx.execute(
-        "INSERT INTO doc_json (doc, type, json) VALUES (?1, ?2, ?3)
-         ON CONFLICT (doc) DO UPDATE SET json = excluded.json",
-        params![row, doc_type, json.to_string()],
-    )?;
+    bodies::write(tx, row, doc_type, json)?;
     if replace {
         tx.execute("DELETE FROM fts WHERE rowid = ?1", [row])?;
     }
@@ -1145,11 +1265,24 @@ fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace
 }
 
 fn doc_from_row(r: &rusqlite::Row) -> rusqlite::Result<Result<Doc>> {
-    let json: String = r.get(4)?;
-    let data = match serde_json::from_str(&json) {
-        Ok(Value::Object(o)) => o,
-        _ => return Ok(invalid("a stored JSON copy is not an object")),
+    let data = match bodies::whole(r.get_ref(4)?.as_str()?, r.get_ref(5)?.as_blob_or_null()?) {
+        Ok(data) => data,
+        Err(e) => return Ok(Err(e)),
     };
+    Ok(Ok(Doc { id: r.get(0)?, doc_type: r.get(1)?, created: r.get(2)?, updated: r.get(3)?, data }))
+}
+
+/// A row of a query that [`query::picks`] its `fields`: each is a column after the
+/// first four.
+fn picked_from_row(r: &rusqlite::Row, fields: &[String]) -> rusqlite::Result<Result<Doc>> {
+    let mut data = Map::new();
+    for (i, field) in fields.iter().enumerate() {
+        let Some(json) = r.get_ref(4 + i)?.as_str_or_null()? else { continue };
+        match serde_json::from_str(json) {
+            Ok(v) => data.insert(field.clone(), v),
+            Err(_) => return Ok(invalid("a stored JSON copy has a field that isn't JSON")),
+        };
+    }
     Ok(Ok(Doc { id: r.get(0)?, doc_type: r.get(1)?, created: r.get(2)?, updated: r.get(3)?, data }))
 }
 

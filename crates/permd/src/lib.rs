@@ -100,7 +100,7 @@ fn who(store: &Shared, from: Option<&Sender>) -> rusqlite::Result<Who> {
             let manages = held.grants.iter().any(|g| g.rule == Rule::capability(capability::PERMISSIONS));
             if manages { Who::Manager(app.clone()) } else { Who::App(app.clone()) }
         }
-        Some(Sender::Conn(n)) => Who::Manager(format!("conn {n}")),
+        Some(Sender::Conn(n)) => Who::Manager(format!("{}{n}", store::TOOL)),
         None => Who::Manager("unknown".into()),
     })
 }
@@ -133,19 +133,27 @@ fn handle(store: &Shared, who: &Who, method: &str, params: Value) -> (Result<Val
             (answer, false)
         }
         (method::GRANT, Some(by)) => {
+            let before = s.version().ok();
             let answer = parse::<GrantParams>(params).and_then(|p| {
                 if !valid_app_id(&p.app) {
                     return Err(error(code::BAD_REQUEST, format!("{:?} is not an app id", p.app)));
                 }
-                check_rules(&p.rules)?;
-                let made = s.grant(&p.app, &p.rules, by).map_err(internal)?;
+                let made = if p.replace {
+                    if !p.rules.is_empty() {
+                        check_rules(&p.rules)?;
+                    }
+                    s.replace(&p.app, &p.rules, by).map_err(internal)?
+                } else {
+                    check_rules(&p.rules)?;
+                    s.grant(&p.app, &p.rules, by).map_err(internal)?
+                };
                 for g in &made {
                     log::info!("permd: {by} granted {} to {}", g.rule.describe(), g.app);
                 }
                 Ok(to_value(GrantsResult { grants: made, version: s.version().map_err(internal)? }))
             });
-            let changed =
-                answer.as_ref().is_ok_and(|v| v["grants"].as_array().is_some_and(|g| !g.is_empty()));
+            // Replacing may only take grants away, so look at the version.
+            let changed = answer.is_ok() && s.version().ok() != before;
             (answer, changed)
         }
         (method::REVOKE, Some(by)) => {

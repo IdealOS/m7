@@ -35,10 +35,12 @@
 //! an alias's pass touches only its own (~0.5 ms for 64x64). Where an alias can't be
 //! imported, partial frames are drawn with scissors on the whole buffer instead.
 //!
-//! Where the kernel holds a flip until the GPU has drawn the buffer
-//! ([`super::kernel_holds_flips`]), a direct frame flips once it's submitted, so the next
+//! Where the GPU's driver makes a fence for a frame ([`crate::frame_fence`]) and the
+//! display takes it (`IN_FENCE_FD`), a direct frame flips once it's submitted: the
+//! kernel holds the flip until the fence says it's drawn, so the next
 //! frame's CPU work overlaps its GPU work (the `display.gpu_overlap` setting, on by
-//! default). Elsewhere, and while the screen is shared, a frame waits for the GPU first.
+//! default). Elsewhere, and while a viewer watches the shared screen, a frame
+//! waits for the GPU first.
 //!
 //! While the user has screen sharing on, it also shares the screen, coded to H.264 by
 //! the Pi 4's video hardware straight from the scanout buffers ([`share`]).

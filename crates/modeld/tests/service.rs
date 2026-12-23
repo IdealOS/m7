@@ -18,11 +18,13 @@ use serde_json::{Value, json};
 struct Fake {
     fail: Vec<u32>,
     asked: Mutex<Vec<Vec<u32>>>,
+    /// Each time it was held or let go.
+    held: Mutex<Vec<bool>>,
 }
 
 impl Fake {
     fn new(fail: &[u32]) -> Arc<Fake> {
-        Arc::new(Fake { fail: fail.to_vec(), asked: Mutex::new(Vec::new()) })
+        Arc::new(Fake { fail: fail.to_vec(), asked: Mutex::default(), held: Mutex::default() })
     }
 }
 
@@ -32,6 +34,9 @@ impl Ocr for Fake {
     }
     fn available(&self) -> Result<(), String> {
         Ok(())
+    }
+    fn hold(&self, held: bool) {
+        self.held.lock().unwrap().push(held);
     }
     fn read(&self, pdf: OwnedFd, pages: &[u32]) -> Vec<Result<String, String>> {
         let mut bytes = Vec::new();
@@ -209,6 +214,59 @@ fn a_scan_is_read_and_a_pdf_with_text_is_left_alone() {
         let later = s.document(1, &[(1, "p. 3")], json!({})).await;
         assert_eq!(s.ocr_record(&later).await["status"], "done");
         assert_eq!(s.ocr_text(&later).await, vec![(1, "words on page 1".into())]);
+    });
+}
+
+/// importd, as far as modeld sees it: `watch` says whether an import runs, now and
+/// each time that changes.
+async fn imports(bus: Client, running: tokio::sync::watch::Receiver<bool>) {
+    use bus_client::Incoming;
+    bus.claim(protocol::import::SERVICE).await.unwrap();
+    let mut requests = bus.take_requests().unwrap();
+    while let Some(incoming) = requests.next().await {
+        let Incoming::Request { id, method, .. } = incoming else { continue };
+        assert_eq!(method, "watch");
+        let (bus, mut running) = (bus.clone(), running.clone());
+        tokio::task::spawn_local(async move {
+            loop {
+                let status = protocol::import::ImportStatus {
+                    running: *running.borrow_and_update(),
+                    ..Default::default()
+                };
+                if bus.stream(id, serde_json::to_value(status).unwrap()).await.is_err()
+                    || running.changed().await.is_err()
+                {
+                    return;
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn ocr_keeps_out_of_an_imports_way() {
+    run(async {
+        let s = Setup::start("import").await;
+        let (running, follow) = tokio::sync::watch::channel(true);
+        tokio::task::spawn_local(imports(s.bus.system().await, follow));
+        bus_client::service::wait_for_service(&s.tool, "test", protocol::import::SERVICE).await.unwrap();
+        let fake = Fake::new(&[]);
+        s.modeld(fake.clone()).await;
+
+        // As importd makes them: the Document, and its page's text a while after.
+        let text = s.document(1, &[], json!({})).await;
+        let scan = s.document(1, &[], json!({})).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(s.query("DocumentOcr", json!({})).await.is_empty(), "not looked at during the import");
+        let words = "real words ".repeat(20);
+        s.create("DocumentText", json!({"document": {"$link": text}, "page": 1, "text": words})).await;
+        assert_eq!(fake.held.lock().unwrap().last(), Some(&true), "what it was reading is held");
+
+        running.send(false).unwrap();
+        assert_eq!(s.ocr_record(&text).await["status"], "not-needed", "it isn't taken for a scan");
+        assert_eq!(s.ocr_record(&scan).await["status"], "done");
+        assert_eq!(fake.asked.lock().unwrap().len(), 1);
+        assert_eq!(fake.held.lock().unwrap().last(), Some(&false), "and carries on");
     });
 }
 

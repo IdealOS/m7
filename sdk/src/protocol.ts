@@ -285,6 +285,9 @@ export const VIDEO_SERVICE = "video";
 /** The name weatherd claims. */
 export const WEATHER_SERVICE = "weather";
 
+/** The name weblited claims. */
+export const WEBLITE_SERVICE = "weblite";
+
 /** The name browser-host claims. */
 export const WEB_SERVICE = "web";
 
@@ -505,8 +508,13 @@ export type AskToPrintParams = {
 
 /** `ask`'s answer. */
 export type AskToPrintResult = {
-  /** The `id` to look for in `watch`; none if the user cancelled. */
+  /**
+   * The `id` to look for in `watch`; none if the user cancelled, or saved
+   * it instead.
+   */
   job?: number | null;
+  /** The user saved it as a PDF, which is among their documents now. */
+  saved?: boolean;
 };
 
 /** Params of `at`: document `id` as it was just after change set `change_set`. */
@@ -728,6 +736,23 @@ export type BlobInfo = {
   created: number;
   /** How many fields of live documents refer to it. */
   refs: number;
+};
+
+/** Params of `bodies`. */
+export type BodiesParams = {
+  /**
+   * Keep them apart (true) or in the JSON copy (false) from now on. Left out, it
+   * only says how it is.
+   */
+  apart?: boolean | null;
+};
+
+/** Result of `bodies`. */
+export type BodiesResult = {
+  /** Whether bodies are, or are being, kept apart from the JSON copy. */
+  apart: boolean;
+  /** While documents are being moved there: how many are still to be looked at. */
+  left?: number | null;
 };
 
 /** Error codes the broker itself sends. Services may send their own. */
@@ -1323,10 +1348,18 @@ export type DocEvent =
   /** The document's worker kept failing; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
-/** Result of `query` and `search`. */
+/** Result of `query`. */
 export type DocsResult = { docs: Doc[] };
 
 export type Doing = "backing_up" | "restoring";
+
+/**
+ * Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top
+ * first and packed, in the shared memory whose descriptor comes with the request.
+ * It's shown at the node's size, whatever its own. The answer (null) comes once
+ * it's been copied out, and the memory may be drawn into again.
+ */
+export type DrawSurfaceParams = { id: string; width: number; height: number };
 
 /** A drive backupd can use: a plugged-in exFAT drive. */
 export type Drive = {
@@ -1654,7 +1687,10 @@ export type GpuMemory = {
 export type Grant = {
   id: number;
   app: string;
-  /** When, in milliseconds since the Unix epoch. */
+  /**
+   * When, in milliseconds since the Unix epoch. For a document opened in the
+   * app, when it was last opened.
+   */
   granted: number;
   /**
    * Who granted it: `user` (a prompt), or the service, tool or app that called
@@ -1664,7 +1700,17 @@ export type Grant = {
 } & (DataRule | CapabilityRule);
 
 /** Params of `grant`: give app `app` these rules, without asking the user. */
-export type GrantParams = { app: string; rules: Rule[] };
+export type GrantParams = {
+  app: string;
+  rules: Rule[];
+  /**
+   * Also take away what tools granted the app before and `rules` (which may
+   * then be empty) doesn't list: installing an app passes this, so an update
+   * replaces the permissions of the version before. What the user allowed, and
+   * the documents session opened in the app, stay.
+   */
+  replace?: boolean;
+};
 
 /** Params of `grants`. */
 export type GrantsParams = {
@@ -1702,14 +1748,14 @@ export type HelloResult = {
 /** Result of `history`: every change to the document, oldest first. */
 export type HistoryResult = { versions: VersionInfo[] };
 
-/** One document `find` found: enough to list it, not the whole document. */
+/** One document `find` or `search` found: enough to list it, not the whole document. */
 export type Hit = {
   id: string;
   type: string;
   /** When it last changed, in milliseconds since the Unix epoch. */
   updated: number;
   matched: Matched;
-  /** The fields asked for in `fields` that it has. */
+  /** The fields asked for (`fields`) that it has. */
   data?: Record<string, unknown>;
   /** For a body hit, a short piece of the text around the first match. */
   snippet?: string | null;
@@ -2145,6 +2191,27 @@ export type InspectWindow = {
 
 /** Result of `inspect_windows`: every app window, frontmost first. */
 export type InspectWindowsResult = { windows: InspectWindow[] };
+
+/**
+ * Params of `keep_window`: what the asking app's window `window` is showing, in a
+ * form of the app's own. After a restart, session's `kept` hands it back to the
+ * app, which can show it again. It goes when the window closes.
+ */
+export type KeepWindowParams = {
+  window: number;
+  /**
+   * At most `MAX_KEPT` bytes (more is refused, and what was kept before goes
+   * too, being out of date); `None` keeps nothing.
+   */
+  state?: string | null;
+};
+
+/**
+ * Result of `kept`: what each window the asking app had before the restart was
+ * keeping, in the order they opened (`None` for one that kept nothing). Empty if
+ * the app was started any other way, or has asked already.
+ */
+export type KeptResult = { windows: Array<string | null> };
 
 /** One of `actions`. */
 export type KeymapAction = {
@@ -2684,7 +2751,9 @@ export type NodeKind =
    * Pixels drawn by service `service` for its session `id` (a web page from
    * `web`, say), which the app opened. The compositor attaches to the session
    * as the app (see `surface`), shows its frames at the node's size, and
-   * sends it the pointer and, while focused, the keyboard.
+   * sends it the pointer and, while focused, the keyboard. Without a `service`,
+   * the app draws the pixels itself, as the surface it offers as `id`
+   * (`OfferSurfaceParams`).
    */
   | "surface"
   /**
@@ -2776,6 +2845,13 @@ export type NodeStyleErrors = {
   node: number;
   errors: StyleError[];
 };
+
+/**
+ * Params of the compositor's `offer_surface`, a streamed request: a surface the
+ * app draws, shown by its `surface` node with this `id` and no `service`. (The
+ * newest such node, if there are several.) It lasts as long as the request.
+ */
+export type OfferSurfaceParams = { id: string };
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds
@@ -3501,7 +3577,8 @@ export type Query = {
   /**
    * Sort keys, most significant first: field paths, or `$updated` and
    * `$created` for when a document last changed and when it was made. Ties
-   * keep creation order.
+   * go by when they were created, in the last key's direction: newest first
+   * after a `desc` key, and oldest first after an `asc` one or with no keys.
    */
   orderBy?: OrderBy[];
   /**
@@ -3905,6 +3982,12 @@ export type SampleParams = {
 };
 
 /**
+ * Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
+ * the PDF gives one), and app `from` showed it ("Mail"), as its document's `Origin` says.
+ */
+export type SavePdfParams = { title: string; from: string };
+
+/**
  * Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
  * the USB drive with this `serial`.
  */
@@ -3936,6 +4019,9 @@ export type SavedLoginsResult = {
    */
   related?: LoginSummary[];
 };
+
+/** Result of `save_pdf`: the PDF's document. */
+export type SavedPdf = { doc: string };
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
@@ -4012,11 +4098,22 @@ export type ScreenshotResult = {
 /** Params of `search`: documents containing every word of `text`, best first. */
 export type SearchParams = {
   text: string;
+  /**
+   * The top-level fields of each document to return in the hit's `data` (none
+   * when empty: a title and a snippet are enough to list it).
+   */
+  fields?: string[];
   /** At most this many (default 100, at most 10,000). */
   limit?: number | null;
   /** Only documents of this type. */
   type?: string | null;
 };
+
+/**
+ * Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+ * doesn't look at titles apart).
+ */
+export type SearchResult = { docs: Hit[] };
 
 /** Params of `seek`: seconds from the start of the current track. */
 export type SeekParams = { position: number };
@@ -4271,6 +4368,18 @@ export type StatsResult = {
 
 /** A mistake in a style sheet, and where it is (1-based). */
 export type StyleError = { line: number; col: number; message: string };
+
+/** A part of `offer_surface`'s streamed answer. */
+export type SurfaceEvent =
+  /**
+   * A node shows it, this many pixels big, `scale` of which make a logical one:
+   * time to draw it. Again when the size changes, or another node shows it.
+   */
+  | { kind: "size"; width: number; height: number; scale: number }
+  /** Whether it can be seen now (see `VisibleParams`). */
+  | { kind: "visible"; visible: boolean }
+  /** The user did something to it. */
+  | { kind: "input"; event: SurfaceInput };
 
 /**
  * Something the user did to a surface. Positions are in the surface's pixels,
@@ -5047,6 +5156,32 @@ export type WeatherParams = {
   longitude: number;
 };
 
+/** A page, ready to show. */
+export type WebLitePage = {
+  /** Where it came from, redirects followed. */
+  url: string;
+  /**
+   * The page as a simple HTML tree, for an `html` node, its links and
+   * pictures as whole addresses.
+   */
+  htmlTree: unknown;
+  /** The pictures it shows, in order, each once: what to ask `picture` for. */
+  pictures: string[];
+  title?: string | null;
+};
+
+/** What to fetch. */
+export type WebLiteParams = {
+  /** An `https:` address; an `http:` one is fetched as `https:`. */
+  url: string;
+};
+
+/** A page's picture, kept for about a day. */
+export type WebLitePicture = {
+  /** Its blob, for the `html` node's `images`. */
+  hash: string;
+};
+
 /** What a `go_back` or `restore` did. */
 export type WentBack = {
   /** The restore point's or backup's `taken`. */
@@ -5161,6 +5296,39 @@ export type WindowEvent =
    * pixels, as `open_window`'s `x` and `y` take it.
    */
   | { kind: "moved"; x: number; y: number };
+
+/**
+ * The apps' windows as the compositor has them: params of `windows`, and result
+ * of `saved_windows`. Desktop widgets and floating windows aren't in it.
+ */
+export type WindowLayout = {
+  /** The workspace shown, from 1. */
+  workspace: number;
+  /** Bottom to top. */
+  windows: WindowPlace[];
+};
+
+/** Where one of an app's windows is. */
+export type WindowPlace = {
+  /** The app's id. */
+  app: string;
+  /** Which of the app's windows it is, in the order they opened, from 0. */
+  nth: number;
+  /**
+   * Its frame's top left corner, in logical pixels: for a maximized window,
+   * where it goes back to.
+   */
+  x: number;
+  y: number;
+  /** Its content area's size, likewise. */
+  width: number;
+  height: number;
+  workspace: number;
+  maximized?: boolean;
+  minimized?: boolean;
+  /** What the app keeps with it (`keep_window`), for `kept` to hand back. */
+  state?: string | null;
+};
 
 /**
  * Params of `write`: bytes for the shell, as text (keys are text, or escape

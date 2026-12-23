@@ -11,6 +11,7 @@
 import style from "./style.css";
 import {
   button,
+  findAction,
   html,
   hstack,
   label,
@@ -28,6 +29,7 @@ import {
   toolbar,
   virtualList,
   vstack,
+  windowsKept,
   type AppAction,
   type ArchiveInfo,
   type ArchivesResult,
@@ -46,6 +48,7 @@ import {
   linkTarget,
   sizeText,
   stepScale,
+  visitKept,
   type History,
   type HistoryAction,
   type Visit,
@@ -56,8 +59,10 @@ const RESULT_ROW = 30;
 /** The window's actions (Back, Find and so on), set once it's built: a
  * function, so they follow the signals they read. */
 let actions = (): AppAction[] => [];
+/** The page shown, likewise: kept, so it comes back after a restart. */
+let showing = (): Visit | undefined => undefined;
 
-await openWindow({ title: "Wiki", width: 1100, height: 760, style, actions: () => actions() }, () => {
+await openWindow({ title: "Wiki", width: 1100, height: 760, style, menu: [{ action: "find" }, { action: "wiki.random" }], actions: () => actions(), keep: () => showing() }, () => {
   const [archives, setArchives] = signal<ArchiveInfo[] | null>(null);
   const [archive, setArchive] = signal<string | null>(null);
   const [problem, setProblem] = signal("");
@@ -172,11 +177,16 @@ await openWindow({ title: "Wiki", width: 1100, height: 760, style, actions: () =
     find(query());
     visit(null);
   };
-  request<ArchivesResult>("zim", "archives").then(
-    (r) => {
+  showing = () => current(hist());
+  Promise.all([request<ArchivesResult>("zim", "archives"), windowsKept()]).then(
+    ([r, [kept]]) => {
       setArchives(r.archives);
+      const was = visitKept(kept);
       const first = r.archives[0];
-      if (first) chooseArchive(first.id);
+      if (was && r.archives.some((a) => a.id === was.archive)) {
+        setArchive(was.archive);
+        visit(was.path);
+      } else if (first) chooseArchive(first.id);
     },
     (e: Error) => {
       setArchives([]);
@@ -189,8 +199,8 @@ await openWindow({ title: "Wiki", width: 1100, height: 760, style, actions: () =
   actions = (): AppAction[] => [
     { id: "back", enabled: canGoBack(hist()), run: () => go({ kind: "back" }) },
     { id: "forward", enabled: canGoForward(hist()), run: () => go({ kind: "forward" }) },
-    { id: "find", label: "Find Article", run: () => search.focus() },
-    { id: "go-to-location", label: "Find Article", run: () => search.focus() },
+    findAction(search, "Find Article"),
+    { id: "go-to-location", label: "Find Article", run: () => search.focusAll() },
     { id: "zoom-in", run: () => setTextScale(stepScale(textScale(), 1)) },
     { id: "zoom-out", run: () => setTextScale(stepScale(textScale(), -1)) },
     { id: "zoom-reset", run: () => setTextScale(1) },

@@ -71,9 +71,20 @@ signing key and the server's address. Sealing and the wire format are
 - **Devices:** the first device sets offsite backup up as before; each other
   device joins the same vault with an invite of its own and the first device's
   recovery code (`offsite_setup` with `recovery_code`, or Settings), which opens
-  the vault key from the vault's key file. Then Settings' Sync to-dos switch
-  (`sync_settings`) turns sync on; backupd runs a round every minute, and on
+  the vault key from the vault's key file. Then Settings' Sync to-dos and
+  Sync notes switches (`sync_settings`) turn sync on; backupd runs a round every minute, and on
   `sync_now`, against dbd's system-only sync methods.
+- **A type added later:** a device passes over records of types it doesn't sync,
+  so when one is added it reads the vault's records again from 0.
+- **Text:** the fields a schema lists in `x-text` (a TextDocument's title and
+  body) are Loro text from the moment a document is made, and older ones are
+  converted as their type starts to sync, before any other device has them. Two
+  devices that each converted the same plain string would each make a text of
+  their own, and one's edits would be lost. Setting such a field whole edits the
+  text rather than replacing it, so that merges too.
+- **Pictures and files** in a synced document stay on the device they're on
+  (#151). The document arrives anyway, and the reference is kept until the blob
+  does.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.

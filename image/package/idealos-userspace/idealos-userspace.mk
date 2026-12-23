@@ -48,9 +48,9 @@ endif
 # js-bench, share-probe and decode-probe (Spikes A/B, C, D, I and #221) and store-bench (the db crate's
 # benchmark) are dev tools that hw-report runs to measure new hardware; pdf-bench
 # (Spike H) is run by tools/spike-pdf.
-IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd passwordsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker printd page-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd zimd zim-worker speechd synthd schedd remoted remote-helper modeld ocr-worker llm-worker sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
+IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd passwordsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker printd page-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd zimd zim-worker weblited weblite-worker speechd synthd schedd remoted remote-helper modeld ocr-worker llm-worker sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
 IDEALOS_USERSPACE_CARGO_BUILD_OPTS = \
-	-p session -p busd -p dbd -p permd -p secretsd -p passwordsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p printd -p pages -p videod -p audiod -p maild -p jellyfind -p feedd -p weatherd -p zimd -p speechd -p synthd -p schedd -p remoted -p modeld -p sociald -p fetch -p osctl -p db -p app-host \
+	-p session -p busd -p dbd -p permd -p secretsd -p passwordsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p printd -p pages -p videod -p audiod -p maild -p jellyfind -p feedd -p weatherd -p zimd -p weblited -p speechd -p synthd -p schedd -p remoted -p modeld -p sociald -p fetch -p osctl -p db -p app-host \
 	-p compositor --no-default-features --features kms \
 	-p kms-probe -p share-probe -p decode-probe -p db-bench -p js-bench -p pdf-bench
 
@@ -80,9 +80,12 @@ define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 			$(TARGET_DIR)/usr/bin/$(bin)
 	)
 	for d in $(IDEALOS_USERSPACE_APP_DIRS); do \
-		[ -f $$d/manifest.json ] && [ -f $$d/sources.json ] || continue; \
+		[ -f $$d/manifest.json ] || continue; \
+		if [ -f $$d/sources.json ]; then code=sources.json; \
+		elif [ -f $$d/app.wasm ]; then code=app.wasm; \
+		else continue; fi; \
 		name=$$(basename $$(dirname $$d)); \
-		$(INSTALL) -D -m 0644 $$d/sources.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/sources.json; \
+		$(INSTALL) -D -m 0644 $$d/$$code $(TARGET_DIR)/usr/share/idealos/apps/$$name/$$code; \
 		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/manifest.json; \
 		for a in $$d/assets/*; do \
 			[ -f $$a ] || continue; \

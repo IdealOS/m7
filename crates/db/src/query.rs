@@ -25,7 +25,7 @@ use protocol::db::{DEFAULT_QUERY_LIMIT, Direction, MAX_QUERY_LIMIT, Query, valid
 use rusqlite::types::Value as Sql;
 use serde_json::{Map, Value};
 
-use crate::{Error, Result};
+use crate::{Error, Result, bodies};
 
 /// Deepest nesting of `$and`/`$or`/`$not` and paths a filter may use.
 const MAX_DEPTH: usize = 16;
@@ -33,15 +33,63 @@ const MAX_DEPTH: usize = 16;
 const MAX_TERMS: usize = 256;
 /// Most ids one `$id` list may hold: as many as a query returns. They count as
 /// one term, since they're one indexed lookup.
-const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
+pub(crate) const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
+
+/// The columns of a [`crate::Store::query`] row before the document's data.
+const COLUMNS: &str = "d.id, d.type, d.created, d.updated";
+/// Most fields picked out in SQL; asked for more, the whole document is read.
+const MAX_PICKED: usize = 64;
 
 pub struct Compiled {
     pub sql: String,
     pub params: Vec<Sql>,
 }
 
+/// Whether the fields a query asks for are columns of their own, each its JSON
+/// text or NULL if the document hasn't got it, rather than the whole document.
+/// SQLite then parses a document's JSON once and only what was asked for is
+/// copied out: 50 emails average 55 KB each, and 300 B in a list. Not for a name
+/// that isn't an identifier, which a path would have to quote.
+pub fn picks(fields: &[String]) -> bool {
+    !fields.is_empty()
+        && fields.len() <= MAX_PICKED
+        && fields.iter().all(|f| !f.contains('.') && json_path(f).is_ok_and(|p| p.starts_with("$.")))
+}
+
+/// [`COLUMNS`] and then `fields` as [`picks`] says, or the whole document.
+fn columns(fields: &[String]) -> String {
+    if !picks(fields) {
+        return format!("{COLUMNS}, {}", bodies::whole_columns("doc_json"));
+    }
+    let mut out = COLUMNS.to_owned();
+    for f in fields {
+        // `->` gives JSON, telling a null from a missing field and "1" from 1.
+        out.push_str(&format!(", {} -> '$.{f}'", bodies::json_with("doc_json", f)));
+    }
+    out
+}
+
 /// The SQL for `q`, selecting the columns [`crate::Store::query`] reads.
 pub fn compile(q: &Query) -> Result<Compiled> {
+    compile_selecting(q, &columns(&q.fields))
+}
+
+/// The SQL for only the row numbers of `q`'s documents, in its order.
+pub fn compile_rows(q: &Query) -> Result<Compiled> {
+    compile_selecting(q, "doc_json.doc")
+}
+
+/// Whether SQLite has to sort every document matching `q` to find its first few:
+/// no index gives them in the order of its first key (`$created` and `$updated`
+/// have none). Sorting carries what's selected along, so the documents are read
+/// after their row numbers are sorted: the newest email by `$created` read the
+/// JSON of all 12,000 on the Pi (2.5 s), each being the newest so far.
+pub fn sorts(q: &Query) -> bool {
+    let indexed = |field: &str| crate::schemas::all().values().any(|s| s.indexes.iter().any(|i| i == field));
+    q.order_by.first().is_some_and(|key| !indexed(&key.0))
+}
+
+fn compile_selecting(q: &Query, select: &str) -> Result<Compiled> {
     if !valid_type(&q.doc_type) {
         return bad(format!("not a document type: {:?}", q.doc_type));
     }
@@ -64,13 +112,21 @@ pub fn compile(q: &Query) -> Result<Compiled> {
         };
         order.push_str(&format!("{column} {dir}, "));
     }
+    // Ties go the way of the last key, so an index on that key, which ends in the
+    // row number, read forwards or backwards gives this exact order. With ties
+    // always ascending, `date DESC` had to be sorted, and for the newest few of
+    // the Pi's 12,000 emails SQLite read and sorted all of them (6 s, not 0.3 ms).
+    let ties = match q.order_by.last() {
+        Some(key) if key.1 == Direction::Desc => "DESC",
+        _ => "ASC",
+    };
     c.params.push(Sql::Integer(limit.into()));
     c.params.push(Sql::Integer(q.offset.unwrap_or(0).into()));
     let sql = format!(
-        "SELECT d.id, d.type, d.created, d.updated, doc_json.json
+        "SELECT {select}
          FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.type = ?1 AND {filter}
-         ORDER BY {order}doc_json.doc LIMIT ?{} OFFSET ?{}",
+         ORDER BY {order}doc_json.doc {ties} LIMIT ?{} OFFSET ?{}",
         c.params.len() - 1,
         c.params.len()
     );
@@ -94,6 +150,24 @@ pub fn compile_count(q: &Query) -> Result<Compiled> {
 /// `q`'s type and filter, ignoring its order and limit. Live queries use it to
 /// skip re-running when no changed document matches.
 pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
+    let mut c = compile_among(q, rows, "1")?;
+    c.sql.push_str(" LIMIT 1");
+    Ok(c)
+}
+
+/// SQL selecting the documents among `rows` (by row number) that match `q`'s type
+/// and filter, ignoring its order and limit, as the columns [`compile`] selects.
+pub fn compile_matching(q: &Query, rows: &[i64]) -> Result<Compiled> {
+    compile_among(q, rows, &columns(&q.fields))
+}
+
+/// SQL for the document in row `?1`, as the columns [`compile`] selects for `fields`.
+pub fn by_row(fields: &[String]) -> String {
+    let select = columns(fields);
+    format!("SELECT {select} FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE doc_json.doc = ?1")
+}
+
+fn compile_among(q: &Query, rows: &[i64], select: &str) -> Result<Compiled> {
     if !valid_type(&q.doc_type) {
         return bad(format!("not a document type: {:?}", q.doc_type));
     }
@@ -101,10 +175,9 @@ pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
     let filter = c.filter(&q.filter, 0)?;
     let list = c.bind(Sql::Text(serde_json::to_string(rows).expect("numbers serialize")));
     let sql = format!(
-        "SELECT 1 FROM doc_json JOIN documents d ON d.doc = doc_json.doc
+        "SELECT {select} FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.doc IN (SELECT value FROM json_each({list}))
-           AND doc_json.type = ?1 AND {filter}
-         LIMIT 1"
+           AND doc_json.type = ?1 AND {filter}"
     );
     Ok(Compiled { sql, params: c.params })
 }
@@ -141,12 +214,19 @@ pub fn json_path(field: &str) -> Result<String> {
     Ok(path)
 }
 
+/// SQL for the JSON to look `path` up in. For most fields it's the bare column,
+/// the form an expression index matches.
+fn source(path: &str) -> String {
+    let field = path.trim_start_matches("$.").split(['.', '[']).next().unwrap_or_default();
+    bodies::json_with("doc_json", field)
+}
+
 fn extract(path: &str) -> String {
-    format!("json_extract(doc_json.json, '{path}')")
+    format!("json_extract({}, '{path}')", source(path))
 }
 
 fn json_type(path: &str) -> String {
-    format!("json_type(doc_json.json, '{path}')")
+    format!("json_type({}, '{path}')", source(path))
 }
 
 fn bad<T>(why: impl Into<String>) -> Result<T> {
@@ -362,7 +442,8 @@ impl Compiler {
                 // every column (json_each has its own hidden `json`).
                 let test = self.typed_match("json_each.value", "json_each.type", item);
                 format!(
-                    "EXISTS (SELECT 1 FROM json_each(doc_json.json, '{path}') WHERE {} = 'array' AND {test})",
+                    "EXISTS (SELECT 1 FROM json_each({}, '{path}') WHERE {} = 'array' AND {test})",
+                    source(path),
                     json_type(path)
                 )
             }

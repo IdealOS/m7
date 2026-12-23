@@ -22,6 +22,7 @@ import {
   button,
   datePicker,
   db,
+  findAction,
   MAIL_LOGIN_TIMEOUT_SECS,
   MAIL_SERVICE,
   dialog,
@@ -43,6 +44,7 @@ import {
   slider,
   split,
   stream,
+  textControl,
   textField,
   toggle,
   vstack,
@@ -51,6 +53,7 @@ import {
   nextSort,
   virtualList,
   type AboutResult,
+  type AppAction,
   type Column,
   type Sort,
   type AudioStatus,
@@ -177,9 +180,9 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
-import { keymapPart } from "./keyboard.ts";
+import { keymapPart, shortcutSearch } from "./keyboard.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
 
@@ -752,7 +755,7 @@ function displaySection(shown: () => boolean): UiNode {
       onChange: (v) => void save(GPU_OVERLAP_KEY, v),
     }),
     errorFor(GPU_OVERLAP_KEY),
-    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. Screen sharing draws without it."),
+    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. It pauses while someone watches your shared screen."),
     toggle({
       label: "Show the background on a display layer of its own",
       checked: () => backgroundPlaneOn(setting(BACKGROUND_PLANE_KEY)),
@@ -1191,6 +1194,9 @@ function zoneList(
   );
 }
 
+/** The field that searches the time zones, to focus from code. */
+const zoneSearch = textControl();
+
 /** The time zone the clock and apps show. */
 function dateTimeSection(shown: () => boolean): UiNode {
   const settings = db.live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
@@ -1206,7 +1212,7 @@ function dateTimeSection(shown: () => boolean): UiNode {
     heading("Date & Time"),
     hstack({ gap: 10, align: "center" }, label({ text: "Time zone", w: 120 }), label({ text: () => zoneLine(zone()), grow: 1, truncate: true })),
     errorFor(TIME_ZONE_KEY),
-    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    textField({ control: zoneSearch, placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
     zoneList(shown, found, zone, (z) => void save(TIME_ZONE_KEY, z)),
     note(() => (found().length === 0 ? `No time zone matches “${query()}”.` : "")),
     hstack(
@@ -1919,8 +1925,8 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       setSetUp(r);
       return "";
     });
-  const syncSettings = (on: boolean) =>
-    void request("backup", "sync_settings", { on, types: SYNC_TYPES }).catch((e: unknown) => setMessage(errorText(e)));
+  const syncSettings = (kind: (typeof SYNC_KINDS)[number], on: boolean) =>
+    void request("backup", "sync_settings", syncChange(sync(), kind, on)).catch((e: unknown) => setMessage(errorText(e)));
   const syncNow = () =>
     act("Syncing…", async () => {
       const r = await request<SyncRun>("backup", "sync_now", null, { timeoutMs: 10 * 60_000 });
@@ -1997,10 +2003,10 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
         }),
       ),
       label({ text: "Sync", size: 15, weight: "bold" }),
-      muted("To-dos sync every minute with the other devices in this vault, encrypted like backups."),
+      muted("To-dos and notes sync every minute with the other devices in this vault, encrypted like backups. Pictures in notes stay on this device for now."),
       hstack(
         { gap: 8, align: "center" },
-        toggle({ label: "Sync to-dos", checked: () => sync()?.on ?? false, onChange: syncSettings }),
+        ...SYNC_KINDS.map((kind) => toggle({ label: kind.label, checked: () => kindSyncs(sync(), kind), onChange: (on) => syncSettings(kind, on) })),
         button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() }),
       ),
       note(() => {
@@ -2126,8 +2132,16 @@ function aboutSection(shown: () => boolean): UiNode {
 
 /** The window's id, once it's open. */
 let windowId = 0;
-const opened = await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows the section shown. */
+let actions = (): AppAction[] => [];
+const opened = await openWindow({ title: "Settings", width: 760, height: 520, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [section, setSection] = signal<Section>("Network");
+  // Two sections have a search.
+  actions = () =>
+    section() === "Date & Time"
+      ? [findAction(zoneSearch, "Find Time Zone")]
+      : [findAction(shortcutSearch, "Find Shortcut", { enabled: section() === "Keyboard" })];
   // Links to a section (a help page's `settings:bluetooth`) open it here.
   opens.onOpen(
     () => {},

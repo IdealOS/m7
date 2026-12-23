@@ -15,7 +15,7 @@
 //! commit ([`Display::flip_with`]).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
 use super::canvas_plane::{CanvasShow, Choice};
@@ -656,6 +656,14 @@ impl Display {
         self.pending
     }
 
+    /// Whether a page flip is pending and hasn't happened yet, though nobody has read
+    /// that it did ([`Display::dispatch_events`]).
+    pub fn still_flipping(&self) -> bool {
+        let mut fd = libc::pollfd { fd: self.fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: `fd` is one valid pollfd for the whole call, which doesn't wait.
+        self.pending && unsafe { libc::poll(&mut fd, 1, 0) } == 0
+    }
+
     /// Read the DRM events waiting on [`Display::fd`]. Blocks if there are none, so
     /// call it only once the fd is readable or a flip is pending.
     pub fn dispatch_events(&mut self) -> Result<(), String> {
@@ -692,11 +700,16 @@ impl Display {
     /// Block until the pending page flip (if any) has happened, i.e. until vblank.
     /// Returns how long it waited.
     pub fn wait_for_flip(&mut self) -> Result<Duration, String> {
-        let started = Instant::now();
-        while self.pending {
-            self.dispatch_events()?;
+        if !self.pending {
+            return Ok(Duration::ZERO);
         }
-        Ok(started.elapsed())
+        let started = Instant::now();
+        crate::gpu_work::flip_wait(|| {
+            while self.pending {
+                self.dispatch_events()?;
+            }
+            Ok(started.elapsed())
+        })
     }
 
     /// Show `image` as the hardware cursor. Call after the first [`Display::flip`]:
@@ -796,7 +809,7 @@ impl Display {
     /// fail with the video anyway, the frame goes without it, and that placement is
     /// refused from then on (the caller draws it on the GPU).
     pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
-        self.flip_with_planes(video, None, None)
+        self.flip_with_planes(video, None, None, None)
     }
 
     /// [`Display::flip_with`], also showing a window on the window plane (or nothing
@@ -805,13 +818,29 @@ impl Display {
     /// the frame goes without it (one frame without the window, which was taken out
     /// of the frame), and that placement is refused from then on. The same goes
     /// for a canvas on the canvas plane ([`Display::prepare_canvas`]).
+    ///
+    /// `fence`: the frame's, if the GPU may still be drawing it. The kernel holds the
+    /// flip until it's signalled, or it's waited for here where the display can't take
+    /// it ([`Display::takes_fences`]). The window has a fence of its own, taken with
+    /// [`Display::take_window_fence`] first. What goes on the other planes has been
+    /// waited for.
     pub fn flip_with_planes(
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
         canvas: Option<&CanvasShow>,
+        fence: Option<OwnedFd>,
     ) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
+        // Closed on the way out, whatever happens: the kernel keeps the fence itself.
+        let fence = match fence {
+            Some(f) if !self.takes_fences() => {
+                crate::frame_fence::wait(&f)?;
+                None
+            }
+            f => f,
+        };
+        let fence = fence.as_ref().map(AsFd::as_fd);
         let fb = self.buffers[self.back].fb;
         let scale = self.video_scale();
         let (mode, frame_size) = (self.mode_size(), self.render);
@@ -827,6 +856,7 @@ impl Display {
                 Some(_) => primary.show_sized(&mut primary_only, fb, frame_size, mode),
                 None => primary.show(&mut primary_only, fb),
             }
+            primary.fence(&mut primary_only, fence);
             if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
                 f.add(&mut primary_only, None, frame_size, mode);
             }
@@ -838,6 +868,7 @@ impl Display {
                 req = drm::control::atomic::AtomicModeReq::new();
                 primary.show_sized(&mut req, bg, bg_size, mode);
                 f.add(&mut req, Some(alpha), frame_size, mode);
+                f.fence(&mut req, fence);
                 frame_on = true;
             }
             let mut video = video;
@@ -848,6 +879,7 @@ impl Display {
             }
             if let Some(w) = &atomic.window {
                 w.add(&mut req, window);
+                w.fence(&mut req, window);
             }
             if let Some(c) = &atomic.canvas {
                 c.add(&mut req, canvas);
@@ -942,6 +974,12 @@ impl Display {
             }
             Err(e) => log::info!("kms: page flips the legacy way ({e}); video is drawn on the GPU"),
         }
+    }
+
+    /// Whether a flip can be given a frame's fence to wait for: with atomic commits (so
+    /// not the first frame), where the planes frames go on take one.
+    pub fn takes_fences(&self) -> bool {
+        self.atomic.as_ref().is_some_and(Atomic::takes_fences)
     }
 
     /// How many times bigger the mode is than the frames, each way: placements are
@@ -1137,6 +1175,16 @@ impl Display {
         Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
     }
 
+    /// Take the fence of a window just drawn for its plane, so the commit that shows it
+    /// waits for the GPU to finish it. Call before each commit, once the frame is
+    /// submitted: it may wait for the GPU to wake, though not for it to draw.
+    pub fn take_window_fence(&mut self, target: &mut crate::headless::Offscreen) -> Result<(), String> {
+        match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
+            Some(w) => w.take_fence(target),
+            None => Ok(()),
+        }
+    }
+
     /// Draw `lifted`, a window about to open and still invisible, into a buffer of the
     /// window plane's for the next frame to show. Returns whether the plane will take
     /// it; if not, or it can't be drawn, it opens as it would have.
@@ -1151,7 +1199,12 @@ impl Display {
         self.wait_for_flip()?;
         let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
         let show = w.prepare_ahead(&self.card, target, lifted, scale, mode)?;
-        Ok(w.fits(&self.card, &show))
+        let fits = w.fits(&self.card, &show);
+        if !fits {
+            w.take_fence(target)?;
+            w.wait_drawn()?;
+        }
+        Ok(fits)
     }
 
     /// Whether the driver takes `show` on the window plane (a test commit, asked
@@ -1196,6 +1249,7 @@ impl Display {
         }
         if let Some(w) = &atomic.window {
             w.add(&mut req, window);
+            w.fence(&mut req, window);
         }
         if let Some(c) = &atomic.canvas {
             c.add(&mut req, canvas);
@@ -1219,6 +1273,8 @@ impl Display {
             log::warn!("kms: moving the window or canvas plane failed ({e}); drawing on the GPU instead");
             if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                 w.refuse(s);
+                // Nothing was queued that the GPU finishes first.
+                w.wait_drawn()?;
             }
             if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
                 c.refuse(s);

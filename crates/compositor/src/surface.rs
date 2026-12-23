@@ -11,6 +11,11 @@
 //! the desktop hands a buffer back only once a newer frame has been drawn. Video
 //! comes this way as NV12 ([`SharedFormat::Nv12`]), which the renderer converts to
 //! RGB on the GPU.
+//!
+//! A node with no `service` shows pixels its own app draws: the app offers the
+//! surface and hears of its size and input as parts of that request
+//! ([`protocol::surface::OfferSurfaceParams`]).
+//!
 //! The node's size, in screen pixels, is sent as the surface's size, and the
 //! pointer and keys go to the service in those pixels.
 
@@ -22,8 +27,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::surface::{
-    Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_NV12, DmabufLayout, MAX_BUFFERS, MAX_SIDE,
-    SurfacePart,
+    COLUMN, Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_NV12, DRM_FORMAT_P030,
+    DmabufLayout, MAX_BUFFERS, MAX_SIDE, SurfacePart, column_rows,
 };
 use serde_json::{Value, json};
 
@@ -33,6 +38,7 @@ use crate::input::{Key, Mods};
 /// One surface node's session and its latest frame.
 #[derive(Debug)]
 pub struct View {
+    /// Empty for a surface the app draws itself.
     pub service: String,
     pub session: String,
     /// Who it's shown for, which the compositor acts as: an app's id, or `conn:N`
@@ -55,6 +61,8 @@ pub struct View {
     /// Whether the service was last told the surface can be seen (see
     /// [`protocol::surface::VisibleParams`]): yes until told otherwise.
     pub visible: bool,
+    /// Frames shown of a surface the app draws itself, which numbers them here.
+    pub drawn: u64,
 }
 
 #[derive(Debug)]
@@ -87,7 +95,6 @@ pub struct SharedBuffer {
     pub height: u32,
     pub stride: u32,
     pub offset: u32,
-    pub modifier: u64,
     pub format: SharedFormat,
 }
 
@@ -99,6 +106,64 @@ pub enum SharedFormat {
     /// Video: an 8-bit luma plane at `offset`, then interleaved Cb and Cr at half
     /// size each way at `chroma_offset`, both `stride` bytes a row, top row first.
     Nv12 { chroma_offset: u32, colour: Colour },
+    /// Video in columns, as the Pi 4's H.265 decoder writes it.
+    Columns(Columns),
+}
+
+impl SharedFormat {
+    /// How a video frame's colours are to be read; `None` for RGBA.
+    pub fn colour(&self) -> Option<Colour> {
+        match self {
+            SharedFormat::Rgba => None,
+            SharedFormat::Nv12 { colour, .. } | SharedFormat::Columns(Columns { colour, .. }) => {
+                Some(*colour)
+            }
+        }
+    }
+}
+
+/// A video frame in columns [`COLUMN`] bytes wide, one after another, each its rows of
+/// luma and then its rows of chroma (Cb and Cr in turn, half size each way).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Columns {
+    /// 10-bit samples, three to a little-endian 32-bit word, rather than 8-bit ones.
+    pub ten: bool,
+    /// Rows from the start of one column to the next.
+    pub rows: u32,
+    /// Where a column's chroma starts, in bytes from its own start.
+    pub chroma_offset: u32,
+    pub colour: Colour,
+}
+
+impl Columns {
+    /// Samples across a column.
+    pub fn across(&self) -> u32 {
+        if self.ten { COLUMN / 4 * 3 } else { COLUMN }
+    }
+
+    /// Columns in a picture `width` wide.
+    pub fn count(&self, width: u32) -> u32 {
+        width.div_ceil(self.across())
+    }
+
+    /// Where column `n` starts, in bytes.
+    pub fn start(&self, n: u32) -> u32 {
+        n * self.rows * COLUMN
+    }
+
+    /// The bytes a `width` by `height` picture takes, checked: a column's planes within
+    /// it, and not over each other.
+    fn bytes(&self, width: u32, height: u32) -> Result<u64, String> {
+        let row = u64::from(COLUMN);
+        let (chroma, column) = (u64::from(self.chroma_offset), u64::from(self.rows) * row);
+        let end = chroma + u64::from(height / 2) * row;
+        if chroma % row != 0 || chroma < u64::from(height) * row || end > column {
+            return Err(format!("columns of {} rows with chroma at {chroma} for {height}", self.rows));
+        }
+        let bytes = u64::from(self.count(width) - 1) * column + end;
+        // Offsets into it are 32 bits.
+        if bytes > u64::from(u32::MAX) { Err(format!("a frame of {bytes} bytes")) } else { Ok(bytes) }
+    }
 }
 
 /// Buffers compare by which buffer, not by what's in them.
@@ -150,7 +215,13 @@ impl View {
             key: None,
             shown: None,
             visible: true,
+            drawn: 0,
         }
+    }
+
+    /// Whether the app draws it itself, rather than a service.
+    pub fn is_own(&self) -> bool {
+        self.service.is_empty()
     }
 
     /// Params for a request about this session, made as its app.
@@ -170,20 +241,33 @@ impl View {
                 if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
                     return Err(format!("a {width}x{height} surface"));
                 }
-                let nv12 = dmabuf.is_some_and(|l| l.fourcc == DRM_FORMAT_NV12);
+                let format = dmabuf.as_ref().map(shared_format).transpose()?;
                 // A luma row takes a byte a pixel; an RGBA row, four.
-                let min_stride = if nv12 { width } else { width * 4 };
+                let min_stride = match format {
+                    Some(SharedFormat::Nv12 { .. }) => width,
+                    Some(SharedFormat::Columns(_)) => COLUMN,
+                    Some(SharedFormat::Rgba) | None => width * 4,
+                };
                 if stride < min_stride || stride > MAX_SIDE * 4 {
                     return Err(format!("stride {stride} for {width} pixels"));
                 }
                 if count == 0 || count > MAX_BUFFERS || fds.len() != count as usize {
                     return Err(format!("{} descriptors for {count} buffers", fds.len()));
                 }
-                let need = match dmabuf {
-                    Some(l) if nv12 => nv12_bytes(&l, width, height, stride)?,
+                if format.is_some_and(|f| f.colour().is_some()) && (width % 2 == 1 || height % 2 == 1) {
+                    return Err(format!("a video frame of {width}x{height}: its sides must be even"));
+                }
+                let need = match (dmabuf, format) {
+                    (Some(l), Some(SharedFormat::Nv12 { .. })) => nv12_bytes(&l, height, stride)?,
+                    (Some(l), Some(SharedFormat::Columns(c))) => {
+                        if stride != COLUMN || l.offset != 0 {
+                            return Err(format!("columns {stride} bytes wide from {}", l.offset));
+                        }
+                        c.bytes(width, height)?
+                    }
                     _ => u64::from(stride) * u64::from(height),
                 };
-                let buffers = match dmabuf {
+                let buffers = match dmabuf.zip(format) {
                     None => {
                         let mut buffers = Vec::with_capacity(fds.len());
                         for fd in fds {
@@ -197,7 +281,9 @@ impl View {
                         }
                         Buffers::Memory(buffers)
                     }
-                    Some(layout) => Buffers::Gpu(shared(fds, layout, width, height, stride, need)?),
+                    Some((layout, format)) => {
+                        Buffers::Gpu(shared(fds, layout, format, width, height, stride, need)?)
+                    }
                 };
                 (self.buffers, self.width, self.height, self.stride) = (buffers, width, height, stride);
                 self.frame_bytes = need;
@@ -232,25 +318,33 @@ impl View {
     }
 }
 
-/// Dma-bufs `fds`, said to be laid out as `layout`, checked: a format and layout
-/// the renderer can sample, and each big enough for `need` bytes from its offset
-/// (a dma-buf's size is where seeking to its end lands).
+/// What `layout` says a dma-buf holds, if it's something the renderer can show.
+fn shared_format(layout: &DmabufLayout) -> Result<SharedFormat, String> {
+    let (chroma_offset, colour) = (layout.chroma_offset, layout.colour);
+    match (layout.fourcc, layout.modifier, column_rows(layout.modifier)) {
+        (DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, _) => Ok(SharedFormat::Rgba),
+        (DRM_FORMAT_NV12, DRM_FORMAT_MOD_LINEAR, _) => Ok(SharedFormat::Nv12 { chroma_offset, colour }),
+        (fourcc @ (DRM_FORMAT_NV12 | DRM_FORMAT_P030), _, Some(rows)) => {
+            let ten = fourcc == DRM_FORMAT_P030;
+            Ok(SharedFormat::Columns(Columns { ten, rows, chroma_offset, colour }))
+        }
+        (fourcc, modifier, _) => {
+            Err(format!("dma-bufs in format {fourcc:#010x} with modifier {modifier:#x}"))
+        }
+    }
+}
+
+/// Dma-bufs `fds`, said to be laid out as `layout`, checked: each big enough for `need`
+/// bytes from its offset (a dma-buf's size is where seeking to its end lands).
 fn shared(
     fds: Vec<OwnedFd>,
     layout: DmabufLayout,
+    format: SharedFormat,
     width: u32,
     height: u32,
     stride: u32,
     need: u64,
 ) -> Result<Vec<Arc<SharedBuffer>>, String> {
-    let format = match layout.fourcc {
-        DRM_FORMAT_ABGR8888 => SharedFormat::Rgba,
-        DRM_FORMAT_NV12 => SharedFormat::Nv12 { chroma_offset: layout.chroma_offset, colour: layout.colour },
-        other => return Err(format!("dma-bufs in format {other:#010x}")),
-    };
-    if layout.modifier != DRM_FORMAT_MOD_LINEAR {
-        return Err(format!("dma-bufs with modifier {:#x}", layout.modifier));
-    }
     let mut buffers: Vec<Arc<SharedBuffer>> = Vec::with_capacity(fds.len());
     for fd in fds {
         let mut file = File::from(fd);
@@ -267,7 +361,6 @@ fn shared(
             height,
             stride,
             offset: layout.offset,
-            modifier: layout.modifier,
             format,
         }));
     }
@@ -275,12 +368,8 @@ fn shared(
 }
 
 /// The bytes from the start of an NV12 buffer to the end of its chroma plane,
-/// checked: even sizes (chroma is half each way), and the chroma plane after the
-/// luma plane rather than over it.
-fn nv12_bytes(layout: &DmabufLayout, width: u32, height: u32, stride: u32) -> Result<u64, String> {
-    if width % 2 == 1 || height % 2 == 1 {
-        return Err(format!("an NV12 frame of {width}x{height}: its sides must be even"));
-    }
+/// checked: the chroma plane after the luma plane rather than over it.
+fn nv12_bytes(layout: &DmabufLayout, height: u32, stride: u32) -> Result<u64, String> {
     let luma_end = u64::from(layout.offset) + u64::from(stride) * u64::from(height);
     if u64::from(layout.chroma_offset) < luma_end {
         return Err(format!(
@@ -465,6 +554,32 @@ mod tests {
         let colour = Colour { matrix: protocol::surface::Matrix::Bt601, full_range: true };
         assert_eq!(a.format, SharedFormat::Nv12 { chroma_offset: 8, colour });
         assert_eq!((a.set, b.set), (a.id, a.id), "one surface's buffers are one set");
+    }
+
+    #[test]
+    fn video_frames_in_columns_are_checked_to_fit() {
+        let mut v = View::new("video".into(), "p1".into(), None);
+        let part = |fourcc: u32, w: u32, h: u32, rows: u32, chroma: u32| {
+            json!({"part": "buffers", "width": w, "height": h, "stride": COLUMN, "count": 1,
+                   "dmabuf": {"fourcc": fourcc, "modifier": protocol::surface::columns_modifier(rows),
+                              "chroma_offset": chroma}})
+        };
+        // 100x4 in 10-bit: columns of 96 samples, so two of them, 8 rows each: 4 of luma,
+        // 1 of padding, 2 of chroma. The last column's own padding needn't be there.
+        let need = (8 + 7) * 128;
+        let mut take = |p: Value, bytes: usize| v.take(p, vec![buffer(&vec![0; bytes])]).map(|_| v.bytes());
+        assert_eq!(take(part(DRM_FORMAT_P030, 100, 4, 8, 5 * 128), need), Ok(need as u64));
+        assert_eq!(take(part(DRM_FORMAT_NV12, 100, 4, 8, 5 * 128), 7 * 128), Ok(7 * 128), "one of 8-bit");
+        assert!(take(part(DRM_FORMAT_P030, 100, 4, 8, 5 * 128), need - 1).is_err(), "too short");
+        assert!(take(part(DRM_FORMAT_P030, 100, 4, 8, 3 * 128), need).is_err(), "chroma over the luma");
+        assert!(take(part(DRM_FORMAT_P030, 100, 4, 6, 5 * 128), need).is_err(), "past the column's end");
+        assert!(take(part(DRM_FORMAT_P030, 100, 4, 8, 5 * 128 + 4), 4096).is_err(), "partway along a row");
+        assert!(take(part(DRM_FORMAT_P030, 99, 4, 8, 5 * 128), 4096).is_err(), "an odd width");
+        assert!(take(part(DRM_FORMAT_P030, 100, 4, u32::MAX, 5 * 128), 4096).is_err(), "enormous");
+        assert!(take(part(DRM_FORMAT_ABGR8888, 100, 4, 8, 0), 4096).is_err(), "RGBA in columns");
+        let mut rows = part(DRM_FORMAT_P030, 100, 4, 8, 5 * 128);
+        rows["dmabuf"]["modifier"] = json!(0);
+        assert!(take(rows, 4096).is_err(), "P030 in rows");
     }
 
     #[test]

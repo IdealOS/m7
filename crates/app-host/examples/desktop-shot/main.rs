@@ -25,7 +25,8 @@
 //! (`"setup": false` leaves it out), and its `mail`. Apps open in order,
 //! each placed at `x`, `y` and sized `w` by `h` once it has drawn, then given
 //! its steps (its screenshot.json's, then its own): text to click, `{"type": "..."}` to
-//! type, `{"click_at": [x, y]}` a point in its frame, `{"move_to": [x, y]}` the pointer there, `{"wait": ms}` to let
+//! type, `{"click_at": [x, y]}` a point in its frame,
+//! `{"secondary_at": [x, y]}` a secondary click there, `{"move_to": [x, y]}` the pointer there, `{"wait": ms}` to let
 //! it work. `focus` is the window shown active (the last without it; -1 clicks
 //! none, so a menu the steps opened stays open), and
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
@@ -87,6 +88,7 @@ enum Step {
     Click(String),
     Type(String),
     ClickAt(f32, f32),
+    SecondaryAt(f32, f32),
     Wait(u64),
     MoveTo(f32, f32),
     Key(Key, Mods),
@@ -233,6 +235,9 @@ fn steps_of(v: Option<&Value>) -> Result<Vec<Step>, String> {
             }
             if let Some(at) = v.get("click_at") {
                 return point(at, "click_at").map(|(x, y)| Step::ClickAt(x, y));
+            }
+            if let Some(at) = v.get("secondary_at") {
+                return point(at, "secondary_at").map(|(x, y)| Step::SecondaryAt(x, y));
             }
             if let Some(from) = v.get("drag") {
                 let to = v.get("to").ok_or("a drag has no \"to\"")?;
@@ -646,6 +651,15 @@ impl Stage {
             Step::ClickAt(x, y) => {
                 let r = self.frame(window)?;
                 self.click(r.x + x, r.y + y)
+            }
+            Step::SecondaryAt(x, y) => {
+                let r = self.frame(window)?;
+                self.point(r.x + x, r.y + y)?;
+                for pressed in [true, false] {
+                    self.input(Input::Secondary { pressed });
+                    self.pass(Duration::from_millis(80))?;
+                }
+                Ok(())
             }
             Step::MoveTo(x, y) => {
                 let r = self.frame(window)?;

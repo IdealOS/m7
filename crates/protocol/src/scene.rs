@@ -95,7 +95,9 @@ pub enum NodeKind {
     /// Pixels drawn by service `service` for its session `id` (a web page from
     /// `web`, say), which the app opened. The compositor attaches to the session
     /// as the app (see [`crate::surface`]), shows its frames at the node's size, and
-    /// sends it the pointer and, while focused, the keyboard.
+    /// sends it the pointer and, while focused, the keyboard. Without a `service`,
+    /// the app draws the pixels itself, as the surface it offers as `id`
+    /// ([`crate::surface::OfferSurfaceParams`]).
     Surface,
     /// A history graph: one bar per number in `values` (each 0 to 1, oldest
     /// first, at most [`MAX_GRAPH_VALUES`]), right-aligned in `count` slots
@@ -226,6 +228,7 @@ pub const SERVICE: &str = "compositor";
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
 /// | `raise_app`   | [`RaiseAppParams`]   | [`RaiseWindowResult`] |
+/// | `keep_window` | [`KeepWindowParams`] | null                 |
 /// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
@@ -350,8 +353,11 @@ pub mod method {
     pub const WAKE: &str = "wake";
     pub const ACTIVATE: &str = "activate";
     pub const RAISE_APP: &str = "raise_app";
+    pub const KEEP_WINDOW: &str = "keep_window";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
+    pub const OFFER_SURFACE: &str = "offer_surface";
+    pub const DRAW_SURFACE: &str = "draw_surface";
     pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
     pub const CAPTURE_CHORD: &str = "capture_chord";
     pub const WATCH_DEVICES: &str = "watch_devices";
@@ -365,6 +371,21 @@ pub mod method {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RaiseWindowParams {
     pub window: u64,
+}
+
+/// Most bytes of `state` one window keeps.
+pub const MAX_KEPT: usize = 8 * 1024;
+
+/// Params of `keep_window`: what the asking app's window `window` is showing, in a
+/// form of the app's own. After a restart, session's `kept` hands it back to the
+/// app, which can show it again. It goes when the window closes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeepWindowParams {
+    pub window: u64,
+    /// At most [`MAX_KEPT`] bytes (more is refused, and what was kept before goes
+    /// too, being out of date); `None` keeps nothing.
+    pub state: Option<String>,
 }
 
 /// Params of `raise_app`: bring app `app`'s topmost window forward (restored if
@@ -1410,14 +1431,27 @@ pub struct AskPrintParams {
     /// How many pages it has, if that's known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<u32>,
+    /// Whether it can be saved as a PDF instead: it isn't a document already.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_save: bool,
 }
 
-/// Result of `ask_print`: nothing, if the user cancelled.
+/// Result of `ask_print`: nothing, if the user cancelled; else one or the other.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AskPrintResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<PrintChoices>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save: Option<SaveChoices>,
+}
+
+/// The user chose Save as PDF in the print dialog.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveChoices {
+    /// One of [`crate::print::SAVED_PAPERS`].
+    pub paper: String,
 }
 
 /// What the user chose in the print dialog. See [`crate::print::PrintParams`].

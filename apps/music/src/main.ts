@@ -9,7 +9,7 @@
 // `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
+import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack } from "@idealos/sdk";
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
@@ -33,7 +33,7 @@ import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
 import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
 import { stored } from "@idealos/sdk";
-import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE, unqueue } from "./views.ts";
+import { albumGrid, albumPage, artistsPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE, unqueue } from "./views.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
@@ -42,7 +42,6 @@ type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
 type Route =
   | { kind: Section }
   | { kind: "album"; key: string }
-  | { kind: "artist"; name: string }
   | { kind: "genre"; name: string }
   | { kind: "year"; name: string }
   | { kind: "playlist"; id: string };
@@ -59,13 +58,17 @@ const SECTIONS: [Section, string, string][] = [
 const SIDE_ROW = 30;
 
 /** The pages a section opens onto, whose albums a grid shows. */
-type ShelfKind = "artist" | "genre" | "year";
+type ShelfKind = "genre" | "year";
 
 const WIDTH = 1120;
 const [width, setWidth] = signal(WIDTH);
 const [ratio, setRatio] = signal(0.2);
+/** The artists list's share of the main area; their albums have the rest. */
+const [artistRatio, setArtistRatio] = signal(0.3);
 
-const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style }, () => {
+const searchField = textControl();
+
+const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style, menu: [{ action: "find" }], actions: () => [findAction(searchField, "Find Music")] }, () => {
   const docs = db.live({ type: TYPE, limit: 10_000 });
   const p = player();
   const c = collection();
@@ -75,6 +78,8 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   const [coverless, setCoverless] = signal<Album | null>(null);
   const [routes, setRoutes] = signal<Route[]>([{ kind: "albums" }]);
   const [search, setSearch] = signal("");
+  /** The artist picked in the artists list, by name. */
+  const [artist, setArtist] = signal<string | null>(null);
 
   const route = () => routes()[routes().length - 1];
   // The section the first route is (pages opened from it are pushed on top).
@@ -101,7 +106,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   };
   const openShelf = (kind: ShelfKind) => (s: Shelf) => push({ kind, name: s.name });
   const shelfAt = (kind: ShelfKind, name: string) =>
-    ({ artist: artists, genre: genres, year: years })[kind]().find((s) => s.name === name);
+    ({ genre: genres, year: years })[kind]().find((s) => s.name === name);
   const albumAt = (key: string) => albums().find((a) => a.key === key);
   const byTrack = memo(() => new Map(albums().flatMap((a) => a.tracks.map((t) => [t.id, a] as const))));
   const trackById = memo(() => new Map(tracks().map((t) => [t.id, t] as const)));
@@ -155,16 +160,18 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     if (r.kind === "album" && docs.ready() && !albumAt(r.key)) batch(() => (routes().length > 1 ? back() : go("albums")));
   });
 
-  // Searching shows songs from an album or artist page, where it would filter nothing.
+  // Searching shows songs from an album, genre or year page, where it would filter nothing.
   effect(() => {
     if (ws().length > 0) {
       const r = route();
-      if (r.kind === "album" || r.kind === "artist" || r.kind === "genre" || r.kind === "year") batch(() => go("songs"));
+      if (r.kind === "album" || r.kind === "genre" || r.kind === "year") batch(() => go("songs"));
     }
   });
 
-  // As many columns of covers as fit beside the sidebar.
-  const cols = memo(() => Math.max(1, Math.floor((width() * (1 - ratio()) - 32 + GAP) / (TILE + GAP))));
+  // As many columns of covers as fit beside the sidebar, and beside the artists too.
+  const across = (space: number) => Math.max(1, Math.floor((space - 32 + GAP) / (TILE + GAP)));
+  const cols = memo(() => across(width() * (1 - ratio())));
+  const artistCols = memo(() => across(width() * (1 - ratio()) * (1 - artistRatio())));
 
   const counts = () => {
     if (!docs.ready()) return "Loading…";
@@ -199,7 +206,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   };
   const sidebar = vstack(
     { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", value: search, onChange: setSearch }),
+    textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch }),
     label({ text: "Library", size: 12, color: "$muted", weight: "bold" }),
     virtualList(
       {
@@ -269,7 +276,6 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
       case "playlist":
       case "playing":
         return "";
-      case "artist":
       case "genre":
       case "year":
         return r.name;
@@ -305,7 +311,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
       return `playlist:${r.id}${rule ? JSON.stringify(rule) : ""}`;
     }
     if (r.kind === "album") return `album:${r.key}`;
-    if (r.kind === "artist" || r.kind === "genre" || r.kind === "year") return `${r.kind}:${r.name}`;
+    if (r.kind === "genre" || r.kind === "year") return `${r.kind}:${r.name}`;
     return r.kind;
   };
 
@@ -338,12 +344,20 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
           case "album":
             return albumPage(p, c, () => albumAt(r.key), setCoverless);
           case "artists":
-            return shelfList(shownArtists, openShelf("artist"));
+            return artistsPage(p, c, {
+              artists: shownArtists,
+              picked: artist,
+              pick: setArtist,
+              ratio: artistRatio,
+              setRatio: setArtistRatio,
+              cols: artistCols,
+              open: openAlbum,
+              findCover: setCoverless,
+            });
           case "genres":
             return shelfList(shownGenres, openShelf("genre"));
           case "years":
             return shelfList(shownYears, openShelf("year"));
-          case "artist":
           case "genre":
           case "year":
             return albumGrid(p, c, () => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum, setCoverless);

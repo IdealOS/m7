@@ -39,6 +39,9 @@ pub mod draw;
 pub mod export;
 pub mod follow;
 pub mod fonts;
+#[cfg(target_os = "linux")]
+pub mod frame_fence;
+pub mod gpu_work;
 pub mod groups;
 pub mod headless;
 pub mod html;
@@ -55,6 +58,7 @@ pub mod node_drag;
 pub mod objects;
 pub mod occlusion;
 pub mod overlay;
+pub mod pacing;
 pub mod paragraphs;
 pub mod paths;
 pub mod printing;

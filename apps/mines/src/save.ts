@@ -43,7 +43,8 @@ export function saved(s: Session): SavedGame {
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
 
 function isStep(x: unknown): x is Step {
-  return Array.isArray(x) && x.length === 2 && ["reveal", "flag", "chord"].includes(x[0]) && whole(x[1]);
+  if (Array.isArray(x) && x[0] === "mark") return x.length === 3 && whole(x[1]) && whole(x[2]);
+  return Array.isArray(x) && x.length === 2 && ["reveal", "flag", "chord", "tea"].includes(x[0]) && whole(x[1]);
 }
 
 function steps(x: unknown): Step[] | null {
@@ -53,7 +54,7 @@ function steps(x: unknown): Step[] | null {
 function sizeOf(data: Record<string, unknown>, mode: Mode): Size | null {
   if (data.size !== "custom") return mode.sizes.find((s) => s.id === data.size) ?? null;
   const { cols, rows, mines } = data;
-  if (!whole(cols) || !whole(rows) || !whole(mines)) return null;
+  if (mode.fixed || !whole(cols) || !whole(rows) || !whole(mines)) return null;
   const size = customSize(cols, rows, mines);
   return size.cols === cols && size.rows === rows && size.mines === mines ? size : null;
 }

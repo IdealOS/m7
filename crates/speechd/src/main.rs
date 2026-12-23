@@ -1,5 +1,5 @@
 //! `speechd [--socket PATH] [--voices DIR] [--scratch DIR] [--fake WAV]`: run the
-//! `speech` service. The voices (and the runtime) are in DIR, where
+//! `speech` service. The voices that aren't built in (and the runtime) are in DIR, where
 //! `tools/install-voices` puts them: `/data/voices` on the device, else
 //! `~/.local/share/idealos/voices` (on a Mac, for `make mac`). Speech is written, and each
 //! recording heard, under the scratch directory. `--fake` "speaks" every utterance as a
@@ -81,11 +81,8 @@ fn main() {
         speechd::voices::VOICES.iter().filter(|v| v.installed(&voices)).map(|v| v.id).collect();
     service::run("speechd", async move {
         let bus = service::connect_and_claim(socket, protocol::speech::SERVICE).await?;
-        if installed.is_empty() {
-            log::info!("speechd: no voices in {} yet (tools/install-voices)", voices.display());
-        } else {
-            log::info!("speechd: speaking with {} from {}", installed.join(", "), voices.display());
-        }
+        // One is built in; tools/install-voices puts the others there.
+        log::info!("speechd: speaking with {} (voices in {})", installed.join(", "), voices.display());
         let hearing: Vec<&str> =
             speechd::listen::RECOGNIZERS.iter().filter(|r| r.installed(&voices)).map(|r| r.id).collect();
         if !hearing.is_empty() {

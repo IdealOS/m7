@@ -558,13 +558,17 @@
       "description": "`ask`'s answer.",
       "properties": {
         "job": {
-          "description": "The `id` to look for in `watch`; none if the user cancelled.",
+          "description": "The `id` to look for in `watch`; none if the user cancelled, or saved\nit instead.",
           "format": "uint64",
           "minimum": 0,
           "type": [
             "integer",
             "null"
           ]
+        },
+        "saved": {
+          "description": "The user saved it as a PDF, which is among their documents now.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -1180,6 +1184,41 @@
         "size",
         "created",
         "refs"
+      ],
+      "type": "object"
+    },
+    "BodiesParams": {
+      "description": "Params of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Keep them apart (true) or in the JSON copy (false) from now on. Left out, it\nonly says how it is.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BodiesResult": {
+      "description": "Result of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Whether bodies are, or are being, kept apart from the JSON copy.",
+          "type": "boolean"
+        },
+        "left": {
+          "description": "While documents are being moved there: how many are still to be looked at.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "apart"
       ],
       "type": "object"
     },
@@ -2667,7 +2706,7 @@
       ]
     },
     "DocsResult": {
-      "description": "Result of `query` and `search`.",
+      "description": "Result of `query`.",
       "properties": {
         "docs": {
           "items": {
@@ -2687,6 +2726,30 @@
         "restoring"
       ],
       "type": "string"
+    },
+    "DrawSurfaceParams": {
+      "description": "Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top\nfirst and packed, in the shared memory whose descriptor comes with the request.\nIt's shown at the node's size, whatever its own. The answer (null) comes once\nit's been copied out, and the memory may be drawn into again.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "width",
+        "height"
+      ],
+      "type": "object"
     },
     "Drive": {
       "description": "A drive backupd can use: a plugged-in exFAT drive.",
@@ -3461,7 +3524,7 @@
           "type": "string"
         },
         "granted": {
-          "description": "When, in milliseconds since the Unix epoch.",
+          "description": "When, in milliseconds since the Unix epoch. For a document opened in the\napp, when it was last opened.",
           "format": "int64",
           "type": "integer"
         },
@@ -3483,6 +3546,10 @@
       "properties": {
         "app": {
           "type": "string"
+        },
+        "replace": {
+          "description": "Also take away what tools granted the app before and `rules` (which may\nthen be empty) doesn't list: installing an app passes this, so an update\nreplaces the permissions of the version before. What the user allowed, and\nthe documents session opened in the app, stay.",
+          "type": "boolean"
         },
         "rules": {
           "items": {
@@ -3580,11 +3647,11 @@
       "type": "object"
     },
     "Hit": {
-      "description": "One document `find` found: enough to list it, not the whole document.",
+      "description": "One document `find` or `search` found: enough to list it, not the whole document.",
       "properties": {
         "data": {
           "additionalProperties": true,
-          "description": "The fields asked for in `fields` that it has.",
+          "description": "The fields asked for (`fields`) that it has.",
           "type": "object"
         },
         "id": {
@@ -4871,6 +4938,45 @@
         "windows": {
           "items": {
             "$ref": "#/$defs/InspectWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "windows"
+      ],
+      "type": "object"
+    },
+    "KeepWindowParams": {
+      "description": "Params of `keep_window`: what the asking app's window `window` is showing, in a\nform of the app's own. After a restart, session's `kept` hands it back to the\napp, which can show it again. It goes when the window closes.",
+      "properties": {
+        "state": {
+          "description": "At most `MAX_KEPT` bytes (more is refused, and what was kept before goes\ntoo, being out of date); `None` keeps nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "KeptResult": {
+      "description": "Result of `kept`: what each window the asking app had before the restart was\nkeeping, in the order they opened (`None` for one that kept nothing). Empty if\nthe app was started any other way, or has asked already.",
+      "properties": {
+        "windows": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": "array"
         }
@@ -6338,7 +6444,7 @@
         },
         {
           "const": "surface",
-          "description": "Pixels drawn by service `service` for its session `id` (a web page from\n`web`, say), which the app opened. The compositor attaches to the session\nas the app (see `surface`), shows its frames at the node's size, and\nsends it the pointer and, while focused, the keyboard.",
+          "description": "Pixels drawn by service `service` for its session `id` (a web page from\n`web`, say), which the app opened. The compositor attaches to the session\nas the app (see `surface`), shows its frames at the node's size, and\nsends it the pointer and, while focused, the keyboard. Without a `service`,\nthe app draws the pixels itself, as the surface it offers as `id`\n(`OfferSurfaceParams`).",
           "type": "string"
         },
         {
@@ -6397,6 +6503,18 @@
       "required": [
         "node",
         "errors"
+      ],
+      "type": "object"
+    },
+    "OfferSurfaceParams": {
+      "description": "Params of the compositor's `offer_surface`, a streamed request: a surface the\napp draws, shown by its `surface` node with this `id` and no `service`. (The\nnewest such node, if there are several.) It lasts as long as the request.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -8362,7 +8480,7 @@
           ]
         },
         "orderBy": {
-          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\nkeep creation order.",
+          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\ngo by when they were created, in the last key's direction: newest first\nafter a `desc` key, and oldest first after an `asc` one or with no keys.",
           "items": {
             "$ref": "#/$defs/OrderBy"
           },
@@ -9431,6 +9549,22 @@
       },
       "type": "object"
     },
+    "SavePdfParams": {
+      "description": "Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless\nthe PDF gives one), and app `from` showed it (\"Mail\"), as its document's `Origin` says.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "from"
+      ],
+      "type": "object"
+    },
     "SaveTextParams": {
       "description": "Params of `save_text`: make file `name`, which mustn't be there yet, at the top of\nthe USB drive with this `serial`.",
       "properties": {
@@ -9529,6 +9663,18 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    },
+    "SavedPdf": {
+      "description": "Result of `save_pdf`: the PDF's document.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
       ],
       "type": "object"
     },
@@ -9890,6 +10036,13 @@
     "SearchParams": {
       "description": "Params of `search`: documents containing every word of `text`, best first.",
       "properties": {
+        "fields": {
+          "description": "The top-level fields of each document to return in the hit's `data` (none\nwhen empty: a title and a snippet are enough to list it).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "limit": {
           "description": "At most this many (default 100, at most 10,000).",
           "format": "uint32",
@@ -9912,6 +10065,21 @@
       },
       "required": [
         "text"
+      ],
+      "type": "object"
+    },
+    "SearchResult": {
+      "description": "Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`\ndoesn't look at titles apart).",
+      "properties": {
+        "docs": {
+          "items": {
+            "$ref": "#/$defs/Hit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "docs"
       ],
       "type": "object"
     },
@@ -10726,6 +10894,75 @@
         "message"
       ],
       "type": "object"
+    },
+    "SurfaceEvent": {
+      "description": "A part of `offer_surface`'s streamed answer.",
+      "oneOf": [
+        {
+          "description": "A node shows it, this many pixels big, `scale` of which make a logical one:\ntime to draw it. Again when the size changes, or another node shows it.",
+          "properties": {
+            "height": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "size",
+              "type": "string"
+            },
+            "scale": {
+              "format": "float",
+              "type": "number"
+            },
+            "width": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "height",
+            "scale"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Whether it can be seen now (see `VisibleParams`).",
+          "properties": {
+            "kind": {
+              "const": "visible",
+              "type": "string"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "visible"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The user did something to it.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/SurfaceInput"
+            },
+            "kind": {
+              "const": "input",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "event"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "SurfaceInput": {
       "description": "Something the user did to a surface. Positions are in the surface's pixels,\nfrom its top left.",
@@ -12902,6 +13139,63 @@
       ],
       "type": "object"
     },
+    "WebLitePage": {
+      "description": "A page, ready to show.",
+      "properties": {
+        "htmlTree": {
+          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
+        },
+        "pictures": {
+          "description": "The pictures it shows, in order, each once: what to ask `picture` for.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Where it came from, redirects followed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "htmlTree",
+        "pictures"
+      ],
+      "type": "object"
+    },
+    "WebLiteParams": {
+      "description": "What to fetch.",
+      "properties": {
+        "url": {
+          "description": "An `https:` address; an `http:` one is fetched as `https:`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "WebLitePicture": {
+      "description": "A page's picture, kept for about a day.",
+      "properties": {
+        "hash": {
+          "description": "Its blob, for the `html` node's `images`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash"
+      ],
+      "type": "object"
+    },
     "WentBack": {
       "description": "What a `go_back` or `restore` did.",
       "properties": {
@@ -13252,6 +13546,92 @@
           "type": "object"
         }
       ]
+    },
+    "WindowLayout": {
+      "description": "The apps' windows as the compositor has them: params of `windows`, and result\nof `saved_windows`. Desktop widgets and floating windows aren't in it.",
+      "properties": {
+        "windows": {
+          "description": "Bottom to top.",
+          "items": {
+            "$ref": "#/$defs/WindowPlace"
+          },
+          "type": "array"
+        },
+        "workspace": {
+          "description": "The workspace shown, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "WindowPlace": {
+      "description": "Where one of an app's windows is.",
+      "properties": {
+        "app": {
+          "description": "The app's id.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maximized": {
+          "type": "boolean"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "nth": {
+          "description": "Which of the app's windows it is, in the order they opened, from 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "description": "What the app keeps with it (`keep_window`), for `kept` to hand back.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "Its content area's size, likewise.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "Its frame's top left corner, in logical pixels: for a maximized window,\nwhere it goes back to.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "app",
+        "nth",
+        "x",
+        "y",
+        "width",
+        "height",
+        "workspace"
+      ],
+      "type": "object"
     },
     "WriteParams": {
       "description": "Params of `write`: bytes for the shell, as text (keys are text, or escape\nsequences, which are too).",
@@ -13717,6 +14097,10 @@
     "WEATHER_SERVICE": {
       "description": "The name weatherd claims.",
       "value": "weather"
+    },
+    "WEBLITE_SERVICE": {
+      "description": "The name weblited claims.",
+      "value": "weblite"
     },
     "WEB_SERVICE": {
       "description": "The name browser-host claims.",

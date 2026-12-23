@@ -255,6 +255,7 @@ impl<D: Docs> Engine<D> {
                 last_modified: st.last_modified.clone().filter(|_| current),
                 accept: Some(ACCEPT.into()),
                 max_body: None,
+                user_agent: None,
                 progress: false,
             }
         };
@@ -867,6 +868,7 @@ impl<D: Docs> Engine<D> {
             last_modified: None,
             accept: Some(ACCEPT_PAGE.into()),
             max_body: None,
+            user_agent: None,
             progress: false,
         };
         let fetch = self.fetch.clone();

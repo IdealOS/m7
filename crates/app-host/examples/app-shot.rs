@@ -463,6 +463,9 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if setup.fit {
         bridge.send(desktop.fit_window_to_content(window));
     }
+    // Drawn once, it restyles for the click (a list that had the focus loses
+    // it) and starts its fades, which then finish while it settles.
+    desktop.draw_list();
     serve_until_quiet(&mut desktop, &bridge, started)?;
     // A screen big enough for the window, before any hover: the pointer stays
     // on the screen, so text below its first size couldn't be hovered.
@@ -566,6 +569,18 @@ async fn start_services(
         claim(protocol::zim::SERVICE).await?,
         zimd::Zimd::new(zim_dir, tree),
     ));
+    // Simple web pages: one made-up site, its pages made into trees here. With
+    // APPSHOT_WEBLITE_BIN (a folder with net-fetch and weblite-worker), the real web.
+    let web: weblited::Fetcher = match std::env::var_os("APPSHOT_WEBLITE_BIN") {
+        Some(bin) => std::sync::Arc::new(fetch::helper::NetFetch {
+            program: Path::new(&bin).join("net-fetch"),
+            sandboxed: false,
+        }),
+        None => std::sync::Arc::new(weblited::fake::Site),
+    };
+    let web_lite =
+        weblited::Weblited::new(web, std::sync::Arc::new(|job, body| Ok(weblited::worker::work(job, body))));
+    tokio::task::spawn_local(weblited::serve(claim(protocol::weblite::SERVICE).await?, web_lite));
     // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
     let sched = schedd::Config { now: std::rc::Rc::new(|| NOW), ..Default::default() };
     let mut sched_store = schedd::Store::in_memory();
@@ -1122,7 +1137,7 @@ async fn serve_backup(bus: Client) {
         },
         sync: SyncStatus {
             on: true,
-            types: vec!["Todo".into()],
+            types: ["Todo", "Project", "Area", "TextDocument"].map(String::from).to_vec(),
             last: Some(SyncRun { at: NOW - 60_000, sent: 2, received: 5, changed: 3, skipped: 0 }),
             busy: false,
             error: None,
@@ -1214,6 +1229,11 @@ fn click(desktop: &mut Desktop, bridge: &bus::Bridge, x: f32, y: f32) {
 /// Serve the app until its window is open and nothing has happened for
 /// [`SETTLE`].
 fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Instant) -> Result<(), String> {
+    // The real web takes longer to answer than the stand-ins do.
+    let (settle, timeout) = match std::env::var_os("APPSHOT_WEBLITE_BIN") {
+        Some(_) => (Duration::from_secs(3), 3 * TIMEOUT),
+        None => (SETTLE, TIMEOUT),
+    };
     let mut last = Instant::now();
     loop {
         let calls: Vec<_> = bridge.calls().collect();
@@ -1225,11 +1245,11 @@ fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Insta
         }
         desktop.tick(Instant::now());
         // Images still decoding would show as placeholders.
-        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE && !desktop.decoding_images() {
+        if !desktop.apps.is_empty() && last.elapsed() >= settle && !desktop.decoding_images() {
             return Ok(());
         }
-        if started.elapsed() > TIMEOUT {
-            return Err(format!("no window from the app in {TIMEOUT:?}"));
+        if started.elapsed() > timeout {
+            return Err(format!("no window from the app in {timeout:?}"));
         }
         std::thread::sleep(Duration::from_millis(5));
     }

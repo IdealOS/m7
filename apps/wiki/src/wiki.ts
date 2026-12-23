@@ -11,6 +11,13 @@ export interface Visit {
   readonly path: string | null;
 }
 
+/** The page a window was showing before a restart, from what it kept. */
+export function visitKept(v: unknown): Visit | undefined {
+  const { archive, path } = (v ?? {}) as { archive?: unknown; path?: unknown };
+  if (typeof archive !== "string" || !(path === null || typeof path === "string")) return undefined;
+  return { archive, path };
+}
+
 /** The pages visited, oldest first, and which is shown. */
 export interface History {
   readonly visits: readonly Visit[];

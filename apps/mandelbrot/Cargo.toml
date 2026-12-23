@@ -1,0 +1,27 @@
+[package]
+name = "mandelbrot"
+description = "The Mandelbrot app: a WebAssembly app that draws its own pixels"
+publish = false
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+# (Only the generated code has any.)
+doctest = false
+
+[dependencies]
+serde_json = "1"
+wit-bindgen = { version = "0.64", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+# Function names stay, for the stacks of traps.
+strip = "debuginfo"
+
+# Built for WebAssembly, not with the workspace.
+[workspace]

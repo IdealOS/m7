@@ -82,8 +82,11 @@ mod pointer;
 mod prompts;
 mod readtext;
 mod requests;
+mod returning;
 mod richcopy;
 mod shortcuts;
+mod shots;
+mod speaking;
 mod surfaces;
 mod system;
 mod text;
@@ -92,6 +95,7 @@ mod workspaces;
 pub use devices::{Connected, DEVICE_PREFIX};
 pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
+pub use shots::{Job as ShotJob, Shot};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
 /// compositor sent.
@@ -151,6 +155,10 @@ pub enum Call {
     Background {
         value: Option<Value>,
     },
+    /// The `display.late_input` setting changed.
+    LateInput {
+        on: bool,
+    },
     /// The `display.gpu_overlap` setting changed.
     GpuOverlap {
         on: bool,
@@ -178,6 +186,11 @@ pub enum Call {
         on: bool,
     },
     /// The `appearance.minimize_effect` setting changed.
+    /// The windows of the apps session is starting again, from before a restart
+    /// (its answer to `saved_windows`).
+    SavedWindows {
+        layout: protocol::session::WindowLayout,
+    },
     MinimizeEffect {
         how: crate::winanim::MinimizeEffect,
     },
@@ -273,6 +286,14 @@ pub enum Call {
     SurfacePart {
         node: NodeId,
         part: Value,
+        fds: Vec<std::os::fd::OwnedFd>,
+    },
+    /// A frame of a surface the app draws itself, in the shared memory that came
+    /// with it ([`protocol::surface::DrawSurfaceParams`]).
+    DrawSurface {
+        id: u64,
+        from: Option<Sender>,
+        params: Value,
         fds: Vec<std::os::fd::OwnedFd>,
     },
     /// Surface node `node`'s attachment ended (or couldn't be made).
@@ -426,12 +447,18 @@ pub enum Out {
     /// launching one). Its answer comes back as [`Call::Reply`] with `token`; 0
     /// means the answer isn't needed.
     Request { token: u64, to: String, method: String, params: Value },
+    /// Have `speech` say something (`params` for `speak`). Answered as a request is,
+    /// but only once it has all been heard, so it may take minutes.
+    Speak { token: u64, params: Value },
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
     /// Write a file off this thread, store it in `db`, and answer request `id` with
     /// where it is.
     Export { id: u64, job: Box<exports::Job> },
+    /// Write a screenshot off this thread, after those before it, and answer request
+    /// `id` once it's whole.
+    Screenshot { id: u64, job: Box<shots::Job> },
     /// Read the source app `app` was installed with, and answer request `id` with
     /// its files' names and the text of `file`, if given (see [`crate::source`]).
     ReadSource { id: u64, app: String, file: Option<String> },
@@ -527,6 +554,8 @@ enum Pending {
     Printer { id: u64, printer: String },
     /// Clipboard history's clips past the most it keeps, to delete.
     OldClips,
+    /// Saying a part of the selected text aloud.
+    Speech,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -863,15 +892,6 @@ const SCROLL_STEP: f32 = 40.0;
 /// double-click, which activates the row.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
-/// A screenshot asked for: request `id`, cropped to `crop` (logical pixels), written
-/// to `fd` as a PNG.
-#[derive(Debug)]
-pub struct Shot {
-    id: u64,
-    crop: Option<Rect>,
-    fd: std::os::fd::OwnedFd,
-}
-
 pub struct Desktop {
     pub scene: Scene,
     /// Building draw lists since [`Desktop::take_phases`] last took it.
@@ -994,6 +1014,10 @@ pub struct Desktop {
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
+    /// The selected text being said aloud (see `speaking`).
+    speaking: Option<speaking::Speaking>,
+    /// The web page asked for its selection, to say it.
+    asked_page: Option<speaking::AskedPage>,
     next_token: u64,
     /// What audiod last said it's playing, for the media control and keys.
     audio: Option<Box<protocol::audio::AudioStatus>>,
@@ -1005,6 +1029,8 @@ pub struct Desktop {
     /// Screenshots waiting for the backend, where it reads them back from the display
     /// (`captures`).
     shots: Vec<Shot>,
+    /// How many screenshots are waiting or being written.
+    shot_places: shots::Place,
     captures: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
@@ -1096,6 +1122,9 @@ pub struct Desktop {
     term_click: Option<(NodeId, terminal::Place, u8, Instant)>,
     /// Surface nodes' sessions and buffers.
     surfaces: HashMap<NodeId, surface::View>,
+    /// The surfaces apps draw themselves, by app ([`crate::apps::owner_name`]) and
+    /// id: the `offer_surface` request each is, whose parts tell the app about it.
+    offers: HashMap<(String, String), u64>,
     /// The bytes of each root child's buffers (a window's frame's) as last drawn,
     /// which the backend passes on from its renderer: for the inspector.
     buffer_bytes: HashMap<NodeId, u64>,
@@ -1131,6 +1160,9 @@ pub struct Desktop {
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
     /// `--gpu-overlap` until it's read.
     gpu_overlap: bool,
+    /// The KMS backend starts a frame as late as it can, to draw it from newer input:
+    /// the `display.late_input` setting, or `--late-input` until it's read.
+    late_input: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
     /// `display.background_plane` setting, or `--background-plane` until it's read;
     /// on by default).
@@ -1168,6 +1200,8 @@ pub struct Desktop {
     asked_closes: Vec<closing::AskedCloses>,
     /// How long they have to (`window.close_grace_ms`).
     close_grace: std::time::Duration,
+    /// Where windows were before a restart, and telling session where they are.
+    returning: returning::Returning,
 }
 
 impl Desktop {
@@ -1245,12 +1279,15 @@ impl Desktop {
             menu: None,
             switcher_until: None,
             pending: HashMap::new(),
+            speaking: None,
+            asked_page: None,
             next_token: 1,
             audio: None,
             backup_problem: false,
             muted_from: None,
             outbox: Vec::new(),
             shots: Vec::new(),
+            shot_places: shots::Place::default(),
             captures: false,
             images: HashMap::new(),
             shader_epoch: Instant::now(),
@@ -1275,6 +1312,7 @@ impl Desktop {
             sleep: Sleep::default(),
             reverse_scroll: false,
             minimize_effect: crate::winanim::MinimizeEffect::default(),
+            returning: returning::Returning::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             pointer_keys: PointerKeys::default(),
@@ -1295,6 +1333,7 @@ impl Desktop {
             terms: HashMap::new(),
             term_click: None,
             surfaces: HashMap::new(),
+            offers: HashMap::new(),
             buffer_bytes: HashMap::new(),
             surface_press: None,
             pixel_scale: 1.0,
@@ -1308,6 +1347,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: true,
+            late_input: false,
             background_plane: true,
             curve_overlay: false,
             night: crate::night::NightShift::default(),
@@ -1505,6 +1545,15 @@ impl Desktop {
     /// The picture is the same, so nothing is redrawn for it.
     pub fn set_gpu_overlap(&mut self, on: bool) {
         self.gpu_overlap = on;
+    }
+
+    /// Start frames as late as they can be (see [`crate::pacing`]).
+    pub fn set_late_input(&mut self, on: bool) {
+        self.late_input = on;
+    }
+
+    pub fn late_input(&self) -> bool {
+        self.late_input
     }
 
     /// Whether the KMS backend flips to a frame once it's submitted.
@@ -2137,6 +2186,7 @@ impl Desktop {
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
+            (Pending::Speech, result) => self.spoken(token, result),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (Pending::Printers { id }, result) => {

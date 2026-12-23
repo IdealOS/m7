@@ -17,3 +17,4 @@ node_modules/
 /build-stamp.env
 spikes/loro-interop/js/node_modules/
 spikes/loro-interop/js/package-lock.json
+/apps/*/target/

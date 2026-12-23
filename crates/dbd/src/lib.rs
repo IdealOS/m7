@@ -1,12 +1,15 @@
 //! The `db` service: [`db::Store`] on the bus.
 //!
 //! The store is synchronous (SQLite), so it runs on its own thread; the bus side
-//! sends it one job per request and answers when the job is done. Requests are
-//! handled one at a time, in the order they arrive.
+//! sends it one job per request and answers when the job is done. Those are handled
+//! one at a time, in the order they arrive. Requests that only read go to threads
+//! with connections of their own instead ([`readers`]), and see every write sent
+//! before them; an in-memory store has none, and handles reads in turn too.
 //!
 //! Live queries (`watch`) are streamed requests. The store's thread keeps them in
-//! [`db::Watches`]; a write asks for a flush, which runs [`BATCH`] later, so every
-//! write in between is covered by one re-run and one part per live query. A cancel
+//! [`db::Watches`]; a write asks for a flush, which runs at once, or [`BATCH`] after the
+//! last one if that's later, so while writes keep coming those in between are covered
+//! by one re-run and one part per live query. A cancel
 //! (which the broker also sends when the caller disconnects) stops it.
 //!
 //! Each change is recorded with its origin: the requester's app id or service
@@ -30,23 +33,23 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use db::access::Scope;
 use db::{Blobs, Error, Store, Watches};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
-    AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
-    ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
-    DocsResult, EraseParams, EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams,
-    GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_ERASE,
-    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query,
-    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SpliceParams,
-    StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
-    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
-    TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
-    VacuumResult, VersionInfo, WatchEvent, code, method,
+    AtParams, AtResult, BacklinkInfo, BlobInfo, BodiesParams, BodiesResult, CacheBlobParams,
+    CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult, CreateParams,
+    DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams, EraseResult, FieldChangeInfo,
+    FindParams, FindResult, GoBackParams, GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo,
+    LinksResult, MAX_BLOB_BYTES, MAX_ERASE, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams,
+    MissingBlobsResult, PinParams, Query, RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES,
+    SchemasResult, SearchParams, SearchResult, SpliceParams, StatsResult, SyncImportParams, SyncImported,
+    SyncOutgoing, SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
+    TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
+    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -56,9 +59,11 @@ use tokio::sync::{Notify, mpsc, oneshot};
 
 mod backgrounds;
 mod disk;
+mod readers;
 pub mod restore_points;
 use bus_client::service::{error, parse, to_value};
 use disk::now_ms;
+use readers::{Pool, Readers, Writes};
 use restore_points::RestorePoints;
 
 /// Who a change is recorded as coming from.
@@ -264,10 +269,10 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             // Found, then filtered, so an app may get fewer than `limit`.
             let p: SearchParams = parse(params)?;
             let found = store
-                .search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT))
+                .search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT), &p.fields)
                 .map_err(err)?;
             let docs = found.into_iter().filter(|d| check(store, scope, &d.id, false).is_ok()).collect();
-            reply(Ok(DocsResult { docs }))
+            reply(Ok(SearchResult { docs }))
         }
         method::FIND => {
             // Found, then filtered, as `search` is.
@@ -325,6 +330,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         method::GO_BACK
         | method::TRIM
         | method::VACUUM
+        | method::BODIES
         | method::SYNC_TYPES
         | method::SET_SYNC_TYPES
         | method::SYNC_OUTGOING
@@ -373,8 +379,9 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
         method::QUERY => reply(store.query(&parse::<Query>(params)?).map(|docs| DocsResult { docs })),
         method::SEARCH => {
             let p: SearchParams = parse(params)?;
-            let docs = store.search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT));
-            reply(docs.map(|docs| DocsResult { docs }))
+            let limit = p.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
+            let docs = store.search(&p.text, p.doc_type.as_deref(), limit, &p.fields);
+            reply(docs.map(|docs| SearchResult { docs }))
         }
         method::FIND => reply(store.find(&parse::<FindParams>(params)?).map(|hits| FindResult { hits })),
         method::HISTORY => {
@@ -489,8 +496,9 @@ fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
     }
 }
 
-/// How long changes collect before live queries are re-run, so a burst of writes
-/// becomes one part per live query rather than one per write.
+/// The least time from one re-run of the live queries to the next, so a burst of
+/// writes becomes a few parts per live query rather than one per write. A write with
+/// none that shortly before it is shown at once.
 pub const BATCH: Duration = Duration::from_millis(16);
 
 /// How often dbd compacts history, and how long after starting it first does, so
@@ -528,6 +536,15 @@ const OPTIMIZE_FIRST: Duration = Duration::from_secs(10 * 60);
 /// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
 pub const VACUUM_MARGIN: u64 = 64 << 20;
 
+/// How long after starting dbd goes on moving documents' bodies, if it was (see
+/// [`db::bodies`]).
+const MOVE_BODIES_FIRST: Duration = Duration::from_secs(20);
+
+/// Pages given back at a time to the file system after the daily compaction, and
+/// the pause between.
+const RELEASE_PAGES: u32 = 256;
+const RELEASE_PAUSE: Duration = Duration::from_millis(250);
+
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -557,8 +574,9 @@ enum Job {
     /// The request `id` was cancelled (or its caller went away): stop its live
     /// query, if it has one.
     Unwatch { id: u64 },
-    /// Re-run the live queries that changes since the last flush could affect.
-    Flush,
+    /// Re-run the live queries that changes since the last flush could affect, and
+    /// say when that's done.
+    Flush(oneshot::Sender<()>),
     /// Refresh query statistics.
     Check,
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
@@ -577,6 +595,85 @@ enum Job {
     /// Give a batch of documents title rows for `find`; answered with whether
     /// there are more.
     FillTitles(oneshot::Sender<bool>),
+    /// Move a few documents' bodies to where they're to be kept, answered with
+    /// whether there are more.
+    MoveBodies(oneshot::Sender<bool>),
+    /// Give some free pages back, answered with whether there are more.
+    ReleasePages(oneshot::Sender<bool>),
+}
+
+/// The way to the store's thread, counting the writes that go there for the reads
+/// that come after them.
+#[derive(Clone)]
+struct Jobs {
+    queue: mpsc::Sender<(Instant, Job)>,
+    writes: Arc<Writes>,
+}
+
+impl Jobs {
+    async fn send(&self, job: Job) -> Result<(), Gone> {
+        self.count(&job);
+        self.queue.send((Instant::now(), job)).await.map_err(|_| Gone)
+    }
+
+    fn blocking_send(&self, job: Job) -> Result<(), Gone> {
+        self.count(&job);
+        self.queue.blocking_send((Instant::now(), job)).map_err(|_| Gone)
+    }
+
+    fn count(&self, job: &Job) {
+        if readers::is_write(job) {
+            self.writes.sent();
+        }
+    }
+
+    fn downgrade(&self) -> WeakJobs {
+        WeakJobs { queue: self.queue.downgrade(), writes: self.writes.clone() }
+    }
+}
+
+/// [`Jobs`] that don't keep the store's thread running.
+#[derive(Clone)]
+struct WeakJobs {
+    queue: mpsc::WeakSender<(Instant, Job)>,
+    writes: Arc<Writes>,
+}
+
+impl WeakJobs {
+    fn upgrade(&self) -> Option<Jobs> {
+        self.queue.upgrade().map(|queue| Jobs { queue, writes: self.writes.clone() })
+    }
+}
+
+/// The store's thread has ended.
+struct Gone;
+
+/// Run `flush` whenever a write has asked for one, until it fails: at once, or
+/// [`BATCH`] after the last one was done if that's later. From when it was done, not
+/// asked for: one can take longer than that, and writes that keep coming would then
+/// each have their own.
+///
+/// Every write is covered. It asks once it's made, and one asking while a flush is
+/// queued or running leaves a permit in `asked` for another.
+async fn flush_after_writes<F>(asked: &Notify, mut flush: impl FnMut() -> F)
+where
+    F: Future<Output = Result<(), Gone>>,
+{
+    let mut next = tokio::time::Instant::now();
+    loop {
+        asked.notified().await;
+        tokio::time::sleep_until(next).await;
+        // The flush covers the writes that asked while this waited, too.
+        let mut more = std::pin::pin!(asked.notified());
+        if more.as_mut().enable() {
+            // At once. Only dropped, it would give the permit back.
+            more.await;
+        }
+        if flush().await.is_err() {
+            return;
+        }
+        next = tokio::time::Instant::now() + BATCH;
+    }
 }
 
 /// What the store's thread sends back for a live query.
@@ -589,10 +686,14 @@ enum Part {
 
 /// Serve `store` on `bus`, which must already have claimed the `db` name, until
 /// the connection closes. Fails only if the blob directory can't be made.
-pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
+pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), String> {
+    // Without it SQLite checkpoints inside commits, as slow as that can be.
+    if let Err(e) = store.checkpoint_in_background(db::checkpoint::Limits::default()) {
+        log::error!("dbd: no background checkpoints: {e}");
+    }
     // Damaged restore points mustn't keep the database from being served.
     let db_file = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from);
-    let points = db_file.zip(config.points.as_ref()).and_then(|(db, dir)| {
+    let points = db_file.clone().zip(config.points.as_ref()).and_then(|(db, dir)| {
         RestorePoints::open(dir, db)
             .map(Arc::new)
             .inspect_err(|e| log::error!("dbd: no restore points: {e}"))
@@ -613,15 +714,33 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         log::error!("dbd: checking for documents without titles: {e}");
         false
     });
+    let moving_bodies = store.bodies_layout().map(|l| l.left.is_some()).unwrap_or_else(|e| {
+        log::error!("dbd: checking where documents' bodies are: {e}");
+        false
+    });
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let (jobs, queue) = mpsc::channel::<Job>(256);
+    let writes = Arc::new(Writes::default());
+    let (queue_tx, queue) = mpsc::channel(256);
+    let jobs = Jobs { queue: queue_tx, writes: writes.clone() };
+    // Without them the store's thread reads too.
+    let pool = db_file.and_then(|db| {
+        Pool::start(db, blobs.clone(), writes.clone())
+            .inspect_err(|e| log::error!("dbd: no connections for reads: {e}"))
+            .ok()
+    });
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
     let flush = Arc::new(Notify::new());
+    let bodies = Arc::new(Notify::new());
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
         let points = points.clone();
-        std::thread::spawn(move || work(Worker { store, points, blobs }, queue, parts_tx, &flush))
+        let readers = pool.as_ref().map(|p| p.readers.clone());
+        let bodies = bodies.clone();
+        std::thread::spawn(move || {
+            work(Worker { store, points, blobs, readers, bodies }, queue, parts_tx, &flush, &writes);
+            writes.end();
+        })
     };
 
     // Indexes too slow to build before serving are built now, one at a time.
@@ -653,6 +772,29 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             log::info!("dbd: titles filled in in {:.1} s", started.elapsed().as_secs_f64());
         });
     }
+
+    // Documents' bodies are moved when asked, a few at a time, with a pause as long
+    // as each batch took: the rest of the store's work gets half its time.
+    let weak_jobs = jobs.downgrade();
+    tokio::spawn(async move {
+        if moving_bodies {
+            tokio::time::sleep(MOVE_BODIES_FIRST).await;
+            bodies.notify_one();
+        }
+        loop {
+            bodies.notified().await;
+            let started = tokio::time::Instant::now();
+            loop {
+                let batch = tokio::time::Instant::now();
+                match ask(&weak_jobs, Job::MoveBodies).await {
+                    Ok(true) => tokio::time::sleep(batch.elapsed()).await,
+                    Ok(false) => break,
+                    Err(Gone) => return,
+                }
+            }
+            log::info!("dbd: moved documents' bodies in {:.0} s", started.elapsed().as_secs_f64());
+        }
+    });
 
     // Restore points. The task ends with the runtime or the store's thread.
     if let Some(points) = points {
@@ -699,21 +841,25 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             if jobs.send(Job::Compact).await.is_err() {
                 break;
             }
+            drop(jobs);
+            while let Ok(true) = ask(&weak_jobs, Job::ReleasePages).await {
+                tokio::time::sleep(RELEASE_PAUSE).await;
+            }
         }
     });
 
-    // Writes ask for a flush; one runs BATCH later, covering every write since.
     // Holds only a weak sender, so it doesn't keep the store's thread running.
     let weak_jobs = jobs.downgrade();
     tokio::spawn(async move {
-        loop {
-            flush.notified().await;
-            tokio::time::sleep(BATCH).await;
-            let Some(jobs) = weak_jobs.upgrade() else { break };
-            if jobs.send(Job::Flush).await.is_err() {
-                break;
+        flush_after_writes(&flush, || {
+            let jobs = weak_jobs.upgrade();
+            async {
+                let (done, flushed) = oneshot::channel();
+                jobs.ok_or(Gone)?.send(Job::Flush(done)).await?;
+                flushed.await.map_err(|_| Gone)
             }
-        }
+        })
+        .await;
     });
 
     // It holds a connection handle, so it must end with serve (dropped or not),
@@ -809,12 +955,25 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             // nobody wants; a live query stops.
             (Incoming::Cancel { id }, _) => Job::Unwatch { id },
         };
-        if jobs.send(job).await.is_err() {
-            break;
+        let reads = match &job {
+            Job::Call { method, .. } => readers::is_read(method),
+            Job::GetBlob { .. } => true,
+            _ => false,
+        };
+        match &pool {
+            Some(pool) if reads => pool.send(job).await,
+            _ if jobs.send(job).await.is_err() => break,
+            _ => {}
         }
     }
     drop(jobs);
-    let _ = tokio::task::spawn_blocking(move || worker.join()).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = worker.join();
+        if let Some(pool) = pool {
+            pool.finish();
+        }
+    })
+    .await;
     Ok(())
 }
 
@@ -825,6 +984,10 @@ fn may_store(caller: &Caller, grants: &Grants) -> bool {
         Caller::App(app) => scope(app, grants).has(perm::capability::STORAGE),
         Caller::ViewAs { .. } => false,
     }
+}
+
+fn cache_denied(method: &str) -> BusError {
+    denied(format!("only Settings (with the storage capability) may {method}"))
 }
 
 /// Aborts a task when dropped.
@@ -838,7 +1001,7 @@ impl Drop for AbortOnDrop {
 
 /// Pass permd's grant tables to the store's thread: the current one, then each
 /// published change. Older tables than one already passed are skipped.
-async fn follow_grants(bus: Client, jobs: mpsc::WeakSender<Job>) {
+async fn follow_grants(bus: Client, jobs: WeakJobs) {
     let mut sub = match bus.subscribe(perm::GRANTS_TOPIC).await {
         Ok(s) => s,
         Err(e) => {
@@ -899,7 +1062,7 @@ async fn respond(bus: &Client, id: u64, answer: Result<Value, BusError>, fds: Ve
 }
 
 /// Store the file passed with `put_blob` request `id`, then record it.
-async fn put_blob(bus: Client, jobs: mpsc::Sender<Job>, blobs: Arc<Blobs>, id: u64, fds: Vec<OwnedFd>) {
+async fn put_blob(bus: Client, jobs: Jobs, blobs: Arc<Blobs>, id: u64, fds: Vec<OwnedFd>) {
     let reply = answer_later(&bus, id);
     let mut fds = fds.into_iter();
     let (Some(fd), None) = (fds.next(), fds.next()) else {
@@ -935,15 +1098,53 @@ fn reply_err(e: Error) -> Result<Value, BusError> {
     reply::<()>(Err(e))
 }
 
-/// What the store's thread owns.
+/// Send the store's thread a job that says whether there's more of it to do.
+async fn ask(jobs: &WeakJobs, job: impl FnOnce(oneshot::Sender<bool>) -> Job) -> Result<bool, Gone> {
+    let (more, answer) = oneshot::channel();
+    jobs.upgrade().ok_or(Gone)?.send(job(more)).await?;
+    answer.await.map_err(|_| Gone)
+}
+
+/// What the store's thread owns, and each reader (without the restore points and
+/// the readers).
 struct Worker {
     store: Store,
     /// Restore points; none for an in-memory store, or if they couldn't be opened.
     points: Option<Arc<RestorePoints>>,
     blobs: Arc<Blobs>,
+    /// The connections reads have; none if it does those itself.
+    readers: Option<Arc<Readers>>,
+    /// Told when documents' bodies are to be moved.
+    bodies: Arc<Notify>,
 }
 
 impl Worker {
+    /// One of the methods that only read ([`readers::is_read`]).
+    fn read(
+        &mut self,
+        caller: &Caller,
+        grants: &Grants,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, BusError> {
+        match method {
+            method::STATS | method::USAGE if may_store(caller, grants) => self.storage_method(method, params),
+            method::CACHE_USAGE if may_store(caller, grants) => {
+                reply(self.store.cache_usage().map(|u| CacheUsageResult { blobs: u.blobs, bytes: u.bytes }))
+            }
+            method::CACHE_USAGE => Err(cache_denied(method)),
+            method::MISSING_BLOBS => self.missing_blobs(params),
+            _ => handle(&mut self.store, caller, grants, method, params),
+        }
+    }
+
+    /// Have the readers plan their queries with the statistics just gathered.
+    fn new_statistics(&self) {
+        if let Some(r) = &self.readers {
+            r.new_statistics();
+        }
+    }
+
     /// `stats` and `usage`.
     fn storage_method(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
@@ -1120,6 +1321,24 @@ impl Worker {
         }))
     }
 
+    /// `bodies`: where documents' large fields are kept.
+    fn bodies(&mut self, params: Value) -> Result<Value, BusError> {
+        let p: BodiesParams = parse(params)?;
+        let layout = match p.apart {
+            None => self.store.bodies_layout(),
+            Some(apart) => self.store.keep_bodies_apart(apart),
+        };
+        let layout = layout.map_err(err)?;
+        if p.apart.is_some() && layout.left.is_some() {
+            log::info!(
+                "dbd: moving documents' bodies {} the JSON copy",
+                if layout.apart { "out of" } else { "back into" }
+            );
+            self.bodies.notify_one();
+        }
+        Ok(to_value(BodiesResult { apart: layout.apart, left: layout.left }))
+    }
+
     /// Rewrite the database file without its free pages, if there's room for the
     /// copy.
     fn vacuum(&mut self) -> Result<Value, BusError> {
@@ -1138,7 +1357,10 @@ impl Worker {
             }
         }
         let started = std::time::Instant::now();
-        let done = self.store.vacuum();
+        let done = {
+            let _closed = self.readers.as_ref().map(|r| r.close());
+            self.store.vacuum()
+        };
         if let Ok(v) = &done {
             log::info!(
                 "dbd: vacuumed the database from {} to {} MB in {:.0?}",
@@ -1264,13 +1486,16 @@ impl Worker {
     }
 }
 
-/// The store's thread: runs jobs in order until the queue closes.
-/// A job on the store's thread that takes longer than this is logged when it
-/// finishes: nothing else is answered meanwhile, so callers time out.
+/// A job that takes longer than this is logged as a warning when it finishes: on the
+/// store's thread nothing else is written meanwhile, so callers time out.
 const SLOW_JOB: Duration = Duration::from_secs(2);
 
+/// One that takes longer than this, with its wait, is logged for debugging: long
+/// enough to notice.
+const LATE_JOB: Duration = Duration::from_millis(100);
+
 /// Erase the mail deleted long enough ago, a batch at a time, logging what went.
-async fn purge(jobs: &mpsc::WeakSender<Job>) {
+async fn purge(jobs: &WeakJobs) {
     let started = tokio::time::Instant::now();
     let mut total = db::Purged::default();
     let mut after = 0;
@@ -1307,14 +1532,18 @@ async fn purge(jobs: &mpsc::WeakSender<Job>) {
     }
 }
 
-/// Logs the job it was started for if that took longer than [`SLOW_JOB`].
+/// Logs the job it was started for if that took longer than [`SLOW_JOB`] or
+/// [`LATE_JOB`].
 struct SlowJob {
-    started: std::time::Instant,
+    /// How long it waited its turn.
+    waited: Duration,
+    started: Instant,
     what: String,
 }
 
 impl SlowJob {
-    fn start(job: &Job) -> SlowJob {
+    fn start(job: &Job, sent: Instant) -> SlowJob {
+        let started = Instant::now();
         let short = |v: &Value| {
             let t = v.to_string();
             match t.char_indices().nth(300) {
@@ -1327,7 +1556,7 @@ impl SlowJob {
             Job::Watch { caller, params, .. } => format!("watch for {caller:?}: {}", short(params)),
             Job::Grants(_) => "grants changed".into(),
             Job::Unwatch { .. } => "unwatch".into(),
-            Job::Flush => "refreshing live queries".into(),
+            Job::Flush(_) => "refreshing live queries".into(),
             Job::Check => "hourly check".into(),
             Job::Purge { .. } => "erasing deleted mail".into(),
             Job::Compact => "compact".into(),
@@ -1336,8 +1565,10 @@ impl SlowJob {
             Job::BuildingIndex(_) => "building index".into(),
             Job::IndexBuilt(index) => format!("index {} built", index.name),
             Job::FillTitles(_) => "fill titles".into(),
+            Job::MoveBodies(_) => "moving bodies".into(),
+            Job::ReleasePages(_) => "giving pages back".into(),
         };
-        SlowJob { started: std::time::Instant::now(), what }
+        SlowJob { waited: started - sent, started, what }
     }
 }
 
@@ -1346,15 +1577,28 @@ impl Drop for SlowJob {
         let took = self.started.elapsed();
         if took >= SLOW_JOB {
             log::warn!("dbd: slow: {:.1} s on {}", took.as_secs_f64(), self.what);
+        } else if took + self.waited >= LATE_JOB {
+            log::debug!("dbd: {took:.0?} after waiting {:.0?} on {}", self.waited, self.what);
         }
     }
 }
 
+/// Counts a write as done when dropped.
+struct Done<'a>(&'a Writes);
+
+impl Drop for Done<'_> {
+    fn drop(&mut self) {
+        self.0.done();
+    }
+}
+
+/// The store's thread: runs jobs in order until the queue closes.
 fn work(
     mut w: Worker,
-    mut queue: mpsc::Receiver<Job>,
+    mut queue: mpsc::Receiver<(Instant, Job)>,
     parts: mpsc::UnboundedSender<(u64, Part)>,
     flush: &Notify,
+    writes: &Writes,
 ) {
     let mut grants = Grants::new();
     // The app behind each of its live queries, and the query it asked for.
@@ -1368,14 +1612,13 @@ fn work(
             return;
         }
     };
-    while let Some(job) = queue.blocking_recv() {
-        let _slow = SlowJob::start(&job);
+    while let Some((sent, job)) = queue.blocking_recv() {
+        let _slow = SlowJob::start(&job, sent);
+        let _done = readers::is_write(&job).then(|| Done(writes));
         match job {
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
-                    method::STATS | method::USAGE if may_store(&caller, &grants) => {
-                        w.storage_method(&method, params)
-                    }
+                    m if readers::is_read(m) => w.read(&caller, &grants, m, params),
                     method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
                         w.points_method(&method)
                     }
@@ -1402,15 +1645,10 @@ fn work(
                         w.trim(origin, params)
                     }
                     method::VACUUM if matches!(caller, Caller::System(_)) => w.vacuum(),
+                    method::BODIES if matches!(caller, Caller::System(_)) => w.bodies(params),
                     method::CACHE_BLOB if matches!(caller, Caller::System(_)) => w.cache_blob(params),
-                    method::CACHE_USAGE if may_store(&caller, &grants) => crate::reply(
-                        w.store.cache_usage().map(|u| CacheUsageResult { blobs: u.blobs, bytes: u.bytes }),
-                    ),
                     method::CLEAR_CACHE if may_store(&caller, &grants) => w.clear_cache(),
-                    method::CACHE_USAGE | method::CLEAR_CACHE => {
-                        Err(denied(format!("only Settings (with the storage capability) may {method}")))
-                    }
-                    method::MISSING_BLOBS => w.missing_blobs(params),
+                    method::CLEAR_CACHE => Err(cache_denied(&method)),
                     method::SYNC_TYPES
                     | method::SET_SYNC_TYPES
                     | method::SYNC_OUTGOING
@@ -1431,6 +1669,7 @@ fn work(
                 if let Err(e) = w.store.optimize() {
                     log::error!("dbd: refreshing query statistics: {e}");
                 }
+                w.new_statistics();
             }
             Job::Purge { after, done } => {
                 let _ = done.send(w.purge(after));
@@ -1455,6 +1694,7 @@ fn work(
                 if let Err(e) = w.store.index_built(&index) {
                     log::error!("dbd: gathering statistics on index {}: {e}", index.name);
                 }
+                w.new_statistics();
             }
             Job::FillTitles(more) => {
                 let filled = w.store.fill_titles(db::find::FILL_BATCH).unwrap_or_else(|e| {
@@ -1465,6 +1705,20 @@ fn work(
                 });
                 let _ = more.send(filled);
             }
+            Job::MoveBodies(more) => {
+                let left = w.store.move_bodies().unwrap_or_else(|e| {
+                    log::warn!("dbd: moving documents' bodies: {e}");
+                    matches!(e, Error::Busy)
+                });
+                let _ = more.send(left);
+            }
+            Job::ReleasePages(more) => {
+                let left = w.store.release_pages(RELEASE_PAGES).unwrap_or_else(|e| {
+                    log::warn!("dbd: giving free pages back: {e}");
+                    false
+                });
+                let _ = more.send(left);
+            }
             Job::Grants(table) => {
                 // Re-run the live queries of every app whose grants changed.
                 let changed: Vec<(u64, Query)> = app_watches
@@ -1473,6 +1727,9 @@ fn work(
                     .map(|(&id, (app, q))| (id, scope(app, &table).query(q)))
                     .collect();
                 grants = table;
+                if let Some(r) = &w.readers {
+                    r.set_grants(&grants);
+                }
                 // A reader that may no longer look stops.
                 viewers.retain(|&id, by| match may_view(by, &grants) {
                     Ok(()) => true,
@@ -1529,7 +1786,10 @@ fn work(
                 app_watches.remove(&id);
                 viewers.remove(&id);
             }
-            Job::Flush => send_parts(&parts, watches.refresh(&w.store)),
+            Job::Flush(done) => {
+                send_parts(&parts, watches.refresh(&w.store));
+                let _ = done.send(());
+            }
         }
     }
 }
@@ -1545,11 +1805,7 @@ const BUILD_RETRY: Duration = Duration::from_secs(10);
 /// as it takes the store can't write: writes fail fast as `busy`. Reads and live
 /// queries carry on (WAL readers don't wait for the writer), answered without the
 /// index until it's done.
-fn build_indexes(
-    builder: &db::schemas::IndexBuilder,
-    missing: Vec<db::schemas::Index>,
-    jobs: &mpsc::WeakSender<Job>,
-) {
+fn build_indexes(builder: &db::schemas::IndexBuilder, missing: Vec<db::schemas::Index>, jobs: &WeakJobs) {
     // Jobs for the store's thread, in order; false once it has gone.
     let send = |job| jobs.upgrade().is_some_and(|jobs| jobs.blocking_send(job).is_ok());
     for index in missing {
@@ -1615,5 +1871,69 @@ fn send_parts(
             }
         }
         Err(e) => log::error!("dbd: refreshing live queries: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    /// Make a write at each of `at` (ms, in order), with flushes that take `takes` ms.
+    /// Returns when each flush started, and how many writes there were by then.
+    async fn flushes(at: &[u64], takes: u64) -> Vec<(u64, usize)> {
+        let start = tokio::time::Instant::now();
+        let asked = Notify::new();
+        let (made, seen) = (Cell::new(0), RefCell::new(Vec::new()));
+        let writes = async {
+            for &ms in at {
+                tokio::time::sleep_until(start + Duration::from_millis(ms)).await;
+                made.set(made.get() + 1);
+                asked.notify_one();
+            }
+            // Long enough for any flush still to come.
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        };
+        let flush = || {
+            seen.borrow_mut().push((start.elapsed().as_millis() as u64, made.get()));
+            async {
+                tokio::time::sleep(Duration::from_millis(takes)).await;
+                Ok(())
+            }
+        };
+        tokio::select! {
+            biased; // a write goes before a flush at the same time
+            () = writes => {}
+            () = flush_after_writes(&asked, flush) => unreachable!("no flush fails"),
+        }
+        seen.into_inner()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lone_write_is_flushed_at_once() {
+        // Also the next, once BATCH has passed.
+        assert_eq!(flushes(&[100, 200, 217], 0).await, [(100, 1), (200, 2), (217, 3)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_burst_is_flushed_once_a_batch_and_its_last_write_covered() {
+        // 50 writes a millisecond apart, and none for those already covered.
+        let at: Vec<u64> = (100..150).collect();
+        assert_eq!(flushes(&at, 0).await, [(100, 1), (116, 17), (132, 33), (148, 49), (164, 50)]);
+        // All at once: one straight away, and at most one more.
+        let seen = flushes(&[100; 50], 0).await;
+        assert!(seen.len() <= 2, "{seen:?}");
+        assert_eq!(seen.last().unwrap().1, 50, "{seen:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_flushes_leave_a_batch_between_them() {
+        // 40 ms each, with a write every 5 ms: one every 56 ms, not back to back.
+        let at: Vec<u64> = (0..60).map(|n| 100 + n * 5).collect();
+        let seen = flushes(&at, 40).await;
+        assert!(seen.windows(2).all(|w| w[1].0 - w[0].0 >= 56), "{seen:?}");
+        assert_eq!(seen.last().unwrap().1, 60, "{seen:?}");
+        // One write during a flush gets another.
+        assert_eq!(flushes(&[100, 110], 40).await, [(100, 1), (156, 2)]);
     }
 }

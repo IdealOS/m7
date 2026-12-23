@@ -6,13 +6,15 @@
 // Each change also records the step that made it, so a game can be saved as its
 // seed and steps, and rebuilt, undo history and all, by replaying them (`resume`).
 
-import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, middle, mostIn, reveal, status } from "./board.ts";
+import { type Board, chord, emptyBoard, flag, type Game, makeDaily, makeGame, mark, middle, mostIn, reveal, status } from "./board.ts";
+import { drink } from "./garden.ts";
 import type { Mode, Piles, Size } from "./modes.ts";
-import { findHint, type Hint } from "./solver.ts";
+import { findFree, findHint, type Hint } from "./solver.ts";
 import type { Direction } from "./topology.ts";
 
-/** What made a change, to replay it, and the cell it was made on. */
-export type Step = readonly [kind: "reveal" | "flag" | "chord", cell: number];
+/** What made a change, to replay it, and the cell it was made on (0 for drinking
+ * tea). In Night Garden a cell is marked with a level, or 0 for no mark. */
+export type Step = readonly [kind: "reveal" | "flag" | "chord" | "tea", cell: number] | readonly [kind: "mark", cell: number, level: number];
 
 export interface Session {
   readonly game: Game;
@@ -46,6 +48,10 @@ export type Action =
   /** What a click, or a flag, does where the cursor is. */
   | { readonly type: "pressCursor" }
   | { readonly type: "flagCursor" }
+  /** Mark a cell with a level, in Night Garden (0 for no mark); with no cell, the one the cursor's on. */
+  | { readonly type: "mark"; readonly cell: number | null; readonly level: number }
+  /** Drink a flask of tea, in Night Garden. */
+  | { readonly type: "tea" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   /** Show a cell that can be told for certain. */
@@ -100,9 +106,9 @@ export function resume(game: Game, steps: readonly Step[], undone: readonly Step
 
 /** `s` with `step` made, or null if it does nothing. */
 function make(s: Session, step: Step): Session | null {
-  const [kind, cell] = step;
+  const cell = step[1];
   if (cell >= s.game.topology.count) return null;
-  const board = kind === "reveal" ? reveal(s.game, s.board, cell) : kind === "chord" ? chord(s.game, s.board, cell) : flag(s.game, s.board, cell);
+  const board = changed(s, step);
   if (!board) return null;
   return {
     ...s,
@@ -114,6 +120,24 @@ function make(s: Session, step: Step): Session | null {
     ...reached(s, board),
   };
 }
+
+function changed({ game, board }: Session, step: Step): Board | null {
+  switch (step[0]) {
+    case "reveal":
+      return reveal(game, board, step[1]);
+    case "chord":
+      return chord(game, board, step[1]);
+    case "flag":
+      return flag(game, board, step[1]);
+    case "mark":
+      return mark(board, step[1], step[2]);
+    case "tea":
+      return drink(board);
+  }
+}
+
+/** Whether taking back `step` is no help: only opening a cell tells anything. */
+const harmless = ([kind]: Step) => kind === "flag" || kind === "mark" || kind === "tea";
 
 /** What's been reached in the game, now that it's come to `board`. */
 function reached(s: Session, board: Board): Pick<Session, "played" | "won" | "lost"> {
@@ -148,11 +172,18 @@ function act(s: Session, a: Action): Session {
     case "flagCursor":
       return s.cursor === null ? { ...s, cursor: middle(s.game.topology) } : (make(s, ["flag", s.cursor]) ?? s);
     case "hint": {
-      if (status(s.board) !== "playing") return s;
-      const { field, open, flags } = s.board;
-      const hint = findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags, mostIn(s.game));
+      if (status(s.board) !== "playing" || s.game.mode.lies) return s;
+      const { field, open, flags, you } = s.board;
+      const hint = you ? findFree(s.game.topology, field!.numbers, field!.mines, open, you.level, mostIn(s.game)) : findHint(s.game.topology, field!.numbers, s.game.size.mines, open, flags, mostIn(s.game));
       return hint ? { ...s, hint, assisted: true } : { ...s, hint: "none" };
     }
+    case "mark": {
+      const cell = a.cell ?? s.cursor;
+      if (cell === null) return { ...s, cursor: middle(s.game.topology) };
+      return make(s, ["mark", cell, a.level]) ?? s;
+    }
+    case "tea":
+      return make(s, ["tea", 0]) ?? s;
     case "undo": {
       const before = s.past[s.past.length - 1];
       const step = s.steps[s.steps.length - 1];
@@ -164,8 +195,7 @@ function act(s: Session, a: Action): Session {
         future: [s.board, ...s.future],
         steps: s.steps.slice(0, -1),
         undone: [step, ...s.undone],
-        // Moving a flag gives nothing away; taking back an opening does.
-        assisted: s.assisted || step[0] !== "flag",
+        assisted: s.assisted || !harmless(step),
       };
     }
     case "redo": {

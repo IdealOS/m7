@@ -448,7 +448,7 @@ pub fn quick_start() -> Vec<u8> {
                 ("Photos", "shows the pictures by date. Open one to see it large."),
                 (
                     "Reader",
-                    "lists the PDFs in the library when started from the app menu. Click one to read it.",
+                    "lists the PDFs in the library when started from the app menu. Open one to read it.",
                 ),
                 ("Editor", "opens the Markdown documents, styled as you type, with a preview."),
                 (

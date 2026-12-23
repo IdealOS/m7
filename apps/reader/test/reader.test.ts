@@ -5,8 +5,8 @@ import { test } from "node:test";
 
 import { GAP, layout, MAX_SIDE, pageShown, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
 import { entriesFrom, entryAt } from "../src/contents.ts";
-import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
-import { shelfFrom } from "../src/shelf.ts";
+import { docKept, MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
+import { shelfFrom, sortShelf, type ShelfEntry } from "../src/shelf.ts";
 import { fileFacts, tagsOf, tagsTyped } from "../src/facts.ts";
 import { boxes, find, hit, isEmpty, ordered, selectedText, type Line } from "../src/selection.ts";
 
@@ -18,6 +18,11 @@ test("fitting the width fills the view across, less the gaps and scroll bar", ()
   assert.equal(l.scale, (636 - 2 * GAP - 12) / 612);
   assert.deepEqual(l.pages[0], { width: 600, height: Math.round(792 * l.scale) });
   assert.equal(l.rowHeight, l.pages[0].height + GAP);
+});
+
+test("only a document's id comes back from what a window kept", () => {
+  assert.equal(docKept({ doc: "d1" }), "d1");
+  for (const v of [undefined, null, "d1", {}, { doc: 7 }, { doc: "" }, { doc: "x".repeat(65) }]) assert.equal(docKept(v), undefined);
 });
 
 test("fitting the page shows the tallest whole, and the widest across", () => {
@@ -107,19 +112,59 @@ test("the contents are checked when read, and a page is under the last entry at 
   assert.equal(entryAt([{ title: "Late", page: 3, depth: 0 }], 1), undefined);
 });
 
-test("the library's PDFs are listed by title, each with its page count", () => {
+test("the library's PDFs are listed with their file name, title, date, page count and tags", () => {
   const shelf = shelfFrom([
-    { id: "b", data: { title: "ridge Loop Trail Guide", pages: 2 } },
-    { id: "a", data: { title: "Invoice 2026-0142", pages: 1 } },
-    { id: "c", data: { title: "  ", pages: 3, source: { path: "Documents/Ideal OS Quick Start.pdf" } } },
-    { id: "d", data: { pages: "many" } },
+    {
+      id: "a",
+      data: { title: " Invoice 2026-0142 ", pages: 1, created: 1_790_000_000_000, source: { path: "Mail/inv-0142.PDF" }, tags: ["bills", "", "2026"] },
+    },
+    { id: "b", data: { title: "  ", pages: 3, source: { path: "Documents/Ideal OS Quick Start.pdf" } } },
+    { id: "c", data: { pages: "many", created: "today", tags: "x", source: { path: "Documents/" } } },
+    { id: "d", data: { title: "Epoch", pages: 0, created: 0, source: { path: "epoch.pdf" } } },
+    { id: "e", data: { title: "Far off", pages: 1.5, created: 1e300 } },
   ]);
   assert.deepEqual(shelf, [
-    { id: "c", title: "Ideal OS Quick Start", detail: "3 pages" },
-    { id: "a", title: "Invoice 2026-0142", detail: "1 page" },
-    { id: "b", title: "ridge Loop Trail Guide", detail: "2 pages" },
-    { id: "d", title: "Untitled document", detail: "" },
+    { id: "a", name: "inv-0142.PDF", title: "Invoice 2026-0142", created: 1_790_000_000_000, pages: 1, tags: "bills, 2026" },
+    { id: "b", name: "Ideal OS Quick Start.pdf", title: "Ideal OS Quick Start", pages: 3, tags: "" },
+    { id: "c", name: "", title: "Untitled document", tags: "" },
+    { id: "d", name: "epoch.pdf", title: "Epoch", created: 0, tags: "" },
+    { id: "e", name: "", title: "Far off", tags: "" },
   ]);
+});
+
+const SHELF: ShelfEntry[] = [
+  { id: "1", name: "trail.pdf", title: "ridge Loop", created: 300, pages: 10, tags: "hikes" },
+  { id: "2", name: "Invoice.pdf", title: "Invoice", created: 100, pages: 2, tags: "bills" },
+  { id: "3", name: "", title: "Émile", tags: "" },
+  { id: "4", name: "guide.pdf", title: "Quick Start", created: 200, pages: 9, tags: "Guide" },
+];
+const ids = (entries: ShelfEntry[], key: string, dir: "asc" | "desc") => sortShelf(entries, { key, dir }).map((e) => e.id).join("");
+
+test("the table sorts by each column both ways, case and accents aside, with blanks always last", () => {
+  assert.equal(ids(SHELF, "title", "asc"), "3241");
+  assert.equal(ids(SHELF, "title", "desc"), "1423");
+  assert.equal(ids(SHELF, "name", "asc"), "4213");
+  assert.equal(ids(SHELF, "name", "desc"), "1243");
+  assert.equal(ids(SHELF, "created", "asc"), "2413");
+  assert.equal(ids(SHELF, "created", "desc"), "1423");
+  assert.equal(ids(SHELF, "pages", "asc"), "2413", "as numbers: 2, 9, 10");
+  assert.equal(ids(SHELF, "pages", "desc"), "1423");
+  assert.equal(ids(SHELF, "tags", "asc"), "2413");
+  assert.equal(ids(SHELF, "tags", "desc"), "1423");
+  assert.equal(SHELF.map((e) => e.id).join(""), "1234", "the entries given stay as they were");
+});
+
+test("documents the same in a column go by title, then id, whichever way it's sorted", () => {
+  const same: ShelfEntry[] = [
+    { id: "z", name: "", title: "Beta", pages: 1, tags: "" },
+    { id: "y", name: "", title: "beta", pages: 1, tags: "" },
+    { id: "x", name: "", title: "Alpha", pages: 1, tags: "" },
+  ];
+  assert.equal(ids(same, "pages", "asc"), "xyz");
+  assert.equal(ids(same, "pages", "desc"), "xyz");
+  assert.equal(ids(same, "tags", "asc"), "xyz", "blanks too");
+  assert.equal(ids(same, "tags", "desc"), "xyz", "blanks too");
+  assert.equal(ids(same, "title", "desc"), "yzx", "the same title goes by id");
 });
 
 test("tags are typed as a list separated by commas: trimmed, without # or repeats", () => {

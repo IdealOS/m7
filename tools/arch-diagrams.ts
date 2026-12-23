@@ -319,7 +319,7 @@ export function detailSvg(asOf: string): string {
     [["permd", "Grants and the audit log"], ["secretsd", "Encrypted secrets per owner"]],
     [["audiod", "Playback queue, mixing, ALSA"], ["importd", "USB / SMB files → documents"]],
     [["maild", "Gmail and Google contacts sync"], ["netd", "NetworkManager over D-Bus"]],
-    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"]],
+    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"], ["weblited", "Simple web pages, no browser engine"]],
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],

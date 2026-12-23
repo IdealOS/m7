@@ -31,6 +31,7 @@ mod objects;
 mod paths;
 mod pointer;
 mod prompts;
+mod returning;
 mod scrolling;
 mod shortcut_sheet;
 mod styles;

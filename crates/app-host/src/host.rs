@@ -14,13 +14,16 @@ use std::time::{Duration, Instant};
 
 use bus_client::Client;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
+
+use crate::surface::{self, Frame, Next};
+use crate::workers::Answer;
 
 /// Something for the app: what became of the timer, request or stream it calls `id`.
 pub(crate) struct Event {
     pub id: u64,
-    /// `timer`; `ok` or `err`, a request's answer; `part`, `end` or `err`, a stream's.
+    /// `timer`; `ok` or `err`, a request's or a job's answer; `part`, `end` or `err`, a stream's.
     pub kind: &'static str,
     /// JSON, or empty.
     pub data: String,
@@ -38,6 +41,10 @@ struct State {
     timer_due: HashMap<u64, Instant>,
     /// Requests and streams in flight, by the app's id.
     tasks: HashMap<u64, JoinHandle<()>>,
+    /// The surfaces among those: each one's next frame.
+    surfaces: HashMap<u64, Next>,
+    /// What the jobs that have just finished came to.
+    outputs: HashMap<u64, Vec<u8>>,
     exit: Option<i32>,
 }
 
@@ -52,6 +59,8 @@ impl Host {
             timers: BTreeSet::new(),
             timer_due: HashMap::new(),
             tasks: HashMap::new(),
+            surfaces: HashMap::new(),
+            outputs: HashMap::new(),
             exit: None,
         };
         (Host(Rc::new(RefCell::new(state))), queue)
@@ -153,10 +162,59 @@ impl Host {
         self.answer(id, |_| html_string(html));
     }
 
-    /// Stop request or stream `id`.
+    /// Offer the compositor surface `name`, drawn with [`Host::draw`]: a stream
+    /// whose parts are [`protocol::surface::SurfaceEvent`]s, and `{"kind": "drawn"}`
+    /// when it's ready for another frame.
+    pub fn surface(&self, id: u64, name: String) {
+        let next = Next::default();
+        self.0.borrow_mut().surfaces.insert(id, next.clone());
+        self.spawn(id, |bus, events| async move {
+            let tell = |data| {
+                let _ = events.send(Event { id, kind: "part", data });
+            };
+            let event = match surface::offer(bus, name, next, tell).await {
+                Some(e) => Event { id, kind: "err", data: error_json(&e) },
+                None => Event { id, kind: "end", data: String::new() },
+            };
+            let _ = events.send(event);
+        });
+    }
+
+    /// Show `rgba`, a `width` × `height` picture, on surface `id`. A mistake is logged.
+    pub fn draw(&self, id: u64, width: u32, height: u32, rgba: Vec<u8>) {
+        match (Frame::new(width, height, rgba), self.0.borrow().surfaces.get(&id)) {
+            (Ok(frame), Some(next)) => next.put(frame),
+            (Err(e), _) => log::error!("draw: {e}"),
+            (_, None) => log::warn!("draw: {id} isn't a surface"),
+        }
+    }
+
+    /// Tell the app when job `id`, which a worker has, is `done`.
+    pub fn job(&self, id: u64, done: oneshot::Receiver<Answer>) {
+        let host = self.clone();
+        self.answer(id, |_| async move {
+            match done.await.unwrap_or_else(|_| Err("the worker stopped".into())) {
+                Ok(output) => {
+                    host.0.borrow_mut().outputs.insert(id, output);
+                    Ok(String::new())
+                }
+                Err(message) => Err(json!({"code": "crashed", "message": message}).to_string()),
+            }
+        });
+    }
+
+    /// Take what job `id`, which has just finished, came to.
+    pub fn output(&self, id: u64) -> Option<Vec<u8>> {
+        self.0.borrow_mut().outputs.remove(&id)
+    }
+
+    /// Stop request, stream or job `id`.
     pub fn cancel(&self, id: u64) {
         // Aborting drops the request or stream, which tells the broker.
-        if let Some(task) = self.0.borrow_mut().tasks.remove(&id) {
+        let mut h = self.0.borrow_mut();
+        h.surfaces.remove(&id);
+        h.outputs.remove(&id);
+        if let Some(task) = h.tasks.remove(&id) {
             task.abort();
         }
     }
@@ -199,7 +257,7 @@ impl Host {
         self.0.borrow().exit
     }
 
-    /// Nothing is pending: no timers, requests or streams.
+    /// Nothing is pending: no timers, requests, streams or jobs.
     pub fn is_idle(&self) -> bool {
         let h = self.0.borrow();
         h.timers.is_empty() && h.tasks.is_empty()
@@ -225,6 +283,7 @@ impl Host {
         for event in ready {
             if matches!(event.kind, "ok" | "err" | "end") {
                 h.tasks.remove(&event.id);
+                h.surfaces.remove(&event.id);
             }
         }
     }

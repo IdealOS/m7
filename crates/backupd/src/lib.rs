@@ -996,18 +996,27 @@ impl Service {
             .offsite_keys()
             .await?
             .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
-        if let Ok(t) = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await {
-            self.update(|s| s.status.sync.types = t.types);
-        }
+        let types = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await?.types;
+        self.update(|s| s.status.sync.types = types.clone());
         self.update(|s| s.status.sync.busy = true);
         let (path, bus, runtime) =
             (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
         let result = Self::blocking(move || {
             let state = offsite::state::State::open(&path)?;
-            let cursor: u64 = state.setting("sync_cursor")?.unwrap_or(0);
+            let cursor = offsite::sync::cursor_for(
+                state.setting("sync_cursor")?.unwrap_or(0),
+                &state.setting::<Vec<String>>("sync_cursor_types")?.unwrap_or_default(),
+                &types,
+            );
             let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
             let mut replica = offsite::sync::DbReplica::new(bus, runtime);
             let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
+            // The types first: cut short between the two, the old cursor only means
+            // taking some in again.
+            if cursor == 0 {
+                state.set_setting("sync_cursor", &0u64)?;
+            }
+            state.set_setting("sync_cursor_types", &types)?;
             state.set_setting("sync_cursor", &done.cursor)?;
             Ok(SyncRun {
                 at: now_ms(),

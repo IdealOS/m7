@@ -19,6 +19,7 @@ import {
   onCleanup,
   signal,
   slider,
+  split,
   table,
   toolbar,
   untrack,
@@ -109,8 +110,8 @@ function marker(p: Player): string {
   return p.status()?.state === "playing" ? "▶" : "‖";
 }
 
-/** A cover: the album's picture, or its initials on a colour of its own. A
- * cover without a picture is a button that opens the album. */
+/** A cover: the album's picture, or its initials on a colour of its own.
+ * Clicking either calls `open`, if there is one. */
 function cover(album: () => Album | undefined, size: number, open?: () => void): UiNode {
   return vstack(
     {},
@@ -120,7 +121,7 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
         return art ? [art] : [];
       },
       (a) => a,
-      (a) => image({ blob: a(), w: size, h: size, radius: 6 }),
+      (a) => image({ blob: a(), w: size, h: size, radius: 6, ...(open ? { onClick: open } : {}) }),
     ),
     button({
       label: () => initials(album()?.title ?? ""),
@@ -140,8 +141,9 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
  * stays when the number of columns changes, as the window is resized: only its
  * rows' tiles are made again, in the same commit, so no frame goes without
  * them. (A new list has no rows until the compositor says which are in view.)
- * It scrolls to keep the album that was first in view on top. A right-click on
- * an album plays, queues or deletes it, or finds it a cover (`findCover`).
+ * It scrolls to keep the album that was first in view on top. When `of`, whose
+ * albums they are, changes, it goes back to the top. A right-click on an album
+ * plays, queues or deletes it, or finds it a cover (`findCover`).
  */
 export function albumGrid(
   p: Player,
@@ -150,6 +152,7 @@ export function albumGrid(
   cols: () => number,
   open: (a: Album) => void,
   findCover: (a: Album) => void,
+  of: () => string = () => "",
 ): UiNode {
   const control = listControl();
   /** The first album in view, as the compositor last said. */
@@ -160,6 +163,14 @@ export function albumGrid(
     if (n === across) return;
     across = n;
     untrack(() => control.scrollTo(Math.floor(first / n)));
+  });
+  let whose = untrack(of);
+  effect(() => {
+    const now = of();
+    if (now === whose) return;
+    whose = now;
+    first = 0;
+    untrack(() => control.scrollTo(0));
   });
   return virtualList(
     {
@@ -201,7 +212,8 @@ export function albumGrid(
                 },
                 cover(album, TILE, go),
                 button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
-                label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
+                // One line, as the title is, so every tile is the same height.
+                label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center", truncate: true }),
               );
             }),
           ),
@@ -586,7 +598,77 @@ export function smartPage(
   );
 }
 
-/** Artists, genres or years, each opening its albums. */
+export interface ArtistsProps {
+  artists: () => Shelf[];
+  /** The name of the artist last picked, or null. Kept by the caller, so it's
+   * still picked on coming back from an album. */
+  picked: () => string | null;
+  pick: (name: string) => void;
+  /** The list's share of the width, and what dragging the divider makes it. */
+  ratio: () => number;
+  setRatio: (r: number) => void;
+  /** How many albums fit across the panel. */
+  cols: () => number;
+  open: (a: Album) => void;
+  findCover: (a: Album) => void;
+}
+
+/**
+ * Artists in a list, and the picked one's albums in a panel beside it. While
+ * the one picked isn't in the list (none is yet, or a search leaves it out),
+ * the first is shown.
+ */
+export function artistsPage(p: Player, c: Collection, props: ArtistsProps): UiNode {
+  const { artists } = props;
+  const at = memo(() => Math.max(0, artists().findIndex((a) => a.name === props.picked())));
+  const artist = () => artists()[at()];
+  const control = listControl();
+  // Coming back to an artist far down the list, it's in view.
+  untrack(() => {
+    if (at() > 0) control.scrollTo(at());
+  });
+  const list = virtualList(
+    {
+      count: () => artists().length,
+      rowHeight: ROW,
+      grow: 1,
+      control,
+      selectable: "single",
+      selected: () => (artist() ? [at()] : []),
+      onSelectionChange: (rows) => {
+        const a = artists()[rows[0]];
+        if (a) props.pick(a.name);
+      },
+    },
+    (i) => {
+      const a = () => artists()[i];
+      return hstack(
+        { gap: 12, align: "center", padding: [0, 16], hidden: () => a() === undefined },
+        label({ text: () => a()?.name ?? "", truncate: true, grow: 1 }),
+        label({ text: () => String(a()?.albums.length ?? ""), color: "$muted", size: 13 }),
+      );
+    },
+  );
+  const about = () => {
+    const albums = artist()?.albums ?? [];
+    return `${countText(albums.length, "album", "albums")}, ${songCount(albums.flatMap((a) => a.tracks))}`;
+  };
+  return split(
+    { ratio: props.ratio, grow: 1, onChange: props.setRatio, hidden: () => artists().length === 0 },
+    list,
+    vstack(
+      { grow: 1, gap: 2 },
+      vstack(
+        { gap: 2, padding: [4, 16] },
+        label({ text: () => artist()?.name ?? "", size: 17, weight: "bold", truncate: true }),
+        label({ text: about, color: "$muted", size: 13 }),
+      ),
+      albumGrid(p, c, () => artist()?.albums ?? [], props.cols, props.open, props.findCover, () => artist()?.name ?? ""),
+    ),
+  );
+}
+
+/** Genres or years, each opening its albums. */
 export function shelfList(shelves: () => Shelf[], open: (s: Shelf) => void): UiNode {
   return virtualList({ count: () => shelves().length, rowHeight: ROW, grow: 1 }, (i) => {
     const shelf = () => shelves()[i];

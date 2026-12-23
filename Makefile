@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench drag-bench bus bus-bench db audio load-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -51,6 +51,10 @@ drag-bench:        ## Moving and resizing a window full of text (or --animate: w
 
 load-bench:        ## Apps loading from their sources and from an esbuild bundle: ms, QuickJS heap and peak memory, each way (APPS="music mail" RUNS=5)
 	node tools/load-bench.ts --runs $(or $(RUNS),5) $(APPS)
+
+mail-bench:        ## Mail with 10,000 threads: ms until a deleted or archived one leaves the list, and until one clicked shows its HTML (ARGS="--threads 2000 --rounds 4")
+	node tools/build-app.ts apps/mail
+	cargo run --release -p app-host --example mail-bench -- $(ARGS)
 
 db-bench:          ## The document store at 10,000 emails: writes, queries, live queries, snapshots, blobs
 	cargo run --release -p db --bin store-bench

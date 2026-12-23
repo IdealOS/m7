@@ -39,7 +39,7 @@ These choices are settled. The implementation plan builds on them.
 | Permissions | Apps start with none, including network access; runtime prompts; grants by type, collection or rule; apps own what they create; revocable and audited |
 | Message bus | JSON, request/response plus pub/sub; the bus is the permission broker |
 | Core language | Rust |
-| App language | TypeScript on QuickJS, one process per app |
+| App language | TypeScript on QuickJS, or a WebAssembly component (Rust) on Wasmtime, one process per app |
 | App UI | SolidJS-style signals |
 | App install | Apps are database documents |
 | Browser engine | Servo, run by browser-host and shown through a `surface` node (built; frames go through shared memory, dmabufs on the Pi later) |

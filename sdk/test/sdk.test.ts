@@ -49,8 +49,10 @@ import {
   signal,
   textArea,
   textControl,
+  findAction,
   textField,
   virtualList,
+  windowsKept,
   table,
   toRanges,
   fromRanges,
@@ -327,6 +329,46 @@ test("a window's app menu items follow a signal, and choosing one calls onMenu",
   assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { app_menu: ["New", "Export"] } }]);
   host.streams[0].part({ kind: "event", node: 1, event: "menu", value: "Export" });
   assert.deepEqual(chosen, ["Export"]);
+});
+
+test("a window's title may follow a signal", async () => {
+  const host = fresh();
+  const [game, setGame] = signal("Klondike");
+  const opened = openWindow({ title: () => `Cards - ${game()}` }, () => label({ text: "hi" }));
+  assert.equal((host.streams[0].params as { title: string }).title, "Cards - Klondike");
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  assert.ok(!host.commits()[0].some((op) => op.op === "set" && op.id === 1), "it opened with that title");
+  setGame("FreeCell");
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { title: "Cards - FreeCell" } }]);
+  setGame("FreeCell");
+  await tick();
+  assert.equal(host.commits().length, 2);
+});
+
+test("what a window keeps follows signals, and comes back after a restart", async () => {
+  const host = fresh();
+  const [doc, setDoc] = signal<string | undefined>(undefined);
+  const opened = openWindow({ title: "Reader", keep: () => (doc() ? { doc: doc() } : undefined) }, () => label({ text: "hi" }));
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  const kept = () => host.requests.filter((r) => r.method === "keep_window").map((r) => r.params);
+  await tick();
+  assert.deepEqual(kept(), [], "nothing to keep");
+  setDoc("a");
+  await tick();
+  setDoc(undefined);
+  await tick();
+  assert.deepEqual(kept(), [{ window: 2, state: '{"doc":"a"}' }, { window: 2, state: null }]);
+
+  host.answer = (to, method) => (to === "session" && method === "kept" ? { windows: ['{"doc":"a"}', null] } : null);
+  assert.deepEqual(await windowsKept(), [{ doc: "a" }, undefined]);
+  host.answer = () => {
+    throw new Error("no such method");
+  };
+  assert.deepEqual(await windowsKept(), [], "an older system: afresh");
 });
 
 test("a window's actions follow signals, and run when asked for while enabled", async () => {
@@ -693,6 +735,27 @@ test("text widgets report selections to apps that listen, and a control selects 
     { op: "set", id: area.id, props: { focus: true } },
     { op: "set", id: area.id, props: { undo_group: [7, 8] } },
   ], "each call is sent, repeats too (an empty undo group isn't)");
+});
+
+test("the Find action shows its field, then focuses it with all its text selected", async () => {
+  const host = fresh();
+  const field = textControl();
+  const did: string[] = [];
+  const opened = openWindow({ title: "Contacts" }, () => textField({ value: "ann", control: field }));
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const { id } = host.commits()[0].find((op) => op.op === "create") as { id: number };
+  const find = findAction(field, "Find Contact", { show: () => did.push("shown") });
+  assert.deepEqual([find.id, find.label, find.enabled], ["find", "Find Contact", true]);
+  find.run();
+  await tick();
+  assert.deepEqual(did, ["shown"]);
+  assert.deepEqual(host.commits()[1], [
+    { op: "set", id, props: { focus: true } },
+    { op: "set", id, props: { selection: [0, 0x7fffffff] } },
+  ]);
+  assert.equal(findAction(field, "Find Contact", { enabled: false }).enabled, false);
 });
 
 test("a node with onKey asks for key events, hears them, and may be a Tab stop", async () => {
@@ -1124,6 +1187,26 @@ test("printing.print asks for the dialog, and says which job or that it was canc
   const mods = { shift: false, ctrl: false, alt: false, logo: false };
   assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
   assert.ok(!printing.isPrintKey({ key: "p", mods }));
+});
+
+test("a page saved as a PDF says so for a moment, and one that fails rejects", async () => {
+  const host = fresh();
+  let rows = 0;
+  const opened = openWindow({ title: "Mail" }, () => printing.status((n) => (rows = n)));
+  host.streams[0].part({ kind: "opened", window: 4, width: 300, height: 240 });
+  const win = await opened;
+  await tick();
+  host.answer = () => ({ saved: true });
+  assert.equal(await printing.print({ title: "Lunch", text: "Noon" }), undefined, "there's no job");
+  await tick();
+  const texts = host.commits().flat().flatMap((op) => ("props" in op && typeof op.props?.text === "string" ? [op.props.text] : []));
+  assert.ok(texts.includes("Saved “Lunch” as a PDF, with your documents"), String(texts));
+  assert.equal(rows, 1);
+  host.answer = () => ({});
+  await printing.print({ title: "Dinner", text: "Six" });
+  await tick();
+  assert.equal(rows, 1, "cancelled, there's nothing to say");
+  win.close();
 });
 
 const job = (over: Partial<PrintJob>): PrintJob => ({

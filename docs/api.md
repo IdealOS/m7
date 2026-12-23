@@ -62,7 +62,7 @@ lives in blobs, named by their SHA-256.
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
 | `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
 | `query` | a query (below) | `{docs}` |
-| `search` | `{text, type?, limit?}` | `{docs}`: every word matches |
+| `search` | `{text, type?, limit?, fields?}` | `{docs}`: every word matches; each has its id, type, title, a snippet and the `fields` asked for |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
 | `links` | `{id}` | `{outgoing, incoming}` |
 | `history` | `{id}` | `{versions}`: each change, with `pinned` |
@@ -91,7 +91,9 @@ the restore point methods need the `storage` capability.
 that made a document, and `$id` one document by its id (to follow it with
 `watch`) or a list of up to 10,000 ids; `{"$created": {"$gte": t}}` and `$updated`
 compare when a document was made or last changed (milliseconds since the epoch). `orderBy` takes field paths, and `$updated` and `$created` for when a
-document last changed and when it was made.
+document last changed and when it was made. Documents alike in every key go by
+when they were made, in the last key's direction: newest first after a `desc`
+key, and oldest first after an `asc` one, or with no `orderBy`.
 
 **Links and blobs** live in document data: `{"$link": "<id>"}` and `{"$blob":
 "<sha-256>"}`. A blob must be stored before a document refers to it.
@@ -234,6 +236,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `read_text` | `{source, path}` | `{text}`: a text file of at most 2 MB, kept nowhere (the Passwords app only, for other managers' exports) |
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
+| `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -602,7 +605,10 @@ removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 `speechd` turns text into speech on the device and has audiod play it, as its
 `sound` (so music pauses while it's heard), and turns speech into text. Apps need
-`service:speech`; Voice Lab (a developer tool) is the one that uses it.
+`service:speech`; Voice Lab (a developer tool) is the one that uses it. The
+compositor does too, for Speak Selection in the Edit menu and on a secondary click on
+text (the action `speak`): it says what's selected with `heart`, longer text in parts
+of up to 2,000 bytes one after another, and the item is Stop Speaking until it ends.
 
 | method | params | result |
 | --- | --- | --- |
@@ -632,17 +638,20 @@ the `speak` with `failed` after the ones before it have been heard.
 One utterance at a time: a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
 whose request ends with `stopped`.
 
-The voices are neural models run on the CPU by the sherpa-onnx runtime (1.13.8,
-the last with a phonemizer built in). speechd speaks with its engine, itself run
-again as `speechd --engine`, which opens sherpa-onnx's C library and keeps one
-voice loaded: the first utterance waits for that, later ones don't. It's let go
+The voices are neural models run on the CPU. `heart` is built into speechd, so
+it's always installed: Heart v4 (US English, 24 kHz, 1.3 MB with all it needs),
+about 30x faster than it's spoken on a Pi 4. Its WebAssembly runs in Wasmtime, and
+its scripts, which turn text into sounds, in QuickJS (`third_party/heart/M7.md`).
+The others are run by the sherpa-onnx runtime (1.13.8, the last with a phonemizer
+built in). speechd speaks with its engine, itself run again as `speechd --engine`,
+which loads Heart or opens sherpa-onnx's C library, and keeps one voice loaded: the first utterance waits for that, later ones don't. It's let go
 after 5 minutes unused. It's sandboxed: no network, its own Unix user, and
 nowhere to write (the speech comes back over a pipe). A `stop` while speech is
 being made ends it, and the next `speak` loads the voice again.
 `piper-lessac-medium` is Piper (VITS) at 22 kHz, about 2.3x faster than it's
 spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
 little faster than it's spoken there (int8 models are slower still on a Pi 4).
-They aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
+These two, the runtime and the recognizers aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
 Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
 `/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`
 (`tools/install-voices --local` too). It streams the same archives from the
@@ -985,6 +994,18 @@ carries the clipboard's `text`, so the service never reads the clipboard
 itself. A service puts text it copied or cut on the clipboard with a
 `{part: "clipboard", text}` on the attachment. Only a system
 service may act for an app (`as`, an app id or `conn:N` for a tool's connection).
+An app can also draw a surface itself: a `surface` node with an `id` and no
+`service`. It has no name on the bus to attach to, so it goes to the compositor:
+
+| method | params | result |
+| --- | --- | --- |
+| `offer_surface` | `{id}`, streamed | what happens to it: `{kind: "size", width, height, scale}` once a node shows it and when that changes, `{kind: "visible", visible}`, `{kind: "input", event}` |
+| `draw_surface` | `{id, width, height}` with a shared-memory descriptor | null, once the frame is copied out and the memory may be drawn into again. It's stretched to the node's size |
+
+app-host does this for apps: `ownSurface(name, onEvent)` in the SDK, `surface` and
+`draw` in `sdk/wit/app.wit` for WebAssembly. It adds a `{kind: "drawn"}` event
+when it's time for the next frame. At most 16 are offered at once.
+
 A `surface` node with `input: false` takes none of this: the pointer, the wheel
 and the keys go to what's under it (a PDF page lets its list scroll).
 
@@ -1023,13 +1044,14 @@ and says how long each took; further widths resize each page as zooming does, an
 `service:print`, and print with `ask`: printd reads the document from db as the app,
 so an app prints only what it may read, then the compositor shows the user the print
 dialog, where no app can draw or press. What they choose there is what prints, and the
-app hears only the job's id. It can quit once the job is in the queue.
+app hears only the job's id. It can quit once the job is in the queue. What isn't a
+document yet (`page`) the user may save as a PDF there instead of printing it.
 
 | method | params | result |
 | --- | --- | --- |
 | `printers` | none | `{printers, missingDefault?}`: each `{id, name, model?, place?, uri, color?, duplex?, usable, default}`. Takes about 2 s, unless it looked in the last 10 |
 | `printer` | `{printer?}` | what that printer can do and how it is: `{id, name, color, sides, copies, paper, loaded, usual?, stopped, problems}` |
-| `ask` | `{doc}` or `{page}` | `{job}` once the user has pressed Print, or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
+| `ask` | `{doc}` or `{page}` | `{job}` once the user has pressed Print, `{saved: true}` once a `page` they chose to save is stored (`not_saved` if it couldn't be), or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
 | `print` | not for apps (`permission_denied`): `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
 | `jobs` | none | `{jobs}`, oldest first |
 | `watch` | none, streamed | `{jobs}` now and at each change |
@@ -1060,7 +1082,17 @@ given, prints the title and its lines (`{label, text}`) above. printd hands it a
 and layout the compositor uses, splits it between lines, pictures and table rows, numbers
 the pages if there are several, and writes a PDF with its text as text. The dialog counts
 Letter pages; for other paper it's split again, unless a range of pages was chosen. It
-must take under 60 s and 1,000 pages (`unprintable` otherwise).
+must take under 60 s and 1,000 pages (`unprintable` otherwise). Web and mail links
+(`http`, `https` and `mailto`) can be clicked in the PDF, over what's drawn of them: at
+most 5,000 of them, of 4,096 bytes each; other links, and those to a place in the page,
+are left out.
+
+For a `page`, the dialog offers Save as PDF beside the printers, also while they're
+looked for and when there are none or one doesn't answer. It's for Letter, A4 or Legal
+paper, and always all the pages. printd sends the PDF to importd's `save_pdf`, which makes
+the same `Document` of it as of an imported file, with its thumbnail and page text; its
+`source.from` is the app's name. The app isn't told which document that is, and needs no
+grant for `Document`s, nor gets one.
 
 A page that fits the paper keeps its size, a bigger one is shrunk inside the margins,
 and a landscape one is turned. Each page goes to the printer as PWG raster while a
@@ -1112,6 +1144,9 @@ sandboxed `app-host`.
 | `about` | none | session's build stamp; each system binary's path, size, file time and build stamp; the third-party crates (from Cargo.lock); the displays plugged in (from /sys/class/drm, named from their EDID) | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
+| `windows` | `{workspace, windows}`: each app window's app, place, size and state, bottom to top | null | the compositor |
+| `saved_windows` | none | the same, as last reported: the windows of the apps session is starting again | the compositor |
+| `kept` | none | `{windows}`: what each window the app had before a restart kept (`keep_window`), in the order they opened, null for nothing; once, and empty unless session started the app again after a restart | apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 
 Every binary that uses the bus carries a build stamp, `{version, branch, commit,
@@ -1120,13 +1155,22 @@ committed}`, in an ELF section of its own (`.idealos_build`, see
 it. A device build gets the branch and commit from `build-stamp.env`, which
 `tools/_vm.sh` writes beside the source it syncs to the build VM.
 
+Apps with windows open when session, the compositor or the device restarts are
+started again, and their windows open where they were: same place, size,
+workspace and order, maximized or minimized as before. The app itself starts
+afresh, showing what it shows whenever it starts. session keeps the
+compositor's last `windows` report in `/data/session/windows.json` (or where
+session.conf's `windows PATH` line says). If session or the compositor dies
+within a minute of starting them, they stay closed the next time.
+
 `open` shows a document in the app whose manifest lists its type in `opens`
 (the first by app id, if several do), and starts the app if it isn't running.
 An app may open only a document it can read itself. The app is granted read
 access to that one document (`{"type": T, "access": ["read"], "filter": {"$id":
 DOC}}`, in the audit log like any grant), so the Reader needs no standing grant
-to read every PDF. The app hears of each document on its `opens` stream; those
-opened before it listens wait for it (at most 16).
+to read every PDF. It keeps its access to the 500 documents opened in it last;
+opening an older one grants it again. The app hears of each document on its
+`opens` stream; those opened before it listens wait for it (at most 16).
 
 `open_url` shows an `https:` or `http:` address in the app whose manifest lists
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
@@ -1150,6 +1194,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
+| `keep_window` | `{window, state}` | null; keeps a string (at most 8 KB; null for none) of what one of the app's own windows is showing, for `session`'s `kept` to hand back after a restart. The SDK's `openWindow({keep})` and `windowsKept()` |
 | `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
@@ -1162,7 +1207,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css, fonts}`: the built-in system sheet, and the font families installed |
 | `prompt` | for permd only | the user's answer |
-| `ask_print` | for printd only: `{name, title, pages?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog. Cancelling the request takes the dialog down |
+| `ask_print` | for printd only: `{name, title, pages?, can_save?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog; or `{save?}`: the `{paper}` to save a PDF for, offered if `can_save`. Cancelling the request takes the dialog down |
 
 `gpu_memory` is the compositor's own count, in bytes, made about once a second:
 `windows` (the buffers windows are drawn into), `images` (pictures uploaded),
@@ -1624,7 +1669,10 @@ own, sent with `open_window`. Layout stays in props.
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
-  on without the document, on the Pi 4 only, and not while the screen is shared),
+  on without the document, only where the GPU's driver can give the display a fence
+  to wait for, as on the Pi 4, and not while someone watches
+  the shared screen), and `display.late_input` (start each frame just before it's due,
+  so it's drawn from newer input; off without the document, KMS only),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),
@@ -1835,6 +1883,16 @@ example, an edit that lifts the active window higher:
 .window:focus { box-shadow: 0 12px 56px #0000004d, 0 1px 3px #00000033; }
 ```
 
+An app's content sits inside its window's border (1px, `.window`'s
+`border-width` in the system sheet), so the border shows whatever the app
+paints. `open_window`'s `width` and `height`, and `resized`, are the content's
+size; the frame is that and its border and title bar. A maximized or tiled
+window's frame, border included, fills its part of the screen.
+
+An app retitles its window by setting `title`, a string, on the content area:
+`{"op": "set", "id": 1, "props": {"title": "Cards - FreeCell"}}`. In the SDK, give
+`openWindow` a function as its `title`, and it follows signals.
+
 The close, maximize and minimize buttons are at the title bar's left end, and
 the app menu's button at its right end. The title bar's height is `.titlebar`'s
 `height`, which the system sheet sets to `--titlebar-height` (28px), so
@@ -1848,7 +1906,7 @@ rounds its top corners only.
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.
 Edit is a submenu of the editing [actions](keymap.md): Undo, Redo, Cut,
-Copy, Paste and Select All, each with its keys beside it. Each does what its keys do where the focus is
+Copy, Paste, Select All and Speak Selection, each with its keys beside it. Each does what its keys do where the focus is
 (the compositor's editing in a text widget, a terminal's copy and paste, a
 read-only selection's copy, or else the app's `cut`, `copy` and `paste` events
 or the action it declares, and `onKey` for the rest), and is dimmed when it couldn't act: nothing
@@ -1869,8 +1927,8 @@ An app says what [actions](keymap.md) it does in `actions`, a prop of node 1 or 
 (`notes.archive`). When a key, a menu or anything else asks for one that's enabled, the
 node gets an `action` event with `{"id"}`. One of its own with `held: true` lasts as long as
 its keys are down: the event has a `phase`, `begin` or `end`, and every `begin` is followed by
-one `end` ([keymap.md](keymap.md#held-actions)). `app_menu` and `actions` are the only props
-an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
+one `end` ([keymap.md](keymap.md#held-actions)). `title`, `app_menu` and `actions`
+are the only props an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
 
 ## The app SDK
 
@@ -1909,8 +1967,9 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Database** (`db.`): `query(q)`, `get(id)`, `put(type, data)`, `update(id,
   patch)`, `remove(id)` (giving the change set), `undo(changeSet)`, `splice(id,
   path, at, del, insert)`, `history(id)`, `at(id, changeSet)`, `pin(id,
-  changeSet, pinned?)`, `links(id)`, `search(text, {type?, limit?})`, `find(text,
-  {types?, limit?, fields?})` (type-ahead hits), and
+  changeSet, pinned?)`, `links(id)`,
+  `search(text, {type?, limit?, fields?})`, `find(text, {types?, limit?,
+  fields?})` (type-ahead hits), and
   `live(q)`: a
   signal of the query's result that stays current (`ready()`, `error()`,
   `close()`).
@@ -1918,7 +1977,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `batch(fn)`, `untrack(fn)`, `root(fn)`, `onCleanup(fn)`. A prop given as a
   function is reactive: when a signal it reads changes, the SDK sends a `set` op.
   Ops are sent as one commit per microtask.
-- **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
+- **Windows and widgets**: `openWindow(options, build)` with `title` (a function of signals retitles the window as it changes), `width`,
   `height`, `style` (a function of signals restyles the window as it changes;
   the window also has `setStyle(css)`), `onClose`, `actions` (what the app does, by name), and `menu` and `onMenu` (the app menu's items);
   builders `vstack`, `hstack`, `toolbar`,

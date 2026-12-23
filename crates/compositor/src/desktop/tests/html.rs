@@ -104,6 +104,28 @@ fn clicking_a_link_tells_the_app_and_a_link_in_the_page_scrolls_there() {
 }
 
 #[test]
+fn a_page_with_other_links_has_none_focused_and_tab_starts_at_its_first() {
+    let mut d = desk();
+    let (w, _, page) = page(&mut d);
+    let at = link_point(&mut d, page, 0);
+    click(&mut d, at);
+    assert_eq!(prop(&d, page, "_link"), json!(0));
+    // The same page again (one changed as it's written) keeps it.
+    let again = format!("{PAGE}<p>More.</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(&again)}}]));
+    d.relayout();
+    assert_eq!(prop(&d, page, "_link"), json!(0));
+    // Another page, as a click on a link brings: the ring was on whichever
+    // link had the same number.
+    let next = "<p><a href='https://example.com/x'>x</a> <a href='https://example.com/y'>y</a></p>";
+    commit(&mut d, 3, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(next)}}]));
+    d.relayout();
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), Value::Null));
+    key(&mut d, Key::Tab);
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), json!(0)));
+}
+
+#[test]
 fn tab_moves_through_a_pages_links_then_on_and_enter_follows_one() {
     let mut d = desk();
     let (w, _, page) = page(&mut d);
@@ -433,7 +455,7 @@ fn a_secondary_click_on_selected_text_offers_copy() {
     right_click(&mut d, mid);
     assert_eq!(
         d.menu.as_ref().map(|m| m.labels.clone()),
-        Some(vec!["Copy".to_owned(), "Select All".to_owned()])
+        Some(["Copy", "Select All", "Speak Selection"].map(str::to_owned).to_vec())
     );
     key(&mut d, Key::Enter);
     assert_eq!(d.clipboard.text, "Hello world");

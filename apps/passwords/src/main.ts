@@ -17,6 +17,7 @@ import {
   countText,
   dialog,
   each,
+  findAction,
   hstack,
   icon,
   label,
@@ -30,9 +31,11 @@ import {
   signal,
   split,
   textArea,
+  textControl,
   textField,
   virtualList,
   vstack,
+  type AppAction,
   type LoginSummary,
   type PutLoginResult,
   type SavedLogin,
@@ -78,7 +81,11 @@ function letterBadge(text: () => string, size: number): UiNode {
   );
 }
 
-await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
+/** What the window does by name, set once it's built: a function, so it
+ * follows what's shown. */
+let actions = (): AppAction[] => [];
+
+await openWindow({ title: "Passwords", width: 940, height: 640, style, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [status, setStatus] = signal<VaultStatus | null>(null);
   const [logins, setLogins] = signal<LoginSummary[]>([]);
   const [loaded, setLoaded] = signal(false);
@@ -98,6 +105,8 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
   const [now, setNow] = signal(Date.now());
 
   const phase = memo(() => phaseOf(status()));
+  const searchField = textControl();
+  actions = () => [findAction(searchField, "Find Password", { enabled: phase() === "unlocked" })];
   const shown = memo(() => listed(logins(), search()));
   const opened = (): LoginSummary | null => logins().find((l) => l.id === openId()) ?? null;
 
@@ -356,7 +365,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
       button({ icon: "lock", label: "Lock", onClick: () => void lock() }),
       button({ icon: "plus", label: "New", class: "primary", onClick: startNew }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: () => !loaded(), empty: emptiness }),
     virtualList(
       {

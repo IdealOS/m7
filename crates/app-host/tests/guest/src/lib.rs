@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 
-wit_bindgen::generate!({ world: "app", path: "../../../../sdk/wit" });
+wit_bindgen::generate!({ world: "app-with-workers", path: "../../../../sdk/wit" });
 
 use idealos::app::host::{self, Level};
 
@@ -52,10 +52,52 @@ impl Guest for App {
                 request(1, "db", "create", r#"{"type":"Note","data":{"n":1}}"#);
                 request(2, "db", "create", r#"{"type":"Secret","data":{}}"#);
             }
+            "jobs" => {
+                assert!(host::cores() >= 1);
+                for n in 0..20 {
+                    host::job(n, format!("double {n}").as_bytes());
+                }
+                host::job(20, b"");
+                host::job(21, b"bus");
+                host::job(22, b"panic");
+                host::job(23, b"double cancelled");
+                host::cancel(23);
+            }
+            "jobs-idle" => {}
+            "paint" => {
+                host::surface(2, "mine");
+                host::stream(1, "compositor", "open_window", r#"{"title":"Paint","width":300,"height":160}"#);
+            }
             // Anything else is an installed app with a window.
             _ => host::stream(1, "compositor", "open_window", r#"{"title":"Wasm","width":300,"height":160}"#),
         }
         TEST.set(test);
+    }
+
+    fn work(input: Vec<u8>) -> Vec<u8> {
+        let job = String::from_utf8(input).unwrap();
+        // Each instance does as many jobs as come its way, and was never started.
+        assert_eq!(TEST.take(), "");
+        match job.split_once(' ').unwrap_or((&job, "")) {
+            ("double", what) => format!("{what}{what}").into_bytes(),
+            ("wait", ms) => {
+                std::thread::sleep(std::time::Duration::from_millis(ms.parse().unwrap()));
+                b"waited".to_vec()
+            }
+            ("loop", _) => loop {
+                std::hint::black_box(&job);
+            },
+            ("memory", _) => {
+                fill();
+                panic!("full");
+            }
+            ("bus", _) => {
+                request(1, "svc", "echo", "null");
+                Vec::new()
+            }
+            ("panic", _) => explode(),
+            _ => Vec::new(),
+        }
     }
 
     fn dispatch(id: u64, kind: String, data: String) {
@@ -69,6 +111,8 @@ impl Guest for App {
                 }
                 _ => panic!("{id} {kind} {data}"),
             },
+            "paint" => paint(id, &kind, &data),
+            "jobs" => jobs(id, &kind, &data),
             "panic-later" => explode(),
             "loop" => loop {
                 std::hint::black_box(id);
@@ -79,9 +123,29 @@ impl Guest for App {
 }
 
 #[inline(never)]
-fn explode() {
+fn explode() -> ! {
     let none: Option<u32> = std::hint::black_box(None);
-    none.expect("on purpose, later");
+    panic!("{}", none.expect("on purpose, later"));
+}
+
+/// Every job's answer, whatever order they come in.
+fn jobs(id: u64, kind: &str, data: &str) {
+    let output = host::output(id);
+    match (id, kind) {
+        (0..20, "ok") => assert_eq!(output, format!("{id}{id}").as_bytes()),
+        (20, "ok") => assert!(output.is_empty()),
+        (21, "err") => assert!(data.contains("a worker can only compute"), "{data}"),
+        (22, "err") => assert!(data.contains("unreachable") && data.contains("::explode"), "{data}"),
+        _ => panic!("{id} {kind} {data}"),
+    }
+    assert!(host::output(id).is_empty(), "taken twice");
+    let done = SEEN.with_borrow_mut(|seen| {
+        seen.push(kind.to_owned());
+        seen.len() == 23
+    });
+    if done {
+        host::exit(0);
+    }
 }
 
 /// Every kind of answer, then cancel the stream that has no end.
@@ -136,16 +200,20 @@ fn standard_library() {
 
 /// Takes memory until there's no more.
 fn memory() {
+    host::exit(fill() as i32);
+}
+
+/// How many blocks of 16 MB there's room for.
+fn fill() -> usize {
     let mut all: Vec<Vec<u8>> = Vec::new();
     loop {
         let mut more = Vec::new();
         if more.try_reserve_exact(16 << 20).is_err() {
-            break;
+            return all.len();
         }
         all.push(more);
         assert!(all.len() < 100, "no limit");
     }
-    host::exit(all.len() as i32);
 }
 
 /// A window with a count of Notes and a button that adds one, as `tests/e2e.rs` has.
@@ -153,9 +221,7 @@ fn memory() {
 fn window(id: u64, kind: &str, data: &str) {
     match (id, kind) {
         (1, "part") if data.contains(r#""kind":"opened""#) => {
-            let (_, rest) = data.split_once(r#""window":"#).unwrap();
-            let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
-            WINDOW.set(rest[..end].parse().unwrap());
+            opened(data);
             commit(
                 r#"{"op":"create","id":2,"type":"vstack","props":{"padding":10,"gap":8}},
                 {"op":"create","id":3,"type":"label","props":{"text":"Notes: 0"}},
@@ -178,6 +244,43 @@ fn window(id: u64, kind: &str, data: &str) {
         (_, "err") => host::log(Level::Error, data),
         _ => {}
     }
+}
+
+/// A window of the app's own pixels, as `tests/e2e.rs` has: one colour, and another
+/// once it's been clicked.
+fn paint(id: u64, kind: &str, data: &str) {
+    match (id, kind) {
+        (1, "part") if data.contains(r#""kind":"opened""#) => {
+            opened(data);
+            commit(
+                r#"{"op":"create","id":2,"type":"vstack","props":{"grow":1}},
+                {"op":"create","id":3,"type":"surface","props":{"id":"mine","grow":1}},
+                {"op":"insert","parent":1,"child":2,"index":0},
+                {"op":"insert","parent":2,"child":3,"index":0}"#,
+            );
+        }
+        (1, "part") if data.contains(r#""kind":"close""#) => {
+            host::cancel(2);
+            host::cancel(1);
+        }
+        (2, "part") if data.contains(r#""kind":"size""#) => {
+            // The wrong size: said in the log, and otherwise nothing.
+            host::draw(2, 2, 2, &[0; 4]);
+            host::draw(2, 2, 1, &[10, 20, 30, 255].repeat(2));
+        }
+        (2, "part") if data.contains(r#""pressed":true"#) => {
+            host::draw(2, 1, 1, &[40, 50, 60, 255]);
+        }
+        (_, "err") => panic!("{id} {data}"),
+        _ => {}
+    }
+}
+
+/// Note which window opened.
+fn opened(data: &str) {
+    let (_, rest) = data.split_once(r#""window":"#).unwrap();
+    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
+    WINDOW.set(rest[..end].parse().unwrap());
 }
 
 fn commit(ops: &str) {

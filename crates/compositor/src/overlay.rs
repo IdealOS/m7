@@ -2,8 +2,8 @@
 //! to an overlay plane above the desktop, scanned out and scaled by the display
 //! hardware, and the GPU draws nothing for it (#229).
 //!
-//! [`take`] looks through a frame's draw list for an NV12 frame (a video surface,
-//! [`crate::surface::SharedFormat::Nv12`]) that is drawn square, whole, unmoved and
+//! [`take`] looks through a frame's draw list for a video frame (a surface's, in
+//! [`crate::surface::SharedFormat::Nv12`] or `Columns`) that is drawn square, whole, unmoved and
 //! with nothing over it, and takes it out of the list: the backend shows it on the
 //! plane instead. Anything drawn over it (a later layer, a menu, a shadow, text in
 //! its own layer) leaves it in the list, so the GPU draws it as before, in the same
@@ -25,7 +25,7 @@ use std::sync::Arc;
 use protocol::NodeId;
 
 use crate::scene::{DrawList, ImageItem, Layer, Rect};
-use crate::surface::{SharedBuffer, SharedFormat};
+use crate::surface::SharedBuffer;
 
 /// A video frame to show on the plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,11 +62,7 @@ pub fn take(
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
     let buffer = item.shared.as_ref()?;
-    if !matches!(buffer.format, SharedFormat::Nv12 { .. })
-        || layer.effect.is_some()
-        || item.radius > 0.0
-        || item.turn != 0
-    {
+    if buffer.format.colour().is_none() || layer.effect.is_some() || item.radius > 0.0 || item.turn != 0 {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -141,6 +137,16 @@ impl Lifted {
     /// refused it).
     pub fn restore(self, list: &mut DrawList) {
         list.layers.splice(self.at..self.at, self.taken);
+    }
+
+    /// Whether a surface's frame (video, a web page) is in it, drawn from the service's
+    /// own buffer.
+    pub fn shows_surface(&self) -> bool {
+        let shared = |i: &ImageItem| i.shared.is_some();
+        self.layers
+            .iter()
+            .flat_map(|l| &l.images)
+            .any(|i| shared(i) || i.group.as_ref().is_some_and(|g| g.any_image(&shared)))
     }
 }
 
@@ -269,6 +275,7 @@ pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
 mod tests {
     use super::*;
     use crate::scene::{Effect, QuadItem, Rgba, TextItem};
+    use crate::surface::SharedFormat;
     use protocol::surface::Colour;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -280,17 +287,7 @@ mod tests {
         static ID: AtomicU64 = AtomicU64::new(1);
         let id = ID.fetch_add(1, Ordering::Relaxed);
         let fd = std::fs::File::open("/dev/null").unwrap().into();
-        Arc::new(SharedBuffer {
-            id,
-            set: id,
-            fd,
-            width: 1920,
-            height: 1080,
-            stride: 1920,
-            offset: 0,
-            modifier: 0,
-            format,
-        })
+        Arc::new(SharedBuffer { id, set: id, fd, width: 1920, height: 1080, stride: 1920, offset: 0, format })
     }
 
     fn nv12() -> SharedFormat {
@@ -367,6 +364,24 @@ mod tests {
             zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
+    }
+
+    #[test]
+    fn a_window_says_whether_a_surface_is_in_it() {
+        let lifted = |images| Lifted {
+            window: 1,
+            layers: vec![Layer::default(), Layer { images, ..Layer::default() }],
+            bounds: Rect::UNIT,
+            dest: Rect::UNIT,
+            opacity: 1.0,
+            at: 0,
+            taken: Vec::new(),
+        };
+        let r = rect(0.0, 0.0, 10.0, 10.0);
+        let picture = || ImageItem { shared: None, ..video(r) };
+        assert!(!lifted(vec![]).shows_surface());
+        assert!(!lifted(vec![picture()]).shows_surface());
+        assert!(lifted(vec![picture(), video(r)]).shows_surface());
     }
 
     #[test]

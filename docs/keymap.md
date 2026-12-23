@@ -228,7 +228,10 @@ With several, it's the simplest one. The Edit menu's items are the editing actio
 
 ### App
 
-The focused app's, if it has them. One it doesn't have does nothing.
+The focused app's, if it has them. One it doesn't have does nothing. `find` goes to the
+search field in every app that has one. In the Editor it finds words in the document, and
+`Mod+Shift+F` searches the list of documents; in Web, Settings and the Inspector it works
+while a part with a search shows.
 
 | Action | Does | Keys |
 |---|---|---|
@@ -275,6 +278,7 @@ The focused widget's, if it can, or else the app's.
 | `copy` | Copy | `Mod+C`, `Mod+Shift+C` (terminal), `Sys+Shift+C` (terminal) |
 | `paste` | Paste | `Mod+V`, `Mod+Shift+V` (terminal), `Sys+Shift+V` (terminal) |
 | `select-all` | Select All | `Mod+A` |
+| `speak` | Speak Selection: say the selected text aloud, or stop saying it | none |
 
 In code (a text area with `tabs`), and nowhere else: in other text the keys go on as
 typing, so `Alt+Up` and `Alt+Down` still go by paragraphs there. `Mod+/` would be

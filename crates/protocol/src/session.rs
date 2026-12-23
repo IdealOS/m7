@@ -32,6 +32,12 @@
 //! Inspector), and system services and tools may read any. Apps run by hand print
 //! to their own terminal, so session has nothing of theirs.
 //!
+//! `windows` and `saved_windows` are how the apps that were open come back after a
+//! restart. The compositor reports its windows as they change, session keeps the
+//! last report on disk, and a compositor that has just started asks for it back:
+//! session then starts those apps again, and the compositor opens their windows
+//! where they were. Only the compositor may call either.
+//!
 //! `shutdown` stops every app and service and ends session. On a device, where
 //! init started session, it then turns the device off; anywhere else (a Mac,
 //! where `tools/hosted-session` started it) only idealos stops. Only system
@@ -55,6 +61,9 @@ pub const SERVICE: &str = "session";
 /// | `open_url` | [`OpenUrlParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
+/// | `windows` | [`WindowLayout`] | null (the compositor only) |
+/// | `kept`    | none               | [`KeptResult`]: what the asking app's windows kept, once, after a restart |
+/// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 /// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
@@ -68,6 +77,9 @@ pub mod method {
     pub const OPEN_URL: &str = "open_url";
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
+    pub const WINDOWS: &str = "windows";
+    pub const SAVED_WINDOWS: &str = "saved_windows";
+    pub const KEPT: &str = "kept";
     pub const SHUTDOWN: &str = "shutdown";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
@@ -116,7 +128,7 @@ pub struct InfoResult {
 
 /// The system's binaries, which `about` describes: the ones tools/build-device-bins
 /// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
-pub const BINARIES: [&str; 37] = [
+pub const BINARIES: [&str; 39] = [
     "session",
     "busd",
     "dbd",
@@ -143,6 +155,8 @@ pub const BINARIES: [&str; 37] = [
     "weatherd",
     "zimd",
     "zim-worker",
+    "weblited",
+    "weblite-worker",
     "schedd",
     "remoted",
     "remote-helper",
@@ -246,6 +260,51 @@ pub struct Space {
 pub struct AppParams {
     /// The app id, such as `org.idealos.notes`.
     pub app: String,
+}
+
+/// The apps' windows as the compositor has them: params of `windows`, and result
+/// of `saved_windows`. Desktop widgets and floating windows aren't in it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowLayout {
+    /// The workspace shown, from 1.
+    pub workspace: u32,
+    /// Bottom to top.
+    pub windows: Vec<WindowPlace>,
+}
+
+/// Where one of an app's windows is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowPlace {
+    /// The app's id.
+    pub app: String,
+    /// Which of the app's windows it is, in the order they opened, from 0.
+    pub nth: u32,
+    /// Its frame's top left corner, in logical pixels: for a maximized window,
+    /// where it goes back to.
+    pub x: f32,
+    pub y: f32,
+    /// Its content area's size, likewise.
+    pub width: u32,
+    pub height: u32,
+    pub workspace: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub minimized: bool,
+    /// What the app keeps with it (`keep_window`), for `kept` to hand back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+/// Result of `kept`: what each window the asking app had before the restart was
+/// keeping, in the order they opened (`None` for one that kept nothing). Empty if
+/// the app was started any other way, or has asked already.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeptResult {
+    pub windows: Vec<Option<String>>,
 }
 
 /// Params of `time_zone`, which only system services and tools may send (the

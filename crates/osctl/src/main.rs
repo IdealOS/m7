@@ -17,7 +17,7 @@
 //! osctl [--socket PATH] db update ID JSON             apply a JSON merge patch
 //! osctl [--socket PATH] db delete ID
 //! osctl [--socket PATH] db query JSON                 e.g. '{"type": "Note", "where": {"done": false}}'
-//! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N]
+//! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N] [--fields F,G]
 //! osctl [--socket PATH] db find TEXT... [--types A,B] [--limit N] [--fields F,G]
 //! osctl [--socket PATH] db history ID                 every change to a document
 //! osctl [--socket PATH] db at ID CHANGE_SET           a document as it was then
@@ -36,6 +36,7 @@
 //! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
 //! osctl [--socket PATH] db trim TYPE [WHERE] [--unset F,G] [--batch N]   drop matching documents' history (and fields F, G) for good
 //! osctl [--socket PATH] db vacuum                      shrink the database file to what's in use (stops dbd meanwhile)
+//! osctl [--socket PATH] db bodies [apart | together]    say where emails' text is kept, or move it: compressed on its own, or back
 //! osctl [--socket PATH] db put-blob FILE               store a file as a blob; prints its hash
 //! osctl [--socket PATH] db get-blob HASH [OUT]         write a blob to OUT (default: standard output)
 //! osctl [--socket PATH] db blob-info HASH
@@ -46,7 +47,7 @@
 //! osctl [--socket PATH] app open DOC                  show a document in the app that opens its type (a PDF in Reader)
 //! osctl [--socket PATH] app logs ID [--follow yes]    what an app printed, kept by session; --follow waits for more
 //! osctl [--socket PATH] perm list [APP]              grants: every app's, or one app's
-//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'
+//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'; lasts until the app is next installed (at each start, for the image's apps)
 //! osctl [--socket PATH] perm revoke ID...            remove grants by id
 //! osctl [--socket PATH] perm revoke --app APP        remove every grant of an app
 //! osctl [--socket PATH] perm audit [--limit N]       the audit log, newest first
@@ -157,7 +158,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
 | watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas \
 | restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
-| vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
+| vacuum | bodies [apart|together] | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
@@ -735,7 +736,7 @@ fn db_command(
             if positional.is_empty() {
                 return Err("db search needs words to look for".into());
             }
-            allowed(&["type", "limit"])?;
+            allowed(&["type", "limit", "fields"])?;
             let mut params = json!({"text": positional.join(" ")});
             for (flag, value) in flags {
                 params[flag.as_str()] = match flag.as_str() {
@@ -744,6 +745,7 @@ fn db_command(
                             .parse::<u32>()
                             .map_err(|_| format!("--limit must be a whole number, not {value}"))?
                     ),
+                    "fields" => json!(value.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>()),
                     _ => json!(value),
                 };
             }
@@ -875,6 +877,17 @@ fn db_command(
             }
             return Ok(Command::DbTrim { params });
         }
+        "bodies" => {
+            arity(0, 1)?;
+            allowed(&[])?;
+            let params = match positional.first().map(|s| s.as_str()) {
+                None => json!({}),
+                Some("apart") => json!({"apart": true}),
+                Some("together") => json!({"apart": false}),
+                Some(other) => return Err(format!("bodies are kept apart or together, not {other}")),
+            };
+            (method::BODIES, params)
+        }
         "vacuum" => {
             arity(0, 0)?;
             allowed(&[])?;
@@ -978,6 +991,15 @@ mod tests {
         assert!(parse_str("db trim").is_err());
         assert!(parse_str("db trim Email --batch lots").is_err());
         assert!(parse_str("db trim Email --limit 5").is_err());
+        for (line, params) in [
+            ("db bodies", json!({})),
+            ("db bodies apart", json!({"apart": true})),
+            ("db bodies together", json!({"apart": false})),
+        ] {
+            let (to, method) = ("db".into(), "bodies".into());
+            assert_eq!(parse_str(line).unwrap().1, Command::Call { to, method, params, timeout: None });
+        }
+        assert!(parse_str("db bodies elsewhere").is_err());
         assert_eq!(
             parse_str("db vacuum").unwrap().1,
             Command::Call {
@@ -1048,6 +1070,10 @@ mod tests {
         assert_eq!(
             parse_str("db search quarterly report --type Email --limit 5").unwrap().1,
             db("search", json!({"text": "quarterly report", "type": "Email", "limit": 5}))
+        );
+        assert_eq!(
+            parse_str("db search report --fields from,date").unwrap().1,
+            db("search", json!({"text": "report", "fields": ["from", "date"]}))
         );
         assert_eq!(
             parse_str("db find dinner wi --types Email,Event --fields from --limit 5").unwrap().1,

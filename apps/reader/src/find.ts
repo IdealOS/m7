@@ -125,7 +125,7 @@ export function finder(p: FindProps): Finder {
     node,
     open: () => {
       read();
-      field.focus();
+      field.focusAll();
     },
     step,
   };

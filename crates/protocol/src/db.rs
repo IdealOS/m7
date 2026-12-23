@@ -61,7 +61,7 @@ pub const SERVICE: &str = "db";
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
 /// | `erase`  | [`EraseParams`]  | [`EraseResult`]: documents gone for good, with their files |
 /// | `query`  | [`Query`]        | [`DocsResult`] |
-/// | `search` | [`SearchParams`] | [`DocsResult`] |
+/// | `search` | [`SearchParams`] | [`SearchResult`] |
 /// | `find`   | [`FindParams`]   | [`FindResult`]: type-ahead hits, small enough for every keystroke |
 /// | `history` | [`IdParams`]    | [`HistoryResult`] |
 /// | `at`     | [`AtParams`]     | [`AtResult`]   |
@@ -85,6 +85,7 @@ pub const SERVICE: &str = "db";
 /// | `compact` | none            | [`CompactResult`] |
 /// | `trim`    | [`TrimParams`]  | [`TrimResult`] |
 /// | `vacuum`  | none            | [`VacuumResult`] |
+/// | `bodies`  | [`BodiesParams`] | [`BodiesResult`] (system services) |
 /// | `cache_blob` | [`CacheBlobParams`] | null |
 /// | `cache_usage` | none        | [`CacheUsageResult`] |
 /// | `clear_cache` | none        | [`CacheUsageResult`]: what was let go |
@@ -123,7 +124,17 @@ pub const SERVICE: &str = "db";
 /// documents it matches: it drops their history (and any fields it's told to),
 /// keeping only their current state, a batch at a time. Then `vacuum` gives the
 /// freed space back to the file system by rewriting the database file, which
-/// stops every other request until it's done (minutes, for gigabytes).
+/// stops every other request until it's done (minutes, for gigabytes). It fails,
+/// changing nothing, without room for the copy or if the copy isn't right. A file
+/// it has rewritten shrinks by itself later: after the daily compaction dbd gives
+/// back pages freed since, a few at a time.
+///
+/// `bodies` says whether documents' large fields (`x-bodies` in a type's schema: an
+/// email's text and page tree) are kept in the JSON copy that queries read or
+/// compressed in a table of their own, and changes which. dbd then moves the ones
+/// there are in the background, over minutes, going on after a restart. No answer
+/// changes either way. An older system can't open a database with bodies apart
+/// until they've been moved back.
 ///
 /// `put_blob` stores the contents of a regular file (or memfd) passed with the
 /// request, and `get_blob` answers with a read-only descriptor for the blob.
@@ -163,6 +174,7 @@ pub mod method {
     pub const COMPACT: &str = "compact";
     pub const TRIM: &str = "trim";
     pub const VACUUM: &str = "vacuum";
+    pub const BODIES: &str = "bodies";
     pub const CACHE_BLOB: &str = "cache_blob";
     pub const CACHE_USAGE: &str = "cache_usage";
     pub const CLEAR_CACHE: &str = "clear_cache";
@@ -304,6 +316,10 @@ pub struct SearchParams {
     /// At most this many (default 100, at most 10,000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// The top-level fields of each document to return in the hit's `data` (none
+    /// when empty: a title and a snippet are enough to list it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
 }
 
 /// Params of `find`: search as the user types. The last word is a prefix unless
@@ -347,7 +363,7 @@ pub enum Matched {
     Body,
 }
 
-/// One document `find` found: enough to list it, not the whole document.
+/// One document `find` or `search` found: enough to list it, not the whole document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Hit {
@@ -363,7 +379,7 @@ pub struct Hit {
     /// For a body hit, a short piece of the text around the first match.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
-    /// The fields asked for in [`FindParams::fields`] that it has.
+    /// The fields asked for (`fields`) that it has.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub data: Map<String, Value>,
 }
@@ -375,7 +391,15 @@ pub struct FindResult {
     pub hits: Vec<Hit>,
 }
 
-/// Result of `query` and `search`.
+/// Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+/// doesn't look at titles apart).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SearchResult {
+    pub docs: Vec<Hit>,
+}
+
+/// Result of `query`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DocsResult {
@@ -904,6 +928,27 @@ pub struct VacuumResult {
     pub bytes_after: u64,
 }
 
+/// Params of `bodies`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BodiesParams {
+    /// Keep them apart (true) or in the JSON copy (false) from now on. Left out, it
+    /// only says how it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apart: Option<bool>,
+}
+
+/// Result of `bodies`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BodiesResult {
+    /// Whether bodies are, or are being, kept apart from the JSON copy.
+    pub apart: bool,
+    /// While documents are being moved there: how many are still to be looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+
 /// Params of `cache_blob`: keep blob `hash`, already stored, as a cached copy
 /// for document `doc` until `expires` (ms since the epoch).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1087,7 +1132,8 @@ pub struct Query {
     pub filter: Map<String, Value>,
     /// Sort keys, most significant first: field paths, or `$updated` and
     /// `$created` for when a document last changed and when it was made. Ties
-    /// keep creation order.
+    /// go by when they were created, in the last key's direction: newest first
+    /// after a `desc` key, and oldest first after an `asc` one or with no keys.
     #[serde(default, rename = "orderBy", skip_serializing_if = "Vec::is_empty")]
     pub order_by: Vec<OrderBy>,
     /// At most this many documents (default 100, at most 10,000).

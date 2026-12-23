@@ -1506,6 +1506,63 @@ reuses them, and the same clip ran 51 times without trouble. Use
 `decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
 reboot the Pi.
 
+**On screen.** Videos, playing 24 pictures a second in its window, as a share of one core
+over 8 to 10 s, one run each. On its plane the decoder's picture goes straight to the
+display; with Night Shift on, the GPU draws it.
+
+| Clip | On its plane: videod | compositor | Night Shift: videod | compositor |
+| --- | --- | --- | --- | --- |
+| 1080p H.264 | 7% | 22% | 5% | 30% |
+| 1080p H.265 | 14% | 12% | 12% | 29% |
+| 1080p H.265 10-bit | 17% | 12% | 13% | 32% |
+| 4K H.265 | 26% | 17% | 20% | 36% |
+| 4K H.265 10-bit | 38% | 22% | 29% | 47% |
+
+videod skipped no pictures in any of these. Maximized on the 3440x1440 display, video on
+its plane is as smooth, but with Night Shift the compositor draws only 11 to 12 frames a
+second, 8-bit or 10-bit, so about half the pictures aren't seen. (videod doesn't count
+those: it had sent them.) H.264 is drawn as slowly, and falls seconds behind its sound as
+well, since it has fewer buffers (#1228).
+
+A seek lands in about 30 ms at 1080p and 100 ms at 4K.
+
+With another window over half the video or all of it, 1080p and 4K 10-bit keep time with
+the sound, none skipped by videod. At half covered the compositor drew 20 frames a second
+at 1080p and 15 at 4K 10-bit, so some of the 24 pictures weren't seen. A 1080p and a 4K
+video decoded at once each gave 24 pictures a second (to a test client, not on screen).
+Posters work, and videod stopped by session while playing comes back with nothing logged
+by the kernel.
+
+The first 60 pictures of the 1080p and 4K clips, 8-bit and 10-bit, match ffmpeg's exactly.
+
+**A kernel warning.** Closing a 4K video logged this, once for each picture still queued
+with the decoder:
+
+    WARNING: CPU: 1 PID: 4219 at drivers/media/mc/mc-request.c:470 media_request_object_unbind+0x12c/0x1b0 [mc]
+     v4l2_ctrl_handler_free_request / v4l2_ctrl_handler_free / hevc_d_release / v4l2_release
+
+From the source: the driver marks each request as one it will complete itself
+(`media_request_mark_manual_completion`), but when a stream stops with pictures queued,
+`hevc_d_queue_cleanup` completes what's in the request and never the request. It stays
+"queued" with nothing left in it, which is what line 470 warns of. By then the hardware is
+idle, and nothing is written that shouldn't be. Each such request is leaked: a few hundred
+bytes, until a restart. It isn't the path that hung the Pi, which needs a request freed
+from the interrupt handler.
+
+`v4l2` now has the decoder finish what it has (three pictures at most) before it stops, on
+closing, seeking and errors, and videod closes its videos on SIGTERM. That got rid of the
+warning in 11 closes out of 12. The last came just after a screenshot, which stops the
+compositor for more than a second. Most likely it held every spare buffer by then, so the
+decoder had nowhere to write and couldn't finish: a test reproduces that, though the log
+doesn't prove it's what happened. Closing now reuses the pictures the compositor holds but
+will never show, and a seek waits for it to give them back. On the Pi since, 10 closes in a
+row logged nothing: six just after or during a screenshot, four of a video just opened or
+paused. (That compositor no longer stood still for as long: see #1225.)
+
+A videod killed outright (SIGKILL, a crash) can still cause it: only a fix in the driver
+would help. Raspberry Pi's `rpi-6.18.y` branch has one (its `hevc_d_queue_cleanup` completes
+the request too); `stable_20261127`, which the image uses, doesn't.
+
 ## Spike M: small language models on the Pi 4, for the PDF indexer
 
 `tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's

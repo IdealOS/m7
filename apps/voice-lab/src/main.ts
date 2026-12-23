@@ -14,7 +14,8 @@
 // The lab shows what it heard, how many words it got wrong against what was
 // said, and how long hearing it took.
 //
-// The voices and recognizers aren't in the image. While any is missing, a bar
+// Heart is built into speechd. The other voices and the recognizers aren't in the
+// image: while any is missing, a bar
 // offers to install them: speechd fetches them from GitHub, showing how far it
 // has got (tools/install-voices does the same from a Mac). "Reinstall voices"
 // in the menu fetches them again.

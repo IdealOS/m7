@@ -1,14 +1,18 @@
 //! JSON in and out of Loro documents.
 //!
 //! A document's data lives under the root map `data`: objects become Loro maps,
-//! arrays Loro lists, and scalars plain values. Strings are plain values for now,
-//! not collaborative text (that comes with text binding in the compositor).
+//! arrays Loro lists, and scalars plain values. A string is a plain value, which the
+//! last writer sets whole, unless its type's schema lists the field in `x-text` or it
+//! has been spliced: then it's collaborative text, and edits made apart merge.
 //!
 //! Updates are JSON merge patches (RFC 7396): a key set to `null` is removed, an
 //! object merges into the object already there, and anything else replaces the old
 //! value. Only what changed is written, so an update logs a small Loro change.
 
-use loro::{Container, Frontiers, LoroDoc, LoroList, LoroMap, LoroValue, ValueOrContainer};
+use loro::{
+    Container, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions, UpdateTimeoutError,
+    ValueOrContainer,
+};
 use serde_json::{Map, Number, Value};
 
 pub type LoroResult<T> = Result<T, loro::LoroError>;
@@ -59,23 +63,91 @@ fn fill_list(list: &LoroList, a: &[Value]) -> LoroResult<()> {
     Ok(())
 }
 
-/// Write a new document's data.
-pub fn create(doc: &LoroDoc, data_json: &Map<String, Value>) -> LoroResult<()> {
-    fill_map(&data(doc), data_json)
+/// Write a new document's data. The fields in `texts` that are strings are
+/// collaborative text from the start.
+pub fn create(doc: &LoroDoc, data_json: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
+    let map = data(doc);
+    for (k, v) in data_json {
+        match v {
+            Value::String(s) if texts.contains(k) => new_text(&map, k, s)?,
+            v => set(&map, k, v)?,
+        }
+    }
+    Ok(())
 }
 
-/// Apply a merge patch to `map`, writing only what changes.
-pub fn merge(map: &LoroMap, patch: &Map<String, Value>) -> LoroResult<()> {
+/// Make the fields in `texts` that hold a plain string collaborative text holding
+/// the same. Two devices that each did this to one document would each make a text
+/// of their own, and one's edits would be lost, so it's for documents no other
+/// device has yet, and for a string just written here.
+pub fn make_text(doc: &LoroDoc, texts: &[String]) -> LoroResult<()> {
+    let map = data(doc);
+    for k in texts {
+        if let Some(ValueOrContainer::Value(LoroValue::String(s))) = map.get(k) {
+            new_text(&map, k, &s)?;
+        }
+    }
+    Ok(())
+}
+
+/// Put a text holding `s` at `key`, in place of any value there. Where there's
+/// none, devices that do this apart get the same text, and what each wrote merges.
+fn new_text(map: &LoroMap, key: &str, s: &str) -> LoroResult<()> {
+    let text = match map.get(key) {
+        None => shared_text(map, key)?,
+        Some(_) => map.insert_container(key, LoroText::new())?,
+    };
+    text.insert(0, s)
+}
+
+/// The text every device gets for the missing field `key`, empty.
+fn shared_text(map: &LoroMap, key: &str) -> LoroResult<LoroText> {
+    let text = map.ensure_mergeable_text(key)?;
+    // The field was here before and was removed: Loro brings back what it held.
+    text.delete(0, text.len_unicode())?;
+    Ok(text)
+}
+
+/// Edit `text` to hold `s`, changing only what differs, so edits made elsewhere to
+/// the rest of it stay.
+fn retext(text: &LoroText, s: &str) -> LoroResult<()> {
+    // Finding the smallest edit between long, very different texts can take
+    // seconds; then the stretch that differs is replaced whole.
+    let options = UpdateOptions { timeout_ms: Some(50.0), ..UpdateOptions::default() };
+    match text.update(s, options) {
+        Ok(()) => Ok(()),
+        Err(UpdateTimeoutError::Loro(e)) => Err(e),
+        Err(UpdateTimeoutError::Timeout) => {
+            let (old, new): (Vec<char>, Vec<char>) =
+                (text.to_string().chars().collect(), s.chars().collect());
+            let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+            let end =
+                old[start..].iter().rev().zip(new[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+            text.delete(start, old.len() - start - end)?;
+            text.insert(start, &new[start..new.len() - end].iter().collect::<String>())
+        }
+    }
+}
+
+/// Apply a merge patch to `map`, writing only what changes. A string for a field
+/// that is text edits the text; one for a field in `texts` makes it text.
+pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
     for (k, v) in patch {
         let current = map.get(k);
         match (v, &current) {
             (Value::Null, None) => {}
             (Value::Null, Some(_)) => map.delete(k)?,
-            (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => merge(inner, o)?,
+            (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => {
+                merge(inner, o, &[])?
+            }
+            (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(text, s)?,
             _ => {
                 // Replace, unless it's already equal.
                 if current.as_ref().map(to_json) != Some(strip_nulls(v)) {
-                    set(map, k, &strip_nulls(v))?;
+                    match v {
+                        Value::String(s) if texts.contains(k) => new_text(map, k, s)?,
+                        v => set(map, k, &strip_nulls(v))?,
+                    }
                 }
             }
         }
@@ -83,9 +155,9 @@ pub fn merge(map: &LoroMap, patch: &Map<String, Value>) -> LoroResult<()> {
     Ok(())
 }
 
-/// Make `map` hold exactly `want`, writing only what differs. Text that differs
-/// becomes a plain string (until it's next spliced).
-pub fn replace(map: &LoroMap, want: &Map<String, Value>) -> LoroResult<()> {
+/// Make `map` hold exactly `want`, writing only what differs. Text is edited to
+/// match; a string for a missing field in `texts` makes it text.
+pub fn replace(map: &LoroMap, want: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
     let gone: Vec<String> = map.keys().map(|k| k.to_string()).filter(|k| !want.contains_key(k)).collect();
     for k in gone {
         map.delete(&k)?;
@@ -93,9 +165,11 @@ pub fn replace(map: &LoroMap, want: &Map<String, Value>) -> LoroResult<()> {
     for (k, v) in want {
         match (v, map.get(k)) {
             (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => {
-                replace(&inner, o)?
+                replace(&inner, o, &[])?
             }
+            (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(&text, s)?,
             (_, current) if current.as_ref().map(to_json).as_ref() == Some(v) => {}
+            (Value::String(s), _) if texts.contains(k) => new_text(map, k, s)?,
             _ => set(map, k, v)?,
         }
     }
@@ -159,14 +233,15 @@ pub fn splice(
     let text = match map.get(last) {
         Some(ValueOrContainer::Container(Container::Text(t))) => t,
         Some(ValueOrContainer::Value(LoroValue::String(s))) => {
-            let t = map.insert_container(last, loro::LoroText::new()).map_err(fail)?;
+            let t = map.insert_container(last, LoroText::new()).map_err(fail)?;
             t.insert(0, s.as_ref()).map_err(fail)?;
             doc.commit();
             start = doc.oplog_frontiers();
             t
         }
-        None | Some(ValueOrContainer::Value(LoroValue::Null)) => {
-            map.insert_container(last, loro::LoroText::new()).map_err(fail)?
+        None => shared_text(&map, last).map_err(fail)?,
+        Some(ValueOrContainer::Value(LoroValue::Null)) => {
+            map.insert_container(last, LoroText::new()).map_err(fail)?
         }
         Some(_) => return Err(format!("{last} isn't text")),
     };
@@ -219,7 +294,7 @@ mod tests {
 
     fn doc_with(v: Value) -> LoroDoc {
         let doc = LoroDoc::new();
-        create(&doc, &obj(v)).unwrap();
+        create(&doc, &obj(v), &[]).unwrap();
         doc.commit();
         doc
     }
@@ -240,6 +315,7 @@ mod tests {
         merge(
             &data(&doc),
             &obj(json!({"a": null, "obj": {"q": null, "r": 3}, "list": [9], "new": {"m": null, "n": 1}})),
+            &[],
         )
         .unwrap();
         doc.commit();
@@ -253,7 +329,8 @@ mod tests {
     fn unchanged_values_write_nothing() {
         let doc = doc_with(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same"}));
         let before = doc.oplog_vv();
-        merge(&data(&doc), &obj(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same", "gone": null}))).unwrap();
+        merge(&data(&doc), &obj(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same", "gone": null})), &[])
+            .unwrap();
         doc.commit();
         assert_eq!(doc.oplog_vv(), before, "no ops for a patch that changes nothing");
     }

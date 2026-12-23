@@ -2,7 +2,7 @@
 // that rename a bookmark and clear the history. Clicking a bookmark or a visit
 // opens it; a secondary click offers what else can be done with it.
 
-import { button, buttonGroup, dialog, each, effect, hstack, label, scroll, signal, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, buttonGroup, dialog, each, effect, hstack, label, scroll, signal, textField, vstack, type TextControl, type UiNode } from "@idealos/sdk";
 import { renamedTo, type Bookmark } from "./bookmarks.ts";
 import { type HistoryRow, type Visit } from "./history.ts";
 import { type Asked, askText } from "./passwords.ts";
@@ -36,6 +36,8 @@ export interface HistoryProps {
   /** Whether there's any history at all (before searching). */
   any: () => boolean;
   query: () => string;
+  /** The search field, to focus from code. */
+  search: TextControl;
   onQuery: (q: string) => void;
   onOpen: (v: Visit) => void;
   onBookmark: (v: Visit) => void;
@@ -90,7 +92,7 @@ function bookmarkList(p: BookmarksProps, hidden: () => boolean): UiNode {
 function historyList(p: HistoryProps, hidden: () => boolean): UiNode {
   return vstack(
     { grow: 1, gap: 6, hidden },
-    textField({ value: p.query, placeholder: "Search history", onChange: p.onQuery, w: "fill" }),
+    textField({ control: p.search, value: p.query, placeholder: "Search history", onChange: p.onQuery, w: "fill" }),
     scroll(
       { grow: 1 },
       each(
@@ -192,7 +194,7 @@ export function clearDialog(p: ClearProps): UiNode {
   return dialog(
     { hidden: () => !p.shown(), onCancel: p.onCancel, gap: 12, padding: 18, w: 380 },
     label({ text: "Clear history?", size: 16, weight: "bold" }),
-    label({ text: "Every page in Web's history is forgotten. Bookmarks stay.", max_w: 344 }),
+    label({ text: "Every page opened in Web and Web Lite is forgotten. Bookmarks stay.", max_w: 344 }),
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Cancel", onClick: p.onCancel }),

@@ -8,13 +8,19 @@
 //! The keyboard starts on the printer, where a stray Return opens the list of
 //! printers, so nothing typed into a window as the dialog appears can print.
 //!
+//! What isn't a document yet can be saved as a PDF instead. That's the last of the
+//! printers, so it's there while they're looked for, and chosen by itself when there
+//! are none. The controls that are a printer's own go then, and Print says Save.
+//!
 //! This is the dialog alone: keys and presses go in, and scene ops and what to do come
 //! out. `desktop::prompts` asks `print` about the printers and answers the request.
 
 use protocol::SceneOp;
 use protocol::keymap::Standard;
-use protocol::print::{MAX_COPIES, Paper, PrintSides, PrinterDetails, PrinterInfo, PrintersResult};
-use protocol::scene::{AskPrintParams, PrintChoices};
+use protocol::print::{
+    MAX_COPIES, Paper, PrintSides, PrinterDetails, PrinterInfo, PrintersResult, SAVED_PAPERS,
+};
+use protocol::scene::{AskPrintParams, PrintChoices, SaveChoices};
 use protocol::{NodeId, NodeKind};
 use serde_json::{Value, json};
 
@@ -40,6 +46,8 @@ const LIST_PAD: f32 = 4.0;
 const MOST_ITEMS: usize = 8;
 /// The longest range of pages that can be typed.
 const MAX_TYPED: usize = 15;
+/// What's beside the printers when it can be saved.
+const SAVE: &str = "Save as PDF";
 
 /// What can have the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +93,7 @@ pub enum Act {
     Ask(String),
     Cancel,
     Print(PrintChoices),
+    Save(SaveChoices),
 }
 
 /// An open list of a control's choices.
@@ -112,6 +121,8 @@ pub struct Dialog {
     /// The default printer, when it isn't on the network.
     missing: Option<String>,
     printer: usize,
+    /// Save as PDF is chosen, not a printer.
+    saving: bool,
     details: Asked<PrinterDetails>,
     copies: String,
     pages: String,
@@ -143,6 +154,7 @@ impl Dialog {
             printers: Asked::Waiting,
             missing: None,
             printer: 0,
+            saving: false,
             details: Asked::Waiting,
             copies: "1".into(),
             pages: String::new(),
@@ -158,6 +170,7 @@ impl Dialog {
 
     /// The printers found, or why they couldn't be looked for.
     pub fn take_printers(&mut self, found: Result<PrintersResult, String>) -> Act {
+        let on_save = self.list.is_some_and(|l| l.of == Control::Printer);
         self.printers = match found {
             Ok(found) => {
                 self.missing = found.missing_default.map(|d| d.name);
@@ -167,26 +180,44 @@ impl Dialog {
             }
             Err(why) => Asked::Failed(why),
         };
+        // An open list had only Save as PDF in it, which is after the printers now.
+        if on_save {
+            self.highlight(self.found().len());
+        }
+        if self.found().is_empty() && self.what.can_save && !self.saving {
+            self.saving = true;
+            self.list = None;
+            // A Return meant for Print, or a field that's gone, mustn't save.
+            if self.focus != Control::Cancel {
+                self.focus = Control::Printer;
+            }
+        }
         self.ask()
     }
 
     /// What printer `id` can do, unless another was chosen meanwhile.
     pub fn take_details(&mut self, id: &str, details: Result<PrinterDetails, String>) -> Act {
-        if self.chosen().is_none_or(|p| p.id != id) {
+        if self.found().get(self.printer).is_none_or(|p| p.id != id) {
             return Act::Nothing;
         }
-        self.details = match details {
-            Ok(d) => {
-                if !d.sides.contains(&self.sides) {
-                    self.sides = PrintSides::One;
-                }
-                if self.paper.as_ref().is_some_and(|name| !d.paper.iter().any(|p| p.name == *name)) {
-                    self.paper = None;
-                }
-                Asked::Got(d)
+        self.details = details.map_or_else(Asked::Failed, Asked::Got);
+        // Kept for when the printer is chosen again.
+        if !self.saving {
+            self.fit();
+        }
+        Act::Redraw
+    }
+
+    /// Let go of what was chosen that the printer can't do.
+    fn fit(&mut self) {
+        if let Asked::Got(d) = &self.details {
+            if !d.sides.contains(&self.sides) {
+                self.sides = PrintSides::One;
             }
-            Err(why) => Asked::Failed(why),
-        };
+            if self.paper.as_ref().is_some_and(|name| !d.paper.iter().any(|p| p.name == *name)) {
+                self.paper = None;
+            }
+        }
         // An open list may be about choices the printer no longer has.
         self.list = self.list.filter(|l| l.of == Control::Printer);
         if self.most_copies() == 1 {
@@ -195,7 +226,6 @@ impl Dialog {
         if !self.controls().contains(&self.focus) {
             self.focus = Control::Printer;
         }
-        Act::Redraw
     }
 
     fn found(&self) -> &[PrinterInfo] {
@@ -206,7 +236,7 @@ impl Dialog {
     }
 
     fn chosen(&self) -> Option<&PrinterInfo> {
-        self.found().get(self.printer)
+        self.found().get(self.printer).filter(|_| !self.saving)
     }
 
     fn details(&self) -> Option<&PrinterDetails> {
@@ -216,53 +246,77 @@ impl Dialog {
         }
     }
 
-    /// Ask about the chosen printer, if there's one.
+    /// Ask about the printer that's chosen, or was before Save as PDF, if there's one.
     fn ask(&mut self) -> Act {
         self.details = Asked::Waiting;
-        self.chosen().map_or(Act::Redraw, |p| Act::Ask(p.id.clone()))
+        self.found().get(self.printer).map_or(Act::Redraw, |p| Act::Ask(p.id.clone()))
     }
 
-    /// The paper sizes that can be chosen: those loaded first, then the rest.
-    fn papers(&self) -> Vec<&Paper> {
+    /// The names of the paper sizes that can be chosen: a printer's loaded ones first.
+    fn papers(&self) -> Vec<&str> {
+        if self.saving {
+            return SAVED_PAPERS.to_vec();
+        }
         let Some(d) = self.details() else { return Vec::new() };
         let mut all: Vec<&Paper> = d.paper.iter().filter(|p| !p.name.starts_with("custom_")).collect();
         all.sort_by_key(|p| !d.loaded.contains(&p.name));
-        all
+        all.into_iter().map(|p| p.name.as_str()).collect()
     }
 
     /// The paper that'll be used, among [`Dialog::papers`].
     fn paper_at(&self) -> usize {
         let usual = self.details().and_then(|d| d.usual.clone());
         let name = self.paper.clone().or(usual);
-        self.papers().iter().position(|p| Some(&p.name) == name.as_ref()).unwrap_or(0)
+        self.papers().iter().position(|p| Some(*p) == name.as_deref()).unwrap_or(0)
     }
 
-    /// What a control that lists offers, and which is chosen.
-    fn choices(&self, of: Control) -> (Vec<String>, usize) {
-        match of {
-            Control::Printer => (self.found().iter().map(|p| p.name.clone()).collect(), self.printer),
+    /// What a control that lists offers, and which is chosen: none of the printers, until
+    /// they're found.
+    fn choices(&self, of: Control) -> (Vec<String>, Option<usize>) {
+        let (all, at) = match of {
+            Control::Printer => {
+                let save = self.what.can_save.then(|| SAVE.to_owned());
+                let all = self.found().iter().map(|p| p.name.clone()).chain(save).collect();
+                let at = self.chosen().map(|_| self.printer);
+                return (all, if self.saving { Some(self.found().len()) } else { at });
+            }
             Control::Sides => {
                 let sides = self.details().map_or(&[][..], |d| &d.sides);
                 let at = sides.iter().position(|s| *s == self.sides).unwrap_or(0);
                 (sides.iter().map(|s| side_words(*s).to_owned()).collect(), at)
             }
             Control::Color => (vec!["Colour".into(), "Black and white".into()], usize::from(!self.color)),
-            Control::Paper => (self.papers().iter().map(|p| paper_words(&p.name)).collect(), self.paper_at()),
+            Control::Paper => (self.papers().into_iter().map(paper_words).collect(), self.paper_at()),
             _ => (Vec::new(), 0),
-        }
+        };
+        (all, Some(at))
+    }
+
+    /// Whether a control that lists has anything to choose but what's chosen.
+    fn opens(&self, of: Control) -> bool {
+        let (choices, at) = self.choices(of);
+        choices.len() > usize::from(at.is_some())
     }
 
     fn choose(&mut self, of: Control, at: usize) -> Act {
         match of {
-            Control::Printer if at != self.printer && at < self.found().len() => {
-                self.printer = at;
-                return self.ask();
+            Control::Printer if at < self.found().len() => {
+                self.saving = false;
+                if at != self.printer {
+                    self.printer = at;
+                    return self.ask();
+                }
+                self.fit();
+            }
+            Control::Printer if self.what.can_save => {
+                self.saving = true;
+                self.wrong = None;
             }
             Control::Sides => {
                 self.sides = self.details().and_then(|d| d.sides.get(at).copied()).unwrap_or_default();
             }
             Control::Color => self.color = at == 0,
-            Control::Paper => self.paper = self.papers().get(at).map(|p| p.name.clone()),
+            Control::Paper => self.paper = self.papers().get(at).map(|p| (*p).to_owned()),
             _ => {}
         }
         Act::Redraw
@@ -270,6 +324,9 @@ impl Dialog {
 
     /// The controls shown, in order: only those that would change something.
     fn controls(&self) -> Vec<Control> {
+        if self.saving {
+            return vec![Control::Printer, Control::Paper, Control::Cancel, Control::Print];
+        }
         let mut all = vec![Control::Printer];
         if self.most_copies() > 1 {
             all.push(Control::Copies);
@@ -336,8 +393,8 @@ impl Dialog {
     }
 
     fn open(&mut self, of: Control) -> Act {
-        let (choices, at) = self.choices(of);
-        if choices.len() > 1 {
+        if self.opens(of) {
+            let at = self.choices(of).1.unwrap_or(0);
             self.list = Some(List { of, at, top: 0 });
             self.highlight(at);
         }
@@ -500,8 +557,11 @@ impl Dialog {
         self.details().map_or(MAX_COPIES, |d| d.copies.clamp(1, MAX_COPIES))
     }
 
-    /// Print, if everything makes sense; or say what doesn't.
+    /// Print or save, if everything makes sense; or say what doesn't.
     fn print(&mut self) -> Act {
+        if self.saving {
+            return Act::Save(SaveChoices { paper: self.papers()[self.paper_at()].to_owned() });
+        }
         let (Some(printer), Some(details)) = (self.chosen(), self.details()) else { return Act::Redraw };
         let most = self.most_copies();
         let copies = self.copies.parse::<u32>().ok().filter(|n| (1..=most).contains(n));
@@ -514,7 +574,7 @@ impl Dialog {
                     copies,
                     sides: if self.what.pages == Some(1) { PrintSides::One } else { self.sides },
                     color: self.color && details.color,
-                    paper: self.papers().get(self.paper_at()).map(|p| p.name.clone()),
+                    paper: self.papers().get(self.paper_at()).map(|p| (*p).to_owned()),
                 })
             },
         );
@@ -537,6 +597,15 @@ impl Dialog {
         };
         if let Some(wrong) = &self.wrong {
             return Some((wrong.clone(), true));
+        }
+        if self.saving {
+            return Some(match &self.printers {
+                Asked::Failed(why) => (sentence(why), false),
+                Asked::Got(p) if p.is_empty() => {
+                    ("No printers found, but it can be kept with your documents.".into(), false)
+                }
+                _ => ("It'll be with your documents, for Reader to open.".into(), false),
+            });
         }
         match (&self.printers, &self.details) {
             (Asked::Waiting, _) => Some(("Looking for printers…".into(), false)),
@@ -575,7 +644,7 @@ impl Dialog {
         let inside = Rect { x: card.x + PAD, y: card.y + PAD, w: card.w - 2.0 * PAD, h: 22.0 };
         d.text(
             inside,
-            &format!("Print “{}”", one_line(&self.what.title)),
+            &format!("{} “{}”", if self.saving { "Save" } else { "Print" }, one_line(&self.what.title)),
             18,
             "$text",
             json!({"truncate": true}),
@@ -587,12 +656,12 @@ impl Dialog {
         let who = format!("From “{}”{pages}", clip(&one_line(&self.what.name), 40));
         d.text(Rect { y: inside.y + 26.0, ..inside }, &who, 13, "$muted", json!({}));
 
-        let ready = self.chosen().is_some() && self.details().is_some();
+        let ready = self.saving || (self.chosen().is_some() && self.details().is_some());
         for &(control, r) in &places.controls {
             let focused = control == self.focus && self.list.is_none();
             if matches!(control, Control::Cancel | Control::Print) {
                 d.button(
-                    control.label(),
+                    if self.saving && control == Control::Print { "Save" } else { control.label() },
                     r,
                     control == Control::Print,
                     focused,
@@ -608,8 +677,7 @@ impl Dialog {
             let within = Rect { x: r.x + 10.0, y: r.y + 8.0, w: r.w - 20.0, h: 18.0 };
             if control.lists() {
                 let (choices, at) = self.choices(control);
-                let more = choices.len() > 1;
-                let shown = choices.get(at).map_or("", String::as_str);
+                let shown = at.and_then(|at| choices.get(at)).map_or("", String::as_str);
                 d.text(
                     Rect { w: within.w - 20.0, ..within },
                     &one_line(shown),
@@ -617,7 +685,7 @@ impl Dialog {
                     "$text",
                     json!({"truncate": true}),
                 );
-                if more {
+                if self.opens(control) {
                     d.icon(Rect { x: r.x + r.w - 26.0, w: 16.0, ..within });
                 }
             } else {
@@ -813,8 +881,26 @@ mod tests {
     }
 
     fn dialog(pages: Option<u32>) -> Dialog {
-        Dialog::new(AskPrintParams { name: "Reader".into(), title: "Garden Notes".into(), pages })
+        Dialog::new(AskPrintParams {
+            name: "Reader".into(),
+            title: "Garden Notes".into(),
+            pages,
+            can_save: false,
+        })
     }
+
+    /// For something that can be saved, which printers are being looked for.
+    fn savable() -> Dialog {
+        let mut d = dialog(Some(12));
+        d.what.can_save = true;
+        d
+    }
+
+    fn saved(paper: &str) -> Act {
+        Act::Save(SaveChoices { paper: paper.into() })
+    }
+
+    const LETTER: &str = "na_letter_8.5x11in";
 
     /// With two printers, the second the default, and its answer.
     fn ready(pages: Option<u32>) -> Dialog {
@@ -929,6 +1015,119 @@ mod tests {
         let mut d = ready(None);
         for key in [Key::Enter, Key::Enter, Key::Char(' '), Key::Char(' '), Key::Enter] {
             assert!(!matches!(d.key(key), Act::Print(_)), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn only_what_isnt_a_document_yet_can_be_saved() {
+        let mut d = ready(Some(12));
+        press(&mut d, Control::Printer);
+        assert!(!says(&d, SAVE));
+        let mut d = dialog(None);
+        d.take_printers(Ok(PrintersResult::default()));
+        assert!(!says(&d, SAVE) && !says(&d, "Save"));
+        assert_eq!(press(&mut d, Control::Print), Act::Redraw);
+    }
+
+    #[test]
+    fn a_pdf_can_be_saved_while_printers_are_looked_for() {
+        use Key::*;
+        let mut d = savable();
+        assert!(!says(&d, SAVE), "it isn't chosen by itself");
+        assert_eq!(press(&mut d, Control::Print), Act::Redraw);
+        press(&mut d, Control::Printer);
+        assert!(says(&d, SAVE));
+        keys(&mut d, &[Enter]);
+        assert!(d.saving && says(&d, "Save “Garden Notes”") && !says(&d, "Looking for"));
+        assert_eq!(d.controls(), [Control::Printer, Control::Paper, Control::Cancel, Control::Print]);
+        // It stays chosen when they're found.
+        let found =
+            || PrintersResult { printers: vec![info("a", false), info("b", true)], ..Default::default() };
+        assert_eq!(d.take_printers(Ok(found())), Act::Ask("b".into()));
+        d.take_details("b", Ok(details("b")));
+        assert_eq!(press(&mut d, Control::Print), saved(LETTER));
+
+        // With the list still open, it stays the one highlighted.
+        let mut d = savable();
+        press(&mut d, Control::Printer);
+        d.take_printers(Ok(found()));
+        d.take_details("b", Ok(details("b")));
+        keys(&mut d, &[Enter]);
+        assert!(d.saving);
+    }
+
+    #[test]
+    fn with_no_printers_theres_only_saving() {
+        for found in [Ok(PrintersResult::default()), Err("no route".to_owned())] {
+            for focus in [Control::Printer, Control::Copies, Control::Pages, Control::Print] {
+                let mut d = savable();
+                d.focus_on(focus);
+                assert_eq!(d.take_printers(found.clone()), Act::Redraw);
+                assert!(says(&d, SAVE));
+                // Whatever had the focus, a Return doesn't save.
+                for key in [Key::Enter, Key::Char(' '), Key::Enter, Key::Enter] {
+                    assert!(!matches!(d.key(key), Act::Save(_)), "{focus:?}");
+                }
+                assert_eq!(press(&mut d, Control::Print), saved(LETTER));
+            }
+        }
+        let mut d = savable();
+        d.take_printers(Ok(PrintersResult::default()));
+        assert!(says(&d, "No printers found"));
+        assert_eq!(d.act(Standard::Cancel), Act::Cancel);
+    }
+
+    #[test]
+    fn a_pdf_is_saved_by_keyboard_on_the_paper_chosen() {
+        use Key::*;
+        let mut d = ready(Some(12));
+        d.what.can_save = true;
+        keys(&mut d, &[Tab, Tab, Char('2')]);
+        d.focus_on(Control::Printer);
+        keys(&mut d, &[Enter, End, Enter]);
+        assert!(d.saving && !says(&d, "Copies") && !says(&d, "Colour") && !says(&d, "Two-sided"));
+        assert!(says(&d, "Letter, 8.5 × 11 in"));
+        for key in [Enter, Enter, Char(' '), Char(' ')] {
+            assert!(!matches!(d.key(key), Act::Save(_)), "a stray one");
+        }
+        let act = keys(&mut d, &[Tab, Enter, Down, Enter, Tab, Tab, Enter]);
+        assert_eq!(act, saved("iso_a4_210x297mm"));
+        // Back on the printer, what it can do is as it was.
+        d.focus_on(Control::Printer);
+        assert_eq!(keys(&mut d, &[Enter, Up, Enter]), Act::Redraw, "no need to ask it again");
+        let chosen = PrintChoices { paper: Some("iso_a4_210x297mm".into()), pages: Some((2, 2)), ..usual() };
+        assert_eq!(press(&mut d, Control::Print), Act::Print(chosen));
+    }
+
+    #[test]
+    fn a_pdf_can_be_saved_when_the_printer_doesnt_answer() {
+        let mut d = ready(None);
+        d.what.can_save = true;
+        assert_eq!(keys(&mut d, &[Key::Enter, Key::Up, Key::Enter]), Act::Ask("a".into()));
+        d.take_details("a", Err("Printer a isn't answering".into()));
+        assert_eq!(press(&mut d, Control::Print), Act::Redraw);
+        keys(&mut d, &[Key::End]);
+        d.focus_on(Control::Printer);
+        keys(&mut d, &[Key::Enter, Key::End, Key::Enter]);
+        assert!(!says(&d, "isn't answering"));
+        assert_eq!(press(&mut d, Control::Print), saved(LETTER));
+        // Its answer, come late, is kept for when it's chosen again.
+        let small = Paper { name: "na_index-4x6_4x6in".into(), width: 1, height: 1 };
+        d.paper = Some("na_legal_8.5x14in".into());
+        assert_eq!(
+            d.take_details("a", Ok(PrinterDetails { paper: vec![small], ..details("a") })),
+            Act::Redraw
+        );
+        assert_eq!(press(&mut d, Control::Print), saved("na_legal_8.5x14in"));
+        d.choose(Control::Printer, 0);
+        let Act::Print(chosen) = press(&mut d, Control::Print) else { panic!("it prints") };
+        assert_eq!((chosen.printer.as_str(), chosen.paper.as_deref()), ("a", Some("na_index-4x6_4x6in")));
+    }
+
+    #[test]
+    fn every_paper_a_pdf_is_saved_for_has_a_name() {
+        for name in SAVED_PAPERS {
+            assert_ne!(paper_words(name), *name);
         }
     }
 

@@ -1,13 +1,25 @@
 //! Surfaces drawn by other processes, and terminals.
 
+use std::collections::hash_map::Entry;
+
 use super::*;
 
 impl Desktop {
     /// Note new surface node `node`'s session; it's attached once it has a size.
     pub(super) fn new_surface(&mut self, node: NodeId) {
         let text = |s: &Self, k: &str| s.prop(node, k).and_then(Value::as_str).map(str::to_owned);
-        let (Some(service), Some(session)) = (text(self, "service"), text(self, "id")) else {
-            log::warn!("surface: a surface node needs `service` and `id`");
+        let Some(session) = text(self, "id") else {
+            log::warn!("surface: a surface node needs an `id`");
+            return;
+        };
+        let owner = self.apps.owner_of(node);
+        let Some(service) = text(self, "service") else {
+            // Pixels the app draws itself, for one node at a time: this one now.
+            for old in self.own_surfaces(owner.as_deref(), &session) {
+                let key = self.surfaces.remove(&old).and_then(|v| v.key);
+                self.clear_surface(old, key);
+            }
+            self.surfaces.insert(node, surface::View::new(String::new(), session, owner));
             return;
         };
         // Only system services claim names, and each checks the session is the
@@ -19,8 +31,102 @@ impl Desktop {
             log::warn!("surface: {service:?} isn't a service name");
             return;
         }
-        let owner = self.apps.owner_of(node);
         self.surfaces.insert(node, surface::View::new(service, session, owner));
+    }
+
+    /// The nodes showing surface `session` that app `owner` draws itself.
+    fn own_surfaces(&self, owner: Option<&str>, session: &str) -> Vec<NodeId> {
+        let shows = |v: &surface::View| v.is_own() && v.app.as_deref() == owner && v.session == session;
+        self.surfaces.iter().filter(|(_, v)| shows(v)).map(|(&n, _)| n).collect()
+    }
+
+    /// Take the frame `key` off surface node `node`.
+    pub(super) fn clear_surface(&mut self, node: NodeId, key: Option<String>) {
+        if let Some(key) = key {
+            self.images.remove(&key);
+        }
+        if self.scene.node(node).is_some() {
+            self.set(node, json!({"_frame": Value::Null}));
+        }
+    }
+
+    /// `from` offers a surface it draws itself, as request `id`: the node that
+    /// shows it, if there's one already, gives it its size.
+    pub(super) fn offer_surface(
+        &mut self,
+        id: u64,
+        from: &Sender,
+        params: protocol::surface::OfferSurfaceParams,
+    ) -> Result<(), String> {
+        let owner = crate::apps::owner_name(from).ok_or("only apps draw surfaces of their own")?;
+        if params.id.is_empty() || params.id.len() > 64 {
+            return Err("a surface's id is 1 to 64 bytes".into());
+        }
+        if self.offers.keys().filter(|(app, _)| *app == owner).count() >= protocol::surface::MAX_OFFERED {
+            return Err(format!("at most {} surfaces at once", protocol::surface::MAX_OFFERED));
+        }
+        match self.offers.entry((owner, params.id)) {
+            Entry::Occupied(e) => return Err(format!("surface {:?} is offered already", e.key().1)),
+            Entry::Vacant(e) => e.insert(id),
+        };
+        self.size_surfaces();
+        Ok(())
+    }
+
+    /// The app cancelled request `id`, or went: whether that was a surface it drew.
+    pub(super) fn withdraw_surface(&mut self, id: u64) -> bool {
+        let Some(offer) = self.offers.iter().find(|(_, r)| **r == id).map(|(o, _)| o.clone()) else {
+            return false;
+        };
+        self.offers.remove(&offer);
+        for node in self.own_surfaces(Some(&offer.0), &offer.1) {
+            // Blank until it's offered again.
+            let view = self.surfaces.get_mut(&node).expect("listed");
+            (view.asked, view.visible) = (None, true);
+            let key = view.key.take();
+            self.clear_surface(node, key);
+        }
+        true
+    }
+
+    /// Show a frame `from` drew on a surface of its own. One whose node has gone is
+    /// dropped, as the app may not know yet.
+    pub(super) fn draw_surface(
+        &mut self,
+        from: Option<&Sender>,
+        params: Value,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), String> {
+        use protocol::surface::SurfacePart;
+        let p: protocol::surface::DrawSurfaceParams = parse(params)?;
+        let owner = from.and_then(crate::apps::owner_name).ok_or("only apps draw surfaces of their own")?;
+        if !self.offers.contains_key(&(owner.clone(), p.id.clone())) {
+            return Err(format!("no surface {:?} is offered", p.id));
+        }
+        let Some(&node) = self.own_surfaces(Some(&owner), &p.id).first() else { return Ok(()) };
+        let view = self.surfaces.get_mut(&node).expect("listed");
+        view.drawn += 1;
+        let (width, height, stride) = (p.width, p.height, p.width.saturating_mul(4));
+        let buffers = SurfacePart::Buffers { width, height, stride, count: 1, dmabuf: None };
+        view.take(json!(buffers), fds)?;
+        let frame = view.take(json!(SurfacePart::Frame { buffer: 0, seq: view.drawn }), Vec::new())?;
+        self.show_frame(node, frame);
+        Ok(())
+    }
+
+    /// Tell whoever draws surface node `node` about it: its service, by request
+    /// `method`, or its app, by a part saying `event`.
+    fn tell_surface(&mut self, node: NodeId, method: &str, params: Value) {
+        let Some(view) = self.surfaces.get(&node) else { return };
+        if !view.is_own() {
+            let (service, params) = (view.service.clone(), view.params(params));
+            return self.request(None, &service, method, params);
+        }
+        let offer = view.app.clone().map(|app| (app, view.session.clone()));
+        let Some(&id) = offer.and_then(|o| self.offers.get(&o)) else { return };
+        let mut data = params;
+        data["kind"] = json!(if method == protocol::surface::method::RESIZE { "size" } else { method });
+        self.outbox.push(Out::Part { id, data });
     }
 
     /// Attach each surface once laid out, and tell its service when its size in
@@ -35,6 +141,13 @@ impl Desktop {
         let rects = self.scene.screen_rects();
         for node in nodes {
             let Some(&(rect, _)) = rects.get(&node) else { continue };
+            // One the app has yet to offer.
+            let view = &self.surfaces[&node];
+            if view.is_own()
+                && !self.offers.keys().any(|(app, id)| view.app.as_ref() == Some(app) && view.session == *id)
+            {
+                continue;
+            }
             // Nothing to draw into yet (a window still opening, a collapsed pane).
             if rect.w < 1.0 || rect.h < 1.0 {
                 continue;
@@ -46,16 +159,16 @@ impl Desktop {
             }
             let first = view.asked.is_none();
             view.asked = Some(size);
-            let mut params =
-                view.params(json!({"width": size.0, "height": size.1, "scale": self.pixel_scale}));
-            if self.dmabuf {
+            let own = view.is_own();
+            let mut params = json!({"width": size.0, "height": size.1, "scale": self.pixel_scale});
+            if self.dmabuf && !own {
                 params["dmabuf"] = json!(true);
             }
-            let service = view.service.clone();
-            if first {
+            if first && !own {
+                let (service, params) = (view.service.clone(), view.params(params));
                 self.outbox.push(Out::AttachSurface { node, service, params });
             } else {
-                self.request(None, &service, protocol::surface::method::RESIZE, params);
+                self.tell_surface(node, protocol::surface::method::RESIZE, params);
             }
         }
     }
@@ -76,9 +189,7 @@ impl Desktop {
                 continue;
             }
             view.visible = visible;
-            let params = view.params(json!({"visible": visible}));
-            let service = view.service.clone();
-            self.request(None, &service, protocol::surface::method::VISIBLE, params);
+            self.tell_surface(node, protocol::surface::method::VISIBLE, json!({"visible": visible}));
         }
     }
 
@@ -98,15 +209,26 @@ impl Desktop {
     pub(super) fn surface_part(&mut self, node: NodeId, part: Value, fds: Vec<std::os::fd::OwnedFd>) {
         let Some(view) = self.surfaces.get_mut(&node) else { return };
         match view.take(part, fds) {
-            Ok(surface::Got::Buffers) => {}
-            Ok(surface::Got::Frame { image, buffer, seq }) => {
+            Ok(got) => self.show_frame(node, got),
+            Err(e) => log::warn!("surface: {} sent {e}", view.service),
+        }
+    }
+
+    /// Show what came for surface node `node`.
+    fn show_frame(&mut self, node: NodeId, got: surface::Got) {
+        let Some(view) = self.surfaces.get_mut(&node) else { return };
+        match got {
+            surface::Got::Buffers => {}
+            surface::Got::Frame { image, buffer, seq } => {
                 let (w, h) = (image.width, image.height);
                 let key = format!("surface:{node}:{seq}");
                 let old = view.key.replace(key.clone());
-                let params = view.params(json!({"buffer": buffer, "seq": seq}));
-                let service = view.service.clone();
-                // Copied out: the service may draw into it again.
-                self.request(None, &service, protocol::surface::method::RELEASE, params);
+                if !view.is_own() {
+                    // Copied out: the service may draw into it again. (An app is
+                    // told by the answer to its request.)
+                    let release = json!({"buffer": buffer, "seq": seq});
+                    self.tell_surface(node, protocol::surface::method::RELEASE, release);
+                }
                 if let Some(old) = old {
                     self.images.remove(&old);
                 }
@@ -116,7 +238,7 @@ impl Desktop {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
             }
-            Ok(surface::Got::Shared { shared, buffer, seq }) => {
+            surface::Got::Shared { shared, buffer, seq } => {
                 let (w, h) = (shared.width, shared.height);
                 let key = format!("surface:{node}:{seq}");
                 let old = view.key.replace(key.clone());
@@ -134,21 +256,19 @@ impl Desktop {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
             }
-            Ok(surface::Got::Clipboard(text)) => {
-                let app = self.apps.app_of(node).map(str::to_owned);
-                self.copy(Clipboard::text(text), app.as_deref());
+            surface::Got::Clipboard(text) => {
+                if !self.say_copied(node, &text) {
+                    let app = self.apps.app_of(node).map(str::to_owned);
+                    self.copy(Clipboard::text(text), app.as_deref());
+                }
             }
-            Err(e) => log::warn!("surface: {} sent {e}", view.service),
         }
     }
 
-    /// Send `event` to surface node `node`'s service, if it is a surface.
+    /// Send `event` to whoever draws surface node `node`, if it is a surface.
     pub(super) fn surface_input(&mut self, node: NodeId, event: protocol::surface::SurfaceInput) {
-        let Some(view) = self.surfaces.get(&node) else { return };
         let Ok(event) = serde_json::to_value(event) else { return };
-        let params = view.params(json!({"event": event}));
-        let service = view.service.clone();
-        self.request(None, &service, protocol::surface::method::INPUT, params);
+        self.tell_surface(node, protocol::surface::method::INPUT, json!({"event": event}));
     }
 
     /// Where the pointer is on surface node `node`, in its pixels.
@@ -208,6 +328,8 @@ impl Desktop {
     /// asked: a paste takes the clipboard's text along, so the service needn't
     /// (and can't) read the clipboard.
     pub(super) fn surface_edit(&mut self, node: NodeId, action: protocol::surface::EditAction) {
+        // A copy after it was asked for its selection to say is a copy.
+        self.asked_page = None;
         let text = (action == protocol::surface::EditAction::Paste).then(|| self.clipboard.text.clone());
         self.surface_input(node, protocol::surface::SurfaceInput::Edit { action, text });
     }
@@ -372,7 +494,7 @@ impl Desktop {
                 let all = view.everything();
                 self.set_terminal_sel(node, Some(all));
             }
-            EditCmd::Undo | EditCmd::Redo | EditCmd::Cut => return false,
+            EditCmd::Undo | EditCmd::Redo | EditCmd::Cut | EditCmd::Speak => return false,
         }
         true
     }

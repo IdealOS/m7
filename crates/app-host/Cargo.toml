@@ -16,10 +16,12 @@ tokio.workspace = true
 log.workspace = true
 env_logger.workspace = true
 rquickjs = { workspace = true, features = ["loader"] }
-# Apps compiled to WebAssembly (src/wasm.rs). 48 is a long-term support release.
+# Apps compiled to WebAssembly (src/wasm.rs).
 # Its compiler, Cranelift, is about 9 MB of the binary: #843 moves it to a helper.
-wasmtime = { version = "48.0.12", default-features = false, features = ["runtime", "std", "component-model", "backtrace", "demangle", "cranelift", "parallel-compilation"] }
+wasmtime.workspace = true
 getrandom = "0.4"
+# Its workers' priority (src/workers.rs).
+libc = "0.2"
 # Stripping TypeScript types as each module loads (src/modules.rs): SWC's
 # strip-only mode, which blanks types out in place so lines and columns hold.
 swc_ts_fast_strip = "61"
@@ -62,11 +64,12 @@ ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
 pdfd = { path = "../pdfd" }
 weatherd = { path = "../weatherd" }
+fetch = { path = "../fetch" }
+weblited = { path = "../weblited" }
 zimd = { path = "../zimd" }
 speechd = { path = "../speechd" }
 sociald = { path = "../sociald" }
 passwordsd = { path = "../passwordsd" }
 schedd = { path = "../schedd" }
-libc = "0.2"
 rusqlite.workspace = true
 wgpu.workspace = true

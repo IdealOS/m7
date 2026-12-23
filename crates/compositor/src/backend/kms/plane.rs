@@ -12,7 +12,7 @@
 //! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it.
 
 use std::collections::HashMap;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::sync::{Arc, Weak};
 
 use drm::Device as _;
@@ -21,11 +21,11 @@ use drm::control::atomic::AtomicModeReq;
 use drm::control::{
     AtomicCommitFlags, Device as ControlDevice, FbCmd2Flags, crtc, framebuffer, plane, property,
 };
-use protocol::surface::Matrix;
+use protocol::surface::{COLUMN, DRM_FORMAT_NV12, DRM_FORMAT_P030, Matrix, columns_modifier};
 
 use super::display::Card;
 use crate::overlay::Placement;
-use crate::surface::{SharedBuffer, SharedFormat};
+use crate::surface::{Columns, SharedBuffer, SharedFormat};
 
 /// A DRM object's properties by name, with their values now.
 pub(super) struct Props(HashMap<String, (property::Info, u64)>);
@@ -79,6 +79,8 @@ pub struct Atomic {
     /// The primary plane's source and destination properties, where it has them:
     /// to show a background smaller than the screen, scaled up (#716).
     primary_size: Option<SizeProps>,
+    /// The primary plane's `IN_FENCE_FD`, if it has one.
+    primary_fence: Option<property::Handle>,
     /// `None` where no overlay plane on this display reads NV12.
     pub video: Option<VideoPlane>,
     /// The plane a window goes on (`--overlay-windows on`), where there's one.
@@ -107,6 +109,7 @@ impl Atomic {
         let primary_props = Props::of(card, primary)?;
         let primary_fb = primary_props.handle("FB_ID")?;
         let primary_size = SizeProps::of(&primary_props).ok();
+        let primary_fence = primary_props.handle(IN_FENCE).ok();
         let video = match VideoPlane::find(card, crtc, &planes) {
             Ok(v) => v,
             Err(e) => {
@@ -132,7 +135,7 @@ impl Atomic {
                 log::warn!("kms: no canvas plane ({e})");
                 None
             });
-        Ok(Atomic { primary, primary_fb, primary_size, video, window, frame, canvas })
+        Ok(Atomic { primary, primary_fb, primary_size, primary_fence, video, window, frame, canvas })
     }
 
     /// The bytes of the planes' own buffers: the window's, the background's and the
@@ -150,7 +153,13 @@ impl Atomic {
 
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
-        PrimaryPlane(self.primary, self.primary_fb, self.primary_size)
+        PrimaryPlane(self.primary, self.primary_fb, self.primary_size, self.primary_fence)
+    }
+
+    /// Whether a commit can be told to wait for a frame's fence, on whichever plane
+    /// the frame goes.
+    pub fn takes_fences(&self) -> bool {
+        self.primary_fence.is_some() && self.frame.as_ref().is_none_or(|f| f.takes_fences())
     }
 }
 
@@ -170,14 +179,36 @@ impl SizeProps {
     }
 }
 
-/// The primary plane, its `FB_ID` property, and its size properties if it has them.
+/// The property of a plane that takes a sync file: the commit waits for it before it
+/// shows the plane's buffer. It's for that one commit, and the file stays the caller's.
+pub(super) const IN_FENCE: &str = "IN_FENCE_FD";
+
+/// Have `req` wait for `fence` before showing what it puts on `plane`.
+pub(super) fn add_fence(
+    req: &mut AtomicModeReq,
+    plane: plane::Handle,
+    prop: Option<property::Handle>,
+    fence: Option<BorrowedFd<'_>>,
+) {
+    if let (Some(prop), Some(fence)) = (prop, fence) {
+        req.add_raw_property(plane.into(), prop, fence.as_raw_fd() as u64);
+    }
+}
+
+/// The primary plane, its `FB_ID` property, and its size and fence properties if it
+/// has them.
 #[derive(Clone, Copy)]
-pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>);
+pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>, Option<property::Handle>);
 
 impl PrimaryPlane {
     /// Show `fb` on it, in `req`.
     pub fn show(self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
         req.add_raw_property(self.0.into(), self.1, u64::from(u32::from(fb)));
+    }
+
+    /// Have `req` wait for `fence` before showing the buffer it puts on it.
+    pub fn fence(self, req: &mut AtomicModeReq, fence: Option<BorrowedFd<'_>>) {
+        add_fence(req, self.0, self.3, fence);
     }
 
     /// Whether it can show a buffer smaller than the screen, scaled up.
@@ -248,9 +279,21 @@ struct Imported {
 /// has limits, which only the driver knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Shape {
+    /// In columns, and 10-bit; or neither.
+    columns: Option<bool>,
     size: (u32, u32),
     dest: (i32, i32, u32, u32),
     src: (u32, u32, u32, u32),
+}
+
+impl Shape {
+    fn of(p: &Placement, s: Shown) -> Shape {
+        let columns = match p.buffer.format {
+            SharedFormat::Columns(c) => Some(c.ten),
+            SharedFormat::Rgba | SharedFormat::Nv12 { .. } => None,
+        };
+        Shape { columns, size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }
+    }
 }
 
 /// The overlay plane video frames go on.
@@ -337,7 +380,7 @@ impl VideoPlane {
     /// placing a frame (a test commit).
     pub fn fits(&mut self, card: &Card, p: &Placement, scale: (f64, f64)) -> bool {
         let s = Self::shown(p, scale);
-        let shape = Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src };
+        let shape = Shape::of(p, s);
         if let Some(&ok) = self.tested.get(&shape) {
             return ok;
         }
@@ -364,8 +407,7 @@ impl VideoPlane {
     /// Say that `p` doesn't fit after all (a real commit with it failed).
     pub fn refuse(&mut self, p: &Placement, scale: (f64, f64)) {
         let s = Self::shown(p, scale);
-        self.tested
-            .insert(Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }, false);
+        self.tested.insert(Shape::of(p, s), false);
     }
 
     /// A request putting `p` on the plane, or taking what's there off.
@@ -410,7 +452,7 @@ impl VideoPlane {
         req.add_raw_property(id, v.src_y, u64::from(s.src.1) << 16);
         req.add_raw_property(id, v.src_w, u64::from(s.src.2) << 16);
         req.add_raw_property(id, v.src_h, u64::from(s.src.3) << 16);
-        if let SharedFormat::Nv12 { colour, .. } = p.buffer.format {
+        if let Some(colour) = p.buffer.format.colour() {
             if let Some((h, bt601, bt709)) = v.encoding {
                 req.add_raw_property(id, h, if colour.matrix == Matrix::Bt601 { bt601 } else { bt709 });
             }
@@ -442,18 +484,22 @@ impl VideoPlane {
         if let Some(imp) = self.fbs.get(&buffer.id) {
             return Ok(imp.fb);
         }
-        let SharedFormat::Nv12 { chroma_offset, .. } = buffer.format else {
-            return Err("only NV12 frames go on the video plane".into());
-        };
+        if buffer.format.colour().is_none() {
+            return Err("only video frames go on the video plane".into());
+        }
         let gem =
             card.prime_fd_to_buffer(buffer.fd.as_fd()).map_err(|e| format!("import a video frame: {e}"))?;
-        let planar = Nv12 {
-            size: (buffer.width, buffer.height),
-            stride: buffer.stride,
-            offsets: [buffer.offset, chroma_offset],
-            gem,
+        let size = (buffer.width, buffer.height);
+        let fb = match buffer.format {
+            SharedFormat::Columns(c) => columns_framebuffer(card, size, c, gem),
+            SharedFormat::Nv12 { chroma_offset, .. } => {
+                let offsets = [buffer.offset, chroma_offset];
+                let planar = Nv12 { size, stride: buffer.stride, offsets, gem };
+                card.add_planar_framebuffer(&planar, FbCmd2Flags::empty())
+            }
+            SharedFormat::Rgba => unreachable!("checked above"),
         };
-        let fb = match card.add_planar_framebuffer(&planar, FbCmd2Flags::empty()) {
+        let fb = match fb {
             Ok(fb) => fb,
             Err(e) => {
                 let _ = card.close_buffer(gem);
@@ -471,6 +517,56 @@ impl VideoPlane {
             let _ = card.close_buffer(imp.gem);
         }
     }
+}
+
+/// `drm_mode_fb_cmd2`.
+#[repr(C)]
+#[derive(Default)]
+struct FbCmd2 {
+    fb_id: u32,
+    width: u32,
+    height: u32,
+    pixel_format: u32,
+    flags: u32,
+    handles: [u32; 4],
+    pitches: [u32; 4],
+    offsets: [u32; 4],
+    modifiers: [u64; 4],
+}
+
+const _: () = assert!(std::mem::size_of::<FbCmd2>() == 104);
+
+/// A framebuffer of a frame `size` in columns laid out as `c`, in the buffer `gem`. By
+/// hand, since the drm crate's list of formats has no P030.
+pub fn columns_framebuffer(
+    card: &Card,
+    size: (u32, u32),
+    c: Columns,
+    gem: GemHandle,
+) -> std::io::Result<framebuffer::Handle> {
+    /// `DRM_IOCTL_MODE_ADDFB2`: `_IOWR('d', 0xb8, struct drm_mode_fb_cmd2)`.
+    const ADDFB2: u32 = 0xc068_64b8;
+    /// `DRM_MODE_FB_MODIFIERS`.
+    const MODIFIERS: u32 = 2;
+    let modifier = columns_modifier(c.rows);
+    let (handle, pitch) = (u32::from(gem), c.count(size.0) * COLUMN);
+    let mut cmd = FbCmd2 {
+        width: size.0,
+        height: size.1,
+        pixel_format: if c.ten { DRM_FORMAT_P030 } else { DRM_FORMAT_NV12 },
+        flags: MODIFIERS,
+        handles: [handle, handle, 0, 0],
+        pitches: [pitch, pitch, 0, 0],
+        offsets: [0, c.chroma_offset, 0, 0],
+        modifiers: [modifier, modifier, 0, 0],
+        ..Default::default()
+    };
+    // SAFETY: the ioctl's own structure, on an open DRM device.
+    if unsafe { libc::ioctl(card.as_fd().as_raw_fd(), ADDFB2 as _, &mut cmd) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let id = std::num::NonZeroU32::new(cmd.fb_id);
+    id.map(framebuffer::Handle::from).ok_or_else(|| std::io::Error::other("framebuffer 0"))
 }
 
 /// An NV12 frame in one buffer, as DRM sees it: luma at one offset, chroma at

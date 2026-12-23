@@ -1,0 +1,45 @@
+//! A made-up website, for tests and the app's screenshots.
+
+use fetch::helper::Fetch;
+use fetch::{Error, Fetched, Request, Response};
+
+/// The site's home page.
+pub const HOME: &str = include_str!("fake/home.html");
+const STYLE: &str = include_str!("fake/style.css");
+const PICTURE: &[u8] = include_bytes!("fake/lighthouse.png");
+
+/// Serves `https://harbour.example/`, and nothing else.
+pub struct Site;
+
+impl Fetch for Site {
+    fn fetch(&self, req: &Request) -> Result<Fetched, Error> {
+        let Some(path) = req.url.strip_prefix("https://harbour.example") else {
+            return Err(Error::Dns("no such server".into()));
+        };
+        let (status, kind, body) = match path {
+            "" | "/" => (200, "text/html; charset=utf-8", HOME.as_bytes()),
+            "/style.css" => (200, "text/css", STYLE.as_bytes()),
+            "/lighthouse.png" => (200, "image/png", PICTURE),
+            "/buoy.svg" => (
+                200,
+                "image/svg+xml",
+                &b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><circle cx='8' cy='8' r='7' fill='red'/></svg>"[..],
+            ),
+            "/broken.svg" => (200, "image/svg+xml", &b"<svg"[..]),
+            "/tides" => (
+                200,
+                "text/html",
+                &b"<title>Tide times</title><h1>Tide times</h1><p>High water at 7:42.</p>"[..],
+            ),
+            "/tides.zip" => (200, "application/zip", &b"PK"[..]),
+            _ => (404, "text/html", &b"none"[..]),
+        };
+        Ok(Fetched::Ok(Response {
+            status,
+            url: if path.is_empty() { format!("{}/", req.url) } else { req.url.clone() },
+            content_type: Some(kind.into()),
+            body: body.to_vec(),
+            ..Response::default()
+        }))
+    }
+}

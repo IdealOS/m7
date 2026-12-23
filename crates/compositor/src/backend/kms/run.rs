@@ -40,10 +40,11 @@ use crate::desktop::Desktop;
 use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
 use crate::input::{Effect, Seat};
+use crate::pacing::Pacer;
 use crate::render::{Alias, FrameStats, scissor};
 use crate::scene::{DrawList, Rect, Rgba, Scene};
-use crate::stats::{DragStats, FrameTimer};
-use crate::{cursor, demo};
+use crate::stats::{DragStats, FrameTimer, PointerLag, SlowFrame};
+use crate::{cursor, demo, gpu_work};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
 const BUFFERS: usize = 3;
@@ -159,7 +160,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
-    let holds_flips = scanout.is_some() && super::super::kernel_holds_flips(&target.adapter.name);
     // Screen sharing: off until the user turns it on (see `sync_share`).
     let mut share: Option<Share> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
@@ -277,6 +277,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
+    // How far the cursor trailed the mouse this second.
+    let mut lag = PointerLag::default();
+    // With late input: when the next frame is best started, the one waiting to be, and
+    // when its input was read.
+    let mut pacer = Pacer::new(display.refresh_hz());
+    let mut start_at: Option<Instant> = None;
+    let mut woke = Instant::now();
+    // When the last frame drawn was handed to the display.
+    let mut last_frame: Option<Instant> = None;
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -320,6 +329,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             busy = (0, 0, 0.0, 0.0);
+            // A cursor that visibly trails the mouse is logged; the rest is for
+            // timing it (RUST_LOG=compositor=debug).
+            if let Some((line, seen)) = lag.take() {
+                log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
+            }
             if let Some(line) = display.canvas_report() {
                 log::info!("kms: {line}");
             }
@@ -330,6 +344,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // layout, which can change what's drawn.
         desktop.tick(display.next_vblank());
         // Big pictures go up a strip a frame, then show (#373).
+        let before_uploads = gpu_work::so_far();
         let waiting = desktop.held_uploads();
         if !waiting.is_empty() {
             let done = target.upload_ahead(&waiting, crate::decode::STRIP_BYTES);
@@ -338,13 +353,20 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(b) = &bridge {
             b.send(desktop.take_outs());
         }
+        let sent_ahead = gpu_work::so_far().since(before_uploads);
         desktop.relayout();
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
-        // Overlapping (the display.gpu_overlap setting): a frame flips once it's
-        // submitted, and the kernel holds the flip until the GPU has drawn it. Not
-        // while sharing: the video hardware reads the frame without that wait.
-        let overlap = desktop.gpu_overlap() && holds_flips && share.is_none();
+        // Overlapping (the display.gpu_overlap setting): a frame is handed over once
+        // it's submitted, with a fence the kernel holds the flip for until the GPU has
+        // drawn it (crate::frame_fence). Only where the driver makes one and the
+        // display takes it: a flip without either could show it half drawn. Not while
+        // a viewer watches: the video hardware reads the frame without that wait.
+        // One is let in by `sync_share` below, so the wait here comes before the first
+        // frame it's sent (`Share::service`).
+        let watched = share.as_ref().is_some_and(Share::watched);
+        let can = scanout.is_some() && target.fences_frames() && display.takes_fences();
+        let overlap = desktop.gpu_overlap() && can && !watched;
         if target.skip_gpu_wait != overlap {
             target.skip_gpu_wait = overlap;
             if !overlap {
@@ -353,7 +375,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             log::info!(
                 "kms: {}",
                 if target.skip_gpu_wait {
-                    "frames flip once submitted; the kernel waits for the GPU"
+                    "frames flip once submitted; the kernel waits for their fences"
                 } else {
                     "frames flip once the GPU has drawn them"
                 }
@@ -413,10 +435,23 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
         let mut drew = false;
-        if !dark && (desktop.scene.is_dirty() || opts.continuous) {
+        // Late input: something changed, but its frame would only wait for its vblank,
+        // so it waits here first, where what happens meanwhile can still get into it.
+        // Not the first frame, nor while sharing, which has a pace of its own.
+        let paced = desktop.late_input() && !opts.continuous && !first && share.is_none();
+        let had_waited = start_at.take().is_some();
+        let vblank = paced
+            .then(|| pacer.target(Instant::now(), display.last_vblank(), display.flip_pending()))
+            .flatten();
+        if !dark && desktop.scene.is_dirty() {
+            start_at = vblank.and_then(|t| pacer.start(t)).filter(|&at| at > Instant::now());
+        }
+        if !dark && start_at.is_none() && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
+            let after_flip = display.flip_pending();
             let mut list = desktop.draw_list();
             let listed = started.elapsed();
+            let work_listed = gpu_work::so_far();
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
             let video = if opts.video_plane && planes {
@@ -499,7 +534,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // coming into view and children that changed drawn. Zooming out, or
             // one the plane can't show, is drawn on the GPU (#97). Not with video
             // on a plane, or sharing.
-            let canvas_started = Instant::now();
+            let (canvas_started, work_planes) = (Instant::now(), gpu_work::so_far());
             let canvas = if opts.canvas_plane && video.is_none() && planes && display.has_canvas_plane() {
                 let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
                 let why = taken.as_ref().err().copied().flatten();
@@ -521,7 +556,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            let canvas_time = canvas_started.elapsed();
+            let (canvas_time, work_canvas) = (canvas_started.elapsed(), gpu_work::so_far());
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -565,27 +600,44 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     stats
                 };
                 damage.drew(buffer);
+                // The window's fence last: what waking the GPU takes went by while the
+                // frame was encoded, or was spent getting the frame's.
+                let fence_started = Instant::now();
+                display.take_window_fence(&mut target)?;
+                let window_fence = fence_started.elapsed();
                 desktop.set_buffer_bytes(target.buffer_bytes_by_root());
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
+                let known = !after_flip || display.still_flipping();
                 if cost >= SLOW {
                     let t = &target.timing;
-                    log::info!(
-                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, canvas plane {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
-                        ms(cost),
-                        ms(listed),
-                        ms(canvas_time),
-                        ms(t.encode),
-                        ms(stats.shape),
-                        ms(stats.glyphs),
-                        ms(t.gpu)
-                    );
+                    let slow = SlowFrame {
+                        cost,
+                        during: measured(&desktop),
+                        idle: last_frame.map(|at| started.saturating_duration_since(at)),
+                        redrawn,
+                        ahead: sent_ahead,
+                        list: listed,
+                        planes: canvas_started.duration_since(started).saturating_sub(listed),
+                        planes_work: work_planes.since(work_listed),
+                        canvas: canvas_time,
+                        canvas_work: work_canvas.since(work_planes),
+                        encode: t.encode,
+                        shape: stats.shape,
+                        glyphs: stats.glyphs,
+                        work: t.work,
+                        gpu: t.gpu + window_fence,
+                        fence: t.fence + window_fence,
+                    };
+                    log::info!("kms: {slow}");
                 }
                 desktop.set_soft(stats.soft > 0);
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                let fence = target.take_fence();
+                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref(), fence)?;
+                last_frame = Some(Instant::now());
                 let took = ms(started.elapsed());
                 busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
                 if new_video {
@@ -595,11 +647,17 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(s) = &mut share {
                     s.drew();
                 }
-                note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
+                // From when its input was read, which is laid out before it's drawn.
+                let began = woke.min(started);
+                pacer.queued(known.then(|| cost + (started - began)), vblank, had_waited);
                 if let Some(d) = &mut drag {
+                    if had_waited {
+                        d.waited();
+                    }
                     d.queued(cost, desktop.seat.cursor(), input_at);
                     let t = &target.timing;
-                    d.drew(listed, t.encode, t.gpu, redrawn);
+                    d.drew(listed, t.encode, t.work.submits.time, t.gpu, redrawn);
                     if let Some((_, drawn)) = lifted {
                         d.on_plane(drawn);
                     }
@@ -612,16 +670,29 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // Only the planes changed: the window moved or faded on its plane,
                 // a canvas panned on its own, or a newer background is ready on its
                 // own, nothing to draw.
-                if display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())? {
+                // Its cost is getting the planes ready: the commit waits for the last flip.
+                // So may testing what a plane can show, in the driver: then it isn't known.
+                display.take_window_fence(&mut target)?;
+                let cost = started.elapsed();
+                let known = !after_flip || display.still_flipping();
+                let committed = display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                if committed {
                     let took = ms(started.elapsed());
                     busy = (busy.0 + 1, busy.1, busy.2 + took, busy.3.max(took));
                 }
                 if new_video {
                     timer.record_video_frame();
                 }
-                note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
+                if committed {
+                    let began = woke.min(started);
+                    pacer.queued(known.then(|| cost + (started - began)), vblank, had_waited);
+                }
                 // A frame of the drag all the same: its cost is lifting the window.
                 if let Some(d) = &mut drag {
+                    if had_waited {
+                        d.waited();
+                    }
                     d.queued(started.elapsed(), desktop.seat.cursor(), input_at);
                     if let Some((_, drawn)) = lifted {
                         d.on_plane(drawn);
@@ -670,7 +741,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         display.draw_background(&mut target);
         // Screenshots asked for since, now what they show is on its way to the screen.
         // Where it can't be read back (or is off), they're drawn offscreen.
-        for shot in desktop.take_shots() {
+        // (A frame that waits to start isn't yet.)
+        let shots = if start_at.is_none() { desktop.take_shots() } else { Vec::new() };
+        for shot in shots {
             let image = if dark || first { Err("nothing is on screen".into()) } else { display.capture() };
             if let Err(e) = &image {
                 log::info!("kms: the screenshot is drawn offscreen: {e}");
@@ -679,7 +752,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
-        if !dark && follow.frame() {
+        if !dark && start_at.is_none() && follow.frame() {
             put_cursor(&display, &desktop.seat, &mut cursor_at)?;
         }
         // Hand the frame just drawn to the video hardware, and send on what it coded.
@@ -713,7 +786,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
         // Sleep until input, a page flip, the readout, the video hardware or a frame
         // due to be shared, unless there is more to draw.
-        let timeout = if !dark && (desktop.scene.is_dirty() || opts.continuous) {
+        let timeout = if let Some(at) = start_at {
+            // Nor is there anything else to do before then that a wake doesn't bring.
+            at.saturating_duration_since(Instant::now())
+        } else if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             Duration::ZERO
         } else {
             let now = Instant::now();
@@ -734,14 +810,19 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         };
         let flip_fd = display.flip_pending().then(|| display.fd());
         let share_fds = share.as_ref().map(Share::poll_fds).unwrap_or_default();
-        let ready = wait(
-            devices.as_ref().map(Devices::fd),
+        // While something is dragged the cursor moves with the frame, so its input can
+        // wait with a frame that does: read all at once, not laid out move by move.
+        let unread = start_at.filter(|_| desktop.holding().is_some());
+        let mut ready = wait(
+            devices.as_ref().map(Devices::fd).filter(|_| unread.is_none()),
             flip_fd,
             signals.fd(),
             woken.as_fd(),
             share_fds,
             timeout,
         )?;
+        woke = Instant::now();
+        ready.input |= unread.is_some_and(|at| at <= woke);
         if ready.stop
             && let Some(name) = signals.take()
         {
@@ -750,7 +831,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         if ready.display {
             display.dispatch_events()?;
-            note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+            note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
         }
         let repeat_due =
             devices.as_ref().and_then(Devices::next_repeat).is_some_and(|at| at <= Instant::now());
@@ -788,6 +869,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
+            }
+            // While something is dragged the cursor waits for the frame, which
+            // DragStats times.
+            if let Some(behind) = d.take_moved()
+                && desktop.holding().is_none()
+            {
+                lag.record(behind);
             }
             // A key opening, closing or raising a window, or a click on another,
             // ends the repeats: they'd go where the key wasn't pressed.
@@ -922,19 +1010,24 @@ fn put_cursor(display: &Display, seat: &Seat, at: &mut (f32, f32)) -> Result<(),
     display.move_cursor(at.0, at.1)
 }
 
-/// If a page flip reached the screen since the last look, tell the drag being
-/// measured, with the cursor where it was then.
+/// If a page flip reached the screen since the last look, tell the pacer, and the drag
+/// being measured, with the cursor where it was then.
 fn note_vblank(
     display: &Display,
     seen: &mut Option<Instant>,
     drag: &mut Option<DragStats>,
+    pacer: &mut Pacer,
     cursor: (f32, f32),
 ) {
     let now = display.last_vblank();
     if now != *seen {
         *seen = now;
+        let missed = now.is_some_and(|vblank| pacer.shown(vblank));
         if let (Some(d), Some(vblank)) = (drag.as_mut(), now) {
             d.shown(vblank, cursor);
+            if missed {
+                d.missed();
+            }
         }
     }
 }

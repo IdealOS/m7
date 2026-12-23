@@ -155,6 +155,13 @@ fn main() -> ExitCode {
                     _ => usage("--video-plane is on or off"),
                 }
             }
+            "--late-input" => {
+                opts.late_input = match value("--late-input").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--late-input is on or off"),
+                }
+            }
             "--gpu-overlap" => {
                 opts.gpu_overlap = match value("--gpu-overlap").as_str() {
                     "on" => true,
@@ -495,7 +502,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--overlay-windows on|off] [--canvas-plane on|off] [--gpu-overlap on|off] [--background-plane on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--overlay-windows on|off] [--canvas-plane on|off] [--gpu-overlap on|off] [--late-input on|off] [--background-plane on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

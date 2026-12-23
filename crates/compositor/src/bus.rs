@@ -19,6 +19,18 @@ use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
 
+/// The most one part of the selected text takes to say: 2,000 bytes are about two
+/// minutes, and the voice may have to be loaded first.
+const SPEECH_ENDS: Duration = Duration::from_secs(600);
+
+/// Why a request failed, as the bus says it.
+fn bus_error(e: bus_client::CallError) -> protocol::BusError {
+    match e {
+        bus_client::CallError::Bus(b) => b,
+        other => protocol::BusError { code: other.code().into(), message: other.to_string() },
+    }
+}
+
 /// The frame loop's end of the bridge.
 pub struct Bridge {
     calls: mpsc::Receiver<Call>,
@@ -80,11 +92,14 @@ pub fn connect_with(
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_app_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(ask_saved_windows(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
                 let woken = wake.clone();
+                // Held while a screenshot is written.
+                let writing = Arc::new(tokio::sync::Mutex::new(()));
                 // Terminal attachments in flight, by node.
                 let mut attached: std::collections::HashMap<protocol::NodeId, tokio::task::JoinHandle<()>> =
                     std::collections::HashMap::new();
@@ -113,6 +128,25 @@ pub fn connect_with(
                                     let result = export(&bus, job).await;
                                     if let Err(e) = bus.respond(id, result).await {
                                         log::warn!("bus: couldn't answer an export: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
+                            Out::Screenshot { id, job } => {
+                                let (bus, writing) = (sender.clone(), writing.clone());
+                                tokio::spawn(async move {
+                                    // One at a time, in the order they were taken.
+                                    let _turn = writing.lock().await;
+                                    let result = tokio::task::spawn_blocking(move || job.run())
+                                        .await
+                                        .unwrap_or_else(|e| {
+                                            Err(protocol::bus::BusError {
+                                                code: "unavailable".into(),
+                                                message: format!("writing the PNG failed: {e}"),
+                                            })
+                                        });
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer a screenshot: {e}");
                                     }
                                 });
                                 Ok(())
@@ -222,19 +256,25 @@ pub fn connect_with(
                                 }
                                 Ok(())
                             }
+                            Out::Speak { token, params } => {
+                                let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    use protocol::speech::{SERVICE, method::SPEAK};
+                                    let result =
+                                        bus.request_timeout(SERVICE, SPEAK, params, SPEECH_ENDS).await;
+                                    let result = result.map_err(bus_error);
+                                    if replies.send(Call::Reply { token, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Request { token, to, method, params } => {
                                 // Answered in its own task, so a slow service doesn't
                                 // hold up answers to apps.
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 tokio::spawn(async move {
-                                    let result =
-                                        bus.request(&to, &method, params).await.map_err(|e| match e {
-                                            bus_client::CallError::Bus(b) => b,
-                                            other => protocol::BusError {
-                                                code: other.code().into(),
-                                                message: other.to_string(),
-                                            },
-                                        });
+                                    let result = bus.request(&to, &method, params).await.map_err(bus_error);
                                     if replies.send(Call::Reply { token, result }).is_ok() {
                                         woken();
                                     }
@@ -258,6 +298,11 @@ pub fn connect_with(
                             if method == protocol::scene::method::SCREENSHOT =>
                         {
                             Call::Screenshot { id, from, params, fd: fds.into_iter().next() }
+                        }
+                        Incoming::Request { id, from, method, params, fds, .. }
+                            if method == protocol::scene::method::DRAW_SURFACE =>
+                        {
+                            Call::DrawSurface { id, from, params, fds }
                         }
                         Incoming::Request { id, from, method, params, stream, .. } => {
                             Call::Request { id, from, method, params, stream }
@@ -286,6 +331,26 @@ pub fn connect_with(
             log::warn!("bus: no answer from the broker; running without app windows");
             None
         }
+    }
+}
+
+/// Ask session for the windows that were open before a restart, for the frame loop
+/// to put back as their apps open them. Asking also tells session the compositor is
+/// up, so it starts those apps. Without an answer (no session, or an older one)
+/// nothing comes back, and the frame loop reports no windows.
+async fn ask_saved_windows(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::session::{SERVICE as SESSION, WindowLayout, method};
+    let layout = match bus.request(SESSION, method::SAVED_WINDOWS, serde_json::Value::Null).await {
+        Ok(v) => serde_json::from_value::<WindowLayout>(v).map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    match layout {
+        Ok(layout) => {
+            if calls.send(Call::SavedWindows { layout }).is_ok() {
+                wake();
+            }
+        }
+        Err(e) => log::info!("bus: session isn't keeping windows across restarts: {e}"),
     }
 }
 
@@ -340,9 +405,11 @@ pub const BUFFERED_OPAQUE_KEY: &str = "display.buffered_opaque";
 pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// The setting that lets the next frame's CPU work overlap this one's GPU work: the
 /// KMS backend flips to a frame once it's submitted, and the kernel waits for the
-/// GPU. `true` or `false`; on without it, and only where the kernel does wait (see
-/// [`crate::backend::kernel_holds_flips`]).
+/// frame's fence. `true` or `false`; on without it, and only where the GPU's driver
+/// makes fences and the display takes them (see [`crate::backend::Options::gpu_overlap`]).
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
+/// The setting that has frames start as late as they can ([`crate::pacing`]).
+pub const LATE_INPUT_KEY: &str = "display.late_input";
 /// The setting that shows the desktop frame on an overlay plane, over the
 /// background on the primary plane (KMS only, #108): `true` or `false`; on
 /// without it (where the display can't, frames stay on the primary plane).
@@ -415,12 +482,13 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 12] = [
+const SWITCHES: [Switch; 13] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
     (GPU_OVERLAP_KEY, |on| Call::GpuOverlap { on }),
+    (LATE_INPUT_KEY, |on| Call::LateInput { on }),
     (COLOR_CORRECTION_KEY, |on| Call::ColorCorrection { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),

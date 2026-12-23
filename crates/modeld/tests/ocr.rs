@@ -17,6 +17,7 @@ fn ocrs(models: &Path) -> Ocrs {
         models: models.into(),
         threads: 2,
         memory: WORKER_MEMORY,
+        hold: Default::default(),
     }
 }
 

@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::{Result, Store, loro_json};
+use crate::{Result, Store, bodies, loro_json};
 use protocol::db::{FIND_BODY_MIN_CHARS, FindParams, Hit, MAX_FIND_LIMIT, Matched};
 
 /// The table, created by migration 10. Documents there already get their
@@ -73,12 +73,13 @@ impl TitleFields<'_> {
     }
 }
 
+/// The fields a title comes from, in order of preference.
+const TITLES: [&str; 4] = ["title", "name", "subject", "key"];
+
 /// A document's title: the first of its `title`, `name`, `subject` and `key`
 /// fields that is a non-empty string.
 pub fn title_of(data: &Map<String, Value>) -> Option<&str> {
-    ["title", "name", "subject", "key"]
-        .into_iter()
-        .find_map(|k| data.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()))
+    TITLES.into_iter().find_map(|k| data.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()))
 }
 
 /// Write document `row`'s title row (after removing its old one, if `replace`).
@@ -202,6 +203,28 @@ impl Store {
     pub fn find(&self, p: &FindParams) -> Result<Vec<Hit>> {
         find_in(&self.conn, p)
     }
+
+    /// Documents containing every word of `text`, best matches first, optionally
+    /// only of `doc_type`: each one's title, a snippet and `fields` of its data.
+    pub fn search(
+        &self,
+        text: &str,
+        doc_type: Option<&str>,
+        limit: u32,
+        fields: &[String],
+    ) -> Result<Vec<Hit>> {
+        let Some(words) = crate::query::fts_words(text) else { return Ok(Vec::new()) };
+        let limit = limit.min(protocol::db::MAX_QUERY_LIMIT);
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT fts.rowid FROM fts JOIN doc_json ON doc_json.doc = fts.rowid
+             WHERE fts MATCH ?1 AND (?2 IS NULL OR doc_json.type = ?2)
+             ORDER BY fts.rank LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![words, doc_type, limit], |r| Ok((r.get(0)?, Matched::Body)))?;
+        let found: Vec<(i64, Matched)> = rows.collect::<rusqlite::Result<_>>()?;
+        let lower: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        read_hits(&self.conn, &found, &lower, fields)
+    }
 }
 
 /// [`Store::find`] on any connection with the store's tables, for `find-bench`,
@@ -246,27 +269,7 @@ pub fn find_in(conn: &Connection, p: &FindParams) -> Result<Vec<Hit>> {
         )?;
     }
     let lower = words.lowercase();
-    let mut stmt = conn.prepare_cached(
-        "SELECT d.id, d.type, d.updated, j.json FROM documents d JOIN doc_json j ON j.doc = d.doc
-         WHERE d.doc = ?1",
-    )?;
-    let mut hits = Vec::with_capacity(found.len());
-    for (row, matched) in found {
-        let Some((id, doc_type, updated, json)) = stmt
-            .query_row([row], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?)))
-            .optional()?
-        else {
-            continue;
-        };
-        let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&json) else { continue };
-        let title = title_of(&data).map(str::to_owned);
-        let snippet = match matched {
-            Matched::Body => snippet(&data, &lower),
-            Matched::Title => None,
-        };
-        let data = p.fields.iter().filter_map(|f| Some((f.clone(), data.get(f)?.clone()))).collect();
-        hits.push(Hit { id, doc_type, updated, matched, title, snippet, data });
-    }
+    let mut hits = read_hits(conn, &found, &lower, &p.fields)?;
     // Titles that start with what was typed first ("di": "Dinner with Sam"
     // before "Jo Dinsmore"), otherwise in rank order. Title hits come before
     // body hits, and a stable sort keeps them there.
@@ -275,6 +278,76 @@ pub fn find_in(conn: &Connection, p: &FindParams) -> Result<Vec<Hit>> {
         Matched::Title => !h.title.as_deref().is_some_and(|t| starts_with_lowercase(t, first)) as u8,
         Matched::Body => 2,
     });
+    Ok(hits)
+}
+
+/// The documents `found` (row numbers, and where each matched) as hits, in that
+/// order, with `fields` of their data. SQLite picks the parts out, so an email's
+/// HTML is never parsed or copied here.
+fn read_hits(
+    conn: &Connection,
+    found: &[(i64, Matched)],
+    lower: &[String],
+    fields: &[String],
+) -> Result<Vec<Hit>> {
+    let mut sql = String::from("SELECT d.id, d.type, d.updated");
+    for f in TITLES {
+        sql.push_str(&format!(", IIF(json_type(j.json, '$.{f}') = 'text', j.json ->> '$.{f}', NULL)"));
+    }
+    let markup: String = NOT_SNIPPETS.iter().map(|f| format!(", '$.{f}'")).collect();
+    sql.push_str(&format!(", IIF(?2, json_remove(j.json{markup}), NULL)"));
+    // Words kept apart from the JSON copy.
+    let apart: Vec<&String> =
+        bodies::fields().iter().filter(|f| !NOT_SNIPPETS.contains(&f.as_str())).collect();
+    for f in &apart {
+        sql.push_str(&format!(", IIF(?2, {} -> '$.{f}', NULL)", bodies::json_with("j", f)));
+    }
+    let first_apart = 3 + TITLES.len() + 1;
+    let first_field = first_apart + apart.len();
+    let picks = crate::query::picks(fields);
+    if picks {
+        for f in fields {
+            sql.push_str(&format!(", {} -> '$.{f}'", bodies::json_with("j", f)));
+        }
+    } else {
+        let whole = if fields.is_empty() { "NULL, NULL".into() } else { bodies::whole_columns("j") };
+        sql.push_str(&format!(", {whole}"));
+    }
+    sql.push_str(" FROM documents d JOIN doc_json j ON j.doc = d.doc WHERE d.doc = ?1");
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let mut hits = Vec::with_capacity(found.len());
+    for &(row, matched) in found {
+        let mut rows = stmt.query(params![row, matched == Matched::Body])?;
+        let Some(r) = rows.next()? else { continue };
+        let mut title = None;
+        for i in 0..TITLES.len() {
+            title = title.or(r.get::<_, Option<String>>(3 + i)?.filter(|s| !s.is_empty()));
+        }
+        let words = r.get_ref(3 + TITLES.len())?.as_str_or_null().map_err(rusqlite::Error::from)?;
+        let column = |i: usize| -> Result<Option<Value>> {
+            let json = r.get_ref(i)?.as_str_or_null().map_err(rusqlite::Error::from)?;
+            Ok(json.and_then(|j| serde_json::from_str(j).ok()))
+        };
+        let mut said: Option<Map<String, Value>> = words.and_then(|json| serde_json::from_str(json).ok());
+        if let Some(said) = &mut said {
+            for (i, f) in apart.iter().enumerate() {
+                said.extend(column(first_apart + i)?.map(|v| (f.to_string(), v)));
+            }
+        }
+        let snippet = said.and_then(|said| snippet(&said, lower));
+        let mut data = Map::new();
+        if picks {
+            for (i, f) in fields.iter().enumerate() {
+                data.extend(column(first_field + i)?.map(|v| (f.clone(), v)));
+            }
+        } else if let Some(json) = r.get_ref(first_field)?.as_str_or_null().map_err(rusqlite::Error::from)? {
+            let apart = r.get_ref(first_field + 1)?.as_blob_or_null().map_err(rusqlite::Error::from)?;
+            let mut whole = bodies::whole(json, apart)?;
+            data.extend(fields.iter().filter_map(|f| whole.remove_entry(f)));
+        }
+        let (id, doc_type, updated) = (r.get(0)?, r.get(1)?, r.get(2)?);
+        hits.push(Hit { id, doc_type, updated, matched, title, snippet, data });
+    }
     Ok(hits)
 }
 

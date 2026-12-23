@@ -37,7 +37,7 @@ import {
   type Source,
   type UiNode,
 } from "@idealos/sdk";
-import { copiedText, copyPaths, fileType, iconOf, importable, inside, modifiedText, openable, progress, sizeText, sortEntries, up } from "./places.ts";
+import { copiedText, copyPaths, failedText, fileType, iconOf, importable, inside, modifiedText, openable, openFailed, progress, sizeText, sortEntries, up } from "./places.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 const IMPORT = "import";
@@ -73,6 +73,10 @@ export interface Listing {
 
 export function listing(props: ListingProps): Listing {
   const [top, setTop] = signal<Item[]>([]);
+  // What the listing says for itself ("Opening…", "This is empty.", why it
+  // can't be read), and what came of the last thing done. They're apart because
+  // an import's end reads the listing again, which mustn't wipe out why it failed.
+  const [listed, setListed] = signal("");
   const [message, setMessage] = signal("");
   const [ticked, setTicked] = signal<ReadonlySet<string>>(new Set());
   // The row chosen: its key, and its item unless it's a note ("Loading…").
@@ -125,15 +129,16 @@ export function listing(props: ListingProps): Listing {
       setTop([]);
       setTicked(new Set<string>());
       setChosen({});
-      if (!src) return setMessage("");
-      setMessage("Opening…");
+      setMessage("");
+      if (!src) return setListed("");
+      setListed("Opening…");
       browse(src, "").then(
         (items) => {
           if (n !== asked) return;
           setTop(items);
-          setMessage(items.length === 0 ? "This is empty." : "");
+          setListed(items.length === 0 ? "This is empty." : "");
         },
-        (e: Error) => n === asked && setMessage(e.message),
+        (e: Error) => n === asked && setListed(e.message),
       );
     });
   });
@@ -149,9 +154,9 @@ export function listing(props: ListingProps): Listing {
         const items = await browse(src, "");
         if (n !== asked) return;
         setTop(items);
-        setMessage(items.length === 0 ? "This is empty." : "");
+        setListed(items.length === 0 ? "This is empty." : "");
       } catch (e) {
-        if (n === asked) setMessage((e as Error).message);
+        if (n === asked) setListed((e as Error).message);
       }
     };
     // A closed folder is read again when it's opened.
@@ -215,6 +220,7 @@ export function listing(props: ListingProps): Listing {
   const start = async () => {
     const src = props.source();
     if (!src || status()?.running) return;
+    setMessage("");
     try {
       setUndone(false);
       const paths = what();
@@ -234,10 +240,12 @@ export function listing(props: ListingProps): Listing {
     const src = props.source();
     if (!src || !openable(item.entry) || opening() || status()?.running) return;
     setOpening(true);
+    setMessage("");
+    setUndone(false);
     try {
       await request(IMPORT, "open", { source: src, path: item.path }, SLOW);
     } catch (e) {
-      setMessage(`${item.entry.name} couldn't be opened: ${(e as Error).message}`);
+      setMessage(openFailed(item, (e as Error).message));
     } finally {
       setOpening(false);
     }
@@ -276,6 +284,7 @@ export function listing(props: ListingProps): Listing {
   const undo = async () => {
     const set = status()?.change_set;
     if (set === undefined) return;
+    setMessage("");
     try {
       await request(IMPORT, "undo", { change_set: set });
       setUndone(true);
@@ -284,6 +293,9 @@ export function listing(props: ListingProps): Listing {
       setMessage((e as Error).message);
     }
   };
+
+  // What came of the last thing done, else why the last import's files failed.
+  const said = () => message() || (undone() || !status() ? "" : failedText(status()!));
 
   const now = Date.now();
   const muted = (i: () => Item | undefined) => (i() && !importable(i()!.entry) ? "$muted" : "$text");
@@ -302,7 +314,8 @@ export function listing(props: ListingProps): Listing {
       label({ text: props.title, weight: "bold", size: 16, grow: 1, truncate: true }),
       label({ text: () => (rescans() > 0 ? "Rescanning…" : countText(top().length, "item", "items")), color: "$muted", size: 12 }),
     ),
-    hstack({ padding: [0, 12, 8, 12], hidden: () => !message() }, label({ text: message, color: "$muted", grow: 1 })),
+    hstack({ padding: [0, 12, 8, 12], hidden: () => !listed() }, label({ text: listed, color: "$muted", grow: 1 })),
+    hstack({ padding: [0, 12, 8, 12], hidden: () => !said() }, label({ text: said, color: "$muted", grow: 1 })),
     treeTable(
       {
         tree,

@@ -16,7 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { build, type Sources } from "./build-app.ts";
+import { build, isRust, type Sources } from "./build-app.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(REPO, "target", "load-bench");
@@ -41,7 +41,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { runs: { type: "string", default: "5" }, prepare: { type: "boolean", default: false } },
 });
-const names = positionals.length > 0 ? positionals : readdirSync(join(REPO, "apps")).filter((n) => existsSync(join(REPO, "apps", n, "package.json")));
+const names = positionals.length > 0 ? positionals : readdirSync(join(REPO, "apps")).filter((n) => existsSync(join(REPO, "apps", n, "package.json")) && !isRust(join(REPO, "apps", n)));
 rmSync(OUT, { recursive: true, force: true });
 for (const name of names) {
   const dir = join(REPO, "apps", name);

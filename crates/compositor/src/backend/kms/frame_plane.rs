@@ -24,12 +24,13 @@ use drm::buffer::DrmFourcc;
 use drm::control::atomic::AtomicModeReq;
 use drm::control::{Device as ControlDevice, crtc, framebuffer, plane, property};
 
+use std::os::fd::BorrowedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::display::Card;
-use super::plane::Props;
+use super::plane::{IN_FENCE, Props, add_fence};
 use super::window_plane::{PlaneBuffer, free, make};
 use crate::bg_plane::PlaneBackground;
 use crate::headless::Offscreen;
@@ -49,6 +50,8 @@ struct FrameProps {
     zpos: property::Handle,
     /// `pixel blend mode`'s handle and its `Pre-multiplied` value.
     blend: (property::Handle, u64),
+    /// `IN_FENCE_FD`, if it has one.
+    fence: Option<property::Handle>,
 }
 
 /// A background buffer's framebuffer, and its size.
@@ -164,6 +167,7 @@ impl FramePlane {
                 src_h: p.handle("SRC_H")?,
                 zpos,
                 blend,
+                fence: p.handle(IN_FENCE).ok(),
             };
             best = Some((z, plane, props));
         }
@@ -202,6 +206,16 @@ impl FramePlane {
                 tested: std::collections::HashSet::new(),
             }
         }))
+    }
+
+    /// Whether a commit can be told to wait for the frame's fence.
+    pub fn takes_fences(&self) -> bool {
+        self.props.fence.is_some()
+    }
+
+    /// Have `req`, which puts the frame on its plane, wait for `fence` first.
+    pub fn fence(&self, req: &mut AtomicModeReq, fence: Option<BorrowedFd<'_>>) {
+        add_fence(req, self.plane, self.props.fence, fence);
     }
 
     /// Whether the latest commit had the frame on its plane.

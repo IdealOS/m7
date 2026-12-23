@@ -19,6 +19,8 @@ await win.closed;
 - `width` and `height` are the content area's size in logical pixels (the
   compositor scales for the display, 2x on a Retina Mac). The user can resize
   it; `win.size()` follows.
+- `title` may be a function, like any prop: ``title: () => `Cards - ${game()}` `` keeps the
+  title bar and the window switcher up to date.
 - The build function runs once. Everything reactive in the window is a signal
   read inside it, and effects made in it end when the window closes.
 - `onClose` is called when the user closes the window or quits the app. Return
@@ -86,6 +88,21 @@ await openWindow({
   ```
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
+- A window with a search field answers `find`, so the same keys (`Mod+F`) search in
+  every app. `findAction` makes the action: it focuses the field with its text selected,
+  to type over. Put it in the `menu` too:
+
+  ```ts
+  const search = textControl();
+  // in openWindow's options:
+  actions: () => [findAction(search, "Find Book")],
+  menu: [{ action: "find" }],
+  // and the field:
+  textField({ control: search, placeholder: "Search", value: query, onChange: setQuery })
+  ```
+
+  Pass `{ enabled }` when the field isn't always there, and `{ show }` to bring it on
+  screen first.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
   so it follows signals.
 - A `dialog` takes `actions` too. While it's open, the window's own wait.
@@ -173,7 +190,8 @@ A text widget given a `control` can be told to select and focus:
 const find = textControl();
 textField({ control: find, value: query, onChange: setQuery });
 find.focus();
-find.select(0, query().length);
+find.select(0, 5);
+find.focusAll(); // the focus, with all its text selected
 ```
 
 A text widget given `bind: { doc, path }` edits a document's text field
@@ -321,8 +339,8 @@ selected in a text field, a text area, an `html` page or a label with
 `selectable: true`. Pages and selectable labels are selected by dragging over
 them (a double click takes a word, a triple click a paragraph, Shift-click
 extends it), Command-A selects all of one, and a secondary click on a selection
-offers Copy and Select All. Every window's app menu has an Edit submenu (Undo,
-Redo, Cut, Copy, Paste, Select All) that does what those shortcuts do, so an
+offers Copy, Select All and Speak Selection, which says it aloud. Every window's
+app menu has an Edit submenu (Undo, Redo, Cut, Copy, Paste, Select All, Speak Selection) that does what those shortcuts do, so an
 app with `onCopy`, `onCut` or `onPaste` gets the menu items too, with nothing
 more to write. Web pages (a `surface` showing `web`) copy, cut, paste and
 select all with the same shortcuts, the Edit menu and a secondary click, through
@@ -399,6 +417,11 @@ void printing.print({ title: "Lunch", heading: [{ label: "From:", text: "Ann" }]
 The system splits it into pages of the paper the user picks, without cutting through a
 line, a picture or a table row. A `heading` prints the title and its lines above; leave
 it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.
+
+The dialog can also save a page as a PDF among the user's documents, where Reader and
+search find it. There's nothing for the app to do: `print` resolves with `undefined`, as
+there's no job, and `printing.status()` says it was saved for a moment. If it couldn't be,
+`print` rejects with `not_saved`. The app isn't given the document.
 
 ### SVG and PDF files
 
