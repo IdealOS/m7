@@ -76,6 +76,9 @@ enum Seen {
     Gone,
 }
 
+/// How long the stand-in compositor takes over input, as one drawing a frame does.
+const BUSY: Duration = Duration::from_millis(100);
+
 async fn compositor(socket: &Path) -> (mpsc::UnboundedReceiver<Seen>, mpsc::UnboundedSender<()>) {
     let desk = bus(socket, "compositor").await;
     let (saw, seen) = mpsc::unbounded_channel();
@@ -100,6 +103,7 @@ async fn compositor(socket: &Path) -> (mpsc::UnboundedReceiver<Seen>, mpsc::Unbo
                         let p: ControlInputParams = serde_json::from_value(params).unwrap();
                         assert_eq!(Some(p.control), control);
                         saw.send(Seen::Input(p.events)).unwrap();
+                        tokio::time::sleep(BUSY).await;
                         desk.respond(id, Ok(state(p.control, 2.0))).await.unwrap();
                     }
                     Some(Incoming::Cancel { id }) => {
@@ -230,6 +234,24 @@ fn a_computer_of_the_vault_controls_this_one_once_allowed() {
         m.speaker.send(&Request::Input { events: moved.clone() }).unwrap();
         assert!(matches!(soon!(m.said.recv()), Some(Reply::State { state }) if state.x == 2.0));
         assert_eq!(soon!(seen.recv()), Some(Seen::Input(moved.clone())));
+
+        // What comes while the compositor is busy goes to it together, in order, and each
+        // is answered.
+        let nth = |n: usize| ControlEvent::Motion { dx: n as f32, dy: 0.0 };
+        for n in 0..20 {
+            m.speaker.send(&Request::Input { events: vec![nth(n)] }).unwrap();
+        }
+        let (mut got, mut passes) = (Vec::new(), 0);
+        while got.len() < 20 {
+            let Some(Seen::Input(events)) = soon!(seen.recv()) else { panic!("only input was sent") };
+            got.extend(events);
+            passes += 1;
+        }
+        assert_eq!(got, (0..20).map(nth).collect::<Vec<_>>());
+        assert!(passes <= 4, "{passes} passes");
+        for _ in 0..20 {
+            assert!(matches!(soon!(m.said.recv()), Some(Reply::State { .. })));
+        }
 
         // The user here ends it, and the computer can ask again.
         press.send(()).unwrap();
