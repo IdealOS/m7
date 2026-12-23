@@ -525,6 +525,33 @@ bounded, error codes ones it knows. (A helper taken over by a hostile server
 could still use that one signature on a login it relays elsewhere; it gets one
 per connection.)
 
+## computers: another computer's mouse and keyboard
+
+`computersd` lets the user's other computers control this one, as if their mouse
+and keyboard were plugged in here (#1284, epic #1279). Apps need
+`service:computers`, which Settings has.
+
+| method | params | result |
+|--------|--------|--------|
+| `status` | none | `{on, problem?, computers: [{key, name, allowed, controlling, seen}]}` |
+| `watch` | none, streamed | the same, now and on each change |
+| `set` | `{on}` | the status; `not_set_up` if there's no vault (offsite backup isn't set up) |
+| `allow` | `{key}` | the status |
+| `remove` | `{key}` | the status; ends that computer's control |
+
+While it's on it listens on TCP port 7381, to addresses of a home network only, and
+answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
+`crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
+so a computer that doesn't sync with this one is refused at its first message. One
+that does is listed under its own key, and waits until the user allows it. At most
+16 are listed.
+
+An allowed computer asks for control, and computersd passes its input to the
+compositor (`control_start` and `control_input`, for this service alone). The top bar
+says "Controlled" meanwhile, and pressing that ends it. It ends too when the
+connection closes or is silent for 4 seconds, and held keys and buttons are let go.
+Shared input can't answer a permission prompt.
+
 ## model: the on-device language model
 
 `modeld` runs on-device models: in the background it reads scanned PDFs (OCR),

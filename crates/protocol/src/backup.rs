@@ -66,6 +66,7 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `offsite_check_code` | [`OffsiteCheckCodeParams`] | null: it's this vault's recovery code, and can reset the password vault's passphrase |
 /// | `sync_settings` | [`SyncSettingsParams`] | [`SyncStatus`] |
 /// | `sync_now` | none | [`SyncRun`], once done |
+/// | `computers_key` | none | [`ComputersKey`], for the `computers` service alone |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -83,6 +84,7 @@ pub mod method {
     pub const OFFSITE_CHECK_CODE: &str = "offsite_check_code";
     pub const SYNC_SETTINGS: &str = "sync_settings";
     pub const SYNC_NOW: &str = "sync_now";
+    pub const COMPUTERS_KEY: &str = "computers_key";
 }
 
 /// Error codes backupd sends, besides the broker's.
@@ -425,6 +427,14 @@ pub struct SyncStatus {
     /// Why the last round failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// Result of `computers_key`: what the vault's computers know each other by when one
+/// connects to another ([`crate::computers`]). Nothing in the vault can be read with it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComputersKey {
+    /// 32 bytes, in hex.
+    pub key: String,
 }
 
 /// Params of `sync_settings`: what to change.

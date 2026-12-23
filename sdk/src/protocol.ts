@@ -54,6 +54,9 @@ export const CLIP_TYPE = "Clip";
 /** The name the compositor claims. */
 export const COMPOSITOR_SERVICE = "compositor";
 
+/** The name computersd claims. */
+export const COMPUTERS_SERVICE = "computers";
+
 /** The name the database service claims. */
 export const DB_SERVICE = "db";
 
@@ -1128,8 +1131,21 @@ export type Computer = {
   address?: string | null;
 };
 
+/** Params of `allow` and `remove`. */
+export type ComputerParams = { key: string };
+
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
+
+/** Result of `status`, and each part of `watch`. */
+export type ComputersStatus = {
+  /** Whether it's on, which it stays when the device restarts. */
+  on: boolean;
+  /** Those allowed, and those waiting to be, oldest first. */
+  computers: LendingComputer[];
+  /** Why it isn't listening although it's on. */
+  problem?: string | null;
+};
 
 /** `connect_bluesky`'s params. */
 export type ConnectBlueskyParams = {
@@ -2325,6 +2341,19 @@ export type LanguageParams = {
 
 /** Something an exported file doesn't have as it is on screen, and how many. */
 export type LeftOut = { what: string; count: number };
+
+/** A computer that has asked for control. */
+export type LendingComputer = {
+  /** Its public key, in hex. */
+  key: string;
+  /** What it calls itself. */
+  name: string;
+  allowed: boolean;
+  /** When it last connected, in milliseconds since the Unix epoch. */
+  seen: number;
+  /** It's in control now. */
+  controlling?: boolean;
+};
 
 /**
  * How audiod evens out loudness between tracks, from their ReplayGain tags. A
@@ -4188,6 +4217,12 @@ export type SessionEvent =
 
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
+
+/** Params of `set`. */
+export type SetParams = {
+  /** Whether to listen. */
+  on: boolean;
+};
 
 /**
  * Params of `set_reset_key`: the public half of the recovery code's reset key, in hex

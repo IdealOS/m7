@@ -12,9 +12,11 @@
 //! every other name as ureq would; [`agent`] makes an agent that uses it.
 //!
 //! [`browse`] finds what's offered on the network: file servers, printers.
+//! [`offer`] offers something, so that others' browsing finds it.
 
 pub mod browse;
 pub mod dns;
+pub mod offer;
 
 use std::collections::HashMap;
 use std::io;

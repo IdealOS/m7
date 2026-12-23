@@ -2070,6 +2070,18 @@
       ],
       "type": "object"
     },
+    "ComputerParams": {
+      "description": "Params of `allow` and `remove`.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
     "ComputersResult": {
       "description": "Result of `computers`: the ones that answered within a second or two, by name.",
       "properties": {
@@ -2081,6 +2093,34 @@
         }
       },
       "required": [
+        "computers"
+      ],
+      "type": "object"
+    },
+    "ComputersStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "computers": {
+          "description": "Those allowed, and those waiting to be, oldest first.",
+          "items": {
+            "$ref": "#/$defs/LendingComputer"
+          },
+          "type": "array"
+        },
+        "on": {
+          "description": "Whether it's on, which it stays when the device restarts.",
+          "type": "boolean"
+        },
+        "problem": {
+          "description": "Why it isn't listening although it's on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on",
         "computers"
       ],
       "type": "object"
@@ -5373,6 +5413,39 @@
       "required": [
         "what",
         "count"
+      ],
+      "type": "object"
+    },
+    "LendingComputer": {
+      "description": "A computer that has asked for control.",
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "controlling": {
+          "default": false,
+          "description": "It's in control now.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "Its public key, in hex.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What it calls itself.",
+          "type": "string"
+        },
+        "seen": {
+          "description": "When it last connected, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "allowed",
+        "seen"
       ],
       "type": "object"
     },
@@ -10436,6 +10509,19 @@
       ],
       "type": "object"
     },
+    "SetParams": {
+      "description": "Params of `set`.",
+      "properties": {
+        "on": {
+          "description": "Whether to listen.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "SetResetKeyParams": {
       "description": "Params of `set_reset_key`: the public half of the recovery code's reset key, in hex\n(`backup_crypto::reset`). It counts from when the vault is next unlocked.",
       "properties": {
@@ -13969,6 +14055,10 @@
     "COMPOSITOR_SERVICE": {
       "description": "The name the compositor claims.",
       "value": "compositor"
+    },
+    "COMPUTERS_SERVICE": {
+      "description": "The name computersd claims.",
+      "value": "computers"
     },
     "DB_SERVICE": {
       "description": "The name the database service claims.",

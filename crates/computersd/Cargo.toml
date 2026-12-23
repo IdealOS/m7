@@ -1,0 +1,23 @@
+[package]
+name = "computersd"
+description = "Lets the user's other computers control this one with their mouse and keyboard, over the home network."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+computer-link = { path = "../computer-link" }
+mdns = { path = "../mdns" }
+hex = "0.4"
+zeroize = "1"
+
+[dev-dependencies]
+busd = { path = "../busd" }

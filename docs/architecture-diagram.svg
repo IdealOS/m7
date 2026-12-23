@@ -9,7 +9,7 @@
 </defs>
 <rect x="0" y="0" width="1600" height="1420" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — high-level architecture</text>
-<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 22 Dec 2026</text>
+<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 23 Dec 2026</text>
 <rect x="24" y="76" width="1552" height="124" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
 <text x="44" y="106" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#17202B" text-anchor="start">Apps</text>
 <text x="44" y="128" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">TypeScript, written</text>
@@ -217,10 +217,14 @@
 <rect x="1292" y="960.0769230769231" width="4" height="16.46153846153846" rx="2" fill="#1C6A85"/>
 <text x="1306" y="972.0769230769231" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">remoted</text>
 <text x="1306" y="989.0769230769231" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Files on other machines, over SSH</text>
-<rect x="1012" y="991.5384615384615" width="548" height="30.46153846153846" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="991.5384615384615" width="268" height="30.46153846153846" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="998.5384615384615" width="4" height="16.46153846153846" rx="2" fill="#1C6A85"/>
 <text x="1026" y="1010.5384615384615" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">zimd</text>
-<text x="1026" y="1027.5384615384614" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Offline wikis from ZIM files, read sandboxed</text>
+<text x="1026" y="1027.5384615384614" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Offline wikis from ZIM files, sandboxed</text>
+<rect x="1292" y="991.5384615384615" width="268" height="30.46153846153846" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="998.5384615384615" width="4" height="16.46153846153846" rx="2" fill="#1C6A85"/>
+<text x="1306" y="1010.5384615384615" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">computersd</text>
+<text x="1306" y="1027.5384615384614" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Other computers' mouse and keyboard</text>
 <path d="M 1146 1022 L 1146 1046" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4"/>
 <path d="M 1426 1022 L 1426 1046 L 590 1046 L 590 1024" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#head-1C6A85)"/>
 <text x="868" y="1062" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#1C6A85" text-anchor="middle">PDF pages and web pages: memfd or dma-buf descriptors handed over the bus; the pixels never pass through it</text>
