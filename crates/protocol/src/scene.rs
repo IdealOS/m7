@@ -246,6 +246,8 @@ pub const SERVICE: &str = "compositor";
 /// | `share_start` | none                 | [`ShareStatus`] |
 /// | `share_stop`  | none                 | [`ShareStatus`] |
 /// | `share_watch` | none                 | streamed [`ShareStatus`] |
+/// | `control_start` | none               | streamed [`ControlState`] |
+/// | `control_input` | [`ControlInputParams`] | [`ControlState`] |
 /// | `sleep`       | none                 | null   |
 /// | `wake`        | none                 | null   |
 ///
@@ -305,6 +307,14 @@ pub const SERVICE: &str = "compositor";
 /// change, until cancelled. They are for tools, system services and apps
 /// granted `share` (Settings).
 ///
+/// `control_start` lets another computer's mouse and keyboard control the desktop,
+/// for `computers` alone, which takes input only from computers the user paired. The
+/// request stays open meanwhile: its one part says where the pointer is and how big
+/// the screen, and which `control` it is, to say with each `control_input`. It ends when it's cancelled,
+/// when the user presses what the top bar shows, or when another takes its place, and
+/// whatever keys and buttons were held are let go. Presses and keys go nowhere while a
+/// prompt waits for the person at the screen.
+///
 /// `prompt` is for `perm` alone: it asks the user whether an app may have what it
 /// asked for, in a dialog drawn above every window and the top bar, which apps
 /// can't draw over or imitate. Prompts queue; each waits for an answer.
@@ -349,6 +359,8 @@ pub mod method {
     pub const SHARE_START: &str = "share_start";
     pub const SHARE_STOP: &str = "share_stop";
     pub const SHARE_WATCH: &str = "share_watch";
+    pub const CONTROL_START: &str = "control_start";
+    pub const CONTROL_INPUT: &str = "control_input";
     pub const SLEEP: &str = "sleep";
     pub const WAKE: &str = "wake";
     pub const ACTIVATE: &str = "activate";
@@ -1212,6 +1224,53 @@ pub enum InputEvent {
     /// in or not): what the pad's map says it does.
     #[serde(rename = "pad_button")]
     PadButton { device: String, button: u32 },
+}
+
+/// Most events one `control_input` request may carry.
+pub const MAX_CONTROL_EVENTS: usize = 200;
+
+/// Params of `control_input`: what the computer in control did, in order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ControlInputParams {
+    /// As [`ControlState::control`] said.
+    pub control: u64,
+    pub events: Vec<ControlEvent>,
+}
+
+/// One event of `control_input`. Distances are in logical pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ControlEvent {
+    /// The pointer goes to a point: where it comes in from the other screen.
+    Move { x: f32, y: f32 },
+    /// The pointer moves by this much.
+    Motion { dx: f32, dy: f32 },
+    /// A button goes down or comes up where the pointer is.
+    Button { button: InputButton, pressed: bool },
+    /// Positive `dy` moves content up.
+    Scroll { dx: f32, dy: f32 },
+    /// A key goes down (again, for a repeat) or comes up, named as in [`InputEvent::Key`].
+    Key { key: String, pressed: bool },
+    /// The modifier keys held are these now.
+    Mods(InputMods),
+}
+
+/// Each part of `control_start`, and the result of `control_input`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ControlState {
+    /// What each `control_input` says, so a computer that lost control can't go on.
+    /// 0 once control has ended.
+    pub control: u64,
+    /// Where the pointer is, and the screen's size, in logical pixels.
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// A prompt waits for the person at the screen: presses and keys go nowhere.
+    pub prompt: bool,
 }
 
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost
