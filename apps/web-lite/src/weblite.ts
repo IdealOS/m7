@@ -38,12 +38,15 @@ export function shortAddress(url: string): string {
 export interface History {
   readonly urls: readonly string[];
   readonly at: number;
+  /** A number for each visit in `urls`, never used twice: going back to a
+   * visit finds its number again, and a new visit to the same address doesn't. */
+  readonly ids: readonly number[];
 }
 
 /** The most pages Back goes through. */
 export const MAX_HISTORY = 200;
 
-export const emptyHistory: History = { urls: [], at: -1 };
+export const emptyHistory: History = { urls: [], at: -1, ids: [] };
 
 export type HistoryAction =
   | { kind: "visit"; url: string }
@@ -59,7 +62,9 @@ export function history(h: History, a: HistoryAction): History {
     case "visit": {
       if (current(h) === a.url) return h;
       const urls = [...h.urls.slice(0, h.at + 1), a.url].slice(-MAX_HISTORY);
-      return { urls, at: urls.length - 1 };
+      // Past every number given so far, those of visits since dropped too.
+      const ids = [...h.ids.slice(0, h.at + 1), Math.max(0, ...h.ids) + 1].slice(-MAX_HISTORY);
+      return { urls, at: urls.length - 1, ids };
     }
     case "back":
       return canGoBack(h) ? { ...h, at: h.at - 1 } : h;
@@ -74,11 +79,18 @@ export function current(h: History): string | undefined {
   return h.urls[h.at];
 }
 
+/** The visit shown, as a name for its place on the page. */
+export function currentVisit(h: History): string {
+  return String(h.ids[h.at] ?? 0);
+}
+
 export const canGoBack = (h: History): boolean => h.at > 0;
 export const canGoForward = (h: History): boolean => h.at < h.urls.length - 1;
 
 /** A page as shown: with the pictures that have come, as blobs by address. */
 export interface Shown {
+  /** The visit it's shown for ({@link currentVisit}). */
+  readonly visit: string;
   readonly page: WebLitePage;
   readonly images: Readonly<Record<string, string>>;
 }

@@ -456,6 +456,54 @@ fn a_scroll_view_scrolls_to_a_point_the_app_asks_for() {
 }
 
 #[test]
+fn a_scroll_view_keeps_the_place_of_each_thing_it_shows() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "scroll", "props": {"h": 100, "place": "a"}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+    ];
+    for i in 0..40u64 {
+        ops.push(
+            json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+        );
+        ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+    }
+    let window = open(&mut d, 7, Value::Array(ops));
+    let view = global(&d, window, 2);
+    d.relayout();
+    let scrolled = |d: &Desktop| prop(d, view, "_scroll").as_f64().unwrap_or(0.0);
+    let commit = |d: &mut Desktop, id: u64, props: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": props}]);
+        d.call(request(id, "commit", json!({"window": window, "ops": ops}), false));
+        d.relayout();
+    };
+    commit(&mut d, 9, json!({"scroll_to_y": 240}));
+    // Something new starts at its top.
+    commit(&mut d, 10, json!({"place": "b"}));
+    assert_eq!(scrolled(&d), 0.0);
+    commit(&mut d, 11, json!({"scroll_to_y": 100}));
+    // Back to the first: where it was left; and the second likewise.
+    commit(&mut d, 12, json!({"place": "a"}));
+    assert_eq!(scrolled(&d), 240.0);
+    commit(&mut d, 13, json!({"place": "b"}));
+    assert_eq!(scrolled(&d), 100.0);
+    // Set again to what it shows: nothing moves.
+    commit(&mut d, 14, json!({"place": "b", "scroll_to_y": 60}));
+    assert_eq!(scrolled(&d), 60.0);
+    // A place asked for along with something new is where it goes.
+    commit(&mut d, 15, json!({"place": "c", "scroll_to_y": 30}));
+    assert_eq!(scrolled(&d), 30.0);
+    // Only so many are kept, and never without the one shown.
+    for i in 0..100u64 {
+        commit(&mut d, 20 + i, json!({"place": format!("p{i}")}));
+    }
+    let kept = prop(&d, view, "_places").as_object().map_or(0, |m| m.len());
+    assert!(kept <= 64, "{kept} places kept");
+    commit(&mut d, 200, json!({"place": "a"}));
+    assert_eq!(scrolled(&d), 0.0, "forgotten by now");
+}
+
+#[test]
 fn tab_scrolls_what_it_focuses_into_view() {
     let mut d = desk();
     let mut ops = vec![
