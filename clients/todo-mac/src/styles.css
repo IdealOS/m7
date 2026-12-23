@@ -539,6 +539,10 @@ button {
   min-width: 0;
   overflow: auto;
   padding: 0 20px 20px;
+  container-type: inline-size;
+}
+.library-list table {
+  table-layout: fixed;
 }
 .library-list table,
 .query-results table {
@@ -561,8 +565,6 @@ button {
 }
 .library-list td {
   padding: 7px 8px;
-  max-width: 0;
-  width: 18%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -571,15 +573,26 @@ button {
   cursor: default;
 }
 .library-list td[role="rowheader"] {
-  width: auto;
   color: inherit;
 }
 /* Dates, lengths and kinds fit; names and what they're about share the rest. */
-.library-list td:last-child {
+.library-list th {
+  width: 22%;
+}
+.library-list th:first-child {
+  width: auto;
+}
+.library-list th:last-child {
   width: 106px;
 }
-.library-list.everything td:nth-child(2) {
-  width: 74px;
+.library-list.everything th:nth-child(2) {
+  width: 82px;
+}
+/* Beside the panel, which has the details, there's no room for them all. */
+@container (max-width: 520px) {
+  .library-list :is(th, td):nth-child(3) {
+    display: none;
+  }
 }
 .library-list tr {
   outline-offset: -2px;
