@@ -3,3 +3,11 @@
 .status { border-top: 1px solid var(--border); }
 /* The page's own background is white unless it says otherwise. */
 .page { background: #ffffff; }
+
+/* The bookmarks and history beside the page, as in the Web app. */
+.sidebar { background: var(--surface-alt); }
+.flat { background: transparent; border-color: transparent; }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
+.current { color: var(--accent); font-weight: bold; }
+.on { color: var(--accent); }

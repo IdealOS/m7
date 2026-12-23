@@ -194,7 +194,7 @@ export function clearDialog(p: ClearProps): UiNode {
   return dialog(
     { hidden: () => !p.shown(), onCancel: p.onCancel, gap: 12, padding: 18, w: 380 },
     label({ text: "Clear history?", size: 16, weight: "bold" }),
-    label({ text: "Every page in Web's history is forgotten. Bookmarks stay.", max_w: 344 }),
+    label({ text: "Every page opened in Web and Web Lite is forgotten. Bookmarks stay.", max_w: 344 }),
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Cancel", onClick: p.onCancel }),

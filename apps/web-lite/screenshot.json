@@ -1,4 +1,7 @@
 {
-  "docs": [],
+  "docs": [
+    { "type": "Bookmark", "data": { "title": "Harbour tide times", "url": "https://harbour.example/tides" } },
+    { "type": "Bookmark", "data": { "title": "Wikipedia", "url": "https://en.wikipedia.org/wiki/Main_Page" } }
+  ],
   "steps": ["Type an address", { "type": "harbour.example" }, { "key": "enter" }]
 }
