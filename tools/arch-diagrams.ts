@@ -328,7 +328,7 @@ export function detailSvg(asOf: string): string {
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
     [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
-    [["zimd", "Offline wikis from ZIM files, read sandboxed"]],
+    [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;

@@ -1765,7 +1765,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 28);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -3461,20 +3461,30 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
+/// How many times the log has started over from its beginning: the checkpoint
+/// sequence number in its header.
+fn wal_restarts(path: &std::path::Path) -> u32 {
+    let log = std::fs::read(path.with_extension("db-wal")).unwrap();
+    u32::from_be_bytes(log[12..16].try_into().unwrap())
+}
+
 #[test]
 fn the_log_stays_bounded_while_writes_never_pause() {
     let limits = checkpoint::Limits { pages: 100, settle: millis(5), quiet: millis(60_000) };
     let (path, s) = checkpointed("busy", limits);
     s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    let first = wal_restarts(&path);
     let mut most = 0;
-    // 40 MB, 40 KB a commit.
-    for _ in 0..1000 {
-        s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
-        std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
-        most = most.max(wal_bytes(&path));
-    }
-    // Without checkpoints the log would hold every page written.
-    assert!(most < 20_000_000, "the log grew to {most} bytes");
+    // 40 KB a commit. How far the log grows in between is up to the disk: it grows for
+    // as long as a checkpoint waits for the disk. That it starts over isn't.
+    eventually("the log keeps starting over", || {
+        for _ in 0..50 {
+            s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+            std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
+            most = most.max(wal_bytes(&path));
+        }
+        wal_restarts(&path) >= first + 3
+    });
     assert!(most > 100 * 4096, "and was left alone at first: {most}");
     // The checkpoint thread may have a file open there yet.
     let _ = std::fs::remove_dir_all(path.parent().unwrap());

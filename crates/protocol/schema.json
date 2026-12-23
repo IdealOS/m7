@@ -2070,6 +2070,18 @@
       ],
       "type": "object"
     },
+    "ComputerParams": {
+      "description": "Params of `allow` and `remove`.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
     "ComputersResult": {
       "description": "Result of `computers`: the ones that answered within a second or two, by name.",
       "properties": {
@@ -2081,6 +2093,34 @@
         }
       },
       "required": [
+        "computers"
+      ],
+      "type": "object"
+    },
+    "ComputersStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "computers": {
+          "description": "Those allowed, and those waiting to be, oldest first.",
+          "items": {
+            "$ref": "#/$defs/LendingComputer"
+          },
+          "type": "array"
+        },
+        "on": {
+          "description": "Whether it's on, which it stays when the device restarts.",
+          "type": "boolean"
+        },
+        "problem": {
+          "description": "Why it isn't listening although it's on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on",
         "computers"
       ],
       "type": "object"
@@ -2182,6 +2222,199 @@
         "name",
         "kind",
         "device"
+      ],
+      "type": "object"
+    },
+    "ControlEvent": {
+      "description": "One event of `control_input`. Distances are in logical pixels.",
+      "oneOf": [
+        {
+          "description": "The pointer goes to a point: where it comes in from the other screen.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The pointer moves by this much.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "motion",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button goes down or comes up where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton"
+            },
+            "kind": {
+              "const": "button",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Positive `dy` moves content up.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "scroll",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A key goes down (again, for a repeat) or comes up, named as in `Key`.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "key",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "key",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/InputMods",
+          "description": "The modifier keys held are these now.",
+          "properties": {
+            "kind": {
+              "const": "mods",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ControlInputParams": {
+      "description": "Params of `control_input`: what the computer in control did, in order.",
+      "properties": {
+        "control": {
+          "description": "As `control` said.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ControlEvent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "control",
+        "events"
+      ],
+      "type": "object"
+    },
+    "ControlState": {
+      "description": "Each part of `control_start`, and the result of `control_input`.",
+      "properties": {
+        "control": {
+          "description": "What each `control_input` says, so a computer that lost control can't go on.\n0 once control has ended.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "A prompt waits for the person at the screen: presses and keys go nowhere.",
+          "type": "boolean"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "description": "Where the pointer is, and the screen's size, in logical pixels.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "control",
+        "x",
+        "y",
+        "w",
+        "h",
+        "prompt"
       ],
       "type": "object"
     },
@@ -5183,6 +5416,39 @@
       ],
       "type": "object"
     },
+    "LendingComputer": {
+      "description": "A computer that has asked for control.",
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "controlling": {
+          "default": false,
+          "description": "It's in control now.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "Its public key, in hex.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What it calls itself.",
+          "type": "string"
+        },
+        "seen": {
+          "description": "When it last connected, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "allowed",
+        "seen"
+      ],
+      "type": "object"
+    },
     "Leveling": {
       "description": "How audiod evens out loudness between tracks, from their ReplayGain tags. A\ntrack without them plays as it is.",
       "oneOf": [
@@ -6863,7 +7129,7 @@
       "type": "object"
     },
     "OpenFileParams": {
-      "description": "Params of `open_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "description": "Params of `open_file` and `import_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
       "properties": {
         "from": {
           "type": "string"
@@ -6956,7 +7222,7 @@
       "type": "object"
     },
     "OpenResult": {
-      "description": "Result of `open` and `open_file`: the file's document.",
+      "description": "Result of `open`, `open_file` and `import_file`: the file's document.",
       "properties": {
         "doc": {
           "type": "string"
@@ -10240,6 +10506,19 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "SetParams": {
+      "description": "Params of `set`.",
+      "properties": {
+        "on": {
+          "description": "Whether to listen.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
       ],
       "type": "object"
     },
@@ -13776,6 +14055,10 @@
     "COMPOSITOR_SERVICE": {
       "description": "The name the compositor claims.",
       "value": "compositor"
+    },
+    "COMPUTERS_SERVICE": {
+      "description": "The name computersd claims.",
+      "value": "computers"
     },
     "DB_SERVICE": {
       "description": "The name the database service claims.",

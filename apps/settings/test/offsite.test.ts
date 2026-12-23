@@ -99,6 +99,14 @@ test("to-dos and notes sync apart, each with its own switch", () => {
   assert.deepEqual(syncChange({ ...off, on: true }, todos, false), { on: false, types: off.types });
 });
 
+test("files sent from other computers have a switch of their own", () => {
+  const sent = SYNC_KINDS.find((k) => (k.types as readonly string[]).includes("SentFile"))!;
+  assert.deepEqual(sent.types, ["SentFile"]);
+  const status = { on: true, types: ["Todo", "SentFile"], busy: false };
+  assert.ok(kindSyncs(status, sent));
+  assert.deepEqual(syncChange(status, sent, false), { on: true, types: ["Todo"] });
+});
+
 test("how the backups in a place are, in a line", () => {
   const when = (ms: number) => `at ${ms}`;
   assert.equal(backupPlaceLine({ place: "drive" }, when), "USB drive: none yet");

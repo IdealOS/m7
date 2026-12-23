@@ -56,10 +56,10 @@ use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
     BrowseParams, BrowseResult, Computer, ComputersResult, CopiedFile, DeleteTextParams, DrivesResult, Entry,
     FindCoversParams, FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams,
-    LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES,
-    MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare,
-    SOURCE_FIELD, SavePdfParams, SaveTextParams, SavedPdf, SharesParams, SharesResult, Source, TextFile,
-    UsbDrive, code, method,
+    LoginsResult, LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_IMPORT_FILE_BYTES,
+    MAX_OPEN_FILE_BYTES, MAX_READ_TEXT_BYTES, MAX_TEXT_BYTES, OpenFileParams, OpenPathParams, OpenResult,
+    Origin, RemoteShare, SOURCE_FIELD, SavePdfParams, SaveTextParams, SavedPdf, SharesParams, SharesResult,
+    Source, TextFile, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -139,6 +139,12 @@ fn may_use_text_files(from: Option<&Sender>) -> bool {
 /// Who may have a PDF saved: printd, once the user has said so in the print dialog.
 fn may_save_pdfs(from: Option<&Sender>) -> bool {
     matches!(from, Some(Sender::Service(name)) if name == protocol::print::SERVICE)
+}
+
+/// Who may send files to import: backupd, with those the user sent from another
+/// computer.
+fn may_import_files(from: Option<&Sender>) -> bool {
+    matches!(from, Some(Sender::Service(name)) if name == protocol::backup::SERVICE)
 }
 
 /// The secret a share's password is kept as.
@@ -505,10 +511,10 @@ impl Service {
         Ok(status)
     }
 
-    /// `open_file`: import file `fd`, sent by another service, as `p.name`
-    /// from `p.from`, and open it. It's copied into a folder of importd's own
-    /// first, so it's read as a file from a source is.
-    async fn open_file(self: &Arc<Self>, p: OpenFileParams, fd: OwnedFd) -> Result<OpenResult, BusError> {
+    /// `open_file` and `import_file`: import file `fd` of at most `max` bytes, sent
+    /// by another service, as `p.name` from `p.from`; its document's id. It's copied
+    /// into a folder of importd's own first, so it's read as a file from a source is.
+    async fn import_sent(&self, p: OpenFileParams, fd: OwnedFd, max: u64) -> Result<String, BusError> {
         let name = file_name(&p.name);
         if p.from.trim().is_empty() || p.from.len() > 255 {
             return Err(error(bus_code::BAD_REQUEST, "`from` names where the file came from"));
@@ -518,19 +524,19 @@ impl Service {
         let dir = self.config.mounts.join(format!("open-{}-{n}", std::process::id()));
         let copied = tokio::task::spawn_blocking({
             let (dir, name) = (dir.clone(), name.clone());
-            move || copy_in(fd, &dir, &name)
+            move || copy_in(fd, &dir, &name, max)
         })
         .await
         .map_err(|e| error(code::UNREACHABLE, e.to_string()))
         .and_then(|r| r.map_err(|e| error(bus_code::BAD_REQUEST, e)));
-        let doc = match copied {
+        match copied {
             Ok(()) => self.import_to_open(Opened::scratch(dir), &p.from, &name).await,
             Err(e) => {
                 let _ = std::fs::remove_dir_all(&dir);
+                self.update(|s| s.running = false);
                 Err(e)
             }
-        };
-        self.open_doc(doc).await
+        }
     }
 
     /// Import file `path` of `opened` (from `from`) as an import of one file
@@ -1421,16 +1427,15 @@ fn file_name(name: &str) -> String {
     if out.is_empty() { "file".into() } else { out }
 }
 
-/// Copy file `fd` into new folder `dir` as `name`, at most
-/// [`MAX_OPEN_FILE_BYTES`].
-fn copy_in(fd: OwnedFd, dir: &std::path::Path, name: &str) -> Result<(), String> {
+/// Copy file `fd` into new folder `dir` as `name`, at most `max` bytes.
+fn copy_in(fd: OwnedFd, dir: &std::path::Path, name: &str, max: u64) -> Result<(), String> {
     let mut from = std::fs::File::from(fd);
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut to = std::fs::File::create(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
-    let copied = std::io::copy(&mut (&mut from).take(MAX_OPEN_FILE_BYTES + 1), &mut to)
-        .map_err(|e| format!("reading it: {e}"))?;
-    if copied > MAX_OPEN_FILE_BYTES {
-        return Err(format!("it's larger than {} MB", MAX_OPEN_FILE_BYTES / (1024 * 1024)));
+    let copied =
+        std::io::copy(&mut (&mut from).take(max + 1), &mut to).map_err(|e| format!("reading it: {e}"))?;
+    if copied > max {
+        return Err(format!("it's larger than {} MB", max / (1024 * 1024)));
     }
     Ok(())
 }
@@ -1755,10 +1760,32 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 let (bus, service) = (bus.clone(), service.clone());
                 tokio::spawn(async move {
                     let answer = match (parse(params), fds.into_iter().next()) {
-                        (Ok(p), Some(fd)) => service.open_file(p, fd).await.map(to_value),
+                        (Ok(p), Some(fd)) => {
+                            let doc = service.import_sent(p, fd, MAX_OPEN_FILE_BYTES).await;
+                            service.open_doc(doc).await.map(to_value)
+                        }
                         (Err(e), _) => Err(e),
                         (_, None) => {
                             Err(error(bus_code::BAD_REQUEST, "open_file takes the file as a descriptor"))
+                        }
+                    };
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
+            Incoming::Request { id, method, params, fds, from, .. } if method == method::IMPORT_FILE => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let answer = match (parse(params), fds.into_iter().next()) {
+                        _ if !may_import_files(from.as_ref()) => {
+                            Err(error(bus_code::PERMISSION_DENIED, "only backup may import files it's sent"))
+                        }
+                        (Ok(p), Some(fd)) => service
+                            .import_sent(p, fd, MAX_IMPORT_FILE_BYTES)
+                            .await
+                            .map(|doc| to_value(OpenResult { doc })),
+                        (Err(e), _) => Err(e),
+                        (_, None) => {
+                            Err(error(bus_code::BAD_REQUEST, "import_file takes the file as a descriptor"))
                         }
                     };
                     let _ = bus.respond(id, answer).await;

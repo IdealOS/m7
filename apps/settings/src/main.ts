@@ -179,6 +179,7 @@ import {
   weatherLine,
   zoneNamed,
 } from "./datetime.ts";
+import { computersPart } from "./computers-part.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -1076,6 +1077,7 @@ function mouseSection(shown: () => boolean): UiNode {
     ),
     errorFor(SCROLL_SPEED_KEY),
     muted("How far each turn of the scroll wheel moves what's shown."),
+    computersPart(),
   );
 }
 

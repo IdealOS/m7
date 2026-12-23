@@ -9,4 +9,6 @@ publish = false
 
 [dependencies]
 ureq.workspace = true
+# To listen on the mDNS port beside whatever else does.
+socket2 = "0.6"
 log.workspace = true

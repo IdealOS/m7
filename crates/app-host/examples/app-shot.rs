@@ -554,6 +554,7 @@ async fn start_services(
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
     tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
+    tokio::spawn(serve_computers(claim(protocol::computers::SERVICE).await?));
     tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
@@ -1100,6 +1101,33 @@ async fn serve_remote(bus: Client) {
             }),
         };
         let _ = bus.respond(id, answer).await;
+    }
+}
+
+/// A stand-in computersd: on, with one computer allowed and one waiting.
+async fn serve_computers(bus: Client) {
+    use protocol::computers::{ComputersStatus, LendingComputer, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let computer = |key: &str, name: &str, allowed| LendingComputer {
+        key: key.into(),
+        name: name.into(),
+        allowed,
+        controlling: false,
+        seen: NOW - 60_000,
+    };
+    let status = ComputersStatus {
+        on: true,
+        problem: None,
+        computers: vec![computer("a1", "Studio Mac", true), computer("b2", "MacBook Air", false)],
+    };
+    let value = serde_json::to_value(&status).expect("serializes");
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, stream, .. } = incoming else { continue };
+        if method == method::WATCH && stream {
+            let _ = bus.stream(id, value.clone()).await;
+        } else {
+            let _ = bus.respond(id, Ok(value.clone())).await;
+        }
     }
 }
 

@@ -13,6 +13,7 @@ mod canvas;
 mod canvas_plane;
 mod clip_history;
 mod closing;
+mod control;
 mod desktop_widgets;
 mod devices;
 mod drawing;
