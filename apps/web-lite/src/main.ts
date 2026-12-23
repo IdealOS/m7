@@ -215,7 +215,10 @@ await openWindow(
 
     showing = () => current(hist());
     void windowsKept().then(([url]) => {
-      if (typeof url === "string" && none()) go(url);
+      if (typeof url !== "string" || !none()) return;
+      // It's in the history from before the restart.
+      visited = comparable(url);
+      go(url);
     });
 
     // --- The window -------------------------------------------------------------
