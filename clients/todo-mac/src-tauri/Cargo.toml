@@ -30,8 +30,21 @@ backup-crypto = { path = "../../../crates/backup-crypto" }
 # The vault's keys, in the macOS Keychain.
 security-framework = "3"
 
+# Sharing the mouse and keyboard with the device: only from a Mac.
+[target.'cfg(target_os = "macos")'.dependencies]
+computer-link = { path = "../../../crates/computer-link" }
+mdns = { path = "../../../crates/mdns" }
+core-foundation = "0.10"
+core-graphics = "0.25"
+
 [dev-dependencies]
 backup-server = { path = "../../../crates/backup-server" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
 # The throwaway vault's made-up pictures.
 png = "0.18"
+
+# The pretend device to lend the mouse and keyboard to.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+bus-client = { path = "../../../crates/bus-client" }
+busd = { path = "../../../crates/busd" }
+computersd = { path = "../../../crates/computersd" }

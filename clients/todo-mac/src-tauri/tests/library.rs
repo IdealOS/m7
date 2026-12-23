@@ -14,7 +14,7 @@ use backupd::offsite::state::State;
 use common::{BackupServer, Device, TempDir, joined, obj, temp};
 use serde_json::{Value, json};
 use todo_mac::cache::{NoFile, Want};
-use todo_mac::core::{Core, MemorySecrets, Secrets};
+use todo_mac::core::{Core, MemorySecrets, Secrets, VAULT_SECRET};
 use todo_mac::library::{Kind, Next};
 
 const LIBRARY: [&str; 5] = ["Todo", "Image", "Album", "Document", "Track"];
@@ -209,7 +209,7 @@ fn two_who_want_one_file_share_a_download_and_todos_sync_meanwhile() {
 /// Another Mac in the vault, whose cache keeps `limit` bytes.
 fn small_cache(dir: &Path, limit: u64, pi: &Device) -> Core {
     let secrets = MemorySecrets::default();
-    secrets.save(&pi.keys.to_secret().to_string()).unwrap();
+    secrets.save(VAULT_SECRET, &pi.keys.to_secret().to_string()).unwrap();
     Core::open(dir, (&dir.join("cache"), limit), Box::new(secrets), true).unwrap()
 }
 

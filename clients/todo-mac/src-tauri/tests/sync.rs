@@ -7,7 +7,7 @@ use backupd::offsite::set_up;
 use common::{BackupServer, Device, FAST_KDF, joined, obj, open_mac, temp};
 use protocol::db::Query;
 use serde_json::{Value, json};
-use todo_mac::core::{Core, MemorySecrets, Secrets, Splice, Spliced, TYPES};
+use todo_mac::core::{Core, MemorySecrets, Secrets, Splice, Spliced, TYPES, VAULT_SECRET};
 
 /// What the tests here do on the device.
 trait Pi {
@@ -110,7 +110,7 @@ fn it_keeps_only_todo_documents_and_refuses_damaged_keys() {
     drop(mac);
 
     // Keys in the Keychain are damaged: it says so rather than starting unjoined.
-    secrets.save("{\"not\": \"keys\"}").unwrap();
+    secrets.save(VAULT_SECRET, "{\"not\": \"keys\"}").unwrap();
     assert!(open_mac(&dir, Box::new(secrets)).is_err());
 }
 

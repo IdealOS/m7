@@ -2,8 +2,14 @@
 //! and a pretend IdealOS device that set the vault up and syncs every two seconds.
 //! It prints what the app's join form asks for, then the device's to-dos and notes
 //! whenever they change. It has a few made-up photos in an album, a PDF and a sound too,
-//! with their files in the vault, and sends one more photo a while later. Each line typed here becomes a to-do on the device, or, if
-//! it starts with "note ", the new first line of its note.
+//! with their files in the vault, and sends one more photo a while later. Each line typed
+//! here becomes a to-do on the device, or, if it starts with "note ", the new first line
+//! of its note.
+//!
+//! On a Mac there's a pretend device to lend the mouse and keyboard to as well, called
+//! "Pretend device", which the app finds on the network. It says what it's given. Type
+//! "allow" to allow the Mac there once it asks, "end" to take control back, and "remove"
+//! to forget the Mac.
 //!
 //! ```sh
 //! cargo run --example test-vault -- DIR
@@ -12,6 +18,10 @@
 //! `DIR` must not exist yet: the server's files and the device's database go there.
 //! The server speaks plain http, so the app must be a debug build started with
 //! `IDEALOS_TODO_ALLOW_HTTP=1`.
+
+#[cfg(target_os = "macos")]
+#[path = "support/device.rs"]
+mod device;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -195,6 +205,41 @@ fn share(dir: &Path, blobs: &db::Blobs, keys: &backupd::offsite::Keys) {
     }
 }
 
+/// A device to lend the mouse and keyboard to, on any free port, saying what happens there.
+#[cfg(target_os = "macos")]
+fn lend_to(dir: &Path, keys: &backupd::offsite::Keys) -> device::Device {
+    use device::{Device, Does, Seen};
+    use protocol::scene::ControlEvent;
+    let (tell, seen) = mpsc::channel();
+    let free = std::net::TcpListener::bind("0.0.0.0:0").and_then(|l| l.local_addr()).expect("a free port");
+    let shared = *keys.vault.computers_key();
+    let device = Device::start(dir.join("control"), free, "Pretend device", shared, true, tell);
+    device.does(Does::TurnOn(true));
+    std::thread::spawn(move || {
+        // Movement comes a hundred times a second.
+        let mut told = Instant::now();
+        for s in seen {
+            match s {
+                Seen::Computers(list) => {
+                    for (name, _) in list.iter().filter(|(_, allowed)| !allowed) {
+                        println!("{name} asks for control: type \"allow\"");
+                    }
+                }
+                Seen::Started => println!("The mouse and keyboard are here."),
+                Seen::Ended => println!("They're gone again."),
+                Seen::Given(ControlEvent::Motion { .. } | ControlEvent::Scroll { .. }, (x, y)) => {
+                    if told.elapsed() > Duration::from_millis(300) {
+                        told = Instant::now();
+                        println!("  pointer at {x:.0}, {y:.0}");
+                    }
+                }
+                Seen::Given(e, _) => println!("  {e:?}"),
+            }
+        }
+    });
+    device
+}
+
 /// How long until the device takes another photo.
 const ONE_MORE: Duration = Duration::from_secs(30);
 
@@ -255,11 +300,24 @@ fn main() {
         }
     });
 
+    #[cfg(target_os = "macos")]
+    let lent = lend_to(&dir, &keys);
+
     let sync_keys = SyncKeys::new(&keys.vault);
     let (mut cursor, mut shown) = (0, Vec::new());
     let (started, mut one_more) = (Instant::now(), true);
     loop {
         for line in typed.try_iter().filter(|l| !l.trim().is_empty()) {
+            #[cfg(target_os = "macos")]
+            if let Some(does) = match line.trim() {
+                "allow" => Some(device::Does::Allow),
+                "end" => Some(device::Does::TakeBack),
+                "remove" => Some(device::Does::Remove),
+                _ => None,
+            } {
+                lent.does(does);
+                continue;
+            }
             if let Some(text) = line.strip_prefix("note ") {
                 store.splice(&note, "body", 0, 0, &format!("{text}\n"), "test").expect("an edit");
                 continue;
