@@ -175,8 +175,18 @@ last (`compositor::scroll_plane`):
 - **What stays in the frame:** the scrollbar's column, a table's header, and the
   window's border and rounded corners.
 - **The picture is as wide as the view and 1.6 times as tall**, three buffers of
-  about 30 MB at 3440x1440, not a canvas's twice each way. Scrolling past its end
-  draws a new one: one frame that costs what every frame did.
+  about 30 MB at 3440x1440, not a canvas's twice each way.
+- **The next picture is drawn a piece a step** (`compositor::pictures`). It begins
+  where the one on screen ends: there the view is at the bottom of one and the top
+  of the other. So all it first shows comes into view on the way, and is drawn after
+  a step's commit, into a buffer nothing shows. The picture just left stays, for
+  scrolling back. A jump past both still draws a view's worth at once.
+- **A small change in sight is drawn into the buffer on screen** (up to half of the
+  view: a hovered row, a selection). The Pi's GPU stores finished tiles, so at worst
+  a row changes one refresh early. Otherwise another buffer would need the whole view.
+- **The buffers are made after the first step**, which the GPU draws, as making them
+  takes about 50 ms. The second step draws the first picture. After a minute with
+  nothing scrolled the view goes back into the frame and they're freed.
 - **It's never scaled**, and its text is drawn as the frame's is. A canvas's goes
   through a transform, which draws text from its curves.
 

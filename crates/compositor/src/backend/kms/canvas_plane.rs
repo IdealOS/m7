@@ -10,7 +10,8 @@
 //! still be until a pending flip happens, and the newest of the others is
 //! brought up to date and shown next. So nothing is drawn into what's scanned
 //! out, and nothing waits for a flip to draw. (A scroll view's strip goes into the
-//! buffer on screen, past the part of it scanned out.) Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
+//! buffer on screen, past the part of it scanned out, and the others hold the
+//! pictures before and after it: [`crate::pictures`].) Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
 //! 10 px strip of a 5,000 px buffer costs the GPU a 10 px strip.
 //!
 //! The buffers are XRGB8888 (the picture is opaque: drawn over its window's
@@ -21,6 +22,7 @@
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
+use std::time::{Duration, Instant};
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::atomic::AtomicModeReq;
@@ -32,8 +34,9 @@ use super::display::Card;
 use super::plane::Props;
 use super::window_plane::{PlaneBuffer, free, make};
 use crate::alias::{self, PxRect};
-use crate::canvas_plane::{Lift, Picture, Plan, drawn, plan, show};
+use crate::canvas_plane::{Lift, Picture, Plan, drawn, show};
 use crate::headless::Offscreen;
+use crate::pictures::{Buffers, Choice, choose, next};
 use crate::render::{Alias, FrameStats};
 
 /// How many buffers it draws into, in turn.
@@ -54,6 +57,9 @@ const SCROLL_AHEAD: f32 = 1.6;
 const STEP: u32 = 64;
 const MAX_W: u32 = 6400;
 const MAX_H: u32 = 4096;
+
+/// Buffers unused this long are freed: a scroll view's are 90 MB on a big screen.
+const IDLE: Duration = Duration::from_secs(60);
 
 /// The plane's properties.
 struct CanvasProps {
@@ -101,17 +107,6 @@ struct Buffer {
     picture: Option<Picture>,
 }
 
-/// What [`CanvasPlane::choose`] found to do.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Choice {
-    /// Show buffer `i` as it is.
-    Show(usize),
-    /// Draw `plan` into buffer `i`, then show it.
-    Draw(usize, Plan),
-    /// Draw the canvas on the GPU this frame.
-    Fallback,
-}
-
 pub struct CanvasPlane {
     plane: plane::Handle,
     crtc: crtc::Handle,
@@ -132,6 +127,10 @@ pub struct CanvasPlane {
     /// What the commit before that showed: still on screen until the last flips.
     before: Option<CanvasShow>,
     tested: HashMap<Shape, bool>,
+    /// The scroll view last shown, and how far down it was.
+    last: Option<(NodeId, f32)>,
+    /// When what it shows last changed, or something was drawn into it.
+    used: Instant,
     /// What drawing into it has cost since the last [`CanvasPlane::report`]:
     /// draws, pixels drawn, encode and GPU ms, of strips and changes, then of
     /// whole pictures.
@@ -208,6 +207,8 @@ impl CanvasPlane {
                 committed: None,
                 before: None,
                 tested: HashMap::new(),
+                last: None,
+                used: Instant::now(),
                 drawn: [(0, 0, 0.0, 0.0); 2],
             }
         }))
@@ -246,42 +247,84 @@ impl CanvasPlane {
             self.node = Some(lift.node);
         }
         let size = self.size_for(lift, scale);
-        let picture = |i: usize| {
-            self.buffers[i].as_ref().filter(|_| self.size == size).and_then(|b| b.picture.as_ref())
-        };
-        if let Some(i) = self.showing {
-            match plan(picture(i), lift, scale, size) {
-                Plan::Draw { fresh: false, rects, .. } if rects.is_empty() => return Choice::Show(i),
-                Plan::Fallback => return Choice::Fallback,
-                // A scroll view's strip is past what's on screen: into this buffer
-                // while it's shown, so the others needn't be brought up to date.
-                // Only through aliases: a scissored pass stores what's shown again.
-                Plan::Draw { fresh: false, origin, zoom, rects } if lift.whole && self.aliases.is_some() => {
-                    let shows = [self.committed, self.before.filter(|_| pending)];
-                    let ours = self.buffers[i].as_ref().map(|b| b.fb);
-                    let seen: Vec<PxRect> = shows
-                        .into_iter()
-                        .flatten()
-                        .filter(|s| Some(s.fb) == ours)
-                        .map(|s| s.pixels())
-                        .collect();
-                    if picture(i).is_some_and(|p| p.unseen(&rects, true, &seen)) {
-                        return Choice::Draw(i, Plan::Draw { fresh: false, origin, zoom, rects });
-                    }
-                }
-                _ => {}
-            }
+        // A scroll view's buffers take about 50 ms to make: after this frame, which the
+        // GPU draws ([`CanvasPlane::get_ready`]).
+        if lift.whole && !self.made(size) {
+            return Choice::Fallback;
         }
-        // The newest picture not on screen: the previous one's, once its flip
-        // is done, else the oldest.
+        self.with_buffers(size, pending, |b| choose(b, lift, scale))
+    }
+
+    fn made(&self, size: (u32, u32)) -> bool {
+        self.size == size && self.buffers.iter().all(Option::is_some)
+    }
+
+    /// Ask `f` about the buffers, as [`crate::pictures`] sees them.
+    fn with_buffers<T>(&self, size: (u32, u32), pending: bool, f: impl FnOnce(&Buffers) -> T) -> T {
+        let pictures: Vec<Option<&Picture>> = self
+            .buffers
+            .iter()
+            .map(|b| b.as_ref().filter(|_| self.size == size).and_then(|b| b.picture.as_ref()))
+            .collect();
+        // The newest picture not on screen first: the previous one's, once its flip
+        // is done, then the oldest.
         let busy = |i: usize| Some(i) == self.showing || (pending && Some(i) == self.previous);
-        let i = match self.previous.filter(|&p| !busy(p)) {
-            Some(p) => p,
-            None => (0..BUFFERS).find(|&i| !busy(i) && Some(i) != self.previous).unwrap_or(0),
-        };
-        match plan(picture(i), lift, scale, size) {
-            Plan::Fallback => Choice::Fallback,
-            p => Choice::Draw(i, p),
+        let mut free: Vec<usize> = self.previous.into_iter().filter(|&p| !busy(p)).collect();
+        free.extend((0..BUFFERS).filter(|&i| !busy(i) && Some(i) != self.previous));
+        let ours = self.showing.and_then(|i| self.buffers[i].as_ref()).map(|b| b.fb);
+        let seen: Vec<PxRect> = [self.committed, self.before.filter(|_| pending)]
+            .into_iter()
+            .flatten()
+            .filter(|s| Some(s.fb) == ours)
+            .map(|s| s.pixels())
+            .collect();
+        f(&Buffers {
+            pictures: &pictures,
+            showing: self.showing,
+            free: &free,
+            seen: &seen,
+            aliased: self.aliases.is_some(),
+            size,
+        })
+    }
+
+    /// Get ready for the steps after this one, whose frame has just been handed over:
+    /// make a scroll view's buffers if it has none, or draw a piece of its next
+    /// picture. `pending`: that frame hasn't flipped yet.
+    pub fn get_ready(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        lift: &Lift,
+        scale: f32,
+        pending: bool,
+    ) -> Result<(), String> {
+        let (size, y) = (self.size_for(lift, scale), lift.shown().y);
+        let last = self.last.replace((lift.node, y));
+        if !self.made(size) {
+            // Not while one of the old ones is on screen.
+            if self.committed.is_none() && (self.before.is_none() || !pending) {
+                self.remake(card, target, size)?;
+            }
+            return Ok(());
+        }
+        let moved = last.filter(|(node, _)| *node == lift.node).map_or(0.0, |(_, was)| y - was);
+        match self.with_buffers(size, pending, |b| next(b, lift, moved)) {
+            Some((i, plan)) => self.draw(card, target, i, &plan, lift, scale),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether it has buffers that nothing has moved or drawn into for [`IDLE`].
+    pub fn idle(&self) -> bool {
+        self.size != (0, 0) && self.used.elapsed() >= IDLE
+    }
+
+    /// Let go of the buffers if they're idle and off screen.
+    pub fn free_idle(&mut self, card: &Card, pending: bool) {
+        if self.idle() && self.committed.is_none() && (self.before.is_none() || !pending) {
+            log::info!("kms: canvas plane buffers freed, {} MB", self.buffer_bytes() / 1_000_000);
+            self.close(card);
         }
     }
 
@@ -296,7 +339,8 @@ impl CanvasPlane {
         lift: &Lift,
         scale: f32,
     ) -> Result<(), String> {
-        let Plan::Draw { origin, zoom, fresh, rects } = plan else { return Ok(()) };
+        let Plan::Draw { origin, zoom, fresh, rects, .. } = plan else { return Ok(()) };
+        self.used = Instant::now();
         let size = self.size_for(lift, scale);
         if size != self.size || self.buffers.iter().any(Option::is_none) {
             self.remake(card, target, size)?;
@@ -351,6 +395,7 @@ impl CanvasPlane {
 
     fn remake(&mut self, card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<(), String> {
         self.close(card);
+        self.used = Instant::now();
         let mut fds: Vec<OwnedFd> = Vec::new();
         let mut pitch = 0;
         for slot in &mut self.buffers {
@@ -437,6 +482,10 @@ impl CanvasPlane {
 
     /// A commit with `show` (or nothing) on the plane succeeded.
     pub fn committed(&mut self, show: Option<&CanvasShow>) {
+        // (Taking it off isn't using it.)
+        if show.is_some() && self.committed.as_ref() != show {
+            self.used = Instant::now();
+        }
         self.before = std::mem::replace(&mut self.committed, show.copied());
         let now =
             show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
@@ -473,6 +522,8 @@ impl CanvasPlane {
         self.size = (0, 0);
         self.showing = None;
         self.previous = None;
+        // Their handles may be given out again.
+        self.tested.clear();
     }
 }
 

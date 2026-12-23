@@ -11,7 +11,8 @@
 //! It needs no display: the plane's picture and the frame's damage are drawn as
 //! the KMS backend does, three buffers in turn, each part into a target of its own
 //! size, as the aliases it draws through are. What moving the plane costs (a
-//! commit) isn't in it. Steps that drew a new picture are timed apart.
+//! commit) isn't in it. Steps that drew a new picture are timed apart, and so is
+//! getting the next one ready, which is done once a step is on its way (`after`).
 //!
 //! `--shots DIR` saves each scene's last frame as it's drawn whole.
 
@@ -19,11 +20,12 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use compositor::alias::{self, PxRect};
-use compositor::canvas_plane::{self, Picture, Plan};
+use compositor::canvas_plane::{self, Lift, Picture, Plan};
 use compositor::damage::DamageTracker;
 use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
 use compositor::input::Input;
+use compositor::pictures::{Buffers, Choice, choose, next};
 use compositor::render::{Alias, scissor};
 use compositor::scene::{DrawList, Rgba};
 use compositor::scroll_plane;
@@ -55,8 +57,8 @@ fn main() {
     }
     println!("scrolling {}x{}, {frames} notches of {NOTCH} px; ms", size.0, size.1);
     println!(
-        "{:<7} {:<6} {:>6} {:>6} {:>6} {:>6} {:>7} {:>7} {:>8}  new pictures",
-        "scene", "way", "mean", "p90", "worst", "list", "encode", "gpu", "redrawn"
+        "{:<7} {:<6} {:>6} {:>6} {:>6} {:>6} {:>7} {:>7} {:>8} {:>6} {:>6}  new pictures",
+        "scene", "way", "mean", "p90", "worst", "list", "encode", "gpu", "redrawn", "after", "worst"
     );
     for scene in [Scene::Tiles, Scene::List, Scene::Page] {
         for plane in [false, true] {
@@ -80,7 +82,7 @@ fn main() {
             let mut totals: Vec<f64> = kept.iter().map(|s| s.total).collect();
             totals.sort_by(f64::total_cmp);
             println!(
-                "{name:<7} {:<6} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>7.2} {:>7.2} {:>7.1}%  {}",
+                "{name:<7} {:<6} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>7.2} {:>7.2} {:>7.1}% {:>6.2} {:>6.2}  {}",
                 if plane { "plane" } else { "whole" },
                 mean(|s| s.total),
                 totals[totals.len() * 9 / 10],
@@ -89,6 +91,8 @@ fn main() {
                 mean(|s| s.encode),
                 mean(|s| s.gpu),
                 mean(|s| s.area) * 100.0 / (f64::from(size.0) * f64::from(size.1)),
+                mean(|s| s.ready),
+                kept.iter().map(|s| s.ready).fold(0.0, f64::max),
                 if fresh.is_empty() {
                     String::new()
                 } else {
@@ -112,6 +116,8 @@ struct Step {
     gpu: f64,
     area: f64,
     fresh: bool,
+    /// Getting the next picture ready, after the step.
+    ready: f64,
 }
 
 /// The display's buffers and the plane's, as far as drawing into them goes.
@@ -122,7 +128,9 @@ struct Screen {
     pictures: [Option<Picture>; BUFFERS],
     at: usize,
     /// The picture on screen, and the part of it shown.
-    on: (usize, PxRect),
+    on: Option<(usize, PxRect)>,
+    /// How far down it was scrolled.
+    was: f32,
     /// Targets as big as each part drawn, made once.
     parts: HashMap<(usize, u32, u32), wgpu::TextureView>,
 }
@@ -135,7 +143,8 @@ impl Screen {
             damage: DamageTracker::new(BUFFERS),
             pictures: [None, None, None],
             at: 0,
-            on: (0, [0; 4]),
+            on: None,
+            was: 0.0,
             parts: HashMap::new(),
         }
     }
@@ -186,41 +195,28 @@ impl Screen {
         let list = d.draw_list();
         let listed = ms(started.elapsed());
         let (mut encode, mut gpu, mut area, mut fresh_one) = (0.0, 0.0, 0.0, false);
-        let count = |parts: &[PxRect]| parts.iter().map(|r| f64::from(r[2]) * f64::from(r[3])).sum::<f64>();
         self.at = (self.at + 1) % BUFFERS;
-        let mut cover = None;
+        let (mut cover, mut scrolling) = (None, None);
         if plane {
             let (node, why) = d.scene.scrolled().expect("scrolled");
             let lift = scroll_plane::lift(&list, node).unwrap_or_else(|w| panic!("{:?}", w.or(why)));
             let tall = |v: f32| ((v * AHEAD) as u32).next_multiple_of(64);
             let size = ((lift.inner.w as u32).next_multiple_of(64), tall(lift.inner.h));
-            // The buffer on screen, where what's drawn is past what it shows, as
-            // the KMS backend chooses (every commit here flips before the next).
-            let on = self.on.0;
-            let now = canvas_plane::plan(self.pictures[on].as_ref(), &lift, 1.0, size);
-            let goes_on = match (&now, &self.pictures[on]) {
-                (Plan::Draw { fresh: false, rects, .. }, Some(p)) => p.unseen(rects, true, &[self.on.1]),
-                _ => false,
+            // As the KMS backend chooses (every commit here flips before the next).
+            let (i, plan) = match self.with_buffers(size, |b| choose(b, &lift, 1.0)) {
+                Choice::Show(i) => (i, None),
+                Choice::Draw(i, plan) => (i, Some(plan)),
+                Choice::Fallback => panic!("a scroll view never zooms out"),
             };
-            let i = if goes_on { on } else { (on + 1) % BUFFERS };
-            let old = self.pictures[i].take();
-            let plan = canvas_plane::plan(old.as_ref(), &lift, 1.0, size);
-            let Plan::Draw { origin, zoom, fresh, rects } = &plan else { panic!("{plan:?}") };
-            let into = match &old {
-                Some(p) if !fresh => p.clone(),
-                _ => Picture::blank(&lift, size, *origin, *zoom),
-            };
-            let (part, parts) = into.drawing(&lift.layers, rects, true);
-            let parts = parts.unwrap_or(vec![[0, 0, size.0, size.1]]);
-            if !parts.is_empty() {
-                let (e, g) = self.draw(&part, lift.fill, size, &parts, &mut made);
-                (encode, gpu, area) = (encode + e, gpu + g, area + count(&parts));
+            if let Some(plan) = &plan {
+                let (e, g, a) = self.picture(i, plan, &lift, size, &mut made);
+                (encode, gpu, area) = (encode + e, gpu + g, area + a);
+                fresh_one = matches!(plan, Plan::Draw { fresh: true, .. });
             }
-            fresh_one = *fresh;
-            self.pictures[i] = canvas_plane::drawn(old, &plan, &lift, size);
             let (src, _) = canvas_plane::show(self.pictures[i].as_ref().expect("drawn"), &lift, 1.0);
-            self.on = (i, src.map(|v| v as u32));
+            self.on = Some((i, src.map(|v| v as u32)));
             cover = Some(lift.inner);
+            scrolling = Some((lift, size));
         }
         let screen = (self.size.0 as f32, self.size.1 as f32);
         let damage = self.damage.next_frame_under(&list, screen, cover);
@@ -232,12 +228,60 @@ impl Screen {
             });
             let parts = parts.unwrap_or(vec![[0, 0, self.size.0, self.size.1]]);
             let (e, g) = self.draw(&list, Rgba::BLACK, self.size, &parts, &mut made);
-            (encode, gpu, area) = (encode + e, gpu + g, area + count(&parts));
+            (encode, gpu, area) = (encode + e, gpu + g, area + area_of(&parts));
             self.damage.drew(self.at);
         }
         let total = ms(started.elapsed().saturating_sub(made));
-        Step { total, list: listed, encode, gpu, area, fresh: fresh_one }
+        // Then, with the step on its way to the screen, a piece of the next picture.
+        let (started, mut made, mut ready) = (Instant::now(), Duration::ZERO, 0.0);
+        if let Some((lift, size)) = scrolling {
+            let y = lift.shown().y;
+            let moved = y - std::mem::replace(&mut self.was, y);
+            if let Some((i, plan)) = self.with_buffers(size, |b| next(b, &lift, moved)) {
+                self.picture(i, &plan, &lift, size, &mut made);
+            }
+            ready = ms(started.elapsed().saturating_sub(made));
+        }
+        Step { total, list: listed, encode, gpu, area, fresh: fresh_one, ready }
     }
+
+    /// Ask `f` about the buffers, none waiting for a flip.
+    fn with_buffers<T>(&self, size: (u32, u32), f: impl FnOnce(&Buffers) -> T) -> T {
+        let pictures: Vec<Option<&Picture>> = self.pictures.iter().map(Option::as_ref).collect();
+        let showing = self.on.map(|(i, _)| i);
+        let free: Vec<usize> = (0..BUFFERS).filter(|&i| Some(i) != showing).collect();
+        let seen: Vec<PxRect> = self.on.iter().map(|&(_, r)| r).collect();
+        f(&Buffers { pictures: &pictures, showing, free: &free, seen: &seen, aliased: true, size })
+    }
+
+    /// Draw `plan` into buffer `i`: the encode and GPU times, and the pixels drawn.
+    fn picture(
+        &mut self,
+        i: usize,
+        plan: &Plan,
+        lift: &Lift,
+        size: (u32, u32),
+        made: &mut Duration,
+    ) -> (f64, f64, f64) {
+        let Plan::Draw { origin, zoom, fresh, rects, .. } = plan else { panic!("{plan:?}") };
+        let old = self.pictures[i].take();
+        let into = match &old {
+            Some(p) if !fresh => p.clone(),
+            _ => Picture::blank(lift, size, *origin, *zoom),
+        };
+        let (part, parts) = into.drawing(&lift.layers, rects, true);
+        let parts = parts.unwrap_or(vec![[0, 0, size.0, size.1]]);
+        let (mut encode, mut gpu) = (0.0, 0.0);
+        if !parts.is_empty() {
+            (encode, gpu) = self.draw(&part, lift.fill, size, &parts, made);
+        }
+        self.pictures[i] = canvas_plane::drawn(old, plan, lift, size);
+        (encode, gpu, area_of(&parts))
+    }
+}
+
+fn area_of(parts: &[PxRect]) -> f64 {
+    parts.iter().map(|r| f64::from(r[2]) * f64::from(r[3])).sum()
 }
 
 fn ms(d: Duration) -> f64 {
