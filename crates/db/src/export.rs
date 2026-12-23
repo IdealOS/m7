@@ -199,6 +199,19 @@ impl Read<'_> {
         }
         Ok(out)
     }
+    /// The blobs that live documents of the synced types refer to, as (SHA-256 hex,
+    /// size), smallest first.
+    pub fn synced_blobs(&self) -> Result<Vec<(String, u64)>> {
+        let types = serde_json::to_string(&crate::sync::read_types(self.tx)?).expect("strings serialize");
+        let mut stmt = self.tx.prepare(
+            "SELECT DISTINCT b.hash, b.size FROM documents d
+             JOIN blob_refs r ON r.doc = d.doc JOIN blobs b ON b.hash = r.hash
+             WHERE d.deleted IS NULL AND d.type IN (SELECT value FROM json_each(?1))
+             ORDER BY b.size, b.hash",
+        )?;
+        let blobs = stmt.query_map([types], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
+        Ok(blobs.collect::<rusqlite::Result<_>>()?)
+    }
 }
 
 #[cfg(test)]

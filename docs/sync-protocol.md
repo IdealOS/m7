@@ -85,9 +85,15 @@ signing key and the server's address. Sealing and the wire format are
   devices that each converted the same plain string would each make a text of
   their own, and one's edits would be lost. Setting such a field whole edits the
   text rather than replacing it, so that merges too.
-- **Pictures and files** in a synced document stay on the device they're on
-  (#151). The document arrives anyway, and the reference is kept until the blob
-  does.
+- **Pictures and files** (#151): a synced document arrives without the blobs it
+  refers to, and the reference is kept until a blob does. The server has them
+  already, or gets them now, as offsite backup keeps them: small ones in packs, big
+  ones in parts, sealed under the vault key. So nothing is stored twice. After each
+  round a device tells the vault where the files of its synced documents are, up to
+  1000 in a record of type `$files`, all in one log. The others keep that, and
+  download a file when they want it (`crates/backupd/src/offsite/files.rs`). If the
+  weekly check finds one gone from the server, a device that has the file sends it
+  and says where it is again.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.

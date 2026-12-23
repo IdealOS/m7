@@ -9,6 +9,9 @@ use backup_crypto::sync::SyncKeys;
 use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
 use backup_server::server::{self, Config, Server};
 use backupd::offsite::client::Client;
+use backupd::offsite::files;
+use backupd::offsite::run::Source;
+use backupd::offsite::state::State;
 use backupd::offsite::sync::{Synced, sync_once};
 use ed25519_dalek::SigningKey;
 use serde_json::{Map, Value, json};
@@ -177,4 +180,67 @@ fn a_full_vault_refuses_records_and_nothing_is_marked_sent() {
     assert!(err.to_string().contains("quota"), "{err}");
     // Still to send next time.
     assert_eq!(pi.store.sync_outgoing(10).unwrap().records.len(), 1);
+}
+
+/// A photo and its thumbnail on the Pi: the Mac gets the document, learns where the
+/// files are, and downloads them when it wants them.
+#[test]
+fn files_of_synced_documents_are_found_and_fetched() {
+    let server = TestServer::start(1 << 30);
+    let vault = VaultKey::generate();
+    let keys = SyncKeys::new(&vault);
+    let dir = std::env::temp_dir().join(format!("backupd-files-{}", registry::new_id()));
+    let (db_path, blobs) = (dir.join("pi.db"), db::Blobs::new(dir.join("blobs")).unwrap());
+    let mut pi = Device { store: db::Store::open(&db_path).unwrap(), client: server.device(), cursor: 0 };
+    let mut mac = Device::new(&server);
+    pi.store.set_sync_types(&["Image"]).unwrap();
+    mac.store.set_sync_types(&["Image"]).unwrap();
+
+    let add = |store: &mut db::Store, bytes: &[u8]| {
+        let (hash, size) = blobs.write(&mut &bytes[..], u64::MAX).unwrap();
+        store.add_blob(&hash, size).unwrap();
+        hash
+    };
+    // More than one part (16 MiB), and not all the same.
+    let original: Vec<u8> = (0..17u32 << 20).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    let photo = add(&mut pi.store, &original);
+    let thumbs = [add(&mut pi.store, b"a small picture"), add(&mut pi.store, b"another")];
+    let secret = add(&mut pi.store, b"not synced");
+    for thumb in &thumbs {
+        let image = json!({"blob": {"$blob": photo}, "type": "image/jpeg", "thumb": {"$blob": thumb}});
+        pi.store.create("Image", &obj(image), "photos").unwrap();
+    }
+    pi.store.create("Diary", &obj(json!({"scan": {"$blob": secret}})), "diary").unwrap();
+
+    let mut pi_state = State::open(&dir.join("pi-offsite.db")).unwrap();
+    let source = Source { db: &db_path, blobs: blobs.dir(), passwords: None };
+    pi.sync(&keys);
+    assert_eq!(files::share(&source, &vault, &pi.client, &mut pi_state).unwrap(), 3);
+    assert_eq!(files::share(&source, &vault, &pi.client, &mut pi_state).unwrap(), 0, "said once");
+
+    let got = mac.sync(&keys);
+    assert_eq!((got.changed, got.files.len()), (2, 3));
+    let mut mac_state = State::open(&dir.join("mac-offsite.db")).unwrap();
+    let cache = db::Blobs::new(dir.join("cache")).unwrap();
+    let fetch = |state: &State, hash: &str| files::fetch(&vault, &mac.client, state, &cache, hash);
+    assert!(!fetch(&mac_state, &photo).unwrap(), "nobody told it yet");
+    mac_state.add_files(&got.files).unwrap();
+    assert!(fetch(&mac_state, &thumbs[0]).unwrap());
+    let stored: Vec<String> = cache.files().unwrap().into_iter().map(|f| f.0).collect();
+    let mut both = thumbs.to_vec();
+    both.sort();
+    assert_eq!(stored, both, "the other thumbnail came in the same pack");
+    assert!(fetch(&mac_state, &photo).unwrap());
+    assert!(std::fs::read(cache.path(&photo).unwrap()).unwrap() == original);
+    assert!(!fetch(&mac_state, &secret).unwrap());
+
+    // The server lost the photo: the Pi, which has it, sends it and says so again.
+    let there = |s: &State, h: &str| s.file(h).unwrap().is_some();
+    let lost = pi_state.file(&photo).unwrap().unwrap().parts[0].at.object.clone();
+    pi_state.add_damaged(&lost).unwrap();
+    assert!(!there(&pi_state, &photo) && there(&pi_state, &thumbs[0]));
+    assert_eq!(files::share(&source, &vault, &pi.client, &mut pi_state).unwrap(), 1);
+    let again = mac.sync(&keys).files;
+    assert_ne!(again[0].parts[0].at.object, lost);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

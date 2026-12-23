@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::client::Client;
+use super::files::{self, Shared};
 use super::{Error, Result};
 
 /// Documents sent per request round trip with the store.
@@ -152,7 +153,7 @@ impl Replica for DbReplica {
 }
 
 /// What one round did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Synced {
     /// Documents whose changes went up.
     pub sent: usize,
@@ -163,6 +164,9 @@ pub struct Synced {
     pub skipped: usize,
     /// The last record taken in: the next round's cursor.
     pub cursor: u64,
+    /// Where files of synced documents are, for the caller to keep
+    /// ([`super::state::State::add_files`]) before the cursor.
+    pub files: Vec<Shared>,
 }
 
 /// Where to read the vault's records from: `cursor`, which was reached syncing
@@ -207,6 +211,13 @@ pub fn sync_once<R: Replica>(
         let (mut batch, mut bytes) = (Vec::new(), 0u64);
         for entry in entries {
             match keys.open(&entry.log, &entry.record) {
+                Ok(p) if p.doc_type == files::TYPE => match files::read(&p.bytes) {
+                    Ok(told) => done.files.extend(told),
+                    Err(e) => {
+                        log::warn!("sync record {}: {e}", entry.seq);
+                        done.skipped += 1;
+                    }
+                },
                 Ok(p) => {
                     bytes += p.bytes.len() as u64;
                     batch.push(Record {

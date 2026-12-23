@@ -12,6 +12,7 @@
 //!   default ([`MAIL_TYPES`]): Gmail still holds it, and it's most of the database.
 //! - [`state`] remembers what's uploaded, so a backup asks the server nothing about
 //!   pieces it has sent, and a backup cut short carries on where it stopped.
+//! - [`files`] lets the vault's devices find and download the files of synced documents.
 //! - [`restore`] rebuilds a database and its blobs from a backup, and tests one by
 //!   doing that in a scratch directory and comparing it with the live database.
 //!
@@ -19,6 +20,7 @@
 //! thread.
 
 pub mod client;
+pub mod files;
 pub mod format;
 pub mod restore;
 pub mod run;
