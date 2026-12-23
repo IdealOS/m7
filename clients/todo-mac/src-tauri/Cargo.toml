@@ -30,6 +30,10 @@ backup-crypto = { path = "../../../crates/backup-crypto" }
 # The vault's keys, in the macOS Keychain.
 security-framework = "3"
 
+# Picking files to send. An iPhone has only to-dos.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri-plugin-dialog = "2"
+
 [dev-dependencies]
 backup-server = { path = "../../../crates/backup-server" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }

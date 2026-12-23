@@ -6,6 +6,11 @@
 //! [`SETTLE`] after a change made here; it tells the window `sync-status` after
 //! each round, and `docs-changed` when one brought changes in.
 //!
+//! Files dropped on the window or the Dock icon, or picked, are sent to the device
+//! ([`send`]). Only this side sees where they are: the window can't name a file to send.
+//! It's told `files-dragged` as some are dragged over it or added, and `sending-changed` when the
+//! files on their way change.
+//!
 //! The library's commands run off the main thread, as a download or a query may take a
 //! while. Its pictures come through the `library:` scheme, which serves nothing but
 //! blobs, named by their hashes, that are pictures.
@@ -14,6 +19,7 @@ pub mod cache;
 pub mod core;
 pub mod library;
 pub mod media;
+pub mod send;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -24,10 +30,13 @@ use protocol::db::{Doc, SqlResult};
 use serde_json::{Map, Value};
 use tauri::http::{Method, Request, Response, StatusCode, header};
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
+use tauri::{DragDropEvent, WindowEvent};
 
 use crate::cache::{CACHE_BYTES, Want};
-use crate::core::{Core, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
+use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
+use crate::send::Outbox;
 
 /// How often it syncs.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
@@ -212,6 +221,58 @@ async fn open_file(
     .await
 }
 
+#[tauri::command]
+async fn sending(core: State<'_, Arc<Core>>) -> Result<Outbox, String> {
+    aside(core, |c| c.sending()).await
+}
+
+/// Stop sending a file, or put away one the device couldn't import.
+#[tauri::command]
+fn stop_sending(core: State<Arc<Core>>, kick: State<Kick>, id: String) -> Result<(), String> {
+    core.stop_sending(&id)?;
+    kick.send();
+    Ok(())
+}
+
+#[tauri::command]
+fn clear_refused(core: State<Arc<Core>>) {
+    core.clear_refused();
+}
+
+/// Ask which files to send, and send them.
+#[tauri::command]
+async fn pick_files(app: AppHandle) {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let every: Vec<&str> =
+            protocol::import::EXTENSIONS.iter().flat_map(|(_, all)| *all).copied().collect();
+        let (tx, rx) = mpsc::channel();
+        let asked = app.dialog().file().add_filter("Files your device imports", &every);
+        asked.pick_files(move |picked| drop(tx.send(picked)));
+        let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten()).await;
+        let picked = picked.ok().flatten().unwrap_or_default();
+        send_files(&app, picked.into_iter().filter_map(|p| p.into_path().ok()).collect());
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
+/// Copy the files at `paths` into the outbox and send them, out of the way.
+#[cfg(desktop)]
+fn send_files(app: &AppHandle, paths: Vec<PathBuf>) {
+    let _ = app.emit("files-dragged", if paths.is_empty() { "gone" } else { "added" });
+    if paths.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        app.state::<Arc<Core>>().send_files(&paths);
+        let _ = app.emit("sending-changed", ());
+        app.state::<Kick>().send();
+    });
+}
+
 /// Answer `library://localhost/HASH` with the picture.
 fn picture(core: &Core, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let refuse = |status: StatusCode| {
@@ -261,6 +322,18 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
             Err(e) => log::warn!("sync: {e}"),
         }
         let _ = app.emit("sync-status", core.status());
+        if HAS_LIBRARY {
+            // Not in the way of the next round: a video may take minutes. Asked again by
+            // that round, an upload still going carries on alone.
+            let (app, core) = (app.clone(), core.clone());
+            std::thread::spawn(move || {
+                let _ = app.emit("sending-changed", ());
+                if let Err(e) = core.upload() {
+                    log::warn!("sending files: {e}");
+                }
+                let _ = app.emit("sending-changed", ());
+            });
+        }
     }
 }
 
@@ -283,7 +356,19 @@ fn throwaway_dir() -> Option<PathBuf> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init()).on_window_event(|window, event| {
+        let WindowEvent::DragDrop(event) = event else { return };
+        let app = window.app_handle();
+        match event {
+            DragDropEvent::Enter { .. } => drop(app.emit("files-dragged", "over")),
+            DragDropEvent::Drop { paths, .. } => send_files(app, paths.clone()),
+            DragDropEvent::Leave => drop(app.emit("files-dragged", "gone")),
+            _ => {}
+        }
+    });
+    builder
         .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -323,8 +408,19 @@ pub fn run() {
             views,
             query,
             fetch_picture,
-            open_file
+            open_file,
+            sending,
+            stop_sending,
+            clear_refused,
+            pick_files
         ])
-        .run(tauri::generate_context!())
-        .expect("the Companion app failed to start");
+        .build(tauri::generate_context!())
+        .expect("the Companion app failed to start")
+        .run(|_app, _event| {
+            // Dropped on the Dock icon.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                send_files(_app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+            }
+        });
 }

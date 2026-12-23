@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { memoryBackend, tauriBackend } from "./backend.ts";
-import { sampleDocs, sampleLibrary } from "./sample.ts";
+import { sampleDocs, sampleLibrary, sampleOutbox } from "./sample.ts";
 import "./styles.css";
 
 // The IdealOS rules use Temporal; WebKit may not have it yet.
@@ -14,7 +14,9 @@ if (!("Temporal" in globalThis)) {
 // Under Tauri, the app's own database; alone in a browser, sample documents in memory.
 const samples = () => {
   const { docs, library } = sampleLibrary(Date.now());
-  return memoryBackend([...sampleDocs(Date.now()), ...docs], Date.now, library);
+  const memory = memoryBackend([...sampleDocs(Date.now()), ...docs], Date.now, library);
+  memory.setOutbox(sampleOutbox(Date.now()));
+  return memory;
 };
 const backend = "__TAURI_INTERNALS__" in window ? await tauriBackend() : samples();
 
