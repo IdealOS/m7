@@ -32,6 +32,7 @@ import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
 import {
   addressOf,
   canGoBack,
+  currentVisit,
   canGoForward,
   current,
   emptyHistory,
@@ -100,7 +101,6 @@ await openWindow(
       setMatch(0);
       setShown(s);
       setAddress(s.page.url);
-      pageScroll.scrollTo(0);
       recent.keep(s);
       const mine = asked;
       const wanted = s.page.pictures.filter((url) => s.images[url] === undefined);
@@ -111,7 +111,7 @@ await openWindow(
             const now = shown();
             if (mine !== asked || !now) return;
             setWaiting(waiting() - 1);
-            const next = { page: now.page, images: { ...now.images, [url]: hash } };
+            const next = { ...now, images: { ...now.images, [url]: hash } };
             setShown(next);
             recent.keep(next);
           },
@@ -137,7 +137,7 @@ await openWindow(
         (page) => {
           if (mine !== asked) return;
           dispatch({ kind: "arrived", url: page.url });
-          show({ page, images: {} });
+          show({ visit: currentVisit(hist()), page, images: {} });
           if (visit && comparable(page.url) !== visited) {
             visited = comparable(page.url);
             keepVisit(page.url, page.title ?? undefined);
@@ -170,7 +170,7 @@ await openWindow(
       const kept = recent.get(url);
       if (!kept) return load(url);
       asked++;
-      show(kept);
+      show({ ...kept, visit: currentVisit(hist()) });
     };
     const reload = () => {
       const url = current(hist());
@@ -293,7 +293,8 @@ await openWindow(
           vstack({ padding: [8, 16], hidden: () => problem() === "" }, label({ text: problem, class: "err" })),
           start,
           scroll(
-            { grow: 1, class: "page", control: pageScroll, hidden: () => shown() === null },
+            // Each visit keeps its place: Back returns to where the page was left.
+            { grow: 1, class: "page", control: pageScroll, place: () => shown()?.visit ?? "", hidden: () => shown() === null },
             html({
               doc: () => shown()?.page.htmlTree ?? null,
               webPage: true,

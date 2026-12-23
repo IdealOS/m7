@@ -705,6 +705,9 @@ struct Settling {
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
 /// app that refuses a drop changes nothing, so sends no answer.
+/// How many of the things a scroll view has shown (`place`) it keeps the place in.
+const MAX_SCROLL_PLACES: usize = 64;
+
 const SETTLE: Duration = Duration::from_millis(120);
 
 /// Which edges of a window a resize moves.
@@ -1755,6 +1758,39 @@ impl Desktop {
         for (id, kind) in ids {
             match kind {
                 NodeKind::Scroll => {
+                    // It shows something else now (`place` changed): how far
+                    // the last was scrolled is kept, and this one starts
+                    // where it was left, or at its top. Before the content's
+                    // new length moves anything.
+                    let place = self.prop(id, "place").and_then(Value::as_str).map(str::to_string);
+                    let last = self.prop(id, "_place").and_then(Value::as_str).map(str::to_string);
+                    if place != last {
+                        let mut places = match self.prop(id, "_places") {
+                            Some(Value::Object(m)) => m.clone(),
+                            _ => serde_json::Map::new(),
+                        };
+                        let had = last.is_some();
+                        if let Some(last) = last {
+                            let now = self.prop(id, "_scroll").and_then(Value::as_f64).unwrap_or(0.0);
+                            places.insert(last, json!(now));
+                        }
+                        let to =
+                            place.as_ref().and_then(|p| places.get(p)).and_then(Value::as_f64).unwrap_or(0.0);
+                        while places.len() > MAX_SCROLL_PLACES {
+                            let Some(first) = places.keys().find(|k| Some(*k) != place.as_ref()).cloned()
+                            else {
+                                break;
+                            };
+                            places.remove(&first);
+                        }
+                        self.set(id, json!({"_place": place, "_places": places}));
+                        // Not at first (there's nothing to leave), nor over
+                        // a place the app asked for with it.
+                        let asked = self.prop(id, "_scroll_y").is_some_and(|v| !v.is_null());
+                        if had && !asked {
+                            self.set(id, json!({"_scroll_y": to}));
+                        }
+                    }
                     let content = self.scene.scroll_content(id).map_or(0.0, |c| c.1);
                     if self.prop(id, "_content").and_then(Value::as_f64) != Some(content as f64) {
                         self.set(id, json!({"_content": content}));
