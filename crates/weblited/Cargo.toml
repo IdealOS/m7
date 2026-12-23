@@ -19,6 +19,8 @@ simplehtml.workspace = true
 # Old pages' character encodings, read in the worker.
 encoding_rs = "0.8"
 webimage = { path = "../webimage" }
+# SVG pictures, drawn in the worker: no text (it has no fonts) and no pictures inside.
+resvg = { version = "0.51", default-features = false }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]

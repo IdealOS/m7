@@ -77,7 +77,7 @@ export async function openReader(doc: string, places: Places, place?: links.PdfP
     places.loaded,
   ]);
   const title = typeof info?.data.title === "string" && info.data.title.trim() ? info.data.title.trim() : "Document";
-  if (!opened.ok) return { win: await problemWindow(title, opened.why), go: () => {} };
+  if (!opened.ok) return { win: await problemWindow(doc, title, opened.why), go: () => {} };
   const d = opened.d;
   const left = places.get(doc);
   const start = place && place.page <= d.pages ? place.page : left && left.page <= d.pages ? left.page : 1;
@@ -93,7 +93,7 @@ export async function openReader(doc: string, places: Places, place?: links.PdfP
   // Shows a link's place: set once the pages are built.
   let go = (_: links.PdfPlace) => {};
   const menu = ["find", "find-next", "find-previous", "app.copy-link", "app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
-  const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
+  const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions, keep: () => ({ doc }) }, () =>
     pagesView({ doc, title, place, onGo: (g) => (go = g), data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, slow, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
   root(() => effect(() => setView(win.size())));
@@ -349,8 +349,8 @@ function isFit(z: Zoom, fit: "width" | "page"): boolean {
 }
 
 /** A window saying why the document can't be shown. */
-function problemWindow(title: string, why: string): Promise<AppWindow> {
-  return openWindow({ title, width: 420, height: 160, style }, () =>
+function problemWindow(doc: string, title: string, why: string): Promise<AppWindow> {
+  return openWindow({ title, width: 420, height: 160, style, keep: () => ({ doc }) }, () =>
     vstack(
       { grow: 1, padding: 20, gap: 8, justify: "center" },
       label({ text: title, weight: "bold", size: 16, truncate: true }),

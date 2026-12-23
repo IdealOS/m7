@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { opening, refusal, type Refusal } from "../src/opening.ts";
+import { opening, refusal, startFrom, type Refusal } from "../src/opening.ts";
 
 const failure = (code: string, message: string) => Object.assign(new Error(message), { code });
 const noMemory = () => failure("limit_exceeded", "not enough memory for another page: 734 MB in use, over the 500 MB budget");
 const settle = () => new Promise((r) => setImmediate(r));
+
+test("after a restart it starts at a web page, or not at all", () => {
+  assert.equal(startFrom("https://example.com/a?b#c"), "https://example.com/a?b#c");
+  for (const v of [undefined, null, 7, "", "https://", "file:///etc/passwd", "javascript:alert(1)"]) assert.equal(startFrom(v), undefined);
+});
 
 /** An opening whose service answers each open with what's next in `answers`: an
  * error, or null for a page. */

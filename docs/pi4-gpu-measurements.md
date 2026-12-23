@@ -1131,6 +1131,33 @@ Exporting costs 0.1 ms when the GPU is awake.
 Josh watched the three windows open and close with the fix, at normal speed and ten
 times slower, and saw no flicker.
 
+### A fence for a window drawn for its plane (#1238)
+
+2026-12-22. A window opening, closing or starting to move is drawn into its plane's
+buffer, and the frame loop waited there for the GPU to finish. Now the window's last
+submission signals a semaphore of its own, and the commit that first shows the buffer
+carries that fence. It's exported after the frame is submitted, so that the frame is
+encoded while the GPU wakes.
+
+Two builds alike but for this, with the slow-frame limit at 12 ms, in turn on the
+Pi's own session at 3440x1440, overlap on, buffers off. Seven apps opened and closed
+and Mail moved 5 times (two runs each), then three apps and 14 moves (one run each).
+Frames that drew a window for its plane 50 ms or more after the last frame:
+
+| | Before | After |
+|---|---|---|
+| Frame, median of each run, ms | 41, 40, 34 | 26, 23, 23 |
+| Of 25 ms or more | 26 of 26 | 4 of 22 |
+| Waiting for the GPU to finish, median of each run, ms | 22, 23, 22 | 0 |
+| Slowest draw of a move, median of 14, ms | 34 | 23 |
+| Slowest input to screen of a move, median of 14, ms | 49 | 42 |
+
+**What's left is the GPU waking.** The frame's own `submit` now blocks for 10 to 14 ms
+of it. Windows opening and closing pace as before (about 85% of frames one refresh
+apart, 84% after), though their slowest frame fell from about 26 to 20 ms. Input to
+screen varies a lot: in the two shorter pairs of runs, one was better after and one
+worse.
+
 ### Plain quads' insides through a fill-only path (#563)
 
 The quad breakdown above (4.5 ms) was shader work, not overdraw: occlusion

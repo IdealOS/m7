@@ -7,6 +7,9 @@
 //! takes two runs: the first says which it needs ([`Answer::Sheets`]), and
 //! weblited fetches them and runs it again with them. What it says is checked
 //! like anything untrusted ([`checked`]).
+//!
+//! An SVG picture is a stranger's file too, so the worker also draws those
+//! ([`crate::svg`]), and answers with a PNG.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -15,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::sheets;
+use crate::{sheets, svg};
 
 /// The most style sheets a page's `<link>`s bring in; the rest are left out.
 pub const MAX_SHEETS: usize = 16;
@@ -31,6 +34,8 @@ const MAX_TITLE: usize = 300;
 pub const WORKER_MEMORY: u64 = 512 * 1024 * 1024;
 /// How long one run may take.
 pub const WORKER_TIME: Duration = Duration::from_secs(15);
+/// How long drawing one SVG may take.
+pub const SVG_TIME: Duration = Duration::from_secs(5);
 /// The Unix user the worker runs as, when weblited runs as root: it owns nothing.
 pub const WORKER_USER: u32 = 61_021;
 
@@ -49,6 +54,9 @@ pub struct Job {
     /// couldn't be had); left out on the first run.
     #[serde(default)]
     pub sheets: Option<Vec<Option<String>>>,
+    /// It's an SVG picture, to draw ([`Answer::Picture`]).
+    #[serde(default)]
+    pub svg: bool,
 }
 
 /// The worker's input: `job` as a line of JSON, then the page's bytes.
@@ -94,11 +102,18 @@ pub enum Answer {
     Sheets(Vec<Option<String>>),
     /// The page.
     Page(Box<simplehtml::Doc>),
+    /// The SVG as a PNG, or nothing if it can't be drawn. The worker writes
+    /// its bytes as they are, not as JSON.
+    #[serde(skip)]
+    Picture(Vec<u8>),
 }
 
 /// What the worker does with a page's `body`.
 pub fn work(job: &Job, body: &[u8]) -> Answer {
     let text = text(body, job.charset.as_deref());
+    if job.svg {
+        return Answer::Picture(svg::png(&text).unwrap_or_default());
+    }
     // Laid out as a page of its own, with flexbox, grid and positioning, which
     // mail doesn't get. This is the one place that says so.
     let page = |html: &str| {
@@ -145,6 +160,8 @@ pub fn run(program: &Path, job: &Job, body: &[u8], sandboxed: bool) -> Result<An
         // SAFETY: enter only makes system calls, between fork and exec.
         unsafe { cmd.pre_exec(move || sb.enter()) };
     }
+    let (most, time) =
+        if job.svg { (webimage::MAX_BYTES, SVG_TIME) } else { (MAX_OUTPUT_BYTES, WORKER_TIME) };
     let input = input(job, body)?;
     if input.len() > MAX_INPUT_BYTES {
         return Err("the page is too big to show".into());
@@ -157,17 +174,17 @@ pub fn run(program: &Path, job: &Job, body: &[u8], sandboxed: bool) -> Result<An
     let mut stdout = child.stdout.take().expect("piped");
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
-        (&mut stdout).take(MAX_OUTPUT_BYTES as u64 + 1).read_to_end(&mut out).map(|_| out)
+        (&mut stdout).take(most as u64 + 1).read_to_end(&mut out).map(|_| out)
     });
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < WORKER_TIME => std::thread::sleep(Duration::from_millis(2)),
+            Ok(None) if started.elapsed() < time => std::thread::sleep(Duration::from_millis(2)),
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("reading the page took over {} s", WORKER_TIME.as_secs()));
+                return Err(format!("reading it took over {} s", time.as_secs()));
             }
             Err(e) => return Err(e.to_string()),
         }
@@ -175,18 +192,21 @@ pub fn run(program: &Path, job: &Job, body: &[u8], sandboxed: bool) -> Result<An
     let _ = writer.join();
     let out = reader.join().map_err(|_| "weblite-worker's reader failed")?.map_err(|e| e.to_string())?;
     // Before the status: a worker cut off at the cap fails writing the rest.
-    if out.len() > MAX_OUTPUT_BYTES {
-        return Err("the page is too big to show".into());
+    if out.len() > most {
+        return Err("it's too big to show".into());
     }
     if !status.success() {
         return Err(format!("weblite-worker failed ({status})"));
+    }
+    if job.svg {
+        webimage::check(&out).map_err(|e| format!("the SVG can't be drawn: {e}"))?;
+        return Ok(Answer::Picture(out));
     }
     checked(&out)
 }
 
 /// The worker's answer, if it's one it may give: a valid tree of a web page
-/// (never a first-party one), or
-/// no more sheets than allowed.
+/// (never a first-party one), or no more sheets than allowed.
 pub fn checked(out: &[u8]) -> Result<Answer, String> {
     let mut answer: Answer =
         serde_json::from_slice(out).map_err(|e| format!("weblite-worker said nonsense: {e}"))?;
@@ -195,6 +215,7 @@ pub fn checked(out: &[u8]) -> Result<Answer, String> {
             return Err("weblite-worker asked for too much".into());
         }
         Answer::Sheets(_) => {}
+        Answer::Picture(_) => return Err("weblite-worker drew a page as a picture".into()),
         Answer::Page(doc) => {
             if doc.profile != simplehtml::Profile::Web {
                 doc.demote();
@@ -214,7 +235,13 @@ mod tests {
     use super::*;
 
     fn job() -> Job {
-        Job { url: "https://a.example/dir/page".into(), charset: None, plain: false, sheets: None }
+        Job {
+            url: "https://a.example/dir/page".into(),
+            charset: None,
+            plain: false,
+            sheets: None,
+            svg: false,
+        }
     }
 
     fn doc(a: Answer) -> simplehtml::Doc {
@@ -276,7 +303,13 @@ mod tests {
         let own = Answer::Page(Box::new(simplehtml::normalize_first_party("<p>x")));
         assert_eq!(doc(checked(&json(&own)).unwrap()).profile, simplehtml::Profile::Untrusted);
         // One it makes from a website stays a web page.
-        let job = Job { url: "https://harbour.example/".into(), charset: None, plain: false, sheets: None };
+        let job = Job {
+            url: "https://harbour.example/".into(),
+            charset: None,
+            plain: false,
+            sheets: None,
+            svg: false,
+        };
         let web = work(&job, b"<div style='display: flex'><p>a<p>b</div>");
         assert_eq!(doc(checked(&json(&web)).unwrap()).profile, simplehtml::Profile::Web);
     }
