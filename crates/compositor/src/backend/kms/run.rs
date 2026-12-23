@@ -942,15 +942,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if d.repeating().is_some_and(|key| desktop.holds(key)) {
                 d.stop_repeat();
             }
-            let shape = desktop.cursor_shape();
-            if shape != shown_cursor && !first {
-                match display.show_cursor(&cursor::bitmap(shape).tinted(tint.as_ref())) {
-                    // Where the cursor is shown, which during a drag waits for the frame.
-                    Ok(()) => display.move_cursor(cursor_at.0, cursor_at.1)?,
-                    Err(e) => log::warn!("kms: {e}; keeping the old pointer image"),
-                }
-                shown_cursor = shape;
-            }
         }
         if ready.wake {
             let mut sink = [0u8; 256];
@@ -969,12 +960,27 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     d.set_pointer_motion(desktop.pointer_motion());
                     d.set_pads(desktop.pads());
                 }
-                // Input a tool injected (--inject) is measured as a person's is.
-                if desktop.seat.cursor() != cursor {
+                // Another computer in control moved the pointer, or a tool did (--inject):
+                // shown and measured as input read here is.
+                let moved = desktop.seat.cursor() != cursor;
+                if moved {
                     input_at = Instant::now();
+                }
+                if follow.input(moved, desktop.holding().is_some()) && !first {
+                    put_cursor(&display, &desktop.seat, &mut cursor_at)?;
                 }
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
             }
+        }
+        // Input changes it, and so do calls, which move the pointer too.
+        let shape = desktop.cursor_shape();
+        if shape != shown_cursor && !first {
+            match display.show_cursor(&cursor::bitmap(shape).tinted(tint.as_ref())) {
+                // Where the cursor is shown, which during a drag waits for the frame.
+                Ok(()) => display.move_cursor(cursor_at.0, cursor_at.1)?,
+                Err(e) => log::warn!("kms: {e}; keeping the old pointer image"),
+            }
+            shown_cursor = shape;
         }
     }
 }
