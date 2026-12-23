@@ -44,6 +44,9 @@ fn main() {
     let date = json!([["date", "desc"]]);
     let cases: Vec<(&str, Value)> = vec![
         ("newest 50, whole", json!({"type": "Email", "orderBy": date, "limit": 50})),
+        ("newest 100, whole", json!({"type": "Email", "orderBy": date, "limit": 100})),
+        ("newest 200, whole", json!({"type": "Email", "orderBy": date, "limit": 200})),
+        ("newest 500, whole", json!({"type": "Email", "orderBy": date, "limit": 500})),
         ("newest 50, 6 fields", json!({"type": "Email", "orderBy": date, "limit": 50, "fields": list})),
         ("newest 500, 6 fields", json!({"type": "Email", "orderBy": date, "limit": 500, "fields": list})),
         ("newest 1, 1 field", json!({"type": "Email", "orderBy": date, "limit": 1, "fields": ["subject"]})),
@@ -82,9 +85,12 @@ fn main() {
         for _ in 0..rounds {
             s.begin_read().unwrap();
             let t = Instant::now();
-            let r = s.query(&q).unwrap();
-            bytes = serde_json::to_vec(&r).unwrap().len();
-            docs = r.len();
+            // As dbd answers it: refused once it's over a bus message.
+            match s.query_json(&q, protocol::bus::MAX_FRAME_BYTES as usize) {
+                Ok(json) => (bytes, docs) = (json.len(), json.matches(r#","updated":"#).count()),
+                Err(db::Error::TooBig { .. }) => (bytes, docs) = (0, 0),
+                Err(e) => panic!("{e}"),
+            }
             ms.push(t.elapsed().as_secs_f64() * 1e3);
             s.end_read().unwrap();
         }
@@ -110,8 +116,11 @@ fn main() {
 fn row(name: &str, mut ms: Vec<f64>, docs: usize, bytes: usize) {
     let first = ms[0];
     ms.sort_by(f64::total_cmp);
+    // Of the whole run so far, so name one case to tell what that takes. Linux only.
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let peak = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).map_or("?", str::trim);
     println!(
-        "{name:30} first {first:8.1}  median {:8.1}  max {:8.1} ms  {docs:5} docs {bytes:9} B",
+        "{name:30} first {first:8.1}  median {:8.1}  max {:8.1} ms  {docs:5} docs {bytes:9} B  peak {peak}",
         ms[ms.len() / 2],
         ms[ms.len() - 1]
     );

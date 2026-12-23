@@ -61,7 +61,7 @@ lives in blobs, named by their SHA-256.
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
 | `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
-| `query` | a query (below) | `{docs}` |
+| `query` | a query (below) | `{docs}`; `limit_exceeded` if the answer is over 4 MiB, the most a bus message holds (`search` and `find` too): ask for fewer documents or only some `fields`, or use `watch`, whose result comes in parts |
 | `search` | `{text, type?, limit?, fields?}` | `{docs}`: every word matches; each has its id, type, title, a snippet and the `fields` asked for |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
 | `links` | `{id}` | `{outgoing, incoming}` |
