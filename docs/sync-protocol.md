@@ -52,7 +52,10 @@ signing key and the server's address. Sealing and the wire format are
   key from the vault key, so the server can't tell documents apart by name.
   Each record is `nonce (24 random bytes) | XChaCha20-Poly1305(sync key, nonce,
   AAD = "idealos-sync-v1" | log name, payload)`, and the payload is a small
-  JSON header (id, type, created) and the Loro bytes. A record can't be moved
+  JSON header (id, type, created, updated) and the Loro bytes. `updated` is when
+  the sending device last changed the document, so it has the same date
+  everywhere; after edits made apart, the later time stays. Records from before
+  it was sent count as changed when they arrive. A record can't be moved
   to another log; a replayed one changes nothing, since Loro ignores changes
   it has.
 - **Upload:** `POST /v1/sync/logs/{log}` with a record (up to 4 MB); the reply

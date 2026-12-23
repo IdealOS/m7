@@ -93,6 +93,19 @@ impl Read<'_> {
             .optional()?)
     }
 
+    /// Whether document `id` was changed here after `at` (ms). Its `updated` may be
+    /// earlier: a change that synced in keeps the time it was made on its own device.
+    pub fn changed_after(&self, id: &str, at: i64) -> Result<bool> {
+        Ok(self
+            .tx
+            .prepare_cached(
+                "SELECT 1 FROM documents d JOIN doc_versions v ON v.doc = d.doc
+                 JOIN change_sets cs ON cs.id = v.change_set
+                 WHERE d.id = ?1 AND (d.updated > ?2 OR cs.at > ?2)",
+            )?
+            .exists(rusqlite::params![id, at])?)
+    }
+
     /// Call `f` with each live document not of a type in `left_out`, in the order
     /// they were made. Returns what was left out, counted without reading it: the Pi's
     /// 1.3 GB of email would otherwise be read on every backup.

@@ -2620,6 +2620,45 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
 }
 
 #[test]
+fn sync_keeps_when_documents_were_changed() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let title = |t: &str| obj(json!({"title": t}));
+    let ids: Vec<String> =
+        ["one", "two", "three"].map(|t| a.create("Todo", &title(t), "test").unwrap().id).into();
+    let date = |s: &Store, id: &str, at: i64| {
+        s.conn.execute("UPDATE documents SET updated = ?2 WHERE id = ?1", params![id, at]).unwrap();
+    };
+    for (id, at) in ids.iter().zip([3000, 1000, 2000]) {
+        date(&a, id, at);
+    }
+    let updated = |s: &Store, id: &str| s.get(id).unwrap().updated;
+    exchange(&mut a, &mut b);
+    for id in &ids {
+        assert_eq!(updated(&b, id), updated(&a, id));
+    }
+
+    // Edited apart: both end at the later edit's time, or just past their own.
+    a.update(&ids[0], &title("earlier"), "test").unwrap();
+    b.update(&ids[0], &obj(json!({"notes": "later"})), "test").unwrap();
+    date(&a, &ids[0], 5000);
+    date(&b, &ids[0], 6000);
+    exchange(&mut a, &mut b);
+    assert_eq!((updated(&a, &ids[0]), updated(&b, &ids[0])), (6000, 6001));
+
+    // A clock that's ahead, and a device that doesn't say.
+    let before = now_ms();
+    a.update(&ids[1], &title("tomorrow"), "test").unwrap();
+    a.update(&ids[2], &title("unsaid"), "test").unwrap();
+    date(&a, &ids[1], before + 86_400_000);
+    let mut out = a.sync_outgoing(10).unwrap();
+    out.records.iter_mut().filter(|r| r.id == ids[2]).for_each(|r| r.updated = None);
+    for r in &out.records {
+        assert!(b.sync_import(r, "sync:a").unwrap());
+        assert!((before..=now_ms()).contains(&updated(&b, &r.id)));
+    }
+}
+
+#[test]
 fn sync_keeps_unsynced_types_on_the_device() {
     let (mut a, mut b) = (synced_store(), synced_store());
     a.create("Diary", &obj(json!({"text": "hi"})), "test").unwrap();

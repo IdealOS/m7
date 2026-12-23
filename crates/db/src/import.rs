@@ -114,7 +114,7 @@ pub fn compare(live: &Read, restored: &Store, left_out: &[String], taken: i64) -
     live.for_each_doc(left_out, |l| {
         if !unseen.remove(&l.id) {
             // Made since, or deleted then and brought back since.
-            if l.created > taken || l.updated > taken {
+            if l.created > taken || live.changed_after(&l.id, taken)? {
                 out.added_since += 1;
             } else {
                 out.missing.push(l.id);
@@ -132,7 +132,10 @@ pub fn compare(live: &Read, restored: &Store, left_out: &[String], taken: i64) -
             && loro_json::read(&ours) == r.data
         {
             out.same += 1;
-        } else if sound && l.updated > taken && ours.oplog_vv().includes_vv(&theirs.oplog_vv()) {
+        } else if sound
+            && ours.oplog_vv().includes_vv(&theirs.oplog_vv())
+            && live.changed_after(&l.id, taken)?
+        {
             out.changed_since += 1;
         } else {
             out.different.push(l.id);
@@ -249,6 +252,36 @@ mod tests {
         back.update(&altered.id, &obj(json!({"title": "Wrong"})), "bug").unwrap();
         let compared = reader.read(|r| compare(r, &back, &[], taken)).unwrap();
         assert_eq!((compared.missing, compared.different), (vec![lost.id], vec![altered.id]));
+    }
+
+    #[test]
+    fn what_syncs_in_after_a_backup_is_a_change_since() {
+        let dir = tmp("synced");
+        let mut other = Store::open(&dir.0.join("other.db")).unwrap();
+        let mut live = Store::open(&dir.0.join("live.db")).unwrap();
+        other.set_sync_types(&["Note"]).unwrap();
+        live.set_sync_types(&["Note"]).unwrap();
+        let mut sync = |other: &mut Store| {
+            let out = other.sync_outgoing(10).unwrap();
+            for r in &out.records {
+                live.sync_import(r, "sync").unwrap();
+            }
+            other.sync_sent(&out).unwrap();
+        };
+        let note = other.create("Note", &obj(json!({"title": "one"})), "notes").unwrap();
+        sync(&mut other);
+        // Both made on the other device before the backup, and here after it.
+        other.update(&note.id, &obj(json!({"title": "two"})), "notes").unwrap();
+        other.create("Note", &obj(json!({"title": "new"})), "notes").unwrap();
+        let taken = tick();
+        let mut reader = Reader::open(&dir.0.join("live.db")).unwrap();
+        let mut back = Store::open(&dir.0.join("back.db")).unwrap();
+        for d in &all(&mut reader, &[]) {
+            back.restore_doc(d, "backup", None).unwrap();
+        }
+        sync(&mut other);
+        let compared = reader.read(|r| compare(r, &back, &[], taken)).unwrap();
+        assert_eq!(compared, Compared { changed_since: 1, added_since: 1, ..Compared::default() });
     }
 
     #[test]

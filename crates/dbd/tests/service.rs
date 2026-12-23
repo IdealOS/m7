@@ -728,7 +728,7 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     let (n, got) = send(ca.clone(), cb.clone()).await;
     assert_eq!(n, 1, "only the to-do goes");
     assert_eq!(got, json!({"changed": 1, "unchanged": 0, "ignored": 0, "skipped": []}));
-    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()).data, todo.data);
+    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()), todo);
     // Marked sent: nothing more to go.
     assert_eq!(send(ca.clone(), cb.clone()).await.0, 0);
 

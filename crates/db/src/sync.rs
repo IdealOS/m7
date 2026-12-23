@@ -49,6 +49,9 @@ pub struct Record {
     pub doc_type: String,
     /// When it was made (ms), which a device that hasn't seen it needs.
     pub created: i64,
+    /// When it was last changed (ms), on the device sending it. None from a device
+    /// that doesn't say: the change then counts as made when it arrives.
+    pub updated: Option<i64>,
     /// Loro updates (or, for a document trimmed past the version last sent, a
     /// snapshot): anything `LoroDoc::import` takes.
     pub bytes: Vec<u8>,
@@ -121,7 +124,7 @@ impl Store {
         let cursor: i64 = tx.query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| r.get(0))?;
         let types = serde_json::to_string(&read_types(&tx)?).unwrap_or_else(|_| "[]".into());
         let mut stmt = tx.prepare(
-            "SELECT d.doc, d.id, d.type, d.created, d.deleted IS NOT NULL, max(v.seq) AS s
+            "SELECT d.doc, d.id, d.type, d.created, d.updated, d.deleted IS NOT NULL, max(v.seq) AS s
              FROM doc_versions v JOIN documents d ON d.doc = v.doc
              WHERE v.seq > ?1 AND d.type IN (SELECT value FROM json_each(?2))
              GROUP BY d.doc ORDER BY s LIMIT ?3",
@@ -133,14 +136,15 @@ impl Store {
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, i64>(3)?,
-                    r.get::<_, bool>(4)?,
-                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, bool>(5)?,
+                    r.get::<_, i64>(6)?,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut out = Outgoing { through: cursor, ..Outgoing::default() };
         let mut total = 0u64;
-        for (row, id, doc_type, created, deleted, seq) in rows {
+        for (row, id, doc_type, created, updated, deleted, seq) in rows {
             if total >= max_bytes {
                 break;
             }
@@ -161,7 +165,7 @@ impl Store {
             let bytes =
                 doc.export(ExportMode::updates(&sent)).or_else(|_| doc.export(ExportMode::Snapshot))?;
             total += bytes.len() as u64;
-            out.records.push(Record { id, doc_type, created, bytes });
+            out.records.push(Record { id, doc_type, created, updated: Some(updated), bytes });
             out.versions.push(now.encode());
         }
         Ok(out)
@@ -205,21 +209,24 @@ impl Store {
         if !synced(&tx, &record.doc_type)? {
             return invalid(format!("{} documents don't sync on this device", record.doc_type));
         }
-        let found: Option<(i64, String, bool)> = tx
+        let found: Option<(i64, String, i64, bool)> = tx
             .query_row(
-                "SELECT doc, type, deleted IS NOT NULL FROM documents WHERE id = ?1",
+                "SELECT doc, type, updated, deleted IS NOT NULL FROM documents WHERE id = ?1",
                 [&record.id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
         let now = now_ms();
+        // When the change was made, not when it got here. Another device's clock may
+        // be ahead, but nothing here was changed in the future.
+        let made = record.updated.map_or(now, |at| at.min(now));
         // Pictures and files stay on the device they're on: refer to them anyway.
         let expect = |doc: &LoroDoc| refs::expect(&tx, &Value::Object(loro_json::read(doc)));
         let (row, changed) = match found {
-            Some((_, doc_type, _)) if doc_type != record.doc_type => {
+            Some((_, doc_type, ..)) if doc_type != record.doc_type => {
                 return invalid(format!("document {} is a {doc_type}, not a {}", record.id, record.doc_type));
             }
-            Some((row, doc_type, was_deleted)) => {
+            Some((row, doc_type, updated, was_deleted)) => {
                 let doc = load(&tx, row, peer)?;
                 let before = Before::of(&doc);
                 import(&doc, record)?;
@@ -228,15 +235,18 @@ impl Store {
                 } else {
                     expect(&doc)?;
                     let set = change_set(&tx, now, origin, None)?;
+                    // The later of the two sides' changes. It always moves on: a
+                    // document that says the same time as before is taken for unchanged.
+                    let at = made.max(updated + 1);
                     match (was_deleted, is_deleted(&doc)) {
-                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, now)?,
+                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, at)?,
                         (false, true) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
                             delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;
                         }
                         (true, false) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
-                            restore_row(&tx, row, &doc_type, &doc, set, now)?;
+                            restore_row(&tx, row, &doc_type, &doc, set, at)?;
                         }
                         // Edited while deleted: kept in its history, still deleted.
                         (true, true) => {
@@ -263,7 +273,7 @@ impl Store {
                 tx.execute(
                     "INSERT INTO documents (id, type, created, updated, creator, deleted)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![record.id, record.doc_type, record.created, now, origin, deleted.then_some(now)],
+                    params![record.id, record.doc_type, record.created, made, origin, deleted.then_some(now)],
                 )?;
                 let row = tx.last_insert_rowid();
                 tx.execute(
