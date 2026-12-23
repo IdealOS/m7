@@ -146,6 +146,14 @@ pub struct CapabilityRule {
     pub capability: String,
 }
 
+impl DataRule {
+    /// The document's id, if the filter is just one `$id`: what session grants
+    /// for a document opened in an app.
+    pub fn one_document(&self) -> Option<&str> {
+        if self.filter.len() == 1 { self.filter.get("$id")?.as_str() } else { None }
+    }
+}
+
 impl Rule {
     pub fn data(doc_type: &str, access: &[Access]) -> Rule {
         Rule::Data(DataRule { doc_type: doc_type.into(), access: access.to_vec(), filter: Map::new() })
@@ -257,7 +265,8 @@ pub struct Grant {
     pub app: String,
     #[serde(flatten)]
     pub rule: Rule,
-    /// When, in milliseconds since the Unix epoch.
+    /// When, in milliseconds since the Unix epoch. For a document opened in the
+    /// app, when it was last opened.
     pub granted: i64,
     /// Who granted it: `user` (a prompt), or the service, tool or app that called
     /// `grant`.

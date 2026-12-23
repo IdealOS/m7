@@ -1687,7 +1687,10 @@ export type GpuMemory = {
 export type Grant = {
   id: number;
   app: string;
-  /** When, in milliseconds since the Unix epoch. */
+  /**
+   * When, in milliseconds since the Unix epoch. For a document opened in the
+   * app, when it was last opened.
+   */
   granted: number;
   /**
    * Who granted it: `user` (a prompt), or the service, tool or app that called
