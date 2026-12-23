@@ -340,7 +340,12 @@ impl Machine {
         match reply {
             Reply::Pong => {}
             Reply::Waiting => {
-                if self.mode == Mode::Checking || self.busy() {
+                if self.busy() {
+                    self.give_back(None);
+                    // It has nothing to stop: this Mac isn't allowed yet.
+                    self.outbox.clear();
+                    self.mode = Mode::Waiting;
+                } else if self.mode == Mode::Checking {
                     self.mode = Mode::Waiting;
                 }
             }
@@ -842,6 +847,17 @@ mod tests {
         assert_eq!(d.key(2, false, false, NONE), Verdict::Pass);
         assert_eq!(d.key(2, true, false, NONE), Verdict::Pass);
         assert_eq!(d.key(2, true, true, NONE), Verdict::Pass);
+    }
+
+    #[test]
+    fn no_longer_allowed_it_lets_go_of_whats_held() {
+        let mut d = Desk::lent();
+        d.key(2, true, false, NONE);
+        d.sent();
+        d.hear(Reply::Waiting);
+        assert_eq!((d.m.standing(), d.m.grabbed(), d.sent()), (Standing::Waiting, false, vec![]));
+        assert!(d.m.keys.is_empty());
+        assert_eq!(d.key(2, true, true, NONE), Verdict::Swallow);
     }
 
     #[test]
