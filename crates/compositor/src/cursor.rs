@@ -78,6 +78,30 @@ const HAND: [&str; 17] = [
     "      XXXXXXXX   ",
 ];
 
+/// A pointing hand, over a link. The hotspot is the fingertip.
+const LINK: [&str; 17] = [
+    "     XX          ",
+    "    XooX         ",
+    "    XooX         ",
+    "    XooX         ",
+    "    XooX         ",
+    "    XooXXX       ",
+    "    XooXooXXX    ",
+    " XX XooXooXooXX  ",
+    "XooXXooXooXooXoX ",
+    "XoooXooooooooXoX ",
+    " XooXooooooooooX ",
+    "  XooooooooooooX ",
+    "  XooooooooooooX ",
+    "   XooooooooooX  ",
+    "    XoooooooooX  ",
+    "    XooooooooX   ",
+    "     XXXXXXXX    ",
+];
+
+/// Where [`LINK`]'s fingertip is.
+const LINK_TIP: (u32, u32) = (5, 1);
+
 /// Which pointer image to show: the arrow, or one that says what dragging here
 /// does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -96,6 +120,8 @@ pub enum Shape {
     Text,
     /// An open hand: a canvas that a drag moves under the pointer.
     Hand,
+    /// A pointing hand: a link in a page, which a click follows.
+    Link,
 }
 
 /// The bitmap for `shape`, for the KMS backend's cursor plane.
@@ -108,6 +134,11 @@ pub fn bitmap(shape: Shape) -> Bitmap {
         Shape::ResizeNesw => RESIZE_NWSE.iter().map(|r| r.chars().rev().collect()).collect(),
         Shape::Hand => HAND.iter().map(|r| r.to_string()).collect(),
         Shape::Text => TEXT.iter().map(|r| r.to_string()).collect(),
+        Shape::Link => {
+            let mut b = from_art(&LINK.map(str::to_string));
+            b.hotspot = LINK_TIP;
+            return b;
+        }
     };
     let mut b = from_art(&rows);
     b.hotspot = (b.width / 2, b.height / 2);
@@ -187,7 +218,7 @@ mod tests {
     #[test]
     fn resize_cursors_fit_and_point_both_ways_from_the_middle() {
         use Shape::*;
-        for shape in [ResizeEw, ResizeNs, ResizeNwse, ResizeNesw, Text, Hand] {
+        for shape in [ResizeEw, ResizeNs, ResizeNwse, ResizeNesw, Text, Hand, Link] {
             let b = bitmap(shape);
             assert!(b.width <= 64 && b.height <= 64, "{shape:?}");
             assert_eq!(b.pixels.len(), (b.width * b.height) as usize);

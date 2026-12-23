@@ -767,6 +767,8 @@ enum Over {
     Number,
     /// A canvas being edited, with the cursor for what's there.
     Editing(Shape),
+    /// A link in a page.
+    Link,
 }
 
 /// An open popup menu.
