@@ -5,7 +5,8 @@
 //! sandbox: its own user, no network, nowhere to write, capped memory, killed
 //! after [`WORKER_TIME`]. It can't fetch, so a page that links style sheets
 //! takes two runs: the first says which it needs ([`Answer::Sheets`]), and
-//! weblited fetches them and runs it again with them. What it says is checked
+//! weblited fetches them and runs it again with them; and once more for
+//! each level of sheets those `@import` ([`Answer::Imports`]). What it says is checked
 //! like anything untrusted ([`checked`]).
 //!
 //! An SVG picture is a stranger's file too, so the worker also draws those
@@ -24,6 +25,8 @@ use crate::{sheets, svg};
 pub const MAX_SHEETS: usize = 16;
 /// The biggest style sheet used; a bigger one is left out.
 pub const MAX_SHEET_BYTES: usize = 1024 * 1024;
+/// The most sheets a page's sheets `@import`, in all; the rest are left out.
+pub const MAX_IMPORTS: usize = 16;
 /// The most the worker reads: the page, and its sheets escaped as JSON.
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 /// The most the worker may answer: a tree must fit in a bus message (4 MB).
@@ -54,6 +57,10 @@ pub struct Job {
     /// couldn't be had); left out on the first run.
     #[serde(default)]
     pub sheets: Option<Vec<Option<String>>>,
+    /// The sheets those `@import` that the worker has asked for so far: each
+    /// one's whole address, and its CSS if it could be had.
+    #[serde(default)]
+    pub imports: Vec<(String, Option<String>)>,
     /// It's an SVG picture, to draw ([`Answer::Picture`]).
     #[serde(default)]
     pub svg: bool,
@@ -100,6 +107,9 @@ fn text(body: &[u8], charset: Option<&str>) -> String {
 pub enum Answer {
     /// The page needs these style sheets first: whole addresses, by position.
     Sheets(Vec<Option<String>>),
+    /// Its sheets import these, which it needs too: whole addresses, none of
+    /// them asked for before.
+    Imports(Vec<String>),
     /// The page.
     Page(Box<simplehtml::Doc>),
     /// The SVG as a PNG, or nothing if it can't be drawn. The worker writes
@@ -131,14 +141,23 @@ pub fn work(job: &Job, body: &[u8]) -> Answer {
     if links.is_empty() {
         return page(&text);
     }
-    match &job.sheets {
-        Some(css) => page(&sheets::inline(&text, &links, css)),
-        None => {
-            let base = simplehtml::url::Base::parse(&job.url);
-            let whole = |href: &str| base.as_ref().and_then(|b| b.join(href));
-            Answer::Sheets(links.iter().take(MAX_SHEETS).map(|l| whole(&l.href)).collect())
-        }
-    }
+    let base = simplehtml::url::Base::parse(&job.url);
+    let whole = |href: &str| base.as_ref().and_then(|b| b.join(href));
+    let Some(css) = &job.sheets else {
+        return Answer::Sheets(links.iter().take(MAX_SHEETS).map(|l| whole(&l.href)).collect());
+    };
+    // Each sheet with what it imports in it, or a list of what's still to fetch.
+    let (mut need, mut room) = (Vec::new(), MAX_IMPORTS * MAX_SHEET_BYTES);
+    let css: Vec<Option<String>> = links
+        .iter()
+        .zip(css)
+        .map(|(link, css)| {
+            let (css, at) = (css.as_ref()?, whole(&link.href)?);
+            Some(sheets::with_imports(css, &at, &job.imports, &mut need, &mut room, 0))
+        })
+        .collect();
+    need.truncate(MAX_IMPORTS.saturating_sub(job.imports.len()));
+    if need.is_empty() { page(&sheets::inline(&text, &links, &css)) } else { Answer::Imports(need) }
 }
 
 /// Have the worker at `program` do `job` with `body` (sandboxed unless `sandboxed` is
@@ -215,6 +234,10 @@ pub fn checked(out: &[u8]) -> Result<Answer, String> {
             return Err("weblite-worker asked for too much".into());
         }
         Answer::Sheets(_) => {}
+        Answer::Imports(urls) if urls.is_empty() || urls.len() > MAX_IMPORTS => {
+            return Err("weblite-worker asked for too much".into());
+        }
+        Answer::Imports(_) => {}
         Answer::Picture(_) => return Err("weblite-worker drew a page as a picture".into()),
         Answer::Page(doc) => {
             if doc.profile != simplehtml::Profile::Web {
@@ -240,6 +263,7 @@ mod tests {
             charset: None,
             plain: false,
             sheets: None,
+            imports: Vec::new(),
             svg: false,
         }
     }
@@ -266,6 +290,25 @@ mod tests {
         let css = Some("p { color: #ff0000 }".to_string());
         let styled = doc(work(&Job { sheets: Some(vec![css]), ..job() }, html));
         assert_ne!(plain.styles, styled.styles);
+    }
+
+    #[test]
+    fn a_sheet_that_imports_asks_for_those_too() {
+        let html = b"<link rel=stylesheet href=css/s.css><p>red</p>";
+        let sheets = Some(vec![Some("@import url(more.css); p { margin: 0 }".to_string())]);
+        let asked = work(&Job { sheets: sheets.clone(), ..job() }, html);
+        assert_eq!(asked, Answer::Imports(vec!["https://a.example/dir/css/more.css".into()]));
+        let with = |css: Option<&str>| {
+            let imports = vec![("https://a.example/dir/css/more.css".to_string(), css.map(str::to_string))];
+            doc(work(&Job { sheets: sheets.clone(), imports, ..job() }, html))
+        };
+        assert_ne!(with(None).styles, with(Some("p { color: #ff0000 }")).styles);
+        // No more than the most there may be, however many are asked for.
+        let many: String = (0..40).map(|i| format!("@import '{i}.css';")).collect();
+        let Answer::Imports(asked) = work(&Job { sheets: Some(vec![Some(many)]), ..job() }, html) else {
+            panic!("asked for nothing")
+        };
+        assert_eq!(asked.len(), MAX_IMPORTS);
     }
 
     #[test]
@@ -299,6 +342,8 @@ mod tests {
         assert!(checked(b"not json").is_err());
         assert!(checked(b"{\"page\":{\"nodes\":7}}").is_err());
         assert!(checked(&json(&Answer::Sheets(vec![None; MAX_SHEETS + 1]))).is_err());
+        assert!(checked(&json(&Answer::Imports(vec![String::new(); MAX_IMPORTS + 1]))).is_err());
+        assert!(checked(&json(&Answer::Imports(vec![]))).is_err());
         // A worker can't make a page first-party.
         let own = Answer::Page(Box::new(simplehtml::normalize_first_party("<p>x")));
         assert_eq!(doc(checked(&json(&own)).unwrap()).profile, simplehtml::Profile::Untrusted);
@@ -308,6 +353,7 @@ mod tests {
             charset: None,
             plain: false,
             sheets: None,
+            imports: Vec::new(),
             svg: false,
         };
         let web = work(&job, b"<div style='display: flex'><p>a<p>b</div>");

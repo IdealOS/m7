@@ -31,6 +31,20 @@ impl Fetch for Site {
                 "text/html",
                 &b"<title>Tide times</title><h1>Tide times</h1><p>High water at 7:42.</p>"[..],
             ),
+            // A sheet that imports one that imports another, and one that's missing.
+            "/imports" => (
+                200,
+                "text/html",
+                &b"<link rel=stylesheet href=css/a.css><p>Buoys</p>"[..],
+            ),
+            "/no-imports" => (
+                200,
+                "text/html",
+                &b"<link rel=stylesheet href=css/none.css><p>Buoys</p>"[..],
+            ),
+            "/css/a.css" => (200, "text/css", &b"@import 'b.css' screen; @import url(/missing.css);"[..]),
+            "/css/b.css" => (200, "text/css", &b"@import url(\"../deep.css\") layer(l);"[..]),
+            "/deep.css" => (200, "text/css", &b"p { color: #ff0000 }"[..]),
             "/tides.zip" => (200, "application/zip", &b"PK"[..]),
             _ => (404, "text/html", &b"none"[..]),
         };
