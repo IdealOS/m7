@@ -109,7 +109,7 @@ fn pack(json: &str) -> Vec<u8> {
 
 /// The JSON [`pack`] made `packed` of. The length it starts with is checked before
 /// memory is set aside for it, since [`crate::sql`] lets a query call this.
-fn unpack(packed: &[u8]) -> Result<String> {
+pub(crate) fn unpack(packed: &[u8]) -> Result<String> {
     let bad = |why: &str| Error::Invalid(format!("a document's stored bodies can't be read: {why}"));
     let size = packed.first_chunk().map_or(usize::MAX, |n| u32::from_le_bytes(*n) as usize);
     if size > MAX_DOC_BYTES {
