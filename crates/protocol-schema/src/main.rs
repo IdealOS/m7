@@ -96,6 +96,8 @@ fn document() -> Value {
     g.subschema_for::<db::TrimParams>();
     g.subschema_for::<db::TrimResult>();
     g.subschema_for::<db::VacuumResult>();
+    g.subschema_for::<db::BodiesParams>();
+    g.subschema_for::<db::BodiesResult>();
     g.subschema_for::<db::HashParams>();
     g.subschema_for::<db::BlobInfo>();
     g.subschema_for::<protocol::scene::PromptParams>();

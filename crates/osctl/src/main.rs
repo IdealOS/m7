@@ -36,6 +36,7 @@
 //! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
 //! osctl [--socket PATH] db trim TYPE [WHERE] [--unset F,G] [--batch N]   drop matching documents' history (and fields F, G) for good
 //! osctl [--socket PATH] db vacuum                      shrink the database file to what's in use (stops dbd meanwhile)
+//! osctl [--socket PATH] db bodies [apart | together]    say where emails' text is kept, or move it: compressed on its own, or back
 //! osctl [--socket PATH] db put-blob FILE               store a file as a blob; prints its hash
 //! osctl [--socket PATH] db get-blob HASH [OUT]         write a blob to OUT (default: standard output)
 //! osctl [--socket PATH] db blob-info HASH
@@ -157,7 +158,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
 | watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas \
 | restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
-| vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
+| vacuum | bodies [apart|together] | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
@@ -876,6 +877,17 @@ fn db_command(
             }
             return Ok(Command::DbTrim { params });
         }
+        "bodies" => {
+            arity(0, 1)?;
+            allowed(&[])?;
+            let params = match positional.first().map(|s| s.as_str()) {
+                None => json!({}),
+                Some("apart") => json!({"apart": true}),
+                Some("together") => json!({"apart": false}),
+                Some(other) => return Err(format!("bodies are kept apart or together, not {other}")),
+            };
+            (method::BODIES, params)
+        }
         "vacuum" => {
             arity(0, 0)?;
             allowed(&[])?;
@@ -979,6 +991,15 @@ mod tests {
         assert!(parse_str("db trim").is_err());
         assert!(parse_str("db trim Email --batch lots").is_err());
         assert!(parse_str("db trim Email --limit 5").is_err());
+        for (line, params) in [
+            ("db bodies", json!({})),
+            ("db bodies apart", json!({"apart": true})),
+            ("db bodies together", json!({"apart": false})),
+        ] {
+            let (to, method) = ("db".into(), "bodies".into());
+            assert_eq!(parse_str(line).unwrap().1, Command::Call { to, method, params, timeout: None });
+        }
+        assert!(parse_str("db bodies elsewhere").is_err());
         assert_eq!(
             parse_str("db vacuum").unwrap().1,
             Command::Call {

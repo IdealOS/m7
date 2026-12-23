@@ -738,6 +738,23 @@ export type BlobInfo = {
   refs: number;
 };
 
+/** Params of `bodies`. */
+export type BodiesParams = {
+  /**
+   * Keep them apart (true) or in the JSON copy (false) from now on. Left out, it
+   * only says how it is.
+   */
+  apart?: boolean | null;
+};
+
+/** Result of `bodies`. */
+export type BodiesResult = {
+  /** Whether bodies are, or are being, kept apart from the JSON copy. */
+  apart: boolean;
+  /** While documents are being moved there: how many are still to be looked at. */
+  left?: number | null;
+};
+
 /** Error codes the broker itself sends. Services may send their own. */
 export type BrokerErrorCode =
   /** The frame was valid JSON but the message makes no sense (unknown method, bad params). */

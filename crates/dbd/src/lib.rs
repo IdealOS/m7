@@ -40,16 +40,16 @@ use db::{Blobs, Error, Store, Watches};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
-    AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
-    ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
-    DocsResult, EraseParams, EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams,
-    GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_ERASE,
-    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query,
-    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult,
-    SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
-    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
-    TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
-    VacuumResult, VersionInfo, WatchEvent, code, method,
+    AtParams, AtResult, BacklinkInfo, BlobInfo, BodiesParams, BodiesResult, CacheBlobParams,
+    CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult, CreateParams,
+    DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams, EraseResult, FieldChangeInfo,
+    FindParams, FindResult, GoBackParams, GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo,
+    LinksResult, MAX_BLOB_BYTES, MAX_ERASE, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams,
+    MissingBlobsResult, PinParams, Query, RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES,
+    SchemasResult, SearchParams, SearchResult, SpliceParams, StatsResult, SyncImportParams, SyncImported,
+    SyncOutgoing, SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
+    TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
+    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -330,6 +330,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         method::GO_BACK
         | method::TRIM
         | method::VACUUM
+        | method::BODIES
         | method::SYNC_TYPES
         | method::SET_SYNC_TYPES
         | method::SYNC_OUTGOING
@@ -533,7 +534,16 @@ const OPTIMIZE_EVERY: Duration = Duration::from_secs(60 * 60);
 const OPTIMIZE_FIRST: Duration = Duration::from_secs(10 * 60);
 
 /// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
-pub const VACUUM_MARGIN: u64 = 64 << 20;
+pub const VACUUM_MARGIN: u64 = 256 << 20;
+
+/// How long after starting dbd goes on moving documents' bodies, if it was (see
+/// [`db::bodies`]).
+const MOVE_BODIES_FIRST: Duration = Duration::from_secs(20);
+
+/// Pages given back at a time to the file system after the daily compaction, and
+/// the pause between.
+const RELEASE_PAGES: u32 = 256;
+const RELEASE_PAUSE: Duration = Duration::from_millis(250);
 
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
@@ -556,14 +566,25 @@ type Reply = oneshot::Sender<Result<Value, BusError>>;
 /// Work for the store's thread.
 enum Job {
     /// An ordinary request.
-    Call { caller: Caller, method: String, params: Value, reply: oneshot::Sender<Result<Value, BusError>> },
+    Call {
+        caller: Caller,
+        method: String,
+        params: Value,
+        reply: oneshot::Sender<Result<Value, BusError>>,
+    },
     /// Start a live query for streamed request `id`.
-    Watch { id: u64, caller: Caller, params: Value },
+    Watch {
+        id: u64,
+        caller: Caller,
+        params: Value,
+    },
     /// permd published a new grant table.
     Grants(Grants),
     /// The request `id` was cancelled (or its caller went away): stop its live
     /// query, if it has one.
-    Unwatch { id: u64 },
+    Unwatch {
+        id: u64,
+    },
     /// Re-run the live queries that changes since the last flush could affect, and
     /// say when that's done.
     Flush(oneshot::Sender<()>),
@@ -571,13 +592,24 @@ enum Job {
     Check,
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
     /// after cursor `after`.
-    Purge { after: i64, done: oneshot::Sender<db::Result<db::Purged>> },
+    Purge {
+        after: i64,
+        done: oneshot::Sender<db::Result<db::Purged>>,
+    },
     /// The daily history compaction.
     Compact,
     /// Record a blob whose file was just written.
-    AddBlob { hash: String, size: u64, reply: Reply },
+    AddBlob {
+        hash: String,
+        size: u64,
+        reply: Reply,
+    },
     /// Look up a blob and open it, to answer `get_blob`.
-    GetBlob { hash: String, caller: Caller, reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>> },
+    GetBlob {
+        hash: String,
+        caller: Caller,
+        reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>>,
+    },
     /// The builder is starting (true) or has finished (false) building an index.
     BuildingIndex(bool),
     /// A missing schema index has been built on the builder's connection.
@@ -585,6 +617,10 @@ enum Job {
     /// Give a batch of documents title rows for `find`; answered with whether
     /// there are more.
     FillTitles(oneshot::Sender<bool>),
+    /// Move a few documents' bodies to where they're to be kept, and give some free
+    /// pages back; each answered with whether there are more.
+    MoveBodies(oneshot::Sender<bool>),
+    ReleasePages(oneshot::Sender<bool>),
 }
 
 /// The way to the store's thread, counting the writes that go there for the reads
@@ -699,6 +735,10 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         log::error!("dbd: checking for documents without titles: {e}");
         false
     });
+    let moving_bodies = store.bodies_layout().map(|l| l.left.is_some()).unwrap_or_else(|e| {
+        log::error!("dbd: checking where documents' bodies are: {e}");
+        false
+    });
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let writes = Arc::new(Writes::default());
     let (queue_tx, queue) = mpsc::channel(256);
@@ -711,13 +751,15 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
     });
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
     let flush = Arc::new(Notify::new());
+    let bodies = Arc::new(Notify::new());
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
         let points = points.clone();
         let readers = pool.as_ref().map(|p| p.readers.clone());
+        let bodies = bodies.clone();
         std::thread::spawn(move || {
-            work(Worker { store, points, blobs, readers }, queue, parts_tx, &flush, &writes);
+            work(Worker { store, points, blobs, readers, bodies }, queue, parts_tx, &flush, &writes);
             writes.end();
         })
     };
@@ -751,6 +793,29 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
             log::info!("dbd: titles filled in in {:.1} s", started.elapsed().as_secs_f64());
         });
     }
+
+    // Documents' bodies are moved when asked, a few at a time, with a pause as long
+    // as each batch took: the rest of the store's work gets half its time.
+    let weak_jobs = jobs.downgrade();
+    tokio::spawn(async move {
+        if moving_bodies {
+            tokio::time::sleep(MOVE_BODIES_FIRST).await;
+            bodies.notify_one();
+        }
+        loop {
+            bodies.notified().await;
+            let started = tokio::time::Instant::now();
+            loop {
+                let batch = tokio::time::Instant::now();
+                match ask(&weak_jobs, Job::MoveBodies).await {
+                    Ok(true) => tokio::time::sleep(batch.elapsed()).await,
+                    Ok(false) => break,
+                    Err(Gone) => return,
+                }
+            }
+            log::info!("dbd: moved documents' bodies in {:.0} s", started.elapsed().as_secs_f64());
+        }
+    });
 
     // Restore points. The task ends with the runtime or the store's thread.
     if let Some(points) = points {
@@ -796,6 +861,10 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
             let Some(jobs) = weak_jobs.upgrade() else { break };
             if jobs.send(Job::Compact).await.is_err() {
                 break;
+            }
+            drop(jobs);
+            while let Ok(true) = ask(&weak_jobs, Job::ReleasePages).await {
+                tokio::time::sleep(RELEASE_PAUSE).await;
             }
         }
     });
@@ -1050,6 +1119,13 @@ fn reply_err(e: Error) -> Result<Value, BusError> {
     reply::<()>(Err(e))
 }
 
+/// Send the store's thread a job that says whether there's more of it to do.
+async fn ask(jobs: &WeakJobs, job: impl FnOnce(oneshot::Sender<bool>) -> Job) -> Result<bool, Gone> {
+    let (more, answer) = oneshot::channel();
+    jobs.upgrade().ok_or(Gone)?.send(job(more)).await?;
+    answer.await.map_err(|_| Gone)
+}
+
 /// What the store's thread owns, and each reader (without the restore points and
 /// the readers).
 struct Worker {
@@ -1059,6 +1135,8 @@ struct Worker {
     blobs: Arc<Blobs>,
     /// The connections reads have; none if it does those itself.
     readers: Option<Arc<Readers>>,
+    /// Told when documents' bodies are to be moved.
+    bodies: Arc<Notify>,
 }
 
 impl Worker {
@@ -1262,6 +1340,24 @@ impl Worker {
             bytes_after: t.bytes_after,
             next: t.next,
         }))
+    }
+
+    /// `bodies`: where documents' large fields are kept.
+    fn bodies(&mut self, params: Value) -> Result<Value, BusError> {
+        let p: BodiesParams = parse(params)?;
+        let layout = match p.apart {
+            None => self.store.bodies_layout(),
+            Some(apart) => self.store.keep_bodies_apart(apart),
+        };
+        let layout = layout.map_err(err)?;
+        if p.apart.is_some() && layout.left.is_some() {
+            log::info!(
+                "dbd: moving documents' bodies {} the JSON copy",
+                if layout.apart { "out of" } else { "back into" }
+            );
+            self.bodies.notify_one();
+        }
+        Ok(to_value(BodiesResult { apart: layout.apart, left: layout.left }))
     }
 
     /// Rewrite the database file without its free pages, if there's room for the
@@ -1490,6 +1586,8 @@ impl SlowJob {
             Job::BuildingIndex(_) => "building index".into(),
             Job::IndexBuilt(index) => format!("index {} built", index.name),
             Job::FillTitles(_) => "fill titles".into(),
+            Job::MoveBodies(_) => "moving bodies".into(),
+            Job::ReleasePages(_) => "giving pages back".into(),
         };
         SlowJob { waited: started - sent, started, what }
     }
@@ -1568,6 +1666,7 @@ fn work(
                         w.trim(origin, params)
                     }
                     method::VACUUM if matches!(caller, Caller::System(_)) => w.vacuum(),
+                    method::BODIES if matches!(caller, Caller::System(_)) => w.bodies(params),
                     method::CACHE_BLOB if matches!(caller, Caller::System(_)) => w.cache_blob(params),
                     method::CLEAR_CACHE if may_store(&caller, &grants) => w.clear_cache(),
                     method::CLEAR_CACHE => Err(cache_denied(&method)),
@@ -1626,6 +1725,20 @@ fn work(
                     matches!(e, Error::Busy)
                 });
                 let _ = more.send(filled);
+            }
+            Job::MoveBodies(more) => {
+                let left = w.store.move_bodies().unwrap_or_else(|e| {
+                    log::warn!("dbd: moving documents' bodies: {e}");
+                    matches!(e, Error::Busy)
+                });
+                let _ = more.send(left);
+            }
+            Job::ReleasePages(more) => {
+                let left = w.store.release_pages(RELEASE_PAGES).unwrap_or_else(|e| {
+                    log::warn!("dbd: giving free pages back: {e}");
+                    false
+                });
+                let _ = more.send(left);
             }
             Job::Grants(table) => {
                 // Re-run the live queries of every app whose grants changed.
