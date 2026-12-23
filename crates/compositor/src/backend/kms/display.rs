@@ -821,7 +821,9 @@ impl Display {
     ///
     /// `fence`: the frame's, if the GPU may still be drawing it. The kernel holds the
     /// flip until it's signalled, or it's waited for here where the display can't take
-    /// it ([`Display::takes_fences`]). What goes on the other planes has been waited for.
+    /// it ([`Display::takes_fences`]). The window has a fence of its own, taken with
+    /// [`Display::take_window_fence`] first. What goes on the other planes has been
+    /// waited for.
     pub fn flip_with_planes(
         &mut self,
         video: Option<&Placement>,
@@ -877,6 +879,7 @@ impl Display {
             }
             if let Some(w) = &atomic.window {
                 w.add(&mut req, window);
+                w.fence(&mut req, window);
             }
             if let Some(c) = &atomic.canvas {
                 c.add(&mut req, canvas);
@@ -1172,6 +1175,16 @@ impl Display {
         Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
     }
 
+    /// Take the fence of a window just drawn for its plane, so the commit that shows it
+    /// waits for the GPU to finish it. Call before each commit, once the frame is
+    /// submitted: it may wait for the GPU to wake, though not for it to draw.
+    pub fn take_window_fence(&mut self, target: &mut crate::headless::Offscreen) -> Result<(), String> {
+        match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
+            Some(w) => w.take_fence(target),
+            None => Ok(()),
+        }
+    }
+
     /// Draw `lifted`, a window about to open and still invisible, into a buffer of the
     /// window plane's for the next frame to show. Returns whether the plane will take
     /// it; if not, or it can't be drawn, it opens as it would have.
@@ -1186,7 +1199,12 @@ impl Display {
         self.wait_for_flip()?;
         let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
         let show = w.prepare_ahead(&self.card, target, lifted, scale, mode)?;
-        Ok(w.fits(&self.card, &show))
+        let fits = w.fits(&self.card, &show);
+        if !fits {
+            w.take_fence(target)?;
+            w.wait_drawn()?;
+        }
+        Ok(fits)
     }
 
     /// Whether the driver takes `show` on the window plane (a test commit, asked
@@ -1231,6 +1249,7 @@ impl Display {
         }
         if let Some(w) = &atomic.window {
             w.add(&mut req, window);
+            w.fence(&mut req, window);
         }
         if let Some(c) = &atomic.canvas {
             c.add(&mut req, canvas);
@@ -1254,6 +1273,8 @@ impl Display {
             log::warn!("kms: moving the window or canvas plane failed ({e}); drawing on the GPU instead");
             if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                 w.refuse(s);
+                // Nothing was queued that the GPU finishes first.
+                w.wait_drawn()?;
             }
             if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
                 c.refuse(s);

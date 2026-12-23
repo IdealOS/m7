@@ -138,6 +138,16 @@ impl Lifted {
     pub fn restore(self, list: &mut DrawList) {
         list.layers.splice(self.at..self.at, self.taken);
     }
+
+    /// Whether a surface's frame (video, a web page) is in it, drawn from the service's
+    /// own buffer.
+    pub fn shows_surface(&self) -> bool {
+        let shared = |i: &ImageItem| i.shared.is_some();
+        self.layers
+            .iter()
+            .flat_map(|l| &l.images)
+            .any(|i| shared(i) || i.group.as_ref().is_some_and(|g| g.any_image(&shared)))
+    }
 }
 
 /// Take a window out of `list` to show on a plane: the one being `dragged`, or one
@@ -354,6 +364,24 @@ mod tests {
             zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
+    }
+
+    #[test]
+    fn a_window_says_whether_a_surface_is_in_it() {
+        let lifted = |images| Lifted {
+            window: 1,
+            layers: vec![Layer::default(), Layer { images, ..Layer::default() }],
+            bounds: Rect::UNIT,
+            dest: Rect::UNIT,
+            opacity: 1.0,
+            at: 0,
+            taken: Vec::new(),
+        };
+        let r = rect(0.0, 0.0, 10.0, 10.0);
+        let picture = || ImageItem { shared: None, ..video(r) };
+        assert!(!lifted(vec![]).shows_surface());
+        assert!(!lifted(vec![picture()]).shows_surface());
+        assert!(lifted(vec![picture(), video(r)]).shows_surface());
     }
 
     #[test]

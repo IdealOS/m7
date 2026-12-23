@@ -236,6 +236,62 @@ mod tests {
         }
     }
 
+    fn draw_aside(t: &mut Offscreen, view: &wgpu::TextureView, colour: u8, fence: bool) -> bool {
+        let all = Rect { x: 0.0, y: 0.0, w: 2048.0, h: 2048.0 };
+        let layer = Layer { quads: vec![fill(all, Rgba([colour, 90, 120, 128])); 8], ..Layer::default() };
+        let list = DrawList { layers: vec![layer], ..DrawList::default() };
+        t.render_aside(view, (2048, 2048), &list, 1.0, Rgba::TRANSPARENT, fence).expect("draws")
+    }
+
+    /// A window drawn for its plane and the frame drawn after it: the frame's fence
+    /// doesn't take the place of the window's, though that's taken last.
+    #[test]
+    fn a_window_drawn_aside_has_a_fence_besides_the_frames() {
+        let Some(mut t) = target(2048) else { return };
+        if !t.fences_frames() {
+            eprintln!("skipped: {} can't export fences", t.adapter.name);
+            return;
+        }
+        t.skip_gpu_wait = true;
+        let (_texture, view, ..) = t.stand_in();
+        for colour in 0..5 {
+            assert!(draw_aside(&mut t, &view, colour * 40, true), "left a fence");
+            draw(&mut t);
+            let fences = [t.take_fence(), t.take_aside_fence().expect("exported")];
+            assert!(t.take_aside_fence().unwrap().is_none(), "one for each");
+            for fence in fences.iter().flatten() {
+                wait(fence).expect("signalled");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            assert!(idle(&t), "still drawing after the fences");
+        }
+        // One nobody took doesn't get in the next one's way.
+        assert!(draw_aside(&mut t, &view, 10, true));
+        assert!(draw_aside(&mut t, &view, 20, true));
+        if let Some(fence) = t.take_aside_fence().expect("exported") {
+            wait(&fence).expect("signalled");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        assert!(idle(&t), "still drawing after the fence");
+    }
+
+    #[test]
+    fn a_window_drawn_aside_without_a_fence_is_waited_for() {
+        let Some(mut t) = target(2048) else { return };
+        let (_texture, view, ..) = t.stand_in();
+        let waited = |t: &mut Offscreen, fence| {
+            assert!(!draw_aside(t, &view, 10, fence), "no fence");
+            assert!(idle(t), "the GPU is done with it");
+            assert!(t.take_aside_fence().unwrap().is_none());
+        };
+        // Frames are waited for, so it is; then not allowed one; then none to be had.
+        waited(&mut t, true);
+        t.skip_gpu_wait = true;
+        waited(&mut t, false);
+        t.stop_fencing();
+        waited(&mut t, true);
+    }
+
     #[test]
     fn a_frame_drawn_without_a_fence_is_waited_for() {
         let Some(mut t) = target(256) else { return };

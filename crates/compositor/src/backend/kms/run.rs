@@ -600,6 +600,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     stats
                 };
                 damage.drew(buffer);
+                // The window's fence last: what waking the GPU takes went by while the
+                // frame was encoded, or was spent getting the frame's.
+                let fence_started = Instant::now();
+                display.take_window_fence(&mut target)?;
+                let window_fence = fence_started.elapsed();
                 desktop.set_buffer_bytes(target.buffer_bytes_by_root());
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
@@ -621,8 +626,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                         shape: stats.shape,
                         glyphs: stats.glyphs,
                         work: t.work,
-                        gpu: t.gpu,
-                        fence: t.fence,
+                        gpu: t.gpu + window_fence,
+                        fence: t.fence + window_fence,
                     };
                     log::info!("kms: {slow}");
                 }
@@ -667,6 +672,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // own, nothing to draw.
                 // Its cost is getting the planes ready: the commit waits for the last flip.
                 // So may testing what a plane can show, in the driver: then it isn't known.
+                display.take_window_fence(&mut target)?;
                 let cost = started.elapsed();
                 let known = !after_flip || display.still_flipping();
                 let committed = display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;

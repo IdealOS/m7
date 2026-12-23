@@ -195,7 +195,8 @@ pub struct SlowFrame {
     pub glyphs: Duration,
     pub work: GpuWork,
     pub gpu: Duration,
-    /// Of `gpu`: waiting for the driver to hand the frame to the kernel.
+    /// Of `gpu`: waiting for the driver to hand the frame, and a window drawn for its
+    /// plane, to the kernel.
     pub fence: Duration,
 }
 
