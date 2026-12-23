@@ -1839,6 +1839,27 @@ fn typing_undone_together_is_redone_together() {
 }
 
 #[test]
+fn undoing_an_edit_leaves_later_edits_to_the_text_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Note", &obj(json!({"body": "one two three"})), "t").unwrap();
+    let insert = s.splice(&d.id, "body", 4, 0, "and ", "t").unwrap();
+    let delete = s.splice(&d.id, "body", 11, 6, "", "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "one and two");
+    // Before it, inside it and after it.
+    s.splice(&d.id, "body", 0, 0, "zéro ", "t").unwrap();
+    s.splice(&d.id, "body", 10, 0, "!", "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one a!nd two");
+    let undone = s.undo(insert, "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one !two");
+    s.undo(delete, "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one !two three");
+    s.undo(undone, "t").unwrap();
+    let back = data(&s, &d.id)["body"].as_str().unwrap().to_owned();
+    assert!(back.starts_with("zéro one ") && back.contains('!') && back.ends_with("two three"), "{back}");
+    assert!(s.verify(&d.id).unwrap());
+}
+
+#[test]
 fn splicing_nothing_into_a_plain_string_writes_nothing() {
     let mut s = Store::open_in_memory().unwrap();
     let d = s.create("Note", &obj(json!({"body": "hi"})), "t").unwrap();
@@ -2715,6 +2736,181 @@ fn sync_carries_a_document_made_empty() {
     exchange(&mut a, &mut b);
     assert_eq!(b.get(&empty.id).unwrap().data, Map::new());
     assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+}
+
+/// Two stores that sync notes, as two devices do.
+fn note_stores() -> (Store, Store) {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    a.set_sync_types(&["TextDocument"]).unwrap();
+    b.set_sync_types(&["TextDocument"]).unwrap();
+    (a, b)
+}
+
+fn body(s: &Store, id: &str) -> String {
+    data(s, id)["body"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn first_edits_made_apart_to_a_note_merge() {
+    let (mut a, mut b) = note_stores();
+    let note = a.create("TextDocument", &obj(json!({"title": "Trip", "body": "one\ntwo\n"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    // Neither has been spliced before: typed on one, replaced whole on the other.
+    a.splice(&note.id, "body", 0, 0, "zero\n", "t").unwrap();
+    b.update(&note.id, &obj(json!({"body": "one\ntwo\nthree\n", "title": "Trips"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(body(&a, &note.id), "zero\none\ntwo\nthree\n");
+    assert_eq!(data(&a, &note.id), data(&b, &note.id));
+    assert_eq!(data(&a, &note.id)["title"], "Trips");
+    assert!(a.verify(&note.id).unwrap() && b.verify(&note.id).unwrap());
+}
+
+#[test]
+fn a_note_field_first_written_on_two_devices_keeps_both() {
+    let (mut a, mut b) = note_stores();
+    let note = a.create("TextDocument", &Map::new(), "t").unwrap();
+    exchange(&mut a, &mut b);
+    a.splice(&note.id, "body", 0, 0, "from a.", "t").unwrap();
+    b.update(&note.id, &obj(json!({"body": "from b."})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    let both = body(&a, &note.id);
+    assert_eq!(both, body(&b, &note.id));
+    assert!(both.contains("from a.") && both.contains("from b."), "{both}");
+    // Removed and written again: only what's new.
+    a.update(&note.id, &obj(json!({"body": null})), "t").unwrap();
+    a.splice(&note.id, "body", 0, 0, "again", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((body(&a, &note.id), body(&b, &note.id)), ("again".into(), "again".into()));
+}
+
+/// A note from before its fields were text: a plain string in Loro.
+fn plain_note(s: &mut Store, words: &str) -> String {
+    let id = s.create("TextDocument", &Map::new(), "t").unwrap().id;
+    let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    let doc = LoroDoc::new();
+    doc.set_peer_id(s.peer).unwrap();
+    loro_json::create(&doc, &obj(json!({"body": words})), &[]).unwrap();
+    doc.commit();
+    let tx = s.conn.transaction().unwrap();
+    tx.execute(
+        "UPDATE doc_state SET snapshot = ?2 WHERE doc = ?1",
+        params![row, doc.export(ExportMode::Snapshot).unwrap()],
+    )
+    .unwrap();
+    tx.execute(
+        "UPDATE doc_versions SET after = ?2 WHERE doc = ?1",
+        params![row, doc.oplog_frontiers().encode()],
+    )
+    .unwrap();
+    write_views(&tx, row, "TextDocument", &json!({"body": words}), true).unwrap();
+    tx.execute("UPDATE documents SET updated = 5 WHERE doc = ?1", [row]).unwrap();
+    tx.commit().unwrap();
+    id
+}
+
+#[test]
+fn notes_from_before_they_synced_become_text_and_merge() {
+    let mut a = Store::open_in_memory().unwrap();
+    let id = plain_note(&mut a, "middle");
+    a.set_sync_types(&["TextDocument"]).unwrap();
+    assert_eq!((body(&a, &id), a.get(&id).unwrap().updated), ("middle".into(), 5), "it isn't an edit");
+    assert!(a.verify(&id).unwrap());
+    let mut b = Store::open_in_memory().unwrap();
+    b.set_sync_types(&["TextDocument"]).unwrap();
+    exchange(&mut a, &mut b);
+    a.splice(&id, "body", 0, 0, "start ", "t").unwrap();
+    b.splice(&id, "body", 6, 0, " end", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((body(&a, &id), body(&b, &id)), ("start middle end".into(), "start middle end".into()));
+}
+
+#[test]
+fn replacing_a_whole_text_changes_only_what_differs() {
+    let mut s = Store::open_in_memory().unwrap();
+    let note = s.create("TextDocument", &obj(json!({"body": "héllo wörld"})), "t").unwrap();
+    let set = s
+        .update(&note.id, &obj(json!({"body": "héllo there wörld"})), "t")
+        .map(|_| ())
+        .and_then(|()| Ok(s.history(&note.id)?.last().unwrap().change_set));
+    s.splice(&note.id, "body", 0, 0, "> ", "t").unwrap();
+    // Undoing the replacement leaves the later edit.
+    s.undo(set.unwrap(), "t").unwrap();
+    assert_eq!(body(&s, &note.id), "> héllo wörld");
+    // Two long texts with nothing in common still end up right.
+    let (x, y): (String, String) = (
+        (0..20_000).map(|i| format!("{i} ")).collect(),
+        (0..20_000).rev().map(|i| format!("{i},")).collect(),
+    );
+    s.update(&note.id, &obj(json!({"body": x})), "t").unwrap();
+    s.update(&note.id, &obj(json!({"body": y})), "t").unwrap();
+    assert_eq!(body(&s, &note.id), y);
+    assert!(s.verify(&note.id).unwrap());
+}
+
+#[test]
+fn a_note_with_a_picture_syncs_before_the_picture_does() {
+    let (mut a, mut b) = note_stores();
+    let hash = sha256::hex(b"a picture");
+    a.add_blob(&hash, 9).unwrap();
+    let note =
+        a.create("TextDocument", &obj(json!({"body": "look", "images": [{"$blob": hash}]})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(data(&b, &note.id), data(&a, &note.id));
+    // It can be edited, deleted and brought back there without the picture.
+    b.splice(&note.id, "body", 4, 0, "!", "t").unwrap();
+    let gone = b.delete(&note.id, "t").unwrap();
+    b.undo(gone, "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(body(&a, &note.id), "look!");
+    // A blob nobody has mentioned is still refused.
+    let other = json!({"images": [{"$blob": sha256::hex(b"another")}]});
+    assert!(matches!(b.update(&note.id, &obj(other), "t"), Err(Error::Invalid(_))));
+    // Once it's here it's kept for the note.
+    assert!(b.blob_docs(&hash).unwrap().is_empty());
+    assert_eq!(b.add_blob(&hash, 9).unwrap().refs, 1);
+    assert_eq!(b.blob_docs(&hash).unwrap(), std::slice::from_ref(&note.id));
+    b.splice(&note.id, "body", 5, 0, "!", "t").unwrap();
+    assert_eq!(b.blob_docs(&hash).unwrap(), [note.id]);
+}
+
+/// Text typed on two devices, syncing now and then: both end with the same notes,
+/// and every word typed is in them (nothing is ever deleted here).
+/// `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn typing_on_two_devices_loses_no_words() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let (mut a, mut b) = note_stores();
+        let note = a.create("TextDocument", &Map::new(), "t").unwrap();
+        exchange(&mut a, &mut b);
+        for step in 0..60 {
+            let s = if rng.below(2) == 0 { &mut a } else { &mut b };
+            let now = data(s, &note.id).get("body").and_then(Value::as_str).unwrap_or("").to_owned();
+            // Between words, so none is typed into.
+            let gaps: Vec<usize> = std::iter::once(0)
+                .chain(now.chars().enumerate().filter(|(_, c)| *c == ' ').map(|(i, _)| i + 1))
+                .collect();
+            let at = gaps[rng.below(gaps.len() as u64) as usize];
+            let word = format!("w{step}é ");
+            if rng.below(3) == 0 {
+                let whole: String =
+                    now.chars().take(at).chain(word.chars()).chain(now.chars().skip(at)).collect();
+                s.update(&note.id, &obj(json!({"body": whole})), "t").unwrap();
+            } else {
+                s.splice(&note.id, "body", at, 0, &word, "t").unwrap();
+            }
+            if rng.below(8) == 0 {
+                exchange(&mut a, &mut b);
+            }
+        }
+        exchange(&mut a, &mut b);
+        let text = body(&a, &note.id);
+        assert_eq!(text, body(&b, &note.id), "seed {seed}");
+        for step in 0..60 {
+            assert!(text.contains(&format!("w{step}é ")), "seed {seed}: w{step} is gone from {text:?}");
+        }
+    }
 }
 
 // ---- find: type-ahead search ----

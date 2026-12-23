@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "../src/offsite.ts";
 
 // As backupd's RecoveryCode::display lays it out.
 const display = [
@@ -82,8 +82,21 @@ test("sync in a line", () => {
   assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last, error: "unreachable" }, when), "Sync failed: unreachable");
 });
 
-test("sync carries the Todo app's projects and areas with its to-dos", () => {
-  assert.deepEqual([...SYNC_TYPES].sort(), ["Area", "Project", "Todo"]);
+test("to-dos and notes sync apart, each with its own switch", () => {
+  const [todos, notes] = SYNC_KINDS;
+  const off = { on: false, types: ["Todo", "Project", "Area"], busy: false };
+  assert.equal(kindSyncs(null, todos), false);
+  assert.equal(kindSyncs(off, todos), false);
+  assert.deepEqual(syncChange(off, notes, true), { on: true, types: ["TextDocument"] });
+
+  const both = syncChange({ ...off, on: true }, notes, true);
+  assert.deepEqual(both, { on: true, types: ["Todo", "Project", "Area", "TextDocument"] });
+  const status = { ...both, busy: false };
+  assert.ok(kindSyncs(status, todos) && kindSyncs(status, notes));
+  assert.deepEqual(syncChange(status, todos, false), { on: true, types: ["TextDocument"] });
+
+  // The last one off: sync stops, and the types stay for when it's back on.
+  assert.deepEqual(syncChange({ ...off, on: true }, todos, false), { on: false, types: off.types });
 });
 
 test("how the backups in a place are, in a line", () => {

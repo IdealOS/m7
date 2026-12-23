@@ -10,7 +10,8 @@
 //! `description`, `format`, `default`, `examples`). Two keywords are our own:
 //! `x-kind` (`"link"` or `"blob"`) says a value is `{"$link": id}` or
 //! `{"$blob": hash}`, and a schema's top-level `x-indexes` lists the fields that
-//! get an expression index. A schema using anything else fails to load (a test
+//! get an expression index, and `x-text` those that are collaborative text from the
+//! start (see [`crate::loro_json`]). A schema using anything else fails to load (a test
 //! loads them all), so a keyword can't be silently ignored.
 
 use std::collections::BTreeMap;
@@ -73,7 +74,7 @@ const KEYWORDS: &[&str] = &[
     "additionalProperties",
 ];
 const ANNOTATIONS: &[&str] = &["title", "description", "format", "default", "examples"];
-const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes", "x-bodies"];
+const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes", "x-bodies", "x-text"];
 
 /// One system schema.
 #[derive(Debug)]
@@ -85,6 +86,9 @@ pub struct Schema {
     pub indexes: Vec<String>,
     /// Top-level fields too large to keep in the JSON copy (see [`crate::bodies`]).
     pub bodies: Vec<String>,
+    /// Top-level string fields that are always collaborative text, so edits made
+    /// apart merge.
+    pub text: Vec<String>,
 }
 
 static SCHEMAS: OnceLock<BTreeMap<String, Schema>> = OnceLock::new();
@@ -105,6 +109,11 @@ pub fn all() -> &'static BTreeMap<String, Schema> {
 /// The system schema for documents of `doc_type`, if it has one.
 pub fn get(doc_type: &str) -> Option<&'static Schema> {
     all().get(doc_type)
+}
+
+/// The fields of `doc_type` that are always collaborative text.
+pub fn text_fields(doc_type: &str) -> &'static [String] {
+    get(doc_type).map_or(&[], |s| &s.text)
 }
 
 /// Parse and check one schema file.
@@ -138,11 +147,15 @@ pub fn load(name: &str, text: &str) -> std::result::Result<Schema, String> {
             .collect::<std::result::Result<Vec<String>, String>>(),
         Some(_) => Err(format!("{key} lists field paths")),
     };
-    let (indexes, bodies) = (paths("x-indexes")?, paths("x-bodies")?);
-    if let Some(f) = bodies.iter().find(|f| f.contains('.') || f.starts_with(|c: char| c.is_ascii_digit())) {
-        return Err(format!("x-bodies lists top-level fields, not {f}"));
+    let (indexes, bodies, text) = (paths("x-indexes")?, paths("x-bodies")?, paths("x-text")?);
+    for (key, fields) in [("x-bodies", &bodies), ("x-text", &text)] {
+        if let Some(f) =
+            fields.iter().find(|f| f.contains('.') || f.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return Err(format!("{key} lists top-level fields, not {f}"));
+        }
     }
-    Ok(Schema { name: name.into(), json, indexes, bodies })
+    Ok(Schema { name: name.into(), json, indexes, bodies, text })
 }
 
 /// Fail on keywords this module doesn't implement, and on malformed ones.

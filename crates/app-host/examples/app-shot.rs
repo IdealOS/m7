@@ -1137,7 +1137,7 @@ async fn serve_backup(bus: Client) {
         },
         sync: SyncStatus {
             on: true,
-            types: vec!["Todo".into()],
+            types: ["Todo", "Project", "Area", "TextDocument"].map(String::from).to_vec(),
             last: Some(SyncRun { at: NOW - 60_000, sent: 2, received: 5, changed: 3, skipped: 0 }),
             busy: false,
             error: None,

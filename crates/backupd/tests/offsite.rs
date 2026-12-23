@@ -630,4 +630,18 @@ async fn two_devices_sync() {
         serde_json::from_value(call(&pi, "status", Value::Null).await.unwrap()).unwrap();
     assert!(status.sync.on && status.sync.error.is_none(), "{:?}", status.sync);
     assert_eq!(status.sync.last.map(|r| r.changed), Some(1));
+
+    // A type the Mac starts syncing later: what the Pi sent before comes too.
+    let more = json!({"types": ["Todo", "TextDocument"]});
+    call(&pi, "sync_settings", more.clone()).await.unwrap();
+    let doc = json!({"type": "TextDocument", "data": {"title": "Trip", "body": "pack"}});
+    let doc = db_call(&pi, "create", doc).await;
+    sync_now(&pi).await;
+    sync_now(&mac).await;
+    let missing = json!({"type": "TextDocument"});
+    assert_eq!(db_call(&mac, "query", missing).await["docs"], json!([]));
+    call(&mac, "sync_settings", more).await.unwrap();
+    sync_now(&mac).await;
+    let there = db_call(&mac, "get", json!({"id": doc["id"]})).await;
+    assert_eq!(there["data"], json!({"title": "Trip", "body": "pack"}));
 }

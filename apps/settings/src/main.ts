@@ -180,7 +180,7 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 import { keymapPart, shortcutSearch } from "./keyboard.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
@@ -1925,8 +1925,8 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       setSetUp(r);
       return "";
     });
-  const syncSettings = (on: boolean) =>
-    void request("backup", "sync_settings", { on, types: SYNC_TYPES }).catch((e: unknown) => setMessage(errorText(e)));
+  const syncSettings = (kind: (typeof SYNC_KINDS)[number], on: boolean) =>
+    void request("backup", "sync_settings", syncChange(sync(), kind, on)).catch((e: unknown) => setMessage(errorText(e)));
   const syncNow = () =>
     act("Syncing…", async () => {
       const r = await request<SyncRun>("backup", "sync_now", null, { timeoutMs: 10 * 60_000 });
@@ -2003,10 +2003,10 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
         }),
       ),
       label({ text: "Sync", size: 15, weight: "bold" }),
-      muted("To-dos sync every minute with the other devices in this vault, encrypted like backups."),
+      muted("To-dos and notes sync every minute with the other devices in this vault, encrypted like backups. Pictures in notes stay on this device for now."),
       hstack(
         { gap: 8, align: "center" },
-        toggle({ label: "Sync to-dos", checked: () => sync()?.on ?? false, onChange: syncSettings }),
+        ...SYNC_KINDS.map((kind) => toggle({ label: kind.label, checked: () => kindSyncs(sync(), kind), onChange: (on) => syncSettings(kind, on) })),
         button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() }),
       ),
       note(() => {
