@@ -25,7 +25,7 @@ use protocol::db::{DEFAULT_QUERY_LIMIT, Direction, MAX_QUERY_LIMIT, Query, valid
 use rusqlite::types::Value as Sql;
 use serde_json::{Map, Value};
 
-use crate::{Error, Result};
+use crate::{Error, Result, bodies};
 
 /// Deepest nesting of `$and`/`$or`/`$not` and paths a filter may use.
 const MAX_DEPTH: usize = 16;
@@ -59,12 +59,12 @@ pub fn picks(fields: &[String]) -> bool {
 /// [`COLUMNS`] and then `fields` as [`picks`] says, or the whole document.
 fn columns(fields: &[String]) -> String {
     if !picks(fields) {
-        return format!("{COLUMNS}, doc_json.json");
+        return format!("{COLUMNS}, {}", bodies::whole_columns("doc_json"));
     }
     let mut out = COLUMNS.to_owned();
     for f in fields {
         // `->` gives JSON, telling a null from a missing field and "1" from 1.
-        out.push_str(&format!(", doc_json.json -> '$.{f}'"));
+        out.push_str(&format!(", {} -> '$.{f}'", bodies::json_with("doc_json", f)));
     }
     out
 }
@@ -214,12 +214,19 @@ pub fn json_path(field: &str) -> Result<String> {
     Ok(path)
 }
 
+/// SQL for the JSON to look `path` up in. For most fields it's the bare column,
+/// the form an expression index matches.
+fn source(path: &str) -> String {
+    let field = path.trim_start_matches("$.").split(['.', '[']).next().unwrap_or_default();
+    bodies::json_with("doc_json", field)
+}
+
 fn extract(path: &str) -> String {
-    format!("json_extract(doc_json.json, '{path}')")
+    format!("json_extract({}, '{path}')", source(path))
 }
 
 fn json_type(path: &str) -> String {
-    format!("json_type(doc_json.json, '{path}')")
+    format!("json_type({}, '{path}')", source(path))
 }
 
 fn bad<T>(why: impl Into<String>) -> Result<T> {
@@ -435,7 +442,8 @@ impl Compiler {
                 // every column (json_each has its own hidden `json`).
                 let test = self.typed_match("json_each.value", "json_each.type", item);
                 format!(
-                    "EXISTS (SELECT 1 FROM json_each(doc_json.json, '{path}') WHERE {} = 'array' AND {test})",
+                    "EXISTS (SELECT 1 FROM json_each({}, '{path}') WHERE {} = 'array' AND {test})",
+                    source(path),
                     json_type(path)
                 )
             }

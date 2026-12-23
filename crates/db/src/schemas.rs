@@ -73,7 +73,7 @@ const KEYWORDS: &[&str] = &[
     "additionalProperties",
 ];
 const ANNOTATIONS: &[&str] = &["title", "description", "format", "default", "examples"];
-const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes"];
+const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes", "x-bodies"];
 
 /// One system schema.
 #[derive(Debug)]
@@ -83,6 +83,8 @@ pub struct Schema {
     pub json: Value,
     /// Fields with an expression index.
     pub indexes: Vec<String>,
+    /// Top-level fields too large to keep in the JSON copy (see [`crate::bodies`]).
+    pub bodies: Vec<String>,
 }
 
 static SCHEMAS: OnceLock<BTreeMap<String, Schema>> = OnceLock::new();
@@ -124,19 +126,23 @@ pub fn load(name: &str, text: &str) -> std::result::Result<Schema, String> {
     for (k, def) in &defs {
         check(def, &format!("$defs/{k}"), &defs, false)?;
     }
-    let indexes = match top.get("x-indexes") {
-        None => Vec::new(),
+    let paths = |key: &str| match top.get(key) {
+        None => Ok(Vec::new()),
         Some(Value::Array(fields)) => fields
             .iter()
             .map(|f| {
-                let f = f.as_str().ok_or("x-indexes lists field paths")?;
+                let f = f.as_str().ok_or(format!("{key} lists field paths"))?;
                 json_path(f).map_err(|e| e.to_string())?;
                 Ok(f.to_owned())
             })
-            .collect::<std::result::Result<_, String>>()?,
-        Some(_) => return Err("x-indexes lists field paths".into()),
+            .collect::<std::result::Result<Vec<String>, String>>(),
+        Some(_) => Err(format!("{key} lists field paths")),
     };
-    Ok(Schema { name: name.into(), json, indexes })
+    let (indexes, bodies) = (paths("x-indexes")?, paths("x-bodies")?);
+    if let Some(f) = bodies.iter().find(|f| f.contains('.') || f.starts_with(|c: char| c.is_ascii_digit())) {
+        return Err(format!("x-bodies lists top-level fields, not {f}"));
+    }
+    Ok(Schema { name: name.into(), json, indexes, bodies })
 }
 
 /// Fail on keywords this module doesn't implement, and on malformed ones.

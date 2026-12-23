@@ -1,7 +1,8 @@
 //! Times reads of a database through [`db::Store::open_reader`], which can't write,
 //! so it's safe beside a running dbd. `read-bench DB [ROUNDS] [CASE]` (only the case so
-//! named); `--fill N DB` makes
-//! a test database of N emails of about 55 KB. Prints no document contents.
+//! named); `--fill N DB` makes a test database of N emails of about 55 KB, and
+//! `--fill-apart` one that keeps their bodies apart (see [`db::bodies`]). Prints no
+//! document contents.
 use std::path::Path;
 use std::time::Instant;
 
@@ -9,8 +10,15 @@ use db::Store;
 use protocol::db::Query;
 use serde_json::{Value, json};
 
-fn fill(path: &str, n: usize) {
+fn fill(path: &str, n: usize, apart: bool) {
     let mut s = Store::open(Path::new(path)).unwrap();
+    if apart {
+        s.connection()
+            .execute_batch(
+                "INSERT INTO meta (key, value) VALUES ('bodies_split', 1); PRAGMA user_version = 12;",
+            )
+            .unwrap();
+    }
     for i in 0..n {
         // A page as maild keeps it: a tree of many small nodes, which take far more
         // memory parsed than as text.
@@ -27,8 +35,8 @@ fn fill(path: &str, n: usize) {
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
-    if a[0] == "--fill" {
-        return fill(&a[2], a[1].parse().unwrap());
+    if a[0].starts_with("--fill") {
+        return fill(&a[2], a[1].parse().unwrap(), a[0] == "--fill-apart");
     }
     let s = Store::open_reader(Path::new(&a[0])).unwrap();
     let rounds: usize = a.get(1).map_or(5, |r| r.parse().unwrap());

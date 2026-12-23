@@ -209,13 +209,14 @@ impl Store {
     }
 }
 
-/// Document `row`'s bytes: its Loro state, logged updates and JSON copy.
+/// Document `row`'s bytes: its Loro state, logged updates, JSON copy and bodies.
 pub(crate) fn doc_bytes(conn: &Connection, row: i64) -> Result<u64> {
     let n: Option<i64> = conn
         .query_row(
             "SELECT length(s.snapshot)
                     + (SELECT IFNULL(sum(length(bytes)), 0) FROM changes WHERE doc = ?1)
                     + IFNULL((SELECT octet_length(json) FROM doc_json WHERE doc = ?1), 0)
+                    + IFNULL((SELECT length(fields) FROM bodies WHERE doc = ?1), 0)
              FROM doc_state s WHERE s.doc = ?1",
             [row],
             |r| r.get(0),
