@@ -36,6 +36,7 @@ computer-link = { path = "../../../crates/computer-link" }
 mdns = { path = "../../../crates/mdns" }
 core-foundation = "0.10"
 core-graphics = "0.25"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
 
 # Picking files to send. An iPhone has only to-dos.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]

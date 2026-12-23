@@ -26,6 +26,7 @@ use core_graphics::event::{
     CGEvent, CGEventFlags, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
     CGEventType, CallbackResult, EventField, KeyCode,
 };
+use objc2_foundation::{NSActivityOptions, NSProcessInfo, ns_string};
 use protocol::scene::{InputButton, InputMods};
 
 use super::machine::{Happened, Layout, Rect, Verdict};
@@ -142,6 +143,19 @@ struct Tap {
 
 impl Tap {
     fn run(self, stop: &AtomicBool, tell: SyncSender<Option<CFRunLoop>>) {
+        // The app is in the background while it's of use, where macOS would slow it down,
+        // and the device's pointer with it (App Nap). The Mac may still go to sleep.
+        let info = NSProcessInfo::processInfo();
+        let prompt = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep;
+        let prompt = prompt | NSActivityOptions::LatencyCritical;
+        let reason = ns_string!("Sharing the mouse and keyboard");
+        let activity = info.beginActivityWithOptions_reason(prompt, reason);
+        self.watch(stop, tell);
+        // SAFETY: it's the one begun above, ended once.
+        unsafe { info.endActivity(&activity) };
+    }
+
+    fn watch(self, stop: &AtomicBool, tell: SyncSender<Option<CFRunLoop>>) {
         let tap = std::rc::Rc::new(self);
         let events = vec![
             CGEventType::MouseMoved,
