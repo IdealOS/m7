@@ -3,6 +3,8 @@
 // running the window alone in a browser.
 
 import { spliced } from "../../../apps/editor/src/text.ts";
+import { LIBRARY_TYPES, libraryTitle } from "./library.ts";
+import type { Kind, Next, Page } from "./library.ts";
 import type { Doc } from "./sdk-types.ts";
 
 export type Patch = Record<string, unknown>;
@@ -13,6 +15,8 @@ export interface LastSync {
   received: number;
   changed: number;
   skipped: number;
+  /** Files it learned the whereabouts of. */
+  files: number;
 }
 
 export interface SyncStatus {
@@ -48,6 +52,26 @@ export interface Spliced {
   doc: Doc;
 }
 
+/** A view a query can read, and its columns. */
+export interface View {
+  name: string;
+  columns: string[];
+}
+
+export interface QueryResult {
+  columns: string[];
+  rows: unknown[][];
+  /** There were more rows than it gives. */
+  truncated: boolean;
+}
+
+/** How much of a document's file has been downloaded, in bytes. */
+export interface FileProgress {
+  id: string;
+  done: number;
+  total: number;
+}
+
 export interface Backend {
   /** The document types it syncs. An iPhone has no notes yet. */
   types(): Promise<string[]>;
@@ -61,6 +85,21 @@ export interface Backend {
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
   syncNow(): Promise<void>;
+  /** The library's documents of `kind`, a page at a time; `within` an album or playlist, only what's in it. */
+  library(kind: Kind, within?: string, next?: Next): Promise<Page>;
+  searchLibrary(kind: Kind, text: string): Promise<Doc[]>;
+  /** A document of any type the window can show. */
+  libraryDoc(id: string): Promise<Doc | null>;
+  views(): Promise<View[]>;
+  /** The answer to a query that only reads. */
+  query(sql: string): Promise<QueryResult>;
+  /** Where the picture that's blob `hash` can be loaded from. It's downloaded if it isn't here. */
+  pictureUrl(hash: string): string;
+  /** Download what's shown of a photo large, so its picture loads at once. */
+  fetchPicture(id: string): Promise<void>;
+  /** Open a document's file in its Mac app, or show it in the Finder. */
+  openFile(id: string, inFinder: boolean): Promise<void>;
+  onFileProgress(f: (p: FileProgress) => void): () => void;
   /** Calls `f` when sync brought changes in; returns a function that stops it. */
   onDocsChanged(f: () => void): () => void;
   onSyncStatus(f: (s: SyncStatus) => void): () => void;
@@ -89,12 +128,47 @@ export async function tauriBackend(): Promise<Backend> {
     syncNow: async () => {
       await invoke("sync_now");
     },
+    library: (kind, within, next) => invoke<Page>("library", { kind, within, next }),
+    searchLibrary: (kind, text) => invoke<Doc[]>("search_library", { kind, text }),
+    libraryDoc: (id) => invoke<Doc | null>("library_doc", { id }),
+    views: () => invoke<View[]>("views"),
+    query: (sql) => invoke<QueryResult>("query", { sql }),
+    pictureUrl: (hash) => `library://localhost/${hash}`,
+    fetchPicture: async (id) => {
+      await invoke("fetch_picture", { id });
+    },
+    openFile: async (id, inFinder) => {
+      await invoke("open_file", { id, inFinder });
+    },
+    onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
     onDocsChanged: (f) => subscribe<null>("docs-changed", () => f()),
     onSyncStatus: (f) => subscribe<SyncStatus>("sync-status", f),
   };
 }
 
 const NOTE = "TextDocument";
+const TODO_TYPES = ["Todo", "Project", "Area"];
+
+/** What the library needs besides documents, when they're in memory. */
+export interface MemoryLibrary {
+  /** Pictures' addresses, by hash. */
+  pictures?: Record<string, string>;
+  views?: View[];
+  /** Answers a query, or throws saying why not. */
+  answer?: (sql: string, docs: Doc[]) => QueryResult;
+  /** Documents in a page. */
+  page?: number;
+}
+
+const OF_KIND: Record<Kind, string[]> = {
+  everything: LIBRARY_TYPES,
+  photos: ["Image"],
+  documents: ["Document"],
+  music: ["Track"],
+  videos: ["Video"],
+  albums: ["Album"],
+  playlists: ["Playlist"],
+};
 
 export interface MemoryBackend extends Backend {
   /** A change from another device: as if sync had just brought it in. */
@@ -102,7 +176,11 @@ export interface MemoryBackend extends Backend {
 }
 
 /** Documents in memory: tests, and the window alone in a browser (`npm run dev`). */
-export function memoryBackend(seed: Doc[] = [], now: () => number = Date.now): MemoryBackend {
+export function memoryBackend(
+  seed: Doc[] = [],
+  now: () => number = Date.now,
+  library: MemoryLibrary = {},
+): MemoryBackend {
   const docs = new Map(seed.map((d) => [d.id, structuredClone(d)]));
   let n = 0;
   const id = () => `0193a0a0-0000-7000-8000-${String(++n).padStart(12, "0")}`;
@@ -118,10 +196,25 @@ export function memoryBackend(seed: Doc[] = [], now: () => number = Date.now): M
     return structuredClone(next);
   };
   const listeners = new Set<() => void>();
+  const ofKind = (kind: Kind) => {
+    const taken = (d: Doc) => (typeof d.data.taken === "number" ? d.data.taken : 0);
+    const found = every((d) => OF_KIND[kind].includes(d.type));
+    if (kind === "photos") return found.sort((a, b) => taken(b) - taken(a));
+    const byTitle = kind === "music" || kind === "albums" || kind === "playlists";
+    return found.sort((a, b) =>
+      byTitle ? libraryTitle(a).localeCompare(libraryTitle(b)) : b.created - a.created || (a.id < b.id ? 1 : -1),
+    );
+  };
+  /** The documents an album or playlist links to. */
+  const inside = (id: string) => {
+    const { photos, tracks } = docs.get(id)?.data ?? {};
+    const links = (photos ?? tracks ?? []) as { $link: string }[];
+    return links.flatMap(({ $link }) => every((d) => d.id === $link));
+  };
   let status: SyncStatus = { joined: false, busy: false };
   return {
-    types: async () => ["Todo", "Project", "Area", NOTE],
-    docs: async () => every((d) => d.type !== NOTE),
+    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES],
+    docs: async () => every((d) => TODO_TYPES.includes(d.type)),
     notes: async () => every((d) => d.type === NOTE),
     splice: async ({ id, field, base, at, delete: del, insert }) => {
       const d = docs.get(id);
@@ -144,12 +237,48 @@ export function memoryBackend(seed: Doc[] = [], now: () => number = Date.now): M
     update: async (docId, patch) => {
       const d = docs.get(docId);
       if (!d) throw new Error(`no document ${docId}`);
-      if (d.type === NOTE) throw new Error("a note's text is edited with splice");
+      if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
       return change(d, patch);
     },
     remove: async (docId) => {
       if (!docs.delete(docId)) throw new Error(`no document ${docId}`);
     },
+    library: async (kind, within, next) => {
+      const all = within ? inside(within) : ofKind(kind);
+      const from = next?.at ?? 0;
+      const to = from + (library.page ?? 120);
+      return { docs: all.slice(from, to), next: to < all.length ? { at: to } : undefined };
+    },
+    searchLibrary: async (kind, text) => {
+      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+      const said = (d: Doc) =>
+        Object.values(d.data)
+          .filter((v) => typeof v === "string")
+          .join(" ")
+          .toLowerCase();
+      return ofKind(kind).filter((d) =>
+        words.every((w) =>
+          said(d)
+            .split(/\W+/)
+            .some((s) => s.startsWith(w)),
+        ),
+      );
+    },
+    libraryDoc: async (id) => structuredClone(docs.get(id)) ?? null,
+    views: async () => library.views ?? [],
+    query: async (sql) => {
+      if (!library.answer) throw new Error("There's nothing to query.");
+      return library.answer(
+        sql,
+        every(() => true),
+      );
+    },
+    pictureUrl: (hash) => library.pictures?.[hash] ?? `data:,${hash}`,
+    fetchPicture: async () => {},
+    openFile: async () => {
+      throw new Error("These are samples, with no files to open.");
+    },
+    onFileProgress: () => () => {},
     status: async () => status,
     join: async (p) => {
       if (!p.server.startsWith("https://")) throw new Error("the backup server's address must start with https://");
