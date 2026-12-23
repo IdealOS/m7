@@ -539,6 +539,14 @@ const ATTACH = Symbol("attach");
 export interface ScrollProps extends StackProps {
   /** Scrolls it from the app: see {@link scrollControl}. */
   control?: ScrollControl;
+  /**
+   * A name for what it shows now, for a view that shows one thing after
+   * another (a browser's pages). When it changes, the view remembers how far
+   * the old one was scrolled, and goes to where the new one was left, or to
+   * its top if it hasn't shown it. Change it together with the content, from
+   * the same signal, so the place isn't cut to the old content's length.
+   */
+  place?: Prop<string>;
 }
 
 /** A column that scrolls (wheel, or drag with momentum) when its content is taller. */

@@ -2003,12 +2003,9 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
         }),
       ),
       label({ text: "Sync", size: 15, weight: "bold" }),
-      muted("To-dos and notes sync every minute with the other devices in this vault, encrypted like backups. Pictures in notes stay on this device for now."),
-      hstack(
-        { gap: 8, align: "center" },
-        ...SYNC_KINDS.map((kind) => toggle({ label: kind.label, checked: () => kindSyncs(sync(), kind), onChange: (on) => syncSettings(kind, on) })),
-        button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() }),
-      ),
+      muted("What's on here syncs every minute with the other devices in this vault, encrypted like backups. They download a photo, song or document when it's opened."),
+      ...SYNC_KINDS.map((kind) => toggle({ label: kind.label, checked: () => kindSyncs(sync(), kind), onChange: (on) => syncSettings(kind, on) })),
+      hstack({ gap: 8 }, button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() })),
       note(() => {
         const s = sync();
         return s ? syncLine(s, (ms) => dateTimeText(ms)) : "";

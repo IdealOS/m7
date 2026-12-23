@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::{Result, Store, bodies, loro_json};
+use crate::{Error, Result, Store, bodies, loro_json};
 use protocol::db::{FIND_BODY_MIN_CHARS, FindParams, Hit, MAX_FIND_LIMIT, Matched};
 
 /// The table, created by migration 10. Documents there already get their
@@ -201,7 +201,12 @@ impl Store {
     /// Documents for a search box as the user types: those whose title matches,
     /// best first, then those matching anywhere (see [`FindParams`]).
     pub fn find(&self, p: &FindParams) -> Result<Vec<Hit>> {
-        find_in(&self.conn, p)
+        find_in(&self.conn, p, Bounds::NONE)
+    }
+
+    /// [`Store::find`] within `bounds`.
+    pub fn find_within(&self, p: &FindParams, bounds: Bounds) -> Result<Vec<Hit>> {
+        find_in(&self.conn, p, bounds)
     }
 
     /// Documents containing every word of `text`, best matches first, optionally
@@ -213,6 +218,18 @@ impl Store {
         limit: u32,
         fields: &[String],
     ) -> Result<Vec<Hit>> {
+        self.search_within(text, doc_type, limit, fields, Bounds::NONE)
+    }
+
+    /// [`Store::search`] within `bounds`.
+    pub fn search_within(
+        &self,
+        text: &str,
+        doc_type: Option<&str>,
+        limit: u32,
+        fields: &[String],
+        bounds: Bounds,
+    ) -> Result<Vec<Hit>> {
         let Some(words) = crate::query::fts_words(text) else { return Ok(Vec::new()) };
         let limit = limit.min(protocol::db::MAX_QUERY_LIMIT);
         let mut stmt = self.conn.prepare_cached(
@@ -223,13 +240,27 @@ impl Store {
         let rows = stmt.query_map(params![words, doc_type, limit], |r| Ok((r.get(0)?, Matched::Body)))?;
         let found: Vec<(i64, Matched)> = rows.collect::<rusqlite::Result<_>>()?;
         let lower: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
-        read_hits(&self.conn, &found, &lower, fields)
+        read_hits(&self.conn, &found, &lower, fields, bounds)
     }
+}
+
+/// Which documents found may be read, and how much of them.
+#[derive(Clone, Copy)]
+pub struct Bounds<'a> {
+    /// Whether the document with this id may be in the answer. The others are left out
+    /// before anything of them is kept.
+    pub allowed: &'a dyn Fn(&str) -> bool,
+    /// Past this many bytes of `fields` and titles it's [`Error::TooBig`].
+    pub most: usize,
+}
+
+impl Bounds<'_> {
+    pub const NONE: Bounds<'static> = Bounds { allowed: &|_| true, most: usize::MAX };
 }
 
 /// [`Store::find`] on any connection with the store's tables, for `find-bench`,
 /// which reads a live database through an attached copy.
-pub fn find_in(conn: &Connection, p: &FindParams) -> Result<Vec<Hit>> {
+pub fn find_in(conn: &Connection, p: &FindParams, bounds: Bounds) -> Result<Vec<Hit>> {
     let Some(words) = Words::parse(&p.text) else { return Ok(Vec::new()) };
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_FIND_LIMIT);
     let fts = words.fts();
@@ -269,7 +300,7 @@ pub fn find_in(conn: &Connection, p: &FindParams) -> Result<Vec<Hit>> {
         )?;
     }
     let lower = words.lowercase();
-    let mut hits = read_hits(conn, &found, &lower, &p.fields)?;
+    let mut hits = read_hits(conn, &found, &lower, &p.fields, bounds)?;
     // Titles that start with what was typed first ("di": "Dinner with Sam"
     // before "Jo Dinsmore"), otherwise in rank order. Title hits come before
     // body hits, and a stable sort keeps them there.
@@ -289,6 +320,7 @@ fn read_hits(
     found: &[(i64, Matched)],
     lower: &[String],
     fields: &[String],
+    bounds: Bounds,
 ) -> Result<Vec<Hit>> {
     let mut sql = String::from("SELECT d.id, d.type, d.updated");
     for f in TITLES {
@@ -316,9 +348,13 @@ fn read_hits(
     sql.push_str(" FROM documents d JOIN doc_json j ON j.doc = d.doc WHERE d.doc = ?1");
     let mut stmt = conn.prepare_cached(&sql)?;
     let mut hits = Vec::with_capacity(found.len());
+    let mut bytes = 0;
     for &(row, matched) in found {
         let mut rows = stmt.query(params![row, matched == Matched::Body])?;
         let Some(r) = rows.next()? else { continue };
+        if !(bounds.allowed)(r.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?) {
+            continue;
+        }
         let mut title = None;
         for i in 0..TITLES.len() {
             title = title.or(r.get::<_, Option<String>>(3 + i)?.filter(|s| !s.is_empty()));
@@ -338,12 +374,22 @@ fn read_hits(
         let mut data = Map::new();
         if picks {
             for (i, f) in fields.iter().enumerate() {
+                let text = r.get_ref(first_field + i)?.as_str_or_null().map_err(rusqlite::Error::from)?;
+                bytes += text.map_or(0, str::len);
+                if bytes > bounds.most {
+                    break;
+                }
                 data.extend(column(first_field + i)?.map(|v| (f.clone(), v)));
             }
         } else if let Some(json) = r.get_ref(first_field)?.as_str_or_null().map_err(rusqlite::Error::from)? {
             let apart = r.get_ref(first_field + 1)?.as_blob_or_null().map_err(rusqlite::Error::from)?;
             let mut whole = bodies::whole(json, apart)?;
             data.extend(fields.iter().filter_map(|f| whole.remove_entry(f)));
+            bytes += serde_json::to_string(&data).map_or(0, |s| s.len());
+        }
+        bytes += title.as_ref().map_or(0, String::len);
+        if bytes > bounds.most {
+            return Err(Error::TooBig { most: bounds.most });
         }
         let (id, doc_type, updated) = (r.get(0)?, r.get(1)?, r.get(2)?);
         hits.push(Hit { id, doc_type, updated, matched, title, snippet, data });

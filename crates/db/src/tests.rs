@@ -981,6 +981,61 @@ fn apply(list: &mut Vec<Doc>, event: WatchEvent) {
 
 use protocol::db::WatchEvent;
 
+/// [`crate::Watches`], with what it sends collected and read.
+struct Watches(crate::Watches);
+
+impl Watches {
+    fn new(s: &Store) -> crate::Result<Watches> {
+        Ok(Watches(crate::Watches::new(s)?))
+    }
+
+    /// The first part of a result that's only one.
+    fn add(&mut self, s: &Store, key: u64, q: Query) -> crate::Result<WatchEvent> {
+        let mut parts = self.add_parts(s, key, q)?;
+        assert_eq!(parts.len(), 1);
+        Ok(parts.remove(0))
+    }
+
+    fn add_parts(&mut self, s: &Store, key: u64, q: Query) -> crate::Result<Vec<WatchEvent>> {
+        let mut sent = Vec::new();
+        self.0.add(s, key, q, &mut |at, part| {
+            assert_eq!(at, key);
+            sent.push(read_event(part.unwrap()));
+        })?;
+        Ok(sent)
+    }
+
+    fn refresh(&mut self, s: &Store) -> crate::Result<Vec<(u64, crate::Result<WatchEvent>)>> {
+        let mut sent = Vec::new();
+        self.0.refresh(s, &mut |key, part| sent.push((key, part.map(read_event))))?;
+        Ok(sent)
+    }
+
+    fn remove(&mut self, key: u64) -> bool {
+        self.0.remove(key)
+    }
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn stats(&self) -> (u64, u64) {
+        self.0.stats()
+    }
+}
+
+fn more(event: &WatchEvent) -> bool {
+    matches!(event, WatchEvent::Initial { more: true, .. } | WatchEvent::Diff { more: true, .. })
+}
+
+fn read_event(json: String) -> WatchEvent {
+    serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+}
+
 #[test]
 fn live_queries_report_what_changed() {
     let mut s = Store::open_in_memory().unwrap();
@@ -1172,16 +1227,98 @@ fn a_change_that_moves_nothing_is_patched_into_a_live_query_not_rerun() {
     assert_eq!(w.stats().1, before + 2);
 }
 
+/// A result or change over the size of a part comes in several, all but the last
+/// marked `more`: an initial and then what to add, and of a change what's gone and the
+/// order at the end. A document bigger than a part goes alone.
+#[test]
+fn big_live_query_results_and_changes_come_in_parts() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches(crate::Watches::with_part_bytes(&s, 1000).unwrap());
+    let note = |n: i64, size: usize| obj(json!({"n": n, "text": "x".repeat(size)}));
+    let made: Vec<Doc> = [(0, 300), (1, 300), (2, 5000), (3, 300), (4, 300), (5, 300)]
+        .map(|(n, size)| s.create("Note", &note(n, size), "t").unwrap())
+        .into();
+    let q = Query { order_by: vec![OrderBy("n".into(), Direction::Asc)], ..Query::all("Note") };
+    let first = w.add_parts(&s, 1, q.clone()).unwrap();
+    let sizes: Vec<usize> = first
+        .iter()
+        .map(|p| match p {
+            WatchEvent::Initial { docs, .. } => docs.len(),
+            WatchEvent::Diff { added, .. } => added.len(),
+        })
+        .collect();
+    assert_eq!(sizes, [2, 1, 2, 1]);
+    assert_eq!(first.iter().map(more).collect::<Vec<_>>(), [true, true, true, false]);
+    let mut list = vec![made[0].clone()]; // what an `Initial` replaces
+    first.into_iter().for_each(|p| apply(&mut list, p));
+    assert_eq!(list, made);
+
+    s.delete(&made[3].id, "t").unwrap();
+    s.update(&made[0].id, &note(9, 600), "t").unwrap();
+    for n in 6..9 {
+        s.create("Note", &note(n, 600), "t").unwrap();
+    }
+    let parts: Vec<WatchEvent> = w.refresh(&s).unwrap().into_iter().map(|(_, p)| p.unwrap()).collect();
+    assert_eq!(parts.iter().map(more).collect::<Vec<_>>(), [true, true, true, false]);
+    for (i, p) in parts.iter().enumerate() {
+        let WatchEvent::Diff { removed, order, .. } = p else { panic!("{p:?}") };
+        assert_eq!((removed.len(), order.is_some()), if i == 3 { (1, true) } else { (0, false) });
+    }
+    parts.into_iter().for_each(|p| apply(&mut list, p));
+    assert_eq!(list, s.query(&q).unwrap());
+}
+
+/// Regression (Pi, 2026-12-22): a query for 500 whole emails read and parsed them all
+/// (568 MB), only for the bus to refuse the answer. It stops at the first document
+/// that takes the answer over the most there may be.
+#[test]
+fn an_answer_too_big_to_send_stops_being_read() {
+    let mut s = Store::open_in_memory().unwrap();
+    for n in 0..20 {
+        s.create("Note", &obj(json!({"n": n, "text": "x".repeat(1000)})), "t").unwrap();
+    }
+    let q = Query::all("Note");
+    let whole = s.query_json(&q, usize::MAX).unwrap().len();
+    assert_eq!(s.query_json(&q, whole).unwrap().len(), whole, "one that just fits");
+    assert!(matches!(s.query_json(&q, whole - 1), Err(Error::TooBig { .. })));
+    // Reading any further would fail differently.
+    s.connection().execute("UPDATE doc_json SET json = '\"x\"' WHERE doc = 8", []).unwrap();
+    assert!(matches!(s.query_json(&q, 5000), Err(Error::TooBig { most: 5000 })));
+    assert!(matches!(s.query_json(&q, whole), Err(Error::Invalid(_))));
+}
+
+/// Search answers have the same limit, counting only what the caller may read.
+#[test]
+fn search_answers_too_big_to_send_stop_being_read() {
+    use crate::find::Bounds;
+    let mut s = Store::open_in_memory().unwrap();
+    let ids: Vec<String> = (0..10)
+        .map(|_| s.create("Note", &obj(json!({"text": "apple ".repeat(200)})), "t").unwrap().id)
+        .collect();
+    let fields = ["text".to_string()];
+    let search = |bounds: Bounds| s.search_within("apple", None, 10, &fields, bounds);
+    let all = |_: &str| true;
+    assert_eq!(search(Bounds { allowed: &all, most: 20_000 }).unwrap().len(), 10);
+    assert!(matches!(search(Bounds { allowed: &all, most: 5000 }), Err(Error::TooBig { .. })));
+    let two = |id: &str| ids[..2].iter().any(|i| i == id);
+    assert_eq!(search(Bounds { allowed: &two, most: 5000 }).unwrap().len(), 2);
+    let p = protocol::db::FindParams { text: "apple".into(), fields: fields.to_vec(), ..Default::default() };
+    assert!(matches!(s.find_within(&p, Bounds { allowed: &all, most: 5000 }), Err(Error::TooBig { .. })));
+}
+
 /// Random writes to random live queries (filters, orders, limits), refreshing
 /// after random batches: applying every part to a client's copy always gives
-/// what running the query again gives. `DB_FUZZ_SEEDS=n` runs more.
+/// what running the query again gives, and so does [`Store::query_json`].
+/// `DB_FUZZ_SEEDS=n` runs more.
 #[test]
 fn live_query_parts_rebuild_the_result() {
     let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
     for seed in 0..seeds {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         let mut s = Store::open_in_memory().unwrap();
-        let mut w = Watches::new(&s).unwrap();
+        // Some in many parts, of a document or a few each.
+        let part_bytes = [crate::live::PART_BYTES, 1, 400][(seed % 3) as usize];
+        let mut w = Watches(crate::Watches::with_part_bytes(&s, part_bytes).unwrap());
         let mut queries = Vec::new();
         let mut lists: Vec<Vec<Doc>> = Vec::new();
         for key in 0..6u64 {
@@ -1201,7 +1338,9 @@ fn live_query_parts_rebuild_the_result() {
                 ..Query::all("T")
             };
             let mut list = Vec::new();
-            apply(&mut list, w.add(&s, key, q.clone()).unwrap());
+            for part in w.add_parts(&s, key, q.clone()).unwrap() {
+                apply(&mut list, part);
+            }
             queries.push(q);
             lists.push(list);
         }
@@ -1242,11 +1381,18 @@ fn live_query_parts_rebuild_the_result() {
             }
             sets.push(s.newest_change_set().unwrap());
             if rng.below(4) == 0 {
-                for (key, part) in w.refresh(&s).unwrap() {
-                    apply(&mut lists[key as usize], part.unwrap());
+                let parts = w.refresh(&s).unwrap();
+                for (i, (key, part)) in parts.iter().enumerate() {
+                    let part = part.as_ref().unwrap();
+                    let last = parts.get(i + 1).is_none_or(|next| next.0 != *key);
+                    assert_eq!(more(part), !last, "seed {seed} step {step}: {parts:?}");
+                    apply(&mut lists[*key as usize], part.clone());
                 }
                 for (key, q) in queries.iter().enumerate() {
-                    assert_eq!(lists[key], s.query(q).unwrap(), "seed {seed} step {step} query {key}: {q:?}");
+                    let docs = s.query(q).unwrap();
+                    assert_eq!(lists[key], docs, "seed {seed} step {step} query {key}: {q:?}");
+                    let json = serde_json::to_string(&protocol::db::DocsResult { docs }).unwrap();
+                    assert_eq!(s.query_json(q, usize::MAX).unwrap(), json, "seed {seed} step {step}: {q:?}");
                 }
             }
         }
@@ -2617,6 +2763,45 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert!(x["title"] == "Buy oat milk" || x["title"] == "Buy soy milk");
     // An import is a change set from the other device, in history.
     assert!(b.history(&todo.id).unwrap().iter().any(|v| v.origin == "sync:a"));
+}
+
+#[test]
+fn sync_keeps_when_documents_were_changed() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let title = |t: &str| obj(json!({"title": t}));
+    let ids: Vec<String> =
+        ["one", "two", "three"].map(|t| a.create("Todo", &title(t), "test").unwrap().id).into();
+    let date = |s: &Store, id: &str, at: i64| {
+        s.conn.execute("UPDATE documents SET updated = ?2 WHERE id = ?1", params![id, at]).unwrap();
+    };
+    for (id, at) in ids.iter().zip([3000, 1000, 2000]) {
+        date(&a, id, at);
+    }
+    let updated = |s: &Store, id: &str| s.get(id).unwrap().updated;
+    exchange(&mut a, &mut b);
+    for id in &ids {
+        assert_eq!(updated(&b, id), updated(&a, id));
+    }
+
+    // Edited apart: both end at the later edit's time, or just past their own.
+    a.update(&ids[0], &title("earlier"), "test").unwrap();
+    b.update(&ids[0], &obj(json!({"notes": "later"})), "test").unwrap();
+    date(&a, &ids[0], 5000);
+    date(&b, &ids[0], 6000);
+    exchange(&mut a, &mut b);
+    assert_eq!((updated(&a, &ids[0]), updated(&b, &ids[0])), (6000, 6001));
+
+    // A clock that's ahead, and a device that doesn't say.
+    let before = now_ms();
+    a.update(&ids[1], &title("tomorrow"), "test").unwrap();
+    a.update(&ids[2], &title("unsaid"), "test").unwrap();
+    date(&a, &ids[1], before + 86_400_000);
+    let mut out = a.sync_outgoing(10).unwrap();
+    out.records.iter_mut().filter(|r| r.id == ids[2]).for_each(|r| r.updated = None);
+    for r in &out.records {
+        assert!(b.sync_import(r, "sync:a").unwrap());
+        assert!((before..=now_ms()).contains(&updated(&b, &r.id)));
+    }
 }
 
 #[test]

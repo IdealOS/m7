@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { WebLitePage } from "../../../sdk/src/protocol.ts";
-import { addressOf, canGoBack, canGoForward, current, emptyHistory, history, MAX_HISTORY, recentPages, shortAddress, STARTS, stepScale, type HistoryAction } from "../src/weblite.ts";
+import { addressOf, canGoBack, canGoForward, current, currentVisit, emptyHistory, history, MAX_HISTORY, recentPages, shortAddress, STARTS, stepScale, type HistoryAction } from "../src/weblite.ts";
 
 const after = (...actions: HistoryAction[]) => actions.reduce(history, emptyHistory);
 const visit = (url: string): HistoryAction => ({ kind: "visit", url });
@@ -33,9 +33,23 @@ test("back and forward go through the pages visited", () => {
   assert.equal(canGoForward(history(h, visit("d"))), false);
 });
 
+test("each visit has a name of its own, found again by going back", () => {
+  let h = after(visit("a"), visit("b"), visit("c"));
+  const [a, b, c] = [0, 1, 2].map((at) => currentVisit({ ...h, at }));
+  assert.equal(new Set([a, b, c]).size, 3);
+  h = history(history(h, { kind: "back" }), { kind: "back" });
+  assert.equal(currentVisit(h), a);
+  // A new visit to a page that was ahead isn't the old one.
+  h = history(h, visit("b"));
+  assert.ok(![a, b, c].includes(currentVisit(h)));
+  assert.equal(currentVisit(history(h, { kind: "arrived", url: "b2" })), currentVisit(h), "a redirect is the same visit");
+  assert.equal(currentVisit(history(h, { kind: "back" })), a);
+  assert.equal(currentVisit(emptyHistory), "0");
+});
+
 test("a redirect changes where the page is, not what's round it", () => {
   const h = history(after(visit("a"), visit("b")), { kind: "arrived", url: "b2" });
-  assert.deepEqual(h, { urls: ["a", "b2"], at: 1 });
+  assert.deepEqual(h, { urls: ["a", "b2"], at: 1, ids: [1, 2] });
   assert.equal(history(emptyHistory, { kind: "arrived", url: "x" }), emptyHistory);
 });
 
@@ -47,7 +61,7 @@ test("history is bounded", () => {
 
 test("the last few pages are kept, newest shown last to go", () => {
   const recent = recentPages(2);
-  const shown = (url: string) => ({ page: { url, htmlTree: null, pictures: [] } satisfies WebLitePage, images: {} });
+  const shown = (url: string) => ({ visit: "1", page: { url, htmlTree: null, pictures: [] } satisfies WebLitePage, images: {} });
   recent.keep(shown("a"));
   recent.keep(shown("b"));
   recent.keep(shown("a"));

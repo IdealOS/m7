@@ -117,7 +117,7 @@ fn main() -> Result<()> {
             let mut hits = Vec::new();
             for _ in 0..c.runs {
                 let t = Instant::now();
-                hits = find_in(&conn, &p)?;
+                hits = find_in(&conn, &p, db::find::Bounds::NONE)?;
                 times.push(t.elapsed());
             }
             times.sort();

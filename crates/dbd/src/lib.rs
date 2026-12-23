@@ -28,6 +28,7 @@
 //! requests; only recording the finished blob waits its turn.
 
 use bus_client::{Client, Incoming};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -36,26 +37,27 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use db::access::Scope;
+use db::find::Bounds;
 use db::{Blobs, Error, Store, Watches};
 use protocol::BusError;
-use protocol::bus::{Sender, code as bus_code, valid_app_id};
+use protocol::bus::{MAX_FRAME_BYTES, Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, BodiesParams, BodiesResult, CacheBlobParams,
     CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult, CreateParams,
-    DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams, EraseResult, FieldChangeInfo,
-    FindParams, FindResult, GoBackParams, GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo,
-    LinksResult, MAX_BLOB_BYTES, MAX_ERASE, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams,
-    MissingBlobsResult, PinParams, Query, RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES,
-    SchemasResult, SearchParams, SearchResult, SpliceParams, StatsResult, SyncImportParams, SyncImported,
-    SyncOutgoing, SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
+    DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, EraseParams, EraseResult, FieldChangeInfo, FindParams,
+    FindResult, GoBackParams, GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult,
+    MAX_BLOB_BYTES, MAX_ERASE, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult,
+    PinParams, Query, RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams,
+    SearchResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
+    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
     TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
-    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
+    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 mod backgrounds;
 mod disk;
@@ -261,25 +263,6 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
                 db::sql::VIEWS.iter().filter(|v| scope.read(v.1).is_empty()).map(|v| v.0).collect();
             run_sql(store, params, &allowed)
         }
-        method::QUERY => {
-            let q = scope.query(&parse::<Query>(params)?);
-            reply(store.query(&q).map(|docs| DocsResult { docs }))
-        }
-        method::SEARCH => {
-            // Found, then filtered, so an app may get fewer than `limit`.
-            let p: SearchParams = parse(params)?;
-            let found = store
-                .search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT), &p.fields)
-                .map_err(err)?;
-            let docs = found.into_iter().filter(|d| check(store, scope, &d.id, false).is_ok()).collect();
-            reply(Ok(SearchResult { docs }))
-        }
-        method::FIND => {
-            // Found, then filtered, as `search` is.
-            let found = store.find(&parse::<FindParams>(params)?).map_err(err)?;
-            let hits = found.into_iter().filter(|h| check(store, scope, &h.id, false).is_ok()).collect();
-            reply(Ok(FindResult { hits }))
-        }
         method::LINKS => {
             let id = parse::<IdParams>(params.clone())?.id;
             check(store, scope, &id, false)?;
@@ -340,13 +323,57 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
     }
 }
 
+/// What `caller` may read: only some of it, for an app.
+fn reads(caller: &Caller, grants: &Grants) -> Result<Option<Scope>, BusError> {
+    match caller {
+        Caller::System(_) => Ok(None),
+        Caller::App(app) => Ok(Some(scope(app, grants))),
+        Caller::ViewAs { by, app } => may_view(by, grants).map(|()| Some(scope(app, grants))),
+    }
+}
+
+/// `q` as `caller` may run it: an app's finds only what it may read.
+fn scoped(caller: &Caller, grants: &Grants, q: &Query) -> Result<Query, BusError> {
+    Ok(reads(caller, grants)?.map_or_else(|| q.clone(), |s| s.query(q)))
+}
+
+/// `query`, `search` or `find`, whose answers can hold many documents: as JSON of at
+/// most a bus message. Reading stops once it's more than that, which can't be sent.
+fn read_many(
+    store: &Store,
+    caller: &Caller,
+    grants: &Grants,
+    method: &str,
+    params: Value,
+) -> Result<String, BusError> {
+    let most = MAX_FRAME_BYTES as usize;
+    if method == method::QUERY {
+        let q = scoped(caller, grants, &parse(params)?)?;
+        return store.query_json(&q, most).map_err(err);
+    }
+    // Found, then filtered, so an app may get fewer than `limit`.
+    let scope = reads(caller, grants)?;
+    let allowed = |id: &str| scope.as_ref().is_none_or(|s| check(store, s, id, false).is_ok());
+    let bounds = Bounds { allowed: &allowed, most };
+    let json = if method == method::SEARCH {
+        let p: SearchParams = parse(params)?;
+        let limit = p.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
+        let docs = store.search_within(&p.text, p.doc_type.as_deref(), limit, &p.fields, bounds);
+        serde_json::to_string(&SearchResult { docs: docs.map_err(err)? })
+    } else {
+        let hits = store.find_within(&parse::<FindParams>(params)?, bounds).map_err(err)?;
+        serde_json::to_string(&FindResult { hits })
+    };
+    Ok(json.expect("db results serialize"))
+}
+
 fn from_value<T: DeserializeOwned>(v: Value) -> T {
     serde_json::from_value(v).expect("db results parse")
 }
 
 /// A store error as the bus error it's answered with.
 fn err(e: Error) -> BusError {
-    reply_err(e).expect_err("an error")
+    reply::<()>(Err(e)).expect_err("an error")
 }
 
 /// `sql` over the views in `allowed`.
@@ -376,14 +403,6 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
             let set = store.delete(&parse::<IdParams>(params)?.id, origin);
             reply(set.map(|change_set| UndoResult { change_set }))
         }
-        method::QUERY => reply(store.query(&parse::<Query>(params)?).map(|docs| DocsResult { docs })),
-        method::SEARCH => {
-            let p: SearchParams = parse(params)?;
-            let limit = p.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
-            let docs = store.search(&p.text, p.doc_type.as_deref(), limit, &p.fields);
-            reply(docs.map(|docs| SearchResult { docs }))
-        }
-        method::FIND => reply(store.find(&parse::<FindParams>(params)?).map(|hits| FindResult { hits })),
         method::HISTORY => {
             let versions = store.history(&parse::<IdParams>(params)?.id).map(|versions| HistoryResult {
                 versions: versions
@@ -488,6 +507,7 @@ fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
         Err(e @ Error::NotFound(_)) => Err(error(code::NOT_FOUND, e.to_string())),
         Err(Error::Denied(why)) => Err(denied(why)),
         Err(Error::Invalid(why)) => Err(error(bus_code::BAD_REQUEST, why)),
+        Err(e @ Error::TooBig { .. }) => Err(error(bus_code::LIMIT_EXCEEDED, e.to_string())),
         Err(e @ Error::Busy) => Err(error(code::BUSY, e.to_string())),
         Err(e) => {
             log::error!("dbd: {e}");
@@ -561,12 +581,19 @@ impl Config {
     }
 }
 
-type Reply = oneshot::Sender<Result<Value, BusError>>;
+/// The result of a request.
+enum Answer {
+    Value(Value),
+    /// JSON text, for one that can be big: parsed it takes some 20 times the memory.
+    Json(String),
+}
+
+type Reply = oneshot::Sender<Result<Answer, BusError>>;
 
 /// Work for the store's thread.
 enum Job {
     /// An ordinary request.
-    Call { caller: Caller, method: String, params: Value, reply: oneshot::Sender<Result<Value, BusError>> },
+    Call { caller: Caller, method: String, params: Value, reply: Reply },
     /// Start a live query for streamed request `id`.
     Watch { id: u64, caller: Caller, params: Value },
     /// permd published a new grant table.
@@ -678,8 +705,8 @@ where
 
 /// What the store's thread sends back for a live query.
 enum Part {
-    /// One part of its streamed answer.
-    Frame(Value),
+    /// One part of its streamed answer, as JSON, and its room among those waiting.
+    Frame(String, OwnedSemaphorePermit),
     /// The live query ended with this error.
     End(BusError),
 }
@@ -729,6 +756,12 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
             .ok()
     });
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
+    let parts_tx = Parts {
+        queue: parts_tx,
+        room: Arc::new(Semaphore::new(PARTS_WAITING)),
+        pace: RefCell::new(Pace::new(Instant::now())),
+        runtime: tokio::runtime::Handle::current(),
+    };
     let flush = Arc::new(Notify::new());
     let bodies = Arc::new(Notify::new());
     let worker = {
@@ -872,15 +905,18 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
     tokio::spawn(async move {
         while let Some((id, part)) = parts.recv().await {
             let sent = match part {
-                Part::Frame(data) => sender.stream(id, data).await,
+                Part::Frame(json, _room) => sender.stream_json(id, json).await,
                 Part::End(e) => sender.respond(id, Err(e)).await,
             };
             if let Err(e) = sent {
                 // Too big to send: end the live query with the reason.
                 let _ =
                     sender.respond(id, Err(BusError { code: e.code().into(), message: e.to_string() })).await;
+                // Not waited for: the store's thread may be waiting for room here.
                 if let Some(jobs) = weak_jobs.upgrade() {
-                    let _ = jobs.send(Job::Unwatch { id }).await;
+                    tokio::spawn(async move {
+                        let _ = jobs.send(Job::Unwatch { id }).await;
+                    });
                 }
             }
         }
@@ -1046,8 +1082,16 @@ fn answer_later(bus: &Client, id: u64) -> Reply {
     let (reply, answer) = oneshot::channel();
     let bus = bus.clone();
     tokio::spawn(async move {
-        if let Ok(answer) = answer.await {
-            respond(&bus, id, answer, Vec::new()).await;
+        match answer.await {
+            Ok(Ok(Answer::Json(json))) => {
+                if let Err(e) = bus.respond_json(id, json).await {
+                    let why = BusError { code: e.code().into(), message: e.to_string() };
+                    respond(&bus, id, Err(why), Vec::new()).await;
+                }
+            }
+            Ok(Ok(Answer::Value(v))) => respond(&bus, id, Ok(v), Vec::new()).await,
+            Ok(Err(e)) => respond(&bus, id, Err(e), Vec::new()).await,
+            Err(_) => {}
         }
     });
     reply
@@ -1086,16 +1130,12 @@ async fn put_blob(bus: Client, jobs: Jobs, blobs: Arc<Blobs>, id: u64, fds: Vec<
             let _ = jobs.send(Job::AddBlob { hash, size, reply }).await;
         }
         Ok(Err(e)) => {
-            let _ = reply.send(reply_err(e));
+            let _ = reply.send(Err(err(e)));
         }
         Err(e) => {
             let _ = reply.send(Err(error(code::INTERNAL, format!("storing the blob: {e}"))));
         }
     }
-}
-
-fn reply_err(e: Error) -> Result<Value, BusError> {
-    reply::<()>(Err(e))
 }
 
 /// Send the store's thread a job that says whether there's more of it to do.
@@ -1121,6 +1161,19 @@ struct Worker {
 impl Worker {
     /// One of the methods that only read ([`readers::is_read`]).
     fn read(
+        &mut self,
+        caller: &Caller,
+        grants: &Grants,
+        method: &str,
+        params: Value,
+    ) -> Result<Answer, BusError> {
+        if matches!(method, method::QUERY | method::SEARCH | method::FIND) {
+            return read_many(&self.store, caller, grants, method, params).map(Answer::Json);
+        }
+        self.read_value(caller, grants, method, params).map(Answer::Value)
+    }
+
+    fn read_value(
         &mut self,
         caller: &Caller,
         grants: &Grants,
@@ -1420,6 +1473,7 @@ impl Worker {
                             id: r.id,
                             doc_type: r.doc_type,
                             created: r.created,
+                            updated: r.updated,
                             bytes: hex::encode(r.bytes),
                         })
                         .collect(),
@@ -1452,7 +1506,13 @@ impl Worker {
                         done.skipped.push(SyncSkipped { id: r.id, why: "its bytes aren't hex".into() });
                         continue;
                     };
-                    let record = db::Record { id: r.id, doc_type: r.doc_type, created: r.created, bytes };
+                    let record = db::Record {
+                        id: r.id,
+                        doc_type: r.doc_type,
+                        created: r.created,
+                        updated: r.updated,
+                        bytes,
+                    };
                     match self.store.sync_import(&record, &p.origin) {
                         Ok(true) => done.changed += 1,
                         Ok(false) => done.unchanged += 1,
@@ -1481,7 +1541,7 @@ impl Worker {
             Caller::System(_) => {}
         }
         let info = reply(self.store.blob_info(hash).map(blob_info))?;
-        let file = self.blobs.open(hash).map_err(|e| reply_err(e).expect_err("an error"))?;
+        let file = self.blobs.open(hash).map_err(err)?;
         Ok((info, OwnedFd::from(file)))
     }
 }
@@ -1596,7 +1656,7 @@ impl Drop for Done<'_> {
 fn work(
     mut w: Worker,
     mut queue: mpsc::Receiver<(Instant, Job)>,
-    parts: mpsc::UnboundedSender<(u64, Part)>,
+    parts: Parts,
     flush: &Notify,
     writes: &Writes,
 ) {
@@ -1618,13 +1678,16 @@ fn work(
         match job {
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
-                    m if readers::is_read(m) => w.read(&caller, &grants, m, params),
+                    m if readers::is_read(m) => {
+                        let _ = reply.send(w.read(&caller, &grants, m, params));
+                        continue;
+                    }
                     method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
                         w.points_method(&method)
                     }
                     method::ERASE => w.erase(&caller, &grants, params).map(|(answer, gone)| {
                         if !gone.is_empty() && !watches.is_empty() {
-                            send_parts(&parts, Ok(watches.erased(&w.store, &gone)));
+                            watches.erased(&w.store, &gone, &mut |id, part| parts.send(id, part));
                         }
                         answer
                     }),
@@ -1660,7 +1723,7 @@ fn work(
                     }
                     _ => handle(&mut w.store, &caller, &grants, &method, params),
                 };
-                let _ = reply.send(answer);
+                let _ = reply.send(answer.map(Answer::Value));
                 if !watches.is_empty() {
                     flush.notify_one();
                 }
@@ -1680,7 +1743,7 @@ fn work(
                 }
             }
             Job::AddBlob { hash, size, reply: r } => {
-                let _ = r.send(w.add_blob(&hash, size));
+                let _ = r.send(w.add_blob(&hash, size).map(Answer::Value));
             }
             Job::GetBlob { hash, caller, reply } => {
                 let _ = reply.send(w.get_blob(&hash, &caller, &grants));
@@ -1735,51 +1798,39 @@ fn work(
                     Ok(()) => true,
                     Err(e) => {
                         watches.remove(id);
-                        let _ = parts.send((id, Part::End(e)));
+                        parts.end(id, e);
                         false
                     }
                 });
                 let changed: Vec<(u64, Query)> =
                     changed.into_iter().filter(|(id, _)| watches.contains(*id)).collect();
                 if !changed.is_empty() {
-                    send_parts(&parts, Ok(watches.requery(&w.store, changed)));
+                    watches.requery(&w.store, changed, &mut |id, part| parts.send(id, part));
                 }
                 app_watches.retain(|id, _| watches.contains(*id));
             }
             Job::Watch { id, caller, params } => {
-                let part = if watches.len() >= MAX_WATCHES {
-                    Part::End(error(
-                        bus_code::LIMIT_EXCEEDED,
-                        format!("more than {MAX_WATCHES} live queries"),
-                    ))
+                let added = if watches.len() >= MAX_WATCHES {
+                    let why = format!("more than {MAX_WATCHES} live queries");
+                    Err(error(bus_code::LIMIT_EXCEEDED, why))
                 } else {
-                    let added = parse::<Query>(params).and_then(|q| match &caller {
-                        Caller::System(_) => watches.add(&w.store, id, q).map_err(end_err),
-                        Caller::App(app) => {
-                            let first = watches.add(&w.store, id, scope(app, &grants).query(&q));
-                            if first.is_ok() {
-                                app_watches.insert(id, (app.clone(), q));
-                            }
-                            first.map_err(end_err)
-                        }
-                        Caller::ViewAs { by, app } => may_view(by, &grants).and_then(|()| {
-                            let first = watches.add(&w.store, id, scope(app, &grants).query(&q));
-                            if first.is_ok() {
-                                app_watches.insert(id, (app.clone(), q));
-                                viewers.insert(id, (**by).clone());
-                            }
-                            first.map_err(end_err)
-                        }),
-                    });
-                    match added {
-                        Ok(first) => {
-                            send_event(&parts, id, first);
-                            continue;
-                        }
-                        Err(e) => Part::End(e),
-                    }
+                    parse::<Query>(params).and_then(|q| {
+                        let may = scoped(&caller, &grants, &q)?;
+                        watches.add(&w.store, id, may, &mut |id, part| parts.send(id, part)).map_err(err)?;
+                        Ok(q)
+                    })
                 };
-                let _ = parts.send((id, part));
+                match (added, caller) {
+                    (Err(e), _) => parts.end(id, e),
+                    (Ok(_), Caller::System(_)) => {}
+                    (Ok(q), Caller::App(app)) => {
+                        app_watches.insert(id, (app, q));
+                    }
+                    (Ok(q), Caller::ViewAs { by, app }) => {
+                        app_watches.insert(id, (app, q));
+                        viewers.insert(id, *by);
+                    }
+                }
             }
             Job::Unwatch { id } => {
                 watches.remove(id);
@@ -1787,7 +1838,9 @@ fn work(
                 viewers.remove(&id);
             }
             Job::Flush(done) => {
-                send_parts(&parts, watches.refresh(&w.store));
+                if let Err(e) = watches.refresh(&w.store, &mut |id, part| parts.send(id, part)) {
+                    log::error!("dbd: refreshing live queries: {e}");
+                }
                 let _ = done.send(());
             }
         }
@@ -1836,48 +1889,111 @@ fn build_indexes(builder: &db::schemas::IndexBuilder, missing: Vec<db::schemas::
     }
 }
 
-/// About how many bytes of documents one live query part holds: a result or change
-/// bigger than this goes as several parts ([`WatchEvent::split`]), well inside the
-/// bus's [`MAX_FRAME_BYTES`](protocol::bus::MAX_FRAME_BYTES) with the message around
-/// them. A mailbox's 10,000 threads are about 6 MB.
-pub const PART_BYTES: usize = protocol::bus::MAX_FRAME_BYTES as usize / 4;
+/// Bytes of live query parts waiting to be sent, past which the store's thread waits
+/// for the bus to take some, rather than hold a whole big result. The bus reads as
+/// fast as it can whatever the client does, so see [`Pace`] too.
+const PARTS_WAITING: usize = MAX_FRAME_BYTES as usize;
 
-/// The error a live query ends with, for a store error.
-fn end_err(e: Error) -> BusError {
-    reply_err(e).expect_err("an error")
+/// How much of one result goes out at once: half of what the bus lets a client fall
+/// behind (its `OUTBOX_BYTES`, 16 MiB) before it drops the connection.
+const AT_ONCE: usize = 8 << 20;
+/// Bytes a second after that. A Pi 4 client took 5.5 MB/s while it printed them.
+const PER_SECOND: usize = 5 << 20;
+/// The most one result is slowed by, as writes wait meanwhile: enough for one of 33 MiB.
+const MOST_SLOWED: Duration = Duration::from_secs(5);
+
+/// Slows the parts of a live query result over [`AT_ONCE`] to a rate its client can
+/// take, as the bus drops one that's too far behind and never says how far it is.
+struct Pace {
+    /// The live query whose parts went out last.
+    id: u64,
+    /// Bytes of it its client may still have to read, as of `at`.
+    ahead: usize,
+    at: Instant,
+    /// How long it has been slowed by, of [`MOST_SLOWED`].
+    slowed: Duration,
 }
 
-/// Send one live query part back to the bus side, as several if it's big.
-fn send_event(parts: &mpsc::UnboundedSender<(u64, Part)>, id: u64, event: WatchEvent) {
-    for part in event.split(PART_BYTES) {
-        let _ = parts.send((id, Part::Frame(serde_json::to_value(part).expect("db results serialize"))));
+impl Pace {
+    fn new(at: Instant) -> Pace {
+        Pace { id: 0, ahead: 0, at, slowed: Duration::ZERO }
+    }
+
+    /// How long to wait before sending `bytes` more of `id`'s result.
+    fn wait(&mut self, id: u64, bytes: usize, now: Instant) -> Duration {
+        let taken = (now.saturating_duration_since(self.at).as_secs_f64() * PER_SECOND as f64) as usize;
+        let ahead = if id == self.id { self.ahead.saturating_sub(taken) } else { 0 };
+        let slowed = if ahead > 0 { self.slowed } else { Duration::ZERO };
+        let over = (ahead + bytes).saturating_sub(AT_ONCE);
+        let wait = Duration::from_secs_f64(over as f64 / PER_SECOND as f64).min(MOST_SLOWED - slowed);
+        *self = Pace { id, ahead: ahead + bytes, at: now, slowed: slowed + wait };
+        wait
     }
 }
 
-/// Send live query parts (or the errors that ended them) back to the bus side.
-fn send_parts(
-    parts: &mpsc::UnboundedSender<(u64, Part)>,
-    changed: db::Result<Vec<(u64, db::Result<WatchEvent>)>>,
-) {
-    match changed {
-        Ok(changed) => {
-            for (id, result) in changed {
-                match result {
-                    Ok(event) => send_event(parts, id, event),
-                    Err(e) => {
-                        let _ = parts.send((id, Part::End(end_err(e))));
-                    }
-                }
+/// Sends live query parts from the store's thread to the bus side.
+struct Parts {
+    queue: mpsc::UnboundedSender<(u64, Part)>,
+    /// What's left of [`PARTS_WAITING`].
+    room: Arc<Semaphore>,
+    pace: RefCell<Pace>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Parts {
+    /// Send one part of live query `id`, once there's room, or the error that ended it.
+    fn send(&self, id: u64, part: db::Result<String>) {
+        match part {
+            Ok(json) => {
+                std::thread::sleep(self.pace.borrow_mut().wait(id, json.len(), Instant::now()));
+                let bytes = json.len().min(PARTS_WAITING) as u32;
+                let room = self.runtime.block_on(self.room.clone().acquire_many_owned(bytes));
+                let _ = self.queue.send((id, Part::Frame(json, room.expect("never closed"))));
             }
+            Err(e) => self.end(id, err(e)),
         }
-        Err(e) => log::error!("dbd: refreshing live queries: {e}"),
+    }
+
+    fn end(&self, id: u64, why: BusError) {
+        let _ = self.queue.send((id, Part::End(why)));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
+
+    #[test]
+    fn only_a_big_live_query_result_is_slowed() {
+        let start = Instant::now();
+        let mut pace = Pace::new(start);
+        let part = 1 << 20;
+        // The first 8 MiB of each result go at once.
+        for id in [1, 2] {
+            for _ in 0..8 {
+                assert_eq!(pace.wait(id, part, start), Duration::ZERO);
+            }
+        }
+        // Then a part each fifth of a second, however long making it took.
+        let mut now = start;
+        for made_in in [0, 50, 150] {
+            now += Duration::from_millis(made_in);
+            let wait = pace.wait(2, part, now);
+            assert_eq!((wait.as_secs_f64() * 1e3).round() as u64, 200 - made_in);
+            now += wait;
+        }
+        // Its later changes are small, or a while after.
+        now += Duration::from_secs(2);
+        assert_eq!(pace.wait(2, part, now), Duration::ZERO);
+        // A huge one holds writes up for only so long.
+        let mut slowed = Duration::ZERO;
+        for _ in 0..500 {
+            let wait = pace.wait(3, part, now);
+            (now, slowed) = (now + wait, slowed + wait);
+        }
+        assert_eq!(slowed, MOST_SLOWED);
+    }
 
     /// Make a write at each of `at` (ms, in order), with flushes that take `takes` ms.
     /// Returns when each flush started, and how many writes there were by then.

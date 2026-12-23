@@ -444,13 +444,18 @@ mod tests {
         let a = s.store.create("Note", &obj(json!({"n": 1})), "t").unwrap().id;
         let b = s.store.create("Note", &obj(json!({"n": 2})), "t").unwrap().id;
         let mut watches = crate::Watches::new(&s.store).unwrap();
-        watches.add(&s.store, 1, protocol::db::Query::all("Note")).unwrap();
-        watches.add(&s.store, 2, protocol::db::Query::all("Letter")).unwrap();
+        let mut parts = Vec::new();
+        let mut emit = |key, part: Result<String>| parts.push((key, part.unwrap()));
+        watches.add(&s.store, 1, protocol::db::Query::all("Note"), &mut emit).unwrap();
+        watches.add(&s.store, 2, protocol::db::Query::all("Letter"), &mut emit).unwrap();
         s.erase(&[&b]).unwrap();
-        let parts = watches.erased(&s.store, std::slice::from_ref(&b));
-        assert_eq!(parts.len(), 1);
-        let (1, Ok(protocol::db::WatchEvent::Diff { removed, .. })) = &parts[0] else { panic!("{parts:?}") };
-        assert_eq!(removed, &[b]);
-        assert!(watches.erased(&s.store, &[a]).is_empty(), "nothing changed");
+        watches.erased(&s.store, std::slice::from_ref(&b), &mut emit);
+        watches.erased(&s.store, &[a], &mut emit); // nothing changed
+        assert_eq!(parts.len(), 3, "two first parts and one change");
+        let (1, change) = &parts[2] else { panic!("{parts:?}") };
+        let protocol::db::WatchEvent::Diff { removed, .. } = serde_json::from_str(change).unwrap() else {
+            panic!("{change}")
+        };
+        assert_eq!(removed, [b]);
     }
 }

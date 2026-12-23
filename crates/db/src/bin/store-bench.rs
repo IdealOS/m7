@@ -272,13 +272,14 @@ fn run(c: &Config) -> Result<Report> {
             &store,
             k,
             query(json!({"from.address": format!("{who}@example.com"), "read": false})),
+            &mut |_, _| {},
         )?;
     }
     let mut each = Samples::default();
     for _ in 0..200 {
         let id = &ids[rng.below(ids.len())];
         store.update(id, json!({"read": rng.chance(50)}).as_object().expect("object"), "bench")?;
-        each.time(|| watches.refresh(&store))?;
+        each.time(|| watches.refresh(&store, &mut |_, _| {}))?;
     }
     out.push(each.row("Refresh 20 live queries after 1 write"));
     let mut batched = Samples::default();
@@ -287,7 +288,7 @@ fn run(c: &Config) -> Result<Report> {
             let id = &ids[rng.below(ids.len())];
             store.update(id, json!({"read": rng.chance(50)}).as_object().expect("object"), "bench")?;
         }
-        batched.time(|| watches.refresh(&store))?;
+        batched.time(|| watches.refresh(&store, &mut |_, _| {}))?;
     }
     out.push(batched.row("Refresh 20 live queries after 50 writes"));
     let (checked, reran) = watches.stats();

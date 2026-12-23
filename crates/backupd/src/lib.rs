@@ -1002,7 +1002,9 @@ impl Service {
         let (path, bus, runtime) =
             (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
         let result = Self::blocking(move || {
-            let state = offsite::state::State::open(&path)?;
+            let mut state = offsite::state::State::open(&path)?;
+            // Where files are counts as a type: a build from before it passed those over.
+            let types: Vec<String> = types.into_iter().chain([offsite::files::TYPE.to_owned()]).collect();
             let cursor = offsite::sync::cursor_for(
                 state.setting("sync_cursor")?.unwrap_or(0),
                 &state.setting::<Vec<String>>("sync_cursor_types")?.unwrap_or_default(),
@@ -1011,6 +1013,7 @@ impl Service {
             let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
             let mut replica = offsite::sync::DbReplica::new(bus, runtime);
             let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
+            state.add_files(&done.files)?;
             // The types first: cut short between the two, the old cursor only means
             // taking some in again.
             if cursor == 0 {
@@ -1046,7 +1049,33 @@ impl Service {
                 Err(e) => y.error = Some(e.message.clone()),
             }
         });
+        if result.is_ok() {
+            let this = self.clone();
+            tokio::spawn(async move { this.share_files().await });
+        }
         result
+    }
+
+    /// Tell the vault where the files of synced documents are, sending any it hasn't
+    /// got ([`offsite::files::share`]). Not while a backup runs, which sends them too:
+    /// the next round comes in a minute.
+    async fn share_files(self: &Arc<Self>) {
+        let Ok(_held) = self.offsite_lock.try_lock() else { return };
+        let Ok(Some(keys)) = self.offsite_keys().await else { return };
+        let limit = self.status().offsite.limit;
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let path = self.offsite_record();
+        let shared = Self::blocking(move || {
+            let mut state = offsite::state::State::open(&path)?;
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
+            Ok(offsite::files::share(&source, &keys.vault, &keys.client(limit), &mut state)?)
+        })
+        .await;
+        match shared {
+            Ok(0) => {}
+            Ok(n) => log::info!("backupd: told the vault's devices where {n} files are"),
+            Err(e) => log::warn!("backupd: sharing files failed: {}", e.message),
+        }
     }
 
     /// Start an automatic offsite backup if one is due.
