@@ -101,6 +101,9 @@ fn document() -> Value {
     g.subschema_for::<db::HashParams>();
     g.subschema_for::<db::BlobInfo>();
     g.subschema_for::<protocol::scene::ControlInputParams>();
+    g.subschema_for::<protocol::computers::SetParams>();
+    g.subschema_for::<protocol::computers::ComputerParams>();
+    g.subschema_for::<protocol::computers::ComputersStatus>();
     g.subschema_for::<protocol::scene::ControlState>();
     g.subschema_for::<protocol::scene::PromptParams>();
     g.subschema_for::<protocol::scene::PromptResult>();
@@ -438,6 +441,7 @@ fn document() -> Value {
         "MAX_REMOTE_SERVERS": constant(protocol::remote::MAX_SERVERS.into(), "Most servers remoted keeps."),
         "REMOTE_WRITE_AFTER_MS": constant(protocol::remote::WRITE_AFTER_MS.into(), "How long after a remote document last changed remoted writes it back."),
         "DEFAULT_SSH_PORT": constant(protocol::remote::DEFAULT_PORT.into(), "The SSH port when a server names none."),
+        "COMPUTERS_SERVICE": constant(protocol::computers::SERVICE.into(), "The name computersd claims."),
         "SCHED_SERVICE": constant(protocol::sched::SERVICE.into(), "The name schedd claims."),
         "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
         "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),

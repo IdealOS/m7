@@ -39,12 +39,12 @@ use std::time::Duration;
 use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, OffsiteBackedUp,
-    OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
-    OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
+    BackedUp, BackupStatus, BackupsResult, Busy, ComputersKey, Doing, Drive, DriveParams, GoBackToParams,
+    OffsiteBackedUp, OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams,
+    OffsiteStatus, OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
     SyncSettingsParams, SyncStatus, WentBack, code, method,
 };
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, StatsResult};
 use protocol::passwords::{self, RestoredVault};
 use protocol::progress::Progress;
@@ -631,6 +631,16 @@ impl Service {
             Err(bus_client::CallError::Bus(e)) if e.code == "not_found" => Ok(None),
             Err(e) => Err(error(code::FAILED, format!("secrets: {e}"))),
         }
+    }
+
+    /// `computers_key`, for computersd alone.
+    async fn computers_key(&self, from: Option<Sender>) -> Result<Value, BusError> {
+        if from != Some(Sender::Service(protocol::computers::SERVICE.into())) {
+            return Err(error(bus_code::PERMISSION_DENIED, "only the computers service may have that key"));
+        }
+        let keys = self.offsite_keys().await?;
+        let keys = keys.ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        Ok(to_value(ComputersKey { key: hex::encode(*keys.vault.computers_key()) }))
     }
 
     /// Fill in the offsite status from the record and secretsd, at startup.
@@ -1294,6 +1304,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             Incoming::Request { id, method, .. } if method == method::WATCH => {
                 let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
                 let _ = bus.respond(id, Err(e)).await;
+            }
+            // Not a method like the others: apps reach those with `service:backup`.
+            Incoming::Request { id, method, from, .. } if method == method::COMPUTERS_KEY => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let _ = bus.respond(id, service.computers_key(from).await).await;
+                });
             }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());
