@@ -2868,7 +2868,7 @@ fn a_note_with_a_picture_syncs_before_the_picture_does() {
     // Once it's here it's kept for the note.
     assert!(b.blob_docs(&hash).unwrap().is_empty());
     assert_eq!(b.add_blob(&hash, 9).unwrap().refs, 1);
-    assert_eq!(b.blob_docs(&hash).unwrap(), [note.id.clone()]);
+    assert_eq!(b.blob_docs(&hash).unwrap(), std::slice::from_ref(&note.id));
     b.splice(&note.id, "body", 5, 0, "!", "t").unwrap();
     assert_eq!(b.blob_docs(&hash).unwrap(), [note.id]);
 }
