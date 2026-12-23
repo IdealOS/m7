@@ -330,6 +330,20 @@ fn a_note_whose_picture_is_on_another_device_can_be_edited() {
 }
 
 #[test]
+fn a_file_from_a_server_is_not_a_note() {
+    let dir = temp("server-file");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let remote = json!({"server": "s1", "path": "/etc/hosts", "hash": "ab".repeat(32)});
+    let file = obj(json!({"title": "hosts", "body": "127.0.0.1", "remote": remote}));
+    let id = pi.store.create("TextDocument", &file, "test").unwrap().id;
+    pi.sync();
+    assert_eq!(mac.sync().unwrap().changed, 1);
+    assert!(mac.notes().unwrap().is_empty());
+    assert!(splice(&mac, (&id, "body"), "127.0.0.1", (0, 0), "x").is_err());
+}
+
+#[test]
 fn only_a_notes_title_and_body_are_edited_as_text() {
     let dir = temp("fields");
     let mac = Core::open(&dir.0.join("mac"), Box::new(MemorySecrets::default()), true).unwrap();

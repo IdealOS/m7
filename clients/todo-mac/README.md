@@ -28,7 +28,8 @@ never use the database at once.
   text it was made to, and the core refuses it if sync has changed that text; the
   window then merges the two (`src/merge.ts`) and works it out again. The caret
   stays by the text it was next to. Notes are plain text here, and need the device's
-  Sync notes switch on (Settings).
+  Sync notes switch on (Settings). Files the Editor opened from a server are left
+  out: the device writes an edit to one back to the server.
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 

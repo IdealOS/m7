@@ -133,6 +133,12 @@ pub struct Splice {
     pub insert: String,
 }
 
+/// Whether `doc` is a file the device's Editor opened from a server. It has a
+/// note's type, but editing it here would have the device write it to the server.
+fn is_server_file(doc: &Doc) -> bool {
+    doc.doc_type == NOTE && doc.data.contains_key("remote")
+}
+
 /// What became of a [`Splice`].
 #[derive(Debug, Clone, Serialize)]
 pub struct Spliced {
@@ -220,9 +226,11 @@ impl Core {
         self.all(&TODO_TYPES)
     }
 
-    /// Every note.
+    /// Every note. Files opened from a server aren't notes (see [`is_server_file`]).
     pub fn notes(&self) -> Result<Vec<Doc>, String> {
-        self.all(&[NOTE])
+        let mut notes = self.all(&[NOTE])?;
+        notes.retain(|d| !is_server_file(d));
+        Ok(notes)
     }
 
     fn all(&self, types: &[&str]) -> Result<Vec<Doc>, String> {
@@ -273,6 +281,9 @@ impl Core {
         let doc = store.get(id).map_err(|e| e.to_string())?;
         if doc.doc_type != NOTE || !TYPES.contains(&NOTE) {
             return Err(format!("this app doesn't edit the text of {} documents", doc.doc_type));
+        }
+        if is_server_file(&doc) {
+            return Err("this app doesn't edit files on a server".into());
         }
         if doc.data.get(field).and_then(Value::as_str).unwrap_or("") != base {
             return Ok(Spliced { applied: false, doc });
