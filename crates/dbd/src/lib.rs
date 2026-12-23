@@ -534,7 +534,7 @@ const OPTIMIZE_EVERY: Duration = Duration::from_secs(60 * 60);
 const OPTIMIZE_FIRST: Duration = Duration::from_secs(10 * 60);
 
 /// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
-pub const VACUUM_MARGIN: u64 = 256 << 20;
+pub const VACUUM_MARGIN: u64 = 64 << 20;
 
 /// How long after starting dbd goes on moving documents' bodies, if it was (see
 /// [`db::bodies`]).
@@ -566,25 +566,14 @@ type Reply = oneshot::Sender<Result<Value, BusError>>;
 /// Work for the store's thread.
 enum Job {
     /// An ordinary request.
-    Call {
-        caller: Caller,
-        method: String,
-        params: Value,
-        reply: oneshot::Sender<Result<Value, BusError>>,
-    },
+    Call { caller: Caller, method: String, params: Value, reply: oneshot::Sender<Result<Value, BusError>> },
     /// Start a live query for streamed request `id`.
-    Watch {
-        id: u64,
-        caller: Caller,
-        params: Value,
-    },
+    Watch { id: u64, caller: Caller, params: Value },
     /// permd published a new grant table.
     Grants(Grants),
     /// The request `id` was cancelled (or its caller went away): stop its live
     /// query, if it has one.
-    Unwatch {
-        id: u64,
-    },
+    Unwatch { id: u64 },
     /// Re-run the live queries that changes since the last flush could affect, and
     /// say when that's done.
     Flush(oneshot::Sender<()>),
@@ -592,24 +581,13 @@ enum Job {
     Check,
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
     /// after cursor `after`.
-    Purge {
-        after: i64,
-        done: oneshot::Sender<db::Result<db::Purged>>,
-    },
+    Purge { after: i64, done: oneshot::Sender<db::Result<db::Purged>> },
     /// The daily history compaction.
     Compact,
     /// Record a blob whose file was just written.
-    AddBlob {
-        hash: String,
-        size: u64,
-        reply: Reply,
-    },
+    AddBlob { hash: String, size: u64, reply: Reply },
     /// Look up a blob and open it, to answer `get_blob`.
-    GetBlob {
-        hash: String,
-        caller: Caller,
-        reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>>,
-    },
+    GetBlob { hash: String, caller: Caller, reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>> },
     /// The builder is starting (true) or has finished (false) building an index.
     BuildingIndex(bool),
     /// A missing schema index has been built on the builder's connection.
@@ -617,9 +595,10 @@ enum Job {
     /// Give a batch of documents title rows for `find`; answered with whether
     /// there are more.
     FillTitles(oneshot::Sender<bool>),
-    /// Move a few documents' bodies to where they're to be kept, and give some free
-    /// pages back; each answered with whether there are more.
+    /// Move a few documents' bodies to where they're to be kept, answered with
+    /// whether there are more.
     MoveBodies(oneshot::Sender<bool>),
+    /// Give some free pages back, answered with whether there are more.
     ReleasePages(oneshot::Sender<bool>),
 }
 
