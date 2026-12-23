@@ -1419,8 +1419,8 @@ pub struct Layer {
     /// What a canvas with many children draws through its view: set on each part
     /// of the window holding the canvas's children, so the canvas can go on a
     /// display plane of its own (see [`crate::canvas_plane`]). It changes nothing
-    /// drawn.
-    pub canvas: Option<CanvasPart>,
+    /// drawn. Boxed, as `scroll` is, for the layer's size.
+    pub canvas: Option<Box<CanvasPart>>,
     /// Drawn through a canvas being zoomed: its curves may be drawn soft, from
     /// what was kept at another zoom (see [`crate::stills`]), until it settles.
     /// 0 if not. Once the view stops, it counts the frames its curves are drawn
@@ -1429,8 +1429,14 @@ pub struct Layer {
     /// The scroll view being scrolled, if it's in this window and could go on a
     /// display plane of its own (see [`crate::scroll_plane`]): on the window's last
     /// layer. It changes nothing drawn.
-    pub scroll: Option<crate::scroll_plane::ScrollPart>,
+    pub scroll: Option<Box<crate::scroll_plane::ScrollPart>>,
 }
+
+/// Each window drawn makes a list of layers, which starts with room for four. glibc
+/// hands out up to 1032 bytes from a cache for each thread, and looks further for
+/// more: with 264-byte layers, drawing a scrolled mail took 3% more instructions.
+/// Box what few layers have.
+const _: () = assert!(size_of::<Layer>() * 4 <= 1032);
 
 /// The canvas a layer part draws the children of (see [`Layer::canvas`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3523,7 +3529,7 @@ impl Scene {
             let layer = &mut drawing.layer;
             if node.kind == NodeKind::Dialog
                 || transform != layer.transform
-                || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
+                || canvas.map(|c| c.node) != layer.canvas.as_ref().map(|c| c.node)
             {
                 drawing.part(transform, canvas);
             }
@@ -3585,7 +3591,7 @@ impl Scene {
                 let next = Layer {
                     key: (layer.key.0, layer.key.1 + 1),
                     transform: layer.transform,
-                    canvas: layer.canvas,
+                    canvas: layer.canvas.clone(),
                     zooming: layer.zooming,
                     quads: layer.quads.split_off(q),
                     texts: layer.texts.split_off(t),
@@ -3644,7 +3650,7 @@ impl Scene {
             if after.iter().any(|l| crate::scroll_plane::paints_over(l, part.inner)) {
                 self.scroll_why.set(Some("something in its window is drawn over it"));
             } else {
-                drawing.layer.scroll = Some(part);
+                drawing.layer.scroll = Some(Box::new(part));
             }
         }
         out.append(&mut drawing.done);
@@ -4291,6 +4297,7 @@ impl Drawing {
     fn part(&mut self, transform: Option<Affine>, canvas: Option<CanvasPart>) {
         let key = (self.layer.key.0, self.layer.key.1 + 1);
         let zooming = if self.layer.transform == transform { self.layer.zooming } else { 0 };
+        let canvas = canvas.map(Box::new);
         let next = Layer { key, transform, canvas, zooming, ..Layer::default() };
         let done = std::mem::replace(&mut self.layer, next);
         if done.items() > 0 || done.key.1 == 0 {
@@ -4385,7 +4392,7 @@ impl Drawing {
                 continue;
             };
             // Over the paths and text before it; one that blends, alone.
-            let (transform, canvas) = (self.layer.transform, self.layer.canvas);
+            let (transform, canvas) = (self.layer.transform, self.layer.canvas.as_deref().copied());
             if blends || !self.layer.paths.is_empty() || !self.layer.texts.is_empty() {
                 self.part(transform, canvas);
             }

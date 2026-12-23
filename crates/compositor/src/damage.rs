@@ -384,7 +384,7 @@ pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
         ..Layer {
             key: l.key,
             transform: l.transform,
-            canvas: l.canvas,
+            canvas: l.canvas.clone(),
             effect: l.effect,
             zooming: l.zooming,
             ..Layer::default()
@@ -404,7 +404,7 @@ pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
         ..Layer {
             key: l.key,
             transform: l.transform,
-            canvas: l.canvas,
+            canvas: l.canvas.clone(),
             effect: l.effect,
             zooming: l.zooming,
             ..Layer::default()

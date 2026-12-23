@@ -117,7 +117,9 @@ pub fn take_or_why(list: &mut DrawList, scale: f32) -> Result<Lift, Option<&'sta
         return Err(marked.then_some("its view isn't upright, or it has effects, images or split parts"));
     };
     let group = &list.layers[range.clone()];
-    let (Some(view), Some(part)) = (group[0].transform, group[0].canvas) else { return Err(None) };
+    let (Some(view), Some(part)) = (group[0].transform, group[0].canvas.as_deref().copied()) else {
+        return Err(None);
+    };
     // Its window isn't fading, scaling or moving on its own.
     let window = group[0].key.0;
     if list.layers.iter().any(|l| l.key.0 == window && l.effect.is_some()) {
@@ -360,12 +362,12 @@ fn runs(list: &DrawList) -> Vec<(NodeId, Range<usize>)> {
     let mut runs: Vec<(NodeId, Range<usize>)> = Vec::new();
     let mut i = 0;
     while i < list.layers.len() {
-        let Some(part) = list.layers[i].canvas else {
+        let Some(part) = &list.layers[i].canvas else {
             i += 1;
             continue;
         };
         let start = i;
-        while i < list.layers.len() && list.layers[i].canvas.map(|c| c.node) == Some(part.node) {
+        while i < list.layers.len() && list.layers[i].canvas.as_ref().map(|c| c.node) == Some(part.node) {
             i += 1;
         }
         runs.push((part.node, start..i));
@@ -379,12 +381,12 @@ fn runs(list: &DrawList) -> Vec<(NodeId, Range<usize>)> {
 /// A canvas's parts can be shown from a picture.
 fn keepable(group: &[Layer]) -> bool {
     let Some(first) = group.first() else { return false };
-    let (Some(view), Some(part)) = (first.transform, first.canvas) else { return false };
+    let (Some(view), Some(part)) = (first.transform, &first.canvas) else { return false };
     let upright = view.b == 0.0 && view.c == 0.0 && view.a > 0.0 && same(view.a, view.d);
     upright
         && group.iter().all(|l: &Layer| {
             l.transform == Some(view)
-                && l.canvas == Some(part)
+                && l.canvas.as_ref() == Some(part)
                 && l.effect.is_none()
                 && l.images.iter().all(|i| i.shader.is_none() && i.shared.is_none() && i.group.is_none())
         })
