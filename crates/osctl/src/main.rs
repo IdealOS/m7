@@ -47,7 +47,7 @@
 //! osctl [--socket PATH] app open DOC                  show a document in the app that opens its type (a PDF in Reader)
 //! osctl [--socket PATH] app logs ID [--follow yes]    what an app printed, kept by session; --follow waits for more
 //! osctl [--socket PATH] perm list [APP]              grants: every app's, or one app's
-//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'
+//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'; lasts until the app is next installed (at each start, for the image's apps)
 //! osctl [--socket PATH] perm revoke ID...            remove grants by id
 //! osctl [--socket PATH] perm revoke --app APP        remove every grant of an app
 //! osctl [--socket PATH] perm audit [--limit N]       the audit log, newest first

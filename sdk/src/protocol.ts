@@ -1697,7 +1697,17 @@ export type Grant = {
 } & (DataRule | CapabilityRule);
 
 /** Params of `grant`: give app `app` these rules, without asking the user. */
-export type GrantParams = { app: string; rules: Rule[] };
+export type GrantParams = {
+  app: string;
+  rules: Rule[];
+  /**
+   * Also take away what tools granted the app before and `rules` (which may
+   * then be empty) doesn't list: installing an app passes this, so an update
+   * replaces the permissions of the version before. What the user allowed, and
+   * the documents session opened in the app, stay.
+   */
+  replace?: boolean;
+};
 
 /** Params of `grants`. */
 export type GrantsParams = {

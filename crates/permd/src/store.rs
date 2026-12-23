@@ -30,6 +30,10 @@ CREATE TABLE audit (
 /// Most audit entries `audit` returns at once.
 pub const MAX_AUDIT: u32 = 10_000;
 
+/// How the name of a tool that granted something starts: a connection that's
+/// neither a service nor an app, as `osctl` and the installer are.
+pub const TOOL: &str = "conn ";
+
 pub struct Store {
     conn: Connection,
 }
@@ -103,9 +107,26 @@ impl Store {
     /// Give app `app` the rules it doesn't hold yet, recorded as granted by `by`.
     /// Returns the new grants.
     pub fn grant(&mut self, app: &str, rules: &[Rule], by: &str) -> Result<Vec<Grant>> {
+        self.give(app, rules, by, false)
+    }
+
+    /// Make `rules` all that tools have granted app `app`: like [`Store::grant`],
+    /// and the grants a tool made before that aren't among them go, in the same
+    /// transaction. Those the user or a service (session, for a document opened in
+    /// the app) made stay. Returns the new grants.
+    pub fn replace(&mut self, app: &str, rules: &[Rule], by: &str) -> Result<Vec<Grant>> {
+        self.give(app, rules, by, true)
+    }
+
+    fn give(&mut self, app: &str, rules: &[Rule], by: &str, replace: bool) -> Result<Vec<Grant>> {
         let new = self.missing(app, rules)?;
+        let old = if replace { self.select(Some(app))? } else { Vec::new() };
         let tx = self.conn.transaction()?;
         let now = now_ms();
+        for g in old.iter().filter(|g| g.by.starts_with(TOOL) && !rules.contains(&g.rule)) {
+            tx.execute("DELETE FROM grants WHERE id = ?1", [g.id])?;
+            audit(&tx, now, app, AuditAction::Revoke, &rule_json(&g.rule), by)?;
+        }
         let mut made = Vec::new();
         for rule in new {
             let text = rule_json(&rule);
@@ -232,6 +253,35 @@ fn now_ms() -> i64 {
 mod tests {
     use super::*;
     use protocol::perm::Access;
+
+    #[test]
+    fn replacing_drops_only_what_tools_granted_before() {
+        let mut s = Store::open_in_memory().unwrap();
+        let [v1, v2] = ["Note", "Image"].map(|t| Rule::data(t, &[Access::Read]));
+        let [net, opened, asked] = [
+            Rule::capability("network"),
+            Rule::data("Document", &[Access::Read]),
+            Rule::data("Contact", &[Access::Read]),
+        ];
+        s.grant("org.x.a", &[v1.clone(), net.clone()], "conn 1").unwrap();
+        s.grant("org.x.a", std::slice::from_ref(&opened), "session").unwrap();
+        s.grant("org.x.a", std::slice::from_ref(&asked), "user").unwrap();
+        s.grant("org.x.b", std::slice::from_ref(&v1), "conn 1").unwrap();
+
+        let made = s.replace("org.x.a", &[v2.clone(), net.clone()], "conn 2").unwrap();
+        assert_eq!(made.iter().map(|g| &g.rule).collect::<Vec<_>>(), [&v2]);
+        let held = |s: &Store, app: &str| -> Vec<Rule> {
+            s.of(app).unwrap().grants.into_iter().map(|g| g.rule).collect()
+        };
+        assert_eq!(held(&s, "org.x.a"), [net.clone(), opened.clone(), asked.clone(), v2.clone()]);
+        assert_eq!(held(&s, "org.x.b"), [v1], "other apps keep theirs");
+
+        let v = s.version().unwrap();
+        assert!(s.replace("org.x.a", &[net, v2], "conn 3").unwrap().is_empty());
+        assert_eq!(s.version().unwrap(), v, "the same rules again change nothing");
+        s.replace("org.x.a", &[], "conn 4").unwrap();
+        assert_eq!(held(&s, "org.x.a"), [opened, asked]);
+    }
 
     #[test]
     fn grants_are_kept_audited_and_revoked() {

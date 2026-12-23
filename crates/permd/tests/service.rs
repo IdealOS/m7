@@ -8,6 +8,7 @@ use std::time::Duration;
 use bus_client::{Client, Incoming};
 use busd::testing::TestBus;
 use protocol::bus::code;
+use protocol::db::Query;
 use protocol::perm::{GRANTS_TOPIC, GrantsResult, SERVICE};
 use protocol::scene::PromptParams;
 use serde_json::{Value, json};
@@ -111,6 +112,34 @@ async fn managers_grant_and_revoke_and_every_change_is_published() {
     let actions: Vec<&str> =
         audit["entries"].as_array().unwrap().iter().map(|e| e["action"].as_str().unwrap()).collect();
     assert_eq!(actions, ["revoke", "grant", "revoke", "grant", "grant"]);
+}
+
+/// An app updated many times, each version asking for one more setting, as
+/// Settings was: with every version's rule kept, the filter its writes are
+/// checked against grew past what dbd takes, and nothing could be saved.
+#[tokio::test]
+async fn updating_an_app_replaces_its_permissions() {
+    let s = Setup::start("replace").await;
+    let tool = s.bus.system().await;
+    let app = "org.x.settings";
+    for version in 1..=40 {
+        let keys: Vec<String> = (0..version).map(|n| format!("key.{n}")).collect();
+        let rules = json!([{"type": "Setting", "access": ["write"], "filter": {"key": {"$in": keys}}}]);
+        call(&tool, "grant", json!({"app": app, "rules": rules, "replace": true})).await.unwrap();
+    }
+    let table: GrantsResult =
+        serde_json::from_value(call(&tool, "grants", json!({"app": app})).await.unwrap()).unwrap();
+    assert_eq!(table.grants.len(), 1);
+    let held = protocol::perm::by_app(&table.grants).remove(app).unwrap();
+    let filter = db::access::Scope::new(app, held).write("Setting");
+    db::query::compile(&Query { filter, ..Query::all("Setting") }).unwrap();
+
+    // A version that asks for nothing takes the last one away, and says so.
+    let watcher = s.bus.system().await;
+    let mut published = watcher.subscribe(GRANTS_TOPIC).await.unwrap();
+    call(&tool, "grant", json!({"app": app, "rules": [], "replace": true})).await.unwrap();
+    let table: GrantsResult = serde_json::from_value(published.next().await.unwrap().data).unwrap();
+    assert!(table.grants.is_empty());
 }
 
 #[tokio::test]
