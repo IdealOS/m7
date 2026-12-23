@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bus_client::Stream;
 use computer_link::{Handshake, Link, Peer, Reply, Request, SILENCE};
-use protocol::scene::{self, ControlInputParams, ControlState};
+use protocol::scene::{self, ControlEvent, ControlInputParams, ControlState, MAX_CONTROL_EVENTS};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -91,8 +91,16 @@ impl Attending {
                 frame = frames.recv() => {
                     let Some(frame) = frame else { return Ok(()) };
                     heard = Instant::now();
-                    let request = self.link.open(&frame).map_err(|e| e.to_string())?;
-                    self.take(request).await?;
+                    let mut next = Some(self.open(&frame)?);
+                    while let Some(request) = next {
+                        next = match request {
+                            Request::Input { events } => self.input(events, &mut frames).await?,
+                            request => {
+                                self.take(request).await?;
+                                None
+                            }
+                        };
+                    }
                 }
                 _ = changes.changed() => {
                     let allowed = {
@@ -139,24 +147,55 @@ impl Attending {
                 self.leave();
                 Ok(())
             }
-            Request::Input { events } => {
-                // Sent before it heard that control ended.
-                let Some(control) = &self.control else { return Ok(()) };
-                let params = ControlInputParams { control: control.id, events };
-                let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
-                let bus = &self.service.bus;
-                match bus.request("compositor", scene::method::CONTROL_INPUT, params).await {
-                    Ok(v) => {
-                        let state = serde_json::from_value(v).map_err(|e| e.to_string())?;
-                        self.say(&Reply::State { state }).await
-                    }
-                    Err(e) => {
-                        self.leave();
-                        self.say(&Reply::Ended { reason: e.to_string() }).await
-                    }
+            Request::Input { .. } => unreachable!("goes to `input`"),
+        }
+    }
+
+    /// Pass on `events`, and with them all the input that has come since. The mouse may
+    /// say more in a second than the compositor answers while it's busy drawing: one at a
+    /// time, they'd queue up, and the pointer would trail the hand ever further. Returns
+    /// what came after them, if it has been read.
+    async fn input(
+        &mut self,
+        mut events: Vec<ControlEvent>,
+        frames: &mut mpsc::Receiver<Vec<u8>>,
+    ) -> Result<Option<Request>, String> {
+        let (mut requests, mut next) = (1, None);
+        while let Ok(frame) = frames.try_recv() {
+            match self.open(&frame)? {
+                Request::Input { events: more } if events.len() + more.len() <= MAX_CONTROL_EVENTS => {
+                    events.extend(more);
+                    requests += 1;
+                }
+                other => {
+                    next = Some(other);
+                    break;
                 }
             }
         }
+        // Sent before it heard that control ended.
+        let Some(control) = &self.control else { return Ok(next) };
+        let params = ControlInputParams { control: control.id, events };
+        let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
+        match self.service.bus.request("compositor", scene::method::CONTROL_INPUT, params).await {
+            Ok(v) => {
+                let state = serde_json::from_value(v).map_err(|e| e.to_string())?;
+                // The computer counts the answers, to know which of its input is still
+                // on the way.
+                for _ in 0..requests {
+                    self.say(&Reply::State { state }).await?;
+                }
+            }
+            Err(e) => {
+                self.leave();
+                self.say(&Reply::Ended { reason: e.to_string() }).await?;
+            }
+        }
+        Ok(next)
+    }
+
+    fn open(&mut self, frame: &[u8]) -> Result<Request, String> {
+        self.link.open(frame).map_err(|e| e.to_string())
     }
 
     /// Take control for this computer, which is allowed.
