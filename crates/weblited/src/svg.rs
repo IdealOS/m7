@@ -15,20 +15,27 @@ pub const MAX_SIDE: f32 = 1024.0;
 
 /// `svg` as a PNG; `None` if it isn't an SVG with a size, or has nothing to draw.
 pub fn png(svg: &str) -> Option<Vec<u8>> {
+    png_at(svg, 1.0).map(|(png, ..)| png)
+}
+
+/// `svg` as a PNG with `density` pixels for each of its own, and its own
+/// width and height.
+pub fn png_at(svg: &str, density: f32) -> Option<(Vec<u8>, u32, u32)> {
     let nothing = ImageHrefResolver {
         resolve_data: Box::new(|_, _, _, _| None),
         resolve_string: Box::new(|_, _, _| None),
     };
     let tree = Tree::from_str(svg, &Options::default(), &Resolvers { image_href: nothing }).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
-    let scale = (MAX_SIDE / w.max(h)).min(1.0);
+    let scale = (MAX_SIDE / w.max(h)).min(density);
     let side = |s: f32| (s * scale).round().clamp(1.0, MAX_SIDE) as u32;
     let mut map = Pixmap::new(side(w), side(h))?;
     resvg::render(&tree, Transform::from_scale(scale, scale), &mut map.as_mut());
     if map.data().iter().all(|&b| b == 0) {
         return None;
     }
-    map.encode_png().ok()
+    let own = |s: f32| s.round().clamp(1.0, 16384.0) as u32;
+    Some((map.encode_png().ok()?, own(w), own(h)))
 }
 
 #[cfg(test)]

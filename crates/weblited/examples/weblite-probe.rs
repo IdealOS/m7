@@ -32,8 +32,10 @@ fn main() {
         let t = Instant::now();
         match page(&fetch, &read, &url) {
             Err(e) => println!("  {:?}: {} ({})", t.elapsed(), e.message, e.code),
-            Ok(p) => {
+            Ok((p, embedded)) => {
                 let bytes = serde_json::to_vec(&p.html_tree).map_or(0, |v| v.len());
+                let carried: usize = embedded.iter().map(|(_, b)| b.len()).sum();
+                println!("  carries {} pictures of its own, {carried} bytes", embedded.len());
                 println!("  {:?}: {:?} at {}, a tree of {bytes} bytes", t.elapsed(), p.title, p.url);
                 println!("  truncated: {}, pictures: {}", p.html_tree["truncated"], p.pictures.len());
                 for src in &p.pictures {
