@@ -47,7 +47,7 @@ pub use live::Watches;
 pub use points::{PointInfo, Points, WentBack};
 pub use purge::Purged;
 pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
-pub use refs::{Backlink, Link};
+pub use refs::{Backlink, Link, valid_hash as valid_blob_hash};
 pub use retention::{Compacted, Retention, compact_history};
 pub use sync::{Outgoing, Record};
 
