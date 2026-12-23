@@ -641,7 +641,22 @@ impl Store {
     }
 
     pub fn query(&self, q: &Query) -> Result<Vec<Doc>> {
-        self.read_docs(&query::compile(q)?, &q.fields)
+        if !query::sorts(q) {
+            return self.read_docs(&query::compile(q)?, &q.fields);
+        }
+        let sorted = query::compile_rows(q)?;
+        let mut rows = self.conn.prepare_cached(&sorted.sql)?;
+        let rows = rows
+            .query_map(rusqlite::params_from_iter(&sorted.params), |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        // One at a time, which keeps their order.
+        let mut one = query::Compiled { sql: query::by_row(), params: Vec::new() };
+        let mut docs = Vec::with_capacity(rows.len());
+        for row in rows {
+            one.params = vec![row.into()];
+            docs.extend(self.read_docs(&one, &q.fields)?);
+        }
+        Ok(docs)
     }
 
     /// The documents `compiled` selects, with only `fields` of their data (all, if none).

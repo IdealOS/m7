@@ -45,6 +45,25 @@ pub struct Compiled {
 
 /// The SQL for `q`, selecting the columns [`crate::Store::query`] reads.
 pub fn compile(q: &Query) -> Result<Compiled> {
+    compile_selecting(q, COLUMNS)
+}
+
+/// The SQL for only the row numbers of `q`'s documents, in its order.
+pub fn compile_rows(q: &Query) -> Result<Compiled> {
+    compile_selecting(q, "doc_json.doc")
+}
+
+/// Whether SQLite has to sort every document matching `q` to find its first few:
+/// no index gives them in the order of its first key (`$created` and `$updated`
+/// have none). Sorting carries what's selected along, so the documents are read
+/// after their row numbers are sorted: the newest email by `$created` read the
+/// JSON of all 12,000 on the Pi (2.5 s), each being the newest so far.
+pub fn sorts(q: &Query) -> bool {
+    let indexed = |field: &str| crate::schemas::all().values().any(|s| s.indexes.iter().any(|i| i == field));
+    q.order_by.first().is_some_and(|key| !indexed(&key.0))
+}
+
+fn compile_selecting(q: &Query, select: &str) -> Result<Compiled> {
     if !valid_type(&q.doc_type) {
         return bad(format!("not a document type: {:?}", q.doc_type));
     }
@@ -78,7 +97,7 @@ pub fn compile(q: &Query) -> Result<Compiled> {
     c.params.push(Sql::Integer(limit.into()));
     c.params.push(Sql::Integer(q.offset.unwrap_or(0).into()));
     let sql = format!(
-        "SELECT {COLUMNS}
+        "SELECT {select}
          FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.type = ?1 AND {filter}
          ORDER BY {order}doc_json.doc {ties} LIMIT ?{} OFFSET ?{}",
@@ -114,6 +133,11 @@ pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
 /// and filter, ignoring its order and limit, as the columns [`compile`] selects.
 pub fn compile_matching(q: &Query, rows: &[i64]) -> Result<Compiled> {
     compile_among(q, rows, COLUMNS)
+}
+
+/// SQL for the document in row `?1`, as the columns [`compile`] selects.
+pub fn by_row() -> String {
+    format!("SELECT {COLUMNS} FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE doc_json.doc = ?1")
 }
 
 fn compile_among(q: &Query, rows: &[i64], select: &str) -> Result<Compiled> {
