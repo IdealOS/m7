@@ -126,6 +126,7 @@ actions! {
         Copy "copy" "Copy",
         Paste "paste" "Paste",
         SelectAll "select-all" "Select All",
+        Speak "speak" "Speak Selection",
         ToggleComment "toggle-comment" "Comment Lines",
         MoveLineUp "move-line-up" "Move Line Up",
         MoveLineDown "move-line-down" "Move Line Down",

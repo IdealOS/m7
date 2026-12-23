@@ -19,6 +19,18 @@ use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
 
+/// The most one part of the selected text takes to say: 2,000 bytes are about two
+/// minutes, and the voice may have to be loaded first.
+const SPEECH_ENDS: Duration = Duration::from_secs(600);
+
+/// Why a request failed, as the bus says it.
+fn bus_error(e: bus_client::CallError) -> protocol::BusError {
+    match e {
+        bus_client::CallError::Bus(b) => b,
+        other => protocol::BusError { code: other.code().into(), message: other.to_string() },
+    }
+}
+
 /// The frame loop's end of the bridge.
 pub struct Bridge {
     calls: mpsc::Receiver<Call>,
@@ -244,19 +256,25 @@ pub fn connect_with(
                                 }
                                 Ok(())
                             }
+                            Out::Speak { token, params } => {
+                                let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    use protocol::speech::{SERVICE, method::SPEAK};
+                                    let result =
+                                        bus.request_timeout(SERVICE, SPEAK, params, SPEECH_ENDS).await;
+                                    let result = result.map_err(bus_error);
+                                    if replies.send(Call::Reply { token, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Request { token, to, method, params } => {
                                 // Answered in its own task, so a slow service doesn't
                                 // hold up answers to apps.
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 tokio::spawn(async move {
-                                    let result =
-                                        bus.request(&to, &method, params).await.map_err(|e| match e {
-                                            bus_client::CallError::Bus(b) => b,
-                                            other => protocol::BusError {
-                                                code: other.code().into(),
-                                                message: other.to_string(),
-                                            },
-                                        });
+                                    let result = bus.request(&to, &method, params).await.map_err(bus_error);
                                     if replies.send(Call::Reply { token, result }).is_ok() {
                                         woken();
                                     }

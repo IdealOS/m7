@@ -272,7 +272,7 @@ impl Desktop {
             EditCmd::Cut => "cut",
             EditCmd::Copy => "copy",
             EditCmd::Paste => "paste",
-            EditCmd::Undo | EditCmd::Redo | EditCmd::SelectAll => return false,
+            EditCmd::Undo | EditCmd::Redo | EditCmd::SelectAll | EditCmd::Speak => return false,
         };
         let Some(target) = self.listener(from, |d, n| d.apps.listens_for_clip(n, event)) else {
             return false;

@@ -158,7 +158,7 @@ impl Desktop {
         };
         let label = match (here.or_else(behind), action) {
             (Some(a), _) => a.label().to_owned(),
-            (None, action) => action.label(),
+            (None, action) => edit.map_or_else(|| action.label(), |cmd| self.edit_label(cmd).to_owned()),
         };
         (label, action_item(action, enabled))
     }

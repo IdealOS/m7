@@ -907,8 +907,8 @@ fn read_only_text_is_selected_and_copied_but_not_changed() {
     assert_eq!(d.clipboard.text, "line");
     use crate::desktop::editmenu::EditCmd;
     let can: Vec<_> = EditCmd::ALL.into_iter().filter(|&c| d.edit_enabled(c)).collect();
-    assert_eq!(can, [EditCmd::Copy, EditCmd::SelectAll]);
-    assert_eq!(d.text_edit_cmds(area), Some(&[EditCmd::Copy, EditCmd::SelectAll][..]));
+    assert_eq!(can, [EditCmd::Copy, EditCmd::SelectAll, EditCmd::Speak]);
+    assert_eq!(d.text_edit_cmds(area), Some(&[EditCmd::Copy, EditCmd::SelectAll, EditCmd::Speak][..]));
     // The caret still moves and scrolls it.
     press(&mut d, Key::End, cmd);
     press(&mut d, Key::End, emacs);

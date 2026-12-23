@@ -86,6 +86,7 @@ mod returning;
 mod richcopy;
 mod shortcuts;
 mod shots;
+mod speaking;
 mod surfaces;
 mod system;
 mod text;
@@ -446,6 +447,9 @@ pub enum Out {
     /// launching one). Its answer comes back as [`Call::Reply`] with `token`; 0
     /// means the answer isn't needed.
     Request { token: u64, to: String, method: String, params: Value },
+    /// Have `speech` say something (`params` for `speak`). Answered as a request is,
+    /// but only once it has all been heard, so it may take minutes.
+    Speak { token: u64, params: Value },
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
@@ -550,6 +554,8 @@ enum Pending {
     Printer { id: u64, printer: String },
     /// Clipboard history's clips past the most it keeps, to delete.
     OldClips,
+    /// Saying a part of the selected text aloud.
+    Speech,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1008,6 +1014,10 @@ pub struct Desktop {
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
+    /// The selected text being said aloud (see `speaking`).
+    speaking: Option<speaking::Speaking>,
+    /// The web page asked for its selection, to say it.
+    asked_page: Option<speaking::AskedPage>,
     next_token: u64,
     /// What audiod last said it's playing, for the media control and keys.
     audio: Option<Box<protocol::audio::AudioStatus>>,
@@ -1269,6 +1279,8 @@ impl Desktop {
             menu: None,
             switcher_until: None,
             pending: HashMap::new(),
+            speaking: None,
+            asked_page: None,
             next_token: 1,
             audio: None,
             backup_problem: false,
@@ -2174,6 +2186,7 @@ impl Desktop {
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
+            (Pending::Speech, result) => self.spoken(token, result),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (Pending::Printers { id }, result) => {

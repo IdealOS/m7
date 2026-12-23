@@ -278,6 +278,7 @@ The focused widget's, if it can, or else the app's.
 | `copy` | Copy | `Mod+C`, `Mod+Shift+C` (terminal), `Sys+Shift+C` (terminal) |
 | `paste` | Paste | `Mod+V`, `Mod+Shift+V` (terminal), `Sys+Shift+V` (terminal) |
 | `select-all` | Select All | `Mod+A` |
+| `speak` | Speak Selection: say the selected text aloud, or stop saying it | none |
 
 In code (a text area with `tabs`), and nowhere else: in other text the keys go on as
 typing, so `Alt+Up` and `Alt+Down` still go by paragraphs there. `Mod+/` would be

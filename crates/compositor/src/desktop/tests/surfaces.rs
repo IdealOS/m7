@@ -384,14 +384,43 @@ fn a_right_click_on_a_web_page_offers_its_edit_commands() {
     d.input(Input::Secondary { pressed: false });
     assert_eq!(d.focus, Some(node));
     let m = d.menu.as_ref().expect("open");
-    assert_eq!(m.labels, ["Cut", "Copy", "Paste", "Select All"]);
+    assert_eq!(m.labels, ["Cut", "Copy", "Paste", "Select All", "Speak Selection"]);
     let dimmed: Vec<bool> =
         m.values.iter().map(|v| v.starts_with(crate::desktop::menus::DISABLED_ITEM)).collect();
-    assert_eq!(dimmed, [false, false, true, false], "nothing to paste");
+    assert_eq!(dimmed, [false, false, true, false, false], "nothing to paste");
     // Copy, the second.
     d.input(Input::Key { key: Key::Down, mods: Mods::default() });
     let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;
     assert_eq!(edits(&out), [json!({"kind": "edit", "action": "copy"})]);
+}
+
+#[test]
+fn a_web_pages_selection_is_said_not_copied() {
+    let mut d = desk();
+    let node = focused_page(&mut d);
+    let speak = protocol::keymap::Standard::Speak.into();
+    let copied = |text: &str| Call::SurfacePart {
+        node,
+        part: json!({"part": "clipboard", "text": text}),
+        fds: vec![],
+    };
+    let said = |out: &[Out]| {
+        out.iter().find_map(|o| match o {
+            Out::Speak { params, .. } => Some(params["text"].clone()),
+            _ => None,
+        })
+    };
+    // The page is asked for its selection as for a copy, and what it answers is said.
+    let out = d.do_action(&speak, None).2;
+    assert_eq!(edits(&out), [json!({"kind": "edit", "action": "copy"})]);
+    assert_eq!(said(&d.call(copied("page text"))), Some(json!("page text")));
+    assert_eq!(d.clipboard.text, "");
+    d.do_action(&speak, None);
+    // With nothing selected it doesn't answer: a copy after that is a copy.
+    d.do_action(&speak, None);
+    d.input(Input::Key { key: Key::Char('c'), mods: Mods { logo: true, ..Mods::default() } });
+    assert_eq!(said(&d.call(copied("a copy"))), None);
+    assert_eq!(d.clipboard.text, "a copy");
 }
 
 #[test]
