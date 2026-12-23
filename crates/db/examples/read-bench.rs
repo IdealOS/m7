@@ -1,5 +1,6 @@
 //! Times reads of a database through [`db::Store::open_reader`], which can't write,
-//! so it's safe beside a running dbd. `read-bench DB [ROUNDS]`; `--fill N DB` makes
+//! so it's safe beside a running dbd. `read-bench DB [ROUNDS] [CASE]` (only the case so
+//! named); `--fill N DB` makes
 //! a test database of N emails of about 55 KB. Prints no document contents.
 use std::path::Path;
 use std::time::Instant;
@@ -10,13 +11,16 @@ use serde_json::{Value, json};
 
 fn fill(path: &str, n: usize) {
     let mut s = Store::open(Path::new(path)).unwrap();
-    let para = "<p style=\"margin:0\">Some \"quoted\" words, a caf\u{e9} and more.</p>\n";
     for i in 0..n {
-        let html = para.repeat(300 + (i * 7919) % 1100);
+        // A page as maild keeps it: a tree of many small nodes, which take far more
+        // memory parsed than as text.
+        let node = json!({"tag": "td", "style": {"color": "#333333", "padding": [0, 8]},
+            "children": [{"text": "Some \"quoted\" words, a caf\u{e9}."}]});
+        let tree = vec![node; 180 + (i * 7919) % 550];
         let d = json!({"messageId": format!("<{i}@x>"), "threadId": format!("t{}", i / 3), "subject": format!("Subject {i} invoice"),
             "from": {"name": "Ana", "address": "ana@example.com"}, "to": [{"address": "bo@example.com"}],
             "date": 1_735_689_600_000i64 + ((i * 7919) % n) as i64 * 600_000, "text": "some words here ".repeat(200),
-            "html": html, "snippet": "Some quoted words", "read": i % 3 != 0, "labels": ["INBOX"]});
+            "htmlTree": {"tag": "table", "children": tree}, "snippet": "Some quoted words", "read": i % 3 != 0, "labels": ["INBOX"]});
         s.create("Email", d.as_object().unwrap(), "fill").unwrap();
     }
 }
@@ -58,7 +62,12 @@ fn main() {
         ("events 10000", json!({"type": "Event", "limit": 10000})),
         ("settings all", json!({"type": "Setting", "limit": 1000})),
     ];
+    let only = a.get(2);
+    let wanted = |name: &str| only.is_none_or(|o| o == name);
     for (name, q) in cases {
+        if !wanted(name) {
+            continue;
+        }
         let q: Query = serde_json::from_value(q).unwrap();
         let mut ms = Vec::new();
         let (mut bytes, mut docs) = (0, 0);
@@ -74,6 +83,9 @@ fn main() {
         row(name, ms, docs, bytes);
     }
     for (name, text) in [("search 'invoice'", "invoice"), ("search 'order shipping'", "order shipping")] {
+        if !wanted(name) {
+            continue;
+        }
         let mut ms = Vec::new();
         let (mut bytes, mut docs) = (0, 0);
         for _ in 0..rounds {
