@@ -25,12 +25,50 @@
       {
         "name": "Files to send to your Ideal OS device",
         "ext": [
-          "txt", "text", "md", "markdown", "opml",
-          "png", "jpg", "jpeg", "gif", "heic", "heif", "webp",
-          "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac",
+          "txt",
+          "text",
+          "md",
+          "markdown",
+          "png",
+          "jpg",
+          "jpeg",
+          "gif",
+          "heic",
+          "heif",
+          "webp",
+          "mp3",
+          "flac",
+          "m4a",
+          "aac",
+          "ogg",
+          "oga",
+          "opus",
+          "wav",
+          "aiff",
+          "aif",
           "pdf",
-          "mp4", "m4v", "mov", "mkv"
+          "mp4",
+          "m4v",
+          "mov",
+          "mkv"
         ],
+        "contentTypes": [
+          "net.daringfireball.markdown",
+          "public.heic",
+          "public.heif",
+          "org.xiph.flac",
+          "org.xiph.ogg-audio",
+          "com.apple.m4a-audio",
+          "public.aiff-audio",
+          "com.apple.m4v-video",
+          "org.matroska.mkv"
+        ],
+        "role": "Viewer",
+        "rank": "None"
+      },
+      {
+        "name": "Other files to send to your Ideal OS device",
+        "ext": ["opml", "alac"],
         "role": "Viewer",
         "rank": "None"
       }
