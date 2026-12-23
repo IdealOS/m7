@@ -2567,9 +2567,11 @@ impl Scene {
     fn set_doc(&mut self, id: NodeId, props: &mut Props) {
         let Some(doc) = props.remove("doc") else { return };
         self.html_laid.remove(&id);
+        let before = self.html_docs.get(&id).cloned();
         if doc.is_null() {
             // No page (yet): nothing to draw, and nothing wrong.
             self.html_docs.remove(&id);
+            props.insert("_link".into(), Value::Null);
             return;
         }
         let says = |name: &str| {
@@ -2599,6 +2601,11 @@ impl Scene {
                     }
                     None => doc,
                 };
+                // The keyboard's link is an index into the page's: in a page
+                // with other links it would be another link.
+                if before.is_some_and(|b| b.links != doc.links) {
+                    props.insert("_link".into(), Value::Null);
+                }
                 self.html_docs.insert(id, doc);
             }
             Err(e) => {

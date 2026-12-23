@@ -2225,6 +2225,55 @@ fn ties_go_by_creation_the_way_of_the_last_key() {
     }
 }
 
+/// Regression (Pi, 2026-12-22): the newest email by `$created` took 2.5 s. No index
+/// has that order, and SQLite carried every email's JSON into the sort.
+#[test]
+fn sorting_without_an_index_reads_only_the_documents_returned() {
+    let mut s = Store::open_in_memory().unwrap();
+    for n in 0..30 {
+        let doc_type = if n % 3 == 0 { "Talk" } else { "Mail" };
+        s.create(doc_type, &obj(json!({"n": n, "even": n % 2 == 0, "text": "x"})), "t").unwrap();
+        // Times of their own, last changed in the opposite order to being made.
+        let times = "UPDATE documents SET created = 1000 + ?1, updated = 9000 - ?1
+             WHERE doc = (SELECT max(doc) FROM documents)";
+        s.connection().execute(times, [n]).unwrap();
+    }
+    let sorted = |key: &str, dir: Direction, limit: u32| Query {
+        order_by: vec![OrderBy(key.into(), dir)],
+        limit: Some(limit),
+        ..query("Mail", json!({}))
+    };
+    let ns = |q: &Query| -> Vec<i64> {
+        s.query(q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect()
+    };
+    use Direction::{Asc, Desc};
+    assert_eq!(ns(&sorted("$created", Desc, 4)), [29, 28, 26, 25]);
+    assert_eq!(ns(&sorted("$created", Asc, 3)), [1, 2, 4]);
+    assert_eq!(ns(&sorted("$updated", Desc, 3)), [1, 2, 4]);
+    assert_eq!(ns(&sorted("n", Desc, 100)).len(), 20);
+    let mut q = sorted("$created", Desc, 2);
+    q.offset = Some(1);
+    q.filter = obj(json!({"even": true}));
+    q.fields = vec!["n".into()];
+    assert_eq!(ns(&q), [26, 22]);
+    assert_eq!(s.query(&q).unwrap()[0].data.len(), 1, "only the fields asked for");
+    q.fields = vec!["n".into(), "odd.name".into()];
+    assert_eq!(ns(&q), [26, 22], "fields that can't be picked out in SQL");
+
+    for key in ["$created", "$updated"] {
+        let rows = crate::query::compile_rows(&sorted(key, Desc, 1)).unwrap();
+        let mut stmt = s.connection().prepare(&format!("EXPLAIN QUERY PLAN {}", rows.sql)).unwrap();
+        let steps =
+            stmt.query_map(rusqlite::params_from_iter(&rows.params), |r| r.get::<_, String>(3)).unwrap();
+        let steps: Vec<String> = steps.collect::<rusqlite::Result<_>>().unwrap();
+        assert!(
+            steps[0].contains("doc_json USING COVERING INDEX"),
+            "no document is read to sort by {key}: {steps:?}"
+        );
+    }
+    assert!(!crate::query::sorts(&sorted("date", Desc, 1)), "an index has this order");
+}
+
 /// Regression (Pi, 2026-12-22): the newest email took 6 s, and the newest 7
 /// 0.2 s. Ties always went oldest first, so `date desc` needed sorting even from
 /// its index, and sampled statistics said a type has 126 documents, so for a few
