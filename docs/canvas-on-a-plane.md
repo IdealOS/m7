@@ -156,3 +156,33 @@ measured. The remaining work and risk is in the compositor (steps 2 to 4).
   already intricate.
 - Screenshots and app-shot have to learn about the canvas plane.
 - Only canvases that sit on a plain opaque window body qualify.
+
+## Scroll views on the same plane (#1240)
+
+Scrolling a window that fills a 3440x1440 screen redrew all of it each step: about
+33 ms on a Pi 4, whatever was in it. `--scroll-plane on` (off by default until it's
+been watched on the Pi) gives the canvas plane to the scroll view or list scrolled
+last (`compositor::scroll_plane`):
+
+- **The frame's draw list doesn't change.** The scroll view is drawn into it as
+  before, and once more, apart, from its content's own corner: the *picture*. So an
+  item compares the same however far it's scrolled, and only the strip that comes
+  into view is drawn. A canvas's items are taken out of the frame instead; a list's
+  can't be, as it draws its stripes, header and scrollbar in the same layer.
+- **What's under the plane isn't drawn.** The damage tracker is told what an opaque
+  plane covers. Changes there aren't damage, and once the plane goes or moves, what
+  it uncovers is. So falling back to the GPU needs nothing undone.
+- **What stays in the frame:** the scrollbar's column, a table's header, and the
+  window's border and rounded corners.
+- **The picture is as wide as the view and 1.6 times as tall**, three buffers of
+  about 30 MB at 3440x1440, not a canvas's twice each way. Scrolling past its end
+  draws a new one: one frame that costs what every frame did.
+- **It's never scaled**, and its text is drawn as the frame's is. A canvas's goes
+  through a transform, which draws text from its curves.
+
+The GPU draws the view as before when something is over it (a menu, a dialog,
+another window), when it isn't over a plain opaque fill, when it holds a turned
+group, a canvas, a live picture or an effect, while its window animates, and when
+it's under 200,000 px. The log says which: `kms: scrolling is drawn on the GPU: ...`.
+
+`make scroll-bench` times both ways without a display.

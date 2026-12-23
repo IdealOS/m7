@@ -1950,6 +1950,7 @@ impl Desktop {
                 effect: None,
                 transform: None,
                 canvas: None,
+                scroll: None,
                 zooming: 0,
             });
         }
@@ -2059,6 +2060,7 @@ impl Desktop {
                 effect: list.layers[first].effect,
                 transform: None,
                 canvas: None,
+                scroll: None,
                 zooming: 0,
             };
             list.layers.insert(first, layer);

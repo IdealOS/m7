@@ -67,6 +67,7 @@ pub mod render;
 pub mod reorder;
 pub mod rich;
 pub mod scene;
+pub mod scroll_plane;
 pub mod scrub;
 pub mod selection;
 pub mod shader;

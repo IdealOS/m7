@@ -1306,7 +1306,8 @@ impl Display {
     /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
     /// out of the frame), and say how the plane shows it and whether it drew; or
     /// `None` if the GPU should draw it this frame (zooming out). It never draws
-    /// into a buffer on screen, or one a pending flip has yet to take off.
+    /// into a buffer on screen, or one a pending flip has yet to take off, but for a
+    /// scroll view's strip, past the part of it that's shown.
     pub fn prepare_canvas(
         &mut self,
         target: &mut crate::headless::Offscreen,

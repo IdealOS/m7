@@ -274,6 +274,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
     // Why a big canvas last stayed on the GPU, logged when it changes.
     let mut canvas_why: Option<&'static str> = None;
+    // Why the scroll view scrolled last did, likewise.
+    let mut scroll_why: Option<&'static str> = Some("nothing scrolled yet");
+    desktop.scene.set_scroll_plane(opts.scroll_plane && display.has_canvas_plane());
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
@@ -535,7 +538,37 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // one the plane can't show, is drawn on the GPU (#97). Not with video
             // on a plane, or sharing.
             let (canvas_started, work_planes) = (Instant::now(), gpu_work::so_far());
-            let canvas = if opts.canvas_plane && video.is_none() && planes && display.has_canvas_plane() {
+            let free = video.is_none() && planes && display.has_canvas_plane();
+            // The scroll view scrolled last goes there instead, drawn as a picture
+            // taller than its view (#1240). It stays in the list: the plane covers
+            // it, so nothing under it is drawn until it goes.
+            let mut cover = None;
+            let scrolled = desktop.scene.scrolled().filter(|_| free).and_then(|(node, scene_why)| {
+                let lift = crate::scroll_plane::lift(&list, node);
+                let why = lift.as_ref().err().map(|why| why.or(scene_why).unwrap_or("it isn't shown"));
+                if why != scroll_why {
+                    match why {
+                        Some(why) => log::info!("kms: scrolling is drawn on the GPU: {why}"),
+                        None => log::info!("kms: scrolling moves a plane"),
+                    }
+                    scroll_why = why;
+                }
+                let lift = lift.ok()?;
+                match display.prepare_canvas(&mut target, &lift, 1.0) {
+                    Ok(Some((show, _))) => {
+                        cover = Some(lift.inner);
+                        Some(show)
+                    }
+                    Ok(None) => None,
+                    Err(e) => {
+                        log::warn!("kms: {e}; scrolling is drawn on the GPU");
+                        None
+                    }
+                }
+            });
+            let canvas = if scrolled.is_some() {
+                scrolled
+            } else if opts.canvas_plane && free {
                 let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
                 let why = taken.as_ref().err().copied().flatten();
                 if why != canvas_why {
@@ -560,7 +593,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
-            let changed = damage.next_frame(&list, screen);
+            let changed = damage.next_frame_under(&list, screen, cover);
             // A change that draws nothing different (an app re-setting a value) costs
             // no frame. --continuous measures full redraws, so it always draws them.
             if opts.continuous || !changed.as_ref().is_some_and(Vec::is_empty) {

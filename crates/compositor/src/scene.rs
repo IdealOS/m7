@@ -106,6 +106,22 @@ pub struct Scene {
     /// The nodes with each `object` name: what a canvas's user can edit (see
     /// [`crate::objects`]).
     objects: HashMap<String, Vec<NodeId>>,
+    /// Scroll views may go on a display plane (see [`crate::scroll_plane`]): the
+    /// one scrolled last is drawn as a picture too.
+    scroll_plane: bool,
+    /// The scroll view or list scrolled last, while that's on.
+    scrolled: Option<NodeId>,
+    /// Why that one can't go on a plane, as last drawn.
+    scroll_why: Cell<Option<&'static str>>,
+}
+
+/// What's drawn alone, out of the window it's in (see [`Scene::layers_under`]).
+enum Apart<'a> {
+    /// All of a canvas, with the pictures of these sizes as loaded.
+    Canvas(&'a crate::export::Sizes),
+    /// What scrolls in a scroll view or list this wide, within this part of it,
+    /// from the content's top left corner, over what this layer has already.
+    Scroll(f32, Rect, Box<Layer>),
 }
 
 /// The draw list's layers kept from frame to frame, so a frame draws again only
@@ -1410,6 +1426,10 @@ pub struct Layer {
     /// 0 if not. Once the view stops, it counts the frames its curves are drawn
     /// sharp over, so each differs from the last and is drawn.
     pub zooming: u32,
+    /// The scroll view being scrolled, if it's in this window and could go on a
+    /// display plane of its own (see [`crate::scroll_plane`]): on the window's last
+    /// layer. It changes nothing drawn.
+    pub scroll: Option<crate::scroll_plane::ScrollPart>,
 }
 
 /// The canvas a layer part draws the children of (see [`Layer::canvas`]).
@@ -1481,6 +1501,40 @@ impl Scene {
             canvas_index: RefCell::new(HashMap::default()),
             blending: HashSet::default(),
             objects: HashMap::default(),
+            scroll_plane: false,
+            scrolled: None,
+            scroll_why: Cell::new(None),
+        }
+    }
+
+    // --- Scrolling on a display plane ------------------------------------------------
+
+    /// Draw the scroll view scrolled last as a picture too, for a display plane to
+    /// show (see [`crate::scroll_plane`]), or not.
+    pub fn set_scroll_plane(&mut self, on: bool) {
+        self.scroll_plane = on;
+        self.scrolled = None;
+    }
+
+    /// The scroll view or list scrolled last, if it may go on a plane, and why it
+    /// can't, if so.
+    pub fn scrolled(&self) -> Option<(NodeId, Option<&'static str>)> {
+        self.scrolled.filter(|id| self.nodes.contains_key(id)).map(|id| (id, self.scroll_why.get()))
+    }
+
+    /// Note what `op`, about to be applied, scrolls: the plane goes to what moved
+    /// last, a scroll view or a canvas.
+    fn note_scroll(&mut self, op: &SceneOp) {
+        let SceneOp::Set { id, props } = op else { return };
+        if !self.scroll_plane {
+            return;
+        }
+        match self.nodes.get(id).map(|n| n.kind) {
+            Some(NodeKind::Scroll | NodeKind::Vlist) if props.contains_key("_scroll") => {
+                self.scrolled = Some(*id);
+            }
+            Some(NodeKind::Canvas) if props.contains_key("_view") => self.scrolled = None,
+            _ => {}
         }
     }
 
@@ -2938,6 +2992,7 @@ impl Scene {
             self.mark_layout(&op);
         }
         self.note_name(&op);
+        self.note_scroll(&op);
         match op {
             SceneOp::Create { id, kind, mut props } => {
                 if id == ROOT {
@@ -3269,6 +3324,15 @@ impl Scene {
         self.compose(&mut |child, out| self.child_layers(child, (0.0, 0.0), &styles, out))
     }
 
+    /// The draw list as it is with no scroll view made ready for a plane.
+    #[cfg(test)]
+    pub(crate) fn draw_list_without_plane(&mut self) -> DrawList {
+        let scrolled = self.scrolled.take();
+        let list = self.draw_list_from_scratch();
+        self.scrolled = scrolled;
+        list
+    }
+
     /// How many items the last [`Scene::draw_list`] drew, rather than kept.
     pub fn drawn(&self) -> usize {
         self.draw_cache.borrow().drawn
@@ -3340,19 +3404,49 @@ impl Scene {
     /// shows, and nothing over it (see [`crate::export`]).
     pub(crate) fn canvas_layers(&self, canvas: NodeId, sizes: &crate::export::Sizes) -> Vec<Layer> {
         let mut out = Vec::new();
-        self.layers_under(canvas, (0.0, 0.0), &self.styles(), &mut out, Some(sizes));
+        self.layers_under(canvas, (0.0, 0.0), &self.styles(), &mut out, Some(Apart::Canvas(sizes)));
         out
     }
 
-    /// [`Scene::child_layers`], or with `apart`, what's on a canvas, `child`, alone,
-    /// the pictures of those sizes drawn as loaded.
+    /// What scrolls in scroll view or list `id`, `width` wide, that reaches into
+    /// `wide`, both from the content's top left corner: where it's scrolled to
+    /// changes nothing in it. Before it, how many of the first layer's items a list
+    /// draws of its rows itself. `None` if it holds what a plane can't show.
+    pub(crate) fn scroll_layers(
+        &self,
+        id: NodeId,
+        width: f32,
+        wide: Rect,
+        styles: &HashMap<NodeId, Style>,
+    ) -> Option<([usize; 4], Vec<Layer>)> {
+        let mut out = Vec::new();
+        // A list draws its rows' stripes and selection itself, under the rows.
+        let mut rows = Layer::default();
+        if let Some(node) = self.nodes.get(&id).filter(|n| n.kind == NodeKind::Vlist) {
+            let style = styles.get(&id).unwrap_or(&styles[&ROOT]);
+            let parts = self.parts(id, node);
+            crate::draw::rows_apart(id, node, width, wide, style, parts.as_ref(), &mut rows);
+        }
+        let counts = rows.counts();
+        self.layers_under(
+            id,
+            (0.0, 0.0),
+            styles,
+            &mut out,
+            Some(Apart::Scroll(width, wide, Box::new(rows))),
+        )?;
+        Some((counts, out))
+    }
+
+    /// [`Scene::child_layers`], or with `apart`, what's in `child`, alone (for a
+    /// scroll view, `None` if there's a dialog in it, which covers the view).
     fn layers_under(
         &self,
         child: NodeId,
         origin: (f32, f32),
         styles: &HashMap<NodeId, Style>,
         out: &mut Vec<Layer>,
-        apart: Option<&crate::export::Sizes>,
+        mut apart: Option<Apart>,
     ) -> Option<Rect> {
         let root = &styles[&ROOT];
         // The screen, moved so the child's place lands on (0, 0).
@@ -3367,9 +3461,28 @@ impl Scene {
         let mut canvases: HashMap<NodeId, (CanvasPart, Affine)> = HashMap::default();
         // The canvas being edited that's being drawn, and what's to go over it.
         let mut editing: Option<(NodeId, Vec<Layer>)> = None;
+        // The scroll view that may go on a plane, once drawn, and what was drawn
+        // by the time everything in it was: what comes after may cover it.
+        let lifting = self.scrolled.filter(|_| apart.is_none());
+        let mut scroll: Option<crate::scroll_plane::ScrollPart> = None;
+        let mut scroll_end: Option<(usize, [usize; 4])> = None;
+        // What's in it, for the frame, once it's drawn itself.
+        let (mut scrolls, mut in_scroll): (Vec<Layer>, bool) = (Vec::new(), false);
+        let mut dialog = false;
+        if let Some(Apart::Scroll(.., rows)) = &mut apart {
+            drawing.layer = Layer { key: drawing.layer.key, ..std::mem::take(&mut **rows) };
+        }
         let mut visit = |id: NodeId, node: &Node, rect: Rect, clip: Rect, xf: &Affine| {
-            let ready = apart.and_then(|sizes| crate::export::loaded(node, sizes));
+            let ready = match &apart {
+                Some(Apart::Canvas(sizes)) => crate::export::loaded(node, sizes),
+                _ => None,
+            };
+            dialog |= node.kind == NodeKind::Dialog;
             let node = ready.as_ref().unwrap_or(node);
+            // Drawn already, with the picture for the plane.
+            if scroll.is_some() && scroll_end.is_none() && lifting.is_some_and(|s| self.within(id, s)) {
+                return;
+            }
             if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
                 drawing.over(over);
             }
@@ -3388,6 +3501,9 @@ impl Scene {
                 if parent.is_some_and(|p| drawing.masked_by(p)) {
                     drawing.enter(id, None, rect, clip, xf);
                 }
+            }
+            if scroll.is_some() && scroll_end.is_none() {
+                scroll_end = Some((drawing.done.len(), drawing.layer.counts()));
             }
             let (xf0, within) = (xf, drawing.through(xf));
             let xf = &within;
@@ -3423,6 +3539,22 @@ impl Scene {
                 spec.or_else(|| isolated.contains(&id).then_some(crate::groups::Spec::ISOLATED))
             {
                 drawing.enter(id, Some(spec), rect, clip, xf0);
+            }
+            if Some(id) == lifting {
+                let plain = xf0.is_identity() && drawing.frames.is_empty();
+                let part = if plain {
+                    let under = drawing.done.iter().chain([&drawing.layer]);
+                    self.scroll_part(id, node, rect, clip, styles, under)
+                } else {
+                    Err("it's in a turned or faded group")
+                };
+                self.scroll_why.set(part.as_ref().err().copied());
+                let part = part.ok();
+                in_scroll = part.is_some();
+                scroll = part.map(|(part, frame)| {
+                    scrolls = frame;
+                    part
+                });
             }
             let layer = &mut drawing.layer;
             let style = styles.get(&id).unwrap_or(root);
@@ -3463,6 +3595,9 @@ impl Scene {
                 };
                 drawing.done.push(std::mem::replace(layer, next));
             }
+            if std::mem::take(&mut in_scroll) {
+                drawing.append(std::mem::take(&mut scrolls));
+            }
             if node.kind == NodeKind::Canvas
                 && apart.is_none()
                 && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
@@ -3475,21 +3610,59 @@ impl Scene {
             }
         };
         let all = Rect::INFINITE;
-        if apart.is_some() {
-            for &c in self.nodes.get(&child).map_or(&[][..], |n| &n.children) {
-                let none = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-                self.walk(c, none, None, all, Affine::IDENTITY, false, &mut visit);
+        let children = || self.nodes.get(&child).map_or(&[][..], |n| &n.children);
+        match apart {
+            Some(Apart::Canvas(_)) => {
+                for &c in children() {
+                    let none = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+                    self.walk(c, none, None, all, Affine::IDENTITY, false, &mut visit);
+                }
             }
-        } else {
-            self.walk(child, screen, None, all, Affine::IDENTITY, false, &mut visit);
+            Some(Apart::Scroll(width, wide, _)) => {
+                let content = Rect { x: 0.0, y: 0.0, w: width, h: wide.h };
+                for &c in children() {
+                    let row = self.nodes.get(&child).and_then(|list| self.row_rect(list, c, width));
+                    self.walk(c, content, row, wide, Affine::IDENTITY, false, &mut visit);
+                }
+            }
+            None => self.walk(child, screen, None, all, Affine::IDENTITY, false, &mut visit),
+        }
+        if dialog && matches!(apart, Some(Apart::Scroll(..))) {
+            return None;
         }
         if let Some((_, over)) = editing {
             drawing.over(over);
         }
         drawing.leave(|_| false);
+        if let Some(part) = scroll {
+            let after = scroll_end.map_or(Vec::new(), |(n, counts)| {
+                let mut after: Vec<Layer> = drawing.done.iter().skip(n).cloned().collect();
+                after.push(drawing.layer.clone());
+                after[0].drop_first(counts);
+                after
+            });
+            if after.iter().any(|l| crate::scroll_plane::paints_over(l, part.inner)) {
+                self.scroll_why.set(Some("something in its window is drawn over it"));
+            } else {
+                drawing.layer.scroll = Some(part);
+            }
+        }
         out.append(&mut drawing.done);
         out.push(drawing.layer);
+        if matches!(apart, Some(Apart::Scroll(..))) {
+            return Some(Rect::INFINITE);
+        }
         frame
+    }
+
+    /// Where row `c` of virtual list `list` goes in its content, `width` wide.
+    /// `None` for what a scroll view holds, which layout places.
+    fn row_rect(&self, list: &Node, c: NodeId, width: f32) -> Option<Rect> {
+        (list.kind == NodeKind::Vlist).then(|| {
+            let h = num(&list.props, "row_height", 28.0).max(1.0);
+            let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
+            Rect { x: 0.0, y: index * h, w: width, h }
+        })
     }
 
     /// Whether `id` is `group` or in it.
@@ -4051,12 +4224,8 @@ impl Scene {
             (0.0, rect.w)
         };
         let inner = Rect { x: shown.x - scrolled_x, y: shown.y - scrolled, ..shown };
-        let row_height = num(p, "row_height", 28.0).max(1.0);
         for &c in &node.children {
-            let forced = (node.kind == NodeKind::Vlist).then(|| {
-                let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
-                Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
-            });
+            let forced = self.row_rect(node, c, row_w);
             self.walk_at(c, inner, forced, child_clip, xf, false, at, visit);
         }
     }
@@ -4161,6 +4330,25 @@ impl Drawing {
         self.frames.last().is_some_and(|f| {
             f.id == parent && f.mask.is_none() && f.spec.as_ref().is_some_and(|s| s.mask.is_some())
         })
+    }
+
+    /// Draw `layers`, plain ones with nothing between their items and this window's,
+    /// next: in the layer being drawn where that keeps their order.
+    fn append(&mut self, layers: Vec<Layer>) {
+        for (i, mut l) in layers.into_iter().filter(|l| l.items() > 0).enumerate() {
+            let at = &self.layer;
+            // As the draw visit splits them: a layer draws its rects and images,
+            // then its paths, then its text.
+            let over_text = !l.paths.is_empty() && !at.texts.is_empty();
+            let over_path = !at.paths.is_empty() && !(l.quads.is_empty() && l.images.is_empty());
+            if i > 0 || over_text || over_path {
+                self.part(None, None);
+            }
+            self.layer.quads.append(&mut l.quads);
+            self.layer.images.append(&mut l.images);
+            self.layer.paths.append(&mut l.paths);
+            self.layer.texts.append(&mut l.texts);
+        }
     }
 
     /// Draw what follows into group `id`, with effects `spec`, or as a mask.
@@ -4309,6 +4497,19 @@ impl Layer {
         self.quads.len() + self.texts.len() + self.images.len() + self.paths.len()
     }
 
+    /// How many of each kind of item it draws: quads, texts, images, paths.
+    fn counts(&self) -> [usize; 4] {
+        [self.quads.len(), self.texts.len(), self.images.len(), self.paths.len()]
+    }
+
+    /// Without the first so many of each ([`Layer::counts`]).
+    pub(crate) fn drop_first(&mut self, [q, t, i, p]: [usize; 4]) {
+        self.quads.drain(..q.min(self.quads.len()));
+        self.texts.drain(..t.min(self.texts.len()));
+        self.images.drain(..i.min(self.images.len()));
+        self.paths.drain(..p.min(self.paths.len()));
+    }
+
     /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
     /// stay as they are.
     pub(crate) fn shifted(&self, dx: f32, dy: f32) -> Layer {
@@ -4319,6 +4520,9 @@ impl Layer {
         if let Some(c) = &mut out.canvas {
             c.shown.x += dx;
             c.shown.y += dy;
+        }
+        if let Some(s) = &mut out.scroll {
+            s.shift(dx, dy);
         }
         // Its items stay put inside its transform, which moves.
         if let Some(t) = &mut out.transform {
