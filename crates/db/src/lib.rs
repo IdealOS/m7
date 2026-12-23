@@ -501,7 +501,7 @@ impl Store {
             return invalid(format!("not a document type: {doc_type:?}"));
         }
         let doc = self.new_loro()?;
-        loro_json::create(&doc, data)?;
+        loro_json::create(&doc, data, schemas::text_fields(doc_type))?;
         doc.commit();
         let json = checked_json(&doc)?;
 
@@ -552,7 +552,7 @@ impl Store {
         };
         let doc = load(&tx, row, peer)?;
         let before = Before::of(&doc);
-        loro_json::merge(&loro_json::data(&doc), patch)?;
+        loro_json::merge(&loro_json::data(&doc), patch, schemas::text_fields(&doc_type))?;
         doc.commit();
         let mut updated: i64 =
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
@@ -1020,10 +1020,11 @@ fn migrate(conn: &Connection) -> Result<()> {
             bodies::VERSION
         ));
     }
-    // Not a version of its own: with no rows it changes nothing for a build that
-    // doesn't know it, so going back to one still works.
+    // Not versions of their own: with no rows they change nothing for a build that
+    // doesn't know them, so going back to one still works.
     if version > 0 {
         conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {};", bodies::TABLE))?;
+        conn.execute_batch(refs::ABSENT)?;
     }
     if version >= SCHEMA_VERSION {
         return Ok(());
@@ -1032,6 +1033,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     if version == 0 {
         tx.execute_batch(SCHEMA)?;
         tx.execute_batch(&format!("CREATE TABLE {};", bodies::TABLE))?;
+        tx.execute_batch(refs::ABSENT)?;
         // The random half of a UUIDv7: unique enough to tell devices apart.
         let peer = uuid::Uuid::now_v7().as_u64_pair().1 >> 1;
         tx.execute("INSERT INTO meta (key, value) VALUES ('peer', ?1)", [peer as i64])?;

@@ -62,9 +62,27 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
 }
 
-/** The document types the sync switch syncs: the Todo app's to-dos, projects and
- * areas (the Mac To-Do app, clients/todo-mac, syncs the same three). */
-export const SYNC_TYPES: readonly string[] = ["Todo", "Project", "Area"];
+/** What can sync, each with a switch: a name and its document types. To-dos are the
+ * Todo app's to-dos, projects and areas; notes are what the Editor edits. */
+export const SYNC_KINDS = [
+  { label: "Sync to-dos", types: ["Todo", "Project", "Area"] },
+  { label: "Sync notes", types: ["TextDocument"] },
+] as const;
+
+/** Whether everything `kind` covers is syncing. */
+export function kindSyncs(s: SyncStatus | null, kind: (typeof SYNC_KINDS)[number]): boolean {
+  return (s?.on ?? false) && kind.types.every((t) => s?.types.includes(t));
+}
+
+/** What to ask backupd for to turn `kind` on or off, leaving the others as they
+ * are: sync is on while anything syncs. Turning the last one off keeps its types,
+ * so what's deleted meanwhile is still deleted elsewhere once it's back on. */
+export function syncChange(s: SyncStatus | null, kind: (typeof SYNC_KINDS)[number], on: boolean): { on: boolean; types: string[] } {
+  const mine: readonly string[] = kind.types;
+  const others = (s?.on ? s.types : []).filter((t) => !mine.includes(t));
+  const types = on ? [...others, ...mine] : others;
+  return types.length > 0 ? { on: true, types } : { on: false, types: [...(s?.types ?? [])] };
+}
 
 /** Sync with the vault's other devices, in a line; `when` formats a time. */
 export function syncLine(s: SyncStatus, when: (ms: number) => string): string {

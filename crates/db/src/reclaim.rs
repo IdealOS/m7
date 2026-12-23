@@ -113,7 +113,7 @@ impl Store {
             }
             out.bytes_before += doc_bytes(&tx, row)?;
             if !had.is_empty() {
-                loro_json::merge(&loro_json::data(&doc), &patch)?;
+                loro_json::merge(&loro_json::data(&doc), &patch, &[])?;
                 doc.commit();
             }
             let version = doc.oplog_frontiers();

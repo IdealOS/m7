@@ -11,13 +11,14 @@
 //! that change did is reverted and later changes to other fields stay. Undoing a
 //! create deletes the document, and undoing a delete restores it.
 
-use loro::{Frontiers, LoroDoc};
+use loro::event::{Diff, DiffBatch};
+use loro::{Container, Frontiers, LoroDoc, TextDelta};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 
 use crate::{
     Before, Error, Kind, Result, Store, change_set, delete_row, invalid, load, log_change, loro_json, now_ms,
-    restore_row, write_tx,
+    restore_row, schemas, write_tx,
 };
 
 /// One change set's effect on one document.
@@ -182,8 +183,9 @@ impl Store {
                 (Kind::Update, false) => {
                     let start = Before::of(&doc);
                     let was = loro_json::read(&doc);
-                    let revert = doc.diff(&Frontiers::decode(&after)?, &Frontiers::decode(&before)?)?;
-                    doc.apply_diff(revert)?;
+                    revert(&doc, &Frontiers::decode(&before)?, &Frontiers::decode(&after)?)?;
+                    // Back to before the field was text: the string becomes text again.
+                    loro_json::make_text(&doc, schemas::text_fields(&doc_type))?;
                     doc.commit();
                     // Reverting can write ops that set keys to the values they already
                     // have (a later change got there first); those aren't a change.
@@ -209,6 +211,67 @@ impl Store {
             .optional()?
             .ok_or_else(|| Error::NotFound(id.into()))
     }
+}
+
+/// Undo what took `doc` from version `before` to `after`, whatever came later. A key
+/// goes back to what it held; text keeps later edits, wherever they were.
+fn revert(doc: &LoroDoc, before: &Frontiers, after: &Frontiers) -> Result<()> {
+    let mut back = doc.inner().diff(after, before)?;
+    let now = doc.oplog_frontiers();
+    if *after != now {
+        // `back` counts characters in each text as it was at `after`: move them to
+        // where they are now.
+        let mut later = DiffBatch::default();
+        for (id, diff) in doc.diff(&now, after)?.iter() {
+            if let (Diff::Text(delta), Some(Container::Text(text))) = (diff, doc.get_container(id.clone())) {
+                let _ = later.push(id.clone(), Diff::Text(edits_since(delta, &text.to_string())));
+            }
+        }
+        back.transform(&later.into(), true);
+    }
+    Ok(doc.apply_diff(back.into())?)
+}
+
+/// The edits that made a text what it is `now`, from `delta`, which takes them back.
+/// Characters taken out and put back as they were (undone and redone) aren't edits:
+/// what was beside them still is.
+fn edits_since(delta: &[TextDelta], now: &str) -> Vec<TextDelta> {
+    let now: Vec<char> = now.chars().collect();
+    let retain = |n: usize| TextDelta::Retain { retain: n, attributes: None };
+    let mut out = Vec::new();
+    let mut at = 0;
+    // Each stretch that was `old` and is now the `new` characters at `at`.
+    for stretch in delta.split_inclusive(|d| matches!(d, TextDelta::Retain { .. })) {
+        let (mut old, mut new, mut kept) = (Vec::new(), 0, 0);
+        for d in stretch {
+            match d {
+                TextDelta::Insert { insert, .. } => old.extend(insert.chars()),
+                TextDelta::Delete { delete } => new += delete,
+                TextDelta::Retain { retain, .. } => kept = *retain,
+            }
+        }
+        // A text that isn't shown any more needn't match: nothing to move.
+        let Some(put) = now.get(at..at + new) else { return Vec::new() };
+        let start = old.iter().zip(put).take_while(|(a, b)| a == b).count();
+        let end =
+            old[start..].iter().rev().zip(put[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+        let insert: String = put[start..new - end].iter().collect();
+        let delete = old.len() - start - end;
+        if start > 0 {
+            out.push(retain(start));
+        }
+        if !insert.is_empty() {
+            out.push(TextDelta::Insert { insert, attributes: None });
+        }
+        if delete > 0 {
+            out.push(TextDelta::Delete { delete });
+        }
+        if end + kept > 0 {
+            out.push(retain(end + kept));
+        }
+        at += new + kept;
+    }
+    out
 }
 
 /// One field that differs between two versions of a document. Objects are compared

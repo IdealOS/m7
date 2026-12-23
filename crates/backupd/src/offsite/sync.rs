@@ -158,6 +158,13 @@ pub struct Synced {
     pub cursor: u64,
 }
 
+/// Where to read the vault's records from: `cursor`, which was reached syncing
+/// the types `then`, unless a type in `now` wasn't one of them. Its records were
+/// passed over, so everything is read again; what's here already changes nothing.
+pub fn cursor_for(cursor: u64, then: &[String], now: &[String]) -> u64 {
+    if now.iter().all(|t| then.contains(t)) { cursor } else { 0 }
+}
+
 /// One round: send what changed here, then take in what came since `cursor`.
 pub fn sync_once<R: Replica>(
     client: &Client,

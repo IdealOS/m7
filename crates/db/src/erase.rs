@@ -275,6 +275,7 @@ mod tests {
                 ("bodies", "doc"),
                 ("links", "src"),
                 ("blob_refs", "doc"),
+                ("absent_refs", "doc"),
                 ("fts", "rowid"),
                 ("titles", "rowid"),
             ] {
