@@ -263,6 +263,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // flip seen, and the drag being measured.
     let mut cursor_at = desktop.seat.cursor();
     let mut input_at = Instant::now();
+    let mut wheel = WheelLag::default();
     let mut seen_vblank = display.last_vblank();
     let mut drag: Option<DragStats> = None;
     let mut next_alias_report = Instant::now() + ALIAS_REPORT;
@@ -274,6 +275,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
     // Why a big canvas last stayed on the GPU, logged when it changes.
     let mut canvas_why: Option<&'static str> = None;
+    // Why the scroll view scrolled last did, likewise.
+    let mut scroll_why: Option<&'static str> = Some("nothing scrolled yet");
+    // Whether scroll views may go on the canvas plane now.
+    let mut scroll_plane = false;
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
@@ -290,6 +295,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
         // this is the only redraw.
+        wheel.look(&display);
         let now = Instant::now();
         if now >= next_hud {
             let summary = timer.summary();
@@ -321,11 +327,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // commit, so the canvas plane compares with drawing on the GPU.
             if busy.0 >= 5 {
                 log::info!(
-                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms",
+                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms{}",
                     busy.0,
                     busy.1,
                     busy.2 / f64::from(busy.0),
-                    busy.3
+                    busy.3,
+                    wheel.take()
                 );
             }
             busy = (0, 0, 0.0, 0.0);
@@ -415,6 +422,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Planes of their own: not while sharing, which sends the frame's buffer, nor
         // tinted, which the frame's shader does.
         let planes = share.is_none() && tint.is_none();
+        // Asked each time: the display finds its planes with the first frame.
+        let can_scroll = opts.scroll_plane && planes && display.has_canvas_plane();
+        if can_scroll != scroll_plane {
+            scroll_plane = can_scroll;
+            desktop.scene.set_scroll_plane(can_scroll);
+            log::info!(
+                "kms: scroll views {} go on the canvas plane",
+                if can_scroll { "can" } else { "can't" }
+            );
+        }
         // So is a new size for curve text (Type Lab's Curves and Atlas switch).
         if target.curve_threshold() != desktop.curve_threshold() {
             target.set_curve_threshold(desktop.curve_threshold());
@@ -535,7 +552,37 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // one the plane can't show, is drawn on the GPU (#97). Not with video
             // on a plane, or sharing.
             let (canvas_started, work_planes) = (Instant::now(), gpu_work::so_far());
-            let canvas = if opts.canvas_plane && video.is_none() && planes && display.has_canvas_plane() {
+            let free = video.is_none() && planes && display.has_canvas_plane();
+            // The scroll view scrolled last goes there instead, drawn as a picture
+            // taller than its view (#1240). It stays in the list: the plane covers
+            // it, so nothing under it is drawn until it goes.
+            let mut cover = None;
+            let scrolled = desktop.scene.scrolled().filter(|_| free).and_then(|(node, scene_why)| {
+                let lift = crate::scroll_plane::lift(&list, node);
+                let why = lift.as_ref().err().map(|why| why.or(scene_why).unwrap_or("it isn't shown"));
+                if why != scroll_why {
+                    match why {
+                        Some(why) => log::info!("kms: scrolling is drawn on the GPU: {why}"),
+                        None => log::info!("kms: scrolling moves a plane"),
+                    }
+                    scroll_why = why;
+                }
+                let lift = lift.ok()?;
+                match display.prepare_canvas(&mut target, &lift, 1.0) {
+                    Ok(Some((show, _))) => {
+                        cover = Some(lift.inner);
+                        Some(show)
+                    }
+                    Ok(None) => None,
+                    Err(e) => {
+                        log::warn!("kms: {e}; scrolling is drawn on the GPU");
+                        None
+                    }
+                }
+            });
+            let canvas = if scrolled.is_some() {
+                scrolled
+            } else if opts.canvas_plane && free {
                 let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
                 let why = taken.as_ref().err().copied().flatten();
                 if why != canvas_why {
@@ -560,7 +607,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
-            let changed = damage.next_frame(&list, screen);
+            let changed = damage.next_frame_under(&list, screen, cover);
             // A change that draws nothing different (an app re-setting a value) costs
             // no frame. --continuous measures full redraws, so it always draws them.
             if opts.continuous || !changed.as_ref().is_some_and(Vec::is_empty) {
@@ -637,6 +684,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // This waits for the last frame's flip first, so that one was shown.
                 let fence = target.take_fence();
                 display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref(), fence)?;
+                wheel.look(&display);
+                wheel.queued(&display);
                 last_frame = Some(Instant::now());
                 let took = ms(started.elapsed());
                 busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
@@ -676,7 +725,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let cost = started.elapsed();
                 let known = !after_flip || display.still_flipping();
                 let committed = display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                wheel.look(&display);
                 if committed {
+                    wheel.queued(&display);
                     let took = ms(started.elapsed());
                     busy = (busy.0 + 1, busy.1, busy.2 + took, busy.3.max(took));
                 }
@@ -857,6 +908,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             input_at = Instant::now();
             desktop.seat.coalesce(&mut inputs);
             crate::input::merge_scrolls(&mut inputs);
+            if inputs.iter().any(|i| matches!(i, crate::input::Input::Scroll { .. })) {
+                wheel.turned(input_at);
+            }
             for input in inputs.drain(..) {
                 let took = Instant::now();
                 let (effect, outs) = desktop.input(input);
@@ -1008,6 +1062,51 @@ fn draw_direct(
 fn put_cursor(display: &Display, seat: &Seat, at: &mut (f32, f32)) -> Result<(), String> {
     *at = seat.cursor();
     display.move_cursor(at.0, at.1)
+}
+
+/// How long after the wheel turned the screen showed it: until the flip of the first
+/// commit after it, so the GPU's work counts whether or not the commit waited for it.
+#[derive(Default)]
+struct WheelLag {
+    /// When it turned, if nothing has been committed since.
+    turned: Option<Instant>,
+    /// Those committed: the flip each waits for.
+    waiting: Vec<(u64, Instant)>,
+    /// This second's: how many, their sum and the most (ms).
+    seen: (u32, f64, f64),
+}
+
+impl WheelLag {
+    fn turned(&mut self, at: Instant) {
+        self.turned.get_or_insert(at);
+    }
+
+    /// A commit was just queued.
+    fn queued(&mut self, display: &Display) {
+        self.waiting.extend(self.turned.take().map(|at| (display.flips().0, at)));
+    }
+
+    /// Time those whose flip has happened, before the next one can.
+    fn look(&mut self, display: &Display) {
+        let (done, Some(vblank)) = (display.flips().1, display.last_vblank()) else { return };
+        let seen = &mut self.seen;
+        self.waiting.retain(|&(flip, at)| {
+            if flip <= done {
+                let took = ms(vblank.saturating_duration_since(at));
+                *seen = (seen.0 + 1, seen.1 + took, seen.2.max(took));
+            }
+            flip > done
+        });
+    }
+
+    /// The end of the busy second's line, if the wheel turned in it.
+    fn take(&mut self) -> String {
+        let (n, sum, most) = std::mem::take(&mut self.seen);
+        if n == 0 {
+            return String::new();
+        }
+        format!("; {n} wheel steps on screen after mean {:.1} ms, max {most:.1} ms", sum / f64::from(n))
+    }
 }
 
 /// If a page flip reached the screen since the last look, tell the pacer, and the drag

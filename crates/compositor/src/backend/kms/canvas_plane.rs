@@ -9,7 +9,8 @@
 //! Three buffers, each holding its own picture: one is on screen, one may
 //! still be until a pending flip happens, and the newest of the others is
 //! brought up to date and shown next. So nothing is drawn into what's scanned
-//! out, and nothing waits for a flip to draw. Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
+//! out, and nothing waits for a flip to draw. (A scroll view's strip goes into the
+//! buffer on screen, past the part of it scanned out.) Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
 //! 10 px strip of a 5,000 px buffer costs the GPU a 10 px strip.
 //!
 //! The buffers are XRGB8888 (the picture is opaque: drawn over its window's
@@ -44,6 +45,9 @@ const CANVAS_ZPOS: u64 = 2;
 /// A picture is this much bigger than the canvas's view each way, so a pan
 /// draws strips for a while before the picture is drawn again round the view.
 const AHEAD: f32 = 2.0;
+/// A scroll view's is this much taller than its view, and no wider: at 3440x1440,
+/// three buffers of about 30 MB.
+const SCROLL_AHEAD: f32 = 1.6;
 /// Buffer sides are multiples of this (so rows stay aligned for aliases), and
 /// no wider than [`MAX_W`]: vc4 refuses framebuffers much wider (#97: 6,624
 /// taken, 8,280 refused).
@@ -74,6 +78,16 @@ pub struct CanvasShow {
     src: [u64; 4],
     /// Where on screen.
     dest: (i32, i32, u32, u32),
+}
+
+impl CanvasShow {
+    /// The part of the buffer it shows, on whole pixels.
+    fn pixels(&self) -> PxRect {
+        let [x, y, w, h] = self.src;
+        let (x0, y0) = ((x >> 16) as u32, (y >> 16) as u32);
+        let end = |at: u64, len: u64| (at + len).div_ceil(1 << 16) as u32;
+        [x0, y0, end(x, w) - x0, end(y, h) - y0]
+    }
 }
 
 /// A test commit's answer is the same for the same buffer, source size and place.
@@ -115,6 +129,8 @@ pub struct CanvasPlane {
     /// that replaced it hasn't flipped.
     previous: Option<usize>,
     committed: Option<CanvasShow>,
+    /// What the commit before that showed: still on screen until the last flips.
+    before: Option<CanvasShow>,
     tested: HashMap<Shape, bool>,
     /// What drawing into it has cost since the last [`CanvasPlane::report`]:
     /// draws, pixels drawn, encode and GPU ms, of strips and changes, then of
@@ -190,6 +206,7 @@ impl CanvasPlane {
                 showing: None,
                 previous: None,
                 committed: None,
+                before: None,
                 tested: HashMap::new(),
                 drawn: [(0, 0, 0.0, 0.0); 2],
             }
@@ -201,11 +218,15 @@ impl CanvasPlane {
         self.plane
     }
 
-    /// The buffer size for `lift` drawn at `scale`: [`AHEAD`] times its view,
+    /// The buffer size for `lift` drawn at `scale`: [`AHEAD`] times its view
+    /// ([`SCROLL_AHEAD`] down, for a scroll view),
     /// and never smaller than the buffers it has.
     fn size_for(&self, lift: &Lift, scale: f32) -> (u32, u32) {
-        let side = |v: f32, max: u32| ((v * scale * AHEAD).ceil() as u32).next_multiple_of(STEP).min(max);
-        let (w, h) = (side(lift.inner.w, MAX_W), side(lift.inner.h, MAX_H));
+        let side = |v: f32, ahead: f32, max: u32| {
+            ((v * scale * ahead).ceil() as u32).next_multiple_of(STEP).min(max)
+        };
+        let ahead = if lift.whole { (1.0, SCROLL_AHEAD) } else { (AHEAD, AHEAD) };
+        let (w, h) = (side(lift.inner.w, ahead.0, MAX_W), side(lift.inner.h, ahead.1, MAX_H));
         (w.max(self.size.0), h.max(self.size.1))
     }
 
@@ -232,6 +253,22 @@ impl CanvasPlane {
             match plan(picture(i), lift, scale, size) {
                 Plan::Draw { fresh: false, rects, .. } if rects.is_empty() => return Choice::Show(i),
                 Plan::Fallback => return Choice::Fallback,
+                // A scroll view's strip is past what's on screen: into this buffer
+                // while it's shown, so the others needn't be brought up to date.
+                // Only through aliases: a scissored pass stores what's shown again.
+                Plan::Draw { fresh: false, origin, zoom, rects } if lift.whole && self.aliases.is_some() => {
+                    let shows = [self.committed, self.before.filter(|_| pending)];
+                    let ours = self.buffers[i].as_ref().map(|b| b.fb);
+                    let seen: Vec<PxRect> = shows
+                        .into_iter()
+                        .flatten()
+                        .filter(|s| Some(s.fb) == ours)
+                        .map(|s| s.pixels())
+                        .collect();
+                    if picture(i).is_some_and(|p| p.unseen(&rects, true, &seen)) {
+                        return Choice::Draw(i, Plan::Draw { fresh: false, origin, zoom, rects });
+                    }
+                }
                 _ => {}
             }
         }
@@ -267,14 +304,7 @@ impl CanvasPlane {
         let b = self.buffers[i].as_ref().expect("made");
         let at = match (&b.picture, fresh) {
             (Some(p), false) => p.clone(),
-            _ => Picture {
-                size,
-                origin: *origin,
-                zoom: *zoom,
-                fill: lift.fill,
-                valid: crate::scene::Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
-                layers: Vec::new(),
-            },
+            _ => Picture::blank(lift, size, *origin, *zoom),
         };
         let (list, parts) = at.drawing(&lift.layers, rects, self.aliases.is_some());
         if parts.as_ref().is_none_or(|p| !p.is_empty()) {
@@ -407,7 +437,7 @@ impl CanvasPlane {
 
     /// A commit with `show` (or nothing) on the plane succeeded.
     pub fn committed(&mut self, show: Option<&CanvasShow>) {
-        self.committed = show.copied();
+        self.before = std::mem::replace(&mut self.committed, show.copied());
         let now =
             show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
         if now != self.showing {

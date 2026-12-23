@@ -29,7 +29,7 @@ use std::ops::Range;
 use protocol::NodeId;
 
 use crate::alias::{self, PxRect};
-use crate::damage::order_diff;
+use crate::damage::{order_diff, subtract};
 use crate::render::scissor;
 use crate::scene::{DrawList, Layer, Rect, Rgba};
 use crate::transform::Affine;
@@ -65,9 +65,20 @@ pub struct Lift {
     at: usize,
     taken: Vec<Layer>,
     ring: usize,
+    /// It's a scroll view ([`crate::scroll_plane`]): never scaled, always shown
+    /// from whole pixels, its items drawn moved, not through a transform (which
+    /// draws text from its curves, not as the frame does).
+    pub whole: bool,
 }
 
 impl Lift {
+    /// A scroll view, its items `layers` from its content's corner, which `view`
+    /// places. Nothing was taken from the list for it.
+    pub(crate) fn whole(node: NodeId, layers: Vec<Layer>, view: Affine, inner: Rect, fill: Rgba) -> Lift {
+        let (at, taken, ring) = (0, Vec::new(), 0);
+        Lift { node, layers, view, zooming: false, inner, fill, at, taken, ring, whole: true }
+    }
+
     /// Put the canvas back in `list`, as it was before [`take`].
     pub fn restore(self, list: &mut DrawList) {
         list.layers.splice(self.at..self.at + self.ring, self.taken);
@@ -106,14 +117,16 @@ pub fn take_or_why(list: &mut DrawList, scale: f32) -> Result<Lift, Option<&'sta
         return Err(marked.then_some("its view isn't upright, or it has effects, images or split parts"));
     };
     let group = &list.layers[range.clone()];
-    let (Some(view), Some(part)) = (group[0].transform, group[0].canvas) else { return Err(None) };
+    let (Some(view), Some(part)) = (group[0].transform, group[0].canvas.as_deref().copied()) else {
+        return Err(None);
+    };
     // Its window isn't fading, scaling or moving on its own.
     let window = group[0].key.0;
     if list.layers.iter().any(|l| l.key.0 == window && l.effect.is_some()) {
         return Err(Some("its window is animating"));
     }
-    let (fill, inner) =
-        under(&list.layers[..range.start], part.shown, scale).ok_or(Some("no plain opaque fill under it"))?;
+    let (fill, inner) = under(list.layers[..range.start].iter(), part.shown, scale, false)
+        .ok_or(Some("no plain opaque fill under it"))?;
     if inner.w * scale < MIN_SIDE || inner.h * scale < MIN_SIDE {
         return Err(Some("too small"));
     }
@@ -125,7 +138,18 @@ pub fn take_or_why(list: &mut DrawList, scale: f32) -> Result<Lift, Option<&'sta
     let rings = ring.len();
     let taken: Vec<Layer> = list.layers.splice(range.clone(), ring).collect();
     let layers = taken.iter().map(|l| normalized(l, part.clip)).collect();
-    Ok(Lift { node, layers, view, zooming: part.zooming, inner, fill, at: range.start, taken, ring: rings })
+    Ok(Lift {
+        node,
+        layers,
+        view,
+        zooming: part.zooming,
+        inner,
+        fill,
+        at: range.start,
+        taken,
+        ring: rings,
+        whole: false,
+    })
 }
 
 /// A canvas's items drawn into a buffer: item point `p` at buffer px
@@ -143,9 +167,17 @@ pub struct Picture {
     pub valid: Rect,
     /// The items as drawn there.
     pub layers: Vec<Layer>,
+    /// A scroll view's ([`Lift::whole`]).
+    pub whole: bool,
 }
 
 impl Picture {
+    /// One of `lift` with nothing drawn yet.
+    pub fn blank(lift: &Lift, size: (u32, u32), origin: (f32, f32), zoom: f32) -> Picture {
+        let (fill, whole) = (lift.fill, lift.whole);
+        Picture { size, origin, zoom, fill, valid: EMPTY, layers: Vec::new(), whole }
+    }
+
     /// What it can hold, in the items' coordinates.
     pub fn extent(&self) -> Rect {
         Rect {
@@ -201,9 +233,7 @@ impl Picture {
         rects: &[Rect],
         aliased: bool,
     ) -> (DrawList, Option<Vec<PxRect>>) {
-        let px: Vec<PxRect> = rects.iter().filter_map(|r| scissor(self.px(*r)?, 1.0, self.size)).collect();
-        let parts = if aliased { alias::plan(&px, self.size) } else { Some(px) };
-        let Some(parts) = parts else { return (self.list(layers), None) };
+        let Some(parts) = self.parts(rects, aliased) else { return (self.list(layers), None) };
         // A pixel more, for what's drawn just outside its own bounds.
         let cleared: Vec<Rect> =
             parts.iter().map(|&p| self.items(alias::logical(p, 1.0)).expand(1.0 / self.zoom)).collect();
@@ -217,8 +247,29 @@ impl Picture {
         (self.list(&culled), Some(parts))
     }
 
+    /// The parts of the buffer drawn for `rects`: see [`Picture::drawing`].
+    fn parts(&self, rects: &[Rect], aliased: bool) -> Option<Vec<PxRect>> {
+        let px: Vec<PxRect> = rects.iter().filter_map(|r| scissor(self.px(*r)?, 1.0, self.size)).collect();
+        if aliased { alias::plan(&px, self.size) } else { Some(px) }
+    }
+
+    /// Whether `rects` can be drawn into it while the display shows the parts
+    /// `seen` of it: nothing drawn or cleared for them is in those. The strip
+    /// scrolling brings in is past what's shown, so a scroll view's one buffer goes
+    /// on being drawn into, rather than each strip into all three in turn.
+    pub fn unseen(&self, rects: &[Rect], aliased: bool, seen: &[PxRect]) -> bool {
+        let over = |a: &PxRect, b: &PxRect| {
+            a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        };
+        self.parts(rects, aliased).is_some_and(|parts| !parts.iter().any(|p| seen.iter().any(|s| over(p, s))))
+    }
+
     /// The list that draws `layers` into it, at scale 1.
     pub fn list(&self, layers: &[Layer]) -> DrawList {
+        if self.whole {
+            let layers = layers.iter().map(|l| l.shifted(-self.origin.0, -self.origin.1)).collect();
+            return DrawList { layers, ..DrawList::default() };
+        }
         let to = Affine::translate(-self.origin.0, -self.origin.1).then(&Affine::scale(self.zoom, self.zoom));
         let layers = layers.iter().map(|l| Layer { transform: Some(to), ..l.clone() }).collect();
         DrawList { layers, ..DrawList::default() }
@@ -266,7 +317,11 @@ pub fn plan(old: Option<&Picture>, lift: &Lift, scale: f32, size: (u32, u32)) ->
     // that unscaled its pixels are the screen's.
     let (w, h) = (size.0 as f32, size.1 as f32);
     let corner = |at: f32, len: f32, room: f32| at - ((room - len * zoom) / 2.0).max(0.0).floor() / zoom;
-    let origin = (corner(shown.x, shown.w, w), corner(shown.y, shown.h, h));
+    let mut origin = (corner(shown.x, shown.w, w), corner(shown.y, shown.h, h));
+    // Scrolled between pixels, its items are still drawn on them.
+    if lift.whole {
+        origin = (origin.0.round(), origin.1.round());
+    }
     let extent = Rect { x: origin.0, y: origin.1, w: w / zoom, h: h / zoom };
     Plan::Draw { origin, zoom, fresh: true, rects: vec![want.intersect(&extent)] }
 }
@@ -296,9 +351,7 @@ pub fn drawn(old: Option<Picture>, plan: &Plan, lift: &Lift, size: (u32, u32)) -
     let want = lift.shown().expand(AHEAD);
     let mut p = match old {
         Some(p) if !fresh => p,
-        _ => {
-            Picture { size, origin: *origin, zoom: *zoom, fill: lift.fill, valid: EMPTY, layers: Vec::new() }
-        }
+        _ => Picture::blank(lift, size, *origin, *zoom),
     };
     p.valid = p.on_pixels(want);
     p.layers = lift.layers.clone();
@@ -309,12 +362,12 @@ fn runs(list: &DrawList) -> Vec<(NodeId, Range<usize>)> {
     let mut runs: Vec<(NodeId, Range<usize>)> = Vec::new();
     let mut i = 0;
     while i < list.layers.len() {
-        let Some(part) = list.layers[i].canvas else {
+        let Some(part) = &list.layers[i].canvas else {
             i += 1;
             continue;
         };
         let start = i;
-        while i < list.layers.len() && list.layers[i].canvas.map(|c| c.node) == Some(part.node) {
+        while i < list.layers.len() && list.layers[i].canvas.as_ref().map(|c| c.node) == Some(part.node) {
             i += 1;
         }
         runs.push((part.node, start..i));
@@ -328,12 +381,12 @@ fn runs(list: &DrawList) -> Vec<(NodeId, Range<usize>)> {
 /// A canvas's parts can be shown from a picture.
 fn keepable(group: &[Layer]) -> bool {
     let Some(first) = group.first() else { return false };
-    let (Some(view), Some(part)) = (first.transform, first.canvas) else { return false };
+    let (Some(view), Some(part)) = (first.transform, &first.canvas) else { return false };
     let upright = view.b == 0.0 && view.c == 0.0 && view.a > 0.0 && same(view.a, view.d);
     upright
         && group.iter().all(|l: &Layer| {
             l.transform == Some(view)
-                && l.canvas == Some(part)
+                && l.canvas.as_ref() == Some(part)
                 && l.effect.is_none()
                 && l.images.iter().all(|i| i.shader.is_none() && i.shared.is_none() && i.group.is_none())
         })
@@ -385,10 +438,23 @@ fn merged(mut rects: Vec<Rect>) -> Vec<Rect> {
 /// `layers`, those drawn before it: the colour of the frontmost item there, if
 /// it's a plain opaque quad, and the part of `shown` it fills (inside its
 /// border and rounded corners). `None` when anything else is frontmost (an item
-/// of another kind, a turned layer, an effect) or it fills none of it.
-fn under(layers: &[Layer], shown: Rect, scale: f32) -> Option<(Rgba, Rect)> {
-    let reaches = |r: Rect| !r.intersect(&shown).is_empty();
-    for l in layers.iter().rev() {
+/// of another kind, a turned layer, an effect) or it fills none of it. With `most`,
+/// the biggest part of `shown` clear of its corners, not only what's as far in from
+/// every side; and what's inside a quad that's only a border (a focused list's), if
+/// one is over it.
+pub(crate) fn under<'a>(
+    layers: impl DoubleEndedIterator<Item = &'a Layer>,
+    shown: Rect,
+    scale: f32,
+    most: bool,
+) -> Option<(Rgba, Rect)> {
+    let mut shown = shown;
+    let biggest = |parts: [Rect; 2], shown: Rect| {
+        let parts = parts.map(|r| r.intersect(&shown));
+        parts.into_iter().max_by(|a, b| a.area().total_cmp(&b.area())).expect("two")
+    };
+    for l in layers.rev() {
+        let reaches = |r: Rect| !r.intersect(&shown).is_empty();
         let bounds = |r: Rect| l.transform.map_or(r, |t| t.bounds(r));
         let any = l.texts.iter().any(|t| reaches(bounds(crate::damage::text_bounds(t))))
             || l.paths.iter().any(|p| reaches(bounds(crate::damage::path_bounds(p))))
@@ -399,7 +465,16 @@ fn under(layers: &[Layer], shown: Rect, scale: f32) -> Option<(Rgba, Rect)> {
             let o = bounds(q.rect.intersect(&q.clip)).intersect(&shown);
             !o.is_empty() && o.w * o.h > 0.0
         };
-        let Some(q) = l.quads.iter().rev().find(|q| paints(q)) else {
+        let mut quads = l.quads.iter().rev().filter(|q| paints(q)).peekable();
+        let mut inside = shown;
+        if most && !any && l.effect.is_none() && l.transform.is_none() {
+            while let Some(q) = quads.next_if(|q| q.color.0[3] == 0) {
+                let opaque = crate::scene::QuadItem { color: Rgba::BLACK, ..q.clone() };
+                inside = biggest(filled_parts(&opaque, scale)?, inside);
+            }
+        }
+        let Some(q) = quads.next() else {
+            shown = inside;
             if any || (l.effect.is_some() && layers_reach(l, shown)) {
                 return None;
             }
@@ -408,7 +483,8 @@ fn under(layers: &[Layer], shown: Rect, scale: f32) -> Option<(Rgba, Rect)> {
         if any || l.effect.is_some() || l.transform.is_some() {
             return None;
         }
-        let inner = filled(q, scale)?.intersect(&shown);
+        let inner =
+            if most { biggest(filled_parts(q, scale)?, inside) } else { filled(q, scale)?.intersect(&shown) };
         let some = !inner.is_empty() && inner.w * scale >= 1.0 && inner.h * scale >= 1.0;
         return some.then_some((q.color, inner));
     }
@@ -418,6 +494,19 @@ fn under(layers: &[Layer], shown: Rect, scale: f32) -> Option<(Rgba, Rect)> {
 /// Some item of `l` reaches into `area`.
 fn layers_reach(l: &Layer, area: Rect) -> bool {
     crate::damage::within(l, area).items() > 0
+}
+
+/// Where quad `q` paints its fill colour, opaque, on whole pixels, the two ways
+/// round its corners: all of its height but in from its sides, and the other way.
+/// `None` if its fill isn't one opaque colour.
+fn filled_parts(q: &crate::scene::QuadItem, scale: f32) -> Option<[Rect; 2]> {
+    let all = filled(q, scale)?;
+    let square = crate::scene::QuadItem { radius: 0.0, corners: None, ..q.clone() };
+    let straight = filled(&square, scale)?;
+    Some([
+        Rect { x: all.x, w: all.w, y: straight.y, h: straight.h },
+        Rect { y: all.y, h: all.h, x: straight.x, w: straight.w },
+    ])
 }
 
 /// Where quad `q` paints its fill colour, opaque, on whole pixels: inside its
@@ -477,27 +566,6 @@ fn contains(outer: &Rect, inner: &Rect) -> bool {
         && inner.y + inner.h <= outer.y + outer.h
 }
 
-/// What of `r` is outside `hole` (which it holds): up to four rectangles.
-fn subtract(r: Rect, hole: Rect) -> Vec<Rect> {
-    let mut out = Vec::new();
-    let (r1, b1) = (r.x + r.w, r.y + r.h);
-    let (h1, hb) = (hole.x + hole.w, hole.y + hole.h);
-    if hole.y > r.y {
-        out.push(Rect { x: r.x, y: r.y, w: r.w, h: hole.y - r.y });
-    }
-    if hb < b1 {
-        out.push(Rect { x: r.x, y: hb, w: r.w, h: b1 - hb });
-    }
-    if hole.x > r.x {
-        out.push(Rect { x: r.x, y: hole.y, w: hole.x - r.x, h: hole.h });
-    }
-    if h1 < r1 {
-        out.push(Rect { x: h1, y: hole.y, w: r1 - h1, h: hole.h });
-    }
-    out.retain(|r| !r.is_empty());
-    out
-}
-
 /// What of `r` isn't in `v`: up to four rectangles.
 fn minus(r: Rect, v: Rect) -> Vec<Rect> {
     let both = r.intersect(&v);
@@ -542,19 +610,19 @@ mod tests {
         let body = Rect { x: 60.0, y: 60.0, w: 400.0, h: 328.0 };
         let shown = Rect { x: 60.0, y: 88.0, w: 400.0, h: 300.0 };
         let layers = [Layer { quads: vec![quad(body, white)], ..Layer::default() }];
-        let (colour, inner) = under(&layers, shown, 1.0).expect("the body");
+        let (colour, inner) = under(layers.iter(), shown, 1.0, false).expect("the body");
         assert_eq!(colour, white);
         // Clear of the 1 px border and 3 px corners, and a pixel more.
         assert_eq!(inner, Rect { x: 64.0, y: 88.0, w: 392.0, h: 296.0 });
         // Translucent, or with a turned layer in front, nothing.
         let glass = [Layer { quads: vec![quad(body, Rgba([255, 255, 255, 200]))], ..Layer::default() }];
-        assert_eq!(under(&glass, shown, 1.0), None);
+        assert_eq!(under(glass.iter(), shown, 1.0, false), None);
         let turned = Layer {
             quads: vec![quad(Rect { x: 100.0, y: 100.0, w: 50.0, h: 50.0 }, white)],
             transform: Some(Affine::rotate(0.3)),
             ..Layer::default()
         };
-        assert_eq!(under(&[layers[0].clone(), turned], shown, 1.0), None);
+        assert_eq!(under([layers[0].clone(), turned].iter(), shown, 1.0, false), None);
     }
 
     #[test]
@@ -581,6 +649,7 @@ mod tests {
             fill: Rgba([255, 255, 255, 255]),
             valid: EMPTY,
             layers: Vec::new(),
+            whole: false,
         };
         let quads = |list: &DrawList| list.layers.iter().map(|l| l.quads.len()).sum::<usize>();
         // A strip on the right and one along the bottom, neither over an item. As
@@ -613,7 +682,23 @@ mod tests {
             at: 0,
             taken: Vec::new(),
             ring: 0,
+            whole: false,
         }
+    }
+
+    /// A strip past what's on screen can be drawn into the buffer on screen; one
+    /// that reaches into it can't, nor can the whole picture.
+    #[test]
+    fn only_whats_out_of_sight_is_drawn_into_the_buffer_on_screen() {
+        let l = lift(Affine::translate(10.0, 20.0), false);
+        let p = Picture::blank(&l, (640, 512), (0.0, 0.0), 1.0);
+        let strip = |y: f32| [Rect { x: 0.0, y, w: 640.0, h: 48.0 }];
+        let seen = [[0, 100, 640, 200], [0, 52, 640, 200]];
+        assert!(p.unseen(&strip(300.0), true, &seen));
+        assert!(p.unseen(&strip(4.0), true, &seen), "just above");
+        assert!(!p.unseen(&strip(299.0), true, &seen));
+        assert!(!p.unseen(&strip(5.0), true, &seen), "still on screen until the flip");
+        assert!(!p.unseen(&[Rect { x: 0.0, y: 0.0, w: 640.0, h: 500.0 }], true, &[]), "all of it");
     }
 
     fn at(x: f32, y: f32, zoom: f32) -> Affine {
