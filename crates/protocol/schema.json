@@ -3524,7 +3524,7 @@
           "type": "string"
         },
         "granted": {
-          "description": "When, in milliseconds since the Unix epoch.",
+          "description": "When, in milliseconds since the Unix epoch. For a document opened in the\napp, when it was last opened.",
           "format": "int64",
           "type": "integer"
         },
