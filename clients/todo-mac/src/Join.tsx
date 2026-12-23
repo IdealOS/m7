@@ -41,8 +41,8 @@ export function JoinDialog({ backend, isOpen, onClose }: Props) {
       <Dialog className="dialog">
         <Heading slot="title">Join your vault</Heading>
         <p className="muted">
-          This {device} syncs to-dos with your IdealOS device through its backup server. Everything is encrypted here
-          before it's sent.
+          This {device} syncs {device === "Mac" ? "to-dos and notes" : "to-dos"} with your IdealOS device through its
+          backup server. Everything is encrypted here before it's sent.
         </p>
         <Form onSubmit={submit} className="join-form">
           <TextField className="field" name="server" isRequired defaultValue="https://">

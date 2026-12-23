@@ -1,7 +1,8 @@
 //! A throwaway vault to try the app against: a real backup server on a local port,
 //! and a pretend IdealOS device that set the vault up and syncs every two seconds.
-//! It prints what the app's join form asks for, then the device's to-dos whenever
-//! they change. Each line typed here becomes a to-do on the device.
+//! It prints what the app's join form asks for, then the device's to-dos and notes
+//! whenever they change. Each line typed here becomes a to-do on the device, or, if
+//! it starts with "note ", the new first line of its note.
 //!
 //! ```sh
 //! cargo run --example test-vault -- DIR
@@ -25,7 +26,7 @@ use backupd::offsite::sync::sync_once;
 use protocol::db::Query;
 use serde_json::{Map, Value, json};
 
-/// Weak on purpose: the vault holds made-up to-dos.
+/// Weak on purpose: the vault holds made-up to-dos and notes.
 const FAST_KDF: KdfParams = KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 };
 const EVERY: Duration = Duration::from_secs(2);
 const DAY_SECS: u64 = 24 * 3600;
@@ -81,12 +82,15 @@ fn main() {
     let (keys, code) =
         set_up(&url, &invite(&registry, &vault), "pretend-device", FAST_KDF, true).expect("the vault set up");
     let mut store = db::Store::open(&dir.join("device.db")).expect("the device's database");
-    store.set_sync_types(&["Todo", "Project", "Area"]).expect("the synced types");
+    store.set_sync_types(&["Todo", "Project", "Area", "TextDocument"]).expect("the synced types");
     let mut made = 0;
     for title in ["Water the test plants", "Buy pretend milk", "Call nobody"] {
         made += 1;
         store.create("Todo", &todo(title, made), "test").expect("a to-do");
     }
+
+    let note = json!({"title": "A pretend trip", "body": "Pack 🧦 socks\nBook a train", "format": "plain"});
+    let note = store.create("TextDocument", note.as_object().expect("an object"), "test").expect("a note").id;
 
     println!("Server:        {url}");
     println!("Invite:        {}", invite(&registry, &vault));
@@ -105,6 +109,10 @@ fn main() {
     let (mut cursor, mut shown) = (0, Vec::new());
     loop {
         for line in typed.try_iter().filter(|l| !l.trim().is_empty()) {
+            if let Some(text) = line.strip_prefix("note ") {
+                store.splice(&note, "body", 0, 0, &format!("{text}\n"), "test").expect("an edit");
+                continue;
+            }
             made += 1;
             store.create("Todo", &todo(line.trim(), made), "test").expect("a to-do");
         }
@@ -122,6 +130,10 @@ fn main() {
             })
             .collect();
         todos.sort();
+        for d in store.query(&Query::all("TextDocument")).expect("the device's notes") {
+            let text = |field: &str| d.data.get(field).and_then(Value::as_str).unwrap_or("").to_owned();
+            todos.push(format!("{}: {:?}", text("title"), text("body")));
+        }
         if todos != shown {
             println!("On the device:\n  {}", todos.join("\n  "));
             shown = todos;

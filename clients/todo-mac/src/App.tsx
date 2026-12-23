@@ -1,4 +1,4 @@
-import { ChevronLeft, RefreshCw } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
 import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
@@ -6,9 +6,12 @@ import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { usePhone, useStillPage } from "./device.ts";
-import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
+import { useSyncStatus, useTodos } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
+import { Notes } from "./Notes.tsx";
+import { useNotes } from "./noteStore.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { SyncBar } from "./SyncBar.tsx";
 import { TodoList } from "./TodoList.tsx";
 import { useToday } from "./today.ts";
 
@@ -20,6 +23,9 @@ interface Props {
 
 export function App({ backend, now = Date.now }: Props) {
   const s = useTodos(backend);
+  const notes = useNotes(backend);
+  const [inNotes, setInNotes] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
   const [selected, setSelected] = useState<string | null>(null);
@@ -29,6 +35,9 @@ export function App({ backend, now = Date.now }: Props) {
   const phone = usePhone();
   useStillPage(phone);
   const [browsing, setBrowsing] = useState(false);
+  // Notes need the Mac window's room for a list and a note.
+  const hasNotes = notes.available && !phone;
+  const showNotes = hasNotes && inNotes;
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
@@ -38,6 +47,7 @@ export function App({ backend, now = Date.now }: Props) {
     setView(v);
     setSelected(null);
     setBrowsing(false);
+    setInNotes(false);
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -57,12 +67,17 @@ export function App({ backend, now = Date.now }: Props) {
     if (doc) show({ kind: "project", id: doc.id });
   };
 
+  const syncBar = (
+    <SyncBar sync={sync} now={now()} onJoin={() => setJoining(true)} onSync={() => void backend.syncNow()} />
+  );
+
   return (
     <div className={phone ? "app phone" : "app"}>
       {(!phone || browsing) && (
         <Sidebar
-          view={view}
+          view={showNotes ? null : view}
           onView={show}
+          onNotes={hasNotes ? () => setInNotes(true) : undefined}
           todos={s.todos}
           projects={s.projects}
           areas={s.areas}
@@ -70,7 +85,12 @@ export function App({ backend, now = Date.now }: Props) {
           onNewProject={() => void newProject()}
         />
       )}
-      <main className="main" hidden={phone && browsing} inert={phone && selectedTodo !== null}>
+      {showNotes && (
+        <Notes {...notes} selected={note} onSelect={setNote} now={now()}>
+          {syncBar}
+        </Notes>
+      )}
+      <main className="main" hidden={showNotes || (phone && browsing)} inert={phone && selectedTodo !== null}>
         {phone && (
           <Button className="back-button" onPress={() => setBrowsing(true)}>
             <ChevronLeft size={22} aria-hidden /> Lists
@@ -120,17 +140,9 @@ export function App({ backend, now = Date.now }: Props) {
             onDone={done}
           />
         )}
-        <footer className="sync-bar">
-          <span className={sync?.error ? "sync-text error" : "sync-text"}>{sync ? syncLine(sync, now()) : ""}</span>
-          {sync && !sync.joined && <Button onPress={() => setJoining(true)}>Join your vault…</Button>}
-          {sync?.joined && (
-            <Button className="icon-button" aria-label="Sync now" onPress={() => void backend.syncNow()}>
-              <RefreshCw size={14} aria-hidden />
-            </Button>
-          )}
-        </footer>
+        {syncBar}
       </main>
-      {selectedTodo && (
+      {selectedTodo && !showNotes && (
         <Detail
           key={selectedTodo.id}
           todo={selectedTodo}

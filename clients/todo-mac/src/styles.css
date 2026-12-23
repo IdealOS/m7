@@ -320,6 +320,143 @@ button {
   color: var(--danger);
 }
 
+.main[hidden] {
+  display: none;
+}
+.notes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.notes-side {
+  /* In a narrow window, this gives way before the note does. */
+  flex: 0 3 280px;
+  min-width: 180px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.notes-header,
+.note-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 16px 6px;
+}
+.notes-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+.notes-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 16px;
+  padding: 0 4px 0 10px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.notes-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.notes-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  appearance: none;
+}
+.notes-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.notes-search[data-empty] button {
+  visibility: hidden;
+}
+.notes-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px;
+  outline: none;
+}
+.note-row {
+  display: block;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: default;
+}
+.note-row[data-hovered] {
+  background: var(--hover);
+}
+.note-row[data-selected] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.note-name,
+.note-about {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-name {
+  font-weight: 600;
+}
+.note-about {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.note-about span {
+  margin-right: 4px;
+}
+.note {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.note-header {
+  padding: 22px 20px 6px 28px;
+}
+.note-title {
+  flex: 1;
+  min-width: 0;
+}
+.note-title .title-input {
+  outline: none;
+}
+.note-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.note-body textarea {
+  flex: 1;
+  border: 0;
+  outline: none;
+  resize: none;
+  padding: 8px 28px 28px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.note-none {
+  flex: 1 1 300px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
 .modal {
   position: fixed;
   inset: 0;
@@ -367,6 +504,9 @@ button {
   background: none;
   padding: 5px 14px;
 }
+.dialog-buttons .delete-button {
+  color: var(--danger);
+}
 .dialog-buttons .primary-button {
   background: var(--accent);
   color: #fff;
@@ -411,9 +551,6 @@ button {
   }
   .nav-heading {
     font-size: 13px;
-  }
-  .main[hidden] {
-    display: none;
   }
   .back-button {
     align-self: flex-start;
