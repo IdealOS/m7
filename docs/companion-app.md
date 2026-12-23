@@ -48,7 +48,10 @@ Done in the pull request that adds this plan.
 ## 4. Quick file transfer
 
 - Drop a file on the window or the Dock icon. It goes in the Mac's database as a
-  blob with its document, and syncs to the device.
+  blob with a `SentFile` document, and syncs to the device, whose Settings › Backup has a
+  switch for taking files in.
+- The device imports it and deletes the `SentFile`, so the app can show what's on its
+  way, what arrived, and why a file was refused.
 - The kinds of file and their documents are importd's, so a PDF arrives as the
   same `Document` it would from a USB drive. What needs the device to work out (a
   PDF's text, a thumbnail) is done there when it arrives.
@@ -64,6 +67,12 @@ Done in the pull request that adds this plan.
 - The compositor's `inspect_input` is for tools, and is off by default. Sharing
   needs an input path of its own that a paired computer can use, that shows in
   the top bar while it's active, and that can't answer permission prompts.
+  *Built:* `control_start` and `control_input`, for the `computers` service alone.
+  While a computer is in control the top bar says "Controlled", and pressing that
+  ends it. Keys and buttons it held are let go however it ends. `computersd` listens
+  (`docs/api.md`). There's no separate pairing: computers of the same vault know each
+  other by a key derived from the vault's, and the user allows each one in Settings,
+  under Mouse.
 - On the Mac, reading the mouse and keyboard needs the Accessibility permission.
 
 ## Not covered

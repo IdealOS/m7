@@ -47,15 +47,37 @@ pub fn query(id: u16, name: &str, rtype: u16) -> Vec<u8> {
     p.extend_from_slice(&id.to_be_bytes());
     p.extend_from_slice(&[0, 0]); // a standard query
     p.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]); // one question
-    for label in split_name(name) {
-        let bytes = label.as_bytes();
-        p.push(bytes.len().min(63) as u8);
-        p.extend_from_slice(&bytes[..bytes.len().min(63)]);
-    }
-    p.push(0);
+    write_name(&mut p, name);
     p.extend_from_slice(&rtype.to_be_bytes());
     p.extend_from_slice(&CLASS_IN.to_be_bytes());
     p
+}
+
+/// The questions in a DNS query, as lowercase names and record types, or None if it
+/// isn't a well-formed query.
+pub fn questions(p: &[u8]) -> Option<Vec<(String, u16)>> {
+    if u16_at(p, 2)? & 0xF800 != 0 {
+        return None; // a response, or not a standard query
+    }
+    let mut at = 12;
+    let mut out = Vec::new();
+    for _ in 0..u16_at(p, 4)?.min(16) {
+        let (labels, end) = read_name(p, at)?;
+        out.push((labels.join(".").to_ascii_lowercase(), u16_at(p, end)?));
+        at = end + 4;
+    }
+    Some(out)
+}
+
+/// `name` as a message holds it, uncompressed.
+pub(crate) fn write_name(p: &mut Vec<u8>, name: &str) {
+    for label in split_name(name) {
+        let bytes = label.as_bytes();
+        let bytes = &bytes[..bytes.len().min(63)];
+        p.push(bytes.len() as u8);
+        p.extend_from_slice(bytes);
+    }
+    p.push(0);
 }
 
 /// `name`'s labels. An instance name's first label may hold dots ("My NAS v1.2

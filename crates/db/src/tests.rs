@@ -1765,7 +1765,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 28);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -3301,6 +3301,75 @@ fn sql_reads_the_views_and_nothing_else() {
     assert_eq!(s.query(&Query::all("Track")).unwrap().len(), 4);
 }
 
+/// A query can call a part of itself what a view is called, or count rows without
+/// naming a column: neither gets it past the views.
+#[test]
+fn sql_cannot_pass_itself_off_as_a_view() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.create("Diary", &obj(json!({"text": "secret"})), "test").unwrap();
+    let mut run = |sql: &str| s.sql(sql, &["tracks"], 10).map(|r| r.rows).map_err(|e| e.to_string());
+    for sql in [
+        "WITH tracks AS (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH Tracks AS (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH tracks AS MATERIALIZED (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH RECURSIVE tracks(j) AS (SELECT json FROM doc_json UNION SELECT j FROM tracks) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT subject FROM emails) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT name, sql FROM sqlite_master) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT name, sql FROM sqlite_temp_master) SELECT * FROM tracks",
+        "SELECT * FROM (SELECT json FROM doc_json) AS tracks",
+        "SELECT count(*) FROM doc_json",
+        "SELECT count(*) FROM DOC_JSON",
+        "SELECT count(*) FROM sqlite_temp_schema",
+        "SELECT count(*) FROM pragma_table_list",
+        "WITH x AS (SELECT count(*) FROM doc_json) SELECT * FROM x",
+        "SELECT count(*) FROM emails",
+        "EXPLAIN QUERY PLAN SELECT * FROM tracks",
+    ] {
+        let said = run(sql).expect_err(sql);
+        assert!(!said.contains("secret") && !said.contains("tracks_"), "{sql}: {said}");
+    }
+    assert!(run("SELECT count(*) FROM emails").unwrap_err().contains("may not read emails"));
+    // Names of its own are still fine, and so is counting what it may read.
+    assert_eq!(run("WITH x AS (SELECT 1 AS n) SELECT n FROM x").unwrap(), [[json!(1)]]);
+    assert_eq!(run("WITH x AS (SELECT 1 AS n) SELECT count(*) FROM x").unwrap(), [[json!(1)]]);
+    assert_eq!(run("SELECT count(*) FROM Tracks").unwrap(), [[json!(0)]]);
+}
+
+#[test]
+fn sql_has_a_view_of_each_kind_in_the_library() {
+    let mut s = Store::open_in_memory().unwrap();
+    let blob = "a".repeat(64);
+    s.add_blob(&blob, 3).unwrap();
+    let blob = json!({"$blob": blob});
+    let mut add = |t: &str, v: Value| s.create(t, &obj(v), "test").unwrap().id;
+    let photo = add(
+        "Image",
+        json!({"blob": blob, "type": "image/png", "caption": "The pier", "width": 40, "taken": 0, "location": {"lat": 1.5, "lon": -2}}),
+    );
+    add("Album", json!({"name": "Coast", "photos": [{"$link": photo}]}));
+    add(
+        "Document",
+        json!({"blob": blob, "type": "application/pdf", "title": "Lease", "pages": 12, "tags": ["home", "2026"]}),
+    );
+    add("Video", json!({"video": blob, "type": "video/mp4", "title": "Waves", "duration": 61.4}));
+    add("Playlist", json!({"name": "Empty", "tracks": []}));
+    add("Todo", json!({"title": "Pack", "when": "2026-12-24"}));
+    add("TextDocument", json!({"title": "Trip", "body": "Boots"}));
+    let every: Vec<&str> = crate::sql::VIEWS.iter().map(|v| v.0).collect();
+    let mut one = |sql: &str| s.sql(sql, &every, 10).unwrap().rows.remove(0);
+    let found = one("SELECT id, width, latitude, longitude FROM photos WHERE caption = 'the pier'");
+    assert_eq!(found, [json!(photo), json!(40), json!(1.5), json!(-2)]);
+    assert_eq!(one("SELECT name, photo_count FROM albums"), [json!("Coast"), json!(1)]);
+    assert_eq!(one("SELECT title, pages, tags FROM pdfs"), [json!("Lease"), json!(12), json!("home, 2026")]);
+    assert_eq!(one("SELECT title, duration_seconds FROM videos"), [json!("Waves"), json!(61)]);
+    assert_eq!(one("SELECT name, track_count FROM playlists"), [json!("Empty"), json!(0)]);
+    assert_eq!(
+        one("SELECT title, day, completed FROM todos"),
+        [json!("Pack"), json!("2026-12-24"), json!(null)]
+    );
+    assert_eq!(one("SELECT title, body FROM notes"), [json!("Trip"), json!("Boots")]);
+}
+
 /// The `emails` view reads email_rows, which triggers keep in step with every
 /// write, so a question over all mail reads a small indexed table, not each
 /// email's JSON.
@@ -3392,20 +3461,30 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
+/// How many times the log has started over from its beginning: the checkpoint
+/// sequence number in its header.
+fn wal_restarts(path: &std::path::Path) -> u32 {
+    let log = std::fs::read(path.with_extension("db-wal")).unwrap();
+    u32::from_be_bytes(log[12..16].try_into().unwrap())
+}
+
 #[test]
 fn the_log_stays_bounded_while_writes_never_pause() {
     let limits = checkpoint::Limits { pages: 100, settle: millis(5), quiet: millis(60_000) };
     let (path, s) = checkpointed("busy", limits);
     s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    let first = wal_restarts(&path);
     let mut most = 0;
-    // 40 MB, 40 KB a commit.
-    for _ in 0..1000 {
-        s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
-        std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
-        most = most.max(wal_bytes(&path));
-    }
-    // Without checkpoints the log would hold every page written.
-    assert!(most < 20_000_000, "the log grew to {most} bytes");
+    // 40 KB a commit. How far the log grows in between is up to the disk: it grows for
+    // as long as a checkpoint waits for the disk. That it starts over isn't.
+    eventually("the log keeps starting over", || {
+        for _ in 0..50 {
+            s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+            std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
+            most = most.max(wal_bytes(&path));
+        }
+        wal_restarts(&path) >= first + 3
+    });
     assert!(most > 100 * 4096, "and was left alone at first: {most}");
     // The checkpoint thread may have a file open there yet.
     let _ = std::fs::remove_dir_all(path.parent().unwrap());

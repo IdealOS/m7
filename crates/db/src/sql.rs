@@ -1,16 +1,22 @@
 //! Read-only SQL over a few document types, for questions the language model
-//! turns into SQL (modeld's `write_sql`, then dbd's `sql`).
+//! turns into SQL (modeld's `write_sql`, then dbd's `sql`), and for the Companion
+//! app's queries.
 //!
 //! The model was trained to write SQLite for three tables (IdealOS/model-training):
-//! `emails`, `contacts` and `tracks`. These are views of that shape over the live
-//! Email, Contact and Track documents, made as TEMP views on the store's own
-//! connection. A query may read only those views: an authorizer refuses
-//! everything else while it's prepared (other tables, writes, pragmas, attaching),
-//! it must be one statement that only reads, it's stopped after [`TIME_LIMIT`],
-//! and at most `limit` rows come back.
+//! `emails`, `contacts` and `tracks`. These, and a few more, are views over the live
+//! documents of a type, made as TEMP views on the store's own connection. A query
+//! may read only those views: an authorizer refuses everything else while it's
+//! prepared (other tables, writes, pragmas, attaching), it must be one statement
+//! that only reads, it's stopped after [`TIME_LIMIT`], and at most `limit` rows come
+//! back.
+//!
+//! The authorizer tells a view's own reads of the tables behind it by the name of what
+//! is reading. A query can give that name to a part of itself (`WITH tracks AS (SELECT
+//! json FROM doc_json) ...`), so the names a query uses count for nothing: each view
+//! only reads an inner one, whose name ([`inner`]) is random and never shown.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -26,7 +32,7 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// The views, by name: the document type each shows, and its SQL. Each `id` is
 /// the document's id, so what a query finds can be opened. Names and words
 /// compare without case: the model writes 'jazz' for a genre tagged Jazz.
-pub const VIEWS: [(&str, &str, &str); 3] = [
+pub const VIEWS: [(&str, &str, &str); 10] = [
     (
         "emails",
         "Email",
@@ -65,14 +71,99 @@ pub const VIEWS: [(&str, &str, &str); 3] = [
             coalesce(json ->> '$.playCount', 0) AS play_count
         FROM doc_json AS d WHERE type = 'Track'",
     ),
+    (
+        "photos",
+        "Image",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.caption' COLLATE NOCASE AS caption,
+            strftime('%Y-%m-%d %H:%M', json ->> '$.taken' / 1000, 'unixepoch', 'localtime') AS taken,
+            json ->> '$.camera' COLLATE NOCASE AS camera,
+            json ->> '$.width' AS width,
+            json ->> '$.height' AS height,
+            json ->> '$.location.lat' AS latitude,
+            json ->> '$.location.lon' AS longitude,
+            json ->> '$.type' AS type
+        FROM doc_json AS d WHERE type = 'Image'",
+    ),
+    (
+        "albums",
+        "Album",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.name' COLLATE NOCASE AS name,
+            coalesce(json_array_length(json, '$.photos'), 0) AS photo_count
+        FROM doc_json AS d WHERE type = 'Album'",
+    ),
+    (
+        "pdfs",
+        "Document",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.title' COLLATE NOCASE AS title,
+            json ->> '$.author' COLLATE NOCASE AS author,
+            json ->> '$.subject' COLLATE NOCASE AS subject,
+            json ->> '$.summary' COLLATE NOCASE AS summary,
+            json ->> '$.pages' AS pages,
+            strftime('%Y-%m-%d %H:%M', json ->> '$.created' / 1000, 'unixepoch', 'localtime') AS created,
+            (SELECT group_concat(value, ', ') FROM json_each(d.json, '$.tags')) COLLATE NOCASE AS tags
+        FROM doc_json AS d WHERE type = 'Document'",
+    ),
+    (
+        "videos",
+        "Video",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.title' COLLATE NOCASE AS title,
+            CAST(round(json ->> '$.duration') AS INTEGER) AS duration_seconds,
+            json ->> '$.width' AS width,
+            json ->> '$.height' AS height
+        FROM doc_json AS d WHERE type = 'Video'",
+    ),
+    (
+        "playlists",
+        "Playlist",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.name' COLLATE NOCASE AS name,
+            coalesce(json_array_length(json, '$.tracks'), 0) AS track_count
+        FROM doc_json AS d WHERE type = 'Playlist'",
+    ),
+    (
+        "todos",
+        "Todo",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.title' COLLATE NOCASE AS title,
+            json ->> '$.notes' COLLATE NOCASE AS notes,
+            json ->> '$.when' AS day,
+            json ->> '$.deadline' AS deadline,
+            strftime('%Y-%m-%d %H:%M', json ->> '$.completed' / 1000, 'unixepoch', 'localtime') AS completed,
+            (SELECT group_concat(value, ', ') FROM json_each(d.json, '$.tags')) COLLATE NOCASE AS tags
+        FROM doc_json AS d WHERE type = 'Todo'",
+    ),
+    (
+        "notes",
+        "TextDocument",
+        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
+            json ->> '$.title' COLLATE NOCASE AS title,
+            json ->> '$.body' COLLATE NOCASE AS body,
+            json ->> '$.format' AS format,
+            (SELECT group_concat(value, ', ') FROM json_each(d.json, '$.tags')) COLLATE NOCASE AS tags
+        FROM doc_json AS d WHERE type = 'TextDocument'",
+    ),
 ];
 
 pub use protocol::db::SqlResult as SqlRows;
 
+/// The view behind view `name`, the only one that reads documents.
+fn inner(name: &str) -> String {
+    static SECRET: OnceLock<String> = OnceLock::new();
+    format!("{name}_{}", SECRET.get_or_init(|| uuid::Uuid::now_v7().simple().to_string()))
+}
+
 /// Make the views, if this connection hasn't yet.
 pub(crate) fn make_views(conn: &Connection) -> Result<()> {
     for (name, _, select) in VIEWS {
-        conn.execute_batch(&format!("CREATE TEMP VIEW IF NOT EXISTS {name} AS {select};"))?;
+        let inner = inner(name);
+        conn.execute_batch(&format!(
+            "CREATE TEMP VIEW IF NOT EXISTS {inner} AS {select};
+             CREATE TEMP VIEW IF NOT EXISTS {name} AS SELECT * FROM {inner};"
+        ))?;
     }
     Ok(())
 }
@@ -93,12 +184,14 @@ pub fn run(
 ) -> Result<SqlRows> {
     make_views(conn)?;
     let allowed: BTreeSet<String> = allowed.iter().map(|s| s.to_string()).collect();
-    let views: BTreeSet<&str> = VIEWS.iter().map(|v| v.0).collect();
+    let trusted: BTreeSet<String> = allowed.iter().map(|s| inner(s)).collect();
+    let real = tables(conn)?;
+    let views: Vec<(&str, String)> = VIEWS.iter().map(|v| (v.0, inner(v.0))).collect();
+    let written = sql.to_ascii_lowercase();
     // What the authorizer turned down, to say why.
     let why: Arc<Mutex<Option<String>>> = Arc::default();
     let said = why.clone();
     conn.authorizer(Some(move |ctx: AuthContext<'_>| {
-        let inside = ctx.accessor.filter(|a| allowed.contains(*a));
         let verdict = match ctx.action {
             AuthAction::Select | AuthAction::Recursive => Ok(()),
             AuthAction::Function { function_name } => {
@@ -109,11 +202,21 @@ pub fn run(
                 }
             }
             AuthAction::Read { table_name, .. } => {
-                let view = ctx.accessor.filter(|a| views.contains(a)).unwrap_or(table_name);
-                // A CTE or subquery of its own has no database.
-                if inside.is_some() || allowed.contains(table_name) || ctx.database_name.is_none() {
+                let table = table_name.to_ascii_lowercase();
+                // Counting rows names no column, and no database either. A CTE or
+                // subquery of the query's own has none too. Counting a view's rows may
+                // turn into counting its table's, which the query then doesn't mention.
+                let counted = || !real.contains(&table) || !written.contains(&table);
+                if ctx.accessor.is_some_and(|a| trusted.contains(a))
+                    || allowed.contains(&table)
+                    || trusted.contains(&table)
+                    || (ctx.database_name.is_none() && counted())
+                {
                     Ok(())
-                } else if views.contains(view) {
+                } else if let Some((view, _)) = views.iter().find(|(name, inner)| {
+                    // Not by an accessor of the view's name: the query may have made that up.
+                    table == *name || table == *inner || ctx.accessor == Some(inner)
+                }) {
                     Err(format!("it may not read {view}"))
                 } else {
                     Err(format!("there's no table {table_name}: only {}", list(&allowed)))
@@ -137,6 +240,15 @@ pub fn run(
     result
 }
 
+/// Every name in the database a query could count the rows of, in lower case.
+fn tables(conn: &Connection) -> Result<BTreeSet<String>> {
+    let sql = "SELECT lower(name) FROM pragma_table_list
+         UNION SELECT lower(name) FROM pragma_module_list
+         UNION SELECT 'sqlite_master' UNION SELECT 'sqlite_temp_master' UNION SELECT 'sqlite_temp_schema'";
+    let mut stmt = conn.prepare_cached(sql)?;
+    Ok(stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Prepare and run `sql` with the hooks [`run`] set.
 fn read(
     conn: &Connection,
@@ -153,7 +265,8 @@ fn read(
             e => refused(w.unwrap_or_else(|| e.to_string())),
         }
     })?;
-    if !stmt.readonly() {
+    // Explaining a query would name the inner views.
+    if !stmt.readonly() || stmt.is_explain() != 0 {
         return Err(refused("it may only read"));
     }
     let columns: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();

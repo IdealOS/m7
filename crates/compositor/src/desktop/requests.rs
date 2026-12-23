@@ -11,7 +11,7 @@ impl Desktop {
                 // permd gave up waiting (it timed out), or printd (or the app that asked it went).
                 self.withdraw_prompt(|a| a.given_up() == Some(id));
             }
-            Call::Cancel { id } if self.sharing.cancel(id) => {}
+            Call::Cancel { id } if self.sharing.cancel(id) || self.end_control(id) => {}
             Call::Grants(table) => self.take_grants(table),
             Call::Screenshot { id, from, params, fd } => match self.shot(id, from.as_ref(), params, fd) {
                 Ok((shot, true)) if self.captures => self.shots.push(shot),
@@ -690,6 +690,14 @@ impl Desktop {
                     _ if !stream => self.outbox.push(fail("share_watch is a streamed request".into())),
                     _ => self.sharing.watch(id, &mut self.outbox),
                 }
+            }
+            method::CONTROL_START if !stream => {
+                self.outbox.push(fail("control_start is a streamed request".into()))
+            }
+            method::CONTROL_START => self.start_control(id, &from),
+            method::CONTROL_INPUT => {
+                let result = self.control_input(&from, params);
+                self.outbox.push(Out::Respond { id, result });
             }
             method::SLEEP | method::WAKE => {
                 // Apps may not: one could keep the screen dark.

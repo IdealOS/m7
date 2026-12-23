@@ -140,8 +140,8 @@ Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
 ### sql: read-only SQL over email, contacts and music
 
 `request("db", "sql", {sql, limit?})` answers `{columns, rows, truncated}`. It
-runs one SQLite statement that only reads, over three views of live documents,
-shaped like the tables the on-device model learned to write SQL for:
+runs one SQLite statement that only reads, over views of live documents. The first
+three are shaped like the tables the on-device model learned to write SQL for:
 
 - `emails (id, sender_name, sender_address, subject, date, is_read, is_starred, category)`:
   `date` as `'YYYY-MM-DD HH:MM'` local time; `category` is `sent` for mail with
@@ -149,13 +149,20 @@ shaped like the tables the on-device model learned to write SQL for:
 - `contacts (id, name, email, phone, birthday, city)`: the first email, phone and
   address city.
 - `tracks (id, title, artist, album, genre, year, duration_seconds, play_count)`.
+- `photos (id, caption, taken, camera, width, height, latitude, longitude, type)`.
+- `albums (id, name, photo_count)` and `playlists (id, name, track_count)`.
+- `pdfs (id, title, author, subject, summary, pages, created, tags)`.
+- `videos (id, title, duration_seconds, width, height)`.
+- `todos (id, title, notes, day, deadline, completed, tags)`.
+- `notes (id, title, body, format, tags)`.
 
 `emails` reads `email_rows`, a small table dbd keeps in step with every email
 write, so questions over all mail are quick (12,000 emails counted in 10 ms on a
 Pi). `id` is the document's id. Names and words compare without case. Anything else
 (other tables, pragmas, writes, attaching) is refused while the query is
 prepared; it's stopped after 5 s, and at most `limit` rows (200, up to 1,000)
-come back. An app may read a view only if it may read every document of its type.
+come back. A query can't get round that by giving a part of itself a view's name. An
+app may read a view only if it may read every document of its type.
 
 ## backup: backups to a USB drive, and offsite
 
@@ -218,6 +225,13 @@ unless `leave_out_mail` is false; `limit` is the upload rate in bytes a second
 `unreachable`, `refused` (a revoked key or a bad invite code), `full` (the vault's
 quota).
 
+A `SentFile` is a file the user sent from another computer (the Companion app): `{name,
+blob, size?, from?, error?}`. With that type syncing, backupd downloads its blob after each
+round of sync, has importd import it, and deletes the document, which tells the other
+computer that it arrived. One that can't be imported gets an `error` instead, and isn't tried
+again; when the server or importd can't be reached, or an import is running, the next round
+tries again. With two devices in one vault, turn it on for one.
+
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 `restore DRIVE NAME`, `forget-drives`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
 `offsite now`, `offsite test [keep]`, `offsite mail leave-out|include`, `offsite limit BYTES`.
@@ -237,6 +251,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
+| `import_file` | `{name, from}` and a file as a descriptor | `{doc}`: a file of at most 1 GB sent from another computer, imported (backupd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -524,6 +539,33 @@ answer is checked again in remoted: files within 10 MB and UTF-8, listings
 bounded, error codes ones it knows. (A helper taken over by a hostile server
 could still use that one signature on a login it relays elsewhere; it gets one
 per connection.)
+
+## computers: another computer's mouse and keyboard
+
+`computersd` lets the user's other computers control this one, as if their mouse
+and keyboard were plugged in here (#1284, epic #1279). Apps need
+`service:computers`, which Settings has.
+
+| method | params | result |
+|--------|--------|--------|
+| `status` | none | `{on, problem?, computers: [{key, name, allowed, controlling, seen}]}` |
+| `watch` | none, streamed | the same, now and on each change |
+| `set` | `{on}` | the status; `not_set_up` if there's no vault (offsite backup isn't set up) |
+| `allow` | `{key}` | the status |
+| `remove` | `{key}` | the status; ends that computer's control |
+
+While it's on it listens on TCP port 7381, to addresses of a home network only, and
+answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
+`crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
+so a computer that doesn't sync with this one is refused at its first message. One
+that does is listed under its own key, and waits until the user allows it. At most
+16 are listed.
+
+An allowed computer asks for control, and computersd passes its input to the
+compositor (`control_start` and `control_input`, for this service alone). The top bar
+says "Controlled" meanwhile, and pressing that ends it. It ends too when the
+connection closes or is silent for 4 seconds, and held keys and buttons are let go.
+Shared input can't answer a permission prompt.
 
 ## model: the on-device language model
 
