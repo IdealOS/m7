@@ -10,7 +10,7 @@ fn worker() -> &'static Path {
 }
 
 fn job() -> Job {
-    Job { url: "https://a.example/".into(), charset: None, plain: false, sheets: None }
+    Job { url: "https://a.example/".into(), charset: None, plain: false, sheets: None, svg: false }
 }
 
 #[test]
@@ -28,4 +28,31 @@ fn a_very_long_page_is_cut_short() {
     let html = "<p>Moon and <a href='Star'>stars</a> and planets and comets.</p>".repeat(100_000);
     let Answer::Page(doc) = run(worker(), &job(), html.as_bytes(), false).unwrap() else { panic!("asked") };
     assert!(doc.truncated);
+}
+
+#[test]
+fn the_worker_draws_an_svg() {
+    let svg =
+        b"<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'><rect width='9' height='9'/></svg>";
+    let drawn = |body: &[u8]| run(worker(), &Job { svg: true, ..job() }, body, false);
+    let Answer::Picture(png) = drawn(svg).unwrap() else { panic!("no picture") };
+    let checked = webimage::check(&png).unwrap();
+    assert_eq!((checked.width, checked.height), (30, 20));
+    assert!(drawn(b"<p>not one</p>").is_err());
+}
+
+/// Each shape used ten times by the next, ten deep: too much to draw.
+#[test]
+fn an_svg_that_never_ends_is_stopped() {
+    let mut svg = String::from(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect id='a0' width='9' height='9'/>",
+    );
+    for i in 1..=10 {
+        let uses = format!("<use href='#a{}'/>", i - 1).repeat(10);
+        svg.push_str(&format!("<g id='a{i}'>{uses}</g>"));
+    }
+    svg.push_str("</svg>");
+    let started = std::time::Instant::now();
+    assert!(run(worker(), &Job { svg: true, ..job() }, svg.as_bytes(), false).is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(8));
 }

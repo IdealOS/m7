@@ -4,10 +4,12 @@
 //! weblited joins three things that each do their part apart from it: the
 //! sandboxed `net-fetch` ([`fetch::helper`]) fetches the page, its style
 //! sheets and its pictures; the sandboxed [`worker`] makes the page into a
-//! simple HTML tree; and [`webimage`] checks the pictures.
+//! simple HTML tree, and an SVG picture into a PNG; and [`webimage`] checks
+//! the pictures.
 
 pub mod fake;
 pub mod sheets;
+pub mod svg;
 pub mod worker;
 
 use std::rc::Rc;
@@ -30,6 +32,8 @@ use worker::{Answer, Job, MAX_SHEET_BYTES};
 /// What `User-Agent` says.
 const USER_AGENT: &str = "IdealOS-WebLite/0.1";
 const ACCEPT_PAGE: &str = "text/html, application/xhtml+xml, text/plain;q=0.8, */*;q=0.1";
+/// What's asked for as a picture: what webimage takes, or an SVG to draw.
+const ACCEPT_PICTURE: &str = "image/png, image/jpeg;q=0.9, image/svg+xml;q=0.8";
 /// How long a page waits for its style sheets, which come at once: it shows
 /// without those that take longer.
 const SHEETS_TIME: Duration = Duration::from_secs(8);
@@ -82,7 +86,7 @@ impl Weblited {
         if method == method::PAGE {
             return blocking(move || page(&fetch, &read, &url)).await?.map(to_value);
         }
-        let bytes = blocking(move || picture(&fetch, &url)).await??;
+        let bytes = blocking(move || picture(&fetch, &read, &url)).await??;
         let hash = put_blob(bus, bytes).await.map_err(|e| error(code::UNREADABLE, e))?;
         if let Some(Sender::App { app, .. }) = from {
             share(bus, &hash, app).await.map_err(|e| error(code::UNREADABLE, e))?;
@@ -131,7 +135,7 @@ pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<WebLitePage, BusE
         }
         k => return Err(error(code::UNREADABLE, format!("Web Lite can't show this kind of file ({k})."))),
     };
-    let mut job = Job { url: r.url, charset, plain, sheets: None };
+    let mut job = Job { url: r.url, charset, plain, sheets: None, svg: false };
     let failed = |why| error(code::UNREADABLE, format!("The page couldn't be shown: {why}."));
     let mut answer = read(&job, &body).map_err(failed)?;
     if let Answer::Sheets(urls) = answer {
@@ -171,14 +175,23 @@ fn style_sheet(fetch: &dyn Fetch, url: String) -> Option<String> {
     ok.then(|| String::from_utf8_lossy(&r.body).into_owned())
 }
 
-/// The picture at `url`, checked.
-fn picture(fetch: &Fetcher, url: &str) -> Result<Vec<u8>, BusError> {
-    match webimage::fetch_one(fetch.as_ref(), url) {
-        webimage::Outcome::Got(bytes) => Ok(bytes),
-        webimage::Outcome::Gone(why) => Err(error(code::UNREADABLE, why)),
-        webimage::Outcome::Later(why) => Err(error(code::UNREACHABLE, why)),
-        webimage::Outcome::TooBig(_) => Err(error(code::UNREADABLE, "the picture is too big")),
-    }
+/// The picture at `url`, checked: an SVG as a PNG the worker draws of it.
+pub fn picture(fetch: &Fetcher, read: &Read, url: &str) -> Result<Vec<u8>, BusError> {
+    let url = webimage::fetch_url(url).ok_or_else(|| error(code::UNREACHABLE, "not a web address"))?;
+    let r = get(fetch.as_ref(), url, ACCEPT_PICTURE).map_err(|why| error(code::UNREACHABLE, why))?;
+    let failed = |why| error(code::UNREADABLE, why);
+    let (kind, charset) = content_type(r.content_type.as_deref().unwrap_or(""));
+    let bytes = if kind == "image/svg+xml" {
+        let job = Job { url: r.url, charset, plain: false, sheets: None, svg: true };
+        match read(&job, &r.body).map_err(failed)? {
+            Answer::Picture(png) => png,
+            _ => return Err(failed("the worker drew no picture".into())),
+        }
+    } else {
+        r.body
+    };
+    webimage::check(&bytes).map_err(failed)?;
+    Ok(bytes)
 }
 
 /// What's at `url`, if the server gives it; else why not, for the person.
@@ -263,12 +276,12 @@ mod tests {
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
         assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
         let unstyled = worker::work(
-            &Job { url: p.url.clone(), charset: None, plain: false, sheets: Some(vec![]) },
+            &Job { url: p.url.clone(), charset: None, plain: false, sheets: Some(vec![]), svg: false },
             fake::HOME.as_bytes(),
         );
         let Answer::Page(unstyled) = unstyled else { panic!("asked for sheets again") };
         assert_ne!(p.html_tree["styles"], to_value(&unstyled)["styles"], "the sheet was used");
-        assert!(picture(&fetch, &p.pictures[0]).unwrap().starts_with(b"\x89PNG"));
+        assert!(picture(&fetch, &read, &p.pictures[0]).unwrap().starts_with(b"\x89PNG"));
     }
 
     #[test]
@@ -280,7 +293,9 @@ mod tests {
         assert_eq!(why("https://harbour.example/tides.zip").code, code::UNREADABLE);
         assert_eq!(why("https://nowhere.example/").code, code::UNREACHABLE);
         assert_eq!(why("file:///etc/passwd").code, code::UNREACHABLE);
-        assert!(picture(&fetch, "https://harbour.example/").is_err(), "a page isn't a picture");
+        assert!(picture(&fetch, &read, "https://harbour.example/").is_err(), "a page isn't a picture");
+        assert!(picture(&fetch, &read, "https://harbour.example/broken.svg").is_err(), "nor is a broken SVG");
+        assert!(picture(&fetch, &read, "https://harbour.example/buoy.svg").unwrap().starts_with(b"\x89PNG"));
     }
 
     #[test]

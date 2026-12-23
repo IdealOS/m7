@@ -9850,6 +9850,7 @@ dependencies = [
  "log",
  "png",
  "protocol",
+ "resvg",
  "sandbox",
  "serde",
  "serde_json",
