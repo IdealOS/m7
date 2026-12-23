@@ -168,6 +168,18 @@ pub fn fetch(
     files: &db::Blobs,
     hash: &str,
 ) -> Result<bool> {
+    fetch_telling(vault, client, state, files, hash, &mut |_, _| {})
+}
+
+/// [`fetch`], calling `progress` with the bytes there so far and in all, after each part.
+pub fn fetch_telling(
+    vault: &VaultKey,
+    client: &Client,
+    state: &State,
+    files: &db::Blobs,
+    hash: &str,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<bool> {
     let Some(file) = state.file(hash)? else { return Ok(false) };
     let get = |kind, at: &Located| super::restore::fetch(vault, client, "objects", kind, &at.object, &mut 0);
     if let [part] = &file.parts[..]
@@ -190,7 +202,13 @@ pub fn fetch(
         }
         return if found { Ok(true) } else { Err(damaged(format!("blob {hash} isn't in its pack"))) };
     }
-    let next = file.parts.iter().map(|p| get(ObjectKind::Blob, &p.at));
+    let mut there = 0;
+    let next = file.parts.iter().map(|p| {
+        let part = get(ObjectKind::Blob, &p.at)?;
+        there += part.len() as u64;
+        progress(there, file.size);
+        Ok(part)
+    });
     let mut from = Parts { next, now: Default::default(), error: None };
     let written = write(files, hash, file.size, &mut from);
     match from.error {

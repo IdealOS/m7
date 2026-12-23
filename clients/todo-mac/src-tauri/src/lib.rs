@@ -5,19 +5,29 @@
 //! The window calls the commands below. A thread syncs every [`SYNC_EVERY`], and
 //! [`SETTLE`] after a change made here; it tells the window `sync-status` after
 //! each round, and `docs-changed` when one brought changes in.
+//!
+//! The library's commands run off the main thread, as a download or a query may take a
+//! while. Its pictures come through the `library:` scheme, which serves nothing but
+//! blobs, named by their hashes, that are pictures.
 
+pub mod cache;
 pub mod core;
+pub mod library;
+pub mod media;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use protocol::db::Doc;
+use protocol::db::{Doc, SqlResult};
 use serde_json::{Map, Value};
+use tauri::http::{Method, Request, Response, StatusCode, header};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::cache::{CACHE_BYTES, Want};
 use crate::core::{Core, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
+use crate::library::{Kind, Next, Page, ViewInfo};
 
 /// How often it syncs.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
@@ -113,6 +123,120 @@ fn sync_now(kick: State<Kick>) {
     kick.send();
 }
 
+/// Run `f` where it may take its time.
+async fn aside<T: Send + 'static>(
+    core: State<'_, Arc<Core>>,
+    f: impl FnOnce(&Core) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || f(&core)).await.map_err(|e| e.to_string())?
+}
+
+/// The library's documents of `kind`, a page at a time; with `within`, an album's photos
+/// or a playlist's songs.
+#[tauri::command]
+async fn library(
+    core: State<'_, Arc<Core>>,
+    kind: Kind,
+    within: Option<String>,
+    next: Option<Next>,
+) -> Result<Page, String> {
+    aside(core, move |c| c.library(kind, within.as_deref(), &next.unwrap_or_default())).await
+}
+
+#[tauri::command]
+async fn search_library(core: State<'_, Arc<Core>>, kind: Kind, text: String) -> Result<Vec<Doc>, String> {
+    aside(core, move |c| c.search_library(kind, &text)).await
+}
+
+/// One document, for a query's row.
+#[tauri::command]
+async fn library_doc(core: State<'_, Arc<Core>>, id: String) -> Result<Option<Doc>, String> {
+    aside(core, move |c| c.library_doc(&id)).await
+}
+
+#[tauri::command]
+async fn views(core: State<'_, Arc<Core>>) -> Result<Vec<ViewInfo>, String> {
+    aside(core, |c| c.views()).await
+}
+
+#[tauri::command]
+async fn query(core: State<'_, Arc<Core>>, sql: String) -> Result<SqlResult, String> {
+    aside(core, move |c| c.query(&sql)).await
+}
+
+/// How much of a document's file is here, as it downloads.
+#[derive(Clone, serde::Serialize)]
+struct FileProgress {
+    id: String,
+    done: u64,
+    total: u64,
+}
+
+fn telling(app: &AppHandle, id: &str) -> impl FnMut(u64, u64) + use<> {
+    let (app, id) = (app.clone(), id.to_owned());
+    move |done, total| {
+        let _ = app.emit("file-progress", FileProgress { id: id.clone(), done, total });
+    }
+}
+
+/// Download what the window shows of a photo, large.
+#[tauri::command]
+async fn fetch_picture(app: AppHandle, core: State<'_, Arc<Core>>, id: String) -> Result<(), String> {
+    aside(core, move |c| c.fetch_picture(&id, &mut telling(&app, &id))).await
+}
+
+/// Open a document's file in its Mac app, or show it in the Finder.
+#[tauri::command]
+async fn open_file(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    id: String,
+    in_finder: bool,
+) -> Result<(), String> {
+    aside(core, move |c| {
+        let path = c.file_to_open(&id, &mut telling(&app, &id))?;
+        // The path starts with a slash, so it can't be taken for an option.
+        let done = std::process::Command::new("/usr/bin/open")
+            .args(in_finder.then_some("-R"))
+            .arg(&path)
+            .output()
+            .map_err(|e| format!("Couldn't open the file: {e}"))?;
+        if done.status.success() {
+            return Ok(());
+        }
+        log::warn!("open: {}", String::from_utf8_lossy(&done.stderr));
+        let ext = path.extension().unwrap_or_default().to_string_lossy();
+        Err(format!("No app on this Mac opened it. It's a .{ext} file."))
+    })
+    .await
+}
+
+/// Answer `library://localhost/HASH` with the picture.
+fn picture(core: &Core, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let refuse = |status: StatusCode| {
+        let answer = Response::builder().status(status).header(header::CACHE_CONTROL, "no-store");
+        answer.body(Vec::new()).expect("a response")
+    };
+    if request.method() != Method::GET {
+        return refuse(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let hash = request.uri().path().trim_start_matches('/');
+    match core.picture(hash, Want::Shown) {
+        Ok((mime, bytes)) => Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+            // A blob never changes.
+            .header(header::CACHE_CONTROL, "private, max-age=31536000, immutable")
+            .body(bytes)
+            .expect("a response"),
+        Err(e) => {
+            log::debug!("picture {hash}: {e}");
+            refuse(StatusCode::NOT_FOUND)
+        }
+    }
+}
+
 /// Sync every [`SYNC_EVERY`], and [`SETTLE`] after each kick, telling the window.
 fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
     loop {
@@ -130,7 +254,7 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
         }
         let _ = app.emit("sync-status", core.status());
         match core.sync() {
-            Ok(last) if last.changed > 0 => {
+            Ok(last) if last.changed > 0 || last.files > 0 => {
                 let _ = app.emit("docs-changed", ());
             }
             Ok(_) => {}
@@ -160,12 +284,19 @@ fn throwaway_dir() -> Option<PathBuf> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(picture(app.state::<Arc<Core>>().inner(), &request));
+            });
+        })
         .setup(|app| {
-            let (dir, secrets): (_, Box<dyn Secrets>) = match throwaway_dir() {
-                Some(dir) => (dir, Box::new(MemorySecrets::default())),
-                None => (app.path().app_data_dir()?, Box::new(Keychain)),
+            let (dir, cache, secrets): (_, _, Box<dyn Secrets>) = match throwaway_dir() {
+                Some(dir) => (dir.clone(), dir.join("cache"), Box::new(MemorySecrets::default())),
+                None => (app.path().app_data_dir()?, app.path().app_cache_dir()?, Box::new(Keychain)),
             };
-            let core = Arc::new(Core::open(&dir, secrets, allow_http())?);
+            let core =
+                Arc::new(Core::open(&dir, (&cache.join("library"), CACHE_BYTES), secrets, allow_http())?);
             let (tx, rx) = mpsc::channel();
             app.manage(core.clone());
             app.manage(Kick(Mutex::new(tx.clone())));
@@ -176,7 +307,23 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, join, types, docs, notes, create, update, splice, delete, sync_now
+            status,
+            join,
+            types,
+            docs,
+            notes,
+            create,
+            update,
+            splice,
+            delete,
+            sync_now,
+            library,
+            search_library,
+            library_doc,
+            views,
+            query,
+            fetch_picture,
+            open_file
         ])
         .run(tauri::generate_context!())
         .expect("the Companion app failed to start");
