@@ -112,11 +112,20 @@ fn only_what_the_device_imports_is_sent() {
     assert!(mac.stop_sending(&todo.id).is_err());
 }
 
-/// The Dock icon takes what the device imports.
+/// The Dock icon takes what the device imports. macOS goes by a kind's content type where
+/// it has one, and Tauri doesn't know them all, so the config has the rest. Those macOS has
+/// none for go by their extension, which works only apart from any that have one.
 #[test]
 fn the_dock_takes_the_same_kinds() {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    let listed = conf["bundle"]["fileAssociations"][0]["ext"].as_array().unwrap();
-    let every: Vec<&str> = protocol::import::EXTENSIONS.iter().flat_map(|(_, all)| *all).copied().collect();
-    assert_eq!(listed.iter().map(|e| e.as_str().unwrap()).collect::<Vec<_>>(), every);
+    let kinds = conf["bundle"]["fileAssociations"].as_array().unwrap();
+    let mut listed: Vec<&str> =
+        kinds.iter().flat_map(|k| k["ext"].as_array().unwrap()).map(|e| e.as_str().unwrap()).collect();
+    let mut every: Vec<&str> =
+        protocol::import::EXTENSIONS.iter().flat_map(|(_, all)| *all).copied().collect();
+    listed.sort_unstable();
+    every.sort_unstable();
+    assert_eq!(listed, every);
+    // Never what opens them unless it's asked to.
+    assert!(kinds.iter().all(|k| k["rank"] == "None"));
 }
