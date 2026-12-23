@@ -120,7 +120,7 @@ pub fn work(job: &Job, body: &[u8]) -> Answer {
         Answer::Page(Box::new(simplehtml::normalize_web(
             html,
             Some(&job.url),
-            &simplehtml::Limits::default(),
+            &simplehtml::Limits::of(simplehtml::Profile::Web),
         )))
     };
     if job.plain {
@@ -220,7 +220,7 @@ pub fn checked(out: &[u8]) -> Result<Answer, String> {
             if doc.profile != simplehtml::Profile::Web {
                 doc.demote();
             }
-            doc.validate(&simplehtml::Limits::default())
+            doc.validate(&simplehtml::Limits::of(simplehtml::Profile::Web))
                 .map_err(|e| format!("weblite-worker's tree: {e}"))?;
             if let Some(t) = &mut doc.title {
                 *t = t.chars().filter(|c| !c.is_control()).take(MAX_TITLE).collect();

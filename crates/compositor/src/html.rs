@@ -796,6 +796,9 @@ fn rect(r: hl::Rect) -> Rect {
 /// What images draw until they're loaded: a faint box.
 const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
+/// An image thinner than this, in CSS pixels, draws nothing until it's loaded:
+/// it's a spacer, and a box would be only a line.
+const SPACER: f32 = 3.0;
 
 /// The box a large picture (one the node's `largeImages` offers to load)
 /// takes while its own size isn't known.
@@ -1063,9 +1066,10 @@ pub fn lay_out_until(
                 sources.push((items.len() as u32, node));
                 items.push(Item::Text { rect, text, font: f, color: rgba(color) });
             }
-            Paint::Image { rect: r, clip, radius, node, .. } => items.push(match cid(node) {
-                Some(cid) => picture(rect(r), rect(clip), &radius, cid),
-                None => Item::Quad {
+            Paint::Image { rect: r, clip, radius, node, .. } => match cid(node) {
+                Some(cid) => items.push(picture(rect(r), rect(clip), &radius, cid)),
+                None if r.w.min(r.h) < SPACER => {}
+                None => items.push(Item::Quad {
                     rect: rect(r),
                     color: IMAGE_FILL,
                     border_color: IMAGE_EDGE,
@@ -1074,8 +1078,8 @@ pub fn lay_out_until(
                     square: 0,
                     exact: None,
                     dash: Dash::Solid,
-                },
-            }),
+                }),
+            },
             Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
                 if let Some(cid) = cid(node) {
                     background(&mut items, (rect(clip), &radius), rect(r), repeat, &cid);
@@ -1521,6 +1525,7 @@ pub fn draw(
                 });
             }
             Item::Image { rect: r, cid, radius, uv } => {
+                let thin = r.w.min(r.h) < SPACER;
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -1539,6 +1544,7 @@ pub fn draw(
                         shader: None,
                         group: None,
                     }),
+                    None if thin => {}
                     None => {
                         layer.quads.push(QuadItem {
                             border_color: IMAGE_EDGE,
@@ -2250,6 +2256,28 @@ mod tests {
         assert_eq!(quads(&one), 1, "{one:?}");
         assert!(matches!(one[0], super::Item::Quad { radius: 6.0, square: 0, .. }));
         assert_eq!(quads(&button("#ffffff")), 5, "its border shows on another colour");
+    }
+
+    #[test]
+    fn a_missing_picture_draws_a_box_unless_its_a_spacer() {
+        // Hacker News indents replies with pictures 1 px high.
+        // Both one that names no picture and one whose picture hasn't come.
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let boxes = |img: &str| {
+            let doc = super::parse(serde_json::to_value(simplehtml::normalize(img)).unwrap()).unwrap();
+            let (mut fonts, mut cache) = (crate::fonts::ui_only(), super::Cache::default());
+            let laid =
+                super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+            let mut layer = crate::scene::Layer::default();
+            let view = crate::scene::Rect { x: 0.0, y: 0.0, w: 400.0, h: 400.0 };
+            super::draw(1, &protocol::Props::default(), Some(&laid), view, view, &style, &mut layer);
+            layer.quads.len()
+        };
+        for src in ["", "src='https://a.example/s.gif'"] {
+            assert_eq!(boxes(&format!("<img {src} width=40 height=30>")), 1, "{src}");
+            assert_eq!(boxes(&format!("<img {src} width=40 height=1>")), 0, "{src}");
+        }
     }
 
     #[test]
