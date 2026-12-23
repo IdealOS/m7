@@ -96,6 +96,9 @@ export const windows = new Map<number, Win>();
 /** What the modifiers held ask of the pointer, in the default keymap. */
 const pointerModifiers = (e: MouseEvent) => ({ constrain: e.shiftKey, add_to_selection: e.shiftKey, duplicate: e.altKey });
 
+/** Each scroll view's `place` now, and how far each it has shown was scrolled. */
+const scrollPlaces = new WeakMap<HTMLElement, { last?: string; places: Map<string, number> }>();
+
 export class Win {
   readonly id: number;
   readonly frame: HTMLElement;
@@ -1063,6 +1066,19 @@ export class Win {
         break;
       }
       case "scroll": {
+        // It shows something else now: the last one's place is kept, and this
+        // one starts where it was left, or at its top.
+        const place = typeof p.place === "string" ? p.place : undefined;
+        const kept = scrollPlaces.get(el) ?? { places: new Map<string, number>() };
+        scrollPlaces.set(el, kept);
+        if (place !== kept.last) {
+          if (kept.last !== undefined) {
+            kept.places.set(kept.last, el.scrollTop);
+            const to = (place !== undefined ? kept.places.get(place) : undefined) ?? 0;
+            if (typeof p.scroll_to_y !== "number" || !changed.includes("scroll_to_y")) requestAnimationFrame(() => (el.scrollTop = to));
+          }
+          kept.last = place;
+        }
         if (changed.includes("scroll_to_y") && typeof p.scroll_to_y === "number") {
           const y = p.scroll_to_y;
           requestAnimationFrame(() => (el.scrollTop = y));

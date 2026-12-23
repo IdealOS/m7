@@ -11337,6 +11337,14 @@
         },
         "type": {
           "type": "string"
+        },
+        "updated": {
+          "description": "When it was last changed (ms), if the device it's from said.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

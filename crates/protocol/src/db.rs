@@ -1003,6 +1003,9 @@ pub struct SyncRecord {
     pub doc_type: String,
     /// When the document was made (ms).
     pub created: i64,
+    /// When it was last changed (ms), if the device it's from said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<i64>,
     /// Loro updates (or a snapshot), hex.
     pub bytes: String,
 }

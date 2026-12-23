@@ -39,11 +39,9 @@ Done in the pull request that adds this plan.
 - A browser for them by type, with full-text search and queries (`Store::sql`
   is read-only and time limited).
 - A file is fetched when it's opened (#151) and kept in a cache of bounded size.
-  The backup server already holds every blob, sealed, under the same vault, but
-  small ones are inside packs that only a backup's manifest can find. Blobs for
-  sync need names a device can work out from the hash.
-- A device that lacks a blob must still back its document up and restore it:
-  `import.rs` refuses a document whose blob isn't there.
+  The vault has every blob already, from offsite backup. Devices tell each other
+  where in it each file is (`docs/sync-protocol.md`), so none is uploaded twice.
+- A device that lacks a blob still backs its document up and restores it.
 - To measure first: how long the first sync of a full library takes, and how
   much of the vault's quota it uses.
 
