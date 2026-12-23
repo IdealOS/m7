@@ -1,6 +1,6 @@
 [package]
 name = "idealos-todo"
-description = "IdealOS To-Do for the Mac: the device's to-dos, synced through the vault's backup server."
+description = "Ideal OS Companion: the device's to-dos and notes on a Mac, synced through the vault's backup server."
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
