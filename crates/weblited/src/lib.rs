@@ -27,7 +27,7 @@ use protocol::weblite::{MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, cod
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
-use worker::{Answer, Job, MAX_SHEET_BYTES};
+use worker::{Answer, Job, MAX_IMPORTS, MAX_SHEET_BYTES};
 
 /// What `User-Agent` says.
 const USER_AGENT: &str = "IdealOS-WebLite/0.1";
@@ -135,11 +135,23 @@ pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<WebLitePage, BusE
         }
         k => return Err(error(code::UNREADABLE, format!("Web Lite can't show this kind of file ({k})."))),
     };
-    let mut job = Job { url: r.url, charset, plain, sheets: None, svg: false };
+    let mut job = Job { url: r.url, charset, plain, sheets: None, imports: Vec::new(), svg: false };
     let failed = |why| error(code::UNREADABLE, format!("The page couldn't be shown: {why}."));
     let mut answer = read(&job, &body).map_err(failed)?;
     if let Answer::Sheets(urls) = answer {
         job.sheets = Some(style_sheets(fetch, urls, SHEETS_TIME));
+        answer = read(&job, &body).map_err(failed)?;
+    }
+    // What those sheets import, a level at a time. Each round adds to what's
+    // been fetched, so there are no more rounds than imports.
+    while let Answer::Imports(urls) = answer {
+        let new: Vec<String> =
+            urls.into_iter().filter(|u| !job.imports.iter().any(|(had, _)| had == u)).collect();
+        if new.is_empty() || job.imports.len() + new.len() > MAX_IMPORTS {
+            return Err(failed("its style sheets never came".into()));
+        }
+        let sheets = style_sheets(fetch, new.iter().cloned().map(Some).collect(), SHEETS_TIME);
+        job.imports.extend(new.into_iter().zip(sheets));
         answer = read(&job, &body).map_err(failed)?;
     }
     let Answer::Page(doc) = answer else { return Err(failed("its style sheets never came".into())) };
@@ -182,7 +194,7 @@ pub fn picture(fetch: &Fetcher, read: &Read, url: &str) -> Result<Vec<u8>, BusEr
     let failed = |why| error(code::UNREADABLE, why);
     let (kind, charset) = content_type(r.content_type.as_deref().unwrap_or(""));
     let bytes = if kind == "image/svg+xml" {
-        let job = Job { url: r.url, charset, plain: false, sheets: None, svg: true };
+        let job = Job { url: r.url, charset, plain: false, sheets: None, imports: Vec::new(), svg: true };
         match read(&job, &r.body).map_err(failed)? {
             Answer::Picture(png) => png,
             _ => return Err(failed("the worker drew no picture".into())),
@@ -276,12 +288,31 @@ mod tests {
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
         assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
         let unstyled = worker::work(
-            &Job { url: p.url.clone(), charset: None, plain: false, sheets: Some(vec![]), svg: false },
+            &Job {
+                url: p.url.clone(),
+                charset: None,
+                plain: false,
+                sheets: Some(vec![]),
+                imports: Vec::new(),
+                svg: false,
+            },
             fake::HOME.as_bytes(),
         );
         let Answer::Page(unstyled) = unstyled else { panic!("asked for sheets again") };
         assert_ne!(p.html_tree["styles"], to_value(&unstyled)["styles"], "the sheet was used");
         assert!(picture(&fetch, &read, &p.pictures[0]).unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn a_sheet_brings_what_it_imports() {
+        let (fetch, read) = weblited();
+        let tree = |url: &str| page(&fetch, &read, url).unwrap().html_tree["styles"].clone();
+        // The same page, but for one sheet two imports deep, and one that isn't there.
+        assert_ne!(tree("https://harbour.example/imports"), tree("https://harbour.example/no-imports"));
+        // A worker that keeps asking for the same sheet is stopped.
+        let again: Read =
+            Arc::new(|_: &Job, _: &[u8]| Ok(Answer::Imports(vec!["https://harbour.example/a.css".into()])));
+        assert_eq!(page(&fetch, &again, "https://harbour.example/").unwrap_err().code, code::UNREADABLE);
     }
 
     #[test]
