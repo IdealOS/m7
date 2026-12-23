@@ -4,7 +4,8 @@
 //!
 //! A file is downloaded when it's asked for. A small one comes in a pack with others,
 //! which are kept too, so a screenful of thumbnails asked for at once is one download:
-//! whoever asks for a file in a pack that's on its way waits for that.
+//! whoever asks for a file in a pack that's on its way waits for that. Its files are
+//! written without waiting for the disk, and checked against their hashes when used.
 //!
 //! A file opened in another app needs a name, so it's copied (APFS shares the bytes) to
 //! `opened/HASH/NAME`, read-only, and goes when the blob does.
@@ -22,6 +23,9 @@ use db::Blobs;
 
 /// How much the app keeps.
 pub const CACHE_BYTES: u64 = 2 << 30;
+/// Files this big or smaller are quick to check, and may be damaged by a power cut.
+/// Those in packs are.
+const SMALL: u64 = offsite::format::ALONE;
 /// Downloads at once for what's on screen. A pack may take 16 MB of memory.
 const AT_ONCE: usize = 3;
 /// After the server couldn't be reached, how long pictures on screen don't try it again.
@@ -114,6 +118,10 @@ impl Drop for Turn<'_> {
     }
 }
 
+fn is_whole(hash: &str, path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| protocol::sha256::hex(&bytes) == hash)
+}
+
 fn io(path: &Path, e: std::io::Error) -> NoFile {
     NoFile::Other(format!("{}: {e}", path.display()))
 }
@@ -126,7 +134,7 @@ impl FileCache {
     /// The cache in `dir`, keeping about `limit` bytes.
     pub fn open(dir: &Path, limit: u64) -> Result<FileCache, String> {
         Ok(FileCache {
-            blobs: Blobs::new(dir.join("blobs")).map_err(|e| e.to_string())?,
+            blobs: Blobs::cache(dir.join("blobs"), SMALL).map_err(|e| e.to_string())?,
             opened: dir.join("opened"),
             limit,
             using: Mutex::default(),
@@ -151,7 +159,7 @@ impl FileCache {
         let path = self.blobs.path(hash).map_err(db)?;
         *self.using.lock().expect("using lock").entry(hash.to_owned()).or_default() += 1;
         let _using = Using(self, hash);
-        if !self.used(&path) {
+        if !self.used(hash, &path) {
             let state = State::open(record)?;
             let file = state.file(hash)?.ok_or(NoFile::NotSent)?;
             let what = file.parts.first().filter(|p| p.at.packed).map_or(hash, |p| &p.at.object).to_owned();
@@ -160,7 +168,7 @@ impl FileCache {
             let got = {
                 let _mine = coming.lock().unwrap_or_else(|e| e.into_inner());
                 // It may have come while waiting.
-                waited = self.used(&path);
+                waited = self.used(hash, &path);
                 if waited {
                     Ok(true)
                 } else {
@@ -185,10 +193,15 @@ impl FileCache {
         f(&path)
     }
 
-    /// Whether the file is here, marked as used now if so.
-    fn used(&self, path: &Path) -> bool {
+    /// Whether blob `hash` is here, at `path`, marked as used now if so.
+    fn used(&self, hash: &str, path: &Path) -> bool {
         match std::fs::File::open(path) {
             Ok(file) => {
+                if file.metadata().is_ok_and(|m| m.len() <= SMALL) && !is_whole(hash, path) {
+                    log::warn!("{} is damaged: getting it again", path.display());
+                    let _ = self.blobs.remove(hash);
+                    return false;
+                }
                 if let Err(e) = file.set_modified(SystemTime::now()) {
                     log::warn!("{}: {e}", path.display());
                 }

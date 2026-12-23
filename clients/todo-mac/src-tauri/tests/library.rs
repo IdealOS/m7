@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use backup_server::server::Config;
 use backupd::offsite::files;
 use backupd::offsite::run::Source;
 use backupd::offsite::state::State;
@@ -252,6 +253,23 @@ fn the_cache_keeps_to_its_size_and_never_drops_what_was_just_asked_for() {
 }
 
 #[test]
+fn a_small_file_damaged_by_a_power_cut_is_got_again() {
+    let dir = temp("damaged");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &LIBRARY);
+    let mut shelf = Shelf::new(&dir);
+    let hash = shelf.add(&mut pi, &jpeg(1, 500));
+    add(&mut pi, "Image", json!({"blob": file(&hash)}));
+    shelf.send(&mut pi);
+    mac.sync().unwrap();
+    mac.picture(&hash, Want::Shown).unwrap();
+    let path = db::Blobs::new(dir.0.join("cache/blobs")).unwrap().path(&hash).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, vec![0; 504]).unwrap();
+    assert_eq!(mac.picture(&hash, Want::Shown).unwrap().1, jpeg(1, 500));
+}
+
+#[test]
 fn offline_it_says_so_and_what_was_downloaded_still_opens() {
     let dir = temp("offline");
     let server = BackupServer::start(dir.0.join("server"));
@@ -355,4 +373,120 @@ fn a_query_reads_the_views_and_nothing_else() {
     assert!(refused("SELECT 1; SELECT 2").contains("One query at a time"));
     assert!(refused("SELECT title FORM tracks WHERE").contains("goes wrong"));
     assert_eq!(refused("-- nothing"), "There's no query there.");
+}
+
+/// The query box's examples (src/examples.json) all run.
+#[test]
+fn the_examples_run() {
+    let dir = temp("examples");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (_pi, mac) = joined(&dir, &server, &LIBRARY);
+    mac.create("Todo", &obj(json!({"title": "Done", "order": 1, "completed": now_ms()}))).unwrap();
+    let examples: Vec<Value> = serde_json::from_str(include_str!("../../src/examples.json")).unwrap();
+    for e in &examples {
+        let found =
+            mac.query(e["sql"].as_str().unwrap()).unwrap_or_else(|why| panic!("{}: {why}", e["name"]));
+        assert_eq!(found.rows.len(), usize::from(e["name"] == "To-dos done this week"));
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+}
+
+/// How long the first sync of a full library takes, and what it uses. Not a check:
+/// `cargo test --release --test library first_sync -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn first_sync_of_a_full_library() {
+    use std::time::Instant;
+    let dir = temp("first-sync");
+    // The device sends its documents faster than a real server lets one device ask.
+    let mut config = Config::new(dir.0.join("server"));
+    config.burst = 10_000.0;
+    let server = BackupServer::start_with(config);
+    let (mut pi, mac) = joined(&dir, &server, &["Image", "Track", "Document"]);
+    let mut shelf = Shelf::new(&dir);
+    // Thumbnails are about 12 KB each, as JPEGs of 256 pixels are. The photos, songs
+    // and PDFs themselves are few, as they'd only show how fast the disk is.
+    let whole = [shelf.add(&mut pi, &jpeg(1, 200_000)), shelf.add(&mut pi, b"%PDF-1.7 made up")];
+    let mut thumbs = Vec::new();
+    for n in 0..3000u32 {
+        let mut bytes = jpeg(2, 12_000);
+        bytes[8..12].copy_from_slice(&n.to_le_bytes());
+        let small = file(&shelf.add(&mut pi, &bytes));
+        let (doc_type, data) = match n % 10 {
+            0..7 => (
+                "Image",
+                json!({"blob": file(&whole[0]), "thumb": small, "type": "image/jpeg", "taken": i64::from(n) * 86_400_000, "caption": format!("Photo {n}"), "camera": "Made Up 100", "width": 4032, "height": 3024, "location": {"lat": 1.5, "lon": 2.5}}),
+            ),
+            7 | 8 => (
+                "Track",
+                json!({"title": format!("Song {n}"), "artist": format!("Artist {}", n % 90), "album": format!("Album {}", n % 200), "duration": 200, "audio": file(&whole[0]), "artwork": small}),
+            ),
+            _ => (
+                "Document",
+                json!({"title": format!("Paper {n}"), "author": "Nobody", "pages": 12, "type": "application/pdf", "blob": file(&whole[1]), "thumbnail": small}),
+            ),
+        };
+        if doc_type == "Image" {
+            thumbs.push(data["thumb"]["$blob"].as_str().unwrap().to_owned());
+        }
+        add(&mut pi, doc_type, data);
+    }
+    let size = |what: &str| {
+        let used = vault_bytes(&dir);
+        println!("{what}: {:.1} MB on the server", used as f64 / 1e6);
+    };
+    let t = Instant::now();
+    pi.sync();
+    println!("device: documents sent in {:.1?}", t.elapsed());
+    size("documents alone");
+    let t = Instant::now();
+    shelf.send(&mut pi);
+    println!("device: files sent in {:.1?}", t.elapsed());
+    size("with thumbnails");
+
+    let t = Instant::now();
+    let last = mac.sync().unwrap();
+    println!("Mac: first sync in {:.1?}: {last:?}", t.elapsed());
+    let t = Instant::now();
+    mac.sync().unwrap();
+    println!("Mac: next sync in {:.1?}", t.elapsed());
+    let t = Instant::now();
+    let page = mac.library(Kind::Photos, None, &Next::new()).unwrap();
+    println!("Mac: first page of photos in {:.1?}", t.elapsed());
+    let t = Instant::now();
+    mac.library(Kind::Everything, None, &Next::new()).unwrap();
+    println!("Mac: first page of everything in {:.1?}", t.elapsed());
+    let t = Instant::now();
+    std::thread::scope(|s| {
+        for d in &page.docs[..60] {
+            s.spawn(|| mac.picture(d.data["thumb"]["$blob"].as_str().unwrap(), Want::Shown).unwrap());
+        }
+    });
+    println!("Mac: a screenful (60) of thumbnails in {:.1?}, {} files cached", t.elapsed(), cached(&dir));
+    let t = Instant::now();
+    for hash in &thumbs {
+        mac.picture(hash, Want::Shown).unwrap();
+    }
+    println!("Mac: every photo's thumbnail in {:.1?}, {} files cached", t.elapsed(), cached(&dir));
+    let t = Instant::now();
+    mac.search_library(Kind::Everything, "song 1").unwrap();
+    println!("Mac: a search in {:.1?}", t.elapsed());
+    let database = dir.0.join("mac/todo.db").metadata().unwrap().len();
+    println!("Mac: database {:.1} MB", database as f64 / 1e6);
+}
+
+/// Bytes the backup server keeps.
+fn vault_bytes(dir: &TempDir) -> u64 {
+    fn size(dir: &Path) -> u64 {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| if e.path().is_dir() { size(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) })
+            .sum()
+    }
+    size(&dir.0.join("server"))
 }

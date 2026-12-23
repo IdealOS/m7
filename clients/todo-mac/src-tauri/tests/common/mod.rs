@@ -41,7 +41,12 @@ pub struct BackupServer {
 
 impl BackupServer {
     pub fn start(data: PathBuf) -> BackupServer {
-        let server = Arc::new(Server::open(Config::new(data.clone())).unwrap());
+        BackupServer::start_with(Config::new(data))
+    }
+
+    pub fn start_with(config: Config) -> BackupServer {
+        let data = config.data.clone();
+        let server = Arc::new(Server::open(config).unwrap());
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
