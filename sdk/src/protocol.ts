@@ -5082,7 +5082,7 @@ export type WatchDevicesParams = { window: number };
  * list to match it.
  *
  * A result or change too big for one bus message comes as several parts, each
- * but the last with `more` set (`split`). Applying them one by one
+ * but the last with `more` set. Applying them one by one
  * gives the same list as applying the whole, so a caller may ignore `more`; it
  * tells one that waits for the full result (to show a list only once it's all
  * there) to wait for the part without it.

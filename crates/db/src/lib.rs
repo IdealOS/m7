@@ -37,6 +37,7 @@ pub mod sql;
 /// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
 pub use protocol::sha256;
 pub mod sync;
+mod text;
 
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
@@ -286,6 +287,10 @@ pub enum Error {
     NoRoom(String),
     /// The caller may not do this (see [`access`]).
     Denied(String),
+    /// The answer comes to more than this many bytes. Reading stopped there.
+    TooBig {
+        most: usize,
+    },
     /// Another connection held the write lock for the whole busy timeout: a
     /// tool's or a snapshot's write, or an index being built after opening (see
     /// [`Store::missing_indexes`]). The same write will work later.
@@ -304,6 +309,11 @@ impl std::fmt::Display for Error {
             Error::Io(e) => write!(f, "file: {e}"),
             Error::NoRoom(why) => f.write_str(why),
             Error::Denied(why) => f.write_str(why),
+            Error::TooBig { most } => write!(
+                f,
+                "the answer is over {most} bytes, the most a message holds; ask for fewer documents \
+                 (`limit`, then `offset`) or only some `fields`"
+            ),
             Error::Busy => {
                 f.write_str("the database is busy (another connection is writing); try again shortly")
             }
@@ -651,15 +661,13 @@ impl Store {
         sql::run(&mut self.conn, query, allowed, limit, time)
     }
 
+    /// The documents matching `q`, parsed: some 20 times the size of their text.
+    /// For an answer that may hold many big ones there's [`Store::query_json`].
     pub fn query(&self, q: &Query) -> Result<Vec<Doc>> {
         if !query::sorts(q) {
             return self.read_docs(&query::compile(q)?, &q.fields);
         }
-        let sorted = query::compile_rows(q)?;
-        let mut rows = self.conn.prepare_cached(&sorted.sql)?;
-        let rows = rows
-            .query_map(rusqlite::params_from_iter(&sorted.params), |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        let rows = self.rows(q)?;
         // One at a time, which keeps their order.
         let mut one = query::Compiled { sql: query::by_row(&q.fields), params: Vec::new() };
         let mut docs = Vec::with_capacity(rows.len());

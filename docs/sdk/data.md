@@ -59,6 +59,11 @@ A list should ask for only what it shows, with `fields`: `db.query({ type:
 "date"] })`. An email with its body averages 55 KB, so on a Pi that's the
 difference between a slow list and a quick one. `fields` are top-level names.
 
+An answer can be at most 4 MiB, which is about 75 such emails. A bigger one
+fails with `limit_exceeded`: ask for only some `fields`, or a page at a time
+with `limit` and `offset`. A live query has no such limit, since its result
+comes in parts.
+
 For a search box that answers as the user types, use `db.find(text, {types?,
 limit?, fields?})`. The last word is a prefix (unless the text ends in a
 space), documents whose title (`title`, `name`, `subject` or `key`) matches

@@ -362,6 +362,35 @@ async fn a_live_query_bigger_than_a_bus_message_comes_in_parts() {
     assert_eq!(added, vec![last]);
 }
 
+/// A query whose answer is over what a bus message holds is refused with how to ask
+/// for less, as it was once all of it had been read and parsed, and dbd goes on.
+#[tokio::test]
+async fn a_query_bigger_than_a_bus_message_says_to_ask_for_less() {
+    let s = Setup::start("bigquery").await;
+    let c = s.client().await;
+    let text = "x".repeat(100_000);
+    for n in 0..50 {
+        call(&c, "create", json!({"type": "Note", "data": {"n": n, "text": text}})).await.unwrap();
+    }
+    let all = json!({"type": "Note", "limit": 1000});
+    let e = call(&c, "query", all.clone()).await.unwrap_err();
+    assert_eq!(e.code(), "limit_exceeded");
+    assert!(e.to_string().contains("`fields`"), "{e}");
+    let mut some = all.clone();
+    some["fields"] = json!(["n"]);
+    let found: DocsResult = serde_json::from_value(call(&c, "query", some).await.unwrap()).unwrap();
+    assert_eq!(found.docs.len(), 50);
+    // Up to the limit, it's answered whole.
+    let mut found = Vec::new();
+    for offset in [0, 40] {
+        let page = json!({"type": "Note", "limit": 40, "offset": offset});
+        let page: DocsResult = serde_json::from_value(call(&c, "query", page).await.unwrap()).unwrap();
+        found.extend(page.docs);
+    }
+    assert_eq!(found.len(), 50);
+    assert!(found.iter().all(|d| d.data["text"] == text));
+}
+
 /// A file with `text` in it, unlinked, as a descriptor.
 fn file_with(dir: &std::path::Path, text: &[u8]) -> std::os::fd::OwnedFd {
     use std::io::{Seek, Write};

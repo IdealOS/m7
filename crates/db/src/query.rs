@@ -156,9 +156,9 @@ pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
 }
 
 /// SQL selecting the documents among `rows` (by row number) that match `q`'s type
-/// and filter, ignoring its order and limit, as the columns [`compile`] selects.
+/// and filter, ignoring its order and limit: their row numbers.
 pub fn compile_matching(q: &Query, rows: &[i64]) -> Result<Compiled> {
-    compile_among(q, rows, &columns(&q.fields))
+    compile_among(q, rows, "doc_json.doc")
 }
 
 /// SQL for the document in row `?1`, as the columns [`compile`] selects for `fields`.

@@ -40,20 +40,28 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use protocol::broker::{NameParams, method};
-use protocol::bus::{self, BROKER, BusError, Message, Sender, encode_frame};
+use protocol::bus::{
+    self, BROKER, BusError, Message, Sender, encode_frame, encode_ok_frame, encode_stream_frame,
+};
 use protocol::unix::{MAX_FDS_PER_MESSAGE, MAX_FDS_PER_SEND};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::net::UnixStream;
 use tokio::net::unix::OwnedWriteHalf;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use wire::{FrameReader, write_with_fds};
 
 pub use protocol::broker::{HelloResult, ListResult};
 
 /// Frames waiting to be written.
 const OUTGOING_FRAMES: usize = 1024;
+/// Bytes of frames waiting to be written, past which sending waits. One frame of
+/// any size goes when nothing else is waiting.
+const OUTGOING_BYTES: usize = 2 * bus::MAX_FRAME_BYTES as usize;
+
+/// Small frames are put together in one write until it has this many bytes.
+const WRITE_BATCH: usize = 64 * 1024;
 
 /// Set by `session` for a service it gave a bus connection: the descriptor number.
 pub const BUS_FD_ENV: &str = "IDEALOS_BUS_FD";
@@ -147,8 +155,9 @@ struct State {
     closed: bool,
 }
 
-/// An encoded frame and the descriptors to send with it.
-type Outgoing = (Vec<u8>, Vec<OwnedFd>);
+/// An encoded frame, the descriptors to send with it, and its room in the queue
+/// (none for the few small ones that don't wait).
+type Outgoing = (Vec<u8>, Vec<OwnedFd>, Option<OwnedSemaphorePermit>);
 
 /// What clients, subscriptions and in-flight requests share. Only they hold it,
 /// not the background reader, so when the last one is dropped the outgoing queue
@@ -157,6 +166,8 @@ type Outgoing = (Vec<u8>, Vec<OwnedFd>);
 struct Shared {
     state: Arc<Mutex<State>>,
     out: mpsc::Sender<Outgoing>,
+    /// What's left of [`OUTGOING_BYTES`].
+    room: Arc<Semaphore>,
     next_id: AtomicU64,
 }
 
@@ -165,7 +176,7 @@ impl Shared {
         // Best effort, for cleanup in Drop: if the queue is full, the broker's
         // timeout ends the request anyway.
         if let Ok(frame) = encode_frame(msg) {
-            let _ = self.out.try_send((frame, Vec::new()));
+            let _ = self.out.try_send((frame, Vec::new(), None));
         }
     }
 }
@@ -216,7 +227,12 @@ impl Client {
         let state = Arc::new(Mutex::new(state));
         tokio::spawn(write_frames(write, frames));
         tokio::spawn(read_frames(FrameReader::new(read), state.clone()));
-        let shared = Arc::new(Shared { state, out, next_id: AtomicU64::new(1) });
+        let shared = Arc::new(Shared {
+            state,
+            out,
+            room: Arc::new(Semaphore::new(OUTGOING_BYTES)),
+            next_id: AtomicU64::new(1),
+        });
         Client { shared }
     }
 
@@ -232,6 +248,10 @@ impl Client {
         }
         let msg = msg.with_fds(fds.len() as u32);
         let frame = encode_frame(&msg).map_err(|e| CallError::bad_request(e.to_string()))?;
+        self.send_frame(frame, fds).await
+    }
+
+    async fn send_frame(&self, frame: Vec<u8>, fds: Vec<OwnedFd>) -> Result<(), CallError> {
         // The broker drops a connection that sends an oversized frame, so refuse it
         // here and keep the connection.
         if frame.len() - 4 > bus::MAX_FRAME_BYTES as usize {
@@ -240,7 +260,11 @@ impl Client {
                 message: format!("a {} byte message; the most is {}", frame.len() - 4, bus::MAX_FRAME_BYTES),
             }));
         }
-        self.shared.out.send((frame, fds)).await.map_err(|_| CallError::Disconnected)
+        // Wait for room by size too, or a big answer in parts would all be in memory
+        // as frames until the broker has read them.
+        let bytes = frame.len().min(OUTGOING_BYTES) as u32;
+        let room = self.shared.room.clone().acquire_many_owned(bytes).await.expect("never closed");
+        self.shared.out.send((frame, fds, Some(room))).await.map_err(|_| CallError::Disconnected)
     }
 
     /// Send a request and wait for its answer, for up to the broker's default
@@ -338,6 +362,14 @@ impl Client {
         self.send(Message::Stream { id, data, fds: n }, fds).await
     }
 
+    /// [`Client::stream`] with a part that is JSON text already, sent as it is: a big
+    /// one parsed takes some 20 times the memory.
+    pub async fn stream_json(&self, id: u64, json: String) -> Result<(), CallError> {
+        let frame = encode_stream_frame(id, &json);
+        drop(json);
+        self.send_frame(frame, Vec::new()).await
+    }
+
     /// A broker method with typed params and result (see [`protocol::broker`]).
     async fn broker<T: DeserializeOwned>(
         &self,
@@ -381,6 +413,14 @@ impl Client {
     /// Answer request `id` from [`Client::take_requests`].
     pub async fn respond(&self, id: u64, result: Result<Value, BusError>) -> Result<(), CallError> {
         self.respond_with(id, result, Vec::new()).await
+    }
+
+    /// [`Client::respond`] with a result that is JSON text already, sent as it is: a
+    /// big one parsed takes some 20 times the memory.
+    pub async fn respond_json(&self, id: u64, json: String) -> Result<(), CallError> {
+        let frame = encode_ok_frame(id, &json);
+        drop(json);
+        self.send_frame(frame, Vec::new()).await
     }
 
     /// Answer request `id` with descriptors (only sent with a successful answer).
@@ -562,23 +602,21 @@ impl Drop for Subscription {
 }
 
 async fn write_frames(write: OwnedWriteHalf, mut frames: mpsc::Receiver<Outgoing>) {
-    let mut bytes = Vec::new();
-    let mut fds: Vec<OwnedFd> = Vec::new();
     let mut next = frames.recv().await;
-    while let Some((frame, frame_fds)) = next.take() {
-        // Write everything that's queued in one go, as long as its descriptors fit
-        // in one send.
-        bytes.clear();
-        fds.clear();
-        bytes.extend_from_slice(&frame);
-        fds.extend(frame_fds);
-        while let Ok((more, more_fds)) = frames.try_recv() {
+    while let Some((mut bytes, mut fds, room)) = next.take() {
+        // Write what's queued in one go, up to a batch, as long as its descriptors fit
+        // in one send. It has its room in the queue until it's written.
+        let mut held = vec![room];
+        while bytes.len() < WRITE_BATCH
+            && let Ok((more, more_fds, room)) = frames.try_recv()
+        {
             if fds.len() + more_fds.len() > MAX_FDS_PER_SEND {
-                next = Some((more, more_fds));
+                next = Some((more, more_fds, room));
                 break;
             }
             bytes.extend_from_slice(&more);
             fds.extend(more_fds);
+            held.push(room);
         }
         let borrowed: Vec<BorrowedFd> = fds.iter().map(|f| f.as_fd()).collect();
         if write_with_fds(&write, &bytes, &borrowed).await.is_err() {
