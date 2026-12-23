@@ -221,6 +221,9 @@ impl Rule {
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
                     Some("print") => "see your printers, and ask to print on them".into(),
                     Some("remote") => "open and change files on servers you've added, over SSH".into(),
+                    Some("computers") => {
+                        "choose which computers may control this one with their mouse and keyboard".into()
+                    }
                     Some("sched") => "wake itself up at times it sets, even when it isn't open".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),

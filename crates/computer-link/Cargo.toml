@@ -1,0 +1,16 @@
+[package]
+name = "computer-link"
+description = "The encrypted connection between two of the user's computers, for sharing a mouse and keyboard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+protocol.workspace = true
+# The Noise protocol framework, in Rust.
+snow = "0.10"
+zeroize = "1"

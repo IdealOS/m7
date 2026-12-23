@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/SentFile",
+  "title": "SentFile",
+  "description": "A file on its way to the device from another computer of its owner's (the Companion app). The device imports it as if from a USB drive and deletes this; if it can't, it says why in `error`.",
+  "type": "object",
+  "required": ["name", "blob"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 255, "description": "The file's name; its ending says its kind.", "examples": ["Boarding pass.pdf"] },
+    "blob": { "x-kind": "blob" },
+    "size": { "type": "integer", "minimum": 0, "description": "In bytes." },
+    "from": { "type": "string", "maxLength": 255, "description": "The computer it was sent from.", "examples": ["Josh's MacBook Air"] },
+    "error": { "type": "string", "description": "Why the device couldn't import it. It isn't tried again." }
+  }
+}

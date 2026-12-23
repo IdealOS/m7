@@ -204,7 +204,7 @@ location. The API reference lists them.
 These types have JSON schemas, and writes of them are checked: `Album`, `App`,
 `Bookmark`, `Calendar`, `Contact`, `Document`, `DocumentText`, `Email`, `Event`, `Feed`,
 `FeedItem`, `Image`, `JellyfinItem`, `JellyfinServer`, `Label`, `MailAccount`,
-`Message`, `Playlist`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
+`Message`, `Playlist`, `SentFile`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
 `Track` and `Video`. Use them when your app works with those things, so other
 apps see its data and it sees theirs. The schemas are in the repository's
 [`schemas/`](https://github.com/IdealOS/m7/tree/main/schemas) folder; fields

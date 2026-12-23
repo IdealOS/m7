@@ -61,6 +61,7 @@ mod actions;
 mod bound;
 mod cliphistory;
 mod closing;
+mod control;
 mod desktop_widgets;
 mod devices;
 mod editmenu;
@@ -1187,6 +1188,8 @@ pub struct Desktop {
     /// Whether `inspect_input` may feed input in: off unless the backend was
     /// started with `--inject`.
     injected_input: bool,
+    /// The computer whose mouse and keyboard control this one, if any.
+    control: Option<control::Control>,
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
@@ -1312,6 +1315,7 @@ impl Desktop {
             grants_version: -1,
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
+            control: None,
             sleep: Sleep::default(),
             reverse_scroll: false,
             minimize_effect: crate::winanim::MinimizeEffect::default(),
@@ -1624,7 +1628,7 @@ impl Desktop {
         self.end_lapsed_holds();
         self.end_lapsed_pan();
         if self.sharing.take_changed() {
-            shell::set_sharing(&mut self.scene, self.sharing.indicator());
+            self.show_sharing();
         }
         std::mem::take(&mut self.outbox)
     }
