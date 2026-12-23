@@ -1,7 +1,7 @@
 # Ideal OS Companion
 
-The to-dos and notes of an IdealOS device, on a Mac, synced through the vault's
-backup server. `docs/companion-app.md` has what comes next, and
+The to-dos, notes, photos, PDFs, music and videos of an IdealOS device, on a Mac,
+synced through the vault's backup server. `docs/companion-app.md` has what comes next, and
 `docs/todo-sync-proposal.md` how sync came about. A Tauri app: the window is
 React, and the Rust side is IdealOS's own code.
 
@@ -13,8 +13,9 @@ never use the database at once.
 - **The database** is `db::Store` (SQLite and Loro), the code the device runs,
   in `~/Library/Application Support/org.idealos.todo/todo.db`.
 - **Sync** is backupd's round (`offsite::sync::sync_once`): this Mac is one more
-  device in the vault. It syncs `Todo`, `Project`, `Area` and `TextDocument`
-  (note) documents every minute, and two seconds after a change made here.
+  device in the vault. It syncs `Todo`, `Project`, `Area`, `TextDocument`
+  (note) and the library's documents every minute, and two seconds after a change
+  made here.
   `sync.json`, beside the database, has how far through the vault it is and the
   types it was syncing: when one is added, it reads the vault again from the start.
 - **Joining** takes the backup server's address, an invite from the server's
@@ -30,6 +31,15 @@ never use the database at once.
   stays by the text it was next to. Notes are plain text here, and need the device's
   Sync notes switch on (Settings). Files the Editor opened from a server are left
   out: the device writes an edit to one back to the server.
+- **The library** is the device's `Document` (PDF), `Image`, `Album`, `Video`, `Sound`,
+  `Track` and `Playlist` documents, to look at but not change. Sync brings them without
+  their files, and `files.db` keeps where the vault has each. A file is downloaded when
+  it's asked for, into `~/Library/Caches/org.idealos.todo/library`: up to 2 GB, the least
+  recently used going first (`src-tauri/src/cache.rs`). Pictures reach the window through
+  the `library:` scheme, which serves only pictures, by hash. A file opens in its Mac app
+  as a read-only copy, and only if its bytes are a kind the app knows (`media.rs`).
+- **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
+  nothing else. They stop after five seconds.
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 
@@ -54,6 +64,12 @@ npm run typecheck && npm run lint && npm test
 
 `src-tauri/tests/sync.rs` runs a real backup server: a device sets up a vault,
 this app's core joins it with the recovery code, and to-dos and notes go both ways.
+`tests/library.rs` does the same for the library and its files. To time the first sync
+of 3,000 documents:
+
+```sh
+(cd src-tauri && cargo test --release --test library first_sync -- --ignored --nocapture)
+```
 
 The Rust crate stays on Tauri 2.12 (the newest for the repo's Rust 1.90), so the
 npm packages are pinned to 2.12 to match.
@@ -78,7 +94,8 @@ npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simul
 
 To try it without a real vault, run a throwaway one. It prints what the join form
 asks for, shows the pretend device's to-dos and notes, and makes a to-do of each line
-you type (a line starting with `note ` goes at the top of its note instead):
+you type (a line starting with `note ` goes at the top of its note instead). It has a
+few made-up photos, a PDF and a sound too:
 
 ```sh
 (cd src-tauri && cargo run --example test-vault -- /tmp/test-vault)

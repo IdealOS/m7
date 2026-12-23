@@ -2199,6 +2199,7 @@ dependencies = [
  "backupd",
  "db",
  "log",
+ "png",
  "protocol",
  "security-framework",
  "serde",

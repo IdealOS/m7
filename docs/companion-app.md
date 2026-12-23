@@ -42,8 +42,10 @@ Done in the pull request that adds this plan.
   The vault has every blob already, from offsite backup. Devices tell each other
   where in it each file is (`docs/sync-protocol.md`), so none is uploaded twice.
 - A device that lacks a blob still backs its document up and restores it.
-- To measure first: how long the first sync of a full library takes, and how
-  much of the vault's quota it uses.
+- Measured on a Mac with the server on the same machine, for 3,000 made-up documents
+  with 12 KB thumbnails: a first sync takes 3 to 5 seconds. The documents use 1.7 MB of
+  the vault, and 39 MB with the thumbnails, which offsite backup sends anyway.
+- Text inside PDFs (`DocumentText`) isn't synced, so search finds only their details.
 
 ## 4. Quick file transfer
 
