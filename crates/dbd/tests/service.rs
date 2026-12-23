@@ -810,3 +810,30 @@ async fn vacuuming_waits_for_reads_and_they_go_on_after() {
         assert_eq!(call(&c, "types", json!({})).await.unwrap(), json!({"types": {"Note": 1}}));
     }
 }
+
+#[tokio::test]
+async fn bodies_move_in_the_background_and_back_and_the_file_can_be_compacted_after() {
+    let s = Setup::start("bodies").await;
+    let c = s.client().await;
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        let data = json!({"from": {"address": "a@example.com"}, "date": n, "text": format!("words {n} ").repeat(500)});
+        ids.push(doc(call(&c, "create", json!({"type": "Email", "data": data})).await.unwrap()).id);
+    }
+    assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": false}));
+    for apart in [true, false, true] {
+        let now = call(&c, "bodies", json!({"apart": apart})).await.unwrap();
+        assert_eq!(now["apart"], apart);
+        while call(&c, "bodies", json!({})).await.unwrap().get("left").is_some() {
+            let got = doc(call(&c, "get", json!({"id": ids[29]})).await.unwrap());
+            assert!(got.data["text"].as_str().unwrap().starts_with("words 29"));
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": apart}));
+    }
+    call(&c, "vacuum", Value::Null).await.unwrap();
+    let found =
+        call(&c, "query", json!({"type": "Email", "where": {"date": {"$lt": 3}}, "fields": ["text"]}));
+    assert_eq!(found.await.unwrap()["docs"].as_array().unwrap().len(), 3);
+    assert!(call(&c, "bodies", json!({"apart": "yes"})).await.is_err());
+}

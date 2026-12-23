@@ -1187,6 +1187,41 @@
       ],
       "type": "object"
     },
+    "BodiesParams": {
+      "description": "Params of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Keep them apart (true) or in the JSON copy (false) from now on. Left out, it\nonly says how it is.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BodiesResult": {
+      "description": "Result of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Whether bodies are, or are being, kept apart from the JSON copy.",
+          "type": "boolean"
+        },
+        "left": {
+          "description": "While documents are being moved there: how many are still to be looked at.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "apart"
+      ],
+      "type": "object"
+    },
     "BrokerErrorCode": {
       "description": "Error codes the broker itself sends. Services may send their own.",
       "oneOf": [

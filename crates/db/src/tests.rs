@@ -3274,3 +3274,158 @@ fn stored_bodies_that_make_no_sense_are_an_error_not_a_crash() {
         assert!(s.connection().query_row(&sql, [], |r| r.get::<_, String>(0)).is_err(), "{bytes}");
     }
 }
+
+/// Every row of the tables a move changes, and the version.
+fn stored(s: &Store) -> (i64, Vec<(i64, String, String)>, i64) {
+    let rows = s
+        .connection()
+        .prepare("SELECT doc, type, json FROM doc_json ORDER BY doc")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    (schema_version(s.connection()).unwrap(), rows, bodies_kept_apart(s))
+}
+
+fn emails(s: &mut Store, n: usize) -> Vec<String> {
+    let node =
+        json!({"tag": "td", "title": null, "width": 1.5, "children": ["Caf\u{e9} \"x\"\n", null, [], {}]});
+    (0..n)
+        .map(|i| {
+            let mut data = obj(json!({"from": {"address": "a"}, "date": i, "subject": format!("S{i}")}));
+            if i % 5 != 0 {
+                data.insert("text".into(), json!(format!("words {i} ").repeat(300)));
+            }
+            if i % 3 != 0 {
+                data.insert("htmlTree".into(), json!({"children": vec![node.clone(); 60]}));
+            }
+            if i % 7 == 0 {
+                s.create("Memo", &obj(json!({"text": "not an email"})), "t").unwrap();
+            }
+            s.create("Email", &data, "t").unwrap().id
+        })
+        .collect()
+}
+
+#[test]
+fn moving_bodies_out_and_back_leaves_the_database_exactly_as_it_was() {
+    let dir = std::env::temp_dir().join(format!("db-bodies-move-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    let ids = emails(&mut s, 40);
+    let was = stored(&s);
+    let docs: Vec<Doc> = ids.iter().map(|id| s.get(id).unwrap()).collect();
+    let set = s.newest_change_set().unwrap();
+    let same = |s: &Store| {
+        for (id, doc) in ids.iter().zip(&docs) {
+            assert_eq!(&s.get(id).unwrap(), doc);
+        }
+    };
+    assert!(!s.move_bodies().unwrap(), "nothing to do before it's asked");
+    assert_eq!(s.keep_bodies_apart(false).unwrap(), bodies::Layout { apart: false, left: None });
+    assert_eq!(stored(&s), was);
+
+    assert_eq!(s.keep_bodies_apart(true).unwrap(), bodies::Layout { apart: true, left: Some(40) });
+    assert!(s.move_bodies().unwrap() && s.move_bodies().unwrap());
+    let part = s.bodies_layout().unwrap().left.unwrap();
+    assert!(part > 0 && part < 40, "a few at a time: {part}");
+    same(&s);
+    assert!(matches!(s.vacuum(), Err(Error::Invalid(_))), "not half-way");
+    // It goes on after a restart, from where it was; asked again, it doesn't start over.
+    drop(s);
+    let mut s = Store::open(&path).unwrap();
+    assert_eq!(s.keep_bodies_apart(true).unwrap().left, Some(part));
+    while s.move_bodies().unwrap() {
+        same(&s);
+    }
+    assert_eq!(s.bodies_layout().unwrap(), bodies::Layout { apart: true, left: None });
+    let moved = stored(&s);
+    assert_eq!((moved.0, moved.2), (12, ids.len() as i64 - 3), "all but the ones with no body");
+    assert!(
+        moved
+            .1
+            .iter()
+            .all(|(_, t, json)| t != "Email" || (!json.contains("words") && !json.contains("htmlTree")))
+    );
+
+    s.keep_bodies_apart(false).unwrap();
+    assert!(s.move_bodies().unwrap());
+    same(&s);
+    while s.move_bodies().unwrap() {}
+    assert_eq!(stored(&s), was, "byte for byte, and an older build opens it again");
+    assert_eq!(s.newest_change_set().unwrap(), set, "history knows nothing of it");
+    let settings: i64 = s
+        .connection()
+        .query_row("SELECT count(*) FROM meta WHERE key LIKE 'bodies%'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(settings, 0);
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_move_can_turn_round_and_documents_can_change_meanwhile() {
+    let mut s = Store::open_in_memory().unwrap();
+    let ids = emails(&mut s, 30);
+    s.keep_bodies_apart(true).unwrap();
+    s.move_bodies().unwrap();
+    s.update(&ids[0], &obj(json!({"text": "moved, then changed"})), "t").unwrap();
+    s.update(&ids[29], &obj(json!({"text": "changed, then moved"})), "t").unwrap();
+    s.delete(&ids[28], "t").unwrap();
+    s.keep_bodies_apart(false).unwrap();
+    s.move_bodies().unwrap();
+    s.keep_bodies_apart(true).unwrap();
+    while s.move_bodies().unwrap() {}
+    for id in ids.iter().filter(|id| **id != ids[28]) {
+        assert!(s.verify(id).unwrap());
+    }
+    assert_eq!(s.get(&ids[0]).unwrap().data["text"], "moved, then changed");
+    assert_eq!(s.query(&query("Email", json!({"text": "changed, then moved"}))).unwrap().len(), 1);
+    s.keep_bodies_apart(false).unwrap();
+    while s.move_bodies().unwrap() {}
+    assert_eq!(bodies_kept_apart(&s), 0);
+    assert!(ids.iter().filter(|id| **id != ids[28]).all(|id| s.verify(id).unwrap()));
+}
+
+#[test]
+fn a_vacuumed_database_gives_pages_back_by_itself_from_then_on() {
+    let dir = std::env::temp_dir().join(format!("db-release-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    // What a power cut would leave.
+    std::fs::write(dir.join("test.db.vacuum.tmp"), "unfinished").unwrap();
+    let mut s = Store::open(&path).unwrap();
+    assert!(!dir.join("test.db.vacuum.tmp").exists());
+    let ids = emails(&mut s, 60);
+    let pages =
+        |s: &Store, p: &str| s.connection().pragma_query_value(None, p, |r| r.get::<_, i64>(0)).unwrap();
+    let fill = |s: &Store| {
+        s.connection()
+            .execute_batch(
+                "CREATE TABLE junk (b BLOB); INSERT INTO junk VALUES (zeroblob(30000000)); DROP TABLE junk;",
+            )
+            .unwrap()
+    };
+    fill(&s);
+    assert!(!s.release_pages(100).unwrap(), "not before it's vacuumed");
+    s.vacuum().unwrap();
+    assert_eq!(pages(&s, "freelist_count"), 0);
+    assert!(!s.release_pages(100).unwrap(), "nothing free");
+
+    fill(&s);
+    let (was, free) = (pages(&s, "page_count"), pages(&s, "freelist_count"));
+    assert!(free > 7000, "{free}");
+    assert!(s.release_pages(1000).unwrap());
+    assert_eq!(pages(&s, "freelist_count"), free - 1000);
+    // A page that kept track of those goes with them.
+    assert!((was - 1002..=was - 1000).contains(&pages(&s, "page_count")));
+    while s.release_pages(1000).unwrap() {}
+    assert_eq!(pages(&s, "freelist_count"), 4096, "some are kept for new documents");
+    assert!(ids.iter().all(|id| s.verify(id).unwrap()));
+    let whole: String = s.connection().query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(whole, "ok");
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

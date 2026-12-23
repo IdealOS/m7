@@ -11,9 +11,15 @@
 //! hasn't been moved just has an empty table. Everything that answers with
 //! documents, or filters on their fields, goes through here.
 //!
-//! Writes keep the bodies apart only in a database that has [`SPLIT`] set. Nothing
-//! sets it yet. Such a database is also schema version [`VERSION`], which a build
-//! from before this module refuses to open: it would show emails without bodies.
+//! Writes keep the bodies apart only in a database that has [`SPLIT`] set. Such a
+//! database is also schema version [`VERSION`], which a build from before this
+//! module refuses to open: it would show emails without bodies.
+//!
+//! [`Store::keep_bodies_apart`] starts moving a database either way, and
+//! [`Store::move_bodies`] does it a few documents at a time, going on after a
+//! restart. Moved back, a database is exactly as it was, version included.
+//! Moving changes only where the data is kept: not the documents' history, their
+//! times or what live queries answer.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -23,13 +29,30 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Map, Value};
 
-use crate::{Error, MAX_DOC_BYTES, Result, invalid, schemas};
+use crate::{Error, MAX_DOC_BYTES, Result, SCHEMA_VERSION, Store, invalid, schemas, write_tx};
 
 /// The schema version of a database that may keep bodies apart.
 pub(crate) const VERSION: i64 = 12;
 
 /// The `meta` key that says documents are written with their bodies apart.
 pub(crate) const SPLIT: &str = "bodies_split";
+
+/// The `meta` key holding the row a move has got to, while there is one.
+const FROM: &str = "bodies_from";
+
+/// Most documents, and about the most bytes of their JSON, one
+/// [`Store::move_bodies`] moves. Twenty emails at a time once held the Pi's
+/// database for 1.9 s.
+pub const BATCH: usize = 8;
+pub const BATCH_BYTES: usize = 256 * 1024;
+
+/// How a database keeps bodies: apart or in the JSON copy, and how many documents
+/// a move there has still to look at (none, if there is no move).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layout {
+    pub apart: bool,
+    pub left: Option<u64>,
+}
 
 /// `fields` is a JSON object of a document's [`fields`], LZ4 after its length.
 pub(crate) const TABLE: &str = "bodies (
@@ -134,6 +157,11 @@ fn split(doc_type: &str, data: &Value) -> (String, Option<Vec<u8>>) {
 /// Write row `row`'s JSON copy, and its bodies where they belong.
 pub(crate) fn write(tx: &Transaction, row: i64, doc_type: &str, data: &Value) -> Result<()> {
     let (json, apart) = if splits(tx)? { split(doc_type, data) } else { (data.to_string(), None) };
+    store(tx, row, doc_type, &json, apart.as_deref())
+}
+
+/// Write row `row` as [`split`] made it.
+fn store(tx: &Transaction, row: i64, doc_type: &str, json: &str, apart: Option<&[u8]>) -> Result<()> {
     tx.execute(
         "INSERT INTO doc_json (doc, type, json) VALUES (?1, ?2, ?3)
          ON CONFLICT (doc) DO UPDATE SET json = excluded.json",
@@ -152,4 +180,110 @@ pub(crate) fn write(tx: &Transaction, row: i64, doc_type: &str, data: &Value) ->
 pub(crate) fn delete(tx: &Transaction, row: i64) -> Result<()> {
     tx.prepare_cached("DELETE FROM bodies WHERE doc = ?1")?.execute([row])?;
     Ok(())
+}
+
+fn moving_from(conn: &Connection) -> Result<Option<i64>> {
+    Ok(conn.query_row("SELECT value FROM meta WHERE key = ?1", [FROM], |r| r.get(0)).optional()?)
+}
+
+fn set_meta(tx: &Transaction, key: &str, value: i64) -> Result<()> {
+    tx.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
+}
+
+/// The types with `x-bodies`, as a JSON array.
+fn types() -> String {
+    let types: Vec<&str> =
+        schemas::all().values().filter(|s| !s.bodies.is_empty()).map(|s| s.name.as_str()).collect();
+    serde_json::to_string(&types).expect("strings serialize")
+}
+
+impl Store {
+    pub fn bodies_layout(&self) -> Result<Layout> {
+        let left = match moving_from(&self.conn)? {
+            None => None,
+            Some(from) => Some(self.conn.query_row(
+                "SELECT count(*) FROM doc_json WHERE type IN (SELECT value FROM json_each(?1)) AND doc >= ?2",
+                params![types(), from],
+                |r| r.get::<_, i64>(0),
+            )? as u64),
+        };
+        Ok(Layout { apart: splits(&self.conn)?, left })
+    }
+
+    /// Keep documents' bodies apart from now on, or in the JSON copy again.
+    /// [`Store::move_bodies`] then moves the ones there are. Asked for what it does
+    /// already, it does nothing; asked for the other while moving, it turns round.
+    pub fn keep_bodies_apart(&mut self, apart: bool) -> Result<Layout> {
+        let tx = write_tx(&mut self.conn)?;
+        if splits(&tx)? != apart {
+            set_meta(&tx, SPLIT, apart.into())?;
+            set_meta(&tx, FROM, 0)?;
+            // At once: from here on some documents may be split. Going back, it's
+            // lowered once none is.
+            tx.pragma_update(None, "user_version", VERSION)?;
+        }
+        tx.commit()?;
+        self.bodies_layout()
+    }
+
+    /// Move the next few documents' bodies to where they're to be kept. Whether
+    /// there may be more to move.
+    pub fn move_bodies(&mut self) -> Result<bool> {
+        let tx = write_tx(&mut self.conn)?;
+        let Some(from) = moving_from(&tx)? else { return Ok(false) };
+        let apart = splits(&tx)?;
+        // By row, however many documents of other types that passes: from the index
+        // on types it would sort all that are left, for each batch.
+        let rows: Vec<(i64, String)> = tx
+            .prepare_cached(
+                "SELECT doc, type FROM doc_json
+                 WHERE doc >= ?1 AND +type IN (SELECT value FROM json_each(?2)) ORDER BY doc LIMIT ?3",
+            )?
+            .query_map(params![from, types(), BATCH as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut next = None;
+        let mut bytes = 0;
+        for (row, doc_type) in rows {
+            let (json, stored): (String, Option<Vec<u8>>) = tx
+                .prepare_cached(&format!(
+                    "SELECT {} FROM doc_json WHERE doc_json.doc = ?1",
+                    whole_columns("doc_json")
+                ))?
+                .query_row([row], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let data = Value::Object(whole(&json, stored.as_deref())?);
+            let (want_json, want_stored) =
+                if apart { split(&doc_type, &data) } else { (data.to_string(), None) };
+            if want_json != json || want_stored != stored {
+                // Read back before it replaces what's there.
+                if Value::Object(whole(&want_json, want_stored.as_deref())?) != data {
+                    return invalid(format!("the document in row {row} wouldn't read back the same"));
+                }
+                store(&tx, row, &doc_type, &want_json, want_stored.as_deref())?;
+            }
+            next = Some(row + 1);
+            bytes += json.len() + stored.map_or(0, |s| s.len());
+            if bytes >= BATCH_BYTES {
+                break;
+            }
+        }
+        match next {
+            Some(next) => set_meta(&tx, FROM, next)?,
+            None => {
+                if !apart {
+                    if tx.prepare("SELECT 1 FROM bodies")?.exists([])? {
+                        return invalid("some bodies belong to no document that can be put back");
+                    }
+                    tx.execute("DELETE FROM meta WHERE key = ?1", [SPLIT])?;
+                    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+                }
+                tx.execute("DELETE FROM meta WHERE key = ?1", [FROM])?;
+            }
+        }
+        tx.commit()?;
+        Ok(next.is_some())
+    }
 }

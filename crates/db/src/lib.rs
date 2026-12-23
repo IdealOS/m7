@@ -379,6 +379,7 @@ impl Store {
     /// built as it opens only if the file is smaller than `build_below` bytes. For
     /// tests: [`Store::open`] drops any index the system schemas don't list.
     pub fn open_with(path: &Path, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
+        reclaim::remove_unfinished_copy(path);
         Store::init(connect(path)?, indexes, build_below)
     }
 

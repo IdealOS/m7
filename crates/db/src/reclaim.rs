@@ -16,7 +16,9 @@
 //! [`Store::vacuum`] writes a compact copy of the database (`VACUUM INTO`) beside
 //! it and swaps it in, giving freed pages back to the file system. Unlike an
 //! in-place `VACUUM`, which needs room for a temporary copy and then for its
-//! write-ahead log, this needs room for one copy.
+//! write-ahead log, this needs room for one copy. The copy is checked before it's
+//! swapped in, and can shrink by itself from then on: [`Store::release_pages`]
+//! gives back pages freed later a few at a time, so it needn't be vacuumed again.
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +49,10 @@ pub struct Trimmed {
     /// Where to go on from, if there may be more: pass it back as `after`.
     pub next: Option<i64>,
 }
+
+/// Free pages [`Store::release_pages`] leaves for new documents to use: this many,
+/// or one in fifty of the file's if that's more.
+const KEEP_FREE_PAGES: u64 = 4096;
 
 /// What [`Store::vacuum`] did: the database file's size (with its write-ahead
 /// log) before and after.
@@ -158,14 +164,23 @@ impl Store {
         if !self.missing_indexes.is_empty() {
             return Err(Error::Invalid("indexes are still being built; vacuum once they're done".into()));
         }
+        if self.bodies_layout()?.left.is_some() {
+            return Err(Error::Invalid(
+                "documents' bodies are still being moved; vacuum once they're done".into(),
+            ));
+        }
         let bytes_before = self.file_bytes()?;
         let tmp = sibling(&path, ".vacuum.tmp");
         remove_with_journal(&tmp);
+        // For the copy, which keeps track of what points to each page (a page in
+        // a thousand), so that free ones can be given back.
+        self.conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
         let copied = self
             .conn
             .execute("VACUUM INTO ?1", [tmp.to_string_lossy()])
             .map_err(Error::from)
-            .and_then(|_| std::fs::File::open(&tmp).and_then(|f| f.sync_all()).map_err(|e| io(&tmp, e)));
+            .and_then(|_| std::fs::File::open(&tmp).and_then(|f| f.sync_all()).map_err(|e| io(&tmp, e)))
+            .and_then(|_| check_copy(&self.conn, &tmp));
         if let Err(e) = copied {
             remove_with_journal(&tmp);
             return Err(e);
@@ -200,6 +215,28 @@ impl Store {
         Ok(Vacuumed { bytes_before, bytes_after: self.file_bytes()? })
     }
 
+    /// Give up to `most` free pages back to the file system, if the file can shrink
+    /// by itself (it was vacuumed by a build that has this) and more are free than
+    /// it's to keep. Whether there are more to give.
+    pub fn release_pages(&self, most: u32) -> Result<bool> {
+        const INCREMENTAL: i64 = 2;
+        let pragma =
+            |name: &str| -> Result<i64> { Ok(self.conn.pragma_query_value(None, name, |r| r.get(0))?) };
+        if pragma("auto_vacuum")? != INCREMENTAL {
+            return Ok(false);
+        }
+        let keep = KEEP_FREE_PAGES.max(pragma("page_count")? as u64 / 50);
+        let spare = (pragma("freelist_count")? as u64).saturating_sub(keep);
+        let now = spare.min(most.into());
+        if now > 0 {
+            // It frees a page each time it's stepped.
+            let mut stmt = self.conn.prepare(&format!("PRAGMA incremental_vacuum({now})"))?;
+            let mut rows = stmt.query([])?;
+            while rows.next()?.is_some() {}
+        }
+        Ok(spare > now)
+    }
+
     fn reopen(&mut self, path: &Path) -> Result<()> {
         self.conn = reopen(path);
         match &self.checkpointer {
@@ -225,6 +262,44 @@ pub(crate) fn doc_bytes(conn: &Connection, row: i64) -> Result<u64> {
     Ok(n.unwrap_or(0) as u64)
 }
 
+/// Whether the copy at `tmp` is whole: SQLite finds nothing wrong with it, and every
+/// table has as many rows as in `live`.
+fn check_copy(live: &Connection, tmp: &Path) -> Result<()> {
+    let copy = Connection::open_with_flags(tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let bad = |why: String| Err(Error::Io(format!("the compact copy isn't right, so it wasn't used: {why}")));
+    let said: String = copy.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    if said != "ok" {
+        return bad(said);
+    }
+    let names = |conn: &Connection| -> Result<Vec<(String, bool)>> {
+        let sql =
+            "SELECT name, type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%' FROM sqlite_schema ORDER BY name";
+        let rows = conn
+            .prepare(sql)?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    };
+    let there = names(live)?;
+    if names(&copy)? != there {
+        return bad("it has other tables".into());
+    }
+    for (name, _) in there.iter().filter(|(_, table)| *table) {
+        let sql = format!("SELECT count(*) FROM \"{name}\"");
+        let rows = |conn: &Connection| conn.query_row(&sql, [], |r| r.get::<_, i64>(0));
+        let (was, is) = (rows(live)?, rows(&copy)?);
+        if was != is {
+            return bad(format!("{name} has {is} rows, not {was}"));
+        }
+    }
+    Ok(())
+}
+
+/// Delete a copy that a power cut or crash left unfinished beside `path`.
+pub(crate) fn remove_unfinished_copy(path: &Path) {
+    remove_with_journal(&sibling(path, ".vacuum.tmp"));
+}
+
 /// The store's connection to `path` again, set up as [`Store::open`] sets it up.
 /// The file is there and was just open, so failing is a broken system: going on
 /// with no database (or an empty one) would lose every write, so it panics, and
@@ -248,4 +323,40 @@ fn remove_with_journal(path: &Path) {
 
 fn io(path: &Path, e: std::io::Error) -> Error {
     Error::Io(format!("{}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_that_lost_something_or_is_damaged_is_refused() {
+        let dir = std::env::temp_dir().join(format!("db-check-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Store::open(&dir.join("live.db")).unwrap();
+        for n in 0..50 {
+            let data = serde_json::json!({"n": n, "text": "word ".repeat(2000)});
+            s.create("Memo", data.as_object().unwrap(), "t").unwrap();
+        }
+        let copy = dir.join("copy.db");
+        let make = || {
+            let _ = std::fs::remove_file(&copy);
+            s.conn.execute("VACUUM INTO ?1", [copy.to_string_lossy()]).unwrap();
+        };
+        make();
+        check_copy(&s.conn, &copy).unwrap();
+        for sql in ["DELETE FROM doc_state WHERE doc = 7", "DROP TABLE cache_refs"] {
+            make();
+            Connection::open(&copy).unwrap().execute_batch(sql).unwrap();
+            assert!(check_copy(&s.conn, &copy).is_err(), "{sql}");
+        }
+        make();
+        let mut bytes = std::fs::read(&copy).unwrap();
+        let middle = bytes.len() / 2 / 4096 * 4096;
+        bytes[middle..middle + 4096 * 8].fill(0xff);
+        std::fs::write(&copy, bytes).unwrap();
+        assert!(check_copy(&s.conn, &copy).is_err(), "damaged pages");
+        drop(s);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -64,6 +64,7 @@ const UPKEEP: &[&str] = &[
     method::TAKE_RESTORE_POINT,
     method::COMPACT,
     method::VACUUM,
+    method::BODIES,
     method::SYNC_TYPES,
     method::SYNC_OUTGOING,
     method::SYNC_SENT,
@@ -230,8 +231,16 @@ impl Readers {
         if slot.as_ref().is_none_or(|(s, _)| *s != statistics) {
             *slot = None;
             let store = Store::open_reader(&self.path).map_err(err)?;
-            *slot =
-                Some((statistics, Worker { store, points: None, blobs: self.blobs.clone(), readers: None }));
+            *slot = Some((
+                statistics,
+                Worker {
+                    store,
+                    points: None,
+                    blobs: self.blobs.clone(),
+                    readers: None,
+                    bodies: Arc::default(),
+                },
+            ));
         }
         let (_, w) = slot.as_mut().expect("just opened");
         w.store.begin_read().map_err(err)?;
