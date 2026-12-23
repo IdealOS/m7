@@ -22,6 +22,7 @@ pub mod media;
 pub mod send;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -258,9 +259,22 @@ async fn pick_files(app: AppHandle) {
     let _ = app;
 }
 
+/// Files were added since the window last asked. It asks as it opens: files dropped on the
+/// Dock icon to start the app come before it hears `files-dragged`.
+#[derive(Default)]
+struct Added(AtomicBool);
+
+#[tauri::command]
+fn files_added(added: State<Added>) -> bool {
+    added.0.swap(false, Ordering::Relaxed)
+}
+
 /// Copy the files at `paths` into the outbox and send them, out of the way.
 #[cfg(desktop)]
 fn send_files(app: &AppHandle, paths: Vec<PathBuf>) {
+    if !paths.is_empty() {
+        app.state::<Added>().0.store(true, Ordering::Relaxed);
+    }
     let _ = app.emit("files-dragged", if paths.is_empty() { "gone" } else { "added" });
     if paths.is_empty() {
         return;
@@ -368,6 +382,9 @@ pub fn run() {
             _ => {}
         }
     });
+    // Dropped on the Dock icon to start the app: macOS tells of them before `setup`.
+    #[cfg(target_os = "macos")]
+    let mut early: Vec<PathBuf> = Vec::new();
     builder
         .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -384,6 +401,7 @@ pub fn run() {
                 Arc::new(Core::open(&dir, (&cache.join("library"), CACHE_BYTES), secrets, allow_http())?);
             let (tx, rx) = mpsc::channel();
             app.manage(core.clone());
+            app.manage(Added::default());
             app.manage(Kick(Mutex::new(tx.clone())));
             let handle = app.handle().clone();
             std::thread::spawn(move || syncing(handle, core, rx));
@@ -412,15 +430,25 @@ pub fn run() {
             sending,
             stop_sending,
             clear_refused,
-            pick_files
+            pick_files,
+            files_added
         ])
         .build(tauri::generate_context!())
         .expect("the Companion app failed to start")
-        .run(|_app, _event| {
-            // Dropped on the Dock icon.
+        .run(move |_app, _event| {
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
-                send_files(_app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+            match _event {
+                // Dropped on the Dock icon.
+                tauri::RunEvent::Opened { urls } => {
+                    let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                    if _app.try_state::<Kick>().is_some() {
+                        send_files(_app, paths.collect());
+                    } else {
+                        early.extend(paths);
+                    }
+                }
+                tauri::RunEvent::Ready if !early.is_empty() => send_files(_app, std::mem::take(&mut early)),
+                _ => {}
             }
         });
 }

@@ -66,6 +66,11 @@ export function useSending(backend: Backend, onAdded: () => void): Sending {
         if (d === "added") added.current();
       }),
     ];
+    // Those that started the app were added before this could hear of it.
+    backend.filesAdded().then(
+      (yes) => live && yes && added.current(),
+      () => {},
+    );
     return () => {
       live = false;
       for (const stop of stops) stop();

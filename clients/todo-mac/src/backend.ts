@@ -132,6 +132,8 @@ export interface Backend {
   stopSending(id: string): Promise<void>;
   clearRefused(): Promise<void>;
   onSendingChanged(f: () => void): () => void;
+  /** Whether files were added since this was last asked, as when they start the app. */
+  filesAdded(): Promise<boolean>;
   onFilesDragged(f: (d: Dragged) => void): () => void;
   /** Calls `f` when sync brought changes in; returns a function that stops it. */
   onDocsChanged(f: () => void): () => void;
@@ -185,6 +187,7 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("clear_refused");
     },
     onSendingChanged: (f) => subscribe<null>("sending-changed", () => f()),
+    filesAdded: () => invoke<boolean>("files_added"),
     onFilesDragged: (f) => subscribe<Dragged>("files-dragged", f),
     onDocsChanged: (f) => subscribe<null>("docs-changed", () => f()),
     onSyncStatus: (f) => subscribe<SyncStatus>("sync-status", f),
@@ -274,6 +277,7 @@ export function memoryBackend(
     types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES, SENT_FILE],
     sending: async () => structuredClone(outbox),
     pickFiles: async () => {},
+    filesAdded: async () => false,
     stopSending: async (id) => setOutbox({ ...outbox, files: outbox.files.filter((f) => f.id !== id) }),
     clearRefused: async () => setOutbox({ ...outbox, refused: [] }),
     onSendingChanged: (f) => {

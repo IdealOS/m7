@@ -47,6 +47,14 @@ describe("sending files", () => {
     expect(screen.getByRole("button", { name: "Send Files" })).toBeInTheDocument();
   });
 
+  it("opens on the files that started the app", async () => {
+    const backend = memoryBackend();
+    backend.setOutbox({ files: [file("pass")], refused: [] });
+    render(<App backend={{ ...backend, filesAdded: async () => true }} />);
+    expect(await screen.findByRole("heading", { name: "Send Files" })).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
+  });
+
   it("doesn't say a file arrived when it was stopped here", async () => {
     const { backend, user } = await setup();
     await user.click(await screen.findByRole("button", { name: "Send Files" }));
