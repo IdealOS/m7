@@ -9,7 +9,8 @@
 //! record:   nonce (24 random bytes) | XChaCha20-Poly1305(sync key, nonce, AAD, payload)
 //! AAD:      "idealos-sync-v1" | log name
 //! payload:  header length (4 bytes, big-endian) | header JSON | Loro bytes
-//! header:   {"id": document id, "type": its type, "created": ms}
+//! header:   {"id": document id, "type": its type, "created": ms,
+//!            "updated": ms, or missing from older devices}
 //! ```
 //!
 //! The log name in the AAD means a record can't be moved to another document's
@@ -40,6 +41,8 @@ pub struct Payload {
     pub doc_type: String,
     /// When the document was made (ms).
     pub created: i64,
+    /// When it was last changed (ms). Devices didn't always send it.
+    pub updated: Option<i64>,
     /// Loro updates, or a snapshot.
     pub bytes: Vec<u8>,
 }
@@ -91,9 +94,12 @@ impl SyncKeys {
     /// Seal `payload` for its document's log. Returns the log's name and the record.
     pub fn seal(&self, payload: &Payload) -> (String, Vec<u8>) {
         let log = self.log_name(&payload.id);
-        let header =
-            serde_json::json!({"id": payload.id, "type": payload.doc_type, "created": payload.created})
-                .to_string();
+        let mut header =
+            serde_json::json!({"id": payload.id, "type": payload.doc_type, "created": payload.created});
+        if let Some(updated) = payload.updated {
+            header["updated"] = updated.into();
+        }
+        let header = header.to_string();
         let mut nonce = [0u8; NONCE_LEN];
         getrandom::fill(&mut nonce).expect("the system's random source");
         let mut record = Vec::with_capacity(NONCE_LEN + 4 + header.len() + payload.bytes.len() + TAG_LEN);
@@ -134,11 +140,12 @@ impl SyncKeys {
         let id = header["id"].as_str().ok_or_else(|| bad("no id"))?.to_string();
         let doc_type = header["type"].as_str().ok_or_else(|| bad("no type"))?.to_string();
         let created = header["created"].as_i64().ok_or_else(|| bad("no created"))?;
+        let updated = header["updated"].as_i64();
         // A record that names another document than its log's was moved or forged.
         if self.log_name(&id) != log {
             return Err(bad("its id isn't its log's"));
         }
-        Ok(Payload { id, doc_type, created, bytes: plain[4 + header_len..].to_vec() })
+        Ok(Payload { id, doc_type, created, updated, bytes: plain[4 + header_len..].to_vec() })
     }
 }
 
@@ -195,6 +202,7 @@ mod tests {
             id: "0193b2c4-0000-7000-8000-000000000001".into(),
             doc_type: "Todo".into(),
             created: 5,
+            updated: Some(7),
             bytes: vec![1, 2, 3],
         }
     }
@@ -205,6 +213,9 @@ mod tests {
         let (log, record) = keys.seal(&payload());
         assert_eq!(log.len(), 64);
         assert_eq!(keys.open(&log, &record).unwrap(), payload());
+        // A record from before they had the time of the last change.
+        let old = Payload { updated: None, ..payload() };
+        assert_eq!(keys.open(&log, &keys.seal(&old).1).unwrap(), old);
         // Same names on every device of the vault; a fresh nonce each time.
         let again = SyncKeys::new(&VaultKey::from_bytes([3; 32]));
         assert_eq!(again.log_name(&payload().id), log);

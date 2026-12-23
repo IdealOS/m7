@@ -4470,6 +4470,8 @@ export type SyncRecord = {
   created: number;
   /** Loro updates (or a snapshot), hex. */
   bytes: string;
+  /** When it was last changed (ms), if the device it's from said. */
+  updated?: number | null;
 };
 
 /** What one sync round did. */

@@ -152,7 +152,7 @@ fn two_devices_sync_todos_through_the_server() {
     let fresh = pi.store.create("Todo", &obj(json!({"title": "Call Bob"})), "todo").unwrap();
     pi.sync(&keys);
     laptop.sync(&keys);
-    assert_eq!(laptop.store.get(&fresh.id).unwrap().data, fresh.data);
+    assert_eq!(laptop.store.get(&fresh.id).unwrap(), fresh, "with its dates");
     assert!(laptop.store.get(&todo.id).is_err());
 }
 

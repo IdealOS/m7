@@ -1420,6 +1420,7 @@ impl Worker {
                             id: r.id,
                             doc_type: r.doc_type,
                             created: r.created,
+                            updated: r.updated,
                             bytes: hex::encode(r.bytes),
                         })
                         .collect(),
@@ -1452,7 +1453,13 @@ impl Worker {
                         done.skipped.push(SyncSkipped { id: r.id, why: "its bytes aren't hex".into() });
                         continue;
                     };
-                    let record = db::Record { id: r.id, doc_type: r.doc_type, created: r.created, bytes };
+                    let record = db::Record {
+                        id: r.id,
+                        doc_type: r.doc_type,
+                        created: r.created,
+                        updated: r.updated,
+                        bytes,
+                    };
                     match self.store.sync_import(&record, &p.origin) {
                         Ok(true) => done.changed += 1,
                         Ok(false) => done.unchanged += 1,
