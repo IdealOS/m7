@@ -1331,7 +1331,7 @@ export type DocEvent =
   /** The document's worker kept failing; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
-/** Result of `query` and `search`. */
+/** Result of `query`. */
 export type DocsResult = { docs: Doc[] };
 
 export type Doing = "backing_up" | "restoring";
@@ -1718,14 +1718,14 @@ export type HelloResult = {
 /** Result of `history`: every change to the document, oldest first. */
 export type HistoryResult = { versions: VersionInfo[] };
 
-/** One document `find` found: enough to list it, not the whole document. */
+/** One document `find` or `search` found: enough to list it, not the whole document. */
 export type Hit = {
   id: string;
   type: string;
   /** When it last changed, in milliseconds since the Unix epoch. */
   updated: number;
   matched: Matched;
-  /** The fields asked for in `fields` that it has. */
+  /** The fields asked for (`fields`) that it has. */
   data?: Record<string, unknown>;
   /** For a body hit, a short piece of the text around the first match. */
   snippet?: string | null;
@@ -4068,11 +4068,22 @@ export type ScreenshotResult = {
 /** Params of `search`: documents containing every word of `text`, best first. */
 export type SearchParams = {
   text: string;
+  /**
+   * The top-level fields of each document to return in the hit's `data` (none
+   * when empty: a title and a snippet are enough to list it).
+   */
+  fields?: string[];
   /** At most this many (default 100, at most 10,000). */
   limit?: number | null;
   /** Only documents of this type. */
   type?: string | null;
 };
+
+/**
+ * Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+ * doesn't look at titles apart).
+ */
+export type SearchResult = { docs: Hit[] };
 
 /** Params of `seek`: seconds from the start of the current track. */
 export type SeekParams = { position: number };

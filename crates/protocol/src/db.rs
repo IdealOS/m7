@@ -61,7 +61,7 @@ pub const SERVICE: &str = "db";
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
 /// | `erase`  | [`EraseParams`]  | [`EraseResult`]: documents gone for good, with their files |
 /// | `query`  | [`Query`]        | [`DocsResult`] |
-/// | `search` | [`SearchParams`] | [`DocsResult`] |
+/// | `search` | [`SearchParams`] | [`SearchResult`] |
 /// | `find`   | [`FindParams`]   | [`FindResult`]: type-ahead hits, small enough for every keystroke |
 /// | `history` | [`IdParams`]    | [`HistoryResult`] |
 /// | `at`     | [`AtParams`]     | [`AtResult`]   |
@@ -304,6 +304,10 @@ pub struct SearchParams {
     /// At most this many (default 100, at most 10,000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// The top-level fields of each document to return in the hit's `data` (none
+    /// when empty: a title and a snippet are enough to list it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
 }
 
 /// Params of `find`: search as the user types. The last word is a prefix unless
@@ -347,7 +351,7 @@ pub enum Matched {
     Body,
 }
 
-/// One document `find` found: enough to list it, not the whole document.
+/// One document `find` or `search` found: enough to list it, not the whole document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Hit {
@@ -363,7 +367,7 @@ pub struct Hit {
     /// For a body hit, a short piece of the text around the first match.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
-    /// The fields asked for in [`FindParams::fields`] that it has.
+    /// The fields asked for (`fields`) that it has.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub data: Map<String, Value>,
 }
@@ -375,7 +379,15 @@ pub struct FindResult {
     pub hits: Vec<Hit>,
 }
 
-/// Result of `query` and `search`.
+/// Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+/// doesn't look at titles apart).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SearchResult {
+    pub docs: Vec<Hit>,
+}
+
+/// Result of `query`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DocsResult {

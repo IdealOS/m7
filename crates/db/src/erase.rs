@@ -313,7 +313,7 @@ mod tests {
         assert!(matches!(s.store.history(&live), Err(Error::NotFound(_))));
         assert!(s.store.undo(undo, "t").is_err(), "the delete can't be undone");
         assert!(s.store.verify(&kept).unwrap());
-        assert_eq!(s.store.search("song", None, 10).unwrap().len(), 1);
+        assert_eq!(s.store.search("song", None, 10, &[]).unwrap().len(), 1);
         s.assert_no_leftovers();
     }
 

@@ -76,7 +76,7 @@ import {
 } from "./filters.ts";
 import { columnWidths, EXAMPLES, cellText as sqlCell, rowDoc, runFailure, summary, writeFailure, type Asking, type SqlResult } from "./ask.ts";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
-import { commonFields, commonValues, matching, schemaFields, type TypeFields } from "./suggest.ts";
+import { commonFields, commonValues, listFields, matching, schemaFields, type TypeFields } from "./suggest.ts";
 import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
 
 /** The most tags offered to pick documents by. */
@@ -216,7 +216,7 @@ await openWindow({ title: "Database", width: 980, height: 620, style }, () => {
     try {
       let docs: Doc[];
       if (t) {
-        docs = await db.query({ type: t, where: where(fs), orderBy: [["updated", "desc"]], limit: LIMIT });
+        docs = await db.query({ type: t, where: where(fs), fields: listFields(TITLE_FIELDS, schemas().get(t)), orderBy: [["updated", "desc"]], limit: LIMIT });
       } else {
         if (groups(fs).length === 0) {
           setResults([]);

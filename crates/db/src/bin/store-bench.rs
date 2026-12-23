@@ -317,9 +317,9 @@ fn run(c: &Config) -> Result<Report> {
     }
     let (t, n) = median(|| Ok(store.links(&contacts[0])?.1.len()))?;
     out.push(format!("| Backlinks of one Contact | {n} | {} |", ms(t)));
-    let (t, hits) = median(|| Ok(store.search(RARE_WORD, Some("Email"), 50)?))?;
+    let (t, hits) = median(|| Ok(store.search(RARE_WORD, Some("Email"), 50, &[])?))?;
     out.push(format!("| Search: one rare word | {} | {} |", hits.len(), ms(t)));
-    let (t, hits2) = median(|| Ok(store.search("quarterly budget", Some("Email"), 50)?))?;
+    let (t, hits2) = median(|| Ok(store.search("quarterly budget", Some("Email"), 50, &[])?))?;
     out.push(format!("| Search: two common words, top 50 | {} | {} |", hits2.len(), ms(t)));
 
     // Restore points and blobs.

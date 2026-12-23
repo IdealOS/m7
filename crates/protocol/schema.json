@@ -2671,7 +2671,7 @@
       ]
     },
     "DocsResult": {
-      "description": "Result of `query` and `search`.",
+      "description": "Result of `query`.",
       "properties": {
         "docs": {
           "items": {
@@ -3608,11 +3608,11 @@
       "type": "object"
     },
     "Hit": {
-      "description": "One document `find` found: enough to list it, not the whole document.",
+      "description": "One document `find` or `search` found: enough to list it, not the whole document.",
       "properties": {
         "data": {
           "additionalProperties": true,
-          "description": "The fields asked for in `fields` that it has.",
+          "description": "The fields asked for (`fields`) that it has.",
           "type": "object"
         },
         "id": {
@@ -9997,6 +9997,13 @@
     "SearchParams": {
       "description": "Params of `search`: documents containing every word of `text`, best first.",
       "properties": {
+        "fields": {
+          "description": "The top-level fields of each document to return in the hit's `data` (none\nwhen empty: a title and a snippet are enough to list it).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "limit": {
           "description": "At most this many (default 100, at most 10,000).",
           "format": "uint32",
@@ -10019,6 +10026,21 @@
       },
       "required": [
         "text"
+      ],
+      "type": "object"
+    },
+    "SearchResult": {
+      "description": "Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`\ndoesn't look at titles apart).",
+      "properties": {
+        "docs": {
+          "items": {
+            "$ref": "#/$defs/Hit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "docs"
       ],
       "type": "object"
     },

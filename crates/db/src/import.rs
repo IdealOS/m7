@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(compared, Compared { same: 3, ..Compared::default() });
         assert_eq!(back.get(&list.id).unwrap(), live.get(&list.id).unwrap());
         assert_eq!(back.creator(&scan.id).unwrap().as_deref(), Some("scans"));
-        assert_eq!(back.search("milk", None, 10).unwrap().len(), 1, "search is rebuilt");
+        assert_eq!(back.search("milk", None, 10, &[]).unwrap().len(), 1, "search is rebuilt");
         assert_eq!(back.blob_docs(&hash).unwrap(), std::slice::from_ref(&scan.id));
         assert_ne!(back.peer(), live.peer(), "new edits can't reuse the old device's numbers");
 

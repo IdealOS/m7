@@ -45,8 +45,8 @@ use protocol::db::{
     DocsResult, EraseParams, EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams,
     GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_ERASE,
     MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query,
-    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SpliceParams,
-    StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
+    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult,
+    SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
     SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
     TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
     VacuumResult, VersionInfo, WatchEvent, code, method,
@@ -269,10 +269,10 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             // Found, then filtered, so an app may get fewer than `limit`.
             let p: SearchParams = parse(params)?;
             let found = store
-                .search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT))
+                .search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT), &p.fields)
                 .map_err(err)?;
             let docs = found.into_iter().filter(|d| check(store, scope, &d.id, false).is_ok()).collect();
-            reply(Ok(DocsResult { docs }))
+            reply(Ok(SearchResult { docs }))
         }
         method::FIND => {
             // Found, then filtered, as `search` is.
@@ -378,8 +378,9 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
         method::QUERY => reply(store.query(&parse::<Query>(params)?).map(|docs| DocsResult { docs })),
         method::SEARCH => {
             let p: SearchParams = parse(params)?;
-            let docs = store.search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT));
-            reply(docs.map(|docs| DocsResult { docs }))
+            let limit = p.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
+            let docs = store.search(&p.text, p.doc_type.as_deref(), limit, &p.fields);
+            reply(docs.map(|docs| SearchResult { docs }))
         }
         method::FIND => reply(store.find(&parse::<FindParams>(params)?).map(|hits| FindResult { hits })),
         method::HISTORY => {

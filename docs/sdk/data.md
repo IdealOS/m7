@@ -50,7 +50,14 @@ reach inside objects with dots (`"from.address"`). Filters:
 `orderBy` also takes `$created` and `$updated`. Documents alike in every key go
 by when they were made, in the last key's direction: newest first after a
 `"desc"` key, otherwise oldest first. `db.search(text)` matches
-documents whose text has every word, across all fields.
+documents whose text has every word, across all fields. Each result has its id,
+type, title and a snippet around a match, plus any `fields` you ask for in the
+options; `db.get(id)` gives the whole document.
+
+A list should ask for only what it shows, with `fields`: `db.query({ type:
+"Email", orderBy: [["date", "desc"]], limit: 50, fields: ["subject", "from",
+"date"] })`. An email with its body averages 55 KB, so on a Pi that's the
+difference between a slow list and a quick one. `fields` are top-level names.
 
 For a search box that answers as the user types, use `db.find(text, {types?,
 limit?, fields?})`. The last word is a prefix (unless the text ends in a

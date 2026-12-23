@@ -60,6 +60,7 @@ fn document() -> Value {
     g.subschema_for::<db::FindParams>();
     g.subschema_for::<db::FindResult>();
     g.subschema_for::<db::DocsResult>();
+    g.subschema_for::<db::SearchResult>();
     g.subschema_for::<db::EraseParams>();
     g.subschema_for::<db::EraseResult>();
     g.subschema_for::<db::HistoryResult>();

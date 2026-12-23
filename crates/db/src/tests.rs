@@ -10,6 +10,10 @@ fn query(doc_type: &str, filter: Value) -> Query {
     Query { filter: obj(filter), ..Query::all(doc_type) }
 }
 
+fn hit_ids(hits: &[protocol::db::Hit]) -> Vec<String> {
+    hits.iter().map(|h| h.id.clone()).collect()
+}
+
 fn ids(docs: &[Doc]) -> Vec<String> {
     docs.iter().map(|d| d.id.clone()).collect()
 }
@@ -32,7 +36,7 @@ fn create_get_update_delete() {
     assert!(matches!(s.update(&note.id, &Map::new(), "test"), Err(Error::NotFound(_))));
     assert!(matches!(s.delete(&note.id, "test"), Err(Error::NotFound(_))));
     assert!(s.query(&Query::all("Note")).unwrap().is_empty());
-    assert!(s.search("hello", None, 10).unwrap().is_empty());
+    assert!(s.search("hello", None, 10, &[]).unwrap().is_empty());
     // The state stays, for history and undo; undoing the delete brings it back.
     assert_eq!(loro_json::read(&s.loro(&note.id).unwrap())["title"], "hello");
     s.undo(deleted, "test").unwrap();
@@ -538,17 +542,23 @@ fn search_finds_words_anywhere_and_treats_syntax_as_text() {
         .unwrap();
     s.create("Mail", &obj(json!({"subject": "Lunch"})), "t").unwrap();
     s.create("Note", &obj(json!({"text": "quarterly plans"})), "t").unwrap();
-    assert_eq!(ids(&s.search("quarterly report", None, 10).unwrap()), std::slice::from_ref(&report.id));
-    assert_eq!(ids(&s.search("NUMBERS", Some("Mail"), 10).unwrap()), std::slice::from_ref(&report.id));
-    assert_eq!(s.search("quarterly", None, 10).unwrap().len(), 2);
-    assert_eq!(s.search("quarterly", Some("Note"), 10).unwrap().len(), 1);
+    assert_eq!(
+        hit_ids(&s.search("quarterly report", None, 10, &[]).unwrap()),
+        std::slice::from_ref(&report.id)
+    );
+    assert_eq!(
+        hit_ids(&s.search("NUMBERS", Some("Mail"), 10, &[]).unwrap()),
+        std::slice::from_ref(&report.id)
+    );
+    assert_eq!(s.search("quarterly", None, 10, &[]).unwrap().len(), 2);
+    assert_eq!(s.search("quarterly", Some("Note"), 10, &[]).unwrap().len(), 1);
     for syntax in ["\"", "AND", "report*", "subject:x", "(", "NEAR(a b)", "   "] {
-        assert!(s.search(syntax, None, 10).is_ok(), "{syntax}");
+        assert!(s.search(syntax, None, 10, &[]).is_ok(), "{syntax}");
     }
     // An update re-indexes.
     s.update(&report.id, &obj(json!({"subject": "Annual summary"})), "t").unwrap();
-    assert!(s.search("report", None, 10).unwrap().is_empty());
-    assert_eq!(ids(&s.search("annual", None, 10).unwrap()), [report.id]);
+    assert!(s.search("report", None, 10, &[]).unwrap().is_empty());
+    assert_eq!(hit_ids(&s.search("annual", None, 10, &[]).unwrap()), [report.id]);
 }
 
 // ---- The compiled SQL agrees with a plain evaluation of the filter language ----
@@ -773,7 +783,7 @@ fn undo_reverts_one_change_and_keeps_later_ones() {
     let last = s.history(&d.id).unwrap().pop().unwrap();
     assert_eq!((last.change_set, last.undoes, last.origin.as_str()), (undo, Some(edit), "user"));
     // The JSON copy, search and queries follow.
-    assert_eq!(s.search("a", Some("Note"), 10).unwrap().len(), 1);
+    assert_eq!(s.search("a", Some("Note"), 10, &[]).unwrap().len(), 1);
     assert_eq!(s.query(&query("Note", json!({"tags": {"$contains": "t"}}))).unwrap().len(), 1);
 
     // Undoing the undo redoes the edit.
@@ -804,7 +814,7 @@ fn undoing_creates_and_deletes() {
 
     let restore = s.undo(deleted, "t").unwrap();
     assert_eq!(data(&s, &d.id), json!({"title": "keep me"}));
-    assert_eq!(s.search("keep", None, 10).unwrap().len(), 1);
+    assert_eq!(s.search("keep", None, 10, &[]).unwrap().len(), 1);
     // A second undo of the same delete has nothing left to do.
     assert!(matches!(s.undo(deleted, "t"), Err(Error::Invalid(_))));
     s.undo(restore, "t").unwrap();
@@ -1543,6 +1553,57 @@ fn a_query_can_ask_for_only_some_fields() {
     assert!(part.contains("Hello") && part.len() < 1000, "{part}");
 }
 
+/// Asked for by name, a field is exactly what the whole document has, whatever it
+/// holds; one it hasn't got is left out, not null.
+#[test]
+fn fields_asked_for_are_as_the_whole_document_has_them() {
+    let mut s = Store::open_in_memory().unwrap();
+    let data = json!({
+        "null": null, "no": false, "zero": 0, "float": 1.0, "big": 9_007_199_254_740_993i64,
+        "text": "caf\u{e9} \"q\" \\ \n \u{1f600}", "digits": "12", "empty": "", "list": [1, "2", null, {"a": []}],
+        "object": {"text": 1, "x.y": 2}, "a.b": 3, "with space": 4, "0": 5, "$x": 6, "it's": 7,
+    });
+    s.create("Thing", &obj(data.clone()), "t").unwrap();
+    let mut names: Vec<String> = data.as_object().unwrap().keys().cloned().collect();
+    names.push("missing".into());
+    let ask = |fields: Vec<String>| {
+        let docs = s.query(&Query { fields, ..query("Thing", json!({})) }).unwrap();
+        Value::Object(docs[0].data.clone())
+    };
+    for name in &names {
+        let want: Map<String, Value> =
+            data.get(name).map(|v| (name.clone(), v.clone())).into_iter().collect();
+        assert_eq!(ask(vec![name.clone()]), Value::Object(want), "{name}");
+    }
+    assert_eq!(ask(names.clone()), data, "names SQL can't pick among them");
+    let plain = vec!["null".to_owned(), "float".into(), "list".into(), "float".into(), "missing".into()];
+    assert_eq!(ask(plain), json!({"null": null, "float": 1.0, "list": [1, "2", null, {"a": []}]}));
+    // More than are picked in SQL.
+    let many = (0..3000).map(|i| format!("f{i}")).chain(["zero".to_owned()]).collect();
+    assert_eq!(ask(many), json!({"zero": 0}));
+}
+
+#[test]
+fn search_returns_titles_and_snippets_and_the_fields_asked_for() {
+    let mut s = Store::open_in_memory().unwrap();
+    let html = "<p>quarterly</p>".repeat(1000);
+    let d = json!({"subject": "Numbers", "text": "The quarterly report is in", "html": html, "from": {"name": "Sam"}});
+    let d = s.create("Mail", &obj(d), "t").unwrap();
+    let hits = s.search("quarterly REPORT", None, 10, &[]).unwrap();
+    assert_eq!(
+        (hits.len(), hits[0].id.as_str(), hits[0].title.as_deref()),
+        (1, d.id.as_str(), Some("Numbers"))
+    );
+    assert_eq!(hits[0].snippet.as_deref(), Some("The quarterly report is in"));
+    assert!(hits[0].data.is_empty());
+    let hits = s.search("quarterly", None, 10, &["from".into(), "html".into(), "missing".into()]).unwrap();
+    assert_eq!(Value::Object(hits[0].data.clone()), json!({"from": {"name": "Sam"}, "html": html}));
+    // A name SQL can't pick.
+    s.update(&d.id, &obj(json!({"x y": 1})), "t").unwrap();
+    let hits = s.search("quarterly", None, 10, &["x y".into()]).unwrap();
+    assert_eq!(Value::Object(hits[0].data.clone()), json!({"x y": 1}));
+}
+
 /// An installed app's `schemes`: web addresses, and `settings:` (which
 /// app-host lets only Settings list). Nothing else.
 #[test]
@@ -1734,7 +1795,7 @@ fn splicing_text_edits_a_field_as_collaborative_text() {
         json!({"title": "hello there", "meta": {"n": 1, "body": "x"}, "draft": {"text": "y"}})
     );
     // Searchable, in history, and undoable like any change.
-    assert_eq!(ids(&s.search("there", None, 5).unwrap()), [d.id.as_str()]);
+    assert_eq!(hit_ids(&s.search("there", None, 5, &[]).unwrap()), [d.id.as_str()]);
     let last = s.history(&d.id).unwrap().last().unwrap().change_set;
     s.undo(last, "t").unwrap();
     assert!(data(&s, &d.id).get("draft").and_then(|v| v.get("text")).is_none());
@@ -2292,8 +2353,8 @@ fn trimming_drops_history_and_unset_fields_for_good() {
     );
     assert!(s.verify(&mail.id).unwrap());
     // The HTML's words are out of search too; the rest are still found.
-    assert!(s.search("htmlword7", None, 10).unwrap().is_empty());
-    assert_eq!(ids(&s.search("textword", None, 10).unwrap()).len(), 2);
+    assert!(s.search("htmlword7", None, 10, &[]).unwrap().is_empty());
+    assert_eq!(hit_ids(&s.search("textword", None, 10, &[]).unwrap()).len(), 2);
 
     // One version is left, of the state as it is now; undoing it does nothing.
     let history = s.history(&mail.id).unwrap();
@@ -2395,7 +2456,7 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
     s.undo(set, "t").unwrap();
     s.update(&ids[4], &obj(json!({"read": true})), "maild").unwrap();
     // The 60 trimmed mails have text; the one added later has none.
-    assert_eq!(s.search("textword", None, 100).unwrap().len(), 60);
+    assert_eq!(s.search("textword", None, 100, &[]).unwrap().len(), 60);
     drop(s);
     let s = Store::open(&path).unwrap();
     assert_eq!(s.get(&ids[4]).unwrap().data["read"], true);

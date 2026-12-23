@@ -4,7 +4,7 @@
 // refused with `unavailable`, and said once in the console, so an app that
 // handles a missing service shows how it does.
 
-import { BusError, type MemDb, type Query } from "./db.ts";
+import { BusError, type Doc, type MemDb, type Query } from "./db.ts";
 import { clipboard, type OpenParams, setClipboard, Win, windows } from "./compositor.ts";
 
 type Request = (params: unknown) => unknown;
@@ -24,6 +24,13 @@ export interface Context {
   appName: string;
   /** The stand-ins' answers an app's setup or the page overrides: `"service.method"` to a result. */
   answers: Record<string, unknown>;
+}
+
+/** `d` as `find` and `search` give it: its title and the fields asked for. */
+function hitOf(d: Doc, matched: "title" | "body", fields: readonly string[] = []) {
+  const title = [d.data.title, d.data.name, d.data.subject, d.data.key].find((t) => typeof t === "string" && t !== "");
+  const data = Object.fromEntries(fields.filter((f) => f in d.data).map((f) => [f, d.data[f]]));
+  return { id: d.id, type: d.type, updated: d.updated, matched, title: title ?? d.id, data };
 }
 
 /** The services, and a bus to them. */
@@ -151,21 +158,14 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
     "db.links": () => ({ outgoing: [], incoming: [] }),
     "db.missing_blobs": () => ({ missing: [] }),
     "db.search": (params) => {
-      const s = p<{ text: string; type?: string; limit?: number }>(params);
-      return { docs: db.search(s.text, s.type, s.limit) };
+      const s = p<{ text: string; type?: string; limit?: number; fields?: string[] }>(params);
+      return { docs: db.search(s.text, s.type, s.limit).map((d) => hitOf(d, "body", s.fields)) };
     },
     "db.find": (params) => {
       const s = p<{ text: string; types?: string[]; limit?: number; fields?: string[] }>(params);
       const docs = db.search(s.text, undefined, s.limit ?? 20).filter((d) => !s.types || s.types.includes(d.type));
       return {
-        hits: docs.map((d) => ({
-          id: d.id,
-          type: d.type,
-          updated: d.updated,
-          matched: "title",
-          title: typeof d.data.title === "string" ? d.data.title : typeof d.data.name === "string" ? d.data.name : d.id,
-          data: s.fields ? Object.fromEntries(s.fields.filter((f) => f in d.data).map((f) => [f, d.data[f]])) : undefined,
-        })),
+        hits: docs.map((d) => hitOf(d, "title", s.fields)),
       };
     },
     "db.types": () => ({ types: db.types() }),

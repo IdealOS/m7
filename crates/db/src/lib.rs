@@ -647,7 +647,12 @@ impl Store {
     /// The documents `compiled` selects, with only `fields` of their data (all, if none).
     fn read_docs(&self, compiled: &query::Compiled, fields: &[String]) -> Result<Vec<Doc>> {
         let mut stmt = self.conn.prepare_cached(&compiled.sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(&compiled.params), doc_from_row)?;
+        let params = rusqlite::params_from_iter(&compiled.params);
+        if query::picks(fields) {
+            let rows = stmt.query_map(params, |r| picked_from_row(r, fields))?;
+            return rows.map(|r| r?).collect();
+        }
+        let rows = stmt.query_map(params, doc_from_row)?;
         let mut docs: Vec<Doc> = rows.map(|r| r?).collect::<Result<_>>()?;
         if !fields.is_empty() {
             for d in &mut docs {
@@ -655,21 +660,6 @@ impl Store {
             }
         }
         Ok(docs)
-    }
-
-    /// Documents containing every word of `text`, best matches first, optionally
-    /// only of `doc_type`.
-    pub fn search(&self, text: &str, doc_type: Option<&str>, limit: u32) -> Result<Vec<Doc>> {
-        let Some(fts_query) = query::fts_words(text) else { return Ok(Vec::new()) };
-        let limit = limit.min(protocol::db::MAX_QUERY_LIMIT);
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT d.id, d.type, d.created, d.updated, doc_json.json
-             FROM fts JOIN doc_json ON doc_json.doc = fts.rowid JOIN documents d ON d.doc = fts.rowid
-             WHERE fts MATCH ?1 AND (?2 IS NULL OR doc_json.type = ?2)
-             ORDER BY fts.rank LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![fts_query, doc_type, limit], doc_from_row)?;
-        rows.map(|r| r?).collect()
     }
 
     /// How many documents match `q` (its order, limit and offset aside).
@@ -1246,6 +1236,20 @@ fn doc_from_row(r: &rusqlite::Row) -> rusqlite::Result<Result<Doc>> {
         Ok(Value::Object(o)) => o,
         _ => return Ok(invalid("a stored JSON copy is not an object")),
     };
+    Ok(Ok(Doc { id: r.get(0)?, doc_type: r.get(1)?, created: r.get(2)?, updated: r.get(3)?, data }))
+}
+
+/// A row of a query that [`query::picks`] its `fields`: each is a column after the
+/// first four.
+fn picked_from_row(r: &rusqlite::Row, fields: &[String]) -> rusqlite::Result<Result<Doc>> {
+    let mut data = Map::new();
+    for (i, field) in fields.iter().enumerate() {
+        let Some(json) = r.get_ref(4 + i)?.as_str_or_null()? else { continue };
+        match serde_json::from_str(json) {
+            Ok(v) => data.insert(field.clone(), v),
+            Err(_) => return Ok(invalid("a stored JSON copy has a field that isn't JSON")),
+        };
+    }
     Ok(Ok(Doc { id: r.get(0)?, doc_type: r.get(1)?, created: r.get(2)?, updated: r.get(3)?, data }))
 }
 

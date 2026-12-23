@@ -70,10 +70,12 @@ async fn documents_round_trip_over_the_bus() {
     )
     .unwrap();
     assert_eq!(found.docs.len(), 1);
-    let hits: DocsResult =
-        serde_json::from_value(call(&c, "search", json!({"text": "hi", "type": "Note"})).await.unwrap())
-            .unwrap();
-    assert_eq!(hits.docs[0].id, created.id);
+    let search = json!({"text": "hi", "type": "Note", "fields": ["n"]});
+    let hits: protocol::db::SearchResult =
+        serde_json::from_value(call(&c, "search", search).await.unwrap()).unwrap();
+    let hit = &hits.docs[0];
+    assert_eq!((&hit.id, hit.title.as_deref()), (&created.id, Some("hi")));
+    assert_eq!(Value::Object(hit.data.clone()), json!({"n": 2}), "only the fields asked for");
 
     let deleted = call(&c, "delete", json!({"id": created.id})).await.unwrap();
     let gone = call(&c, "get", json!({"id": created.id})).await.unwrap_err();

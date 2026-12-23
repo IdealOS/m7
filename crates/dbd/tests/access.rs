@@ -123,7 +123,7 @@ async fn an_app_without_grants_gets_permission_denied() {
     }
     assert!(denied(call(&app, "pin", json!({"id": note.id, "change_set": 1})).await));
     assert!(query(&app, json!({"type": "Note"})).await.is_empty(), "queries see nothing");
-    let hits: DocsResult =
+    let hits: protocol::db::SearchResult =
         serde_json::from_value(call(&app, "search", json!({"text": "private"})).await.unwrap()).unwrap();
     assert!(hits.docs.is_empty(), "nor does search");
     let found = call(&app, "find", json!({"text": "priv"})).await.unwrap();
