@@ -62,7 +62,9 @@ impl Sent {
 /// directory of this module's own for what's downloaded. Returns how many documents
 /// it changed, which another round of sync tells the other computer of.
 pub async fn take_in(bus: &Client, keys: offsite::Keys, record: &Path, dir: &Path) -> Result<usize, String> {
-    let found = bus.request(db::SERVICE, db::method::QUERY, json!({"type": TYPE})).await;
+    // Those refused before are among them, and mustn't crowd out the rest.
+    let all = json!({"type": TYPE, "limit": db::MAX_QUERY_LIMIT});
+    let found = bus.request(db::SERVICE, db::method::QUERY, all).await;
     let found: DocsResult =
         serde_json::from_value(found.map_err(|e| format!("db: {e}"))?).map_err(|e| format!("db: {e}"))?;
     let sent: Vec<Sent> = found.docs.iter().filter_map(Sent::read).collect();
