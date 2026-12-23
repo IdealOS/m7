@@ -257,8 +257,10 @@ impl Desktop {
                 }
             }
             surface::Got::Clipboard(text) => {
-                let app = self.apps.app_of(node).map(str::to_owned);
-                self.copy(Clipboard::text(text), app.as_deref());
+                if !self.say_copied(node, &text) {
+                    let app = self.apps.app_of(node).map(str::to_owned);
+                    self.copy(Clipboard::text(text), app.as_deref());
+                }
             }
         }
     }
@@ -326,6 +328,8 @@ impl Desktop {
     /// asked: a paste takes the clipboard's text along, so the service needn't
     /// (and can't) read the clipboard.
     pub(super) fn surface_edit(&mut self, node: NodeId, action: protocol::surface::EditAction) {
+        // A copy after it was asked for its selection to say is a copy.
+        self.asked_page = None;
         let text = (action == protocol::surface::EditAction::Paste).then(|| self.clipboard.text.clone());
         self.surface_input(node, protocol::surface::SurfaceInput::Edit { action, text });
     }
@@ -490,7 +494,7 @@ impl Desktop {
                 let all = view.everything();
                 self.set_terminal_sel(node, Some(all));
             }
-            EditCmd::Undo | EditCmd::Redo | EditCmd::Cut => return false,
+            EditCmd::Undo | EditCmd::Redo | EditCmd::Cut | EditCmd::Speak => return false,
         }
         true
     }

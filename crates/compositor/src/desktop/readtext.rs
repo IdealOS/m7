@@ -358,6 +358,12 @@ impl Desktop {
         (x - from.0).abs().max((y - from.1).abs()) > SELECT_FROM_LINK
     }
 
+    /// The text selected in read-only text `node`.
+    pub(super) fn read_selected_text(&self, node: NodeId) -> Option<String> {
+        let (a, b) = self.read_sel(node)?.ends();
+        Some(self.read_text(node, a, b))
+    }
+
     /// Put what's selected in read-only text `node` on the clipboard.
     pub(super) fn copy_read(&mut self, node: NodeId) {
         let Some(sel) = self.read_sel(node) else { return };

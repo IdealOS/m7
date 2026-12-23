@@ -605,7 +605,10 @@ removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 `speechd` turns text into speech on the device and has audiod play it, as its
 `sound` (so music pauses while it's heard), and turns speech into text. Apps need
-`service:speech`; Voice Lab (a developer tool) is the one that uses it.
+`service:speech`; Voice Lab (a developer tool) is the one that uses it. The
+compositor does too, for Speak Selection in the Edit menu and on a secondary click on
+text (the action `speak`): it says what's selected with `heart`, longer text in parts
+of up to 2,000 bytes one after another, and the item is Stop Speaking until it ends.
 
 | method | params | result |
 | --- | --- | --- |
@@ -1902,7 +1905,7 @@ rounds its top corners only.
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.
 Edit is a submenu of the editing [actions](keymap.md): Undo, Redo, Cut,
-Copy, Paste and Select All, each with its keys beside it. Each does what its keys do where the focus is
+Copy, Paste, Select All and Speak Selection, each with its keys beside it. Each does what its keys do where the focus is
 (the compositor's editing in a text widget, a terminal's copy and paste, a
 read-only selection's copy, or else the app's `cut`, `copy` and `paste` events
 or the action it declares, and `onKey` for the rest), and is dimmed when it couldn't act: nothing
