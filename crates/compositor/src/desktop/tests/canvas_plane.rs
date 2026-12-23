@@ -99,7 +99,7 @@ impl Plane {
         if let Some(lift) = lift {
             let plan = canvas_plane::plan(self.picture.as_ref(), &lift, 1.0, BUFFER);
             out.plan = Some(plan.clone());
-            if let Plan::Draw { origin, zoom, fresh, rects } = &plan {
+            if let Plan::Draw { origin, zoom, fresh, rects, .. } = &plan {
                 let fresh_pic = Picture::blank(&lift, BUFFER, *origin, *zoom);
                 let at = if *fresh { fresh_pic } else { self.picture.clone().unwrap() };
                 // As the Pi draws it, through aliases of the buffer: each part is

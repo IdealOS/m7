@@ -50,6 +50,8 @@ pub struct ScrollPart {
     pub corner: (f32, f32),
     /// The opaque colour under it.
     pub fill: Rgba,
+    /// How tall all of its content is.
+    pub height: f32,
     /// What scrolls, from the content's corner, a little past what's shown.
     /// Scrolling changes nothing in it but what's at its ends.
     pub picture: Arc<Vec<Layer>>,
@@ -77,7 +79,7 @@ impl Scene {
     ) -> Result<(ScrollPart, Vec<Layer>), &'static str> {
         let p = &node.props;
         let m = self.table_metrics(id);
-        let (body, _) = crate::draw::scroll_geometry(rect, p, m);
+        let (body, height) = crate::draw::scroll_geometry(rect, p, m);
         // The scrollbars stay in the frame.
         let mut shown = body;
         if crate::draw::scroll_thumb(rect, p, m).is_none() {
@@ -140,7 +142,7 @@ impl Scene {
             .collect();
         layers.retain(|l| l.items() > 0);
         layers.iter_mut().for_each(|l| open_clips(l, wide));
-        Ok((ScrollPart { node: id, inner, corner, fill, picture: Arc::new(layers) }, frame))
+        Ok((ScrollPart { node: id, inner, corner, fill, height, picture: Arc::new(layers) }, frame))
     }
 }
 
@@ -239,7 +241,7 @@ pub fn lift(list: &DrawList, node: NodeId) -> Result<Lift, Option<&'static str>>
         return Err(Some("its window is between pixels"));
     }
     let view = Affine::translate(part.corner.0, part.corner.1);
-    Ok(Lift::whole(node, part.picture.to_vec(), view, part.inner, part.fill))
+    Ok(Lift::whole(node, part.picture.to_vec(), view, part.inner, part.fill, part.height))
 }
 
 #[cfg(test)]

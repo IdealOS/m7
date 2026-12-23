@@ -4,10 +4,12 @@
 //! damage, and never what the plane covers, so what's under the plane is stale.
 
 use super::*;
-use crate::canvas_plane::{self, Picture, Plan};
+use crate::alias::PxRect;
+use crate::canvas_plane::{self, Lift, Picture, Plan};
 use crate::damage::DamageTracker;
 use crate::headless::Offscreen;
-use crate::scene::Rgba;
+use crate::pictures::{Buffers, Choice, choose, next};
+use crate::scene::{DrawList, Layer, Rgba};
 use crate::scroll_plane;
 
 const SCREEN: (u32, u32) = (1280, 800);
@@ -81,8 +83,12 @@ fn rows(props: Value) -> Value {
 struct Screen {
     gpu: Offscreen,
     frame: Offscreen,
-    buffer: Offscreen,
-    picture: Option<Picture>,
+    /// The plane's, what each holds, and the one on screen with the part shown.
+    buffers: [Offscreen; 3],
+    pictures: [Option<Picture>; 3],
+    on: Option<(usize, PxRect)>,
+    /// How far down it was scrolled.
+    was: f32,
     damage: DamageTracker,
 }
 
@@ -96,6 +102,10 @@ struct Frame {
     drawn: f32,
     /// Pixels differing from drawing it all on the GPU.
     differ: usize,
+    /// The area drawn into the next picture.
+    ready: f32,
+    /// It went on to another picture, which may not have been whole yet.
+    switched: bool,
 }
 
 impl Screen {
@@ -110,8 +120,10 @@ impl Screen {
             }
             Err(e) => panic!("{e}"),
         };
-        let (frame, buffer) = (make(SCREEN).unwrap(), make(BUFFER).unwrap());
-        Some(Screen { gpu, frame, buffer, picture: None, damage: DamageTracker::new(1) })
+        let frame = make(SCREEN).unwrap();
+        let buffers = [0; 3].map(|_| make(BUFFER).unwrap());
+        let (pictures, damage) = ([None, None, None], DamageTracker::new(1));
+        Some(Screen { gpu, frame, buffers, pictures, on: None, was: 0.0, damage })
     }
 
     fn frame(&mut self, d: &mut Desktop) -> Frame {
@@ -133,30 +145,29 @@ impl Screen {
             None => Err("nothing scrolled"),
         };
         let mut over = None;
+        let (mut ready, was) = (0.0, self.on.map(|(i, _)| i));
         let plane = lift.map(|lift| {
-            let plan = canvas_plane::plan(self.picture.as_ref(), &lift, 1.0, BUFFER);
-            let Plan::Draw { origin, zoom, fresh, rects } = &plan else { panic!("{plan:?}") };
-            let at = match &self.picture {
-                Some(p) if !fresh => p.clone(),
-                _ => Picture::blank(&lift, BUFFER, *origin, *zoom),
+            let (i, plan) = match self.with_buffers(|b| choose(b, &lift, 1.0)) {
+                Choice::Show(i) => (i, None),
+                Choice::Draw(i, plan) => (i, Some(plan)),
+                Choice::Fallback => panic!("a scroll view never zooms out"),
             };
-            let (part, parts) = at.drawing(&lift.layers, rects, true);
-            let damage: Option<Vec<Rect>> = parts.map(|parts| {
-                if parts.is_empty() {
-                    none.to_vec()
-                } else {
-                    parts.iter().map(|&p| crate::alias::logical(p, 1.0)).collect()
-                }
-            });
+            let drawn = plan.map(|plan| self.picture(i, &plan, &lift));
+            let shown = canvas_plane::show(self.pictures[i].as_ref().unwrap(), &lift, 1.0);
+            // What's on screen, read back before the next picture's piece is drawn.
             let mut pixels = Vec::new();
-            self.buffer
-                .render(&part, 1.0, lift.fill, damage.as_deref(), |r| pixels.extend_from_slice(r))
+            let nothing = DrawList { layers: vec![Layer::default()], ..DrawList::default() };
+            self.buffers[i]
+                .render(&nothing, 1.0, lift.fill, Some(&none), |r| pixels.extend_from_slice(r))
                 .unwrap();
-            let area = rects.iter().map(Rect::area).sum();
-            self.picture = canvas_plane::drawn(self.picture.take(), &plan, &lift, BUFFER);
-            let shown = canvas_plane::show(self.picture.as_ref().unwrap(), &lift, 1.0);
+            self.on = Some((i, shown.0.map(|v| v as u32)));
             over = Some((lift.inner, pixels, shown));
-            (*fresh, area)
+            let y = lift.shown().y;
+            let moved = y - std::mem::replace(&mut self.was, y);
+            if let Some((i, plan)) = self.with_buffers(|b| next(b, &lift, moved)) {
+                ready = self.picture(i, &plan, &lift).1;
+            }
+            drawn.unwrap_or((false, 0.0))
         });
         let screen = (SCREEN.0 as f32, SCREEN.1 as f32);
         let cover = over.as_ref().map(|(inner, ..)| *inner);
@@ -180,7 +191,33 @@ impl Screen {
             .zip(want.chunks(4))
             .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 3))
             .count();
-        Frame { plane, drawn, differ }
+        let switched = self.on.map(|(i, _)| i) != was;
+        Frame { plane, drawn, differ, ready, switched }
+    }
+
+    fn with_buffers<T>(&self, f: impl FnOnce(&Buffers) -> T) -> T {
+        let pictures: Vec<Option<&Picture>> = self.pictures.iter().map(Option::as_ref).collect();
+        let showing = self.on.map(|(i, _)| i);
+        let free: Vec<usize> = (0..3).filter(|&i| Some(i) != showing).collect();
+        let seen: Vec<PxRect> = self.on.iter().map(|&(_, r)| r).collect();
+        f(&Buffers { pictures: &pictures, showing, free: &free, seen: &seen, aliased: true, size: BUFFER })
+    }
+
+    /// Draw `plan` into buffer `i`: whether it's a new picture, and the area drawn.
+    fn picture(&mut self, i: usize, plan: &Plan, lift: &Lift) -> (bool, f32) {
+        let Plan::Draw { origin, zoom, fresh, rects, .. } = plan else { panic!("{plan:?}") };
+        let at = match &self.pictures[i] {
+            Some(p) if !fresh => p.clone(),
+            _ => Picture::blank(lift, BUFFER, *origin, *zoom),
+        };
+        let (part, parts) = at.drawing(&lift.layers, rects, true);
+        if parts.as_ref().is_none_or(|p| !p.is_empty()) {
+            let damage: Option<Vec<Rect>> =
+                parts.map(|parts| parts.iter().map(|&p| crate::alias::logical(p, 1.0)).collect());
+            self.buffers[i].render(&part, 1.0, lift.fill, damage.as_deref(), |_| {}).unwrap();
+        }
+        self.pictures[i] = canvas_plane::drawn(self.pictures[i].take(), plan, lift, BUFFER);
+        (*fresh, rects.iter().map(Rect::area).sum())
     }
 }
 
@@ -198,7 +235,7 @@ fn check_steps(d: &mut Desktop, s: &mut Screen, steps: &[f32]) {
         let (fresh, area) = f.plane.unwrap_or_else(|why| panic!("step {i}: {why}"));
         // Rows of 28 px may be drawn twice more: one hovered, and one left.
         let strip = 960.0 * (dy.abs() + 80.0);
-        assert!(fresh || area <= strip, "step {i} by {dy} drew {area} px into its picture");
+        assert!(fresh || f.switched || area <= strip, "step {i} by {dy} drew {area} px into its picture");
         assert!(f.drawn < 940.0 * VIEW * 0.2, "step {i} by {dy} drew {} px of the frame", f.drawn);
     }
 }
@@ -250,6 +287,29 @@ fn images_coming_into_a_scrolled_view_are_drawn_into_its_picture() {
     check_steps(&mut d, &mut s, &[48.0, 48.0, 144.0, 48.0, 700.0, 48.0, -900.0, 48.0]);
 }
 
+/// Scrolling steadily, down then back up past where it began, only the first step
+/// draws a view's worth: the next picture is drawn a piece a step, and is whole by
+/// the time it's shown.
+#[test]
+fn no_step_of_a_steady_scroll_draws_a_whole_picture() {
+    let mut d = desk();
+    big_window(&mut d, tiles(120));
+    let Some(mut s) = Screen::new() else { return };
+    s.frame(&mut d);
+    let view = 940.0 * VIEW;
+    let mut switches = 0;
+    for (i, dy) in [48.0; 60].into_iter().chain([-48.0; 70]).enumerate() {
+        wheel(&mut d, dy);
+        let f = s.frame(&mut d);
+        assert_eq!(f.differ, 0, "step {i}: {f:?}");
+        let (fresh, area) = f.plane.unwrap_or_else(|why| panic!("step {i}: {why}"));
+        assert!(i == 0 || (!fresh && area < view * 0.25), "step {i} drew {area} px: {f:?}");
+        assert!(f.ready < view * 0.45, "step {i} got {} px ready", f.ready);
+        switches += usize::from(f.switched);
+    }
+    assert!(switches > 10, "it went through {switches} pictures");
+}
+
 #[test]
 fn a_list_on_the_plane_keeps_its_stripes_selection_and_hover() {
     let mut d = desk();
@@ -263,6 +323,25 @@ fn a_list_on_the_plane_keeps_its_stripes_selection_and_hover() {
     let f = s.frame(&mut d);
     assert_eq!(f.differ, 0, "{f:?}");
     assert!(matches!(f.plane, Ok((false, area)) if area > 0.0 && area < 940.0 * VIEW * 0.6), "{f:?}");
+}
+
+/// An app makes and drops a list's rows past its ends as it scrolls: nothing to draw.
+#[test]
+fn rows_made_and_dropped_out_of_sight_draw_nothing() {
+    let mut d = desk();
+    let (w, _) = big_window(&mut d, rows(json!({})));
+    let Some(mut s) = Screen::new() else { return };
+    s.frame(&mut d);
+    check_steps(&mut d, &mut s, &[48.0, 480.0, 48.0]);
+    let ops = json!([
+        {"op": "destroy", "id": 100}, {"op": "destroy", "id": 101},
+        {"op": "create", "id": 300, "type": "label", "props": {"text": "Another", "index": 120}},
+        {"op": "insert", "parent": 2, "child": 300, "index": 0},
+    ]);
+    commit(&mut d, 20, w, ops);
+    d.relayout();
+    let f = s.frame(&mut d);
+    assert_eq!((f.differ, f.plane, f.drawn), (0, Ok((false, 0.0)), 0.0));
 }
 
 #[test]

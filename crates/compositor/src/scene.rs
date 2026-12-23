@@ -1522,6 +1522,14 @@ impl Scene {
         self.scrolled = None;
     }
 
+    /// Nothing has been scrolled for a while: the frame draws it all again, until
+    /// something is.
+    pub fn rest_scroll(&mut self) {
+        if self.scrolled.take().is_some() {
+            self.dirty = true;
+        }
+    }
+
     /// The scroll view or list scrolled last, if it may go on a plane, and why it
     /// can't, if so.
     pub fn scrolled(&self) -> Option<(NodeId, Option<&'static str>)> {

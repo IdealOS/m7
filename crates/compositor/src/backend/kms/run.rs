@@ -341,6 +341,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if let Some((line, seen)) = lag.take() {
                 log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
             }
+            // Its scroll view goes back into the frame, then its buffers go.
+            if display.canvas_idle() {
+                desktop.scene.rest_scroll();
+            }
             if let Some(line) = display.canvas_report() {
                 log::info!("kms: {line}");
             }
@@ -557,6 +561,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // taller than its view (#1240). It stays in the list: the plane covers
             // it, so nothing under it is drawn until it goes.
             let mut cover = None;
+            let mut scrolling = None;
             let scrolled = desktop.scene.scrolled().filter(|_| free).and_then(|(node, scene_why)| {
                 let lift = crate::scroll_plane::lift(&list, node);
                 let why = lift.as_ref().err().map(|why| why.or(scene_why).unwrap_or("it isn't shown"));
@@ -567,8 +572,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     scroll_why = why;
                 }
-                let lift = lift.ok()?;
-                match display.prepare_canvas(&mut target, &lift, 1.0) {
+                let lift = scrolling.insert(lift.ok()?);
+                match display.prepare_canvas(&mut target, lift, 1.0) {
                     Ok(Some((show, _))) => {
                         cover = Some(lift.inner);
                         Some(show)
@@ -752,6 +757,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else if display.show_video(video.as_ref())? && new_video {
                 // Only the video changed: a new frame on its plane, nothing drawn.
                 timer.record_video_frame();
+            }
+            // Now that this step is on its way to the screen, some of what later ones
+            // need, so none of them has much to draw.
+            if let Some(lift) = scrolling
+                && let Err(e) = display.ready_canvas(&mut target, &lift, 1.0)
+            {
+                log::warn!("kms: {e}; scrolling is drawn on the GPU");
             }
             desktop.scene.clear_dirty();
             if first && drew {

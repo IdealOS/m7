@@ -69,14 +69,23 @@ pub struct Lift {
     /// from whole pixels, its items drawn moved, not through a transform (which
     /// draws text from its curves, not as the frame does).
     pub whole: bool,
+    /// How tall all it scrolls through is, for a scroll view.
+    pub height: f32,
 }
 
 impl Lift {
     /// A scroll view, its items `layers` from its content's corner, which `view`
     /// places. Nothing was taken from the list for it.
-    pub(crate) fn whole(node: NodeId, layers: Vec<Layer>, view: Affine, inner: Rect, fill: Rgba) -> Lift {
+    pub(crate) fn whole(
+        node: NodeId,
+        layers: Vec<Layer>,
+        view: Affine,
+        inner: Rect,
+        fill: Rgba,
+        height: f32,
+    ) -> Lift {
         let (at, taken, ring) = (0, Vec::new(), 0);
-        Lift { node, layers, view, zooming: false, inner, fill, at, taken, ring, whole: true }
+        Lift { node, layers, view, zooming: false, inner, fill, at, taken, ring, whole: true, height }
     }
 
     /// Put the canvas back in `list`, as it was before [`take`].
@@ -149,6 +158,7 @@ pub fn take_or_why(list: &mut DrawList, scale: f32) -> Result<Lift, Option<&'sta
         taken,
         ring: rings,
         whole: false,
+        height: 0.0,
     })
 }
 
@@ -201,7 +211,7 @@ impl Picture {
     /// `r` with its edges on the nearest of the picture's pixels. The same place
     /// comes out a rounding error apart as the window moves; without this, that
     /// error was a strip to draw.
-    fn on_pixels(&self, r: Rect) -> Rect {
+    pub(crate) fn on_pixels(&self, r: Rect) -> Rect {
         let edge = |v: f32, origin: f32| ((v - origin) * self.zoom).round();
         let (x0, y0) = (edge(r.x, self.origin.0), edge(r.y, self.origin.1));
         let (x1, y1) = (edge(r.x + r.w, self.origin.0), edge(r.y + r.h, self.origin.1));
@@ -253,15 +263,19 @@ impl Picture {
         if aliased { alias::plan(&px, self.size) } else { Some(px) }
     }
 
-    /// Whether `rects` can be drawn into it while the display shows the parts
-    /// `seen` of it: nothing drawn or cleared for them is in those. The strip
-    /// scrolling brings in is past what's shown, so a scroll view's one buffer goes
-    /// on being drawn into, rather than each strip into all three in turn.
-    pub fn unseen(&self, rects: &[Rect], aliased: bool, seen: &[PxRect]) -> bool {
-        let over = |a: &PxRect, b: &PxRect| {
-            a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    /// How much of what the display shows of it, the parts `seen`, is drawn or
+    /// cleared for `rects` (through aliases): 0 if none, 1 if all. The strip scrolling
+    /// brings in is past what's shown, so a scroll view's one buffer goes on being
+    /// drawn into, rather than each strip into all three in turn.
+    pub fn in_sight(&self, rects: &[Rect], seen: &[PxRect]) -> f32 {
+        let Some(parts) = self.parts(rects, true) else { return 1.0 };
+        let area = |r: &PxRect| r[2] as f32 * r[3] as f32;
+        let both = |a: &PxRect, b: &PxRect| {
+            let len = |i: usize| (a[i] + a[i + 2]).min(b[i] + b[i + 2]).saturating_sub(a[i].max(b[i])) as f32;
+            len(0) * len(1)
         };
-        self.parts(rects, aliased).is_some_and(|parts| !parts.iter().any(|p| seen.iter().any(|s| over(p, s))))
+        let share = |s: &PxRect| parts.iter().map(|p| both(p, s)).sum::<f32>() / area(s).max(1.0);
+        seen.iter().map(share).fold(0.0, f32::max)
     }
 
     /// The list that draws `layers` into it, at scale 1.
@@ -283,8 +297,8 @@ pub enum Plan {
     Fallback,
     /// Draw `rects` (items' coordinates) of it into a picture at `origin` and
     /// `zoom`: one `fresh` (cleared, nothing kept), or the one it had, brought up
-    /// to date. Then show it ([`show`]).
-    Draw { origin: (f32, f32), zoom: f32, fresh: bool, rects: Vec<Rect> },
+    /// to date. All of `valid` is then drawn. Then show it ([`show`]).
+    Draw { origin: (f32, f32), zoom: f32, fresh: bool, rects: Vec<Rect>, valid: Rect },
 }
 
 /// What to draw into a picture of `size` px for `lift` (drawn at `scale`), the
@@ -310,7 +324,8 @@ pub fn plan(old: Option<&Picture>, lift: &Lift, scale: f32, size: (u32, u32)) ->
                 order_diff(&p.layers, &lift.layers, kept, &mut changed);
                 rects.extend(changed.into_iter().map(|r| r.intersect(&kept)).filter(|r| !r.is_empty()));
             }
-            return Plan::Draw { origin: p.origin, zoom: p.zoom, fresh: false, rects: merged(rects) };
+            let rects = merged(rects);
+            return Plan::Draw { origin: p.origin, zoom: p.zoom, fresh: false, rects, valid: want };
         }
     }
     // A new picture at this zoom, what's shown in its middle, on whole pixels so
@@ -323,7 +338,8 @@ pub fn plan(old: Option<&Picture>, lift: &Lift, scale: f32, size: (u32, u32)) ->
         origin = (origin.0.round(), origin.1.round());
     }
     let extent = Rect { x: origin.0, y: origin.1, w: w / zoom, h: h / zoom };
-    Plan::Draw { origin, zoom, fresh: true, rects: vec![want.intersect(&extent)] }
+    let valid = Picture::blank(lift, size, origin, zoom).on_pixels(want);
+    Plan::Draw { origin, zoom, fresh: true, rects: vec![want.intersect(&extent)], valid }
 }
 
 /// Where the plane shows `p` for `lift` (drawn at `scale`): the source
@@ -347,13 +363,12 @@ pub fn show(p: &Picture, lift: &Lift, scale: f32) -> ([f32; 4], [i32; 4]) {
 /// After drawing `plan` (a [`Plan::Draw`]) for `lift`: the picture the buffer
 /// then holds, `old` being what it held.
 pub fn drawn(old: Option<Picture>, plan: &Plan, lift: &Lift, size: (u32, u32)) -> Option<Picture> {
-    let Plan::Draw { origin, zoom, fresh, .. } = plan else { return old };
-    let want = lift.shown().expand(AHEAD);
+    let Plan::Draw { origin, zoom, fresh, valid, .. } = plan else { return old };
     let mut p = match old {
         Some(p) if !fresh => p,
         _ => Picture::blank(lift, size, *origin, *zoom),
     };
-    p.valid = p.on_pixels(want);
+    p.valid = *valid;
     p.layers = lift.layers.clone();
     Some(p)
 }
@@ -567,7 +582,7 @@ fn contains(outer: &Rect, inner: &Rect) -> bool {
 }
 
 /// What of `r` isn't in `v`: up to four rectangles.
-fn minus(r: Rect, v: Rect) -> Vec<Rect> {
+pub(crate) fn minus(r: Rect, v: Rect) -> Vec<Rect> {
     let both = r.intersect(&v);
     if both.is_empty() || r.is_empty() {
         return if r.is_empty() { Vec::new() } else { vec![r] };
@@ -683,22 +698,23 @@ mod tests {
             taken: Vec::new(),
             ring: 0,
             whole: false,
+            height: 0.0,
         }
     }
 
-    /// A strip past what's on screen can be drawn into the buffer on screen; one
-    /// that reaches into it can't, nor can the whole picture.
+    /// A strip past what's on screen touches none of it; one that reaches in does.
     #[test]
-    fn only_whats_out_of_sight_is_drawn_into_the_buffer_on_screen() {
+    fn what_a_draw_touches_of_whats_on_screen_is_counted() {
         let l = lift(Affine::translate(10.0, 20.0), false);
         let p = Picture::blank(&l, (640, 512), (0.0, 0.0), 1.0);
         let strip = |y: f32| [Rect { x: 0.0, y, w: 640.0, h: 48.0 }];
         let seen = [[0, 100, 640, 200], [0, 52, 640, 200]];
-        assert!(p.unseen(&strip(300.0), true, &seen));
-        assert!(p.unseen(&strip(4.0), true, &seen), "just above");
-        assert!(!p.unseen(&strip(299.0), true, &seen));
-        assert!(!p.unseen(&strip(5.0), true, &seen), "still on screen until the flip");
-        assert!(!p.unseen(&[Rect { x: 0.0, y: 0.0, w: 640.0, h: 500.0 }], true, &[]), "all of it");
+        assert_eq!(p.in_sight(&strip(300.0), &seen), 0.0);
+        assert_eq!(p.in_sight(&strip(4.0), &seen), 0.0, "just above");
+        assert!(p.in_sight(&strip(299.0), &seen) > 0.0);
+        assert!(p.in_sight(&strip(5.0), &seen) > 0.0, "still on screen until the flip");
+        assert_eq!(p.in_sight(&strip(120.0), &seen), 0.24);
+        assert_eq!(p.in_sight(&[Rect { x: 0.0, y: 0.0, w: 640.0, h: 500.0 }], &[]), 1.0, "all of it");
     }
 
     fn at(x: f32, y: f32, zoom: f32) -> Affine {
@@ -714,7 +730,7 @@ mod tests {
         let size = (400, 300);
         let first = lift(at(10.0, 20.0, 1.0), false);
         let plan1 = plan(None, &first, 1.0, size);
-        let Plan::Draw { origin, zoom, fresh: true, rects } = &plan1 else { panic!("{plan1:?}") };
+        let Plan::Draw { origin, zoom, fresh: true, rects, .. } = &plan1 else { panic!("{plan1:?}") };
         assert_eq!((*origin, *zoom), ((-100.0, -100.0), 1.0));
         assert_eq!(rects, &vec![Rect { x: -32.0, y: -32.0, w: 264.0, h: 164.0 }]);
         let p = drawn(None, &plan1, &first, size).unwrap();
@@ -729,7 +745,8 @@ mod tests {
                 origin: (-100.0, -100.0),
                 zoom: 1.0,
                 fresh: false,
-                rects: vec![Rect { x: 232.0, y: -32.0, w: 10.0, h: 164.0 }]
+                rects: vec![Rect { x: 232.0, y: -32.0, w: 10.0, h: 164.0 }],
+                valid: Rect { x: -22.0, y: -32.0, w: 264.0, h: 164.0 },
             }
         );
         let p2 = drawn(Some(p.clone()), &plan2, &panned, size).unwrap();
@@ -737,7 +754,13 @@ mod tests {
         // Not moved: nothing to draw.
         assert_eq!(
             plan(Some(&p2), &panned, 1.0, size),
-            Plan::Draw { origin: (-100.0, -100.0), zoom: 1.0, fresh: false, rects: Vec::new() }
+            Plan::Draw {
+                origin: (-100.0, -100.0),
+                zoom: 1.0,
+                fresh: false,
+                rects: Vec::new(),
+                valid: p2.valid,
+            }
         );
 
         // Pinching in: the same picture, shown scaled up (half as much of it).

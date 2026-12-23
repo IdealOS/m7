@@ -61,6 +61,7 @@ pub mod overlay;
 pub mod pacing;
 pub mod paragraphs;
 pub mod paths;
+pub mod pictures;
 pub mod printing;
 pub mod prompt;
 pub mod render;
