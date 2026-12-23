@@ -67,6 +67,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 /// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
+/// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
 /// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
 /// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
 /// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
@@ -87,7 +88,8 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// `open` and `open_file` import one file as an import does, unless a
 /// document of the same contents is there already, and then ask session to
 /// open that document, which grants the app it opens in only that document.
-/// They count as an import while they run, so they wait for none.
+/// They count as an import while they run, so they wait for none. `import_file`
+/// is `open_file` without the opening, for files of up to [`MAX_IMPORT_FILE_BYTES`].
 ///
 /// `save_pdf` keeps the PDF printd made of what an app shows, when the user chose
 /// Save as PDF in the print dialog. Its document is as an imported file's is, unless one of
@@ -119,6 +121,7 @@ pub mod method {
     pub const FIND_COVERS: &str = "find_covers";
     pub const OPEN: &str = "open";
     pub const OPEN_FILE: &str = "open_file";
+    pub const IMPORT_FILE: &str = "import_file";
     pub const SAVE_PDF: &str = "save_pdf";
     pub const COPY_FILE: &str = "copy_file";
     pub const READ_TEXT: &str = "read_text";
@@ -220,6 +223,9 @@ pub fn mime_of(name: &str) -> &'static str {
 /// most 25 MB).
 pub const MAX_OPEN_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
+/// The largest file `import_file` takes, in bytes: a video of some minutes.
+pub const MAX_IMPORT_FILE_BYTES: u64 = 1024 * 1024 * 1024;
+
 /// Params of `open`: file `path` of `source`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -228,7 +234,7 @@ pub struct OpenPathParams {
     pub path: String,
 }
 
-/// Params of `open_file`: the file sent with it is called `name` (its
+/// Params of `open_file` and `import_file`: the file sent with it is called `name` (its
 /// extension says its kind) and came `from` somewhere ("Mail"), as its
 /// document's [`Origin`] says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -254,7 +260,7 @@ pub struct SavedPdf {
     pub doc: String,
 }
 
-/// Result of `open` and `open_file`: the file's document.
+/// Result of `open`, `open_file` and `import_file`: the file's document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenResult {

@@ -7129,7 +7129,7 @@
       "type": "object"
     },
     "OpenFileParams": {
-      "description": "Params of `open_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "description": "Params of `open_file` and `import_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
       "properties": {
         "from": {
           "type": "string"
@@ -7222,7 +7222,7 @@
       "type": "object"
     },
     "OpenResult": {
-      "description": "Result of `open` and `open_file`: the file's document.",
+      "description": "Result of `open`, `open_file` and `import_file`: the file's document.",
       "properties": {
         "doc": {
           "type": "string"
