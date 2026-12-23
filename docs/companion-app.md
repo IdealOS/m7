@@ -66,6 +66,12 @@ Done in the pull request that adds this plan.
 - The compositor's `inspect_input` is for tools, and is off by default. Sharing
   needs an input path of its own that a paired computer can use, that shows in
   the top bar while it's active, and that can't answer permission prompts.
+  *Built:* `control_start` and `control_input`, for the `computers` service alone.
+  While a computer is in control the top bar says "Controlled", and pressing that
+  ends it. Keys and buttons it held are let go however it ends. `computersd` listens
+  (`docs/api.md`). There's no separate pairing: computers of the same vault know each
+  other by a key derived from the vault's, and the user allows each one in Settings,
+  under Mouse.
 - On the Mac, reading the mouse and keyboard needs the Accessibility permission.
 
 ## Not covered

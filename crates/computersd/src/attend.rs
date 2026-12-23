@@ -1,0 +1,218 @@
+//! One connection: the handshake, then a computer that's waiting to be allowed, has
+//! control, or neither.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use bus_client::Stream;
+use computer_link::{Handshake, Link, Peer, Reply, Request, SILENCE};
+use protocol::scene::{self, ControlInputParams, ControlState};
+use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, sleep_until, timeout};
+
+use crate::{Service, now_ms};
+
+/// How long the whole handshake may take.
+const HANDSHAKE: Duration = Duration::from_secs(5);
+/// How long one frame may take to send.
+const SEND: Duration = Duration::from_secs(4);
+/// Frames read ahead of being handled. Past these, the sender waits.
+const AHEAD: usize = 32;
+
+/// See to `socket` until either end hangs up. The error is for the log.
+pub async fn attend(service: &Rc<Service>, socket: TcpStream) -> Result<(), String> {
+    socket.set_nodelay(true).map_err(|e| e.to_string())?;
+    let (mut from, mut to) = socket.into_split();
+    let (link, peer) = timeout(HANDSHAKE, shake(service, &mut from, &mut to))
+        .await
+        .map_err(|_| "it took too long to say who it is")??;
+    // One that's removed while it's connected is gone from the list below.
+    if !service.known.borrow_mut().met(&peer, now_ms()) {
+        return Err("the list of computers is full".into());
+    }
+    service.change();
+    log::info!("computersd: {} connected", peer.name);
+
+    // Frames are read by a task of their own: giving up on half a frame would lose it.
+    let (frames_in, frames) = mpsc::channel(AHEAD);
+    let reading = tokio::task::spawn_local(async move {
+        while let Ok(frame) = read_frame(&mut from).await {
+            if frames_in.send(frame).await.is_err() {
+                return;
+            }
+        }
+    });
+    let mut attending = Attending { service: service.clone(), link, peer, to, wants: false, control: None };
+    let result = attending.run(frames).await;
+    reading.abort();
+    attending.leave();
+    result
+}
+
+async fn shake(
+    service: &Service,
+    from: &mut OwnedReadHalf,
+    to: &mut OwnedWriteHalf,
+) -> Result<(Link, Peer), String> {
+    let shared = service.shared().await.map_err(|e| e.message)?;
+    let mut shake = Handshake::accept(&service.identity, &shared, &service.config.name);
+    shake.read(&read_frame(from).await?).map_err(|e| e.to_string())?;
+    write_frame(to, &shake.write().map_err(|e| e.to_string())?).await?;
+    shake.read(&read_frame(from).await?).map_err(|e| e.to_string())?;
+    shake.finish().map_err(|e| e.to_string())
+}
+
+/// The compositor's `control_start`, and which `control` it said that is.
+struct Control {
+    stream: Stream,
+    id: u64,
+}
+
+struct Attending {
+    service: Rc<Service>,
+    link: Link,
+    peer: Peer,
+    to: OwnedWriteHalf,
+    /// It asked for control, and hasn't got it because the user must allow it.
+    wants: bool,
+    control: Option<Control>,
+}
+
+impl Attending {
+    async fn run(&mut self, mut frames: mpsc::Receiver<Vec<u8>>) -> Result<(), String> {
+        let mut changes = self.service.changes();
+        let mut heard = Instant::now();
+        loop {
+            tokio::select! {
+                frame = frames.recv() => {
+                    let Some(frame) = frame else { return Ok(()) };
+                    heard = Instant::now();
+                    let request = self.link.open(&frame).map_err(|e| e.to_string())?;
+                    self.take(request).await?;
+                }
+                _ = changes.changed() => {
+                    let allowed = {
+                        let known = self.service.known.borrow();
+                        if known.on() { known.allowed(&self.peer.key) } else { None }
+                    };
+                    match allowed {
+                        // Turned off, or removed.
+                        None => {
+                            self.leave();
+                            self.say(&Reply::Ended { reason: "Turned off there".into() }).await?;
+                            return Ok(());
+                        }
+                        Some(true) if self.wants => self.start().await?,
+                        Some(_) => {}
+                    }
+                }
+                part = next_part(&mut self.control) => {
+                    // The compositor says one thing at the start; after that, its end.
+                    if part.is_none_or(|p| p.is_err()) {
+                        self.leave();
+                        self.say(&Reply::Ended { reason: "Ended there".into() }).await?;
+                    }
+                }
+                () = sleep_until(heard + SILENCE) => return Err("it fell silent".into()),
+            }
+        }
+    }
+
+    async fn take(&mut self, request: Request) -> Result<(), String> {
+        match request {
+            Request::Ping => self.say(&Reply::Pong).await,
+            Request::Start if self.control.is_some() => Ok(()),
+            Request::Start => {
+                let allowed = self.service.known.borrow().allowed(&self.peer.key);
+                if allowed == Some(true) {
+                    return self.start().await;
+                }
+                self.wants = true;
+                self.say(&Reply::Waiting).await
+            }
+            Request::Stop => {
+                self.wants = false;
+                self.leave();
+                Ok(())
+            }
+            Request::Input { events } => {
+                // Sent before it heard that control ended.
+                let Some(control) = &self.control else { return Ok(()) };
+                let params = ControlInputParams { control: control.id, events };
+                let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
+                let bus = &self.service.bus;
+                match bus.request("compositor", scene::method::CONTROL_INPUT, params).await {
+                    Ok(v) => {
+                        let state = serde_json::from_value(v).map_err(|e| e.to_string())?;
+                        self.say(&Reply::State { state }).await
+                    }
+                    Err(e) => {
+                        self.leave();
+                        self.say(&Reply::Ended { reason: e.to_string() }).await
+                    }
+                }
+            }
+        }
+    }
+
+    /// Take control for this computer, which is allowed.
+    async fn start(&mut self) -> Result<(), String> {
+        self.wants = false;
+        match self.ask_control().await {
+            Ok((control, state)) => {
+                self.control = Some(control);
+                self.service.set_controlling(Some(&self.peer.key));
+                self.say(&Reply::Started { state }).await
+            }
+            Err(reason) => self.say(&Reply::Ended { reason }).await,
+        }
+    }
+
+    async fn ask_control(&self) -> Result<(Control, ControlState), String> {
+        let bus = &self.service.bus;
+        let mut stream = bus
+            .request_stream("compositor", scene::method::CONTROL_START, Value::Null)
+            .await
+            .map_err(|e| e.to_string())?;
+        let first = stream.next().await.ok_or("The desktop didn't answer")?.map_err(|e| e.to_string())?;
+        let state: ControlState = serde_json::from_value(first).map_err(|e| e.to_string())?;
+        Ok((Control { stream, id: state.control }, state))
+    }
+
+    /// Give up control, if it has it: dropping the stream tells the compositor.
+    fn leave(&mut self) {
+        if self.control.take().is_some() && self.service.is_controlling(&self.peer.key) {
+            self.service.set_controlling(None);
+        }
+    }
+
+    async fn say(&mut self, reply: &Reply) -> Result<(), String> {
+        let frame = self.link.seal(reply).map_err(|e| e.to_string())?;
+        write_frame(&mut self.to, &frame).await
+    }
+}
+
+/// What the compositor says next, or nothing, ever, while it isn't in control.
+async fn next_part(control: &mut Option<Control>) -> Option<Result<Value, bus_client::CallError>> {
+    match control {
+        Some(c) => c.stream.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn read_frame(from: &mut OwnedReadHalf) -> Result<Vec<u8>, String> {
+    let len = from.read_u16().await.map_err(|e| e.to_string())?;
+    let mut frame = vec![0; len.into()];
+    from.read_exact(&mut frame).await.map_err(|e| e.to_string())?;
+    Ok(frame)
+}
+
+async fn write_frame(to: &mut OwnedWriteHalf, frame: &[u8]) -> Result<(), String> {
+    let len = u16::try_from(frame.len()).map_err(|e| e.to_string())?;
+    let out = [&len.to_be_bytes()[..], frame].concat();
+    timeout(SEND, to.write_all(&out)).await.map_err(|_| "it stopped listening")?.map_err(|e| e.to_string())
+}

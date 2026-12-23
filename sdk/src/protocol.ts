@@ -54,6 +54,9 @@ export const CLIP_TYPE = "Clip";
 /** The name the compositor claims. */
 export const COMPOSITOR_SERVICE = "compositor";
 
+/** The name computersd claims. */
+export const COMPUTERS_SERVICE = "computers";
+
 /** The name the database service claims. */
 export const DB_SERVICE = "db";
 
@@ -1128,8 +1131,21 @@ export type Computer = {
   address?: string | null;
 };
 
+/** Params of `allow` and `remove`. */
+export type ComputerParams = { key: string };
+
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
+
+/** Result of `status`, and each part of `watch`. */
+export type ComputersStatus = {
+  /** Whether it's on, which it stays when the device restarts. */
+  on: boolean;
+  /** Those allowed, and those waiting to be, oldest first. */
+  computers: LendingComputer[];
+  /** Why it isn't listening although it's on. */
+  problem?: string | null;
+};
 
 /** `connect_bluesky`'s params. */
 export type ConnectBlueskyParams = {
@@ -1173,6 +1189,44 @@ export type Connection = {
   device: string;
   /** Its IPv4 address, with prefix length, if it has one yet. */
   ip4?: string | null;
+};
+
+/** One event of `control_input`. Distances are in logical pixels. */
+export type ControlEvent =
+  /** The pointer goes to a point: where it comes in from the other screen. */
+  | { kind: "move"; x: number; y: number }
+  /** The pointer moves by this much. */
+  | { kind: "motion"; dx: number; dy: number }
+  /** A button goes down or comes up where the pointer is. */
+  | { kind: "button"; button: InputButton; pressed: boolean }
+  /** Positive `dy` moves content up. */
+  | { kind: "scroll"; dx: number; dy: number }
+  /** A key goes down (again, for a repeat) or comes up, named as in `Key`. */
+  | { kind: "key"; key: string; pressed: boolean }
+  /** The modifier keys held are these now. */
+  | InputMods;
+
+/** Params of `control_input`: what the computer in control did, in order. */
+export type ControlInputParams = {
+  /** As `control` said. */
+  control: number;
+  events: ControlEvent[];
+};
+
+/** Each part of `control_start`, and the result of `control_input`. */
+export type ControlState = {
+  /**
+   * What each `control_input` says, so a computer that lost control can't go on.
+   * 0 once control has ended.
+   */
+  control: number;
+  /** Where the pointer is, and the screen's size, in logical pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** A prompt waits for the person at the screen: presses and keys go nowhere. */
+  prompt: boolean;
 };
 
 /** Result of `copy_file`. */
@@ -2287,6 +2341,19 @@ export type LanguageParams = {
 
 /** Something an exported file doesn't have as it is on screen, and how many. */
 export type LeftOut = { what: string; count: number };
+
+/** A computer that has asked for control. */
+export type LendingComputer = {
+  /** Its public key, in hex. */
+  key: string;
+  /** What it calls itself. */
+  name: string;
+  allowed: boolean;
+  /** When it last connected, in milliseconds since the Unix epoch. */
+  seen: number;
+  /** It's in control now. */
+  controlling?: boolean;
+};
 
 /**
  * How audiod evens out loudness between tracks, from their ReplayGain tags. A
@@ -4150,6 +4217,12 @@ export type SessionEvent =
 
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
+
+/** Params of `set`. */
+export type SetParams = {
+  /** Whether to listen. */
+  on: boolean;
+};
 
 /**
  * Params of `set_reset_key`: the public half of the recovery code's reset key, in hex

@@ -84,14 +84,14 @@ fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
     Ok(out)
 }
 
-fn press(button: InputButton, pressed: bool) -> Input {
+pub(crate) fn press(button: InputButton, pressed: bool) -> Input {
     match button {
         InputButton::Primary => Input::Button { pressed },
         InputButton::Secondary => Input::Secondary { pressed },
     }
 }
 
-fn mods_of(m: Option<InputMods>) -> Mods {
+pub(crate) fn mods_of(m: Option<InputMods>) -> Mods {
     let m = m.unwrap_or_default();
     Mods { ctrl: m.ctrl, alt: m.alt, shift: m.shift, logo: m.logo }
 }
@@ -110,7 +110,7 @@ fn held(out: &mut Vec<Input>, mods: Option<InputMods>, body: impl FnOnce(&mut Ve
 }
 
 /// A key by name (`enter`, `left`), or a single character.
-fn named(name: &str) -> Result<Key, String> {
+pub(crate) fn named(name: &str) -> Result<Key, String> {
     let mut chars = name.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
         return Ok(Key::Char(c));

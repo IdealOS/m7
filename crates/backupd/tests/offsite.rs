@@ -603,6 +603,17 @@ async fn two_devices_sync() {
                       "recovery_code": set_up.recovery_code});
     call(&mac, "offsite_setup", join).await.unwrap();
 
+    // Both know each other by the same key, which only computersd is given.
+    let mut keys = Vec::new();
+    for (dir, c) in [("pi", &pi), ("mac", &mac)] {
+        assert_eq!(call(c, "computers_key", Value::Null).await.unwrap_err().code(), "permission_denied");
+        let computers = Client::connect(tmp.0.join(dir).join("bus.sock")).await.unwrap();
+        computers.claim(protocol::computers::SERVICE).await.unwrap();
+        keys.push(call(&computers, "computers_key", Value::Null).await.unwrap());
+    }
+    assert_eq!(keys[0]["key"].as_str().unwrap().len(), 64);
+    assert_eq!(keys[0], keys[1]);
+
     for c in [&pi, &mac] {
         let status = call(c, "sync_settings", on.clone()).await.unwrap();
         assert_eq!((status["on"].clone(), status["types"].clone()), (json!(true), json!(["Todo"])));
