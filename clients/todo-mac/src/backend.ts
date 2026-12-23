@@ -72,6 +72,49 @@ export interface FileProgress {
   total: number;
 }
 
+/** The edge of the Mac's screen that leads to the device. */
+export type Edge = "left" | "right" | "top" | "bottom";
+
+/** A device the mouse and keyboard can be lent to. */
+export interface Device {
+  /** What tells it from any other. */
+  key: string;
+  name: string;
+}
+
+/** How far sharing the mouse and keyboard has got (src-tauri/src/control/mod.rs). */
+export type Stage =
+  | "off"
+  | "join"
+  | "permission"
+  | "looking"
+  | "choose"
+  | "connecting"
+  | "waiting"
+  | "ready"
+  | "controlling"
+  | "changed"
+  | "refused";
+
+export interface ControlStatus {
+  on: boolean;
+  edge: Edge;
+  /** The device chosen. */
+  device?: Device;
+  /** Those on the network. */
+  found: Device[];
+  stage: Stage;
+  /** What went wrong, or why the pointer came back. */
+  why?: string;
+}
+
+export interface ControlChange {
+  on?: boolean;
+  edge?: Edge;
+  /** The key of one of those found. */
+  device?: string;
+}
+
 export interface Backend {
   /** The document types it syncs. An iPhone has no notes yet. */
   types(): Promise<string[]>;
@@ -103,6 +146,13 @@ export interface Backend {
   /** Calls `f` when sync brought changes in; returns a function that stops it. */
   onDocsChanged(f: () => void): () => void;
   onSyncStatus(f: (s: SyncStatus) => void): () => void;
+  /** Sharing the mouse and keyboard; null where there's none to share, as on an iPhone. */
+  control(): Promise<ControlStatus | null>;
+  /** How it stands afterwards comes by `onControlStatus`, in order. */
+  setControl(change: ControlChange): Promise<void>;
+  /** Show where macOS lets this app have the mouse and keyboard. */
+  askForControl(): Promise<void>;
+  onControlStatus(f: (s: ControlStatus) => void): () => void;
 }
 
 /** Under Tauri: the app's commands. */
@@ -143,6 +193,15 @@ export async function tauriBackend(): Promise<Backend> {
     onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
     onDocsChanged: (f) => subscribe<null>("docs-changed", () => f()),
     onSyncStatus: (f) => subscribe<SyncStatus>("sync-status", f),
+    // Only a Mac's build has the command.
+    control: () => invoke<ControlStatus>("control_status").catch(() => null),
+    setControl: async (change) => {
+      await invoke("set_control", { change });
+    },
+    askForControl: async () => {
+      await invoke("ask_for_control");
+    },
+    onControlStatus: (f) => subscribe<ControlStatus>("control-status", f),
   };
 }
 
@@ -173,6 +232,8 @@ const OF_KIND: Record<Kind, string[]> = {
 export interface MemoryBackend extends Backend {
   /** A change from another device: as if sync had just brought it in. */
   receive(id: string, patch: Patch | null): void;
+  /** Sharing the mouse and keyboard has got here. */
+  controlIs(s: Partial<ControlStatus>): void;
 }
 
 /** Documents in memory: tests, and the window alone in a browser (`npm run dev`). */
@@ -180,6 +241,7 @@ export function memoryBackend(
   seed: Doc[] = [],
   now: () => number = Date.now,
   library: MemoryLibrary = {},
+  devices: Device[] = [],
 ): MemoryBackend {
   const docs = new Map(seed.map((d) => [d.id, structuredClone(d)]));
   let n = 0;
@@ -212,6 +274,12 @@ export function memoryBackend(
     return links.flatMap(({ $link }) => every((d) => d.id === $link));
   };
   let status: SyncStatus = { joined: false, busy: false };
+  let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
+  const watchers = new Set<(s: ControlStatus) => void>();
+  const controlIs = (s: Partial<ControlStatus>) => {
+    control = { ...control, ...s };
+    for (const f of watchers) f(control);
+  };
   return {
     types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES],
     docs: async () => every((d) => TODO_TYPES.includes(d.type)),
@@ -291,5 +359,17 @@ export function memoryBackend(
       return () => void listeners.delete(f);
     },
     onSyncStatus: () => () => {},
+    control: async () => control,
+    // Every device allows it at once.
+    setControl: async ({ on = control.on, edge = control.edge, device: key }) => {
+      const device = devices.find((d) => d.key === key) ?? control.device;
+      controlIs({ on, edge, device, found: devices, stage: !on ? "off" : device ? "ready" : "choose" });
+    },
+    askForControl: async () => {},
+    onControlStatus: (f) => {
+      watchers.add(f);
+      return () => void watchers.delete(f);
+    },
+    controlIs: (s) => void controlIs(s),
   };
 }

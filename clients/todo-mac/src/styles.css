@@ -779,6 +779,115 @@ button {
   width: 220px;
 }
 
+.devices {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  max-width: 616px;
+  padding: 8px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.devices h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.devices p {
+  margin: 0;
+  line-height: 1.45;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.switch .track {
+  width: 34px;
+  height: 20px;
+  flex: none;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+.switch .track::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #ffffff;
+  transition: translate 0.12s;
+}
+.switch[data-selected] .track {
+  background: var(--accent);
+}
+.switch[data-selected] .track::before {
+  translate: 14px;
+}
+.switch[data-focus-visible],
+.choices [data-focus-visible] {
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.control-state {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.control-state strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choices .react-aria-Label {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.choices.across .options {
+  flex-direction: row;
+  gap: 18px;
+}
+.choices .options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choices .react-aria-Radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.choices .react-aria-Radio .muted {
+  margin: 0;
+}
+.choices .react-aria-Radio::before {
+  content: "";
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+}
+.choices .react-aria-Radio[data-selected]::before {
+  border: 5px solid var(--accent);
+}
+
 .query {
   flex: 1;
   min-height: 0;
@@ -812,7 +921,8 @@ button {
   align-items: center;
   gap: 10px;
 }
-.query-bar .primary-button {
+.query-bar .primary-button,
+.control-state .primary-button {
   display: flex;
   align-items: center;
   gap: 6px;

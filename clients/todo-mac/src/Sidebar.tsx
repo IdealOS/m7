@@ -10,6 +10,7 @@ import {
   Inbox,
   Layers,
   LibraryBig,
+  MonitorSmartphone,
   Music,
   NotebookPen,
   Plus,
@@ -40,15 +41,20 @@ const LIBRARY_ICONS: Record<Section, LucideIcon> = {
 };
 
 interface Props {
-  /** The to-do list showing, or null when it's the notes or the library. */
+  /** The to-do list showing, or null when it's something else. */
   view: View | null;
   onView(v: View): void;
+  /** Whether the notes are showing. */
+  notes: boolean;
   /** Shows the notes, where there are any to show. */
   onNotes?: () => void;
   /** The part of the library showing, if it is. */
   section: Section | null;
   /** Shows part of the library, where there is one. */
   onSection?: (s: Section) => void;
+  devices: boolean;
+  /** Shows the devices, where the mouse and keyboard can be shared with one. */
+  onDevices?: () => void;
   todos: Todo[];
   projects: Project[];
   areas: Area[];
@@ -56,9 +62,10 @@ interface Props {
   onNewProject(): void;
 }
 
-/** The built-in lists, the notes and the library, then the open projects, by area. */
+/** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
-  const { view, onView, onNotes, section, onSection, todos, projects, areas, today, onNewProject } = props;
+  const { view, onView, notes, onNotes, section, onSection, devices, onDevices } = props;
+  const { todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -80,7 +87,7 @@ export function Sidebar(props: Props) {
   return (
     <nav className="sidebar" aria-label="Lists">
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
-      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, view === null && section === null, onNotes)}</ul>}
+      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, notes, onNotes)}</ul>}
       {onSection && (
         <section aria-label="Library">
           <h2 className="nav-heading">Library</h2>
@@ -105,6 +112,7 @@ export function Sidebar(props: Props) {
           </section>
         ),
       )}
+      {onDevices && <ul>{entry("devices", "Devices", MonitorSmartphone, devices, onDevices)}</ul>}
       <Button className="nav-add" onPress={onNewProject}>
         <Plus size={16} aria-hidden /> New Project
       </Button>

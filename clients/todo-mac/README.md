@@ -40,6 +40,11 @@ never use the database at once.
   as a read-only copy, and only if its bytes are a kind the app knows (`media.rs`).
 - **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
   nothing else. They stop after five seconds.
+- **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight
+  over the home network (`src-tauri/src/control`, `docs/companion-app.md` section 5). What
+  was chosen is in `control.json`, and the key this Mac is known by is in the Keychain, as
+  the account `computer`. macOS asks for the Accessibility permission, and in the bundled
+  app for the local network.
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 
@@ -95,7 +100,8 @@ npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simul
 To try it without a real vault, run a throwaway one. It prints what the join form
 asks for, shows the pretend device's to-dos and notes, and makes a to-do of each line
 you type (a line starting with `note ` goes at the top of its note instead). It has a
-few made-up photos, a PDF and a sound too:
+few made-up photos, a PDF and a sound too, and a pretend device to lend the mouse and
+keyboard to, which says what it's given:
 
 ```sh
 (cd src-tauri && cargo run --example test-vault -- /tmp/test-vault)
