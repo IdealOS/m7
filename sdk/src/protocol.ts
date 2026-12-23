@@ -1175,6 +1175,44 @@ export type Connection = {
   ip4?: string | null;
 };
 
+/** One event of `control_input`. Distances are in logical pixels. */
+export type ControlEvent =
+  /** The pointer goes to a point: where it comes in from the other screen. */
+  | { kind: "move"; x: number; y: number }
+  /** The pointer moves by this much. */
+  | { kind: "motion"; dx: number; dy: number }
+  /** A button goes down or comes up where the pointer is. */
+  | { kind: "button"; button: InputButton; pressed: boolean }
+  /** Positive `dy` moves content up. */
+  | { kind: "scroll"; dx: number; dy: number }
+  /** A key goes down (again, for a repeat) or comes up, named as in `Key`. */
+  | { kind: "key"; key: string; pressed: boolean }
+  /** The modifier keys held are these now. */
+  | InputMods;
+
+/** Params of `control_input`: what the computer in control did, in order. */
+export type ControlInputParams = {
+  /** As `control` said. */
+  control: number;
+  events: ControlEvent[];
+};
+
+/** Each part of `control_start`, and the result of `control_input`. */
+export type ControlState = {
+  /**
+   * What each `control_input` says, so a computer that lost control can't go on.
+   * 0 once control has ended.
+   */
+  control: number;
+  /** Where the pointer is, and the screen's size, in logical pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** A prompt waits for the person at the screen: presses and keys go nowhere. */
+  prompt: boolean;
+};
+
 /** Result of `copy_file`. */
 export type CopiedFile = {
   /** Its name, without the folders. */

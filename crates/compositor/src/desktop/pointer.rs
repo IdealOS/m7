@@ -208,7 +208,10 @@ impl Desktop {
                     self.list_apps(None);
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
-                shell::Action::StopSharing => self.stop_sharing(None),
+                shell::Action::StopSharing => {
+                    self.stop_control();
+                    self.stop_sharing(None);
+                }
                 shell::Action::Backup => {
                     let url = json!({"url": "settings:backup"});
                     self.request(None, "session", protocol::session::method::OPEN_URL, url);

@@ -100,6 +100,8 @@ fn document() -> Value {
     g.subschema_for::<db::BodiesResult>();
     g.subschema_for::<db::HashParams>();
     g.subschema_for::<db::BlobInfo>();
+    g.subschema_for::<protocol::scene::ControlInputParams>();
+    g.subschema_for::<protocol::scene::ControlState>();
     g.subschema_for::<protocol::scene::PromptParams>();
     g.subschema_for::<protocol::scene::PromptResult>();
     g.subschema_for::<perm::Grant>();

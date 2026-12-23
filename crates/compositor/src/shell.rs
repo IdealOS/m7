@@ -34,7 +34,7 @@ const PREVIOUS: NodeId = 21;
 const PLAY: NodeId = 22;
 const NEXT: NodeId = 23;
 const PLAYING: NodeId = 24;
-const SHARING: NodeId = 25;
+pub(crate) const SHARING: NodeId = 25;
 /// The sharing indicator's width; it sits left of the frame-time readout.
 const SHARING_W: f32 = 150.0;
 /// The notice that backups need looking at; left of the sharing indicator.

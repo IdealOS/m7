@@ -2185,6 +2185,199 @@
       ],
       "type": "object"
     },
+    "ControlEvent": {
+      "description": "One event of `control_input`. Distances are in logical pixels.",
+      "oneOf": [
+        {
+          "description": "The pointer goes to a point: where it comes in from the other screen.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The pointer moves by this much.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "motion",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button goes down or comes up where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton"
+            },
+            "kind": {
+              "const": "button",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Positive `dy` moves content up.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "scroll",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A key goes down (again, for a repeat) or comes up, named as in `Key`.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "key",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "key",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/InputMods",
+          "description": "The modifier keys held are these now.",
+          "properties": {
+            "kind": {
+              "const": "mods",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ControlInputParams": {
+      "description": "Params of `control_input`: what the computer in control did, in order.",
+      "properties": {
+        "control": {
+          "description": "As `control` said.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ControlEvent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "control",
+        "events"
+      ],
+      "type": "object"
+    },
+    "ControlState": {
+      "description": "Each part of `control_start`, and the result of `control_input`.",
+      "properties": {
+        "control": {
+          "description": "What each `control_input` says, so a computer that lost control can't go on.\n0 once control has ended.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "A prompt waits for the person at the screen: presses and keys go nowhere.",
+          "type": "boolean"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "description": "Where the pointer is, and the screen's size, in logical pixels.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "control",
+        "x",
+        "y",
+        "w",
+        "h",
+        "prompt"
+      ],
+      "type": "object"
+    },
     "CopiedFile": {
       "description": "Result of `copy_file`.",
       "properties": {
