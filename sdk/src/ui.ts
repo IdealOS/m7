@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -539,6 +539,14 @@ const ATTACH = Symbol("attach");
 export interface ScrollProps extends StackProps {
   /** Scrolls it from the app: see {@link scrollControl}. */
   control?: ScrollControl;
+  /**
+   * A name for what it shows now, for a view that shows one thing after
+   * another (a browser's pages). When it changes, the view remembers how far
+   * the old one was scrolled, and goes to where the new one was left, or to
+   * its top if it hasn't shown it. Change it together with the content, from
+   * the same signal, so the place isn't cut to the old content's length.
+   */
+  place?: Prop<string>;
 }
 
 /** A column that scrolls (wheel, or drag with momentum) when its content is taller. */
@@ -1264,6 +1272,11 @@ export interface HtmlProps extends Common {
    * page is taken as untrusted, whatever made it says. Never set it for mail,
    * feed items or anything else from outside the app. */
   firstParty?: boolean;
+  /** The page is a website's, shown as a page of its own (Web Lite), made by
+   * simplehtml's `normalize_web`: it's laid out with flexbox, grid and
+   * positioning too. Without it, such a page is laid out as mail is. It gets
+   * nothing else that first-party pages do, and wins over `firstParty`. */
+  webPage?: boolean;
   /** The page from outside the app follows the theme anyway: in a dark one
    * its colours are turned dark, as a help page's are, instead of it being
    * shown on white as a browser would. For pages that are mostly plain text
@@ -2317,6 +2330,14 @@ export interface WindowOptions {
    * Most apps don't open these themselves: `widgetHost` does it for them.
    */
   widget?: { x?: number; y?: number };
+  /**
+   * What the window is showing (a document's id, a page's address), as JSON the
+   * app can show it from again, or undefined for nothing. When the desktop or the
+   * device restarts, the app is started again and gets it from `windowsKept`.
+   * It's called again as the signals it reads change. At most 8 KB; not for
+   * anything secret, as it's written to disk.
+   */
+  keep?: () => unknown;
   /** A widget's top left corner, as it opened and whenever it's dragged. */
   onMoved?: (x: number, y: number) => void;
 }
@@ -2377,6 +2398,36 @@ function followTitle(w: Win, title: () => string, sent: string) {
     last = now;
     w.send({ op: "set", id: CONTENT, props: { title: now } });
   });
+}
+
+/** Keep what `keep` returns with window `w`, each time it changes. */
+function followKeep(w: Win, keep: () => unknown) {
+  let last: string | null = null;
+  effect(() => {
+    const state = JSON.stringify(keep()) ?? null;
+    if (state === last) return;
+    last = state;
+    const params: KeepWindowParams = { window: w.id, state };
+    // Refused (too long, or by an older system), it isn't there after a restart.
+    request("compositor", "keep_window", params).catch(() => {});
+  });
+}
+
+/**
+ * What the app's windows were showing (`WindowOptions.keep`) before a restart of
+ * the desktop or the device, in the order they were opened, with undefined for one
+ * that kept nothing. Empty when the user starts the app, and the second time it's
+ * asked. Windows go back to their places in the order they open, so open them in
+ * this one. The app needs `service:session`.
+ */
+export async function windowsKept(): Promise<unknown[]> {
+  try {
+    const { windows } = await request<KeptResult>("session", "kept");
+    return windows.map((state) => (state == null ? undefined : (JSON.parse(state) as unknown)));
+  } catch {
+    // No session (run by hand), or an older one: it starts afresh.
+    return [];
+  }
 }
 
 /** Say what actions node `id` does, following them if they're a function, and run
@@ -2480,6 +2531,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
               if (options.actions !== undefined) declare(opened, CONTENT, options.actions);
               appMenu(opened, options);
+              if (options.keep) followKeep(opened, options.keep);
               if (typeof title === "function") followTitle(opened, title, firstTitle);
               if (typeof style === "function") followStyle(style, firstStyle ?? "", setStyle);
             } finally {

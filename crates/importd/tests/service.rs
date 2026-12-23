@@ -277,11 +277,10 @@ async fn files_come_in_once_as_documents_and_blobs() {
         pages.iter().all(|p| p.data["document"]["$link"] == readme.id.as_str()),
         "each links to its Document"
     );
-    let found =
-        c.request(protocol::db::SERVICE, "search", json!({"text": "tomatoes", "type": "DocumentText"}));
-    let found: Vec<Doc> = serde_json::from_value(found.await.unwrap()["docs"].clone()).unwrap();
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].data["page"], 2, "search finds the page");
+    let search = json!({"text": "tomatoes", "type": "DocumentText", "fields": ["page"]});
+    let found = c.request(protocol::db::SERVICE, "search", search).await.unwrap();
+    assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(found["docs"][0]["data"], json!({"page": 2}), "search finds the page");
     let locked = documents.iter().find(|d| d.data["source"]["path"] == "Papers/locked.pdf").unwrap();
     assert_eq!((locked.data["locked"].clone(), locked.data["title"].clone()), (json!(true), json!("locked")));
     assert!(
@@ -886,6 +885,37 @@ async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
     let e = send(b"not a pdf".to_vec(), "fake.pdf").await.unwrap_err();
     assert!(e.to_string().contains("not a PDF"), "{e}");
     assert_eq!(opened.lock().unwrap().len(), 4);
+}
+
+/// `import_file` imports a file backupd sends, and opens nothing.
+#[tokio::test]
+async fn a_file_sent_from_another_computer_is_imported_and_not_opened() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-sent-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let backup = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    backup.claim(protocol::backup::SERVICE).await.unwrap();
+    let send = async |who: &Client, bytes: &[u8], name: &str| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"name": name, "from": "Josh's Mac"});
+        who.request_with(protocol::import::SERVICE, "import_file", params, vec![fd], None).await
+    };
+    let readme = pdf::sample::pdf(&pdf::sample::Spec::default());
+    assert_eq!(send(&c, &readme, "readme.pdf").await.unwrap_err().code(), "permission_denied");
+
+    // Session isn't running: opening it would fail.
+    let doc = send(&backup, &readme, "readme.pdf").await.unwrap().result["doc"].clone();
+    let made = docs(&c, "Document").await.pop().unwrap();
+    assert_eq!(doc, made.id.as_str());
+    assert_eq!(made.data["source"]["from"], "Josh's Mac");
+    assert_eq!(send(&backup, &readme, "again.pdf").await.unwrap().result["doc"], doc);
+
+    // Refused for good, and another can be sent after it.
+    let e = send(&backup, b"PK", "archive.zip").await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+    assert!(e.to_string().contains("isn't a kind of file"), "{e}");
+    send(&backup, &readme, "readme.pdf").await.unwrap();
 }
 
 /// `save_pdf` makes the same document of a PDF as importing its file does, for printd

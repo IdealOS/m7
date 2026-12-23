@@ -61,8 +61,8 @@ lives in blobs, named by their SHA-256.
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
 | `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
-| `query` | a query (below) | `{docs}` |
-| `search` | `{text, type?, limit?}` | `{docs}`: every word matches |
+| `query` | a query (below) | `{docs}`; `limit_exceeded` if the answer is over 4 MiB, the most a bus message holds (`search` and `find` too): ask for fewer documents or only some `fields`, or use `watch`, whose result comes in parts |
+| `search` | `{text, type?, limit?, fields?}` | `{docs}`: every word matches; each has its id, type, title, a snippet and the `fields` asked for |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
 | `links` | `{id}` | `{outgoing, incoming}` |
 | `history` | `{id}` | `{versions}`: each change, with `pinned` |
@@ -91,7 +91,9 @@ the restore point methods need the `storage` capability.
 that made a document, and `$id` one document by its id (to follow it with
 `watch`) or a list of up to 10,000 ids; `{"$created": {"$gte": t}}` and `$updated`
 compare when a document was made or last changed (milliseconds since the epoch). `orderBy` takes field paths, and `$updated` and `$created` for when a
-document last changed and when it was made.
+document last changed and when it was made. Documents alike in every key go by
+when they were made, in the last key's direction: newest first after a `desc`
+key, and oldest first after an `asc` one, or with no `orderBy`.
 
 **Links and blobs** live in document data: `{"$link": "<id>"}` and `{"$blob":
 "<sha-256>"}`. A blob must be stored before a document refers to it.
@@ -138,8 +140,8 @@ Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
 ### sql: read-only SQL over email, contacts and music
 
 `request("db", "sql", {sql, limit?})` answers `{columns, rows, truncated}`. It
-runs one SQLite statement that only reads, over three views of live documents,
-shaped like the tables the on-device model learned to write SQL for:
+runs one SQLite statement that only reads, over views of live documents. The first
+three are shaped like the tables the on-device model learned to write SQL for:
 
 - `emails (id, sender_name, sender_address, subject, date, is_read, is_starred, category)`:
   `date` as `'YYYY-MM-DD HH:MM'` local time; `category` is `sent` for mail with
@@ -147,13 +149,20 @@ shaped like the tables the on-device model learned to write SQL for:
 - `contacts (id, name, email, phone, birthday, city)`: the first email, phone and
   address city.
 - `tracks (id, title, artist, album, genre, year, duration_seconds, play_count)`.
+- `photos (id, caption, taken, camera, width, height, latitude, longitude, type)`.
+- `albums (id, name, photo_count)` and `playlists (id, name, track_count)`.
+- `pdfs (id, title, author, subject, summary, pages, created, tags)`.
+- `videos (id, title, duration_seconds, width, height)`.
+- `todos (id, title, notes, day, deadline, completed, tags)`.
+- `notes (id, title, body, format, tags)`.
 
 `emails` reads `email_rows`, a small table dbd keeps in step with every email
 write, so questions over all mail are quick (12,000 emails counted in 10 ms on a
 Pi). `id` is the document's id. Names and words compare without case. Anything else
 (other tables, pragmas, writes, attaching) is refused while the query is
 prepared; it's stopped after 5 s, and at most `limit` rows (200, up to 1,000)
-come back. An app may read a view only if it may read every document of its type.
+come back. A query can't get round that by giving a part of itself a view's name. An
+app may read a view only if it may read every document of its type.
 
 ## backup: backups to a USB drive, and offsite
 
@@ -216,6 +225,13 @@ unless `leave_out_mail` is false; `limit` is the upload rate in bytes a second
 `unreachable`, `refused` (a revoked key or a bad invite code), `full` (the vault's
 quota).
 
+A `SentFile` is a file the user sent from another computer (the Companion app): `{name,
+blob, size?, from?, error?}`. With that type syncing, backupd downloads its blob after each
+round of sync, has importd import it, and deletes the document, which tells the other
+computer that it arrived. One that can't be imported gets an `error` instead, and isn't tried
+again; when the server or importd can't be reached, or an import is running, the next round
+tries again. With two devices in one vault, turn it on for one.
+
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 `restore DRIVE NAME`, `forget-drives`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
 `offsite now`, `offsite test [keep]`, `offsite mail leave-out|include`, `offsite limit BYTES`.
@@ -235,6 +251,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `save_text` | `{serial, name, text}` | null: a new file at the top of that USB drive (the Passwords app only) |
 | `delete_text` | `{serial, path}` | null: a `.csv` or `.json` file on that USB drive is deleted (the Passwords app only) |
 | `save_pdf` | `{title, from}` and the PDF as a descriptor | `{doc}`: a PDF printd made, stored as an imported one is (printd only) |
+| `import_file` | `{name, from}` and a file as a descriptor | `{doc}`: a file of at most 1 GB sent from another computer, imported (backupd only) |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
@@ -523,6 +540,33 @@ bounded, error codes ones it knows. (A helper taken over by a hostile server
 could still use that one signature on a login it relays elsewhere; it gets one
 per connection.)
 
+## computers: another computer's mouse and keyboard
+
+`computersd` lets the user's other computers control this one, as if their mouse
+and keyboard were plugged in here (#1284, epic #1279). Apps need
+`service:computers`, which Settings has.
+
+| method | params | result |
+|--------|--------|--------|
+| `status` | none | `{on, problem?, computers: [{key, name, allowed, controlling, seen}]}` |
+| `watch` | none, streamed | the same, now and on each change |
+| `set` | `{on}` | the status; `not_set_up` if there's no vault (offsite backup isn't set up) |
+| `allow` | `{key}` | the status |
+| `remove` | `{key}` | the status; ends that computer's control |
+
+While it's on it listens on TCP port 7381, to addresses of a home network only, and
+answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
+`crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
+so a computer that doesn't sync with this one is refused at its first message. One
+that does is listed under its own key, and waits until the user allows it. At most
+16 are listed.
+
+An allowed computer asks for control, and computersd passes its input to the
+compositor (`control_start` and `control_input`, for this service alone). The top bar
+says "Controlled" meanwhile, and pressing that ends it. It ends too when the
+connection closes or is silent for 4 seconds, and held keys and buttons are let go.
+Shared input can't answer a permission prompt.
+
 ## model: the on-device language model
 
 `modeld` runs on-device models: in the background it reads scanned PDFs (OCR),
@@ -603,7 +647,10 @@ removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 `speechd` turns text into speech on the device and has audiod play it, as its
 `sound` (so music pauses while it's heard), and turns speech into text. Apps need
-`service:speech`; Voice Lab (a developer tool) is the one that uses it.
+`service:speech`; Voice Lab (a developer tool) is the one that uses it. The
+compositor does too, for Speak Selection in the Edit menu and on a secondary click on
+text (the action `speak`): it says what's selected with `heart`, longer text in parts
+of up to 2,000 bytes one after another, and the item is Stop Speaking until it ends.
 
 | method | params | result |
 | --- | --- | --- |
@@ -1139,6 +1186,9 @@ sandboxed `app-host`.
 | `about` | none | session's build stamp; each system binary's path, size, file time and build stamp; the third-party crates (from Cargo.lock); the displays plugged in (from /sys/class/drm, named from their EDID) | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
+| `windows` | `{workspace, windows}`: each app window's app, place, size and state, bottom to top | null | the compositor |
+| `saved_windows` | none | the same, as last reported: the windows of the apps session is starting again | the compositor |
+| `kept` | none | `{windows}`: what each window the app had before a restart kept (`keep_window`), in the order they opened, null for nothing; once, and empty unless session started the app again after a restart | apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 
 Every binary that uses the bus carries a build stamp, `{version, branch, commit,
@@ -1147,13 +1197,22 @@ committed}`, in an ELF section of its own (`.idealos_build`, see
 it. A device build gets the branch and commit from `build-stamp.env`, which
 `tools/_vm.sh` writes beside the source it syncs to the build VM.
 
+Apps with windows open when session, the compositor or the device restarts are
+started again, and their windows open where they were: same place, size,
+workspace and order, maximized or minimized as before. The app itself starts
+afresh, showing what it shows whenever it starts. session keeps the
+compositor's last `windows` report in `/data/session/windows.json` (or where
+session.conf's `windows PATH` line says). If session or the compositor dies
+within a minute of starting them, they stay closed the next time.
+
 `open` shows a document in the app whose manifest lists its type in `opens`
 (the first by app id, if several do), and starts the app if it isn't running.
 An app may open only a document it can read itself. The app is granted read
 access to that one document (`{"type": T, "access": ["read"], "filter": {"$id":
 DOC}}`, in the audit log like any grant), so the Reader needs no standing grant
-to read every PDF. The app hears of each document on its `opens` stream; those
-opened before it listens wait for it (at most 16).
+to read every PDF. It keeps its access to the 500 documents opened in it last;
+opening an older one grants it again. The app hears of each document on its
+`opens` stream; those opened before it listens wait for it (at most 16).
 
 `open_url` shows an `https:` or `http:` address in the app whose manifest lists
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
@@ -1177,6 +1236,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
+| `keep_window` | `{window, state}` | null; keeps a string (at most 8 KB; null for none) of what one of the app's own windows is showing, for `session`'s `kept` to hand back after a restart. The SDK's `openWindow({keep})` and `windowsKept()` |
 | `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
@@ -1651,8 +1711,10 @@ own, sent with `open_window`. Layout stays in props.
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.gpu_overlap` (start the next frame while the GPU still draws this one;
-  on without the document, on the Pi 4 only, and not while someone watches
-  the shared screen),
+  on without the document, only where the GPU's driver can give the display a fence
+  to wait for, as on the Pi 4, and not while someone watches
+  the shared screen), and `display.late_input` (start each frame just before it's due,
+  so it's drawn from newer input; off without the document, KMS only),
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),
@@ -1886,7 +1948,7 @@ rounds its top corners only.
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.
 Edit is a submenu of the editing [actions](keymap.md): Undo, Redo, Cut,
-Copy, Paste and Select All, each with its keys beside it. Each does what its keys do where the focus is
+Copy, Paste, Select All and Speak Selection, each with its keys beside it. Each does what its keys do where the focus is
 (the compositor's editing in a text widget, a terminal's copy and paste, a
 read-only selection's copy, or else the app's `cut`, `copy` and `paste` events
 or the action it declares, and `onKey` for the rest), and is dimmed when it couldn't act: nothing
@@ -1947,8 +2009,9 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Database** (`db.`): `query(q)`, `get(id)`, `put(type, data)`, `update(id,
   patch)`, `remove(id)` (giving the change set), `undo(changeSet)`, `splice(id,
   path, at, del, insert)`, `history(id)`, `at(id, changeSet)`, `pin(id,
-  changeSet, pinned?)`, `links(id)`, `search(text, {type?, limit?})`, `find(text,
-  {types?, limit?, fields?})` (type-ahead hits), and
+  changeSet, pinned?)`, `links(id)`,
+  `search(text, {type?, limit?, fields?})`, `find(text, {types?, limit?,
+  fields?})` (type-ahead hits), and
   `live(q)`: a
   signal of the query's result that stays current (`ready()`, `error()`,
   `close()`).

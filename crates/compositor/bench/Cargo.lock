@@ -377,6 +377,7 @@ dependencies = [
 name = "compositor"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "bus-client",
  "bytemuck",
  "drawing",
@@ -2446,7 +2447,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=1be8856ea01fe66a9f68df9288725b35b86ffe80#1be8856ea01fe66a9f68df9288725b35b86ffe80"
+source = "git+https://github.com/IdealOS/simplehtml?rev=9ab1e133d9a46d7f9ef4d7815aa188f4f77c3c0a#9ab1e133d9a46d7f9ef4d7815aa188f4f77c3c0a"
 dependencies = [
  "html5ever",
  "rustc-hash 2.1.4",
@@ -2459,7 +2460,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=1be8856ea01fe66a9f68df9288725b35b86ffe80#1be8856ea01fe66a9f68df9288725b35b86ffe80"
+source = "git+https://github.com/IdealOS/simplehtml?rev=9ab1e133d9a46d7f9ef4d7815aa188f4f77c3c0a#9ab1e133d9a46d7f9ef4d7815aa188f4f77c3c0a"
 dependencies = [
  "simplehtml",
 ]

@@ -387,6 +387,8 @@ impl Desktop {
                     self.edit(node, |e| Some(e.insert(&text)));
                 }
             }
+            // Not the widget's: see `speaking`.
+            EditCmd::Speak => {}
         }
     }
 

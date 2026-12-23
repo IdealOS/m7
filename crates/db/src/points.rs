@@ -28,7 +28,7 @@ use crate::import::{assemble, hold_unsent, insert_doc};
 use crate::retention::DAY_MS;
 use crate::{
     Before, Error, Result, Store, change_set, delete_row, invalid, load, log_change, log_state, loro_json,
-    now_ms, refs, restore_row, sha256, sync, write_tx,
+    now_ms, refs, restore_row, schemas, sha256, sync, write_tx,
 };
 
 /// The file restore points are kept in.
@@ -513,7 +513,7 @@ impl Store {
             let doc = load(&tx, row, peer)?;
             let before = Before::of(&doc);
             if loro_json::read(&doc) != was {
-                loro_json::replace(&loro_json::data(&doc), &was)?;
+                loro_json::replace(&loro_json::data(&doc), &was, schemas::text_fields(&doc_type))?;
                 doc.commit();
                 if loro_json::read(&doc) != was {
                     return invalid(format!("document {} couldn't be put back as it was", parts.id));
@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(s.store.get(&erased).unwrap().data["title"], "c");
         assert_eq!(s.store.get(&letter).unwrap().data["subject"], "new");
         assert_eq!(s.store.get(&made_since).unwrap().data["title"], "new");
-        assert_eq!(s.store.search("b", Some("Note"), 10).unwrap().len(), 1, "search has it again");
+        assert_eq!(s.store.search("b", Some("Note"), 10, &[]).unwrap().len(), 1, "search has it again");
         // Again: nothing to do, and no change set for it.
         let again = s.back(taken.taken);
         assert_eq!(again, WentBack { same: 4, ..WentBack::default() });

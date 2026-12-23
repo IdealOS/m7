@@ -28,6 +28,7 @@
 
 pub mod drives;
 pub mod health;
+pub mod incoming;
 pub mod offsite;
 pub mod set;
 
@@ -39,12 +40,12 @@ use std::time::Duration;
 use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, OffsiteBackedUp,
-    OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
-    OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
+    BackedUp, BackupStatus, BackupsResult, Busy, ComputersKey, Doing, Drive, DriveParams, GoBackToParams,
+    OffsiteBackedUp, OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams,
+    OffsiteStatus, OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
     SyncSettingsParams, SyncStatus, WentBack, code, method,
 };
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, StatsResult};
 use protocol::passwords::{self, RestoredVault};
 use protocol::progress::Progress;
@@ -133,6 +134,8 @@ struct Service {
     offsite_lock: tokio::sync::Mutex<()>,
     /// Held during a sync round.
     sync_lock: tokio::sync::Mutex<()>,
+    /// Held while files sent from another computer are imported.
+    incoming_lock: tokio::sync::Mutex<()>,
 }
 
 impl From<offsite::Error> for BusError {
@@ -633,6 +636,16 @@ impl Service {
         }
     }
 
+    /// `computers_key`, for computersd alone.
+    async fn computers_key(&self, from: Option<Sender>) -> Result<Value, BusError> {
+        if from != Some(Sender::Service(protocol::computers::SERVICE.into())) {
+            return Err(error(bus_code::PERMISSION_DENIED, "only the computers service may have that key"));
+        }
+        let keys = self.offsite_keys().await?;
+        let keys = keys.ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        Ok(to_value(ComputersKey { key: hex::encode(*keys.vault.computers_key()) }))
+    }
+
     /// Fill in the offsite status from the record and secretsd, at startup.
     async fn load_offsite(&self) {
         let path = self.offsite_record();
@@ -980,10 +993,7 @@ impl Service {
             }
         });
         if self.status().sync.on {
-            let this = self.clone();
-            tokio::spawn(async move {
-                let _ = this.sync_now().await;
-            });
+            self.sync_soon();
         }
         Ok(self.status().sync)
     }
@@ -996,18 +1006,30 @@ impl Service {
             .offsite_keys()
             .await?
             .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
-        if let Ok(t) = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await {
-            self.update(|s| s.status.sync.types = t.types);
-        }
+        let types = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await?.types;
+        self.update(|s| s.status.sync.types = types.clone());
         self.update(|s| s.status.sync.busy = true);
         let (path, bus, runtime) =
             (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
         let result = Self::blocking(move || {
-            let state = offsite::state::State::open(&path)?;
-            let cursor: u64 = state.setting("sync_cursor")?.unwrap_or(0);
+            let mut state = offsite::state::State::open(&path)?;
+            // Where files are counts as a type: a build from before it passed those over.
+            let types: Vec<String> = types.into_iter().chain([offsite::files::TYPE.to_owned()]).collect();
+            let cursor = offsite::sync::cursor_for(
+                state.setting("sync_cursor")?.unwrap_or(0),
+                &state.setting::<Vec<String>>("sync_cursor_types")?.unwrap_or_default(),
+                &types,
+            );
             let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
             let mut replica = offsite::sync::DbReplica::new(bus, runtime);
             let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
+            state.add_files(&done.files)?;
+            // The types first: cut short between the two, the old cursor only means
+            // taking some in again.
+            if cursor == 0 {
+                state.set_setting("sync_cursor", &0u64)?;
+            }
+            state.set_setting("sync_cursor_types", &types)?;
             state.set_setting("sync_cursor", &done.cursor)?;
             Ok(SyncRun {
                 at: now_ms(),
@@ -1037,7 +1059,60 @@ impl Service {
                 Err(e) => y.error = Some(e.message.clone()),
             }
         });
+        if result.is_ok() {
+            let this = self.clone();
+            tokio::spawn(async move {
+                this.share_files().await;
+                this.take_in_files().await;
+            });
+        }
         result
+    }
+
+    /// Tell the vault where the files of synced documents are, sending any it hasn't
+    /// got ([`offsite::files::share`]). Not while a backup runs, which sends them too:
+    /// the next round comes in a minute.
+    async fn share_files(self: &Arc<Self>) {
+        let Ok(_held) = self.offsite_lock.try_lock() else { return };
+        let Ok(Some(keys)) = self.offsite_keys().await else { return };
+        let limit = self.status().offsite.limit;
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let path = self.offsite_record();
+        let shared = Self::blocking(move || {
+            let mut state = offsite::state::State::open(&path)?;
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
+            Ok(offsite::files::share(&source, &keys.vault, &keys.client(limit), &mut state)?)
+        })
+        .await;
+        match shared {
+            Ok(0) => {}
+            Ok(n) => log::info!("backupd: told the vault's devices where {n} files are"),
+            Err(e) => log::warn!("backupd: sharing files failed: {}", e.message),
+        }
+    }
+
+    /// Import the files sent from the user's other computers ([`incoming`]), and tell
+    /// those computers at once.
+    async fn take_in_files(self: &Arc<Self>) {
+        let Ok(_held) = self.incoming_lock.try_lock() else { return };
+        if !self.status().sync.types.iter().any(|t| t == incoming::TYPE) {
+            return;
+        }
+        let Ok(Some(keys)) = self.offsite_keys().await else { return };
+        let dir = self.config.state_dir.join("incoming");
+        match incoming::take_in(&self.bus, keys, &self.offsite_record(), &dir).await {
+            Ok(0) => {}
+            Ok(_) => self.sync_soon(),
+            Err(e) => log::warn!("backupd: taking in files sent from another computer failed: {e}"),
+        }
+    }
+
+    /// Another round of sync, in the background.
+    fn sync_soon(self: &Arc<Self>) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let _ = this.sync_now().await;
+        });
     }
 
     /// Start an automatic offsite backup if one is due.
@@ -1147,6 +1222,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         drive_lock: tokio::sync::Mutex::new(()),
         offsite_lock: tokio::sync::Mutex::new(()),
         sync_lock: tokio::sync::Mutex::new(()),
+        incoming_lock: tokio::sync::Mutex::new(()),
     });
     service.load_offsite().await;
     service.load_sync().await;
@@ -1256,6 +1332,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             Incoming::Request { id, method, .. } if method == method::WATCH => {
                 let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
                 let _ = bus.respond(id, Err(e)).await;
+            }
+            // Not a method like the others: apps reach those with `service:backup`.
+            Incoming::Request { id, method, from, .. } if method == method::COMPUTERS_KEY => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let _ = bus.respond(id, service.computers_key(from).await).await;
+                });
             }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());

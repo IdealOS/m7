@@ -126,7 +126,7 @@ mod tests {
         s.undo(kept, "t").unwrap();
         assert!(s.get(&fresh).is_ok());
         // Nothing of it is left behind.
-        for table in ["doc_state", "changes", "doc_versions", "doc_json", "links", "blob_refs"] {
+        for table in ["doc_state", "changes", "doc_versions", "doc_json", "bodies", "links", "blob_refs"] {
             let key = if table == "links" { "src" } else { "doc" };
             let sql = format!("SELECT 1 FROM {table} WHERE {key} NOT IN (SELECT doc FROM documents)");
             assert!(!s.conn.prepare(&sql).unwrap().exists([]).unwrap(), "{table}");

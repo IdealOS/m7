@@ -1187,6 +1187,41 @@
       ],
       "type": "object"
     },
+    "BodiesParams": {
+      "description": "Params of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Keep them apart (true) or in the JSON copy (false) from now on. Left out, it\nonly says how it is.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BodiesResult": {
+      "description": "Result of `bodies`.",
+      "properties": {
+        "apart": {
+          "description": "Whether bodies are, or are being, kept apart from the JSON copy.",
+          "type": "boolean"
+        },
+        "left": {
+          "description": "While documents are being moved there: how many are still to be looked at.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "apart"
+      ],
+      "type": "object"
+    },
     "BrokerErrorCode": {
       "description": "Error codes the broker itself sends. Services may send their own.",
       "oneOf": [
@@ -2035,6 +2070,18 @@
       ],
       "type": "object"
     },
+    "ComputerParams": {
+      "description": "Params of `allow` and `remove`.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
     "ComputersResult": {
       "description": "Result of `computers`: the ones that answered within a second or two, by name.",
       "properties": {
@@ -2046,6 +2093,34 @@
         }
       },
       "required": [
+        "computers"
+      ],
+      "type": "object"
+    },
+    "ComputersStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "computers": {
+          "description": "Those allowed, and those waiting to be, oldest first.",
+          "items": {
+            "$ref": "#/$defs/LendingComputer"
+          },
+          "type": "array"
+        },
+        "on": {
+          "description": "Whether it's on, which it stays when the device restarts.",
+          "type": "boolean"
+        },
+        "problem": {
+          "description": "Why it isn't listening although it's on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on",
         "computers"
       ],
       "type": "object"
@@ -2147,6 +2222,199 @@
         "name",
         "kind",
         "device"
+      ],
+      "type": "object"
+    },
+    "ControlEvent": {
+      "description": "One event of `control_input`. Distances are in logical pixels.",
+      "oneOf": [
+        {
+          "description": "The pointer goes to a point: where it comes in from the other screen.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The pointer moves by this much.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "motion",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button goes down or comes up where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton"
+            },
+            "kind": {
+              "const": "button",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Positive `dy` moves content up.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "scroll",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A key goes down (again, for a repeat) or comes up, named as in `Key`.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "key",
+              "type": "string"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "key",
+            "pressed"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/InputMods",
+          "description": "The modifier keys held are these now.",
+          "properties": {
+            "kind": {
+              "const": "mods",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ControlInputParams": {
+      "description": "Params of `control_input`: what the computer in control did, in order.",
+      "properties": {
+        "control": {
+          "description": "As `control` said.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ControlEvent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "control",
+        "events"
+      ],
+      "type": "object"
+    },
+    "ControlState": {
+      "description": "Each part of `control_start`, and the result of `control_input`.",
+      "properties": {
+        "control": {
+          "description": "What each `control_input` says, so a computer that lost control can't go on.\n0 once control has ended.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "A prompt waits for the person at the screen: presses and keys go nowhere.",
+          "type": "boolean"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "description": "Where the pointer is, and the screen's size, in logical pixels.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "control",
+        "x",
+        "y",
+        "w",
+        "h",
+        "prompt"
       ],
       "type": "object"
     },
@@ -2671,7 +2939,7 @@
       ]
     },
     "DocsResult": {
-      "description": "Result of `query` and `search`.",
+      "description": "Result of `query`.",
       "properties": {
         "docs": {
           "items": {
@@ -3489,7 +3757,7 @@
           "type": "string"
         },
         "granted": {
-          "description": "When, in milliseconds since the Unix epoch.",
+          "description": "When, in milliseconds since the Unix epoch. For a document opened in the\napp, when it was last opened.",
           "format": "int64",
           "type": "integer"
         },
@@ -3511,6 +3779,10 @@
       "properties": {
         "app": {
           "type": "string"
+        },
+        "replace": {
+          "description": "Also take away what tools granted the app before and `rules` (which may\nthen be empty) doesn't list: installing an app passes this, so an update\nreplaces the permissions of the version before. What the user allowed, and\nthe documents session opened in the app, stay.",
+          "type": "boolean"
         },
         "rules": {
           "items": {
@@ -3608,11 +3880,11 @@
       "type": "object"
     },
     "Hit": {
-      "description": "One document `find` found: enough to list it, not the whole document.",
+      "description": "One document `find` or `search` found: enough to list it, not the whole document.",
       "properties": {
         "data": {
           "additionalProperties": true,
-          "description": "The fields asked for in `fields` that it has.",
+          "description": "The fields asked for (`fields`) that it has.",
           "type": "object"
         },
         "id": {
@@ -4908,6 +5180,45 @@
       ],
       "type": "object"
     },
+    "KeepWindowParams": {
+      "description": "Params of `keep_window`: what the asking app's window `window` is showing, in a\nform of the app's own. After a restart, session's `kept` hands it back to the\napp, which can show it again. It goes when the window closes.",
+      "properties": {
+        "state": {
+          "description": "At most `MAX_KEPT` bytes (more is refused, and what was kept before goes\ntoo, being out of date); `None` keeps nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "KeptResult": {
+      "description": "Result of `kept`: what each window the asking app had before the restart was\nkeeping, in the order they opened (`None` for one that kept nothing). Empty if\nthe app was started any other way, or has asked already.",
+      "properties": {
+        "windows": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "windows"
+      ],
+      "type": "object"
+    },
     "KeymapAction": {
       "description": "One of `actions`.",
       "properties": {
@@ -5102,6 +5413,39 @@
       "required": [
         "what",
         "count"
+      ],
+      "type": "object"
+    },
+    "LendingComputer": {
+      "description": "A computer that has asked for control.",
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "controlling": {
+          "default": false,
+          "description": "It's in control now.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "Its public key, in hex.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What it calls itself.",
+          "type": "string"
+        },
+        "seen": {
+          "description": "When it last connected, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "allowed",
+        "seen"
       ],
       "type": "object"
     },
@@ -6785,7 +7129,7 @@
       "type": "object"
     },
     "OpenFileParams": {
-      "description": "Params of `open_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "description": "Params of `open_file` and `import_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
       "properties": {
         "from": {
           "type": "string"
@@ -6878,7 +7222,7 @@
       "type": "object"
     },
     "OpenResult": {
-      "description": "Result of `open` and `open_file`: the file's document.",
+      "description": "Result of `open`, `open_file` and `import_file`: the file's document.",
       "properties": {
         "doc": {
           "type": "string"
@@ -8402,7 +8746,7 @@
           ]
         },
         "orderBy": {
-          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\nkeep creation order.",
+          "description": "Sort keys, most significant first: field paths, or `$updated` and\n`$created` for when a document last changed and when it was made. Ties\ngo by when they were created, in the last key's direction: newest first\nafter a `desc` key, and oldest first after an `asc` one or with no keys.",
           "items": {
             "$ref": "#/$defs/OrderBy"
           },
@@ -9958,6 +10302,13 @@
     "SearchParams": {
       "description": "Params of `search`: documents containing every word of `text`, best first.",
       "properties": {
+        "fields": {
+          "description": "The top-level fields of each document to return in the hit's `data` (none\nwhen empty: a title and a snippet are enough to list it).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "limit": {
           "description": "At most this many (default 100, at most 10,000).",
           "format": "uint32",
@@ -9980,6 +10331,21 @@
       },
       "required": [
         "text"
+      ],
+      "type": "object"
+    },
+    "SearchResult": {
+      "description": "Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`\ndoesn't look at titles apart).",
+      "properties": {
+        "docs": {
+          "items": {
+            "$ref": "#/$defs/Hit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "docs"
       ],
       "type": "object"
     },
@@ -10140,6 +10506,19 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "SetParams": {
+      "description": "Params of `set`.",
+      "properties": {
+        "on": {
+          "description": "Whether to listen.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
       ],
       "type": "object"
     },
@@ -11237,6 +11616,14 @@
         },
         "type": {
           "type": "string"
+        },
+        "updated": {
+          "description": "When it was last changed (ms), if the device it's from said.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -12846,7 +13233,7 @@
       "type": "object"
     },
     "WatchEvent": {
-      "description": "A part of `watch`'s streamed answer.\n\nTo keep a list up to date: drop the `removed` ids, replace the `changed`\ndocuments, append the `added` ones, and then, if `order` is present, sort the\nlist to match it.\n\nA result or change too big for one bus message comes as several parts, each\nbut the last with `more` set (`split`). Applying them one by one\ngives the same list as applying the whole, so a caller may ignore `more`; it\ntells one that waits for the full result (to show a list only once it's all\nthere) to wait for the part without it.",
+      "description": "A part of `watch`'s streamed answer.\n\nTo keep a list up to date: drop the `removed` ids, replace the `changed`\ndocuments, append the `added` ones, and then, if `order` is present, sort the\nlist to match it.\n\nA result or change too big for one bus message comes as several parts, each\nbut the last with `more` set. Applying them one by one\ngives the same list as applying the whole, so a caller may ignore `more`; it\ntells one that waits for the full result (to show a list only once it's all\nthere) to wait for the part without it.",
       "oneOf": [
         {
           "description": "The first part: every matching document, in order.",
@@ -13036,6 +13423,63 @@
       "required": [
         "latitude",
         "longitude"
+      ],
+      "type": "object"
+    },
+    "WebLitePage": {
+      "description": "A page, ready to show.",
+      "properties": {
+        "htmlTree": {
+          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
+        },
+        "pictures": {
+          "description": "The pictures it shows, in order, each once: what to ask `picture` for.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Where it came from, redirects followed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "htmlTree",
+        "pictures"
+      ],
+      "type": "object"
+    },
+    "WebLiteParams": {
+      "description": "What to fetch.",
+      "properties": {
+        "url": {
+          "description": "An `https:` address; an `http:` one is fetched as `https:`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "WebLitePicture": {
+      "description": "A page's picture, kept for about a day.",
+      "properties": {
+        "hash": {
+          "description": "Its blob, for the `html` node's `images`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash"
       ],
       "type": "object"
     },
@@ -13390,6 +13834,92 @@
         }
       ]
     },
+    "WindowLayout": {
+      "description": "The apps' windows as the compositor has them: params of `windows`, and result\nof `saved_windows`. Desktop widgets and floating windows aren't in it.",
+      "properties": {
+        "windows": {
+          "description": "Bottom to top.",
+          "items": {
+            "$ref": "#/$defs/WindowPlace"
+          },
+          "type": "array"
+        },
+        "workspace": {
+          "description": "The workspace shown, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "WindowPlace": {
+      "description": "Where one of an app's windows is.",
+      "properties": {
+        "app": {
+          "description": "The app's id.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maximized": {
+          "type": "boolean"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "nth": {
+          "description": "Which of the app's windows it is, in the order they opened, from 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "description": "What the app keeps with it (`keep_window`), for `kept` to hand back.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "Its content area's size, likewise.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "Its frame's top left corner, in logical pixels: for a maximized window,\nwhere it goes back to.",
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "app",
+        "nth",
+        "x",
+        "y",
+        "width",
+        "height",
+        "workspace"
+      ],
+      "type": "object"
+    },
     "WriteParams": {
       "description": "Params of `write`: bytes for the shell, as text (keys are text, or escape\nsequences, which are too).",
       "properties": {
@@ -13525,6 +14055,10 @@
     "COMPOSITOR_SERVICE": {
       "description": "The name the compositor claims.",
       "value": "compositor"
+    },
+    "COMPUTERS_SERVICE": {
+      "description": "The name computersd claims.",
+      "value": "computers"
     },
     "DB_SERVICE": {
       "description": "The name the database service claims.",
@@ -13854,6 +14388,10 @@
     "WEATHER_SERVICE": {
       "description": "The name weatherd claims.",
       "value": "weather"
+    },
+    "WEBLITE_SERVICE": {
+      "description": "The name weblited claims.",
+      "value": "weblite"
     },
     "WEB_SERVICE": {
       "description": "The name browser-host claims.",

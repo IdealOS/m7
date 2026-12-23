@@ -38,6 +38,11 @@
 //! `stop` ends one and `apps` lists them (see
 //! `protocol::session`). `IDEALOS_APP_HOST` overrides the app-host command.
 //!
+//! The apps with windows open start again after a restart (of session, the
+//! compositor or the device), and the compositor puts their windows back: see
+//! `windows.rs`. What was open is kept in `/data/session/windows.json` on a device,
+//! or where a `windows PATH` line says; elsewhere, only while session runs.
+//!
 //! On SIGTERM it stops every service (SIGTERM, then SIGKILL after a grace period)
 //! and exits, so init can respawn a fresh session without leaving old services
 //! running. `tools/deploy-to-pi` relies on this.
@@ -64,13 +69,16 @@ mod applog;
 mod bus;
 mod log;
 mod open;
+mod windows;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
 use protocol::bus::{BusError, Sender, code};
 use protocol::perm::capability;
-use protocol::session::{AppParams, AppsResult, InfoResult, LanguageParams, TimeZoneParams, method};
+use protocol::session::{
+    AppParams, AppsResult, InfoResult, LanguageParams, TimeZoneParams, WindowLayout, method,
+};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -85,6 +93,13 @@ const HEALTHY_AFTER: Duration = Duration::from_secs(60);
 /// healthy: a missing driver or a bad binary won't fix itself, and the restarts'
 /// output would bury the console shell needed to find out why.
 const GIVE_UP_AFTER: u32 = 5;
+/// The service that shows apps' windows, by its name in the config.
+const COMPOSITOR: &str = "compositor";
+/// Where a device keeps what was open.
+const WINDOWS_FILE: &str = "/data/session/windows.json";
+/// An app that quit this soon before the compositor was seen to have exited quit
+/// because its window went with it.
+const QUIT_WITH_COMPOSITOR: Duration = Duration::from_secs(2);
 /// How long services get to exit after SIGTERM before they are killed.
 /// Interactive shells ignore SIGTERM, so the shell always takes this long.
 const STOP_GRACE: Duration = Duration::from_secs(2);
@@ -131,6 +146,8 @@ struct ServiceSpec {
 struct Config {
     /// Where to keep a copy of everything printed, if anywhere.
     log: Option<std::path::PathBuf>,
+    /// Where to keep which windows are open, if it says.
+    windows: Option<std::path::PathBuf>,
     services: Vec<ServiceSpec>,
 }
 
@@ -151,6 +168,8 @@ struct Service {
     /// Failed `GIVE_UP_AFTER` times in a row: not restarted until a `launch`
     /// request or a new session.
     given_up: bool,
+    /// When it last exited.
+    ended: Option<Instant>,
 }
 
 impl Service {
@@ -166,6 +185,7 @@ impl Service {
             removed: false,
             failures: 0,
             given_up: false,
+            ended: None,
         }
     }
 }
@@ -550,7 +570,7 @@ fn valid_app_id(id: &str) -> bool {
 
 fn parse_config(text: &str) -> Result<Config, String> {
     let mut specs = Vec::new();
-    let mut log = None;
+    let (mut log, mut windows) = (None, None);
     for (n, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
@@ -565,6 +585,14 @@ fn parse_config(text: &str) -> Result<Config, String> {
             if log.replace(std::path::PathBuf::from(path)).is_some() {
                 return Err(format!("line {}: only one log", n + 1));
             }
+            continue;
+        }
+        // A path: a service may be called windows.
+        if let Some(path) = line.strip_prefix("windows").map(str::trim).filter(|p| p.starts_with('/')) {
+            if path.contains(char::is_whitespace) || windows.is_some() {
+                return Err(format!("line {}: expected one `windows /absolute/path`", n + 1));
+            }
+            windows = Some(std::path::PathBuf::from(path));
             continue;
         }
         let (Some(name), Some(restart)) = (words.next(), words.next()) else {
@@ -600,7 +628,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
         }
         specs.push(ServiceSpec { name: name.to_owned(), restart, console, bus: role, argv });
     }
-    Ok(Config { log, services: specs })
+    Ok(Config { log, windows, services: specs })
 }
 
 /// Next backoff after a crash: reset if the service had been healthy, else double.
@@ -824,6 +852,79 @@ fn app_output(
     Ok((write.into(), write2.into()))
 }
 
+/// The compositor exited, and every app's window with it. The apps still running,
+/// and those that quit for want of a window, start again with the next one, except
+/// the ones in `drop`, which are closed.
+fn restart_apps(services: &mut [Service], drop: &[String], now: Instant) {
+    for svc in services.iter_mut().filter(|s| !s.removed) {
+        let bus::Role::App(app) = &svc.spec.bus else { continue };
+        let running = svc.child.as_ref();
+        if drop.contains(app) {
+            svc.removed = true;
+        } else if running.is_some() {
+            svc.relaunch = true;
+            svc.launched = false;
+        } else if svc.ended.is_some_and(|t| now.duration_since(t) < QUIT_WITH_COMPOSITOR) {
+            svc.launched = false;
+            svc.next_start = now;
+        }
+        if let Some(child) = running {
+            // SAFETY: plain kill(2) on a pid we spawned and have not yet reaped.
+            unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+        }
+    }
+}
+
+/// Whether apps can start: the compositor, if there is one, is up and has said
+/// where their windows go.
+fn compositor_ready(services: &[Service], keeper: &windows::Keeper) -> bool {
+    services
+        .iter()
+        .find(|s| s.spec.name == COMPOSITOR)
+        .is_none_or(|s| keeper.ready(s.child.is_some().then(|| s.started.elapsed())))
+}
+
+/// Whether the services that run once, such as installing the bundled apps, are
+/// done: an app started before that would run as it was, or start twice.
+fn set_up(services: &[Service]) -> bool {
+    services
+        .iter()
+        .filter(|s| s.spec.restart == Restart::Never && !s.spec.console && s.spec.name != COMPOSITOR)
+        .all(|s| s.launched && s.child.is_none())
+}
+
+/// The compositor's `windows` and `saved_windows`.
+fn windows_request(
+    keeper: &mut windows::Keeper,
+    from: Option<&Sender>,
+    method: &str,
+    params: Value,
+) -> Result<Value, BusError> {
+    let refuse = |code: &str, message: String| Err(BusError { code: code.into(), message });
+    if !matches!(from, Some(Sender::Service(s)) if s == protocol::scene::SERVICE) {
+        return refuse(code::PERMISSION_DENIED, format!("only the compositor may ask for {method}"));
+    }
+    if method == method::SAVED_WINDOWS {
+        return Ok(json!(keeper.asked()));
+    }
+    match serde_json::from_value::<WindowLayout>(params) {
+        Ok(layout) => {
+            keeper.report(layout, Instant::now());
+            Ok(Value::Null)
+        }
+        Err(e) => refuse(code::BAD_REQUEST, format!("windows: {e}")),
+    }
+}
+
+/// `kept`: what the asking app's windows kept before the restart.
+fn kept_request(keeper: &mut windows::Keeper, from: Option<&Sender>) -> Result<Value, BusError> {
+    let Some(Sender::App { app, .. }) = from else {
+        let message = "only an app's windows keep anything".to_owned();
+        return Err(BusError { code: code::PERMISSION_DENIED.into(), message });
+    };
+    Ok(json!(protocol::session::KeptResult { windows: keeper.take_kept(app) }))
+}
+
 /// Ask every running service to exit, wait up to `STOP_GRACE`, then kill the rest.
 fn stop_all(services: &mut [Service]) {
     for svc in services.iter_mut() {
@@ -870,6 +971,8 @@ fn main() {
         std::process::exit(1);
     });
     let specs = config.services;
+    let device = (started_by_init() && std::path::Path::new("/data").is_dir()).then(|| WINDOWS_FILE.into());
+    let mut keeper = windows::Keeper::load(config.windows.or(device));
     let log = config.log.and_then(|path| match log::Log::start(&path) {
         Ok(log) => {
             say!("logging to {}", path.display());
@@ -903,6 +1006,7 @@ fn main() {
     loop {
         if shutting_down || STOP.load(Ordering::Relaxed) {
             say!("{}, stopping services", if shutting_down { "shutting down" } else { "SIGTERM" });
+            keeper.stopping(services.iter_mut().any(|s| s.spec.name == COMPOSITOR && s.running()));
             stop_all(&mut services);
             if let Some(log) = log {
                 log.finish();
@@ -944,6 +1048,20 @@ fn main() {
                 }
                 if req.method == method::OPENS {
                     todo.extend(opens.listen(req.id, req.from.as_ref(), req.stream));
+                    continue;
+                }
+                if matches!(req.method.as_str(), method::WINDOWS | method::SAVED_WINDOWS) {
+                    let answer = windows_request(&mut keeper, req.from.as_ref(), &req.method, req.params);
+                    if let Err(e) = l.respond(req.id, answer) {
+                        say!("cannot answer {}: {e}", req.method);
+                    }
+                    continue;
+                }
+                if req.method == method::KEPT {
+                    let answer = kept_request(&mut keeper, req.from.as_ref());
+                    if let Err(e) = l.respond(req.id, answer) {
+                        say!("cannot answer kept: {e}");
+                    }
                     continue;
                 }
                 if req.method == method::LOGS {
@@ -1011,7 +1129,26 @@ fn main() {
                 }
             }
         }
+        keeper.tick(Instant::now());
+        let ready = compositor_ready(&services, &keeper);
+        for app in keeper.take_apps(ready && link.is_some() && set_up(&services), Instant::now()) {
+            // One that starts at boot, or with the new compositor, is on its way.
+            if services.iter().any(|s| {
+                s.spec.bus == bus::Role::App(app.clone()) && !s.removed && (s.child.is_some() || !s.launched)
+            }) {
+                continue;
+            }
+            say!("opening {app} again, as it was before the restart");
+            let me = Sender::Service(protocol::session::SERVICE.into());
+            let params = json!({"app": app});
+            let (answer, _) =
+                apply_request(&mut services, Some(&me), method::LAUNCH, params, &app_host, Instant::now());
+            if let Err(e) = answer {
+                say!("cannot open {app} again: {}", e.message);
+            }
+        }
         let mut broker_gone = false;
+        let mut compositor_gone = false;
         for svc in &mut services {
             if let Some(child) = &mut svc.child {
                 match child.try_wait() {
@@ -1020,10 +1157,12 @@ fn main() {
                         say!("{} exited ({status}) after {ran_for:?}", svc.spec.name);
                         svc.note(&logs, format!("exited ({status}) after {:.1}s", ran_for.as_secs_f64()));
                         svc.child = None;
+                        svc.ended = Some(Instant::now());
                         svc.exited(status.success(), ran_for);
                         if svc.spec.bus == bus::Role::Broker {
                             broker_gone = true;
                         }
+                        compositor_gone |= svc.spec.name == COMPOSITOR;
                     }
                     Ok(None) => {}
                     Err(e) => say!("wait {}: {e}", svc.spec.name),
@@ -1035,10 +1174,16 @@ fn main() {
                 // A bus service waits while the broker is down, rather than start
                 // without the connection it needs.
                 && !(svc.spec.bus.adopted() && has_broker && link.is_none())
+                // And an app for the compositor, which its windows need.
+                && (ready || !matches!(svc.spec.bus, bus::Role::App(_)))
             {
                 svc.start(&mut link, log.as_ref(), &logs);
                 svc.launched = true;
             }
+        }
+        if compositor_gone {
+            let drop = keeper.compositor_gone().err().unwrap_or_default();
+            restart_apps(&mut services, &drop, Instant::now());
         }
         if broker_gone {
             link = None;
@@ -1175,6 +1320,60 @@ mod tests {
         assert!(parse_config("log data/session.log").is_err(), "relative path");
         assert!(parse_config("log").is_err());
         assert!(parse_config("log /a\nlog /b").is_err());
+    }
+
+    #[test]
+    fn parses_where_windows_are_kept() {
+        let c = parse_config("windows /data/w.json\nwindows-7 always /bin/x").unwrap();
+        assert_eq!((c.windows, c.services.len()), (Some("/data/w.json".into()), 1));
+        assert_eq!(parse_config("windows always /bin/x").unwrap().services[0].name, "windows");
+        assert!(parse_config("windows /a\nwindows /b").is_err());
+    }
+
+    #[test]
+    fn only_the_compositor_reports_windows() {
+        let mut keeper = windows::Keeper::default();
+        let layout = json!({"workspace": 2, "windows": []});
+        for from in [tool(), Some(Sender::App { app: "org.x.evil".into(), conn: 9 }), None] {
+            for m in [method::WINDOWS, method::SAVED_WINDOWS] {
+                let r = windows_request(&mut keeper, from.as_ref(), m, layout.clone());
+                assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+            }
+        }
+        let compositor = Some(Sender::Service("compositor".into()));
+        windows_request(&mut keeper, compositor.as_ref(), method::WINDOWS, layout.clone()).unwrap();
+        assert_eq!(
+            windows_request(&mut keeper, compositor.as_ref(), method::SAVED_WINDOWS, Value::Null),
+            Ok(layout)
+        );
+        assert!(windows_request(&mut keeper, compositor.as_ref(), method::WINDOWS, json!({})).is_err());
+    }
+
+    #[test]
+    fn apps_that_went_with_the_compositor_start_with_the_next() {
+        let now = Instant::now();
+        let app = |id: &str, ended: Option<Duration>| {
+            let spec = ServiceSpec {
+                name: id.into(),
+                restart: Restart::OnFailure,
+                console: false,
+                bus: bus::Role::App(id.into()),
+                argv: vec!["app-host".into()],
+            };
+            let mut s = Service::new(spec, now);
+            s.launched = true;
+            s.ended = ended.map(|ago| now - ago);
+            s
+        };
+        let mut services = vec![
+            app("a.went", Some(Duration::from_millis(300))),
+            app("a.quit", Some(Duration::from_secs(9))),
+            app("a.trial", Some(Duration::from_millis(300))),
+        ];
+        restart_apps(&mut services, &["a.trial".into()], now);
+        assert!(!services[0].launched, "starts again");
+        assert!(services[1].launched, "the user quit it before");
+        assert!(services[2].removed);
     }
 
     #[test]

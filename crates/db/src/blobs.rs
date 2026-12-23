@@ -17,9 +17,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{OptionalExtension, params};
 
-use crate::refs::valid_hash;
+use crate::refs::{self, valid_hash};
 use crate::sha256::Sha256;
-use crate::{Error, Result, Store, now_ms};
+use crate::{Error, Result, Store, now_ms, write_tx};
 
 /// Largest blob the store takes.
 pub const MAX_BLOB_BYTES: u64 = protocol::db::MAX_BLOB_BYTES;
@@ -169,10 +169,13 @@ impl Store {
         if !valid_hash(hash) {
             return Err(Error::Invalid(format!("not a blob hash: {hash:?}")));
         }
-        self.conn.execute(
+        let tx = write_tx(&mut self.conn)?;
+        tx.execute(
             "INSERT INTO blobs (hash, size, created) VALUES (?1, ?2, ?3) ON CONFLICT (hash) DO NOTHING",
             params![hash, size as i64, now_ms()],
         )?;
+        refs::arrived(&tx, hash)?;
+        tx.commit()?;
         self.blob_info(hash)
     }
 

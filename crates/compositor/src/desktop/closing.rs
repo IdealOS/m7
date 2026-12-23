@@ -210,6 +210,9 @@ impl Desktop {
         if let Some(w) = frame.and_then(|f| self.apps.window_of(f)) {
             self.close_settled(w, CloseOutcome::Done);
         }
+        if let Some(app) = frame.and_then(|f| self.apps.session_app(self.apps.window_of(f)?)) {
+            self.returning.closed(&app);
+        }
         let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
         if !self.apps.close_request(&mut self.scene, request) {
             return;

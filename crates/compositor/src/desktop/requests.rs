@@ -11,7 +11,7 @@ impl Desktop {
                 // permd gave up waiting (it timed out), or printd (or the app that asked it went).
                 self.withdraw_prompt(|a| a.given_up() == Some(id));
             }
-            Call::Cancel { id } if self.sharing.cancel(id) => {}
+            Call::Cancel { id } if self.sharing.cancel(id) || self.end_control(id) => {}
             Call::Grants(table) => self.take_grants(table),
             Call::Screenshot { id, from, params, fd } => match self.shot(id, from.as_ref(), params, fd) {
                 Ok((shot, true)) if self.captures => self.shots.push(shot),
@@ -45,6 +45,13 @@ impl Desktop {
                 );
                 self.set_buffered_direct_resize(on);
             }
+            Call::LateInput { on } => {
+                log::info!(
+                    "desktop: frames start {}",
+                    if on { "as late as they can" } else { "as soon as something changes" }
+                );
+                self.set_late_input(on);
+            }
             Call::GpuOverlap { on } => {
                 log::info!(
                     "desktop: CPU and GPU work {}",
@@ -76,6 +83,7 @@ impl Desktop {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
             }
+            Call::SavedWindows { layout } => self.bring_back(layout),
             Call::MinimizeEffect { how } => {
                 log::info!("desktop: windows minimize with {how:?}");
                 self.minimize_effect = how;
@@ -289,7 +297,9 @@ impl Desktop {
                 self.outbox.push(fail("open_window must be sent as a streamed request".into()))
             }
             method::OPEN_WINDOW => match parse::<OpenWindowParams>(params) {
-                Ok(p) => {
+                Ok(mut p) => {
+                    // One that was open before a restart opens as big as it was.
+                    let back = self.returning_window(&from, &mut p);
                     // The app's own style sheet, if it sent one. A mistake leaves out
                     // only what it's in, as in a browser; the mistakes go back with
                     // the opened window, so the app's author sees where each is.
@@ -364,8 +374,15 @@ impl Desktop {
                         }
                         _ => None,
                     };
+                    let opened = match (&back, &reply.event) {
+                        (Some(_), protocol::WindowEvent::Opened { window, .. }) => Some(*window),
+                        _ => None,
+                    };
                     self.restack();
                     self.send(Some(reply));
+                    if let (Some(window), Some(back)) = (opened, back) {
+                        self.put_back(window, back);
+                    }
                     if let Some(frame) = floating {
                         self.floating_opened(frame);
                     }
@@ -439,6 +456,13 @@ impl Desktop {
                 let raised = parse(params).and_then(|p| self.raise_window(&from, p));
                 self.outbox.push(match raised {
                     Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::KEEP_WINDOW => {
+                let kept = parse(params).and_then(|p| self.keep_window(&from, p));
+                self.outbox.push(match kept {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
                     Err(e) => fail(e),
                 });
             }
@@ -666,6 +690,14 @@ impl Desktop {
                     _ if !stream => self.outbox.push(fail("share_watch is a streamed request".into())),
                     _ => self.sharing.watch(id, &mut self.outbox),
                 }
+            }
+            method::CONTROL_START if !stream => {
+                self.outbox.push(fail("control_start is a streamed request".into()))
+            }
+            method::CONTROL_START => self.start_control(id, &from),
+            method::CONTROL_INPUT => {
+                let result = self.control_input(&from, params);
+                self.outbox.push(Out::Respond { id, result });
             }
             method::SLEEP | method::WAKE => {
                 // Apps may not: one could keep the screen dark.

@@ -1,7 +1,10 @@
 //! Frame timing for the on-screen readout and the M1 performance check, and what
 //! each drag looked like on screen ([`DragStats`]).
 
+use std::fmt;
 use std::time::{Duration, Instant};
+
+use crate::gpu_work::GpuWork;
 
 /// The CPU work of one phase of getting a frame ready (computing styles, laying out,
 /// building the draw list), added up over many runs: how long it took, how many
@@ -161,6 +164,89 @@ pub fn log_phases(timer: &FrameTimer, continuous: bool) {
     }
 }
 
+/// Where a slow frame's time went, as the KMS backend logs it. The parts it names
+/// don't overlap, but for those in brackets, which are of the part before them; what
+/// they leave of the whole is said last.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SlowFrame {
+    /// From starting the draw list to the frame being ready to flip.
+    pub cost: Duration,
+    /// What was held or animating: `resize`, `window animation`.
+    pub during: Option<&'static str>,
+    /// Since the frame before it was handed to the display. After 50 ms the Pi's GPU
+    /// is powered off, and takes 13 to 20 ms to come back.
+    pub idle: Option<Duration>,
+    /// The share of the screen (0 to 1) redrawn.
+    pub redrawn: f64,
+    /// Before `cost`, in the same turn: strips of big pictures sent ahead
+    /// ([`crate::headless::Offscreen::upload_ahead`]). The GPU does them first.
+    pub ahead: GpuWork,
+    pub list: Duration,
+    /// Getting the video, background and window planes ready, and the driver's calls
+    /// in that.
+    pub planes: Duration,
+    pub planes_work: GpuWork,
+    pub canvas: Duration,
+    pub canvas_work: GpuWork,
+    pub encode: Duration,
+    /// Of `encode`: shaping text, preparing its glyphs, and the driver's calls. The
+    /// rest of it is recording the passes.
+    pub shape: Duration,
+    pub glyphs: Duration,
+    pub work: GpuWork,
+    pub gpu: Duration,
+    /// Of `gpu`: waiting for the driver to hand the frame, and a window drawn for its
+    /// plane, to the kernel.
+    pub fence: Duration,
+}
+
+impl fmt::Display for SlowFrame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        write!(f, "slow frame, {:.0} ms (", ms(self.cost))?;
+        if let Some(what) = self.during {
+            write!(f, "{what}, ")?;
+        }
+        match self.idle {
+            Some(idle) => write!(f, "{:.0} ms after the last", ms(idle))?,
+            None => write!(f, "the first")?,
+        }
+        write!(f, ", redrew {:.0}%", self.redrawn * 100.0)?;
+        if self.ahead != GpuWork::default() {
+            write!(f, "; sent ahead: {}", self.ahead)?;
+        }
+        write!(f, "): draw list {:.1} ms", ms(self.list))?;
+        for (name, took, work) in
+            [("planes", self.planes, self.planes_work), ("canvas plane", self.canvas, self.canvas_work)]
+        {
+            write!(f, ", {name} {:.1} ms", ms(took))?;
+            if work != GpuWork::default() {
+                write!(f, " ({work})")?;
+            }
+        }
+        let recording = self.encode.saturating_sub(self.shape + self.glyphs + self.work.time());
+        write!(
+            f,
+            ", encode {:.1} ms (shaping {:.1}, glyphs {:.1}, recording {:.1}",
+            ms(self.encode),
+            ms(self.shape),
+            ms(self.glyphs),
+            ms(recording)
+        )?;
+        if self.work != GpuWork::default() {
+            write!(f, ", {}", self.work)?;
+        }
+        let named = self.list + self.planes + self.canvas + self.encode + self.gpu;
+        write!(
+            f,
+            "), gpu {:.1} ms (fence {:.1}), other {:.1} ms",
+            ms(self.gpu),
+            ms(self.fence),
+            ms(self.cost.saturating_sub(named))
+        )
+    }
+}
+
 /// What one drag (anything [`crate::desktop::Desktop::holding`] names) looked like on
 /// screen, logged as one line when it ends. The KMS backend fills it in: each frame
 /// as it's queued, then the vblank that showed it.
@@ -170,7 +256,8 @@ pub fn log_phases(timer: &FrameTimer, continuous: bool) {
 ///   (judder), which looks worse than a steady 2. Pauses in the drag show as 3+.
 /// - **Draw:** each frame's cost, as the frame-time readout counts it. Of frames
 ///   the GPU drew, its parts too: the draw list, encoding, and the GPU (submit to
-///   done), and the mean share of the screen redrawn.
+///   done), the mean share of the screen redrawn, and how much of encoding was
+///   submitting.
 /// - **Input to screen:** from reading the newest input a frame drew to the vblank
 ///   that showed it. Timed from when the compositor read the input, so the kernel's
 ///   and libinput's queueing before that isn't counted.
@@ -193,9 +280,13 @@ pub struct DragStats {
     /// into the plane's buffer first.
     on_plane: usize,
     plane_draws: usize,
-    /// Of frames the GPU drew: draw list, encode and GPU ms, and the share of the
-    /// screen redrawn.
-    parts: Vec<[f64; 4]>,
+    /// Of frames the GPU drew: draw list, encode and GPU ms, the share of the screen
+    /// redrawn, and the ms of encode that were submitting.
+    parts: Vec<[f64; 5]>,
+    /// Frames that waited to be drawn from newer input ([`crate::pacing`]).
+    waited: usize,
+    /// Those of them that missed the vblank they waited for.
+    missed: usize,
 }
 
 impl DragStats {
@@ -211,6 +302,8 @@ impl DragStats {
             on_plane: 0,
             plane_draws: 0,
             parts: Vec::new(),
+            waited: 0,
+            missed: 0,
         }
     }
 
@@ -228,11 +321,21 @@ impl DragStats {
         self.queued = Some((pointer, input_at));
     }
 
-    /// The frame just queued was drawn by the GPU: its draw list, encoding and GPU
-    /// time, and the share of the screen (0 to 1) it redrew.
-    pub fn drew(&mut self, listed: Duration, encode: Duration, gpu: Duration, area: f64) {
+    /// The frame just queued was started late, for newer input.
+    pub fn waited(&mut self) {
+        self.waited += 1;
+    }
+
+    /// A frame that was started late missed its vblank.
+    pub fn missed(&mut self) {
+        self.missed += 1;
+    }
+
+    /// The frame just queued was drawn by the GPU: its draw list, encoding (`submit` of
+    /// it submitting) and GPU time, and the share of the screen (0 to 1) it redrew.
+    pub fn drew(&mut self, listed: Duration, encode: Duration, submit: Duration, gpu: Duration, area: f64) {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-        self.parts.push([ms(listed), ms(encode), ms(gpu), area]);
+        self.parts.push([ms(listed), ms(encode), ms(gpu), area, ms(submit)]);
     }
 
     /// The queued frame reached the screen at `vblank`, with the cursor at `cursor`.
@@ -261,7 +364,7 @@ impl DragStats {
         } else {
             let (list, encode, gpu) = (part(0), part(1), part(2));
             format!(
-                " · of {} drawn: draw list p50 {:.1}, encode p50 {:.1} p99 {:.1}, gpu p50 {:.1} p99 {:.1} ms, redrew {:.0}%",
+                " · of {} drawn: draw list p50 {:.1}, encode p50 {:.1} p99 {:.1}, gpu p50 {:.1} p99 {:.1} ms, redrew {:.0}%, submit p50 {:.1} p99 {:.1} ms",
                 self.parts.len(),
                 percentile(&list, 0.5),
                 percentile(&encode, 0.5),
@@ -269,6 +372,8 @@ impl DragStats {
                 percentile(&gpu, 0.5),
                 percentile(&gpu, 0.99),
                 part(3).iter().sum::<f64>() / self.parts.len() as f64 * 100.0,
+                percentile(&part(4), 0.5),
+                percentile(&part(4), 0.99),
             )
         };
         let plane = if self.on_plane > 0 {
@@ -276,8 +381,13 @@ impl DragStats {
         } else {
             String::new()
         };
+        let late = if self.waited > 0 {
+            format!(" · started late ×{} (missed ×{})", self.waited, self.missed)
+        } else {
+            String::new()
+        };
         Some(format!(
-            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}{}",
+            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}{}{}",
             self.what,
             self.shown.len(),
             (*last - *first).as_secs_f64(),
@@ -293,6 +403,7 @@ impl DragStats {
             percentile(&gaps, 1.0),
             parts,
             plane,
+            late,
         ))
     }
 }
@@ -425,6 +536,56 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_frame_says_where_its_time_went() {
+        use crate::gpu_work::Calls;
+        let ms = Duration::from_millis;
+        let calls = |count, bytes, took| Calls { count, bytes, time: ms(took) };
+        let mut slow = SlowFrame {
+            cost: ms(77),
+            during: Some("window animation"),
+            idle: Some(ms(812)),
+            redrawn: 0.34,
+            list: ms(1),
+            planes: ms(2),
+            encode: ms(70),
+            shape: ms(1),
+            glyphs: ms(4),
+            work: GpuWork {
+                textures: calls(2, 8_300_000, 31),
+                submits: calls(3, 0, 30),
+                ..GpuWork::default()
+            },
+            gpu: ms(3),
+            fence: ms(2),
+            ..SlowFrame::default()
+        };
+        assert_eq!(
+            slow.to_string(),
+            "slow frame, 77 ms (window animation, 812 ms after the last, redrew 34%): draw list 1.0 ms, \
+             planes 2.0 ms, canvas plane 0.0 ms, encode 70.0 ms (shaping 1.0, glyphs 4.0, recording 4.0, \
+             textures ×2 8.30 MB 31.0, submit ×3 30.0), gpu 3.0 ms (fence 2.0), other 1.0 ms"
+        );
+        // The first, with nothing held, pictures sent ahead, and a plane drawn into.
+        slow = SlowFrame {
+            cost: ms(60),
+            ahead: GpuWork { uploads: calls(1, 4_000_000, 5), ..GpuWork::default() },
+            planes: ms(50),
+            planes_work: GpuWork { submits: calls(1, 0, 45), ..GpuWork::default() },
+            redrawn: 1.0,
+            ..SlowFrame::default()
+        };
+        let line = slow.to_string();
+        assert!(
+            line.starts_with(
+                "slow frame, 60 ms (the first, redrew 100%; sent ahead: uploads ×1 4.00 MB 5.0): "
+            ),
+            "{line}"
+        );
+        assert!(line.contains("planes 50.0 ms (submit ×1 45.0), canvas"), "{line}");
+        assert!(line.ends_with("other 10.0 ms"), "{line}");
+    }
+
+    #[test]
     fn a_drag_reports_the_parts_of_the_frames_the_gpu_drew() {
         let start = Instant::now();
         let mut s = DragStats::new("resize", 60);
@@ -432,7 +593,7 @@ mod tests {
         for (i, gpu) in [10u64, 12, 11].into_iter().enumerate() {
             let vblank = start + ms(17 * (i as u64 + 1));
             s.queued(ms(15), (0.0, 0.0), vblank - ms(12));
-            s.drew(ms(1), ms(3), ms(gpu), 0.25);
+            s.drew(ms(1), ms(3), ms(2), ms(gpu), 0.25);
             s.shown(vblank, (0.0, 0.0));
         }
         // A frame where only a plane moved: no GPU parts.
@@ -441,7 +602,7 @@ mod tests {
         let line = s.summary().unwrap();
         assert!(
             line.contains(
-                "of 3 drawn: draw list p50 1.0, encode p50 3.0 p99 3.0, gpu p50 11.0 p99 12.0 ms, redrew 25%"
+                "of 3 drawn: draw list p50 1.0, encode p50 3.0 p99 3.0, gpu p50 11.0 p99 12.0 ms, redrew 25%, submit p50 2.0 p99 2.0 ms"
             ),
             "{line}"
         );
@@ -473,6 +634,8 @@ mod tests {
         s.on_plane(false);
         let line = s.summary().unwrap();
         assert!(line.ends_with(" · on a plane ×3 (drawn into it ×1)"), "{line}");
+        s.waited();
+        assert!(s.summary().unwrap().ends_with(" · started late ×1 (missed ×0)"));
         // Pointers 10, 16, 22, 28 against cursors 10, 13, 20, 26: off by 0, 3, 2, 2.
         assert!(line.contains("cursor off by p50 2.0 max 3.0 px"), "{line}");
     }

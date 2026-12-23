@@ -2562,23 +2562,34 @@ impl Scene {
     /// Take an html node's `doc` out of `props` and keep it parsed: the tree
     /// can be large, and only layout reads it. One that isn't valid is
     /// dropped, and the node draws nothing. It's first-party only if the node
-    /// says `firstParty`, as set with the doc or before it.
+    /// says `firstParty`, and a web page only if it says `webPage`, as set with
+    /// the doc or before it.
     fn set_doc(&mut self, id: NodeId, props: &mut Props) {
         let Some(doc) = props.remove("doc") else { return };
         self.html_laid.remove(&id);
+        let before = self.html_docs.get(&id).cloned();
         if doc.is_null() {
             // No page (yet): nothing to draw, and nothing wrong.
             self.html_docs.remove(&id);
+            props.insert("_link".into(), Value::Null);
             return;
         }
-        let first_party = props
-            .get("firstParty")
-            .or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("firstParty")))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let says = |name: &str| {
+            props
+                .get(name)
+                .or_else(|| self.nodes.get(&id).and_then(|n| n.props.get(name)))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        let asked = match (says("webPage"), says("firstParty")) {
+            (true, _) => simplehtml::Profile::Web,
+            (false, true) => simplehtml::Profile::FirstParty,
+            (false, false) => simplehtml::Profile::Untrusted,
+        };
         let api = props.get("api").or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("api")));
         let newer = crate::html::newer_api(api);
-        match crate::html::parse_as(doc, first_party && newer.is_none()) {
+        let asked = if newer.is_some() { simplehtml::Profile::Untrusted } else { asked };
+        match crate::html::parse_as(doc, asked) {
             Ok(doc) => {
                 let doc = match newer {
                     Some(v) => {
@@ -2590,6 +2601,11 @@ impl Scene {
                     }
                     None => doc,
                 };
+                // The keyboard's link is an index into the page's: in a page
+                // with other links it would be another link.
+                if before.is_some_and(|b| b.links != doc.links) {
+                    props.insert("_link".into(), Value::Null);
+                }
                 self.html_docs.insert(id, doc);
             }
             Err(e) => {

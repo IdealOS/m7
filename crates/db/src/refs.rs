@@ -8,7 +8,10 @@
 //! uses them.
 //!
 //! A link may point at a document that doesn't exist (yet, or any more); a blob
-//! reference must name a blob that was stored first.
+//! reference must name a blob that was stored first. A document from another device
+//! may refer to blobs that are only there: those are listed in `absent_blobs`
+//! ([`expect`]), any document may refer to them, and the fields that do are in
+//! `absent_refs` until the blob is stored here ([`arrived`]).
 
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Map, Value};
@@ -17,6 +20,18 @@ use crate::{Error, Result};
 
 pub const LINK: &str = "$link";
 pub const BLOB: &str = "$blob";
+
+/// The blobs that documents from other devices refer to and this one doesn't have,
+/// and the live fields that do.
+pub(crate) const ABSENT: &str = "
+CREATE TABLE IF NOT EXISTS absent_blobs (hash TEXT PRIMARY KEY) STRICT;
+CREATE TABLE IF NOT EXISTS absent_refs (
+    doc  INTEGER NOT NULL REFERENCES documents (doc),
+    path TEXT NOT NULL,
+    hash TEXT NOT NULL REFERENCES absent_blobs (hash),
+    PRIMARY KEY (doc, path)
+) STRICT;
+CREATE INDEX IF NOT EXISTS absent_refs_hash ON absent_refs (hash);";
 
 /// Longest id a link may hold.
 const MAX_ID: usize = 128;
@@ -107,7 +122,14 @@ pub fn write(tx: &Transaction, row: i64, data: &Value) -> Result<()> {
                     .optional()?
                     .is_some();
                 if !known {
-                    return Err(Error::Invalid(format!("{path}: no blob {hash}; store it first")));
+                    if !tx.prepare_cached("SELECT 1 FROM absent_blobs WHERE hash = ?1")?.exists([&hash])? {
+                        return Err(Error::Invalid(format!("{path}: no blob {hash}; store it first")));
+                    }
+                    tx.execute(
+                        "INSERT INTO absent_refs (doc, path, hash) VALUES (?1, ?2, ?3)",
+                        params![row, path, hash],
+                    )?;
+                    continue;
                 }
                 tx.execute(
                     "INSERT INTO blob_refs (doc, path, hash) VALUES (?1, ?2, ?3)",
@@ -119,10 +141,38 @@ pub fn write(tx: &Transaction, row: i64, data: &Value) -> Result<()> {
     Ok(())
 }
 
+/// Let documents refer to the blobs in `data`, which came from another device,
+/// that aren't here.
+pub fn expect(tx: &Transaction, data: &Value) -> Result<()> {
+    for r in find(data)? {
+        if let Ref::Blob { hash, .. } = r {
+            tx.execute(
+                "INSERT OR IGNORE INTO absent_blobs (hash)
+                 SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM blobs WHERE hash = ?1)",
+                [&hash],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Blob `hash` is stored here now: what referred to it while it was absent keeps
+/// it, like any reference.
+pub fn arrived(tx: &Transaction, hash: &str) -> Result<()> {
+    tx.execute(
+        "INSERT INTO blob_refs (doc, path, hash) SELECT doc, path, hash FROM absent_refs WHERE hash = ?1",
+        [hash],
+    )?;
+    tx.execute("DELETE FROM absent_refs WHERE hash = ?1", [hash])?;
+    tx.execute("DELETE FROM absent_blobs WHERE hash = ?1", [hash])?;
+    Ok(())
+}
+
 /// Forget document `row`'s links and blob references (it was deleted).
 pub fn clear(tx: &Transaction, row: i64) -> Result<()> {
     tx.execute("DELETE FROM links WHERE src = ?1", [row])?;
     tx.execute("DELETE FROM blob_refs WHERE doc = ?1", [row])?;
+    tx.execute("DELETE FROM absent_refs WHERE doc = ?1", [row])?;
     Ok(())
 }
 

@@ -174,6 +174,7 @@ fn an_unchanged_feed_is_not_modified() {
         accept: None,
         max_body: None,
         progress: false,
+        user_agent: None,
     };
     assert_eq!(get(&req, &policy()), Ok(Fetched::NotModified));
     // A header that would end the line isn't sent.

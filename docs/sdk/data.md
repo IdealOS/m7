@@ -47,8 +47,22 @@ reach inside objects with dots (`"from.address"`). Filters:
 | `$id` | one document by id, or a list of ids |
 | `{ $created: { $gte: t } }`, `$updated` | when it was made or last changed |
 
-`orderBy` also takes `$created` and `$updated`. `db.search(text)` matches
-documents whose text has every word, across all fields.
+`orderBy` also takes `$created` and `$updated`. Documents alike in every key go
+by when they were made, in the last key's direction: newest first after a
+`"desc"` key, otherwise oldest first. `db.search(text)` matches
+documents whose text has every word, across all fields. Each result has its id,
+type, title and a snippet around a match, plus any `fields` you ask for in the
+options; `db.get(id)` gives the whole document.
+
+A list should ask for only what it shows, with `fields`: `db.query({ type:
+"Email", orderBy: [["date", "desc"]], limit: 50, fields: ["subject", "from",
+"date"] })`. An email with its body averages 55 KB, so on a Pi that's the
+difference between a slow list and a quick one. `fields` are top-level names.
+
+An answer can be at most 4 MiB, which is about 75 such emails. A bigger one
+fails with `limit_exceeded`: ask for only some `fields`, or a page at a time
+with `limit` and `offset`. A live query has no such limit, since its result
+comes in parts.
 
 For a search box that answers as the user types, use `db.find(text, {types?,
 limit?, fields?})`. The last word is a prefix (unless the text ends in a
@@ -190,7 +204,7 @@ location. The API reference lists them.
 These types have JSON schemas, and writes of them are checked: `Album`, `App`,
 `Bookmark`, `Calendar`, `Contact`, `Document`, `DocumentText`, `Email`, `Event`, `Feed`,
 `FeedItem`, `Image`, `JellyfinItem`, `JellyfinServer`, `Label`, `MailAccount`,
-`Message`, `Playlist`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
+`Message`, `Playlist`, `SentFile`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
 `Track` and `Video`. Use them when your app works with those things, so other
 apps see its data and it sees theirs. The schemas are in the repository's
 [`schemas/`](https://github.com/IdealOS/m7/tree/main/schemas) folder; fields

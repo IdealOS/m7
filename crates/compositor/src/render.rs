@@ -5,6 +5,7 @@
 //! command encoder targeting any texture view, so the hosted window, the KMS
 //! backend and headless screenshots all share it.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -437,12 +438,15 @@ impl Paints {
         viewport: &mut Viewport,
         capacity: usize,
     ) -> (wgpu::Buffer, wgpu::BindGroup) {
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("paints"),
-            size: (capacity * std::mem::size_of::<PaintInstance>()) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let buffer = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("paints"),
+                size: (capacity * std::mem::size_of::<PaintInstance>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
         let curves = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("paints"),
             layout,
@@ -466,7 +470,7 @@ impl Paints {
                 Self::buffer(device, &self.layout, &self.text, viewport, self.capacity);
         }
         if !paints.is_empty() {
-            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(paints));
+            gpu_work::write_buffer(queue, &self.buffer, 0, bytemuck::cast_slice(paints));
         }
     }
 }
@@ -704,12 +708,10 @@ impl Instances {
         if storage {
             usage |= wgpu::BufferUsages::STORAGE;
         }
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size,
-            usage,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false },
+        )
     }
 
     fn bind_group(
@@ -735,7 +737,7 @@ impl Instances {
             }
         }
         if !bytes.is_empty() {
-            queue.write_buffer(&self.buffer, 0, bytes);
+            gpu_work::write_buffer(queue, &self.buffer, 0, bytes);
         }
     }
 }
@@ -1044,10 +1046,13 @@ impl FrameStats {
 
 impl Renderer {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("quad"),
-            source: wgpu::ShaderSource::Wgsl(QUAD_WGSL.into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("quad"),
+                source: wgpu::ShaderSource::Wgsl(QUAD_WGSL.into()),
+            },
+        );
         let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("globals"),
             contents: bytemuck::bytes_of(&Globals::new([1.0, 1.0], [0.0; 2], None)),
@@ -1121,38 +1126,41 @@ impl Renderer {
             if shader_names {
                 eprintln!("quad shader: {entry_point}");
             }
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vertex_entry),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: stride,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes,
-                    })],
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vertex_entry),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: stride,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry_point),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry_point),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let pipeline = quad_pipeline(
             "quad gradient",
@@ -1237,43 +1245,49 @@ impl Renderer {
             &plain_attributes,
         );
 
-        let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("backdrop"),
-            source: wgpu::ShaderSource::Wgsl(BACKDROP_WGSL.into()),
-        });
+        let backdrop_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("backdrop"),
+                source: wgpu::ShaderSource::Wgsl(BACKDROP_WGSL.into()),
+            },
+        );
         let backdrop_attributes =
             wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
         let backdrop_with = |label: &str, vs: &str, fs: &str| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &backdrop_shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &backdrop_attributes,
-                    })],
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &backdrop_shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &backdrop_attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &backdrop_shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        // Opaque, so it replaces what's there and blends with nothing.
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &backdrop_shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    // Opaque, so it replaces what's there and blends with nothing.
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let backdrop_pipeline = backdrop_with("backdrop", "vs_main", "fs_main");
         let backdrop_cache_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1289,43 +1303,49 @@ impl Renderer {
                 count: None,
             }],
         });
-        let backdrop_cached_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("backdrop cached"),
-            layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let backdrop_cached_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
                 label: Some("backdrop cached"),
-                bind_group_layouts: &[Some(&bgl), Some(&backdrop_cache_layout)],
-                immediate_size: 0,
-            })),
-            vertex: wgpu::VertexState {
-                module: &backdrop_shader,
-                entry_point: Some("vs_cached"),
-                compilation_options: Default::default(),
-                buffers: &[],
+                layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("backdrop cached"),
+                    bind_group_layouts: &[Some(&bgl), Some(&backdrop_cache_layout)],
+                    immediate_size: 0,
+                })),
+                vertex: wgpu::VertexState {
+                    module: &backdrop_shader,
+                    entry_point: Some("vs_cached"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &backdrop_shader,
+                    entry_point: Some("fs_cached"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &backdrop_shader,
-                entry_point: Some("fs_cached"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let backdrop_grain_pipeline = backdrop_with("backdrop grain", "vs_grain", "fs_grain");
         let backdrop_capacity = 64;
         let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
 
-        let particles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("particles"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
-        });
+        let particles_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("particles"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
+            },
+        );
         let particles_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("particles"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -1339,12 +1359,15 @@ impl Renderer {
                 count: None,
             }],
         });
-        let particles_uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("particles"),
-            size: std::mem::size_of::<ParticleUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let particles_uniform = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("particles"),
+                size: std::mem::size_of::<ParticleUniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
         let particles_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("particles"),
             layout: &particles_layout,
@@ -1355,35 +1378,38 @@ impl Renderer {
             bind_group_layouts: &[Some(&bgl), Some(&particles_layout)],
             immediate_size: 0,
         });
-        let particles_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("particles"),
-            layout: Some(&particles_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &particles_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 4,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Uint32],
-                })],
+        let particles_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("particles"),
+                layout: Some(&particles_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &particles_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: 4,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &particles_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &particles_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let instances =
             Instances::new(device, "quad instances", 256 * std::mem::size_of::<QuadInstance>() as u64);
         let gradient_instances = Instances::readable(
@@ -1399,10 +1425,13 @@ impl Renderer {
             &instance_bgl,
         );
 
-        let image_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("image"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("image.wgsl").into()),
-        });
+        let image_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("image"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("image.wgsl").into()),
+            },
+        );
         let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("image texture"),
             entries: &[
@@ -1431,38 +1460,41 @@ impl Renderer {
         });
         let image_attributes =
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
-        let image_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("image"),
-            layout: Some(&image_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &image_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<ImageInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &image_attributes,
-                })],
+        let image_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("image"),
+                layout: Some(&image_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &image_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<ImageInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &image_attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &image_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &image_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("image"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -1850,12 +1882,15 @@ impl Renderer {
     }
 
     fn image_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("image instances"),
-            size: (capacity * std::mem::size_of::<ImageInstance>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("image instances"),
+                size: (capacity * std::mem::size_of::<ImageInstance>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Upload `item`'s pixels unless they're already on the GPU. False if it has none.
@@ -1882,16 +1917,19 @@ impl Renderer {
             return true;
         }
         if self.partial.get(blob).is_none_or(|p| p.size != size) {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("image"),
-                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
+            let texture = gpu_work::texture(
+                device,
+                &wgpu::TextureDescriptor {
+                    label: Some("image"),
+                    size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                },
+            );
             self.partial.insert(blob.to_owned(), Partial { texture, size, rows: 0 });
         }
         let p = self.partial.get_mut(blob).expect("just made");
@@ -1900,7 +1938,8 @@ impl Renderer {
         let n = (fit as u32).min(size.1 - p.rows);
         if n > 0 {
             let start = p.rows as usize * row;
-            queue.write_texture(
+            gpu_work::write_texture(
+                queue,
                 wgpu::TexelCopyTextureInfo {
                     texture: &p.texture,
                     mip_level: 0,
@@ -2011,17 +2050,21 @@ impl Renderer {
         }
         let Some(img) = &item.pixels else { return false };
         let size = wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("image"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("image"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
+        gpu_work::write_texture(
+            queue,
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
                 mip_level: 0,
@@ -2090,12 +2133,15 @@ impl Renderer {
     }
 
     fn backdrop_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("backdrop vertices"),
-            size: (capacity * std::mem::size_of::<backdrop::Vertex>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("backdrop vertices"),
+                size: (capacity * std::mem::size_of::<backdrop::Vertex>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Record one frame. `size` is the target size in physical pixels and
@@ -2335,7 +2381,7 @@ impl Renderer {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
                 self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
             }
-            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
+            gpu_work::write_buffer(queue, &self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
             self.backdrop_key = Some(key);
             self.backdrop_count = mesh.len() as u32;
             self.backdrop_grain = gradient.is_some_and(|g| g.grain > 0.0);
@@ -2358,19 +2404,23 @@ impl Renderer {
                 g.2 = true;
                 continue;
             }
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("alias globals"),
-                size: std::mem::size_of::<Globals>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let buffer = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("alias globals"),
+                    size: std::mem::size_of::<Globals>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
             let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("alias globals"),
                 layout: &self.globals_layout,
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
             });
             let origin = [a.rect[0] as f32, a.rect[1] as f32];
-            queue.write_buffer(
+            gpu_work::write_buffer(
+                queue,
                 &buffer,
                 0,
                 bytemuck::bytes_of(&Globals::new([w as f32, h as f32], origin, None)),
@@ -2396,19 +2446,27 @@ impl Renderer {
             g.2 = true;
             return;
         }
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("transformed globals"),
-            size: std::mem::size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let buffer = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("transformed globals"),
+                size: std::mem::size_of::<Globals>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("transformed globals"),
             layout: &self.globals_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
         });
         let at = origin.map_or([0.0; 2], |(x, y)| [x as f32, y as f32]);
-        queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&Globals::new([w as f32, h as f32], at, Some(xf))));
+        gpu_work::write_buffer(
+            queue,
+            &buffer,
+            0,
+            bytemuck::bytes_of(&Globals::new([w as f32, h as f32], at, Some(xf))),
+        );
         self.xf_globals.insert(key, (buffer, bind_group, true));
     }
 
@@ -2447,16 +2505,19 @@ impl Renderer {
     /// Draw the backdrop in `backdrop_vertices` whole into [`BackdropCache`], for a
     /// frame of `size`: in a submission of its own, before the frame's.
     fn fill_backdrop_cache(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, (w, h): (u32, u32)) {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("backdrop cache"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("backdrop cache"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         // Drawn from the mesh, not from a cache for another size.
         self.backdrop_cache = BackdropCache::default();
@@ -2482,7 +2543,7 @@ impl Renderer {
             // The frame's own globals: its size, its corner at 0, 0.
             self.draw_backdrop_with(&mut pass, self.backdrop_count, &self.bind_group);
         }
-        queue.submit([encoder.finish()]);
+        gpu_work::submit(queue, Some(encoder));
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("backdrop cache"),
             layout: &self.backdrop_cache_layout,
@@ -2496,7 +2557,8 @@ impl Renderer {
 
     /// The globals for a target of `size`, physical pixels.
     pub(crate) fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
-        queue.write_buffer(
+        gpu_work::write_buffer(
+            queue,
             &self.globals,
             0,
             bytemuck::bytes_of(&Globals::new([w as f32, h as f32], [0.0; 2], None)),
@@ -2531,7 +2593,8 @@ impl Renderer {
             self.particle_uniform = Some((time, scale, self.tint));
             let white = [1.0; 4];
             let color = self.tint.map_or(white, |m| crate::night::apply(&m, white));
-            queue.write_buffer(
+            gpu_work::write_buffer(
+                queue,
                 &self.particles_uniform,
                 0,
                 bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2], color }),
@@ -2609,7 +2672,8 @@ impl Renderer {
             from = 0;
         }
         if from < self.particle_list.len() {
-            queue.write_buffer(
+            gpu_work::write_buffer(
+                queue,
                 &self.particle_ids,
                 (from * 4) as u64,
                 bytemuck::cast_slice(&self.particle_list[from..]),
@@ -2627,12 +2691,15 @@ impl Renderer {
     }
 
     fn particle_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("particle ids"),
-            size: (capacity * 4) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("particle ids"),
+                size: (capacity * 4) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Draw the snow [`Renderer::prepare_particles`] got ready within `rect` (the
@@ -2987,7 +3054,7 @@ impl Renderer {
             self.image_instances = Self::image_buffer(device, self.image_capacity);
         }
         if !image_instances.is_empty() {
-            queue.write_buffer(&self.image_instances, 0, bytemuck::cast_slice(&image_instances));
+            gpu_work::write_buffer(queue, &self.image_instances, 0, bytemuck::cast_slice(&image_instances));
         }
 
         // Shape (or reuse) text, then prepare one text renderer per layer.

@@ -52,6 +52,7 @@ import {
   findAction,
   textField,
   virtualList,
+  windowsKept,
   table,
   toRanges,
   fromRanges,
@@ -345,6 +346,29 @@ test("a window's title may follow a signal", async () => {
   setGame("FreeCell");
   await tick();
   assert.equal(host.commits().length, 2);
+});
+
+test("what a window keeps follows signals, and comes back after a restart", async () => {
+  const host = fresh();
+  const [doc, setDoc] = signal<string | undefined>(undefined);
+  const opened = openWindow({ title: "Reader", keep: () => (doc() ? { doc: doc() } : undefined) }, () => label({ text: "hi" }));
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  const kept = () => host.requests.filter((r) => r.method === "keep_window").map((r) => r.params);
+  await tick();
+  assert.deepEqual(kept(), [], "nothing to keep");
+  setDoc("a");
+  await tick();
+  setDoc(undefined);
+  await tick();
+  assert.deepEqual(kept(), [{ window: 2, state: '{"doc":"a"}' }, { window: 2, state: null }]);
+
+  host.answer = (to, method) => (to === "session" && method === "kept" ? { windows: ['{"doc":"a"}', null] } : null);
+  assert.deepEqual(await windowsKept(), [{ doc: "a" }, undefined]);
+  host.answer = () => {
+    throw new Error("no such method");
+  };
+  assert.deepEqual(await windowsKept(), [], "an older system: afresh");
 });
 
 test("a window's actions follow signals, and run when asked for while enabled", async () => {

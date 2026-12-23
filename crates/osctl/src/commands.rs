@@ -512,6 +512,18 @@ mod tests {
         assert!(rps > 100.0, "{text}");
     }
 
+    /// The broker closed the subscriber's connection: too much was sent at once.
+    #[tokio::test]
+    async fn bench_works_with_big_payloads() {
+        let bus = Bus::start("bench-big");
+        let me = bus.client().await;
+        let mut out = Vec::new();
+        run(&me, &bus.path, Command::Bench { seconds: 1, size: 65536 }, &mut out).await.unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("(one subscriber, 128 at a time)"), "{text}");
+        assert!(text.lines().last().unwrap().starts_with("BENCH size=65536 "), "{text}");
+    }
+
     #[test]
     fn tap_lines_read_as_who_did_what() {
         let line = |data: Value| {

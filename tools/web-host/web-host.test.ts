@@ -46,7 +46,7 @@ test("query orders, pages and picks fields", () => {
   const db = new MemDb();
   db.load([doc("a", { n: 2, t: "x" }, 1), doc("b", { n: 1, t: "y" }, 2), doc("c", { t: "z" }, 3), doc("d", { n: 1, t: "w" }, 4)]);
   assert.deepEqual(db.query({ type: "Note", orderBy: [["n", "asc"]] }).map((d) => d.id), ["c", "b", "d", "a"]);
-  assert.deepEqual(db.query({ type: "Note", orderBy: [["n", "desc"]] }).map((d) => d.id), ["a", "b", "d", "c"]);
+  assert.deepEqual(db.query({ type: "Note", orderBy: [["n", "desc"]] }).map((d) => d.id), ["a", "d", "b", "c"], "ties newest first");
   assert.deepEqual(db.query({ type: "Note", orderBy: [["$created", "desc"]], limit: 2, offset: 1 }).map((d) => d.id), ["c", "b"]);
   assert.deepEqual(db.query({ type: "Note", where: { $id: "a" }, fields: ["t"] })[0]!.data, { t: "x" });
 });

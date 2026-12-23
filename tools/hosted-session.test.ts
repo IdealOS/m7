@@ -6,14 +6,14 @@ import { test } from "node:test";
 
 import { appNames, hostedManifest, parseArgs, sessionConf, stale } from "./hosted-session.ts";
 
-test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weatherd, zimd, speechd, synthd, schedd, remoted, modeld, secretsd and passwordsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
+test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, remoted, computersd, modeld, secretsd and passwordsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
   const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
   assert.equal(lines[0], "log /r/target/hosted/session.log");
   const services = lines.slice(1).map((l) => l.split(/\s+/));
   assert.deepEqual(
     services.map((s) => s[0]),
-    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "print", "feed", "weather", "zim", "speech", "synth", "sched", "remote", "model", "secrets", "passwords", "social", "import", "dev", "compositor"],
+    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "print", "feed", "weather", "zim", "weblite", "speech", "synth", "sched", "remote", "computers", "model", "secrets", "passwords", "social", "import", "dev", "compositor"],
   );
   assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
   for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
@@ -39,10 +39,12 @@ test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weath
   assert.deepEqual(at("feed"), ["/r/target/debug/feedd"]);
   assert.deepEqual(at("weather"), ["/r/target/debug/weatherd"]);
   assert.deepEqual(at("zim"), ["/r/target/debug/zimd"]);
+  assert.deepEqual(at("weblite"), ["/r/target/debug/weblited"]);
   assert.deepEqual(at("speech"), ["/r/target/debug/speechd"]);
   assert.deepEqual(at("synth"), ["/r/target/debug/synthd"]);
   assert.deepEqual(at("sched"), ["/r/target/debug/schedd", "--state", "/r/target/hosted/sched"]);
   assert.deepEqual(at("remote"), ["/r/target/debug/remoted", "--state", "/r/target/hosted/remote"]);
+  assert.deepEqual(at("computers"), ["/r/target/debug/computersd", "--state", "/r/target/hosted/computers"]);
   assert.deepEqual(at("model"), ["/r/target/debug/modeld"]);
   assert.deepEqual(at("import"), ["/r/target/debug/importd", "--mounts", "/r/target/hosted/import"], "network shares, no folders");
   assert.deepEqual(at("dev"), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);

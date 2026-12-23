@@ -15,6 +15,7 @@ use db::import::{Compared, compare};
 use protocol::backup::OffsiteTested;
 
 use super::client::Client;
+use super::files::Parts;
 use super::format::{At, BlobEntry, FORMAT, Manifest, Piece, VERSION};
 use super::run::{Progress, Source};
 use super::{Error, Result};
@@ -303,33 +304,8 @@ impl Pieces<'_> {
 
 /// Rebuild one blob from its pieces, a piece at a time.
 fn write_blob(files: &db::Blobs, pieces: &mut Pieces, blob: &BlobEntry) -> Result<()> {
-    struct Joined<'a, 'b> {
-        left: std::slice::Iter<'a, Piece>,
-        pieces: &'a mut Pieces<'b>,
-        now: std::io::Cursor<Vec<u8>>,
-        error: Option<Error>,
-    }
-    impl Read for Joined<'_, '_> {
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            loop {
-                let n = self.now.read(buf)?;
-                if n > 0 || buf.is_empty() {
-                    return Ok(n);
-                }
-                let Some(next) = self.left.next() else { return Ok(0) };
-                match self.pieces.get(next) {
-                    Ok(bytes) => self.now = std::io::Cursor::new(bytes),
-                    Err(e) => {
-                        let said = std::io::Error::other(e.to_string());
-                        self.error = Some(e);
-                        return Err(said);
-                    }
-                }
-            }
-        }
-    }
-    let mut from =
-        Joined { left: blob.pieces.iter(), pieces, now: std::io::Cursor::new(Vec::new()), error: None };
+    let next = blob.pieces.iter().map(|p| pieces.get(p));
+    let mut from = Parts { next, now: Default::default(), error: None };
     let written = files.write(&mut from, blob.size);
     if let Some(e) = from.error {
         return Err(e);

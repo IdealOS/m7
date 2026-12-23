@@ -97,6 +97,17 @@ impl Desktop {
         let next = match (at, back) {
             (Some(i), false) if i + 1 < count => i + 1,
             (Some(i), true) if i > 0 && i <= count => i - 1,
+            // On the page but on no link (a new page, or a click on its
+            // text): the first link from the top of what shows.
+            (None, false) => {
+                let top = self.html_view(node).map_or(0.0, |(top, _)| top);
+                let laid = self.scene.html_laid(node);
+                let shows = |i: &usize| laid.and_then(|l| l.link_bounds(*i)).is_some_and(|r| r.y + r.h > top);
+                match (0..count).find(shows) {
+                    Some(i) => i,
+                    None => return false,
+                }
+            }
             _ => return false,
         };
         self.focus_link(node, next);

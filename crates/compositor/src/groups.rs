@@ -21,6 +21,7 @@
 //! the frame, so a fade draws nothing again; clip and mask are done in the texture.
 //! Groups nest.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -444,12 +445,15 @@ impl Groups {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, r: &Renderer) -> Pipelines {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("group"),
-            source: wgpu::ShaderSource::Wgsl(
-                concat!(include_str!("image.wgsl"), include_str!("group.wgsl")).into(),
-            ),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("group"),
+                source: wgpu::ShaderSource::Wgsl(
+                    concat!(include_str!("image.wgsl"), include_str!("group.wgsl")).into(),
+                ),
+            },
+        );
         let (globals, texture) = (r.globals_layout(), r.sampler_layout());
         let attributes =
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
@@ -465,38 +469,41 @@ impl Pipelines {
                 step_mode: wgpu::VertexStepMode::Instance,
                 attributes: &attributes,
             })];
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(fs),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(if mask { "vs_mask" } else { "vs_main" }),
-                    compilation_options: Default::default(),
-                    buffers: if mask { &[] } else { &instances },
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: if mask {
-                        wgpu::PrimitiveTopology::TriangleList
-                    } else {
-                        wgpu::PrimitiveTopology::TriangleStrip
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(fs),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(if mask { "vs_mask" } else { "vs_main" }),
+                        compilation_options: Default::default(),
+                        buffers: if mask { &[] } else { &instances },
                     },
-                    ..Default::default()
+                    primitive: wgpu::PrimitiveState {
+                        topology: if mask {
+                            wgpu::PrimitiveTopology::TriangleList
+                        } else {
+                            wgpu::PrimitiveTopology::TriangleStrip
+                        },
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: r.format(),
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: r.format(),
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let times = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::Zero,
@@ -627,7 +634,7 @@ impl Renderer {
             true,
         );
         // The next draw writes over what this one drew from.
-        queue.submit(Some(encoder.finish()));
+        gpu_work::submit(queue, Some(encoder));
     }
 
     /// Multiply `canvas` by what `mask` lets show.
@@ -645,7 +652,7 @@ impl Renderer {
             pass.set_bind_group(1, &mask.bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        queue.submit(Some(encoder.finish()));
+        gpu_work::submit(queue, Some(encoder));
     }
 
     /// Blend group `item`, whose texture is ready, with what `canvas` holds.
@@ -675,13 +682,16 @@ impl Renderer {
             clip: [c.x * scale, c.y * scale, c.w * scale, c.h * scale],
             uv: shown.uv,
         };
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("group blend"),
-            size: std::mem::size_of::<Instance>() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&instance));
+        let buffer = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("group blend"),
+                size: std::mem::size_of::<Instance>() as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
+        gpu_work::write_buffer(queue, &buffer, 0, bytemuck::bytes_of(&instance));
         let mut encoder =
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("group blend") });
         let origin = wgpu::Origin3d { x, y, z: 0 };
@@ -709,7 +719,7 @@ impl Renderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..4, 0..1);
         }
-        queue.submit(Some(encoder.finish()));
+        gpu_work::submit(queue, Some(encoder));
     }
 
     /// The scratch texture, at least `size`.
@@ -729,19 +739,22 @@ impl Renderer {
     fn canvas(&self, device: &wgpu::Device, size: (u32, u32), limit: u32) -> Canvas {
         let step = |v: u32| v.next_multiple_of(STEP).min(limit);
         let size = (step(size.0), step(size.1));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("group"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("group"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format(),
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("group", &view, device);
         Canvas { texture, view, bind_group, size }

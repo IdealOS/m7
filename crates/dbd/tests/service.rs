@@ -70,10 +70,12 @@ async fn documents_round_trip_over_the_bus() {
     )
     .unwrap();
     assert_eq!(found.docs.len(), 1);
-    let hits: DocsResult =
-        serde_json::from_value(call(&c, "search", json!({"text": "hi", "type": "Note"})).await.unwrap())
-            .unwrap();
-    assert_eq!(hits.docs[0].id, created.id);
+    let search = json!({"text": "hi", "type": "Note", "fields": ["n"]});
+    let hits: protocol::db::SearchResult =
+        serde_json::from_value(call(&c, "search", search).await.unwrap()).unwrap();
+    let hit = &hits.docs[0];
+    assert_eq!((&hit.id, hit.title.as_deref()), (&created.id, Some("hi")));
+    assert_eq!(Value::Object(hit.data.clone()), json!({"n": 2}), "only the fields asked for");
 
     let deleted = call(&c, "delete", json!({"id": created.id})).await.unwrap();
     let gone = call(&c, "get", json!({"id": created.id})).await.unwrap_err();
@@ -274,6 +276,47 @@ async fn live_queries_over_the_bus() {
     assert_eq!(doc(call(&c, "get", json!({"id": first.id})).await.unwrap()).data["done"], true);
 }
 
+/// A lone write shows up without waiting for others ([`dbd::BATCH`]); a burst comes in
+/// a few parts, the last of them with its last write.
+#[tokio::test]
+async fn a_lone_write_shows_at_once_and_a_burst_in_few_parts() {
+    use protocol::db::WatchEvent;
+    use std::time::Instant;
+    let s = Setup::start("lone-write").await;
+    let (c, writer) = (s.client().await, s.client().await);
+    let one = doc(call(&writer, "create", json!({"type": "Task", "data": {"n": 0}})).await.unwrap());
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Task"})).await.unwrap();
+    next_part(&mut live).await;
+    let n_of = |event: WatchEvent| {
+        let WatchEvent::Diff { changed, .. } = event else { panic!("not a diff") };
+        changed.last().expect("a change").data["n"].as_u64().unwrap()
+    };
+
+    // The quickest of them, so a busy machine doesn't matter: waiting would hold up all.
+    let mut quickest = std::time::Duration::MAX;
+    for n in 1..=20 {
+        tokio::time::sleep(dbd::BATCH * 2).await;
+        let sent = Instant::now();
+        let patch = json!({"id": one.id, "patch": {"n": n}});
+        let (_, part) = tokio::join!(call(&writer, "update", patch), next_part(&mut live));
+        quickest = quickest.min(sent.elapsed());
+        assert_eq!(n_of(part), n);
+    }
+    assert!(quickest < dbd::BATCH, "{quickest:?}");
+
+    tokio::time::sleep(dbd::BATCH * 2).await;
+    let started = Instant::now();
+    for n in 21..=70 {
+        call(&writer, "update", json!({"id": one.id, "patch": {"n": n}})).await.unwrap();
+    }
+    let mut parts = 1;
+    while n_of(next_part(&mut live).await) != 70 {
+        parts += 1;
+    }
+    let most = started.elapsed().as_millis() / dbd::BATCH.as_millis() + 2;
+    assert!(parts <= most, "{parts} parts, at most {most} expected");
+}
+
 /// A live query whose result is bigger than a bus message used to end with
 /// `limit_exceeded` before its first part (the Mail app on a real mailbox: 10,000
 /// threads are about 6 MB). It now comes in parts, all but the last marked `more`.
@@ -317,6 +360,35 @@ async fn a_live_query_bigger_than_a_bus_message_comes_in_parts() {
     let last = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 99}})).await.unwrap());
     let WatchEvent::Diff { added, more: false, .. } = next_part(&mut live).await else { panic!() };
     assert_eq!(added, vec![last]);
+}
+
+/// A query whose answer is over what a bus message holds is refused with how to ask
+/// for less, as it was once all of it had been read and parsed, and dbd goes on.
+#[tokio::test]
+async fn a_query_bigger_than_a_bus_message_says_to_ask_for_less() {
+    let s = Setup::start("bigquery").await;
+    let c = s.client().await;
+    let text = "x".repeat(100_000);
+    for n in 0..50 {
+        call(&c, "create", json!({"type": "Note", "data": {"n": n, "text": text}})).await.unwrap();
+    }
+    let all = json!({"type": "Note", "limit": 1000});
+    let e = call(&c, "query", all.clone()).await.unwrap_err();
+    assert_eq!(e.code(), "limit_exceeded");
+    assert!(e.to_string().contains("`fields`"), "{e}");
+    let mut some = all.clone();
+    some["fields"] = json!(["n"]);
+    let found: DocsResult = serde_json::from_value(call(&c, "query", some).await.unwrap()).unwrap();
+    assert_eq!(found.docs.len(), 50);
+    // Up to the limit, it's answered whole.
+    let mut found = Vec::new();
+    for offset in [0, 40] {
+        let page = json!({"type": "Note", "limit": 40, "offset": offset});
+        let page: DocsResult = serde_json::from_value(call(&c, "query", page).await.unwrap()).unwrap();
+        found.extend(page.docs);
+    }
+    assert_eq!(found.len(), 50);
+    assert!(found.iter().all(|d| d.data["text"] == text));
 }
 
 /// A file with `text` in it, unlinked, as a descriptor.
@@ -685,7 +757,7 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     let (n, got) = send(ca.clone(), cb.clone()).await;
     assert_eq!(n, 1, "only the to-do goes");
     assert_eq!(got, json!({"changed": 1, "unchanged": 0, "ignored": 0, "skipped": []}));
-    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()).data, todo.data);
+    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()), todo);
     // Marked sent: nothing more to go.
     assert_eq!(send(ca.clone(), cb.clone()).await.0, 0);
 
@@ -707,4 +779,90 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     assert_eq!((got["ignored"].clone(), got["skipped"].as_array().unwrap().len()), (json!(1), 1));
     let bad = call(&ca, "sync_sent", json!({"ids": ["x"], "versions": [], "through": 0})).await.unwrap_err();
     assert_eq!(bad.code(), "bad_request");
+}
+
+/// Counts until dbd gives up on it, a few seconds later.
+const SLOW_READ: &str =
+    "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n";
+
+#[tokio::test]
+async fn a_slow_read_holds_up_neither_reads_nor_writes() {
+    let s = Setup::start("slow-read").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    let slow = call(&c, "sql", json!({"sql": SLOW_READ}));
+    let quick = async {
+        for n in 1..20 {
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+            assert_eq!(doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data["n"], n);
+            let found = call(&c, "query", json!({"type": "Note", "where": {"n": n}})).await.unwrap();
+            assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+        }
+    };
+    tokio::select! {
+        biased;
+        r = slow => panic!("the slow read ended first: {r:?}"),
+        () = quick => {}
+    }
+}
+
+#[tokio::test]
+async fn a_read_sees_the_writes_sent_before_it_answered_or_not() {
+    let s = Setup::start("read-after").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..100 {
+        // Both are sent before either is answered, in this order.
+        let (written, read) = tokio::join!(
+            biased;
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})),
+            call(&c, "get", json!({"id": note.id})),
+        );
+        written.unwrap();
+        assert_eq!(doc(read.unwrap()).data["n"], n);
+    }
+}
+
+#[tokio::test]
+async fn vacuuming_waits_for_reads_and_they_go_on_after() {
+    let s = Setup::start("vacuum-reads").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..5 {
+        // Every reader has a connection open, and may be reading.
+        let get = || call(&c, "get", json!({"id": note.id}));
+        let (.., vacuumed) =
+            tokio::join!(get(), call(&c, "types", json!({})), get(), get(), call(&c, "vacuum", json!({})));
+        vacuumed.unwrap();
+        call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+        assert_eq!(doc(get().await.unwrap()).data["n"], n, "not the file from before");
+        assert_eq!(call(&c, "types", json!({})).await.unwrap(), json!({"types": {"Note": 1}}));
+    }
+}
+
+#[tokio::test]
+async fn bodies_move_in_the_background_and_back_and_the_file_can_be_compacted_after() {
+    let s = Setup::start("bodies").await;
+    let c = s.client().await;
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        let data = json!({"from": {"address": "a@example.com"}, "date": n, "text": format!("words {n} ").repeat(500)});
+        ids.push(doc(call(&c, "create", json!({"type": "Email", "data": data})).await.unwrap()).id);
+    }
+    assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": false}));
+    for apart in [true, false, true] {
+        let now = call(&c, "bodies", json!({"apart": apart})).await.unwrap();
+        assert_eq!(now["apart"], apart);
+        while call(&c, "bodies", json!({})).await.unwrap().get("left").is_some() {
+            let got = doc(call(&c, "get", json!({"id": ids[29]})).await.unwrap());
+            assert!(got.data["text"].as_str().unwrap().starts_with("words 29"));
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": apart}));
+    }
+    call(&c, "vacuum", Value::Null).await.unwrap();
+    let found =
+        call(&c, "query", json!({"type": "Email", "where": {"date": {"$lt": 3}}, "fields": ["text"]}));
+    assert_eq!(found.await.unwrap()["docs"].as_array().unwrap().len(), 3);
+    assert!(call(&c, "bodies", json!({"apart": "yes"})).await.is_err());
 }

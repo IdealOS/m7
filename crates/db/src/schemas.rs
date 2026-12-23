@@ -10,7 +10,8 @@
 //! `description`, `format`, `default`, `examples`). Two keywords are our own:
 //! `x-kind` (`"link"` or `"blob"`) says a value is `{"$link": id}` or
 //! `{"$blob": hash}`, and a schema's top-level `x-indexes` lists the fields that
-//! get an expression index. A schema using anything else fails to load (a test
+//! get an expression index, and `x-text` those that are collaborative text from the
+//! start (see [`crate::loro_json`]). A schema using anything else fails to load (a test
 //! loads them all), so a keyword can't be silently ignored.
 
 use std::collections::BTreeMap;
@@ -45,6 +46,7 @@ const FILES: &[(&str, &str)] = &[
     ("Message", include_str!("../../../schemas/Message.json")),
     ("PageVisit", include_str!("../../../schemas/PageVisit.json")),
     ("Playlist", include_str!("../../../schemas/Playlist.json")),
+    ("SentFile", include_str!("../../../schemas/SentFile.json")),
     ("Setting", include_str!("../../../schemas/Setting.json")),
     ("Sound", include_str!("../../../schemas/Sound.json")),
     ("StyleSheet", include_str!("../../../schemas/StyleSheet.json")),
@@ -73,7 +75,7 @@ const KEYWORDS: &[&str] = &[
     "additionalProperties",
 ];
 const ANNOTATIONS: &[&str] = &["title", "description", "format", "default", "examples"];
-const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes"];
+const TOP_LEVEL: &[&str] = &["$schema", "$id", "$defs", "x-indexes", "x-bodies", "x-text"];
 
 /// One system schema.
 #[derive(Debug)]
@@ -83,6 +85,11 @@ pub struct Schema {
     pub json: Value,
     /// Fields with an expression index.
     pub indexes: Vec<String>,
+    /// Top-level fields too large to keep in the JSON copy (see [`crate::bodies`]).
+    pub bodies: Vec<String>,
+    /// Top-level string fields that are always collaborative text, so edits made
+    /// apart merge.
+    pub text: Vec<String>,
 }
 
 static SCHEMAS: OnceLock<BTreeMap<String, Schema>> = OnceLock::new();
@@ -105,6 +112,11 @@ pub fn get(doc_type: &str) -> Option<&'static Schema> {
     all().get(doc_type)
 }
 
+/// The fields of `doc_type` that are always collaborative text.
+pub fn text_fields(doc_type: &str) -> &'static [String] {
+    get(doc_type).map_or(&[], |s| &s.text)
+}
+
 /// Parse and check one schema file.
 pub fn load(name: &str, text: &str) -> std::result::Result<Schema, String> {
     let json: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -124,19 +136,27 @@ pub fn load(name: &str, text: &str) -> std::result::Result<Schema, String> {
     for (k, def) in &defs {
         check(def, &format!("$defs/{k}"), &defs, false)?;
     }
-    let indexes = match top.get("x-indexes") {
-        None => Vec::new(),
+    let paths = |key: &str| match top.get(key) {
+        None => Ok(Vec::new()),
         Some(Value::Array(fields)) => fields
             .iter()
             .map(|f| {
-                let f = f.as_str().ok_or("x-indexes lists field paths")?;
+                let f = f.as_str().ok_or(format!("{key} lists field paths"))?;
                 json_path(f).map_err(|e| e.to_string())?;
                 Ok(f.to_owned())
             })
-            .collect::<std::result::Result<_, String>>()?,
-        Some(_) => return Err("x-indexes lists field paths".into()),
+            .collect::<std::result::Result<Vec<String>, String>>(),
+        Some(_) => Err(format!("{key} lists field paths")),
     };
-    Ok(Schema { name: name.into(), json, indexes })
+    let (indexes, bodies, text) = (paths("x-indexes")?, paths("x-bodies")?, paths("x-text")?);
+    for (key, fields) in [("x-bodies", &bodies), ("x-text", &text)] {
+        if let Some(f) =
+            fields.iter().find(|f| f.contains('.') || f.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return Err(format!("{key} lists top-level fields, not {f}"));
+        }
+    }
+    Ok(Schema { name: name.into(), json, indexes, bodies, text })
 }
 
 /// Fail on keywords this module doesn't implement, and on malformed ones.
@@ -341,14 +361,16 @@ pub fn wanted() -> Result<Vec<Index>> {
     Ok(indexes)
 }
 
+/// SQL listing the schema indexes there are, by name.
+pub(crate) const INDEX_NAMES: &str = "SELECT name FROM sqlite_master
+     WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'";
+
 /// Drop the schema indexes `wanted` doesn't list (cheap), and return the ones it
 /// lists that don't exist yet. Building those reads every document, so the caller
 /// decides when (see [`build_index`]).
 pub fn prune_indexes(conn: &Connection, wanted: &[Index]) -> Result<Vec<Index>> {
-    let existing: Vec<String> = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'")?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let existing: Vec<String> =
+        conn.prepare(INDEX_NAMES)?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for name in existing.iter().filter(|n| !wanted.iter().any(|i| &i.name == *n)) {
         conn.execute_batch(&format!("DROP INDEX \"{name}\""))?;
     }

@@ -146,6 +146,14 @@ pub struct CapabilityRule {
     pub capability: String,
 }
 
+impl DataRule {
+    /// The document's id, if the filter is just one `$id`: what session grants
+    /// for a document opened in an app.
+    pub fn one_document(&self) -> Option<&str> {
+        if self.filter.len() == 1 { self.filter.get("$id")?.as_str() } else { None }
+    }
+}
+
 impl Rule {
     pub fn data(doc_type: &str, access: &[Access]) -> Rule {
         Rule::Data(DataRule { doc_type: doc_type.into(), access: access.to_vec(), filter: Map::new() })
@@ -213,6 +221,9 @@ impl Rule {
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
                     Some("print") => "see your printers, and ask to print on them".into(),
                     Some("remote") => "open and change files on servers you've added, over SSH".into(),
+                    Some("computers") => {
+                        "choose which computers may control this one with their mouse and keyboard".into()
+                    }
                     Some("sched") => "wake itself up at times it sets, even when it isn't open".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
@@ -257,7 +268,8 @@ pub struct Grant {
     pub app: String,
     #[serde(flatten)]
     pub rule: Rule,
-    /// When, in milliseconds since the Unix epoch.
+    /// When, in milliseconds since the Unix epoch. For a document opened in the
+    /// app, when it was last opened.
     pub granted: i64,
     /// Who granted it: `user` (a prompt), or the service, tool or app that called
     /// `grant`.
@@ -309,6 +321,12 @@ pub struct RequestResult {
 pub struct GrantParams {
     pub app: String,
     pub rules: Vec<Rule>,
+    /// Also take away what tools granted the app before and `rules` (which may
+    /// then be empty) doesn't list: installing an app passes this, so an update
+    /// replaces the permissions of the version before. What the user allowed, and
+    /// the documents session opened in the app, stay.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
 }
 
 /// Params of `revoke`: the grants with these ids, and every grant of `app`.

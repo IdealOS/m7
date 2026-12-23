@@ -16,6 +16,8 @@ use protocol::db::Query;
 use protocol::perm::{Access, AppGrants, DataRule};
 use serde_json::{Map, Value, json};
 
+use crate::query::MAX_ID_LIST;
+
 /// One app's view of the database.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scope {
@@ -78,9 +80,19 @@ impl Scope {
             .filter(move |r| (r.doc_type == doc_type || r.doc_type == protocol::perm::ALL_TYPES) && want(r))
     }
 
+    /// The app's own documents, and those the rules `want` picks cover. Rules for
+    /// one document each (one for every document opened in the app) become `$id`
+    /// lists, since a filter may hold only so many terms and a list is one.
     fn own_or(&self, doc_type: &str, want: impl Fn(&DataRule) -> bool) -> Map<String, Value> {
         let mut any = vec![json!({"$createdBy": self.app})];
-        any.extend(self.rules(doc_type, want).map(|r| Value::Object(r.filter.clone())));
+        let mut ids = Vec::new();
+        for r in self.rules(doc_type, want) {
+            match r.one_document() {
+                Some(id) => ids.push(id),
+                None => any.push(Value::Object(r.filter.clone())),
+            }
+        }
+        any.extend(ids.chunks(MAX_ID_LIST).map(|ids| json!({"$id": ids})));
         one_of(any)
     }
 }
@@ -137,6 +149,33 @@ mod tests {
             "its own App document, to find its code"
         );
         assert_eq!(Value::Object(s.write("App")), json!({"$createdBy": "org.x.app"}), "but not change it");
+    }
+
+    #[test]
+    fn grants_of_one_document_each_are_one_term() {
+        let mut rules = vec![rule("Image", &[Access::Read], json!({"album": "Family"}))];
+        rules.extend((0..3).map(|n| rule("Image", &[Access::Read], json!({"$id": format!("d{n}")}))));
+        rules.push(rule("Image", &[Access::Read], json!({"$id": "d9", "album": "Work"})));
+        rules.push(rule("Note", &[Access::Read], json!({"$id": "n1"})));
+        let s = scope(rules);
+        assert_eq!(
+            Value::Object(s.read("Image")),
+            json!({"$or": [
+                {"$createdBy": "org.x.app"},
+                {"album": "Family"},
+                {"$id": "d9", "album": "Work"},
+                {"$id": ["d0", "d1", "d2"]}
+            ]}),
+            "a filter that asks for more than the id stays as it is"
+        );
+        assert_eq!(Value::Object(s.write("Image")), json!({"$createdBy": "org.x.app"}));
+
+        // More than a filter's 256 terms, and than one list holds.
+        let many =
+            (0..MAX_ID_LIST + 1).map(|n| rule("Image", &[Access::Read], json!({"$id": format!("d{n}")})));
+        let q = scope(many.collect()).query(&Query::all("Image"));
+        assert_eq!(q.filter["$or"].as_array().unwrap().len(), 3);
+        crate::query::compile(&q).unwrap();
     }
 
     #[test]

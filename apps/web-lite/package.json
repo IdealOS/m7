@@ -1,0 +1,24 @@
+{
+  "name": "@idealos/app-web-lite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.web-lite",
+    "name": "Web Lite",
+    "autostart": false,
+    "permissions": [
+      { "capability": "service:weblite" },
+      { "capability": "service:session" },
+      { "type": "Bookmark", "access": ["read", "write", "create"] },
+      { "type": "PageVisit", "access": ["read", "write", "create"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

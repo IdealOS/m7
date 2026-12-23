@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/TextDocument",
   "title": "TextDocument",
-  "description": "A piece of writing, edited in the Editor. The body (and the title) become collaborative text the first time they're spliced, so edits from several writers merge. links and images list what a Markdown body links to ([text](doc:<id>)) and shows (![alt](blob:<sha-256>)), so backlinks work and the blobs are kept.",
+  "description": "A piece of writing, edited in the Editor. The body and the title are collaborative text (x-text), so edits from several writers merge. links and images list what a Markdown body links to ([text](doc:<id>)) and shows (![alt](blob:<sha-256>)), so backlinks work and the blobs are kept.",
   "type": "object",
   "properties": {
     "title": { "type": "string" },
@@ -25,5 +25,6 @@
       "required": ["server", "path", "hash"]
     }
   },
-  "x-indexes": ["title", "format"]
+  "x-indexes": ["title", "format"],
+  "x-text": ["title", "body"]
 }

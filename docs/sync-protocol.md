@@ -52,7 +52,10 @@ signing key and the server's address. Sealing and the wire format are
   key from the vault key, so the server can't tell documents apart by name.
   Each record is `nonce (24 random bytes) | XChaCha20-Poly1305(sync key, nonce,
   AAD = "idealos-sync-v1" | log name, payload)`, and the payload is a small
-  JSON header (id, type, created) and the Loro bytes. A record can't be moved
+  JSON header (id, type, created, updated) and the Loro bytes. `updated` is when
+  the sending device last changed the document, so it has the same date
+  everywhere; after edits made apart, the later time stays. Records from before
+  it was sent count as changed when they arrive. A record can't be moved
   to another log; a replayed one changes nothing, since Loro ignores changes
   it has.
 - **Upload:** `POST /v1/sync/logs/{log}` with a record (up to 4 MB); the reply
@@ -71,9 +74,26 @@ signing key and the server's address. Sealing and the wire format are
 - **Devices:** the first device sets offsite backup up as before; each other
   device joins the same vault with an invite of its own and the first device's
   recovery code (`offsite_setup` with `recovery_code`, or Settings), which opens
-  the vault key from the vault's key file. Then Settings' Sync to-dos switch
-  (`sync_settings`) turns sync on; backupd runs a round every minute, and on
+  the vault key from the vault's key file. Then Settings' Sync to-dos and
+  Sync notes switches (`sync_settings`) turn sync on; backupd runs a round every minute, and on
   `sync_now`, against dbd's system-only sync methods.
+- **A type added later:** a device passes over records of types it doesn't sync,
+  so when one is added it reads the vault's records again from 0.
+- **Text:** the fields a schema lists in `x-text` (a TextDocument's title and
+  body) are Loro text from the moment a document is made, and older ones are
+  converted as their type starts to sync, before any other device has them. Two
+  devices that each converted the same plain string would each make a text of
+  their own, and one's edits would be lost. Setting such a field whole edits the
+  text rather than replacing it, so that merges too.
+- **Pictures and files** (#151): a synced document arrives without the blobs it
+  refers to, and the reference is kept until a blob does. The server has them
+  already, or gets them now, as offsite backup keeps them: small ones in packs, big
+  ones in parts, sealed under the vault key. So nothing is stored twice. After each
+  round a device tells the vault where the files of its synced documents are, up to
+  1000 in a record of type `$files`, all in one log. The others keep that, and
+  download a file when they want it (`crates/backupd/src/offsite/files.rs`). If the
+  weekly check finds one gone from the server, a device that has the file sends it
+  and says where it is again.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.

@@ -129,7 +129,7 @@ pub fn back_up(
     // server cut off mid-upload.
     let vault = target.client.vault()?;
     let room = vault.quota.saturating_sub(vault.used);
-    let mut sent = Sent { done: 0, total, objects: 0, pieces: 0, bytes: 0, room };
+    let mut sent = Sent::new(total, room);
     progress(0, total);
 
     let mut pack = PackBuilder::default();
@@ -292,7 +292,7 @@ pub fn verify(client: &Client, state: &mut State) -> Result<u64> {
 }
 
 /// What's been sent so far.
-struct Sent {
+pub(super) struct Sent {
     /// Plaintext bytes handled, of `total`, for progress.
     done: u64,
     total: u64,
@@ -305,6 +305,10 @@ struct Sent {
 }
 
 impl Sent {
+    pub(super) fn new(total: u64, room: u64) -> Sent {
+        Sent { done: 0, total, objects: 0, pieces: 0, bytes: 0, room }
+    }
+
     /// Upload an object, if the vault has room for it.
     fn put(&mut self, client: &Client, kind: &str, name: &str, sealed: &[u8]) -> Result<Put> {
         let len = sealed.len() as u64;
@@ -342,7 +346,12 @@ fn name_for(vault: &VaultKey, state: &State, kind: ObjectKind, mut digest: [u8; 
     }
 }
 
-fn upload_pack(target: &Target, state: &mut State, pack: &mut PackBuilder, sent: &mut Sent) -> Result<()> {
+pub(super) fn upload_pack(
+    target: &Target,
+    state: &mut State,
+    pack: &mut PackBuilder,
+    sent: &mut Sent,
+) -> Result<()> {
     let (plain, items) = pack.finish();
     let mut hasher = Sha256::default();
     hasher.update(&plain);
@@ -359,7 +368,7 @@ fn upload_pack(target: &Target, state: &mut State, pack: &mut PackBuilder, sent:
 
 /// Upload a big blob in [`PART`]s, skipping parts already uploaded, and check it's
 /// still the blob its name says.
-fn upload_big_blob(
+pub(super) fn upload_big_blob(
     blobs: &Path,
     target: &Target,
     state: &mut State,
@@ -406,7 +415,7 @@ fn upload_big_blob(
 }
 
 /// A small blob's bytes, checked against its name.
-fn read_blob(blobs: &Path, hash: &str, len: u64) -> Result<Vec<u8>> {
+pub(super) fn read_blob(blobs: &Path, hash: &str, len: u64) -> Result<Vec<u8>> {
     let path = crate::set::blob_path(blobs, hash);
     let bytes = std::fs::read(&path).map_err(|e| Error::Local(format!("blob {hash}: {e}")))?;
     if bytes.len() as u64 != len || protocol::sha256::hex(&bytes) != hash {

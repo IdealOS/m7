@@ -1052,12 +1052,111 @@ opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether t
 picture flickers or tears with overlap on is for someone watching the screen to say.
 
 2026-12-22: Josh resized windows on the Pi with buffers off and overlap on, and the
-picture stayed clean. `display.gpu_overlap` is now on by default, on V3D only (its
-kernel driver fences every buffer a job uses, which other drivers needn't), and not
+picture stayed clean. `display.gpu_overlap` is now on by default (at first on V3D
+only, trusting its kernel driver to fence every buffer a job uses; that wasn't enough,
+see "A fence with every overlapped frame" below), and not
 while someone watches the shared screen, as the video hardware reads frames without
 waiting for the GPU. (At first it paused whenever sharing was on: the same Mail
 resizes then ran at 29 frames a second with nobody watching, against 52 with sharing
 off.) With it on, the live drag line's GPU time reads 0: turn it off to time the GPU.
+
+### A fence with every overlapped frame (#380, #563)
+
+2026-12-22. With overlap on and buffered windows off, windows flickered just after
+opening. With overlap off, or buffers on, Josh saw none.
+
+**Cause.** The kernel holds a flip by the fences on the buffer when it takes the
+commit. Mesa's V3DV submits from a thread of its own, and v3d powers the GPU off after
+50 ms idle: the submit that wakes it takes 13 to 20 ms (all 65 traced after 60 ms idle
+or more; the other 1,273 at most 0.26 ms), and only then is the fence on the buffer.
+The commit got there first, found none, and showed the buffer's old picture. An
+animation on the window plane leaves the GPU idle, so the frame that ends it met this
+nearly every time.
+
+**Fix.** The frame's last submission signals a semaphore, exported as a sync file and
+given to the plane showing the frame as `IN_FENCE_FD` (`src/frame_fence.rs`).
+Exporting waits for the driver's thread, so for the GPU to wake, but not for it to
+draw. It has to be the *last* submission: the renderer makes others while it encodes
+(groups, window buffers), and with the fence on the first of those, 10 of 101 frames
+were still shown early with `--damage-alias off`.
+
+A test build compared each flip's vblank with when the GPU finished the frame, while
+Clock, Calendar and Contacts opened and closed. Before, that's by watching the buffer's
+own fence; after, by the kernel's time for the frame's fence.
+
+| | Frames | Shown before drawn |
+|---|---|---|
+| Before | 105 | **45** |
+| After | 135 | **0** |
+| After, `--damage-alias off`, two runs | 199 | **0** |
+
+After, with buffered windows on: 0 of 107, by watching the buffer. The closest any
+fence came to its flip was 0.12 ms.
+
+**Speed**, the Pi's own session with `--inject`, overlap on, buffers off, 3440x1440:
+Mail 1182x789 (its list, no email open) resized by 500x200 and back, six drags, and moved
+four times (`osctl inspect drag --steps 120 --pace 6`), and Clock opened and closed five
+times. Three runs before and two after, the medians of the drags' medians:
+
+| | Before | After |
+|---|---|---|
+| Resize: draw p50, ms | 6.9, 7.0, 7.2 | 7.2, 7.2 |
+| Resize: frames a second | 60 | 60 |
+| Resize: input to screen p50, ms | 28.9, 28.9, 28.3 | 28.5, 28.5 |
+| Move, on the window plane: draw p50, ms | 14.9, 14.9, 14.7 | 14.7, 14.7 |
+| Move: draw p99, ms | 15.5, 15.4, 15.4 | 23.6, 23.1 |
+| Move: input to screen p50, ms | 31.4, 31.4, 31.3 | 31.3, 31.3 |
+| Windows opening and closing: frames one refresh apart | 99, 97, 96% | 97, 97% |
+
+A move draws 3 or 4 frames of its 120, each after an idle spell; those wait for the
+GPU to wake, which is its p99. A Mail window that small gives the GPU too little to do
+to show what overlap gains, so also a big one, resized from 2541x1141 to about
+3140x1340 and back, six drags each:
+
+| | Before | After | After, overlap off |
+|---|---|---|---|
+| Draw p50, ms | 8.6 | 8.9 | 30.1 |
+| Of it, waiting for the GPU, ms | 0 | 0.2 | 21.9 |
+| Frames a second | 40 | 40 | 25 |
+| Frames three or more refreshes after the last | 1% | 0% | 44% |
+| Input to screen p50, ms | 40.5 | 40.7 | 39.7 |
+
+So overlap's gain holds: the compositor still doesn't wait for the GPU to draw.
+
+**The price is the first frame after an idle spell**, such as a clock's tick: 34 ms
+from starting it to the screen (median of 67; the worst 65 to 68), against 17 to 19
+before, when what was shown was often the old picture. 15 ms of it is the GPU waking.
+Exporting costs 0.1 ms when the GPU is awake.
+
+Josh watched the three windows open and close with the fix, at normal speed and ten
+times slower, and saw no flicker.
+
+### A fence for a window drawn for its plane (#1238)
+
+2026-12-22. A window opening, closing or starting to move is drawn into its plane's
+buffer, and the frame loop waited there for the GPU to finish. Now the window's last
+submission signals a semaphore of its own, and the commit that first shows the buffer
+carries that fence. It's exported after the frame is submitted, so that the frame is
+encoded while the GPU wakes.
+
+Two builds alike but for this, with the slow-frame limit at 12 ms, in turn on the
+Pi's own session at 3440x1440, overlap on, buffers off. Seven apps opened and closed
+and Mail moved 5 times (two runs each), then three apps and 14 moves (one run each).
+Frames that drew a window for its plane 50 ms or more after the last frame:
+
+| | Before | After |
+|---|---|---|
+| Frame, median of each run, ms | 41, 40, 34 | 26, 23, 23 |
+| Of 25 ms or more | 26 of 26 | 4 of 22 |
+| Waiting for the GPU to finish, median of each run, ms | 22, 23, 22 | 0 |
+| Slowest draw of a move, median of 14, ms | 34 | 23 |
+| Slowest input to screen of a move, median of 14, ms | 49 | 42 |
+
+**What's left is the GPU waking.** The frame's own `submit` now blocks for 10 to 14 ms
+of it. Windows opening and closing pace as before (about 85% of frames one refresh
+apart, 84% after), though their slowest frame fell from about 26 to 20 ms. Input to
+screen varies a lot: in the two shorter pairs of runs, one was better after and one
+worse.
 
 ### Plain quads' insides through a fill-only path (#563)
 

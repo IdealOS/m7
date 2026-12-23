@@ -300,7 +300,7 @@ function linksToValue(value: unknown, id: string): boolean {
   return out.has(id);
 }
 
-/** Order as dbd does: nulls first ascending, ties in creation order. */
+/** Order as dbd does: nulls first ascending, ties by creation, the way of the last key. */
 function sorted(docs: Doc[], orderBy: [string, "asc" | "desc"][]): Doc[] {
   const key = (d: Doc, field: string): unknown =>
     field === "$updated" ? d.updated : field === "$created" ? d.created : getPath(d.data, field);
@@ -313,7 +313,8 @@ function sorted(docs: Doc[], orderBy: [string, "asc" | "desc"][]): Doc[] {
       if (c === 0 && x !== y && rank(x) > 0 && rank(x) < 4) c = (x as number) < (y as number) ? -1 : 1;
       if (c !== 0) return dir === "desc" ? -c : c;
     }
-    return a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const c = a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return orderBy.at(-1)?.[1] === "desc" ? -c : c;
   });
 }
 

@@ -319,7 +319,7 @@ export function detailSvg(asOf: string): string {
     [["permd", "Grants and the audit log"], ["secretsd", "Encrypted secrets per owner"]],
     [["audiod", "Playback queue, mixing, ALSA"], ["importd", "USB / SMB files → documents"]],
     [["maild", "Gmail and Google contacts sync"], ["netd", "NetworkManager over D-Bus"]],
-    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"]],
+    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"], ["weblited", "Simple web pages, no browser engine"]],
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],
@@ -328,7 +328,7 @@ export function detailSvg(asOf: string): string {
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
     [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
-    [["zimd", "Offline wikis from ZIM files, read sandboxed"]],
+    [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;

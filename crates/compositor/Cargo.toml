@@ -44,6 +44,8 @@ env_logger.workspace = true
 winit = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The version wgpu uses: a semaphore of our own, exported for the display (src/frame_fence.rs).
+ash = { version = "0.38", default-features = false }
 drm = { version = "0.15", optional = true }
 input = { version = "0.10", optional = true, default-features = false, features = ["udev", "libinput_1_21"] }
 xkbcommon = { version = "0.9", optional = true, default-features = false }

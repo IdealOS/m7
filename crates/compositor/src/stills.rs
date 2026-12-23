@@ -20,6 +20,7 @@
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
 
+use crate::gpu_work;
 use std::collections::HashMap as Map;
 use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
 
@@ -315,45 +316,48 @@ impl Stills {
                 },
             ],
         });
-        let shader = device.create_shader_module(wgpu::include_wgsl!("stills.wgsl"));
+        let shader = gpu_work::shader(device, wgpu::include_wgsl!("stills.wgsl"));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("still curves"),
             bind_group_layouts: &[Some(globals), Some(&layout)],
             immediate_size: 0,
         });
         let pipeline = |[vs, fs]: [&str; 2], stride, attributes: &[wgpu::VertexAttribute]| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("still curves"),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: stride,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes,
-                    })],
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some("still curves"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: stride,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let exact = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let scaled = wgpu::vertex_attr_array![
@@ -406,12 +410,15 @@ impl Stills {
     }
 
     fn buffer(device: &wgpu::Device, label: &str, capacity: usize, each: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: (capacity * each) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some(label),
+                size: (capacity * each) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Keep still curves, or draw them all every frame.
@@ -743,16 +750,19 @@ impl Stills {
     pub(crate) fn atlas(&mut self, device: &wgpu::Device) -> (&wgpu::TextureView, bool) {
         let side = self.rows.side;
         let atlas = self.atlas.get_or_insert_with(|| {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("still curves"),
-                size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: self.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            });
+            let texture = gpu_work::texture(
+                device,
+                &wgpu::TextureDescriptor {
+                    label: Some("still curves"),
+                    size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: self.format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+            );
             let view = texture.create_view(&Default::default());
             let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("still curves"),
@@ -784,7 +794,7 @@ impl Stills {
             self.instances = Self::buffer(device, "still curve instances", self.capacity, each);
         }
         if !stills.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(stills));
+            gpu_work::write_buffer(queue, &self.instances, 0, bytemuck::cast_slice(stills));
         }
         if scaled.len() > self.scaled_capacity {
             self.scaled_capacity = scaled.len().next_power_of_two();
@@ -793,7 +803,7 @@ impl Stills {
                 Self::buffer(device, "scaled curve instances", self.scaled_capacity, each);
         }
         if !scaled.is_empty() {
-            queue.write_buffer(&self.scaled_instances, 0, bytemuck::cast_slice(scaled));
+            gpu_work::write_buffer(queue, &self.scaled_instances, 0, bytemuck::cast_slice(scaled));
         }
     }
 

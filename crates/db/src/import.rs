@@ -14,11 +14,12 @@ use std::collections::HashSet;
 use loro::{ExportMode, Frontiers, LoroDoc};
 use protocol::db::valid_type;
 use rusqlite::{Transaction, params};
+use serde_json::Value;
 
 use crate::export::{DocParts, Read};
 use crate::{
     Kind, Result, Store, change_set, checked_json, invalid, joinable, loro_json, now_ms, record_version,
-    retention, write_tx, write_views,
+    refs, retention, write_tx, write_views,
 };
 
 /// A document's parts put together.
@@ -33,8 +34,10 @@ pub(crate) fn assemble(parts: &DocParts) -> Result<LoroDoc> {
 
 impl Store {
     /// Put a backed-up document in, as part of change set `join` (from an earlier
-    /// call with the same `origin`) or a new one. Returns the change set. The blobs it
-    /// refers to must be there already ([`Store::add_blob`]), and it must not be.
+    /// call with the same `origin`) or a new one. Returns the change set. Its blobs
+    /// should be there already ([`Store::add_blob`]). One that isn't was missing from the
+    /// device backed up too, which had the document from another: it's waited for here as
+    /// it was there. The document must not be here.
     pub fn restore_doc(&mut self, parts: &DocParts, origin: &str, join: Option<i64>) -> Result<i64> {
         if !valid_type(&parts.doc_type) {
             return invalid(format!("not a document type: {:?}", parts.doc_type));
@@ -50,6 +53,7 @@ impl Store {
             Some(set) => joinable(&tx, set, origin)?,
             None => change_set(&tx, now_ms(), origin, None)?,
         };
+        refs::expect(&tx, &Value::Object(loro_json::read(&assemble(parts)?)))?;
         insert_doc(&tx, parts, set)?;
         tx.commit()?;
         Ok(set)
@@ -114,7 +118,7 @@ pub fn compare(live: &Read, restored: &Store, left_out: &[String], taken: i64) -
     live.for_each_doc(left_out, |l| {
         if !unseen.remove(&l.id) {
             // Made since, or deleted then and brought back since.
-            if l.created > taken || l.updated > taken {
+            if l.created > taken || live.changed_after(&l.id, taken)? {
                 out.added_since += 1;
             } else {
                 out.missing.push(l.id);
@@ -132,7 +136,10 @@ pub fn compare(live: &Read, restored: &Store, left_out: &[String], taken: i64) -
             && loro_json::read(&ours) == r.data
         {
             out.same += 1;
-        } else if sound && l.updated > taken && ours.oplog_vv().includes_vv(&theirs.oplog_vv()) {
+        } else if sound
+            && ours.oplog_vv().includes_vv(&theirs.oplog_vv())
+            && live.changed_after(&l.id, taken)?
+        {
             out.changed_since += 1;
         } else {
             out.different.push(l.id);
@@ -148,7 +155,7 @@ mod tests {
     use super::*;
     use crate::export::Reader;
     use crate::now_ms;
-    use serde_json::{Map, Value, json};
+    use serde_json::{Map, json};
 
     struct Tmp(std::path::PathBuf);
 
@@ -220,7 +227,7 @@ mod tests {
         assert_eq!(compared, Compared { same: 3, ..Compared::default() });
         assert_eq!(back.get(&list.id).unwrap(), live.get(&list.id).unwrap());
         assert_eq!(back.creator(&scan.id).unwrap().as_deref(), Some("scans"));
-        assert_eq!(back.search("milk", None, 10).unwrap().len(), 1, "search is rebuilt");
+        assert_eq!(back.search("milk", None, 10, &[]).unwrap().len(), 1, "search is rebuilt");
         assert_eq!(back.blob_docs(&hash).unwrap(), std::slice::from_ref(&scan.id));
         assert_ne!(back.peer(), live.peer(), "new edits can't reuse the old device's numbers");
 
@@ -249,6 +256,64 @@ mod tests {
         back.update(&altered.id, &obj(json!({"title": "Wrong"})), "bug").unwrap();
         let compared = reader.read(|r| compare(r, &back, &[], taken)).unwrap();
         assert_eq!((compared.missing, compared.different), (vec![lost.id], vec![altered.id]));
+    }
+
+    #[test]
+    fn what_syncs_in_after_a_backup_is_a_change_since() {
+        let dir = tmp("synced");
+        let mut other = Store::open(&dir.0.join("other.db")).unwrap();
+        let mut live = Store::open(&dir.0.join("live.db")).unwrap();
+        other.set_sync_types(&["Note"]).unwrap();
+        live.set_sync_types(&["Note"]).unwrap();
+        let mut sync = |other: &mut Store| {
+            let out = other.sync_outgoing(10).unwrap();
+            for r in &out.records {
+                live.sync_import(r, "sync").unwrap();
+            }
+            other.sync_sent(&out).unwrap();
+        };
+        let note = other.create("Note", &obj(json!({"title": "one"})), "notes").unwrap();
+        sync(&mut other);
+        // Both made on the other device before the backup, and here after it.
+        other.update(&note.id, &obj(json!({"title": "two"})), "notes").unwrap();
+        other.create("Note", &obj(json!({"title": "new"})), "notes").unwrap();
+        let taken = tick();
+        let mut reader = Reader::open(&dir.0.join("live.db")).unwrap();
+        let mut back = Store::open(&dir.0.join("back.db")).unwrap();
+        for d in &all(&mut reader, &[]) {
+            back.restore_doc(d, "backup", None).unwrap();
+        }
+        sync(&mut other);
+        let compared = reader.read(|r| compare(r, &back, &[], taken)).unwrap();
+        assert_eq!(compared, Compared { changed_since: 1, added_since: 1, ..Compared::default() });
+    }
+
+    #[test]
+    fn a_document_whose_picture_never_came_is_restored_without_it() {
+        let dir = tmp("absent");
+        let mut other = Store::open(&dir.0.join("other.db")).unwrap();
+        let mut live = Store::open(&dir.0.join("live.db")).unwrap();
+        for s in [&mut other, &mut live] {
+            s.set_sync_types(&["Note"]).unwrap();
+        }
+        let hash = "ab".repeat(32);
+        other.add_blob(&hash, 3).unwrap();
+        let note = other.create("Note", &obj(json!({"scan": {"$blob": hash}})), "notes").unwrap();
+        for r in &other.sync_outgoing(10).unwrap().records {
+            live.sync_import(r, "sync").unwrap();
+        }
+        let taken = tick();
+        let mut reader = Reader::open(&dir.0.join("live.db")).unwrap();
+        assert!(reader.read(|r| r.blobs(&[])).unwrap().is_empty(), "there's no file to back up");
+        let mut back = Store::open(&dir.0.join("back.db")).unwrap();
+        for d in &all(&mut reader, &[]) {
+            back.restore_doc(d, "backup", None).unwrap();
+        }
+        let compared = reader.read(|r| compare(r, &back, &[], taken)).unwrap();
+        assert_eq!(compared, Compared { same: 1, ..Compared::default() });
+        // The picture comes later, as it would have on the old device.
+        back.add_blob(&hash, 3).unwrap();
+        assert_eq!(back.blob_docs(&hash).unwrap(), [note.id]);
     }
 
     #[test]

@@ -236,7 +236,7 @@ async fn the_css_tally_keeps_only_counts() {
     let secret = "hunter2meetatnoon";
     let page = |n: u32| {
         format!(
-            "<html><head><style>.a{{box-shadow:0 1px 2px #000;{secret}-x{n}:1;width:calc(100% - {n}px)}}\
+            "<html><head><style>.a{{box-shadow:0 1px 2px #000;{secret}-x{n}:1;width:fit-content({n}px)}}\
              .b{{color:{secret};width:{secret}(3)}}</style></head><body>\
              <div class=a><p class=b>Private words: {secret}</p></div><{secret}>x</{secret}></body></html>"
         )
@@ -290,7 +290,7 @@ async fn the_css_tally_keeps_only_counts() {
             let features = data["features"].as_object().unwrap();
             assert!(features.values().all(|v| v.as_u64().is_some()), "only counts: {features:?}");
             assert_eq!(features.get("property `box-shadow`"), Some(&json!(2)));
-            assert_eq!(features.get("value `width: calc()`"), Some(&json!(2)));
+            assert_eq!(features.get("value `width: fit-content()`"), Some(&json!(2)));
             for (name, _) in features {
                 let known = ["property `", "value `", "element `"].iter().any(|p| name.starts_with(p))
                     || name.contains("(other)");

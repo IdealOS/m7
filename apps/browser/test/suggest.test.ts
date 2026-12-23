@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commonFields, commonValues, matching, schemaFields } from "../src/suggest.ts";
+import { commonFields, commonValues, listFields, matching, schemaFields } from "../src/suggest.ts";
 
 const documentSchema = {
   properties: {
@@ -21,6 +21,12 @@ test("a schema gives its fields, without blobs, and the values it lists", () => 
     ["kinds", ["a", "b"]],
   ]);
   assert.deepEqual([...schemaFields(null).fields], []);
+});
+
+test("a list asks for the titles and a schema's fields, but not whole bodies", () => {
+  const email = schemaFields({ properties: { subject: {}, date: {}, text: {}, html: {} } });
+  assert.deepEqual(listFields(["title", "subject"], email), ["title", "subject", "date"]);
+  assert.deepEqual(listFields(["title"], undefined), [], "no schema: whole documents");
 });
 
 test("common fields come first: in the most types, then the most documents", () => {

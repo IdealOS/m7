@@ -152,14 +152,14 @@ fn live_query(store: &mut db::Store, rounds: usize) -> Result<(), Error> {
         ..Query::all("Thread")
     };
     let mut watches = Watches::new(store)?;
-    watches.add(store, 1, q.clone())?;
+    watches.add(store, 1, q.clone(), &mut |_, _| ())?;
     let last = store.query(&Query { limit: Some(1), ..q })?.remove(0);
     let mut times = Vec::new();
     for i in 0..rounds {
         let patch = json!({"unread": i % 2}).as_object().cloned().expect("an object");
         store.update(&last.id, &patch, "bench")?;
         let started = Instant::now();
-        watches.refresh(store)?;
+        watches.refresh(store, &mut |_, _| ())?;
         times.push(started.elapsed().as_secs_f64() * 1e3);
     }
     report("dbd: one thread changed", &mut times);

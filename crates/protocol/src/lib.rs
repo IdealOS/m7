@@ -12,6 +12,7 @@ pub mod bluetooth;
 pub mod broker;
 pub mod build;
 pub mod bus;
+pub mod computers;
 pub mod db;
 pub mod dev;
 pub mod feed;
@@ -44,6 +45,7 @@ pub mod unix;
 pub mod video;
 pub mod weather;
 pub mod web;
+pub mod weblite;
 pub mod zim;
 
 pub use bus::{BROKER, BusError, Message, Sender};

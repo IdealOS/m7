@@ -61,6 +61,7 @@ mod actions;
 mod bound;
 mod cliphistory;
 mod closing;
+mod control;
 mod desktop_widgets;
 mod devices;
 mod editmenu;
@@ -82,9 +83,11 @@ mod pointer;
 mod prompts;
 mod readtext;
 mod requests;
+mod returning;
 mod richcopy;
 mod shortcuts;
 mod shots;
+mod speaking;
 mod surfaces;
 mod system;
 mod text;
@@ -153,6 +156,10 @@ pub enum Call {
     Background {
         value: Option<Value>,
     },
+    /// The `display.late_input` setting changed.
+    LateInput {
+        on: bool,
+    },
     /// The `display.gpu_overlap` setting changed.
     GpuOverlap {
         on: bool,
@@ -180,6 +187,11 @@ pub enum Call {
         on: bool,
     },
     /// The `appearance.minimize_effect` setting changed.
+    /// The windows of the apps session is starting again, from before a restart
+    /// (its answer to `saved_windows`).
+    SavedWindows {
+        layout: protocol::session::WindowLayout,
+    },
     MinimizeEffect {
         how: crate::winanim::MinimizeEffect,
     },
@@ -436,6 +448,9 @@ pub enum Out {
     /// launching one). Its answer comes back as [`Call::Reply`] with `token`; 0
     /// means the answer isn't needed.
     Request { token: u64, to: String, method: String, params: Value },
+    /// Have `speech` say something (`params` for `speak`). Answered as a request is,
+    /// but only once it has all been heard, so it may take minutes.
+    Speak { token: u64, params: Value },
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
@@ -540,6 +555,8 @@ enum Pending {
     Printer { id: u64, printer: String },
     /// Clipboard history's clips past the most it keeps, to delete.
     OldClips,
+    /// Saying a part of the selected text aloud.
+    Speech,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -689,6 +706,9 @@ struct Settling {
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
 /// app that refuses a drop changes nothing, so sends no answer.
+/// How many of the things a scroll view has shown (`place`) it keeps the place in.
+const MAX_SCROLL_PLACES: usize = 64;
+
 const SETTLE: Duration = Duration::from_millis(120);
 
 /// Which edges of a window a resize moves.
@@ -998,6 +1018,10 @@ pub struct Desktop {
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
+    /// The selected text being said aloud (see `speaking`).
+    speaking: Option<speaking::Speaking>,
+    /// The web page asked for its selection, to say it.
+    asked_page: Option<speaking::AskedPage>,
     next_token: u64,
     /// What audiod last said it's playing, for the media control and keys.
     audio: Option<Box<protocol::audio::AudioStatus>>,
@@ -1140,6 +1164,9 @@ pub struct Desktop {
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
     /// `--gpu-overlap` until it's read.
     gpu_overlap: bool,
+    /// The KMS backend starts a frame as late as it can, to draw it from newer input:
+    /// the `display.late_input` setting, or `--late-input` until it's read.
+    late_input: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
     /// `display.background_plane` setting, or `--background-plane` until it's read;
     /// on by default).
@@ -1161,6 +1188,8 @@ pub struct Desktop {
     /// Whether `inspect_input` may feed input in: off unless the backend was
     /// started with `--inject`.
     injected_input: bool,
+    /// The computer whose mouse and keyboard control this one, if any.
+    control: Option<control::Control>,
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
@@ -1177,6 +1206,8 @@ pub struct Desktop {
     asked_closes: Vec<closing::AskedCloses>,
     /// How long they have to (`window.close_grace_ms`).
     close_grace: std::time::Duration,
+    /// Where windows were before a restart, and telling session where they are.
+    returning: returning::Returning,
 }
 
 impl Desktop {
@@ -1254,6 +1285,8 @@ impl Desktop {
             menu: None,
             switcher_until: None,
             pending: HashMap::new(),
+            speaking: None,
+            asked_page: None,
             next_token: 1,
             audio: None,
             backup_problem: false,
@@ -1282,9 +1315,11 @@ impl Desktop {
             grants_version: -1,
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
+            control: None,
             sleep: Sleep::default(),
             reverse_scroll: false,
             minimize_effect: crate::winanim::MinimizeEffect::default(),
+            returning: returning::Returning::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             pointer_keys: PointerKeys::default(),
@@ -1319,6 +1354,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: true,
+            late_input: false,
             background_plane: true,
             curve_overlay: false,
             night: crate::night::NightShift::default(),
@@ -1518,6 +1554,15 @@ impl Desktop {
         self.gpu_overlap = on;
     }
 
+    /// Start frames as late as they can be (see [`crate::pacing`]).
+    pub fn set_late_input(&mut self, on: bool) {
+        self.late_input = on;
+    }
+
+    pub fn late_input(&self) -> bool {
+        self.late_input
+    }
+
     /// Whether the KMS backend flips to a frame once it's submitted.
     pub fn gpu_overlap(&self) -> bool {
         self.gpu_overlap
@@ -1583,7 +1628,7 @@ impl Desktop {
         self.end_lapsed_holds();
         self.end_lapsed_pan();
         if self.sharing.take_changed() {
-            shell::set_sharing(&mut self.scene, self.sharing.indicator());
+            self.show_sharing();
         }
         std::mem::take(&mut self.outbox)
     }
@@ -1717,6 +1762,39 @@ impl Desktop {
         for (id, kind) in ids {
             match kind {
                 NodeKind::Scroll => {
+                    // It shows something else now (`place` changed): how far
+                    // the last was scrolled is kept, and this one starts
+                    // where it was left, or at its top. Before the content's
+                    // new length moves anything.
+                    let place = self.prop(id, "place").and_then(Value::as_str).map(str::to_string);
+                    let last = self.prop(id, "_place").and_then(Value::as_str).map(str::to_string);
+                    if place != last {
+                        let mut places = match self.prop(id, "_places") {
+                            Some(Value::Object(m)) => m.clone(),
+                            _ => serde_json::Map::new(),
+                        };
+                        let had = last.is_some();
+                        if let Some(last) = last {
+                            let now = self.prop(id, "_scroll").and_then(Value::as_f64).unwrap_or(0.0);
+                            places.insert(last, json!(now));
+                        }
+                        let to =
+                            place.as_ref().and_then(|p| places.get(p)).and_then(Value::as_f64).unwrap_or(0.0);
+                        while places.len() > MAX_SCROLL_PLACES {
+                            let Some(first) = places.keys().find(|k| Some(*k) != place.as_ref()).cloned()
+                            else {
+                                break;
+                            };
+                            places.remove(&first);
+                        }
+                        self.set(id, json!({"_place": place, "_places": places}));
+                        // Not at first (there's nothing to leave), nor over
+                        // a place the app asked for with it.
+                        let asked = self.prop(id, "_scroll_y").is_some_and(|v| !v.is_null());
+                        if had && !asked {
+                            self.set(id, json!({"_scroll_y": to}));
+                        }
+                    }
                     let content = self.scene.scroll_content(id).map_or(0.0, |c| c.1);
                     if self.prop(id, "_content").and_then(Value::as_f64) != Some(content as f64) {
                         self.set(id, json!({"_content": content}));
@@ -2148,6 +2226,7 @@ impl Desktop {
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (Pending::OldClips, Ok(found)) => self.old_clips(&found),
+            (Pending::Speech, result) => self.spoken(token, result),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (Pending::Printers { id }, result) => {

@@ -24,6 +24,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::AnswerCloseParams>();
     g.subschema_for::<protocol::scene::RaiseWindowParams>();
     g.subschema_for::<protocol::scene::RaiseAppParams>();
+    g.subschema_for::<protocol::scene::KeepWindowParams>();
     g.subschema_for::<protocol::scene::RaiseWindowResult>();
     g.subschema_for::<protocol::scene::ExportCanvasParams>();
     g.subschema_for::<protocol::scene::ExportCanvasResult>();
@@ -33,6 +34,8 @@ fn document() -> Value {
     g.subschema_for::<db::SpliceParams>();
     g.subschema_for::<protocol::session::AppParams>();
     g.subschema_for::<protocol::session::AppsResult>();
+    g.subschema_for::<protocol::session::WindowLayout>();
+    g.subschema_for::<protocol::session::KeptResult>();
     g.subschema_for::<protocol::session::OpenInAppParams>();
     g.subschema_for::<protocol::session::TimeZoneParams>();
     g.subschema_for::<protocol::session::LanguageParams>();
@@ -57,6 +60,7 @@ fn document() -> Value {
     g.subschema_for::<db::FindParams>();
     g.subschema_for::<db::FindResult>();
     g.subschema_for::<db::DocsResult>();
+    g.subschema_for::<db::SearchResult>();
     g.subschema_for::<db::EraseParams>();
     g.subschema_for::<db::EraseResult>();
     g.subschema_for::<db::HistoryResult>();
@@ -92,8 +96,15 @@ fn document() -> Value {
     g.subschema_for::<db::TrimParams>();
     g.subschema_for::<db::TrimResult>();
     g.subschema_for::<db::VacuumResult>();
+    g.subschema_for::<db::BodiesParams>();
+    g.subschema_for::<db::BodiesResult>();
     g.subschema_for::<db::HashParams>();
     g.subschema_for::<db::BlobInfo>();
+    g.subschema_for::<protocol::scene::ControlInputParams>();
+    g.subschema_for::<protocol::computers::SetParams>();
+    g.subschema_for::<protocol::computers::ComputerParams>();
+    g.subschema_for::<protocol::computers::ComputersStatus>();
+    g.subschema_for::<protocol::scene::ControlState>();
     g.subschema_for::<protocol::scene::PromptParams>();
     g.subschema_for::<protocol::scene::PromptResult>();
     g.subschema_for::<perm::Grant>();
@@ -196,6 +207,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
     g.subschema_for::<protocol::weather::Weather>();
+    g.subschema_for::<protocol::weblite::WebLiteParams>();
+    g.subschema_for::<protocol::weblite::WebLitePage>();
+    g.subschema_for::<protocol::weblite::WebLitePicture>();
     g.subschema_for::<protocol::zim::ArchivesResult>();
     g.subschema_for::<protocol::zim::ArchiveParams>();
     g.subschema_for::<protocol::zim::ZimSearchParams>();
@@ -401,6 +415,7 @@ fn document() -> Value {
         "AUDIO_ALARMS_AT_ZERO_KEY": constant(protocol::audio::ALARMS_AT_ZERO_KEY.into(), "The Setting that says whether alarms are heard at volume 0: true, or false (the default)."),
         "AUDIO_ALARM_FLOOR": constant(protocol::audio::ALARM_FLOOR.into(), "The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
+        "WEBLITE_SERVICE": constant(protocol::weblite::SERVICE.into(), "The name weblited claims."),
         "ZIM_SERVICE": constant(protocol::zim::SERVICE.into(), "The name zimd claims."),
         "MAX_ZIM_HITS": constant(protocol::zim::MAX_HITS.into(), "The most hits zimd's search answers with."),
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
@@ -426,6 +441,7 @@ fn document() -> Value {
         "MAX_REMOTE_SERVERS": constant(protocol::remote::MAX_SERVERS.into(), "Most servers remoted keeps."),
         "REMOTE_WRITE_AFTER_MS": constant(protocol::remote::WRITE_AFTER_MS.into(), "How long after a remote document last changed remoted writes it back."),
         "DEFAULT_SSH_PORT": constant(protocol::remote::DEFAULT_PORT.into(), "The SSH port when a server names none."),
+        "COMPUTERS_SERVICE": constant(protocol::computers::SERVICE.into(), "The name computersd claims."),
         "SCHED_SERVICE": constant(protocol::sched::SERVICE.into(), "The name schedd claims."),
         "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
         "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),

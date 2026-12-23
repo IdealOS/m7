@@ -32,6 +32,16 @@ impl Desktop {
         self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
     }
 
+    /// The top bar's word on who else sees the screen or controls it.
+    pub(super) fn show_sharing(&mut self) {
+        let label = match (self.sharing.indicator(), self.controlled()) {
+            (shared, false) => shared,
+            (None, true) => Some("● Controlled"),
+            (Some(_), true) => Some("● Shared, controlled"),
+        };
+        shell::set_sharing(&mut self.scene, label);
+    }
+
     // --- Sleep ---------------------------------------------------------------------
 
     /// Whether the display sleeps: the backends draw nothing and turn it off.

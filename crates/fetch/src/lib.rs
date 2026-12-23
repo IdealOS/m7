@@ -99,6 +99,9 @@ pub struct Request {
     /// gets [`BIG_DEADLINE`] rather than the policy's deadline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_body: Option<usize>,
+    /// What `User-Agent` says, if not what the policy does: which app asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
     /// Tell how the body's coming as it comes: net-fetch writes a
     /// `{"progress": …}` line every so often before its answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -117,12 +120,16 @@ pub const MAX_ASKED_BODY: usize = 64 * 1024 * 1024;
 pub const BIG_DEADLINE: Duration = Duration::from_secs(120);
 
 impl Policy {
-    /// This policy as `req` asks to bend it: a bigger body, and longer for it.
+    /// This policy as `req` asks to bend it: a bigger body, and longer for it,
+    /// and another `User-Agent`.
     pub fn for_request(&self, req: &Request) -> Policy {
         let mut p = self.clone();
         if let Some(max) = req.max_body.filter(|&m| m > p.max_body) {
             p.max_body = max.min(MAX_ASKED_BODY);
             p.deadline = p.deadline.max(BIG_DEADLINE);
+        }
+        if let Some(agent) = &req.user_agent {
+            p.user_agent = agent.clone();
         }
         p
     }
@@ -368,6 +375,9 @@ mod tests {
         assert_eq!((big.max_body, big.deadline), (20 << 20, BIG_DEADLINE));
         let huge = p.for_request(&Request { max_body: Some(usize::MAX), ..Request::default() });
         assert_eq!(huge.max_body, MAX_ASKED_BODY);
+        assert_eq!(plain.user_agent, p.user_agent);
+        let named = p.for_request(&Request { user_agent: Some("Other/1".into()), ..Request::default() });
+        assert_eq!(named.user_agent, "Other/1");
     }
 
     #[test]

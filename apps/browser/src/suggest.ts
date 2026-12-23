@@ -27,6 +27,18 @@ export function schemaFields(schema: unknown): TypeFields {
   return { fields, enums };
 }
 
+/** Fields that hold a document's whole text or page, which a list doesn't show:
+ * a hundred emails with theirs are 5 MB. */
+const BODIES: ReadonlySet<string> = new Set(["html", "htmlTree", "htmlImages", "text", "body"]);
+
+/** The fields a list of documents asks for: `titles` and the rest of its
+ * type's schema, for one with no title, but not whole bodies. None (so all of
+ * each document) for a type without a schema. */
+export function listFields(titles: readonly string[], type: TypeFields | undefined): string[] {
+  if (!type || type.fields.size === 0) return [];
+  return [...new Set([...titles, ...type.fields])].filter((f) => !BODIES.has(f));
+}
+
 /** The fields worth offering, most common first: each field of the types
  * looked in (those with documents), by how many of them have it, then by how
  * many documents those hold, then by name. */

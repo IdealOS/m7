@@ -11,7 +11,7 @@ publish = false
 log.workspace = true
 protocol.workspace = true
 loro.workspace = true
-rusqlite = { workspace = true, features = ["hooks"] }
+rusqlite = { workspace = true, features = ["functions", "hooks"] }
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

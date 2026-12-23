@@ -51,6 +51,7 @@ impl Desktop {
             self.settle();
         }
         self.close_overdue(now);
+        self.report_windows(now);
         self.settle_zooms(now);
         self.sharpen_zooms(now);
         if self.switcher_until.is_some_and(|t| now >= t) {
@@ -181,6 +182,7 @@ impl Desktop {
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
         let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
+        let wake = self.returning.next_report().map_or(wake, |t| t.min(wake));
         let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
         let wake = self.zooming.values().fold(wake, |w, t| {
