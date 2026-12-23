@@ -106,4 +106,5 @@ revoked a grant in Settings, which takes effect at once.
 An app that lists a type in its manifest's `opens` is granted read access to
 each document of that type opened in it (from Files, search, or another app's
 `session.open`), one document at a time. So a viewer needs no standing grant to
-read every document of its type. See [app-structure.md](app-structure.md#opening-documents).
+read every document of its type. The app keeps its access to the 500 documents
+opened in it last; opening an older one grants it again. See [app-structure.md](app-structure.md#opening-documents).

@@ -1168,8 +1168,9 @@ within a minute of starting them, they stay closed the next time.
 An app may open only a document it can read itself. The app is granted read
 access to that one document (`{"type": T, "access": ["read"], "filter": {"$id":
 DOC}}`, in the audit log like any grant), so the Reader needs no standing grant
-to read every PDF. The app hears of each document on its `opens` stream; those
-opened before it listens wait for it (at most 16).
+to read every PDF. It keeps its access to the 500 documents opened in it last;
+opening an older one grants it again. The app hears of each document on its
+`opens` stream; those opened before it listens wait for it (at most 16).
 
 `open_url` shows an `https:` or `http:` address in the app whose manifest lists
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the

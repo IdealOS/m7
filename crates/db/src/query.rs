@@ -33,7 +33,7 @@ const MAX_DEPTH: usize = 16;
 const MAX_TERMS: usize = 256;
 /// Most ids one `$id` list may hold: as many as a query returns. They count as
 /// one term, since they're one indexed lookup.
-const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
+pub(crate) const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
 
 /// The columns of a [`crate::Store::query`] row before the document's data.
 const COLUMNS: &str = "d.id, d.type, d.created, d.updated";
