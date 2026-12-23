@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(s.store.get(&erased).unwrap().data["title"], "c");
         assert_eq!(s.store.get(&letter).unwrap().data["subject"], "new");
         assert_eq!(s.store.get(&made_since).unwrap().data["title"], "new");
-        assert_eq!(s.store.search("b", Some("Note"), 10).unwrap().len(), 1, "search has it again");
+        assert_eq!(s.store.search("b", Some("Note"), 10, &[]).unwrap().len(), 1, "search has it again");
         // Again: nothing to do, and no change set for it.
         let again = s.back(taken.taken);
         assert_eq!(again, WentBack { same: 4, ..WentBack::default() });

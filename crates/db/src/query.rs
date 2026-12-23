@@ -35,17 +35,43 @@ const MAX_TERMS: usize = 256;
 /// one term, since they're one indexed lookup.
 const MAX_ID_LIST: usize = MAX_QUERY_LIMIT as usize;
 
-/// What a query selects: the columns [`crate::Store::query`] reads.
-const COLUMNS: &str = "d.id, d.type, d.created, d.updated, doc_json.json";
+/// The columns of a [`crate::Store::query`] row before the document's data.
+const COLUMNS: &str = "d.id, d.type, d.created, d.updated";
+/// Most fields picked out in SQL; asked for more, the whole document is read.
+const MAX_PICKED: usize = 64;
 
 pub struct Compiled {
     pub sql: String,
     pub params: Vec<Sql>,
 }
 
+/// Whether the fields a query asks for are columns of their own, each its JSON
+/// text or NULL if the document hasn't got it, rather than the whole document.
+/// SQLite then parses a document's JSON once and only what was asked for is
+/// copied out: 50 emails average 55 KB each, and 300 B in a list. Not for a name
+/// that isn't an identifier, which a path would have to quote.
+pub fn picks(fields: &[String]) -> bool {
+    !fields.is_empty()
+        && fields.len() <= MAX_PICKED
+        && fields.iter().all(|f| !f.contains('.') && json_path(f).is_ok_and(|p| p.starts_with("$.")))
+}
+
+/// [`COLUMNS`] and then `fields` as [`picks`] says, or the whole document.
+fn columns(fields: &[String]) -> String {
+    if !picks(fields) {
+        return format!("{COLUMNS}, doc_json.json");
+    }
+    let mut out = COLUMNS.to_owned();
+    for f in fields {
+        // `->` gives JSON, telling a null from a missing field and "1" from 1.
+        out.push_str(&format!(", doc_json.json -> '$.{f}'"));
+    }
+    out
+}
+
 /// The SQL for `q`, selecting the columns [`crate::Store::query`] reads.
 pub fn compile(q: &Query) -> Result<Compiled> {
-    compile_selecting(q, COLUMNS)
+    compile_selecting(q, &columns(&q.fields))
 }
 
 /// The SQL for only the row numbers of `q`'s documents, in its order.
@@ -132,12 +158,13 @@ pub fn compile_probe(q: &Query, rows: &[i64]) -> Result<Compiled> {
 /// SQL selecting the documents among `rows` (by row number) that match `q`'s type
 /// and filter, ignoring its order and limit, as the columns [`compile`] selects.
 pub fn compile_matching(q: &Query, rows: &[i64]) -> Result<Compiled> {
-    compile_among(q, rows, COLUMNS)
+    compile_among(q, rows, &columns(&q.fields))
 }
 
-/// SQL for the document in row `?1`, as the columns [`compile`] selects.
-pub fn by_row() -> String {
-    format!("SELECT {COLUMNS} FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE doc_json.doc = ?1")
+/// SQL for the document in row `?1`, as the columns [`compile`] selects for `fields`.
+pub fn by_row(fields: &[String]) -> String {
+    let select = columns(fields);
+    format!("SELECT {select} FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE doc_json.doc = ?1")
 }
 
 fn compile_among(q: &Query, rows: &[i64], select: &str) -> Result<Compiled> {

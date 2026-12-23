@@ -62,7 +62,7 @@ lives in blobs, named by their SHA-256.
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
 | `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
 | `query` | a query (below) | `{docs}` |
-| `search` | `{text, type?, limit?}` | `{docs}`: every word matches |
+| `search` | `{text, type?, limit?, fields?}` | `{docs}`: every word matches; each has its id, type, title, a snippet and the `fields` asked for |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
 | `links` | `{id}` | `{outgoing, incoming}` |
 | `history` | `{id}` | `{versions}`: each change, with `pinned` |
@@ -1966,8 +1966,9 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Database** (`db.`): `query(q)`, `get(id)`, `put(type, data)`, `update(id,
   patch)`, `remove(id)` (giving the change set), `undo(changeSet)`, `splice(id,
   path, at, del, insert)`, `history(id)`, `at(id, changeSet)`, `pin(id,
-  changeSet, pinned?)`, `links(id)`, `search(text, {type?, limit?})`, `find(text,
-  {types?, limit?, fields?})` (type-ahead hits), and
+  changeSet, pinned?)`, `links(id)`,
+  `search(text, {type?, limit?, fields?})`, `find(text, {types?, limit?,
+  fields?})` (type-ahead hits), and
   `live(q)`: a
   signal of the query's result that stays current (`ready()`, `error()`,
   `close()`).

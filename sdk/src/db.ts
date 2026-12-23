@@ -2,7 +2,7 @@
 // type; queries filter, order and limit them (see protocol.ts `Query`).
 
 import { request, stream } from "./bus.ts";
-import type { AtResult, Doc, DocsResult, EraseResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
+import type { AtResult, Doc, DocsResult, EraseResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, SearchResult, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
 import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
@@ -102,8 +102,8 @@ export function links(id: string): Promise<LinksResult> {
   return request<LinksResult>("db", "links", { id });
 }
 
-export function search(text: string, options: { type?: string; limit?: number } = {}): Promise<Doc[]> {
-  return request<DocsResult>("db", "search", { text, ...options }).then((r) => r.docs);
+export function search(text: string, options: { type?: string; limit?: number; fields?: string[] } = {}): Promise<Hit[]> {
+  return request<SearchResult>("db", "search", { text, ...options }).then((r) => r.docs);
 }
 
 /**

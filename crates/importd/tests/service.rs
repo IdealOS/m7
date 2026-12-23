@@ -277,11 +277,10 @@ async fn files_come_in_once_as_documents_and_blobs() {
         pages.iter().all(|p| p.data["document"]["$link"] == readme.id.as_str()),
         "each links to its Document"
     );
-    let found =
-        c.request(protocol::db::SERVICE, "search", json!({"text": "tomatoes", "type": "DocumentText"}));
-    let found: Vec<Doc> = serde_json::from_value(found.await.unwrap()["docs"].clone()).unwrap();
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].data["page"], 2, "search finds the page");
+    let search = json!({"text": "tomatoes", "type": "DocumentText", "fields": ["page"]});
+    let found = c.request(protocol::db::SERVICE, "search", search).await.unwrap();
+    assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(found["docs"][0]["data"], json!({"page": 2}), "search finds the page");
     let locked = documents.iter().find(|d| d.data["source"]["path"] == "Papers/locked.pdf").unwrap();
     assert_eq!((locked.data["locked"].clone(), locked.data["title"].clone()), (json!(true), json!("locked")));
     assert!(
