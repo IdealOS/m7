@@ -397,3 +397,38 @@ fn many_messages_go_in_more_than_one_batch() {
     let all = device.has();
     assert!(all[0].starts_with("100 ") && all[499].starts_with("599 "));
 }
+
+/// The most there can be. Neither end may be silent for four seconds.
+#[test]
+#[ignore = "takes a while"]
+fn the_most_there_can_be_goes_over_one_connection() {
+    let (desk, device) = desk("link-most");
+    let t = now() - 60_000;
+    desk.mac.db.execute_batch("BEGIN").unwrap();
+    let ids: Vec<String> = (0..100).map(|i| format!("person {i}")).collect();
+    for (i, id) in ids.iter().enumerate() {
+        let chat = 100 + i as i64;
+        let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+        desk.mac.db.execute(row, rusqlite::params![chat, id]).unwrap();
+        for m in 0..500 {
+            desk.mac.say(
+                chat,
+                1,
+                t + m,
+                &format!("0F6E1B52-{i}-{m}"),
+                "a message of a usual length, more or less",
+            );
+        }
+    }
+    desk.mac.db.execute_batch("COMMIT").unwrap();
+    let start = Instant::now();
+    desk.share_with(&device, &ids.iter().map(String::as_str).collect::<Vec<_>>());
+    until("all of them", 200, || device.state.lock().unwrap().messages.len() == 50_000);
+    println!("sent in {:?}", start.elapsed());
+    desk.stage(Stage::Ready);
+    let start = Instant::now();
+    desk.mac.say(100, 1, now(), "new", "a new one");
+    until("a new one", 60, || device.state.lock().unwrap().messages.contains_key("new"));
+    println!("a new one after {:?}", start.elapsed());
+    assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}

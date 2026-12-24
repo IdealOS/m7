@@ -37,6 +37,8 @@ const KEEPING: Duration = Duration::from_secs(30);
 /// How long to leave it before trying again: to pass messages on, and to take them back.
 const AGAIN: Duration = Duration::from_secs(3);
 const BACK_AGAIN: Duration = Duration::from_secs(60);
+/// The longest, as it grows with each connection that comes to nothing.
+const AT_MOST: Duration = Duration::from_secs(60);
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -219,7 +221,7 @@ struct Line {
 
 impl Line {
     fn hear(&mut self) -> Result<Reply, Trouble> {
-        match self.listener.hear()? {
+        match self.listener.hear_messages()? {
             Reply::Ended { reason } => Err(Trouble::Why(reason)),
             Reply::Unsupported { .. } => Err(Trouble::Stage(Stage::Old)),
             reply => Ok(reply),
@@ -287,19 +289,25 @@ impl Inner {
     }
 
     fn run(&self) {
+        let mut last = Turn::default();
+        let mut pause = AGAIN;
         loop {
             let seen = *locked(&self.turn);
             if seen.over {
                 return;
             }
-            let rest = self.round(seen);
+            // The user did something, so it's worth trying soon.
+            if std::mem::replace(&mut last, seen) != seen {
+                pause = AGAIN;
+            }
+            let rest = self.round(seen, &mut pause);
             locked(&self.line).take();
             self.wait(seen, rest);
         }
     }
 
     /// Get as far as can be. Returns how long to leave it before trying again.
-    fn round(&self, seen: Turn) -> Duration {
+    fn round(&self, seen: Turn, pause: &mut Duration) -> Duration {
         let chosen = self.sharing.device();
         let on = self.sharing.on();
         if !on && self.holding().is_empty() {
@@ -353,12 +361,14 @@ impl Inner {
         // What went wrong before stays in sight until this goes well.
         let why = locked(&self.view).why.clone();
         self.stand(Stage::Connecting, why);
-        match self.connect(device, &vault).and_then(|line| self.pass(seen, &chosen, line, &messages)) {
+        match self.connect(device, &vault).and_then(|line| self.pass(seen, &chosen, line, &messages, pause)) {
             Ok(()) => Duration::ZERO,
             Err(e) => {
                 let (stage, why) = self.explain(e, &chosen.name);
                 self.stand(stage, Some(why).filter(|w| !w.is_empty()));
-                AGAIN
+                let rest = *pause;
+                *pause = (rest * 2).min(AT_MOST);
+                rest
             }
         }
     }
@@ -418,7 +428,14 @@ impl Inner {
     }
 
     /// Pass on what's shared, and then what's new, until the settings want otherwise.
-    fn pass(&self, mut seen: Turn, to: &Device, mut line: Line, messages: &Messages) -> Result<(), Trouble> {
+    fn pass(
+        &self,
+        mut seen: Turn,
+        to: &Device,
+        mut line: Line,
+        messages: &Messages,
+        pause: &mut Duration,
+    ) -> Result<(), Trouble> {
         let wanted = || self.sharing.on() && self.sharing.device().is_some_and(|d| d.key == to.key);
         let mut reply = self.first(&mut line)?;
         let mut pinging = false;
@@ -494,6 +511,7 @@ impl Inner {
                 (told, version, looked, pinged) = (Some(shared), newest, Instant::now(), Instant::now());
             }
             self.stand(Stage::Ready, None);
+            *pause = AGAIN;
             if pinged.elapsed() >= PING_EVERY {
                 line.ping()?;
                 pinged = Instant::now();
