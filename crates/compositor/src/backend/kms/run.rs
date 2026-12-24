@@ -22,12 +22,14 @@
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::aliases::Aliases;
 use super::cec::Cec;
 use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
+use super::gpu_power::GpuPower;
 use super::input::Devices;
 use super::share::Share;
 use super::share::sink::SinkEvent;
@@ -259,6 +261,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         let (card, connector) = display.connector_ids();
         Cec::start(card, connector)
     });
+    // The GPU stays on while the display does (see super::gpu_power).
+    let gpu_power = GpuPower::find(Path::new("/sys/class/drm"));
+    let gpu_awake = |on: bool| {
+        if let Some(Err(e)) = gpu_power.as_ref().map(|g| g.stay_awake(on)) {
+            log::warn!("kms: {e}; the GPU sleeps between frames as it likes");
+        }
+    };
+    gpu_awake(true);
     let mut follow = CursorFollow::new(opts.cursor_sync);
     // Where the hardware cursor was last put, when input was last read, the last page
     // flip seen, and the drag being measured.
@@ -450,6 +460,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 Ok(()) => log::info!("kms: display {}", if dark { "off" } else { "on" }),
                 Err(e) => log::warn!("kms: {e}; drawing {} anyway", if dark { "stops" } else { "starts" }),
             }
+            gpu_awake(!dark);
             // A TV follows over HDMI-CEC: standby, or on and switched to us.
             if let Some(c) = &cec {
                 if dark { c.standby() } else { c.wake() }
