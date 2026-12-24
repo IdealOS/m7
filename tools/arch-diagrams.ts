@@ -329,6 +329,7 @@ export function detailSvg(asOf: string): string {
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
     [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
     [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
+    [["chatd-imessage", "A Mac's messages, from computersd → documents"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;
