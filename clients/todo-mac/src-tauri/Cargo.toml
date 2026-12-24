@@ -3,7 +3,7 @@ name = "idealos-todo"
 description = "Ideal OS Companion: the device's to-dos and notes on a Mac, synced through the vault's backup server."
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 rust-version = "1.90"
 publish = false
 

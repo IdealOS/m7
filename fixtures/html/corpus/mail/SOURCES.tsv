@@ -5,16 +5,16 @@ cerberus-responsive.html	https://github.com/emailmonday/Cerberus/blob/af3cec9dd1
 cerberus-v1-default.html	https://github.com/emailmonday/Cerberus/blob/af3cec9dd12f/archived-versions/version%201/template-default.html	MIT
 cerberus-v2-media-queries.html	https://github.com/emailmonday/Cerberus/blob/af3cec9dd12f/archived-versions/version%202/template-with-media-queries.html	MIT
 email-boilerplate.html	https://github.com/seanpowell/Email-Boilerplate/blob/6944456a6332/email.html	MIT
-hybrid.html	made by hand for this corpus	MIT OR Apache-2.0
+hybrid.html	made by hand for this corpus	Apache-2.0
 konsav-explorational.html	https://github.com/konsav/email-templates/blob/f0a29dae2153/explorational.html	MIT
 konsav-general.html	https://github.com/konsav/email-templates/blob/f0a29dae2153/general.html	MIT
 konsav-promotional.html	https://github.com/konsav/email-templates/blob/f0a29dae2153/promotional.html	MIT
 leemunroe-responsive.html	https://github.com/leemunroe/responsive-html-email-template/blob/60b5b6ddf960/email-inlined.html	MIT
-long-link.html	made by hand for this corpus	MIT OR Apache-2.0
+long-link.html	made by hand for this corpus	Apache-2.0
 mailgun-action.html	https://github.com/mailgun/transactional-email-templates/blob/e05e59e8c1e0/templates/inlined/action.html	MIT
 mailgun-alert.html	https://github.com/mailgun/transactional-email-templates/blob/e05e59e8c1e0/templates/inlined/alert.html	MIT
 mailgun-billing.html	https://github.com/mailgun/transactional-email-templates/blob/e05e59e8c1e0/templates/inlined/billing.html	MIT
-newsletter.html	made by hand for this corpus	MIT OR Apache-2.0
+newsletter.html	made by hand for this corpus	Apache-2.0
 postmark-basic-comment-notification.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/basic/comment-notification/content.html	MIT
 postmark-basic-dunning.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/basic/dunning/content.html	MIT
 postmark-basic-example.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/basic/example/content.html	MIT
@@ -48,9 +48,9 @@ postmark-plain-trial-expired.html	https://github.com/ActiveCampaign/postmark-tem
 postmark-plain-trial-expiring.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/plain/trial-expiring/content.html	MIT
 postmark-plain-user-invitation.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/plain/user-invitation/content.html	MIT
 postmark-plain-welcome.html	https://github.com/ActiveCampaign/postmark-templates/blob/fa73527acb4e/templates-inlined/plain/welcome/content.html	MIT
-receipt.html	made by hand for this corpus	MIT OR Apache-2.0
-reply.html	made by hand for this corpus	MIT OR Apache-2.0
-rtl.html	made by hand for this corpus	MIT OR Apache-2.0
+receipt.html	made by hand for this corpus	Apache-2.0
+reply.html	made by hand for this corpus	Apache-2.0
+rtl.html	made by hand for this corpus	Apache-2.0
 sendwithus-airmail-confirm.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/airmail/confirm.html	Apache-2.0
 sendwithus-airmail-invite.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/airmail/invite.html	Apache-2.0
 sendwithus-airmail-invoice.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/airmail/invoice.html	Apache-2.0
@@ -163,4 +163,4 @@ sendwithus-zen-flat-reignite.html	https://github.com/sendwithus/templates/blob/f
 sendwithus-zen-flat-survey.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/zen-flat/survey.html	Apache-2.0
 sendwithus-zen-flat-upsell.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/zen-flat/upsell.html	Apache-2.0
 sendwithus-zen-flat-welcome.html	https://github.com/sendwithus/templates/blob/f555e49038ed/templates/zen-flat/welcome.html	Apache-2.0
-thread.html	made by hand for this corpus	MIT OR Apache-2.0
+thread.html	made by hand for this corpus	Apache-2.0

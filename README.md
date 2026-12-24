@@ -824,3 +824,11 @@ Music on the Mac with pretend songs and no audio service (hence the red line), t
   (`/etc/dropbear` is a link). They survive reboots but not a reflash.
 - The workspace needs Rust 1.95 or newer (edition 2024; Wasmtime needs it). Buildroot 2026.08 ships 1.97; the 2026.02 LTS branch is stuck on
   1.88, so `tools/build-image` defaults to 2026.08.2.
+
+## License
+
+Copyright 2026 Josh Marinacci. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+Some files keep their own licenses: `crates/browser-host/src/gl.rs` is adapted from Servo
+and stays under MPL-2.0, and the code in `third_party/` and the bundled fonts carry their
+license files beside them.
