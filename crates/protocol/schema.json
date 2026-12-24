@@ -13436,8 +13436,16 @@
           "description": "The pictures it carries in itself (`data:` pictures, and its SVG\ndrawings as PNGs): the blob of each, by its name in the tree. Kept\nfor about a day, as the others are.",
           "type": "object"
         },
+        "htmlHeld": {
+          "description": "The tree is held in weblited under this name, if the page was asked\nfor with `held`: an `html` node's `docFrom` is\n`{\"service\": \"weblite\", \"id\": …}`. The last dozen or so are held; one\nthat's gone is an `error` to the node, and the page is asked for again.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "htmlTree": {
-          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
+          "default": null,
+          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses. Null if it's held (`htmlHeld`)."
         },
         "partial": {
           "description": "This is only the top of the page, sent ahead of the whole of it (a\nstream's part): `pictures` is empty, as the whole page names them.",
@@ -13463,7 +13471,6 @@
       },
       "required": [
         "url",
-        "htmlTree",
         "pictures"
       ],
       "type": "object"
@@ -13471,6 +13478,10 @@
     "WebLiteParams": {
       "description": "What to fetch.",
       "properties": {
+        "held": {
+          "description": "For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`\nnode's `docFrom`) rather than giving it in the answer.",
+          "type": "boolean"
+        },
         "url": {
           "description": "An `https:` address; an `http:` one is fetched as `https:`.",
           "type": "string"

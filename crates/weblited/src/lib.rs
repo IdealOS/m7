@@ -25,7 +25,9 @@ use fetch::{Fetched, Request, Response};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, CacheBlobParams, DocsResult};
-use protocol::weblite::{MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, code, method};
+use protocol::weblite::{
+    MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, WebLiteTreeParams, code, method,
+};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
@@ -53,6 +55,10 @@ const FIRST_PART: usize = 64 * 1024;
 /// The fewest nodes that make a top worth showing: fewer, and the cut fell in
 /// the page's head or a script.
 const FIRST_PART_NODES: usize = 40;
+/// The trees held for the compositor ([`Held`]): at most this many, and this
+/// many bytes of JSON. The newest stay.
+const HELD_MOST: usize = 12;
+const HELD_BYTES: usize = 24 * 1024 * 1024;
 const PICTURE_KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// Reads a page: the sandboxed worker, or (in tests) [`worker::work`] itself.
@@ -64,6 +70,38 @@ pub struct Weblited {
     read: Read,
     pages: Semaphore,
     pictures: Semaphore,
+    held: std::cell::RefCell<Held>,
+}
+
+/// Pages' trees, as JSON, held for the compositor to take (`tree`): a page
+/// asked for with `held` names its tree, the app gives the name to its `html`
+/// node, and the compositor asks for it here. The names can't be guessed, so
+/// only who was given one has the page.
+#[derive(Default)]
+pub struct Held {
+    trees: std::collections::VecDeque<(String, Arc<Vec<u8>>)>,
+}
+
+impl Held {
+    /// Holds `tree`, letting the oldest go to make room: its name.
+    pub fn keep(&mut self, tree: Vec<u8>) -> std::io::Result<String> {
+        use std::io::Read as _;
+        let mut random = [0u8; 16];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
+        let id: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        self.trees.push_back((id.clone(), Arc::new(tree)));
+        let bytes = |t: &std::collections::VecDeque<(String, Arc<Vec<u8>>)>| {
+            t.iter().map(|(_, b)| b.len()).sum::<usize>()
+        };
+        while self.trees.len() > 1 && (self.trees.len() > HELD_MOST || bytes(&self.trees) > HELD_BYTES) {
+            self.trees.pop_front();
+        }
+        Ok(id)
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Vec<u8>>> {
+        self.trees.iter().find(|(held, _)| held == id).map(|(_, tree)| tree.clone())
+    }
 }
 
 impl Weblited {
@@ -73,7 +111,25 @@ impl Weblited {
             read,
             pages: Semaphore::new(PAGES_AT_ONCE),
             pictures: Semaphore::new(PICTURES_AT_ONCE),
+            held: Default::default(),
         }
+    }
+
+    /// The held tree `tree` asks for, for the compositor alone.
+    pub fn tree(&self, from: Option<&Sender>, params: Value) -> Result<Arc<Vec<u8>>, BusError> {
+        if !matches!(from, Some(Sender::Service(s)) if s == protocol::scene::SERVICE) {
+            return Err(error(bus_code::PERMISSION_DENIED, "only the compositor takes a held tree"));
+        }
+        let WebLiteTreeParams { id } = parse(params)?;
+        self.held.borrow().get(&id).ok_or_else(|| error(code::GONE, "that page's tree isn't held any more"))
+    }
+
+    /// Holds `page`'s tree (`tree`, its JSON) for the compositor, and names it in the page.
+    fn hold(&self, page: &mut WebLitePage, tree: Vec<u8>) -> Result<(), BusError> {
+        let id = self.held.borrow_mut().keep(tree);
+        page.html_held =
+            Some(id.map_err(|e| error(code::UNREADABLE, format!("The page couldn't be kept: {e}.")))?);
+        Ok(())
     }
 
     async fn handle(
@@ -89,7 +145,7 @@ impl Weblited {
             method::PICTURE => &self.pictures,
             other => return Err(error(bus_code::BAD_REQUEST, format!("weblite has no method {other:?}"))),
         };
-        let WebLiteParams { url } = parse(params)?;
+        let WebLiteParams { url, held } = parse(params)?;
         if url.len() > MAX_URL {
             return Err(error(bus_code::BAD_REQUEST, format!("an address is at most {MAX_URL} bytes")));
         }
@@ -99,18 +155,21 @@ impl Weblited {
             // The top of a long page, sent as a part as soon as it's read.
             let (tops, mut top) = tokio::sync::mpsc::unbounded_channel();
             let work = blocking(move || {
-                let early = |page: WebLitePage, embedded: Vec<Embedded>| {
-                    let _ = tops.send((page, embedded));
+                let early = |page: WebLitePage, embedded: Vec<Embedded>, tree: Tree| {
+                    let _ = tops.send((page, embedded, tree.json(held)));
                 };
-                page(&fetch, &read, &url, stream.is_some().then_some(&early as &Early))
+                let (page, embedded, tree) =
+                    page_and_tree(&fetch, &read, &url, stream.is_some().then_some(&early as &Early))?;
+                Ok::<_, BusError>((page, embedded, tree.json(held)))
             });
             tokio::pin!(work);
-            let (mut page, embedded) = loop {
+            let (mut page, embedded, tree) = loop {
                 tokio::select! {
                     biased;
                     whole = &mut work => break whole??,
-                    Some((mut page, embedded)) = top.recv() => {
+                    Some((mut page, embedded, tree)) = top.recv() => {
                         keep_embedded(bus, from, &mut page, embedded).await;
+                        tree.put(self, &mut page)?;
                         if let Some(id) = stream {
                             let _ = bus.stream(id, to_value(page)).await;
                         }
@@ -118,6 +177,7 @@ impl Weblited {
                 }
             };
             keep_embedded(bus, from, &mut page, embedded).await;
+            tree.put(self, &mut page)?;
             return Ok(to_value(page));
         }
         let bytes = blocking(move || picture(&fetch, &read, &url)).await??;
@@ -173,7 +233,38 @@ pub type Embedded = (String, Vec<u8>);
 /// The page at `url`, with its style sheets, and the pictures it carries in
 /// itself, taken out of its tree.
 /// Takes the top of a long page, ahead of the whole of it.
-pub type Early<'a> = dyn Fn(WebLitePage, Vec<Embedded>) + Sync + 'a;
+pub type Early<'a> = dyn Fn(WebLitePage, Vec<Embedded>, Tree) + Sync + 'a;
+
+/// A page's tree, apart from the page (whose `html_tree` is null meanwhile).
+pub struct Tree(Box<simplehtml::Doc>);
+
+/// A [`Tree`] as it's sent: in the answer, or as JSON to hold.
+enum TreeJson {
+    Answer(Value),
+    Hold(Vec<u8>),
+}
+
+impl Tree {
+    /// As JSON to hold if `held`, without going through a [`Value`], which
+    /// for a long page is some 70 ms on a Pi; else as the answer's value.
+    fn json(self, held: bool) -> TreeJson {
+        if held {
+            TreeJson::Hold(serde_json::to_vec(&self.0).expect("a tree is JSON"))
+        } else {
+            TreeJson::Answer(to_value(&self.0))
+        }
+    }
+}
+
+impl TreeJson {
+    fn put(self, weblited: &Weblited, page: &mut WebLitePage) -> Result<(), BusError> {
+        match self {
+            TreeJson::Answer(tree) => page.html_tree = tree,
+            TreeJson::Hold(tree) => weblited.hold(page, tree)?,
+        }
+        Ok(())
+    }
+}
 
 /// The top of a long page's `body`, to read ahead of the whole: about
 /// [`FIRST_PART`] bytes of it, up to the end of a tag. None for a page that
@@ -186,19 +277,20 @@ fn first_part(body: &[u8]) -> Option<&[u8]> {
     Some(&body[..=end])
 }
 
-/// A page read by the worker, as the answer to `page`.
-fn answer(url: &str, mut doc: Box<simplehtml::Doc>, partial: bool) -> (WebLitePage, Vec<Embedded>) {
+/// A page read by the worker, as the answer to `page`, and its tree apart.
+fn answer(url: &str, mut doc: Box<simplehtml::Doc>, partial: bool) -> (WebLitePage, Vec<Embedded>, Tree) {
     let embedded = embedded::take(&mut doc);
     let pictures = if partial { Vec::new() } else { webimage::remote_srcs(&doc) };
     let page = WebLitePage {
         url: url.into(),
         title: doc.title.clone(),
-        html_tree: to_value(&doc),
+        html_tree: Value::Null,
+        html_held: None,
         pictures,
         embedded: Default::default(),
         partial,
     };
-    (page, embedded)
+    (page, embedded, Tree(doc))
 }
 
 /// Have the worker read all of `body`, and meanwhile its top (`top`, if
@@ -225,8 +317,8 @@ fn read_with_top(
             if doc.nodes.len() < FIRST_PART_NODES || whole_read.load(SeqCst) || sent.swap(true, SeqCst) {
                 return;
             }
-            let (page, embedded) = answer(&job.url, doc, true);
-            early(page, embedded);
+            let (page, embedded, tree) = answer(&job.url, doc, true);
+            early(page, embedded, tree);
         });
         let whole = read(job, body);
         whole_read.store(true, SeqCst);
@@ -234,14 +326,30 @@ fn read_with_top(
     })
 }
 
-/// The page at `url`, and the pictures it carries in itself. `early`, if
-/// given, may get the top of a long page first ([`first_part`]).
+/// The page at `url`, its tree in it, and the pictures it carries in itself.
+/// `early`, if given, may get the top of a long page first ([`first_part`]).
 pub fn page(
     fetch: &Fetcher,
     read: &Read,
     url: &str,
-    early: Option<&Early>,
+    early: Option<&(dyn Fn(WebLitePage, Vec<Embedded>) + Sync)>,
 ) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
+    let with_tree = |mut page: WebLitePage, tree: Tree| {
+        page.html_tree = to_value(&tree.0);
+        page
+    };
+    let early = early.map(|early| move |page, embedded, tree| early(with_tree(page, tree), embedded));
+    let (page, embedded, tree) = page_and_tree(fetch, read, url, early.as_ref().map(|e| e as &Early))?;
+    Ok((with_tree(page, tree), embedded))
+}
+
+/// [`page`], with the tree apart from the page.
+fn page_and_tree(
+    fetch: &Fetcher,
+    read: &Read,
+    url: &str,
+    early: Option<&Early>,
+) -> Result<(WebLitePage, Vec<Embedded>, Tree), BusError> {
     let url = webimage::fetch_url(url)
         .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
     let r = get(fetch.as_ref(), url, ACCEPT_PAGE).map_err(|why| error(code::UNREACHABLE, why))?;
@@ -390,8 +498,20 @@ pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
             let (w, bus, busy) = (weblited.clone(), bus.clone(), busy.clone());
             busy.set(busy.get() + 1);
             tokio::task::spawn_local(async move {
-                let answer = w.handle(&bus, from.as_ref(), &method, params, stream.then_some(id)).await;
-                let _ = bus.respond(id, answer).await;
+                if method == method::TREE {
+                    // The tree goes as a descriptor: no megabyte of JSON on the bus.
+                    let file = w.tree(from.as_ref(), params).and_then(|tree| {
+                        bus_client::service::memory_file(&tree)
+                            .map_err(|e| error(code::UNREADABLE, format!("a file for the tree: {e}")))
+                    });
+                    let _ = match file {
+                        Ok(fd) => bus.respond_with(id, Ok(Value::Null), vec![fd]).await,
+                        Err(e) => bus.respond(id, Err(e)).await,
+                    };
+                } else {
+                    let answer = w.handle(&bus, from.as_ref(), &method, params, stream.then_some(id)).await;
+                    let _ = bus.respond(id, answer).await;
+                }
                 busy.set(busy.get() - 1);
                 if busy.get() == 0 {
                     malloc::trim();
@@ -452,6 +572,49 @@ mod tests {
         });
         let late = |_: WebLitePage, _: Vec<Embedded>| panic!("the top came after the whole");
         page(&fetch, &slow_top, "https://harbour.example/log", Some(&late)).unwrap();
+    }
+
+    #[test]
+    fn a_held_tree_is_the_compositors_to_take() {
+        let (fetch, read) = weblited();
+        let (whole, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+        // Held, the tree is apart from the page, as the JSON the answer would carry.
+        let (mut held, _, tree) =
+            page_and_tree(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+        assert!(held.html_tree.is_null());
+        let TreeJson::Hold(json) = tree.json(true) else { panic!("not to hold") };
+        // (The same tree: a size's digits differ, written straight from an f32.)
+        let same = |tree: Value| {
+            serde_json::to_vec(&serde_json::from_value::<simplehtml::Doc>(tree).unwrap()).unwrap()
+        };
+        assert_eq!(same(serde_json::from_slice(&json).unwrap()), same(whole.html_tree));
+        let w = Weblited::new(fetch, read);
+        w.hold(&mut held, json.clone()).unwrap();
+        let id = held.html_held.clone().expect("named");
+        assert_eq!(id.len(), 32);
+
+        let compositor = Sender::Service(protocol::scene::SERVICE.into());
+        let ask = |from: Option<&Sender>, id: &str| w.tree(from, json!({"id": id, "as": "org.example.app"}));
+        assert_eq!(*ask(Some(&compositor), &id).unwrap(), json);
+        // Not an app's to take, even the one that asked for the page; nor anyone else's.
+        let app = Sender::App { app: "org.example.app".into(), conn: 1 };
+        assert_eq!(ask(Some(&app), &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
+        assert_eq!(ask(None, &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
+        assert_eq!(ask(Some(&compositor), "0123").unwrap_err().code, code::GONE);
+    }
+
+    #[test]
+    fn the_newest_trees_are_held() {
+        let mut held = Held::default();
+        let ids: Vec<String> = (0..HELD_MOST + 2).map(|i| held.keep(vec![i as u8; 10]).unwrap()).collect();
+        assert!(ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len(), "each its own name");
+        assert!(held.get(&ids[0]).is_none() && held.get(&ids[1]).is_none(), "the oldest went");
+        assert_eq!(held.get(&ids[2]).as_deref(), Some(&vec![2u8; 10]));
+        // Big ones push the rest out, but the newest always stays.
+        let big = held.keep(vec![0; HELD_BYTES - 5]).unwrap();
+        assert!(held.get(ids.last().unwrap()).is_none());
+        let bigger = held.keep(vec![0; HELD_BYTES + 1]).unwrap();
+        assert!(held.get(&big).is_none() && held.get(&bigger).is_some());
     }
 
     #[test]
