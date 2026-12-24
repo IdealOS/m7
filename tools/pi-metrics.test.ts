@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dragBench, htmlBench, memory, processName, quadShaders, servoBench } from "./pi-metrics.ts";
+import { dragBench, htmlBench, latency, memory, processName, quadShaders, scrollBench, servoBench, slowFrames, stepsToScreen } from "./pi-metrics.ts";
 
 // Trimmed from real reports on the Pi 4.
 const DRAG = `# Run 1 of 2
@@ -162,4 +162,89 @@ test("quadShaders: each quad shader's threads and instructions from html-bench's
     "pi.shader.fs_full.instructions": 3151,
   });
   assert.deepEqual(quadShaders("| stress page | items |\n"), {});
+});
+
+const LATENCY = `## Bus
+bus benchmark, 64-byte payloads
+BENCH size=64 rtt_p50_us=236.9 rtt_p99_us=483.3 requests_per_s=22620 publishes_per_s=116310
+BENCH size=32768 rtt_p50_us=1385.1 rtt_p99_us=4364.9 requests_per_s=1188 publishes_per_s=2505
+
+## Database
+TIME behind_usage 9.120
+TIME behind_usage 31.400
+TIME behind_usage 8.007
+FAILED newest50: osctl: timeout
+TIME newest50 28.100
+TIME newest50 30.300
+BYTES newest50 2501997
+TIME newest50_fields 24.500
+KIB email200_peak 131072
+
+## Store
+| Store operation | Count | p50 | p99 | Longest | Over 50 ms | Throughput |
+| --- | --- | --- | --- | --- | --- | --- |
+| Create (schema check, Loro, JSON, FTS, links) | 2000 | 3.960 ms | 9.100 ms | 410.000 ms | 3 | 220/s |
+| Update (mark read, relabel) | 1000 | 5.370 ms | 12.500 ms | 80.000 ms | 1 | 170/s |
+| Update, 20 a second | 500 | 6.000 ms | 14.000 ms | 60.000 ms | 1 | 150/s |
+
+## Input
+[1.0] [2026-12-22T10:00:00Z INFO  compositor] drag (move): 118 frames in 1.98 s · refreshes apart 1 ×110 2 ×7 3+ ×0 · draw p50 3.0 p99 9.0 max 16.0 ms · input to screen p50 31.0 p99 50.0 ms · cursor off by p50 0.0 max 3.0 px
+[2.0] [2026-12-22T10:00:03Z INFO  compositor] drag (move): 118 frames in 1.98 s · refreshes apart 1 ×110 2 ×7 3+ ×0 · draw p50 3.0 p99 9.0 max 16.0 ms · input to screen p50 33.0 p99 60.0 ms · cursor off by p50 0.0 max 3.0 px
+     input-bench-900   [001] ..... 100.000000: tracing_mark_write: input-bench: scroll
+          <idle>-0     [000] d.h1. 100.030000: drm_vblank_event_delivered: file=1, crtc=3, seq=10
+          <idle>-0     [000] d.h1. 100.047000: drm_vblank_event_delivered: file=1, crtc=3, seq=11
+     input-bench-900   [001] ..... 101.000000: tracing_mark_write: input-bench: scroll
+          <idle>-0     [000] d.h1. 101.020000: drm_vblank_event_delivered: file=1, crtc=3, seq=70
+     input-bench-900   [001] ..... 102.000000: tracing_mark_write: input-bench: scroll
+          <idle>-0     [000] d.h1. 102.600000: drm_vblank_event_delivered: file=1, crtc=3, seq=160
+`;
+
+test("stepsToScreen: each step to its flip, not one that scrolled nothing", () => {
+  assert.deepEqual(stepsToScreen(LATENCY).map(Math.round), [30, 20]);
+});
+
+test("latency: each part's numbers, in ms", () => {
+  assert.deepEqual(latency(LATENCY), {
+    "pi.bus.rtt_64b_ms": 0.237,
+    "pi.bus.rtt_64b_p99_ms": 0.483,
+    "pi.bus.rtt_32k_ms": 1.385,
+    "pi.bus.rtt_32k_p99_ms": 4.365,
+    "pi.db.behind_usage_worst_ms": 31.4,
+    "pi.db.newest50_ms": 29.2,
+    "pi.db.newest50_bytes": 2501997,
+    "pi.db.newest50_fields_ms": 24.5,
+    "pi.db.email200_peak_kib": 131072,
+    "pi.store.create_ms": 3.96,
+    "pi.store.create_p99_ms": 9.1,
+    "pi.store.update_ms": 5.37,
+    "pi.store.update_p99_ms": 12.5,
+    "pi.input.move_ms": 32,
+    "pi.input.move_p99_ms": 55,
+  });
+  assert.deepEqual(latency("FAILED input: org.idealos.gallery is in use\n"), {});
+});
+
+test("latency: scrolling after a pause, once enough steps were seen", () => {
+  const steps = [18, 20, 22, 24, 60].map((ms, i) => `  a-1 [0] ..... ${10 + i}.000000: tracing_mark_write: input-bench: scroll\n  b-0 [0] d.h1. ${10 + i}.0${ms}000: drm_vblank_event_delivered: seq=1\n`);
+  assert.deepEqual(latency(steps.join("")), { "pi.input.scroll_after_pause_ms": 22, "pi.input.scroll_after_pause_p90_ms": 60 });
+});
+
+test("scrollBench: steps on the plane, and a list's late rows", () => {
+  const row = (scene: string, way: string, mean: string) => `${scene}   ${way}  ${mean}   9.10  38.00   0.50    1.20    5.00     3.3%   0.00   0.00  `;
+  const report = [row("tiles", "whole", "41.00"), row("tiles", "plane", "7.25"), row("list", "whole", "40.00"), row("list", "plane", "8.00"), row("list", "plane", "8.80"), "                 2.50 mean of 60 frames for rows out of sight, 0 drew something, 0.0% redrawn"].join("\n");
+  assert.deepEqual(scrollBench(report), {
+    "pi.scroll.tiles.step_ms": 7.25,
+    "pi.scroll.tiles.step_p90_ms": 9.1,
+    "pi.scroll.list.step_ms": 8,
+    "pi.scroll.list.step_p90_ms": 9.1,
+    "pi.scroll.list.late_rows_ms": 2.5,
+  });
+});
+
+test("slowFrames: those since the last night", () => {
+  const line = (at: string, ms: number) => `[9.1] [${at} INFO  compositor::backend::kms::run] kms: slow frame, ${ms} ms (the first, redrew 100%): draw list 0.3 ms`;
+  const log = [line("2026-12-23T10:00:00Z", 131), line("2026-12-23T12:00:00Z", 74), line("2026-12-23T18:00:00Z", 55)].join("\n");
+  assert.deepEqual(slowFrames(`since 2026-12-23T11:30:00Z\n${log}`), { "pi.used.slow_frames": 2, "pi.used.slow_frame_worst_ms": 74 });
+  assert.deepEqual(slowFrames("since 0\n"), { "pi.used.slow_frames": 0, "pi.used.slow_frame_worst_ms": 0 });
+  assert.deepEqual(slowFrames(""), {});
 });

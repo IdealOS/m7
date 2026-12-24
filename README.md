@@ -76,7 +76,8 @@ tests, crates, apps, dependencies, app source sizes and, nightly, release binary
 sizes. Each run appends a JSON line to `metrics.jsonl` on the `metrics` branch,
 public at <https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl>,
 and [docs/metrics](https://idealos.github.io/m7/metrics/) charts it. The Pi's
-numbers (frame and GPU times, HTML layout times, memory per process) come from
+numbers (frame and GPU times, input to screen, database and bus waits, HTML layout
+times, memory per process) come from
 **Pi nightly** (`.github/workflows/pi-nightly.yml`), which runs `tools/pi-nightly`
 at 3 AM on a self-hosted runner that can reach the Pi, started by a launchd agent on that Mac (GitHub starts scheduled runs hours late)
 (`tools/setup-pi-runner`): it deploys main to the Pi, measures it and records the
