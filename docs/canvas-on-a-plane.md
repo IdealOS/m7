@@ -162,9 +162,10 @@ measured. The remaining work and risk is in the compositor (steps 2 to 4).
 ## Scroll views on the same plane (#1240)
 
 Scrolling a window that fills a 3440x1440 screen redrew all of it each step: about
-33 ms on a Pi 4, whatever was in it. `--scroll-plane on` (off by default until it's
-been watched on the Pi) gives the canvas plane to the scroll view or list scrolled
-last (`compositor::scroll_plane`):
+33 ms on a Pi 4, whatever was in it. Now the scroll view or list scrolled last gets the
+canvas plane (`compositor::scroll_plane`; `--scroll-plane off` goes back to drawing it
+on the GPU, to compare). On a Pi 4 at 3440x1440, from a wheel step to the screen, the
+mean fell from 58 to 43 ms in Web Lite and from 55 to 35 in Mail's list (2026-12-23):
 
 - **The frame's draw list doesn't change.** The scroll view is drawn into it as
   before, and once more, apart, from its content's own corner: the *picture*. So an
@@ -182,7 +183,8 @@ last (`compositor::scroll_plane`):
   where the one on screen ends: there the view is at the bottom of one and the top
   of the other. So all it first shows comes into view on the way, and is drawn after
   a step's commit, into a buffer nothing shows. The picture just left stays, for
-  scrolling back. A jump past both still draws a view's worth at once.
+  scrolling back, and is free to draw into as soon as its own flip is done, whatever
+  other flip is pending. A jump past both still draws a view's worth at once.
 - **A small change in sight is drawn into the buffer on screen** (up to half of the
   view: a hovered row, a selection). The Pi's GPU stores finished tiles, so at worst
   a row changes one refresh early. Otherwise another buffer would need the whole view.

@@ -36,7 +36,7 @@ use super::window_plane::{PlaneBuffer, free, make};
 use crate::alias::{self, PxRect};
 use crate::canvas_plane::{Lift, Picture, Plan, drawn, show};
 use crate::headless::Offscreen;
-use crate::pictures::{Buffers, Choice, choose, next};
+use crate::pictures::{Buffers, Choice, choose, free as free_buffers, next};
 use crate::render::{Alias, FrameStats};
 
 /// How many buffers it draws into, in turn.
@@ -272,11 +272,12 @@ impl CanvasPlane {
             .iter()
             .map(|b| b.as_ref().filter(|_| self.size == size).and_then(|b| b.picture.as_ref()))
             .collect();
-        // The newest picture not on screen first: the previous one's, once its flip
-        // is done, then the oldest.
-        let busy = |i: usize| Some(i) == self.showing || (pending && Some(i) == self.previous);
-        let mut free: Vec<usize> = self.previous.into_iter().filter(|&p| !busy(p)).collect();
-        free.extend((0..BUFFERS).filter(|&i| !busy(i) && Some(i) != self.previous));
+        // On screen until the pending commit flips.
+        let leaving = self
+            .before
+            .filter(|_| pending)
+            .and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
+        let free = free_buffers(BUFFERS, self.showing, self.previous, leaving);
         let ours = self.showing.and_then(|i| self.buffers[i].as_ref()).map(|b| b.fb);
         let seen: Vec<PxRect> = [self.committed, self.before.filter(|_| pending)]
             .into_iter()

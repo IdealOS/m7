@@ -8,7 +8,7 @@ use crate::alias::PxRect;
 use crate::canvas_plane::{self, Lift, Picture, Plan};
 use crate::damage::DamageTracker;
 use crate::headless::Offscreen;
-use crate::pictures::{Buffers, Choice, choose, next};
+use crate::pictures::{Buffers, Choice, choose, free, next};
 use crate::scene::{DrawList, Layer, Rgba};
 use crate::scroll_plane;
 
@@ -87,6 +87,10 @@ struct Screen {
     buffers: [Offscreen; 3],
     pictures: [Option<Picture>; 3],
     on: Option<(usize, PxRect)>,
+    /// The one shown before it, and whether the last frame took that off: as on the
+    /// Pi, that frame's flip is always still pending.
+    previous: Option<usize>,
+    left: bool,
     /// How far down it was scrolled.
     was: f32,
     damage: DamageTracker,
@@ -123,7 +127,17 @@ impl Screen {
         let frame = make(SCREEN).unwrap();
         let buffers = [0; 3].map(|_| make(BUFFER).unwrap());
         let (pictures, damage) = ([None, None, None], DamageTracker::new(1));
-        Some(Screen { gpu, frame, buffers, pictures, on: None, was: 0.0, damage })
+        Some(Screen {
+            gpu,
+            frame,
+            buffers,
+            pictures,
+            on: None,
+            previous: None,
+            left: false,
+            was: 0.0,
+            damage,
+        })
     }
 
     fn frame(&mut self, d: &mut Desktop) -> Frame {
@@ -160,6 +174,10 @@ impl Screen {
             self.buffers[i]
                 .render(&nothing, 1.0, lift.fill, Some(&none), |r| pixels.extend_from_slice(r))
                 .unwrap();
+            self.left = was.is_some_and(|w| w != i);
+            if self.left {
+                self.previous = was;
+            }
             self.on = Some((i, shown.0.map(|v| v as u32)));
             over = Some((lift.inner, pixels, shown));
             let y = lift.shown().y;
@@ -198,7 +216,7 @@ impl Screen {
     fn with_buffers<T>(&self, f: impl FnOnce(&Buffers) -> T) -> T {
         let pictures: Vec<Option<&Picture>> = self.pictures.iter().map(Option::as_ref).collect();
         let showing = self.on.map(|(i, _)| i);
-        let free: Vec<usize> = (0..3).filter(|&i| Some(i) != showing).collect();
+        let free = free(3, showing, self.previous, self.previous.filter(|_| self.left));
         let seen: Vec<PxRect> = self.on.iter().map(|&(_, r)| r).collect();
         f(&Buffers { pictures: &pictures, showing, free: &free, seen: &seen, aliased: true, size: BUFFER })
     }
@@ -308,6 +326,27 @@ fn no_step_of_a_steady_scroll_draws_a_whole_picture() {
         switches += usize::from(f.switched);
     }
     assert!(switches > 10, "it went through {switches} pictures");
+}
+
+/// Scrolling back and forth over the end of a picture goes back to the one just left,
+/// though a flip is always pending.
+#[test]
+fn turning_back_draws_no_whole_picture() {
+    let mut d = desk();
+    big_window(&mut d, tiles(120));
+    let Some(mut s) = Screen::new() else { return };
+    s.frame(&mut d);
+    check_steps(&mut d, &mut s, &[160.0; 6]);
+    let mut switches = 0;
+    for i in 0..54 {
+        wheel(&mut d, if i / 9 % 2 == 0 { 72.0 } else { -72.0 });
+        let f = s.frame(&mut d);
+        assert_eq!(f.differ, 0, "step {i}: {f:?}");
+        let (fresh, area) = f.plane.unwrap_or_else(|why| panic!("step {i}: {why}"));
+        assert!(!fresh && area < 940.0 * VIEW * 0.25, "step {i} drew {area} px: {f:?}");
+        switches += usize::from(f.switched);
+    }
+    assert!(switches >= 5, "it went to another picture {switches} times");
 }
 
 #[test]
