@@ -34,9 +34,26 @@ fn noise() -> Image {
     Image { width: 400, height: 200, pixels: pixels.take(400 * 200 * 4).collect() }
 }
 
-/// A desktop on a bus of its own. `turns` counts the frame loop's; it ends when the
-/// second one is let go.
-async fn desktop(name: &str) -> (Dir, TestBus, Arc<AtomicU64>, Arc<()>) {
+/// What the frame loop has done so far.
+#[derive(Default)]
+struct Done {
+    turns: AtomicU64,
+    /// Screenshots read back.
+    shots: AtomicU64,
+}
+
+/// Wait until `count` is `n` or more, however slow the machine.
+async fn reaches(count: &AtomicU64, n: u64, what: &str) {
+    let all = async {
+        while count.load(Ordering::Relaxed) < n {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), all).await.unwrap_or_else(|_| panic!("{what}"));
+}
+
+/// A desktop on a bus of its own. Its frame loop ends when the last is let go.
+async fn desktop(name: &str) -> (Dir, TestBus, Arc<Done>, Arc<()>) {
     let dir = Dir(std::env::temp_dir().join(format!("ah-shots-{name}-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     std::fs::create_dir_all(&dir.0).unwrap();
@@ -44,8 +61,8 @@ async fn desktop(name: &str) -> (Dir, TestBus, Arc<AtomicU64>, Arc<()>) {
     let test_bus = TestBus::start(&socket, Box::new(busd::policy::Grants::new())).await;
     let connect = move || bus::connect_with(Some(socket), || {});
     let bridge = tokio::task::spawn_blocking(connect).await.unwrap().expect("the compositor reached the bus");
-    let (turns, running) = (Arc::new(AtomicU64::new(0)), Arc::new(()));
-    let (counted, run) = (turns.clone(), Arc::downgrade(&running));
+    let (done, running) = (Arc::new(Done::default()), Arc::new(()));
+    let (counted, run) = (done.clone(), Arc::downgrade(&running));
     std::thread::spawn(move || {
         let mut desktop = Desktop::new(400.0, 200.0);
         desktop.set_captures(true);
@@ -55,13 +72,14 @@ async fn desktop(name: &str) -> (Dir, TestBus, Arc<AtomicU64>, Arc<()>) {
             }
             for shot in desktop.take_shots() {
                 desktop.finish_shot(shot, Some(noise()));
+                counted.shots.fetch_add(1, Ordering::Relaxed);
             }
             bridge.send(desktop.take_outs());
-            counted.fetch_add(1, Ordering::Relaxed);
+            counted.turns.fetch_add(1, Ordering::Relaxed);
             std::thread::sleep(Duration::from_millis(2));
         }
     });
-    (dir, test_bus, turns, running)
+    (dir, test_bus, done, running)
 }
 
 async fn shot(tool: &Client, fd: OwnedFd) -> Result<Value, CallError> {
@@ -71,7 +89,7 @@ async fn shot(tool: &Client, fd: OwnedFd) -> Result<Value, CallError> {
 
 #[tokio::test]
 async fn the_desktop_goes_on_while_screenshots_are_written_in_turn() {
-    let (dir, test_bus, turns, _running) = desktop("turn").await;
+    let (dir, test_bus, done, _running) = desktop("turn").await;
     let tool = test_bus.system().await;
     // The first goes to a pipe nobody reads yet, so it can't be finished.
     let (mut read, write) = std::io::pipe().unwrap();
@@ -79,13 +97,15 @@ async fn the_desktop_goes_on_while_screenshots_are_written_in_turn() {
         let tool = tool.clone();
         async move { shot(&tool, write.into()).await }
     });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    reaches(&done.shots, 1, "the first is read back").await;
     let path = dir.0.join("second.png");
     let file = std::fs::File::create(&path).unwrap();
     let second = tokio::spawn(async move { shot(&tool, file.into()).await });
-    let before = turns.load(Ordering::Relaxed);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(turns.load(Ordering::Relaxed) > before + 5, "the frame loop goes on");
+    reaches(&done.shots, 2, "the second is read back while the first is written").await;
+    let before = done.turns.load(Ordering::Relaxed);
+    reaches(&done.turns, before + 5, "the frame loop goes on").await;
+    // Long enough for the second to be written, if it didn't wait.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!first.is_finished() && !second.is_finished(), "neither is whole yet");
     assert_eq!(std::fs::metadata(&path).unwrap().len(), 0, "the second waits its turn");
 
@@ -103,11 +123,11 @@ async fn the_desktop_goes_on_while_screenshots_are_written_in_turn() {
 
 #[tokio::test]
 async fn a_compositor_that_stops_mid_write_doesnt_say_the_file_is_whole() {
-    let (_dir, test_bus, _turns, running) = desktop("stop").await;
+    let (_dir, test_bus, done, running) = desktop("stop").await;
     let tool = test_bus.system().await;
     let (_read, write) = std::io::pipe().unwrap();
     let asked = tokio::spawn(async move { shot(&tool, write.into()).await });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    reaches(&done.shots, 1, "it's read back").await;
     drop(running);
     // Sooner than the pipe is given up on.
     let answer = tokio::time::timeout(Duration::from_secs(5), asked).await.expect("told at once").unwrap();
