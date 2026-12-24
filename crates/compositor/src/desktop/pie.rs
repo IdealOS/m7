@@ -33,7 +33,7 @@ pub(super) struct Pie {
     /// The first ring's labels, icons included.
     labels: Sizes,
     /// Each slice's own ring and labels, if it has items.
-    subs: Vec<Option<(Ring, Sizes)>>,
+    pub(super) subs: Vec<Option<(Ring, Sizes)>>,
     /// The highlighted slice.
     hot: Option<usize>,
 }
@@ -104,15 +104,16 @@ impl Desktop {
     }
 
     fn draw_pie_sub(&mut self) {
-        let shadows = self.scene.shadows();
         let Some(m) = &self.menu else { return };
         let Some(pie) = &m.pie else { return };
         let ops = m.sub.as_ref().and_then(|s| {
             let (ring, sizes) = pie.subs[s.of].as_ref()?;
-            Some(fan_ops(ring, pie.centre, &s.labels, sizes, s.active.then_some(s.highlight), shadows))
+            Some(fan_ops(ring, pie.centre, &s.labels, sizes, s.active.then_some(s.highlight)))
         });
         self.scene.apply(SceneOp::Destroy { id: SUBMENU });
         self.scene.apply_all(ops.unwrap_or_default());
+        // A slice's ring that goes all the way round is a disc behind the first.
+        self.scene.raise(MENU);
     }
 
     /// Highlight slice `hot` (or none), opening its ring if `open`, or closing the
@@ -304,22 +305,22 @@ fn path(id: NodeId, size: f32, d: &str, mut p: Value) -> SceneOp {
     create(id, NodeKind::Path, p)
 }
 
-/// The highlight of `ring`'s wedge `hot`, hidden if it's none, and the lines
-/// between its wedges: nodes `root + 2` and `root + 3`.
-fn wedge_ops(root: NodeId, ring: &Ring, hot: Option<usize>) -> [SceneOp; 4] {
+/// The highlight of `ring`'s wedge `hot`, hidden if it's none, node `root + 2`,
+/// and the lines between its wedges, from `root + 2_000`. Each line is a path of
+/// its own: a path's cost is its box's area, and one of them all has the ring's.
+fn wedge_ops(root: NodeId, ring: &Ring, hot: Option<usize>) -> Vec<SceneOp> {
     let size = 2.0 * ring.outer;
     let d = hot.map(|i| ring.wedge(i, ring.outer, INSET)).unwrap_or_default();
-    [
+    let mut ops = vec![
         path(root + 2, size, &d, json!({"fill": "$selection", "hidden": hot.is_none()})),
-        path(
-            root + 3,
-            size,
-            &ring.dividers(ring.outer),
-            json!({"fill": "none", "stroke": "$border", "stroke_width": 1}),
-        ),
         insert(root, root + 2),
-        insert(root, root + 3),
-    ]
+    ];
+    for (i, d) in ring.dividers(ring.outer).iter().enumerate() {
+        let id = root + 2_000 + i as NodeId;
+        ops.push(path(id, size, d, json!({"fill": "none", "stroke": "$border", "stroke_width": 1})));
+        ops.push(insert(root, id));
+    }
+    ops
 }
 
 /// `ring`'s label `i`, node `root + 10 + i`, `down` below its middle.
@@ -338,6 +339,23 @@ fn label_ops(
     [create(id, NodeKind::Text, p), insert(root, id)]
 }
 
+/// The group `root` that a ring about `centre` is drawn in, and a disc as big as
+/// it that casts a menu's shadow.
+fn disc_ops(root: NodeId, ring: &Ring, centre: (f32, f32)) -> Vec<SceneOp> {
+    let r = about(centre, ring.outer);
+    vec![
+        // `_menu`: it casts its surface's shadows, as the list does.
+        create(root, NodeKind::Group, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "_menu": true})),
+        create(
+            root + 1,
+            NodeKind::Rect,
+            json!({"w": r.w, "h": r.h, "color": "$surface", "radius": ring.outer, "border_color": "$border",
+                "border_width": 1, "class": "menu-surface"}),
+        ),
+        insert(root, root + 1),
+    ]
+}
+
 /// The scene ops that draw a pie's first ring: a disc that casts a menu's
 /// shadow, with a hole's outline in the middle, and an icon over each label.
 fn ring_ops(
@@ -347,18 +365,7 @@ fn ring_ops(
     sizes: &[(f32, f32)],
     hot: Option<usize>,
 ) -> Vec<SceneOp> {
-    let r = about(centre, ring.outer);
-    let mut ops = vec![
-        // `_menu`: it casts its surface's shadows, as the list does.
-        create(MENU, NodeKind::Group, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "_menu": true})),
-        create(
-            MENU + 1,
-            NodeKind::Rect,
-            json!({"w": r.w, "h": r.h, "color": "$surface", "radius": ring.outer, "border_color": "$border",
-                "border_width": 1, "class": "menu-surface"}),
-        ),
-        insert(MENU, MENU + 1),
-    ];
+    let mut ops = disc_ops(MENU, ring, centre);
     ops.extend(wedge_ops(MENU, ring, hot));
     let (x, y) = (ring.outer - HOLE, ring.outer - HOLE);
     ops.extend([
@@ -393,27 +400,35 @@ fn ring_ops(
     ops
 }
 
-/// The scene ops that draw a slice's own ring, outside the first.
+/// The scene ops that draw a slice's own ring, outside the first: a disc behind
+/// it if it goes all the way round, or else the part of a ring it is. That has no
+/// shadow: a path's works out every pixel of its blur, which takes a Pi hundreds
+/// of milliseconds at a ring's size.
 fn fan_ops(
     ring: &Ring,
     centre: (f32, f32),
     labels: &[String],
     sizes: &[(f32, f32)],
     hot: Option<usize>,
-    shadows: bool,
 ) -> Vec<SceneOp> {
-    let r = about(centre, ring.outer);
-    let mut surface =
-        json!({"fill": "$surface", "fill_rule": "evenodd", "stroke": "$border", "stroke_width": 1});
-    if shadows {
-        // As `.menu-surface`'s, which is for rectangles.
-        surface["shadow"] = json!({"dy": 3, "blur": 10, "color": "$menu-shadow"});
-    }
-    let mut ops = vec![
-        create(SUBMENU, NodeKind::Group, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h})),
-        path(SUBMENU + 1, r.w, &ring.outline(ring.outer), surface),
-        insert(SUBMENU, SUBMENU + 1),
-    ];
+    let mut ops = if ring.is_round() {
+        let mut ops = disc_ops(SUBMENU, ring, centre);
+        // The gap between it and the first ring, which a fan has nothing in.
+        let (at, across) = (ring.outer - ring.inner, 2.0 * ring.inner);
+        let gap = json!({"x": at, "y": at, "w": across, "h": across, "color": "$menu-shadow",
+            "radius": ring.inner, "border_color": "$border", "border_width": 1});
+        ops.extend([create(SUBMENU + 3, NodeKind::Rect, gap), insert(SUBMENU, SUBMENU + 3)]);
+        ops
+    } else {
+        let r = about(centre, ring.outer);
+        let surface =
+            json!({"fill": "$surface", "fill_rule": "evenodd", "stroke": "$border", "stroke_width": 1});
+        vec![
+            create(SUBMENU, NodeKind::Group, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h})),
+            path(SUBMENU + 1, r.w, &ring.outline(ring.outer), surface),
+            insert(SUBMENU, SUBMENU + 1),
+        ]
+    };
     ops.extend(wedge_ops(SUBMENU, ring, hot));
     for (i, label) in labels.iter().enumerate() {
         ops.extend(label_ops(SUBMENU, ring, sizes, i, label, 0.0));

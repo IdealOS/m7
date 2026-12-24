@@ -116,6 +116,10 @@ impl Desktop {
             if self.scene.node(id).is_some() {
                 self.scene.raise(id);
             }
+            // A pie's second ring goes behind its first (`desktop/pie.rs`).
+            if id == SUBMENU && self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+                self.scene.raise(MENU);
+            }
         }
     }
 
