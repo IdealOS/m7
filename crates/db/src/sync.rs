@@ -20,10 +20,10 @@
 //!   document stays deleted with the edit in its history, and undoing the delete
 //!   on any device brings it back for all. A document deleted before its type
 //!   was synced has no mark, and doesn't sync.
-//! - **Text fields** (a schema's `x-text`) must be text before a second device has
-//!   the document: a plain string that two devices each turn into text to edit it
-//!   becomes two texts, and one's edits are lost. New documents are made that way,
-//!   and [`Store::set_sync_types`] converts those from before.
+//! - **Text fields** (see [`schemas::text_fields`]) are text from when a document is
+//!   made, and [`Store::set_sync_types`] converts those from before. A plain string
+//!   other devices have already becomes text when it's edited, in a way that gives
+//!   devices that do so apart the same text (see `loro_json`).
 //! - **Blobs** don't sync yet: a document that refers to one arrives without it
 //!   (see [`crate::refs`]).
 //! - **Links** to documents that haven't arrived yet are fine: `links` already
@@ -374,7 +374,7 @@ pub(crate) fn read_types(conn: &Connection) -> Result<Vec<String>> {
     serde_json::from_str(&json).map_err(|e| crate::Error::Invalid(format!("sync_types: {e}")))
 }
 
-fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
+pub(crate) fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
     Ok(read_types(conn)?.iter().any(|t| t == doc_type))
 }
 

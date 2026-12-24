@@ -11,7 +11,7 @@
 //! longer do. It can remove fields as it goes (`unset`), without a trace in history.
 //! Each trimmed document keeps one version, before and after both its current
 //! state, so it still has a history to add to; undoing that version does nothing.
-//! Later edits are recorded and undone as usual.
+//! Later edits are recorded and undone as usual. Types that sync can't be trimmed.
 //!
 //! [`Store::vacuum`] writes a compact copy of the database (`VACUUM INTO`) beside
 //! it and swaps it in, giving freed pages back to the file system. Unlike an
@@ -29,7 +29,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Error, Kind, Result, Store, change_set, checked_json, load, loro_json, now_ms, query, record_version,
-    retention, write_tx, write_views,
+    retention, sync::synced, write_tx, write_views,
 };
 
 /// Most documents [`Store::trim`] looks at in one call.
@@ -85,6 +85,10 @@ impl Store {
         let limit = limit.clamp(1, MAX_TRIM_BATCH);
         let peer = self.peer;
         let tx = write_tx(&mut self.conn)?;
+        // Another device's change can't be merged once what it was made to is gone.
+        if synced(&tx, &q.doc_type)? {
+            return Err(Error::Invalid(format!("{} documents sync, which needs their history", q.doc_type)));
+        }
         let rows: Vec<i64> = tx
             .prepare_cached("SELECT doc FROM doc_json WHERE type = ?1 AND doc > ?2 ORDER BY doc LIMIT ?3")?
             .query_map(params![q.doc_type, after, limit], |r| r.get(0))?

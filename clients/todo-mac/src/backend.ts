@@ -5,9 +5,13 @@
 import { spliced } from "../../../apps/editor/src/text.ts";
 import { LIBRARY_TYPES, libraryTitle } from "./library.ts";
 import type { Kind, Next, Page } from "./library.ts";
+import { charsOf, merge } from "./merge.ts";
 import type { Doc } from "./sdk-types.ts";
 
 export type Patch = Record<string, unknown>;
+
+/** Texts by field. */
+export type Texts = Record<string, string>;
 
 export interface LastSync {
   at: number;
@@ -148,8 +152,9 @@ export interface Backend {
   notes(): Promise<Doc[]>;
   splice(edit: Splice): Promise<Spliced>;
   create(type: string, data: Patch): Promise<Doc>;
-  /** Change a to-do, project or area, or a note's tags and format. */
-  update(id: string, patch: Patch): Promise<Doc>;
+  /** Change a to-do, project or area, or a note's tags and format. A text in `patch` that was typed
+   * in place of the one in `base` is merged with what the field holds by now. */
+  update(id: string, patch: Patch, base?: Texts): Promise<Doc>;
   remove(id: string): Promise<void>;
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
@@ -205,7 +210,7 @@ export async function tauriBackend(): Promise<Backend> {
     notes: () => invoke<Doc[]>("notes"),
     splice: (edit) => invoke<Spliced>("splice", { edit }),
     create: (docType, data) => invoke<Doc>("create", { docType, data }),
-    update: (id, patch) => invoke<Doc>("update", { id, patch }),
+    update: (id, patch, base = {}) => invoke<Doc>("update", { id, patch, base }),
     remove: async (id) => {
       await invoke("delete", { id });
     },
@@ -383,7 +388,7 @@ export function memoryBackend(
       docs.set(d.id, d);
       return structuredClone(d);
     },
-    update: async (docId, patch) => {
+    update: async (docId, patch, base = {}) => {
       const d = docs.get(docId);
       if (!d) throw new Error(`no document ${docId}`);
       if (d.type === NOTE) {
@@ -391,7 +396,12 @@ export function memoryBackend(
         const other = Object.keys(patch).find((k) => !NOTE_FIELDS.includes(k));
         if (other) throw new Error(`this app doesn't set a note's ${other}`);
       } else if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
-      return change(d, patch);
+      const texts = Object.entries(base).flatMap(([k, was]) => {
+        const [mine, theirs] = [patch[k], d.data[k]];
+        if (typeof mine !== "string" || typeof theirs !== "string") return [];
+        return [[k, merge(charsOf(was), charsOf(mine), charsOf(theirs)).chars.join("")]];
+      });
+      return change(d, { ...patch, ...Object.fromEntries(texts) });
     },
     remove: async (docId) => {
       if (!docs.delete(docId)) throw new Error(`no document ${docId}`);

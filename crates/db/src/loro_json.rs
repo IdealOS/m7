@@ -2,8 +2,8 @@
 //!
 //! A document's data lives under the root map `data`: objects become Loro maps,
 //! arrays Loro lists, and scalars plain values. A string is a plain value, which the
-//! last writer sets whole, unless its type's schema lists the field in `x-text` or it
-//! has been spliced: then it's collaborative text, and edits made apart merge.
+//! last writer sets whole, unless it's one of its type's text fields (see
+//! [`crate::schemas::text_fields`]) or has been spliced: then it's collaborative text, and edits made apart merge.
 //!
 //! Updates are JSON merge patches (RFC 7396): a key set to `null` is removed, an
 //! object merges into the object already there, and anything else replaces the old
@@ -12,10 +12,12 @@
 //! that's there, so items added and removed apart merge too.
 
 use loro::{
-    Container, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions, UpdateTimeoutError,
-    ValueOrContainer,
+    Container, ExportMode, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions,
+    UpdateTimeoutError, ValueOrContainer,
 };
 use serde_json::{Map, Number, Value};
+
+use crate::sha256::Sha256;
 
 pub type LoroResult<T> = Result<T, loro::LoroError>;
 
@@ -79,17 +81,27 @@ pub fn create(doc: &LoroDoc, data_json: &Map<String, Value>, texts: &[String]) -
 }
 
 /// Make the fields in `texts` that hold a plain string collaborative text holding
-/// the same. Two devices that each did this to one document would each make a text
-/// of their own, and one's edits would be lost, so it's for documents no other
-/// device has yet, and for a string just written here.
+/// the same. Devices that each do this to one document, apart, get the same text, so
+/// what each writes in it after that merges (see [`shared_from`]).
 pub fn make_text(doc: &LoroDoc, texts: &[String]) -> LoroResult<()> {
     let map = data(doc);
     for k in texts {
         if let Some(ValueOrContainer::Value(LoroValue::String(s))) = map.get(k) {
-            new_text(&map, k, &s)?;
+            shared_from(doc, k, &s)?;
         }
     }
     Ok(())
+}
+
+/// [`make_text`] for the fields that `patch` gives another string.
+pub fn make_patched_text(doc: &LoroDoc, patch: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
+    let now = data(doc);
+    let changes = |k: &&String| match (patch.get(*k), now.get(k)) {
+        (Some(Value::String(new)), Some(ValueOrContainer::Value(LoroValue::String(old)))) => *new != *old,
+        _ => false,
+    };
+    let changed: Vec<String> = texts.iter().filter(changes).cloned().collect();
+    make_text(doc, &changed)
 }
 
 /// Put a text holding `s` at `key`, in place of any value there. Where there's
@@ -108,6 +120,70 @@ fn shared_text(map: &LoroMap, key: &str) -> LoroResult<LoroText> {
     // The field was here before and was removed: Loro brings back what it held.
     text.delete(0, text.len_unicode())?;
     Ok(text)
+}
+
+/// Turn the plain string `s` at the top-level field `key` into the text every device
+/// gets for it.
+///
+/// Sharing the text isn't enough: if two devices each typed `s` into it, it would
+/// hold `s` twice. So the characters come from a change that is the same, author and
+/// all, wherever it's made ([`first_text`]), and Loro takes a change only once.
+///
+/// If the devices had different strings, not yet synced, the text holds both.
+fn shared_from(doc: &LoroDoc, key: &str, s: &str) -> LoroResult<LoroText> {
+    let map = data(doc);
+    match doc.import(&first_text(key, s)?) {
+        Ok(_) => {}
+        // The document's history was trimmed (see `reclaim`), and this change belongs
+        // before what's left. The text is then this device's own.
+        Err(loro::LoroError::ImportUpdatesThatDependsOnOutdatedVersion) => {
+            let text = map.insert_container(key, LoroText::new())?;
+            text.insert(0, s)?;
+            return Ok(text);
+        }
+        Err(e) => return Err(e),
+    }
+    map.delete(key)?;
+    let text = map.ensure_mergeable_text(key)?;
+    // It holds something else if the field was text before.
+    retext(&text, s)?;
+    Ok(text)
+}
+
+/// The change that types `s` into the text for field `key` of an empty document. It
+/// must stay the same in every version of Ideal OS.
+pub(crate) fn first_text(key: &str, s: &str) -> LoroResult<Vec<u8>> {
+    let doc = LoroDoc::new();
+    let mut hash = Sha256::default();
+    for part in ["idealos-first-text-v1", key, s] {
+        hash.update(&(part.len() as u64).to_le_bytes());
+        hash.update(part.as_bytes());
+    }
+    let hash: [u8; 32] = hash.digest();
+    let n = u64::from_le_bytes(hash[..8].try_into().expect("8 bytes"));
+    // Devices' own ids have the top bit clear. Loro keeps the highest id for itself.
+    doc.set_peer_id((n | 1 << 63).min(u64::MAX - 1))?;
+    data(&doc).ensure_mergeable_text(key)?.insert(0, s)?;
+    doc.commit();
+    doc.export(ExportMode::all_updates()).map_err(|e| loro::LoroError::DecodeError(e.to_string().into()))
+}
+
+/// `mine` and `theirs`, two edits of the text `base` made apart, merged.
+pub fn merge_texts(base: &str, mine: &str, theirs: &str) -> LoroResult<String> {
+    let doc = |peer: u64, s: &str| {
+        let doc = LoroDoc::new();
+        doc.import(&first_text("text", base)?)?;
+        doc.set_peer_id(peer)?;
+        retext(&data(&doc).ensure_mergeable_text("text")?, s)?;
+        doc.commit();
+        LoroResult::Ok(doc)
+    };
+    let (a, b) = (doc(1, theirs)?, doc(2, mine)?);
+    let edits = b
+        .export(ExportMode::all_updates())
+        .map_err(|e| loro::LoroError::DecodeError(e.to_string().into()))?;
+    a.import(&edits)?;
+    Ok(data(&a).ensure_mergeable_text("text")?.to_string())
 }
 
 /// Edit `text` to hold `s`, changing only what differs, so edits made elsewhere to
@@ -301,8 +377,13 @@ pub fn splice(
     let text = match map.get(last) {
         Some(ValueOrContainer::Container(Container::Text(t))) => t,
         Some(ValueOrContainer::Value(LoroValue::String(s))) => {
-            let t = map.insert_container(last, LoroText::new()).map_err(fail)?;
-            t.insert(0, s.as_ref()).map_err(fail)?;
+            let t = if parents.is_empty() {
+                shared_from(doc, last, &s).map_err(fail)?
+            } else {
+                let t = map.insert_container(last, LoroText::new()).map_err(fail)?;
+                t.insert(0, s.as_ref()).map_err(fail)?;
+                t
+            };
             doc.commit();
             start = doc.oplog_frontiers();
             t

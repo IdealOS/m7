@@ -16,6 +16,9 @@ Done in the pull request that adds this plan.
   the schema), and older notes are converted as they start to sync. Before, two
   devices' first edits to a note would each have made a separate text, and one
   would have been lost.
+- To-dos' titles and notes merge the same way, also for to-dos that are on several
+  devices already. What syncs into a field while it's being typed in on the Mac is
+  kept when the field is saved.
 - Setting a whole field edits the text rather than replacing it.
 - Undo keeps later edits to the same text, which arrive at any time once it syncs.
 - A note with a picture syncs before the picture does.
@@ -101,6 +104,4 @@ Done in the pull request that adds this plan.
 
 ## Not covered
 
-- To-dos' notes field stays a plain value: the last writer wins. Existing to-dos
-  are on several devices already, so converting them needs a different approach.
 - Tags and other lists are still replaced whole.

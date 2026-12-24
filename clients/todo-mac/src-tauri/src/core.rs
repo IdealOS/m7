@@ -319,6 +319,17 @@ impl Core {
     /// Change a to-do, project or area, or a note's [`NOTE_FIELDS`]. A note's text is
     /// edited with [`Core::splice`] instead, so it merges with edits made elsewhere.
     pub fn update(&self, id: &str, patch: &Map<String, Value>) -> Result<Doc, String> {
+        self.update_typed(id, patch, &HashMap::new())
+    }
+
+    /// [`Core::update`] with texts that were typed in place of those in `base`, by
+    /// field. What sync changed in them meanwhile is kept.
+    pub fn update_typed(
+        &self,
+        id: &str,
+        patch: &Map<String, Value>,
+        base: &HashMap<String, String>,
+    ) -> Result<Doc, String> {
         let mut store = self.store.lock().expect("store lock");
         let doc = store.get(id).map_err(|e| e.to_string())?;
         if doc.doc_type == NOTE && TYPES.contains(&NOTE) {
@@ -331,7 +342,16 @@ impl Core {
         } else if !TODO_TYPES.contains(&doc.doc_type.as_str()) {
             return Err(format!("this app doesn't change {} documents", doc.doc_type));
         }
-        store.update(id, patch, ORIGIN).map_err(|e| e.to_string())
+        let mut patch = patch.clone();
+        for (field, base) in base {
+            let now = doc.data.get(field).and_then(Value::as_str);
+            if let (Some(Value::String(typed)), Some(now)) = (patch.get_mut(field), now)
+                && now != base
+            {
+                *typed = db::merge_texts(base, typed, now).map_err(|e| e.to_string())?;
+            }
+        }
+        store.update(id, &patch, ORIGIN).map_err(|e| e.to_string())
     }
 
     /// Edit a note's title or body, if it's still the text the edit was made to.

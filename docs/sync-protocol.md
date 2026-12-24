@@ -79,12 +79,18 @@ signing key and the server's address. Sealing and the wire format are
   `sync_now`, against dbd's system-only sync methods.
 - **A type added later:** a device passes over records of types it doesn't sync,
   so when one is added it reads the vault's records again from 0.
-- **Text:** the fields a schema lists in `x-text` (a TextDocument's title and
-  body) are Loro text from the moment a document is made, and older ones are
-  converted as their type starts to sync, before any other device has them. Two
-  devices that each converted the same plain string would each make a text of
-  their own, and one's edits would be lost. Setting such a field whole edits the
-  text rather than replacing it, so that merges too.
+- **Text:** a TextDocument's title and body (the fields its schema lists in
+  `x-text`), and the titles and notes of to-dos, projects and areas, are Loro text
+  from the moment a document is made. Older ones are converted as their type starts
+  to sync, or, if other devices have them already, by the first edit. Devices that
+  convert the same string apart must end up with one text, not one each, or one
+  device's edits would be lost. So the string is typed in by a change that every
+  device makes the same, down to its author's id, which Loro then takes only once
+  (`first_text` in `crates/db/src/loro_json.rs`; it can never change). If the
+  devices had different strings, the text holds both. Setting such a field whole
+  edits the text rather than replacing it, so that merges too.
+- **Trimming:** `osctl db trim` refuses a type that syncs. A change made on another
+  device can't be merged once the history it was made to is gone.
 - **Lists of plain values** (tags): setting one edits the list that's there, with
   the fewest items put in and taken out, so tags added and removed on two devices
   while apart all end up added and removed. Two devices that add the same tag leave
