@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use bus_client::wire::{FrameReader, write_with_fds};
+use bus_client::wire::{FrameReader, KEEP_BYTES, write_with_fds};
 use protocol::bus::{Message, TAP_TOPIC, encode_frame};
 use protocol::unix::MAX_FDS_PER_SEND;
 use tokio::net::unix::OwnedWriteHalf;
@@ -45,6 +45,11 @@ pub const OUTBOX_BYTES: usize = 16 * 1024 * 1024;
 pub const OUTBOX_FDS: usize = 256;
 /// Events waiting for the router, from all readers together.
 const INBOX_EVENTS: usize = 1024;
+
+/// How long after the last big message (over [`KEEP_BYTES`]) what they took is
+/// given back to the system. Each is taken apart into many small values, and glibc
+/// keeps those once freed: some mail read side by side left 140 MB with the broker.
+const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// An encoded frame and the descriptors that go with it.
 #[derive(Clone)]
@@ -217,6 +222,10 @@ async fn write_frames(
             return;
         }
         if next.is_none() {
+            // Nothing written is kept while waiting, which may be for hours.
+            held.clear();
+            bytes.clear();
+            bytes.shrink_to(KEEP_BYTES);
             next = frames.recv().await;
         }
     }
@@ -280,14 +289,23 @@ async fn route(mut router: Router, mut rx: mpsc::Receiver<Input>, adopt: mpsc::U
     let mut events = VecDeque::new();
     // Taps already told that they're missing trace messages.
     let mut lagging_taps = HashSet::new();
+    // When to give back what big messages took: see TRIM_AFTER.
+    let mut trim_at: Option<Instant> = None;
     loop {
-        let input = match router.next_deadline() {
-            Some(deadline) => tokio::select! {
+        let wake = router.next_deadline().into_iter().chain(trim_at).min();
+        let input = match wake {
+            Some(wake) => tokio::select! {
                 input = rx.recv() => input,
-                () = tokio::time::sleep_until(deadline.into()) => Some(Input::Event(Event::Tick)),
+                () = tokio::time::sleep_until(wake.into()) => Some(Input::Event(Event::Tick)),
             },
             None => rx.recv().await,
         };
+        if trim_at.is_some_and(|at| at <= Instant::now()) {
+            trim_at = None;
+            let began = Instant::now();
+            bus_client::service::trim_memory();
+            log::debug!("bus: gave memory back in {:?}", began.elapsed());
+        }
         let Some(input) = input else { return };
         // Descriptors that came with this input, until an action takes them.
         let mut fds = Vec::new();
@@ -337,13 +355,17 @@ async fn route(mut router: Router, mut rx: mpsc::Receiver<Input>, adopt: mpsc::U
                     }
                 };
                 let attached = if msg.fds() > 0 { std::mem::take(&mut fds) } else { Vec::new() };
-                deliver(&outboxes, &to, msg, attached, &mut events, &mut lagging_taps);
+                let size = deliver(&outboxes, &to, msg, attached, &mut events, &mut lagging_taps);
+                if size > KEEP_BYTES {
+                    trim_at = Some(Instant::now() + TRIM_AFTER);
+                }
             }
         }
     }
 }
 
-/// Encode `msg` once and queue it, with `fds`, for each connection in `to`.
+/// Encode `msg` once and queue it, with `fds`, for each connection in `to`. Returns
+/// its size in bytes.
 fn deliver(
     outboxes: &HashMap<ConnId, Outbox>,
     to: &[ConnId],
@@ -351,15 +373,16 @@ fn deliver(
     fds: Vec<OwnedFd>,
     events: &mut VecDeque<Event>,
     lagging_taps: &mut HashSet<ConnId>,
-) {
+) -> usize {
     let trace = matches!(&msg, Message::Publish { topic, .. } if topic == TAP_TOPIC);
     let frame = match encode_frame(&msg) {
         Ok(bytes) => Frame { bytes: Arc::new(bytes), fds: Arc::new(fds) },
         Err(e) => {
             log::error!("bus: cannot encode {msg:?}: {e}");
-            return;
+            return 0;
         }
     };
+    let size = frame.bytes.len();
     for &conn in to {
         let Some(out) = outboxes.get(&conn) else { continue };
         if out.offer(&frame) {
@@ -374,6 +397,7 @@ fn deliver(
             events.push_back(Event::Closed { conn });
         }
     }
+    size
 }
 
 #[cfg(test)]

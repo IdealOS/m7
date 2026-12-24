@@ -31,6 +31,10 @@ impl std::fmt::Display for WireError {
     }
 }
 
+/// The most a connection's buffers keep between messages; bigger ones are for the
+/// message at hand.
+pub const KEEP_BYTES: usize = 256 * 1024;
+
 /// Reads frames from one connection, pairing each message with the descriptors it
 /// declares (see `protocol::unix` for why a queue is enough).
 pub struct FrameReader {
@@ -90,6 +94,11 @@ impl FrameReader {
         if self.start > 0 {
             self.buf.drain(..self.start);
             self.start = 0;
+            // A big message has gone through: every program on the bus, and the broker
+            // for each of them, would hold megabytes from then on.
+            if self.buf.len() <= KEEP_BYTES {
+                self.buf.shrink_to(KEEP_BYTES);
+            }
         }
         let filled = self.buf.len();
         self.buf.resize(filled + READ_CHUNK, 0);
@@ -141,4 +150,34 @@ pub async fn write_with_fds(write: &OwnedWriteHalf, bytes: &[u8], fds: &[Borrowe
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::bus::encode_frame;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_big_message_leaves_no_big_buffer_behind() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (read, _keep_open) = ours.into_split();
+        let (_theirs_read, write) = theirs.into_split();
+        let big = Message::request(1, "db", "query", "x".repeat(2 << 20).into());
+        let small = Message::request(2, "db", "query", serde_json::Value::Null);
+        let frames = [encode_frame(&big).unwrap(), encode_frame(&small).unwrap()];
+        tokio::spawn(async move {
+            for f in &frames {
+                write_with_fds(&write, f, &[]).await.unwrap();
+            }
+            std::future::pending::<()>().await;
+        });
+        let mut reader = FrameReader::new(read);
+        assert_eq!(reader.next().await.unwrap().unwrap().0, big);
+        assert_eq!(reader.next().await.unwrap().unwrap().0, small);
+        // Waiting for the next, it has let go of what the big one needed.
+        let wait = tokio::time::timeout(std::time::Duration::from_millis(20), reader.next()).await;
+        assert!(wait.is_err());
+        assert!(reader.buf.capacity() <= KEEP_BYTES + READ_CHUNK, "{}", reader.buf.capacity());
+    }
 }

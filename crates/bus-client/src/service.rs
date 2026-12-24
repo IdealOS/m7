@@ -119,6 +119,18 @@ pub fn run(program: &str, serve: impl Future<Output = Result<(), String>>) -> ! 
     std::process::exit(1);
 }
 
+/// Gives memory freed in every one of glibc's arenas back to the system. glibc keeps
+/// what a thread frees for that thread's next needs, however long that is, so a
+/// service that has read something big holds it from then on. Walks all of the
+/// heap, so it's for when a service has nothing to do. Nothing elsewhere than glibc.
+pub fn trim_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim only releases memory already freed.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 /// Stores `bytes` as a blob in db, through `bus`; its hash. The bytes go as a
 /// passed descriptor, so a big picture never travels as JSON.
 pub async fn put_blob(bus: &Client, bytes: Vec<u8>) -> Result<String, String> {
