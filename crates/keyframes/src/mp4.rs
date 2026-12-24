@@ -9,6 +9,13 @@ use crate::MOST;
 
 /// Boxes at the top looked through for the movie's.
 const TOP: usize = 64;
+/// The most of an H.265 track's settings (`hvcC`) symphonia takes: it refuses the
+/// whole file for more, sound too.
+const MOST_HVCC: usize = 1024;
+/// A video sample entry's own fields, before the boxes in it.
+const VIDEO_ENTRY: usize = 78;
+/// NAL units of messages (SEI), before a picture and after: nothing decoding needs.
+const SEI: [u8; 2] = [39, 40];
 
 /// What an MP4 file's tables say, and the tables.
 pub struct Tables {
@@ -18,9 +25,12 @@ pub struct Tables {
     /// The body of its `moov` box, and where that is in the file.
     pub moov: Vec<u8>,
     pub at: u64,
+    /// Bytes to read as others: where in the file, and what, in order. x265 puts a
+    /// message with all its options in a track's settings, too much for symphonia.
+    pub over: Vec<(u64, Vec<u8>)>,
 }
 
-/// `file`'s tables, or `None` if it isn't MP4 or says no keyframes. It's left
+/// `file`'s tables, or `None` if it isn't MP4 or they're too big. It's left
 /// anywhere.
 pub fn tables(file: &mut (impl Read + Seek)) -> Option<Tables> {
     file.seek(SeekFrom::Start(0)).ok()?;
@@ -42,7 +52,21 @@ pub fn tables(file: &mut (impl Read + Seek)) -> Option<Tables> {
             let mut out: Vec<(u64, u64)> =
                 boxes(&moov).filter(|b| b.0 == *b"trak").filter_map(|t| track(t.1)).flatten().collect();
             out.sort_by_key(|&(_, time)| time);
-            return (!out.is_empty()).then_some(Tables { times: out, moov, at: at.checked_add(head)? });
+            let at = at.checked_add(head)?;
+            let mut over: Vec<_> = boxes(&moov)
+                .filter(|b| b.0 == *b"trak")
+                .filter_map(|t| settings(t.1))
+                .filter_map(|hvcc| {
+                    let start = (hvcc.as_ptr() as usize - moov.as_ptr() as usize).checked_sub(8)?;
+                    // Its header may be a long one, with the size after the type.
+                    if moov.get(start + 4..start + 8)? != b"hvcC" {
+                        return None;
+                    }
+                    Some((at + start as u64, without_messages(hvcc)?))
+                })
+                .collect();
+            over.sort_by_key(|o| o.0);
+            return Some(Tables { times: out, moov, at, over });
         }
         file.seek(SeekFrom::Start(at.checked_add(size?)?)).ok()?;
     }
@@ -78,6 +102,53 @@ fn track(trak: &[u8]) -> Option<Vec<(u64, u64)>> {
         sample += count;
         ticks += count * delta;
     }
+    Some(out)
+}
+
+/// The body of an H.265 track's settings, `hvcC`.
+fn settings(trak: &[u8]) -> Option<&[u8]> {
+    let stbl = child(child(child(trak, b"mdia")?, b"minf")?, b"stbl")?;
+    let (_, entry) = boxes(child(stbl, b"stsd")?.get(8..)?).find(|e| matches!(&e.0, b"hvc1" | b"hev1"))?;
+    child(entry.get(VIDEO_ENTRY..)?, b"hvcC")
+}
+
+/// The whole `hvcC` box with `body`, without its messages and with a `free` box in their
+/// place, so nothing after it moves. `None` if it's small enough as it is, too big even
+/// so, or not what it should be: then it's read as it is.
+fn without_messages(body: &[u8]) -> Option<Vec<u8>> {
+    if body.len() <= MOST_HVCC {
+        return None;
+    }
+    let mut kept = body.get(..23)?.to_vec();
+    let (mut rest, mut arrays) = (&body[23..], 0u8);
+    for _ in 0..body[22] {
+        // An array: its units' type, how many, and each after its length.
+        let kind = rest.first()? & 0x3f;
+        let count = u16::from_be_bytes(rest.get(1..3)?.try_into().ok()?);
+        let mut len = 3;
+        for _ in 0..count {
+            let unit = u16::from_be_bytes(rest.get(len..len + 2)?.try_into().ok()?);
+            len += 2 + usize::from(unit);
+        }
+        let array = rest.get(..len)?;
+        if !SEI.contains(&kind) {
+            kept.extend_from_slice(array);
+            arrays += 1;
+        }
+        rest = &rest[len..];
+    }
+    kept[22] = arrays;
+    let free = body.len() - kept.len();
+    if kept.len() > MOST_HVCC || free < 8 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(8 + body.len());
+    out.extend_from_slice(&u32::try_from(8 + kept.len()).ok()?.to_be_bytes());
+    out.extend_from_slice(b"hvcC");
+    out.extend_from_slice(&kept);
+    out.extend_from_slice(&u32::try_from(free).ok()?.to_be_bytes());
+    out.extend_from_slice(b"free");
+    out.resize(8 + body.len(), 0);
     Some(out)
 }
 

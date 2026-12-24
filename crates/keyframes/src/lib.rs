@@ -56,48 +56,69 @@ pub struct Index {
 /// isn't Matroska or has none.
 pub fn open(mut source: Box<dyn MediaSource>) -> io::Result<(Box<dyn MediaSource>, Index)> {
     let Some(index) = index(&mut source) else {
-        let Some(mp4::Tables { times, moov, at }) = mp4::tables(&mut source) else {
+        let Some(mut tables) = mp4::tables(&mut source) else {
             source.seek(SeekFrom::Start(0))?;
             return Ok((source, Index::default()));
         };
-        let read = Partly { source, pos: 0, at, held: moov };
-        return Ok((Box::new(read), Index { times, within: Vec::new() }));
+        let times = std::mem::take(&mut tables.times);
+        return Ok((held(source, tables), Index { times, within: Vec::new() }));
     };
     source.seek(SeekFrom::Start(0))?;
     if index.within.is_empty() {
         return Ok((source, index));
     }
-    let hidden = index.within.clone();
-    Ok((Box::new(Whole { source, pos: 0, hidden }), index))
+    let over = hide(&index.within);
+    Ok((Box::new(Whole { source, pos: 0, over }), index))
 }
 
 /// `source` from its top, to give symphonia: [`open`] without the keyframes,
 /// for a reader that only plays it through (a film's sound).
 pub fn readable(mut source: Box<dyn MediaSource>) -> io::Result<Box<dyn MediaSource>> {
-    let index = index(&mut source).unwrap_or_default();
+    let Some(index) = index(&mut source) else {
+        if let Some(tables) = mp4::tables(&mut source) {
+            return Ok(held(source, tables));
+        }
+        source.seek(SeekFrom::Start(0))?;
+        return Ok(source);
+    };
     source.seek(SeekFrom::Start(0))?;
     if index.within.is_empty() {
         return Ok(source);
     }
-    Ok(Box::new(Whole { source, pos: 0, hidden: index.within }))
+    Ok(Box::new(Whole { source, pos: 0, over: hide(&index.within) }))
 }
 
-/// A file with some one-byte element ids read as [`VOID`].
+/// An MP4 `source` with its `tables` held, and read as [`mp4::Tables::over`] says.
+fn held(source: Box<dyn MediaSource>, tables: mp4::Tables) -> Box<dyn MediaSource> {
+    let mp4::Tables { moov, at, over, .. } = tables;
+    let read = Box::new(Partly { source, pos: 0, at, held: moov });
+    if over.is_empty() { read } else { Box::new(Whole { source: read, pos: 0, over }) }
+}
+
+/// The one-byte element ids at `places` read as [`VOID`].
+fn hide(places: &[u64]) -> Vec<(u64, Vec<u8>)> {
+    places.iter().map(|&at| (at, vec![VOID])).collect()
+}
+
+/// A file with some of its bytes read as others.
 struct Whole {
     source: Box<dyn MediaSource>,
     pos: u64,
-    /// Where they are, in order.
-    hidden: Vec<u64>,
+    /// Where, and what's read there: in order, none over another.
+    over: Vec<(u64, Vec<u8>)>,
 }
 
 impl Read for Whole {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         let n = self.source.read(out)?;
-        let first = self.hidden.partition_point(|&h| h < self.pos);
-        for &h in self.hidden[first..].iter().take_while(|&&h| h < self.pos + n as u64) {
-            out[(h - self.pos) as usize] = VOID;
+        let end = self.pos + n as u64;
+        let first = self.over.partition_point(|(at, b)| at + b.len() as u64 <= self.pos);
+        for (at, bytes) in self.over[first..].iter().take_while(|(at, _)| *at < end) {
+            let (from, to) = (self.pos.max(*at), end.min(at + bytes.len() as u64));
+            out[(from - self.pos) as usize..(to - self.pos) as usize]
+                .copy_from_slice(&bytes[(from - at) as usize..(to - at) as usize]);
         }
-        self.pos += n as u64;
+        self.pos = end;
         Ok(n)
     }
 }
@@ -376,12 +397,13 @@ mod tests {
             wrong[cut] ^= 0xff;
             index(&mut Cursor::new(wrong));
         }
-        let whole = clip("clip.mp4");
-        for cut in 0..whole.len() {
-            mp4::tables(&mut Cursor::new(&whole[..cut]));
-            let mut wrong = whole.clone();
-            wrong[cut] ^= 0xff;
-            mp4::tables(&mut Cursor::new(wrong));
+        for whole in [clip("clip.mp4"), clip("clip-x265.mp4")] {
+            for cut in 0..whole.len() {
+                mp4::tables(&mut Cursor::new(&whole[..cut]));
+                let mut wrong = whole.clone();
+                wrong[cut] ^= 0xff;
+                mp4::tables(&mut Cursor::new(wrong));
+            }
         }
     }
 
@@ -391,6 +413,92 @@ mod tests {
         let ms: Vec<u64> = index.times.iter().map(|p| p.1 / 1_000_000).collect();
         assert_eq!(ms, [0, 333, 666], "{:?}", index.times);
         assert!(index.within.is_empty(), "nothing hidden");
+    }
+
+    /// Where `kind`'s box starts in `file`, and its size.
+    fn find(file: &[u8], kind: &[u8; 4]) -> (usize, usize) {
+        let at = file.windows(4).position(|w| w == kind).unwrap() - 4;
+        (at, u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize)
+    }
+
+    /// x265's message with its options takes a track's settings past what symphonia
+    /// reads, which would refuse the sound too (#487).
+    #[test]
+    fn an_mp4_with_a_long_message_in_its_settings_can_be_read() {
+        let whole = clip("clip-x265.mp4");
+        let probe = |source: Box<dyn MediaSource>| {
+            let mss = MediaSourceStream::new(source, Default::default());
+            symphonia::default::get_probe().probe(
+                &Hint::new(),
+                mss,
+                FormatOptions::default(),
+                MetadataOptions::default(),
+            )
+        };
+        let refused = probe(Box::new(Cursor::new(whole.clone()))).err().expect("symphonia takes it now?");
+        assert!(refused.to_string().contains("hvcC"), "{refused}");
+        let sources = [
+            open(Box::new(Cursor::new(whole.clone()))).unwrap().0,
+            readable(Box::new(Cursor::new(whole))).unwrap(),
+        ];
+        for source in sources {
+            let mut r = probe(source).unwrap();
+            let track = r.default_track(TrackType::Video).unwrap();
+            let settings = &track.codec_params.as_ref().unwrap().video().unwrap().extra_data[0].data;
+            // What decoding needs is all there: VPS, SPS and PPS.
+            assert_eq!(settings[22], 3);
+            assert!(settings.len() < 200, "{}", settings.len());
+            assert!(r.default_track(TrackType::Audio).is_some());
+            let mut packets = 0;
+            while r.next_packet().unwrap().is_some() {
+                packets += 1;
+            }
+            assert!(packets > 60, "{packets}");
+        }
+    }
+
+    #[test]
+    fn only_the_settings_change_however_its_read() {
+        let whole = clip("clip-x265.mp4");
+        let (at, size) = find(&whole, b"hvcC");
+        for step in [1, 7, 4096] {
+            let mut source = readable(Box::new(Cursor::new(whole.clone()))).unwrap();
+            for _ in 0..2 {
+                source.seek(SeekFrom::Start(0)).unwrap();
+                let (mut read, mut b) = (Vec::new(), vec![0; step]);
+                loop {
+                    match source.read(&mut b).unwrap() {
+                        0 => break,
+                        n => read.extend(&b[..n]),
+                    }
+                }
+                assert_eq!(read.len(), whole.len());
+                assert!(read[..at] == whole[..at] && read[at + size..] == whole[at + size..]);
+                let (free, left) = find(&read[at..at + size], b"free");
+                assert_eq!((find(&read, b"hvcC").1, free + left), (free, size), "{step} at a time");
+            }
+        }
+    }
+
+    #[test]
+    fn settings_too_long_without_the_message_are_left_alone() {
+        // The message said to be a picture's parameters, which may not be dropped.
+        let mut whole = clip("clip-x265.mp4");
+        let (at, size) = find(&whole, b"hvcC");
+        let hvcc = at + 8;
+        let mut array = hvcc + 23;
+        while whole[array] & 0x3f != 39 {
+            array += 5 + usize::from(u16::from_be_bytes([whole[array + 3], whole[array + 4]]));
+            assert!(array < at + size);
+        }
+        whole[array] = 34;
+        assert!(mp4::tables(&mut Cursor::new(&whole)).unwrap().over.is_empty());
+        // Nor with a length that runs past the end.
+        whole[array] = 39;
+        whole[array + 3] = 0xff;
+        assert!(mp4::tables(&mut Cursor::new(&whole)).unwrap().over.is_empty());
+        // An ordinary file's are as they are.
+        assert!(mp4::tables(&mut Cursor::new(clip("clip.mp4"))).unwrap().over.is_empty());
     }
 
     /// A file that notes which of its bytes are read.

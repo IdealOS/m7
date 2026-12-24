@@ -11,4 +11,4 @@ publish = false
 symphonia = { version = "0.6", default-features = false }
 
 [dev-dependencies]
-symphonia = { version = "0.6", default-features = false, features = ["mkv"] }
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }
