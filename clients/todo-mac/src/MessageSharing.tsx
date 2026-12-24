@@ -45,8 +45,8 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
         )}
         {holding.length > 0 && (
           <p>
-            {holding.join(" and ")} still {holding.length === 1 ? "has" : "have"} messages you shared before. They're
-            removed as soon as {holding.length === 1 ? "it's" : "they're"} on this network.
+            {holding.join(" and ")} may still have messages you shared before. They're removed as soon as{" "}
+            {holding.length === 1 ? "it's" : "they're"} on this network.
           </p>
         )}
         {on && (

@@ -59,4 +59,7 @@ png = "0.18"
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 bus-client = { path = "../../../crates/bus-client" }
 busd = { path = "../../../crates/busd" }
+chatd-imessage = { path = "../../../crates/chatd-imessage" }
 computersd = { path = "../../../crates/computersd" }
+db = { path = "../../../crates/db" }
+dbd = { path = "../../../crates/dbd" }

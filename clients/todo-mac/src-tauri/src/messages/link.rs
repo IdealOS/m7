@@ -17,7 +17,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use computer_link::client::{Listener, Speaker, connect};
 use computer_link::messages::{
-    Change as Said, Conversation, DAYS, MAX_MESSAGES, Person, Reply, Request, VERSION, batches,
+    Change as Said, Conversation, DAYS, MAX_MESSAGES, OFF, Person, Reply, Request, VERSION, batches,
 };
 use computer_link::{PING_EVERY, SILENCE};
 use serde::Serialize;
@@ -364,6 +364,10 @@ impl Inner {
         match self.connect(device, &vault).and_then(|line| self.pass(seen, &chosen, line, &messages, pause)) {
             Ok(()) => Duration::ZERO,
             Err(e) => {
+                // It may not listen from here on, so there's no asking later.
+                if matches!(&e, Trouble::Why(why) if why == OFF) {
+                    let _ = self.passed(&chosen.key, |p| p.only(&BTreeSet::new()));
+                }
                 let (stage, why) = self.explain(e, &chosen.name);
                 self.stand(stage, Some(why).filter(|w| !w.is_empty()));
                 let rest = *pause;
@@ -417,12 +421,28 @@ impl Inner {
 
     /// Have a device forget all it was passed.
     fn take_back(&self, key: &str, mut line: Line) -> Result<(), Trouble> {
-        match self.first(&mut line)? {
-            Reply::Ready { .. } => line.batch(Some(Vec::new()), Vec::new())?,
+        let answer = self.first(&mut line).and_then(|answer| match answer {
+            Reply::Ready { .. } => line.batch(Some(Vec::new()), Vec::new()),
             // The user has turned this Mac away there, and that forgets them too.
-            Reply::Waiting => {}
-            other => return Err(Trouble::Why(format!("it answered {other:?}"))),
+            Reply::Waiting => Ok(()),
+            other => Err(Trouble::Why(format!("it answered {other:?}"))),
+        });
+        match answer {
+            // So does turning all messages off there.
+            Err(Trouble::Why(why)) if why == OFF => {}
+            answer => answer?,
         }
+        line.speaker.close();
+        self.passed(key, |p| p.only(&BTreeSet::new()))
+    }
+
+    /// End a connection. If the device isn't wanted any more, it's told to forget first: now
+    /// is when it's surely there.
+    fn leave(&self, key: &str, mut line: Line) -> Result<(), Trouble> {
+        if locked(&self.turn).over {
+            return Ok(());
+        }
+        line.batch(Some(Vec::new()), Vec::new())?;
         line.speaker.close();
         self.passed(key, |p| p.only(&BTreeSet::new()))
     }
@@ -444,7 +464,13 @@ impl Inner {
             while reply != Reply::Pong {
                 match reply {
                     Reply::Ready { store } => break 'ready store,
-                    Reply::Waiting => self.stand(Stage::Waiting, None),
+                    Reply::Waiting => {
+                        // Whatever it had went when this Mac was turned away.
+                        if locked(&self.passed).get(&to.key).is_some_and(|p| p.holds) {
+                            self.passed(&to.key, |p| p.only(&BTreeSet::new()))?;
+                        }
+                        self.stand(Stage::Waiting, None);
+                    }
                     _ => {}
                 }
                 if !pinging {
@@ -505,7 +531,7 @@ impl Inner {
                     }
                     if locked(&self.turn).over || !wanted() {
                         self.passed(&to.key, |_| {})?;
-                        return Ok(());
+                        return self.leave(&to.key, line);
                     }
                 }
                 (told, version, looked, pinged) = (Some(shared), newest, Instant::now(), Instant::now());
@@ -518,7 +544,7 @@ impl Inner {
             }
             seen = self.wait(seen, LOOK_EVERY);
             if seen.over || !wanted() {
-                return Ok(());
+                return self.leave(&to.key, line);
             }
             // Another device that must forget may be back. The next round sees to it.
             if sought.elapsed() > BACK_AGAIN {

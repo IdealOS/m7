@@ -67,7 +67,7 @@ describe("sharing messages", () => {
   it("says which device still has some once it's off", async () => {
     const { backend, main } = await open();
     await act(async () => backend.messagesAre({ holding: ["Kitchen"] }));
-    expect(main.getByText(/Kitchen still has messages you shared before/)).toBeInTheDocument();
+    expect(main.getByText(/Kitchen may still have messages you shared before/)).toBeInTheDocument();
   });
 
   it("asks for permission, and carries on by itself once it has it", async () => {
