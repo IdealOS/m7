@@ -1719,7 +1719,10 @@ own, sent with `open_window`. Layout stays in props.
   maximized, and a tighter one under menus, as the system sheet's `.window`
   and `.menu-surface` say; on without the document, `false` turns it off),
   and `appearance.candy_cane_title_bars` (`true` draws title bars as red and white
-  stripes; off without the document), and `display.sleep_after_minutes` (how many
+  stripes; off without the document), and `desktop.pie_menu` (`true` opens the
+  Apps menu, from the Apps button or a secondary click on the desktop, as a pie
+  menu rather than a list, where the screen has room for one; off without the
+  document), and `display.sleep_after_minutes` (how many
   minutes without keyboard or pointer input before the display sleeps by itself,
   as the compositor's `sleep` does; `0` for never, 10 without the document; never
   while the screen is shared), and `display.night_shift` (warmer colours in the

@@ -60,6 +60,7 @@ import {
   type Kind,
   type Photo,
 } from "./background.ts";
+import { PIE_MENU_KEY } from "./display.ts";
 
 /** How long after the last change a slider's value is saved. */
 const SAVE_AFTER_MS = 150;
@@ -163,6 +164,19 @@ export function desktopSection(shown: () => boolean): UiNode {
       grainPending = null;
       void saveGrain(grain());
     }, SAVE_AFTER_MS);
+  };
+
+  // Whether the Apps menu is a pie menu.
+  const menuSettings = db.live({ type: "Setting", where: { key: PIE_MENU_KEY } });
+  const savePieMenu = async (value: boolean) => {
+    try {
+      const doc = menuSettings()[0];
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key: PIE_MENU_KEY, value });
+      setMessage("");
+    } catch (e) {
+      setMessage(`Couldn't save the Apps menu's choice: ${errorText(e)}`);
+    }
   };
 
   const save = async (b: Background) => {
@@ -540,6 +554,14 @@ export function desktopSection(shown: () => boolean): UiNode {
         { gap: 8 },
       ),
     ),
+    // The Apps menu, a list or a pie.
+    label({ text: "Apps menu", weight: "bold" }),
+    toggle({
+      label: "Pie menu",
+      checked: () => menuSettings()[0]?.data.value === true,
+      onChange: (on) => void savePieMenu(on),
+    }),
+    muted("Right-click the desktop for a ring of choices round the pointer, instead of a list. Click one, or hold the button, move toward it and let go."),
     // The gradient editor: each colour with its place along it. Last but the
     // picker, so it's drawn over the section.
     dialog(

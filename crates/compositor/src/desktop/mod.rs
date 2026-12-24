@@ -79,6 +79,7 @@ mod keys;
 mod lists;
 mod menus;
 mod objects;
+mod pie;
 mod pointer;
 mod prompts;
 mod readtext;
@@ -253,6 +254,10 @@ pub enum Call {
     },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
+        on: bool,
+    },
+    /// The `desktop.pie_menu` setting changed.
+    PieMenu {
         on: bool,
     },
     /// The `display.sleep_after_minutes` setting changed: how long without input
@@ -782,6 +787,8 @@ struct Menu {
     purpose: MenuFor,
     /// The submenu open beside it, if any.
     sub: Option<Submenu>,
+    /// Where everything is if it's a pie menu, rather than a list.
+    pie: Option<pie::Pie>,
 }
 
 /// A submenu's items, as (label, value).
@@ -1088,6 +1095,8 @@ pub struct Desktop {
     reverse_scroll: bool,
     /// How windows minimize (`appearance.minimize_effect`).
     pub minimize_effect: crate::winanim::MinimizeEffect,
+    /// The Apps menu opens as a pie menu (the `desktop.pie_menu` setting).
+    pie_menu: bool,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
     /// Which modifiers ask what of the pointer, as that profile says too.
@@ -1328,6 +1337,7 @@ impl Desktop {
             keymap: Keymap::system(),
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
+            pie_menu: false,
             time_zone: None,
             home_place: None,
             zone_city: None,
@@ -2232,6 +2242,9 @@ impl Desktop {
                     }
                 };
                 let (labels, values, subs) = launcher_items(&docs);
+                if self.pie_menu && self.open_pie(&labels, &values, &subs, rect, at) {
+                    return;
+                }
                 self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher { at });
             }
             (Pending::About { window, app }, result) => {

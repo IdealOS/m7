@@ -427,6 +427,9 @@ pub const MINIMIZE_EFFECT_KEY: &str = "appearance.minimize_effect";
 /// The setting that draws window title bars as candy canes (red and white
 /// stripes): `true` or `false`. Off without it.
 pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
+/// The setting that opens the desktop's Apps menu as a pie menu (see
+/// [`crate::pie`]) rather than a list: `true` or `false`. Off without it.
+pub const PIE_MENU_KEY: &str = "desktop.pie_menu";
 /// The setting that tints text by how it's drawn, to check the curve text
 /// renderer (see [`crate::curves`]): atlas text blue, curve text orange. `true`
 /// or `false`; off without it. Type Lab writes it.
@@ -482,7 +485,7 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 13] = [
+const SWITCHES: [Switch; 14] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
@@ -494,6 +497,7 @@ const SWITCHES: [Switch; 13] = [
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
+    (PIE_MENU_KEY, |on| Call::PieMenu { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
     (BACKGROUND_PLANE_KEY, |on| Call::BackgroundPlane { on }),
 ];
