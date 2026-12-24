@@ -474,8 +474,7 @@ button {
 .note-body .cm-placeholder {
   color: var(--muted);
 }
-.note-body .code,
-.note-body .code-line {
+.note-body .code {
   font-family: var(--mono);
   font-size: 13px;
 }

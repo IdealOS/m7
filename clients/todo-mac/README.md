@@ -32,8 +32,9 @@ never use the database at once.
   (Settings). Files the Editor opened from a server are left out: the device writes an
   edit to one back to the server.
 - **A note's text** is a CodeMirror editor (`src/NoteBody.tsx`). Markdown and code are
-  styled as they're typed, as the Editor styles them (`src/noteStyle.ts`). A change that
-  syncs in isn't part of its undo history, so undo takes back only what was typed here.
+  monospaced, and styled as they're typed, as the Editor styles them
+  (`src/noteStyle.ts`). A change that syncs in isn't part of its undo history, so undo
+  takes back only what was typed here.
 - **Tags** are changed from what the note has in the database at that moment
   (`src/noteStore.ts`), and the database merges tags changed on two devices. A tag added
   on both is there twice, so it's shown once (`apps/editor/src/tags.ts`).

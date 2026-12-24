@@ -1,6 +1,6 @@
-// How a note's text is styled as it's typed: Markdown and code, looking as they do
-// in the device's Editor (crates/compositor/src/syntax.rs). Markdown's markup stays,
-// muted; the colours are styles.css's `--syntax-*`.
+// How a note's text is styled as it's typed: Markdown and code, coloured as they are
+// in the device's Editor (crates/compositor/src/syntax.rs), and all monospaced.
+// Markdown's markup stays, muted; the colours are styles.css's `--syntax-*`.
 
 import { cpp } from "@codemirror/lang-cpp";
 import { css } from "@codemirror/lang-css";
@@ -10,13 +10,11 @@ import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
-import { HighlightStyle, StreamLanguage, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import type { Language } from "@codemirror/language";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
-import { RangeSetBuilder } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
-import type { DecorationSet, ViewUpdate } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { Tag, styleTags, tags as t } from "@lezer/highlight";
 import { Autolink, TaskList } from "@lezer/markdown";
 import { isCode } from "../../../apps/editor/src/library.ts";
@@ -85,7 +83,7 @@ const looks = HighlightStyle.define([
   { tag: t.strong, fontWeight: "bold" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.link, color: "var(--accent)", textDecoration: "underline" },
-  { tag: inlineCode, color: color("code"), fontFamily: "var(--mono)" },
+  { tag: inlineCode, color: color("code") },
   { tag: [t.keyword, t.bool, t.null, t.self, t.atom], color: color("keyword") },
   { tag: [t.string, t.special(t.string), t.regexp, t.character], color: color("string") },
   { tag: t.comment, color: color("comment"), fontStyle: "italic" },
@@ -104,52 +102,12 @@ const looks = HighlightStyle.define([
   { tag: [t.processingInstruction, address, codeInfo], ...muted },
 ]);
 
-const codeLine = Decoration.line({ class: "code-line" });
-
-/** Marks the lines inside code fences, which are monospaced. */
-const codeLines = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = this.find(view);
-    }
-    update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state))
-        this.decorations = this.find(u.view);
-    }
-    find({ state, visibleRanges }: EditorView) {
-      const lines = new RangeSetBuilder<Decoration>();
-      let last = -1;
-      for (const { from, to } of visibleRanges)
-        syntaxTree(state).iterate({
-          from,
-          to,
-          enter: (node) => {
-            if (node.name !== "FencedCode") return;
-            const closed = node.node.getChildren("CodeMark").length > 1;
-            const first = state.doc.lineAt(node.from).number + 1;
-            const end = state.doc.lineAt(node.to).number - (closed ? 1 : 0);
-            for (let n = first; n <= end; n++) {
-              const line = state.doc.line(n);
-              if (line.from <= last) continue;
-              lines.add(line.from, line.from, codeLine);
-              last = line.from;
-            }
-            return false;
-          },
-        });
-      return lines.finish();
-    }
-  },
-  { decorations: (v) => v.decorations },
-);
-
 /** What styles a note in `format`: nothing for plain text. */
 export function noteStyle(format: Format): Extension {
-  if (format === "markdown") return [markdownText, codeLines, syntaxHighlighting(looks)];
-  if (!isCode(format)) return [];
-  // Code, monospaced whether or not there's a language for it (XML).
-  const language = languageNamed(format);
   const mono = EditorView.contentAttributes.of({ class: "code" });
+  if (format === "markdown") return [mono, markdownText, syntaxHighlighting(looks)];
+  if (!isCode(format)) return [];
+  // Monospaced whether or not there's a language for it (XML).
+  const language = languageNamed(format);
   return language ? [mono, language, syntaxHighlighting(looks)] : mono;
 }
