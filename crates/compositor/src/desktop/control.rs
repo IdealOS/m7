@@ -110,7 +110,10 @@ impl Desktop {
             return Err(bad(format!("at most {MAX_CONTROL_EVENTS} events a request")));
         }
         // Read them all first, so a bad one leaves nothing half done.
-        let inputs = p.events.iter().map(read).collect::<Result<Vec<_>, _>>().map_err(bad)?;
+        let mut inputs = p.events.iter().map(read).collect::<Result<Vec<_>, _>>().map_err(bad)?;
+        // What came while a frame was drawn costs one hover, as a mouse's own moves do.
+        self.seat.coalesce(&mut inputs);
+        crate::input::merge_scrolls(&mut inputs);
         for input in inputs {
             self.control_one(input);
             // The top bar was pressed: the rest is for nobody.

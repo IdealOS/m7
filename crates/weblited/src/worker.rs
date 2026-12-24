@@ -127,11 +127,14 @@ pub fn work(job: &Job, body: &[u8]) -> Answer {
     // Laid out as a page of its own, with flexbox, grid and positioning, which
     // mail doesn't get. This is the one place that says so.
     let page = |html: &str| {
-        Answer::Page(Box::new(simplehtml::normalize_web(
-            html,
-            Some(&job.url),
-            &simplehtml::Limits::of(simplehtml::Profile::Web),
-        )))
+        let limits = simplehtml::Limits {
+            inline_svg: crate::embedded::MAX_SVG_BYTES,
+            ..simplehtml::Limits::of(simplehtml::Profile::Web)
+        };
+        let mut doc = simplehtml::normalize_web(html, Some(&job.url), &limits);
+        // Its drawings, drawn here: nothing outside the worker reads SVG.
+        crate::embedded::draw(&mut doc);
+        Answer::Page(Box::new(doc))
     };
     if job.plain {
         let text = text.replace('&', "&amp;").replace('<', "&lt;");

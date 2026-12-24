@@ -7,6 +7,7 @@
 //! simple HTML tree, and an SVG picture into a PNG; and [`webimage`] checks
 //! the pictures.
 
+pub mod embedded;
 pub mod fake;
 pub mod sheets;
 pub mod svg;
@@ -84,7 +85,19 @@ impl Weblited {
         let _turn = turn.acquire().await.expect("never closed");
         let (fetch, read) = (self.fetch.clone(), self.read.clone());
         if method == method::PAGE {
-            return blocking(move || page(&fetch, &read, &url)).await?.map(to_value);
+            let (mut page, embedded) = blocking(move || page(&fetch, &read, &url)).await??;
+            // The pictures it carries in itself, kept as its other pictures
+            // are. One that can't be kept shows its label.
+            for (name, bytes) in embedded {
+                let Ok(hash) = put_blob(bus, bytes).await else { continue };
+                if let Some(Sender::App { app, .. }) = from
+                    && share(bus, &hash, app).await.is_err()
+                {
+                    continue;
+                }
+                page.embedded.insert(name, hash);
+            }
+            return Ok(to_value(page));
         }
         let bytes = blocking(move || picture(&fetch, &read, &url)).await??;
         let hash = put_blob(bus, bytes).await.map_err(|e| error(code::UNREADABLE, e))?;
@@ -119,8 +132,12 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     tokio::task::spawn_blocking(f).await.map_err(|e| error(code::UNREADABLE, format!("loading stopped: {e}")))
 }
 
-/// The page at `url`, with its style sheets.
-pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<WebLitePage, BusError> {
+/// A picture a page carries in itself: its name in the page's tree, and its bytes.
+pub type Embedded = (String, Vec<u8>);
+
+/// The page at `url`, with its style sheets, and the pictures it carries in
+/// itself, taken out of its tree.
+pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
     let url = webimage::fetch_url(url)
         .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
     let r = get(fetch.as_ref(), url, ACCEPT_PAGE).map_err(|why| error(code::UNREACHABLE, why))?;
@@ -154,9 +171,17 @@ pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<WebLitePage, BusE
         job.imports.extend(new.into_iter().zip(sheets));
         answer = read(&job, &body).map_err(failed)?;
     }
-    let Answer::Page(doc) = answer else { return Err(failed("its style sheets never came".into())) };
+    let Answer::Page(mut doc) = answer else { return Err(failed("its style sheets never came".into())) };
+    let embedded = embedded::take(&mut doc);
     let pictures = webimage::remote_srcs(&doc);
-    Ok(WebLitePage { url: job.url, title: doc.title.clone(), html_tree: to_value(&doc), pictures })
+    let page = WebLitePage {
+        url: job.url,
+        title: doc.title.clone(),
+        html_tree: to_value(&doc),
+        pictures,
+        embedded: Default::default(),
+    };
+    Ok((page, embedded))
 }
 
 /// The style sheets at `urls`, by position, all fetched at once: `None` for
@@ -283,7 +308,15 @@ mod tests {
     fn a_page_comes_with_its_sheets_and_names_its_pictures() {
         let (fetch, read) = weblited();
         // Asked for in the clear, fetched securely.
-        let p = page(&fetch, &read, "http://harbour.example/").unwrap();
+        let (p, embedded) = page(&fetch, &read, "http://harbour.example/").unwrap();
+        // Its two drawings come with it, drawn, and are named in its tree.
+        assert_eq!(
+            embedded.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+            ["embedded:0", "embedded:1"]
+        );
+        assert!(embedded.iter().all(|(_, png)| webimage::check(png).is_ok()));
+        let tree = p.html_tree.to_string();
+        assert!(tree.contains("embedded:1") && !tree.contains("<svg"), "no markup in the tree");
         assert_eq!(p.url, "https://harbour.example/");
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
         assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
@@ -306,7 +339,7 @@ mod tests {
     #[test]
     fn a_sheet_brings_what_it_imports() {
         let (fetch, read) = weblited();
-        let tree = |url: &str| page(&fetch, &read, url).unwrap().html_tree["styles"].clone();
+        let tree = |url: &str| page(&fetch, &read, url).unwrap().0.html_tree["styles"].clone();
         // The same page, but for one sheet two imports deep, and one that isn't there.
         assert_ne!(tree("https://harbour.example/imports"), tree("https://harbour.example/no-imports"));
         // A worker that keeps asking for the same sheet is stopped.
