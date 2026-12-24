@@ -484,6 +484,149 @@ fn a_selectable_labels_rich_text_and_wrapped_lines_copy_as_they_read() {
     assert!(rows >= 3, "a box on each row: {rows}");
 }
 
+/// A window with one text widget of `kind` (`text_field` or `text_area`);
+/// returns it.
+fn text_widget(d: &mut Desktop, kind: &str, props: Value) -> NodeId {
+    let w = open(
+        d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10}},
+            {"op": "create", "id": 3, "type": kind, "props": props},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    global(d, w, 3)
+}
+
+/// Where character `index` of text widget `node` is on screen, `part` of the
+/// way across it.
+fn on_char(d: &mut Desktop, node: NodeId, index: usize, part: f32) -> (f32, f32) {
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&node];
+    let text = d.shown_text(node, &d.text_value(node));
+    let font = d.font_of(node);
+    let (left, right) = d.text_pad(node);
+    let area = d.kind(node) == Some(NodeKind::TextArea);
+    let width = area.then_some(r.w - left - right);
+    let (x0, y, h) = d.layout.caret_at(node, &text, &font, width, index);
+    let (x1, y1, _) = d.layout.caret_at(node, &text, &font, width, index + 1);
+    let x1 = if y1 == y { x1 } else { x0 };
+    let y = if area { r.y + 6.0 + y + h / 2.0 } else { r.y + r.h / 2.0 };
+    (r.x + left + x0 + (x1 - x0) * part, y)
+}
+
+/// What's selected in text widget `node`.
+fn selected(d: &Desktop, node: NodeId) -> String {
+    d.edits[&node].selected_text()
+}
+
+#[test]
+fn a_double_click_in_a_text_field_selects_the_word_and_a_triple_click_all_of_it() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "send it to Dorothea, now"}));
+    // On either side of a character, the word's first and last too.
+    for (index, part, word) in
+        [(5, 0.2, "it"), (6, 0.8, "it"), (13, 0.5, "Dorothea"), (18, 0.9, "Dorothea"), (19, 0.2, ",")]
+    {
+        let at = on_char(&mut d, field, index, part);
+        click(&mut d, at);
+        assert_eq!(selected(&d, field), "", "one click only puts the caret there");
+        click(&mut d, at);
+        assert_eq!(selected(&d, field), word, "character {index}, {part} across");
+        click(&mut d, at);
+        assert_eq!(selected(&d, field), "send it to Dorothea, now");
+        // A fourth starts again.
+        click(&mut d, at);
+        assert_eq!(selected(&d, field), "");
+        d.text_click = None;
+    }
+    // Past the end is the last word, which typing replaces.
+    let (r, _) = d.scene.screen_rects()[&field];
+    let past = (r.x + r.w - 12.0, r.y + r.h / 2.0);
+    click(&mut d, past);
+    click(&mut d, past);
+    assert_eq!(selected(&d, field), "now");
+    typed(&mut d, "later");
+    assert_eq!(prop(&d, field, "_value"), "send it to Dorothea, later");
+}
+
+#[test]
+fn clicks_apart_in_place_or_time_are_not_a_double_click() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "send it to Dorothea"}));
+    let (one, other) = (on_char(&mut d, field, 1, 0.5), on_char(&mut d, field, 13, 0.5));
+    click(&mut d, one);
+    click(&mut d, other);
+    assert_eq!(selected(&d, field), "");
+    let slow = d.text_click.as_mut().expect("pressed");
+    slow.when -= super::DOUBLE_CLICK;
+    click(&mut d, other);
+    assert_eq!(selected(&d, field), "");
+}
+
+#[test]
+fn a_drag_after_a_double_click_selects_by_words() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "send it to Dorothea now"}));
+    let (word, right, left) =
+        (on_char(&mut d, field, 5, 0.5), on_char(&mut d, field, 14, 0.5), on_char(&mut d, field, 2, 0.5));
+    click(&mut d, word);
+    press_at(&mut d, word);
+    move_to(&mut d, right);
+    assert_eq!(selected(&d, field), "it to Dorothea");
+    move_to(&mut d, left);
+    assert_eq!(selected(&d, field), "send it", "the word it started on stays");
+    d.input(Input::Button { pressed: false });
+}
+
+#[test]
+fn a_triple_click_in_a_text_area_selects_the_paragraph() {
+    let mut d = desk();
+    let text = "first line\nsecond one\n\nlast";
+    let area = text_widget(&mut d, "text_area", json!({"value": text, "h": 150}));
+    let at = on_char(&mut d, area, 12, 0.5);
+    click(&mut d, at);
+    click(&mut d, at);
+    assert_eq!(selected(&d, area), "second");
+    click(&mut d, at);
+    assert_eq!(selected(&d, area), "second one");
+    // Past the end of a line is its last word, not the new line after it.
+    let end = on_char(&mut d, area, 10, 0.0);
+    let past = (end.0 + 60.0, end.1);
+    click(&mut d, past);
+    click(&mut d, past);
+    assert_eq!(selected(&d, area), "line");
+    // An empty line has no word.
+    let empty = on_char(&mut d, area, 22, 0.0);
+    click(&mut d, empty);
+    click(&mut d, empty);
+    assert_eq!(selected(&d, area), "");
+}
+
+#[test]
+fn a_double_click_in_a_secret_field_selects_all_of_it() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "two words", "secret": true}));
+    let at = on_char(&mut d, field, 1, 0.5);
+    click(&mut d, at);
+    click(&mut d, at);
+    assert_eq!(selected(&d, field), "two words", "it doesn't show where the words are");
+}
+
+#[test]
+fn a_double_click_on_a_number_that_drags_selects_it() {
+    let mut d = desk();
+    let props = json!({"value": "12px", "scrub": {"min": 8, "max": 72}});
+    let field = text_widget(&mut d, "text_field", props);
+    let at = on_char(&mut d, field, 1, 0.5);
+    click(&mut d, at);
+    click(&mut d, at);
+    assert_eq!(selected(&d, field), "12px");
+}
+
 #[test]
 fn over_a_text_field_or_selectable_label_the_pointer_is_an_i_beam() {
     let mut d = desk();

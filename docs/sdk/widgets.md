@@ -226,7 +226,7 @@ export default () =>
 
 ### textField
 
-One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag.
+One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag. A double click selects a word, and a triple click all of it.
 
 ![textField](widgets/textField.png)
 
@@ -260,7 +260,7 @@ export default () => {
 
 ### textArea
 
-Several lines of text, styled as Markdown or code as it's typed with `syntax`.
+Several lines of text, styled as Markdown or code as it's typed with `syntax`. A double click selects a word, and a triple click the paragraph.
 
 ![textArea](widgets/textArea.png)
 
