@@ -135,11 +135,35 @@ export interface Conversation {
   shared: boolean;
 }
 
+/** How far passing them on has got (src-tauri/src/messages/link.rs). */
+export type MessageStage =
+  | "off"
+  | "join"
+  | "unread"
+  | "looking"
+  | "choose"
+  | "connecting"
+  | "waiting"
+  | "passing"
+  | "ready"
+  | "changed"
+  | "refused"
+  | "old";
+
 export interface MessageSharing {
   on: boolean;
   /** Whether macOS lets this app read them; unknown while it's off. */
   access: "unknown" | "allowed" | "denied" | "missing" | "failed";
   conversations: Conversation[];
+  /** The device they're shown on. */
+  device: Device | null;
+  /** Those on the network. */
+  found: Device[];
+  stage: MessageStage;
+  /** The names of devices that still have what's no longer shared with them. */
+  holding: string[];
+  /** What went wrong last. */
+  why: string | null;
 }
 
 export interface MessageChange {
@@ -147,6 +171,7 @@ export interface MessageChange {
   /** The ids of conversations to share, or not to. */
   share?: string[];
   unshare?: string[];
+  device?: Device;
 }
 
 /** A file on its way to the device. */
@@ -229,6 +254,8 @@ export interface Backend {
   setMessageSharing(change: MessageChange): Promise<void>;
   /** Show where macOS lets this app read them. */
   askForMessages(): Promise<void>;
+  /** Calls `f` when how it stands has changed. */
+  onMessageSharing(f: () => void): () => void;
 }
 
 /** Under Tauri: the app's commands. */
@@ -298,6 +325,7 @@ export async function tauriBackend(): Promise<Backend> {
     askForMessages: async () => {
       await invoke("ask_for_messages");
     },
+    onMessageSharing: (f) => subscribe<null>("message-sharing", () => f()),
   };
 }
 
@@ -335,7 +363,7 @@ export interface MemoryBackend extends Backend {
   /** Sharing the mouse and keyboard has got here. */
   controlIs(s: Partial<ControlStatus>): void;
   /** Whether macOS lets the app read messages, and the conversations there are. */
-  messagesAre(s: Partial<Pick<MessageSharing, "access" | "conversations">>): void;
+  messagesAre(s: Partial<MessageSharing>): void;
   /** The files on their way are these now. */
   setOutbox(o: Outbox): void;
   drag(d: Dragged): void;
@@ -389,7 +417,11 @@ export function memoryBackend(
   let status: SyncStatus = { joined: false, busy: false };
   let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
   const watchers = new Set<(s: ControlStatus) => void>();
-  let messages: MessageSharing = { on: false, access: "allowed", conversations: [] };
+  let messages: MessageSharing = {
+    ...{ on: false, access: "allowed", conversations: [] },
+    ...{ device: null, found: devices, stage: "off", holding: [], why: null },
+  };
+  const messageWatchers = new Set<() => void>();
   const controlIs = (s: Partial<ControlStatus>) => {
     control = { ...control, ...s };
     for (const f of watchers) f(control);
@@ -516,20 +548,26 @@ export function memoryBackend(
     },
     controlIs: (s) => void controlIs(s),
     messageSharing: async () => {
-      const { on, access, conversations } = structuredClone(messages);
-      if (!on) return { on, access: "unknown", conversations: [] };
-      return { on, access, conversations: access === "allowed" ? conversations : [] };
+      const now = structuredClone(messages);
+      if (!now.on) return { ...now, access: "unknown", conversations: [], stage: "off" };
+      return now.access === "allowed" ? now : { ...now, conversations: [] };
     },
-    setMessageSharing: async ({ on = messages.on, share = [], unshare = [] }) => {
+    // Every device allows it, and has them at once.
+    setMessageSharing: async ({ on = messages.on, share = [], unshare = [], device = messages.device }) => {
       const conversations = messages.conversations.map((c) => ({
         ...c,
         shared: (c.shared || share.includes(c.id)) && !unshare.includes(c.id),
       }));
-      messages = { ...messages, on, conversations };
+      messages = { ...messages, on, conversations, device, stage: device ? "ready" : "choose" };
     },
     askForMessages: async () => {},
     messagesAre: (s) => {
       messages = { ...messages, ...s };
+      for (const f of messageWatchers) f();
+    },
+    onMessageSharing: (f) => {
+      messageWatchers.add(f);
+      return () => void messageWatchers.delete(f);
     },
   };
 }

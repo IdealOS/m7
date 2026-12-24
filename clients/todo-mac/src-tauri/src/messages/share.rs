@@ -8,14 +8,14 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use computer_link::messages::MAX_SHARED;
 use serde::{Deserialize, Serialize};
 
-use super::{Conversation, Error, Messages};
+use super::{Conversation, Error, Messages, Result as Read};
+use crate::control::Device;
 
 /// How many conversations there are to choose from, besides those chosen: the newest ones.
 const MOST: usize = 200;
-/// How many the user can share.
-pub const MOST_SHARED: usize = 100;
 
 /// What the user chose, kept in `messages.json` beside the app's database.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +24,8 @@ struct Settings {
     on: bool,
     /// By [`Conversation::id`].
     chosen: BTreeSet<String>,
+    /// Where they're shown.
+    device: Option<Device>,
 }
 
 /// What to change; what's missing stays.
@@ -35,6 +37,8 @@ pub struct Change {
     pub share: Vec<String>,
     #[serde(default)]
     pub unshare: Vec<String>,
+    /// The device to show them on.
+    pub device: Option<Device>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -62,6 +66,7 @@ pub struct Choice {
 pub struct SharingStatus {
     pub on: bool,
     pub access: Access,
+    pub device: Option<Device>,
     /// The newest conversations, and any others that are shared.
     pub conversations: Vec<Choice>,
 }
@@ -92,16 +97,12 @@ impl Sharing {
     }
 
     pub fn status(&self) -> SharingStatus {
-        let Settings { on, chosen } = self.settings().clone();
+        let Settings { on, chosen, device } = self.settings().clone();
         if !on {
-            return SharingStatus { on, access: Access::Unknown, conversations: Vec::new() };
+            return SharingStatus { on, access: Access::Unknown, device, conversations: Vec::new() };
         }
         // Opened each time: that's how it learns that it's allowed now, or isn't any more.
-        let all = match &self.messages {
-            Some(path) => Messages::open(path).and_then(|m| m.conversations(usize::MAX)),
-            None => Err(Error::Missing),
-        };
-        let (access, all) = match all {
+        let (access, all) = match self.messages().and_then(|m| m.conversations(usize::MAX)) {
             Ok(all) => (Access::Allowed, all),
             Err(Error::Denied) => (Access::Denied, Vec::new()),
             Err(Error::Missing) => (Access::Missing, Vec::new()),
@@ -114,37 +115,60 @@ impl Sharing {
             let shared = chosen.contains(&conversation.id);
             (shared || i < MOST).then_some(Choice { conversation, shared })
         });
-        SharingStatus { on, access, conversations: choices.collect() }
+        SharingStatus { on, access, device, conversations: choices.collect() }
+    }
+
+    /// The Mac's messages, opened.
+    pub fn messages(&self) -> Read<Messages> {
+        Messages::open(self.messages.as_deref().ok_or(Error::Missing)?)
+    }
+
+    pub fn on(&self) -> bool {
+        self.settings().on
+    }
+
+    /// The conversations shared now: none if it's off.
+    pub fn chosen(&self) -> BTreeSet<String> {
+        let settings = self.settings();
+        if settings.on { settings.chosen.clone() } else { BTreeSet::new() }
+    }
+
+    /// The device they're shared with now: none if it's off.
+    pub fn device(&self) -> Option<Device> {
+        let settings = self.settings();
+        settings.device.clone().filter(|_| settings.on)
     }
 
     pub fn set(&self, change: Change) -> Result<(), String> {
         let mut settings = self.settings();
         let mut next = settings.clone();
         next.on = change.on.unwrap_or(next.on);
+        next.device = change.device.or(next.device);
         next.chosen.extend(change.share);
         for id in &change.unshare {
             next.chosen.remove(id);
         }
-        if next.chosen.len() > MOST_SHARED && next.chosen.len() > settings.chosen.len() {
-            return Err(format!("You can share up to {MOST_SHARED} conversations."));
+        if next.chosen.len() > MAX_SHARED && next.chosen.len() > settings.chosen.len() {
+            return Err(format!("You can share up to {MAX_SHARED} conversations."));
         }
         if next == *settings {
             return Ok(());
         }
-        self.save(&next).map_err(|e| format!("Couldn't save which conversations you share: {e}"))?;
+        save(&self.path, &next).map_err(|e| format!("Couldn't save which conversations you share: {e}"))?;
         *settings = next;
         Ok(())
     }
+}
 
-    /// Whole or not at all, and for the user alone to read: it says who they write with.
-    fn save(&self, settings: &Settings) -> std::io::Result<()> {
-        let new = self.path.with_extension("json.new");
-        let mut options = std::fs::OpenOptions::new();
-        let mut file = options.write(true).create(true).truncate(true).mode(0o600).open(&new)?;
-        file.write_all(&serde_json::to_vec_pretty(settings)?)?;
-        file.sync_all()?;
-        std::fs::rename(&new, &self.path)
-    }
+/// Write `what` to `path`, whole or not at all, and for the user alone to read: it says who
+/// they write with.
+pub(super) fn save(path: &Path, what: &impl Serialize) -> std::io::Result<()> {
+    let new = path.with_extension("json.new");
+    let mut options = std::fs::OpenOptions::new();
+    let mut file = options.write(true).create(true).truncate(true).mode(0o600).open(&new)?;
+    file.write_all(&serde_json::to_vec(what)?)?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)
 }
 
 /// Show the user where to allow it. The app is in the list there once it has tried to read.

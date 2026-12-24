@@ -1,0 +1,399 @@
+//! Passing made-up messages to a pretend device that keeps to the protocol to the letter.
+#![cfg(target_os = "macos")]
+
+#[path = "common/chat_db.rs"]
+mod chat_db;
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use chat_db::{ADA, GROUP, Mac, NOON, mac};
+use common::{BackupServer, TempDir, joined, temp};
+use computer_link::client::{read_frame, write_frame};
+use computer_link::messages::{Change as Said, Message, Reply, Request, VERSION};
+use computer_link::{Handshake, Identity};
+use todo_mac::control::{Device as Known, Near};
+use todo_mac::core::Core;
+use todo_mac::messages::link::{Relay, Stage, Status};
+use todo_mac::messages::share::{Change, Sharing};
+
+/// What a device does, and what it has.
+#[derive(Default)]
+struct State {
+    allowed: bool,
+    /// From before there were messages.
+    old: bool,
+    store: String,
+    shared: BTreeSet<String>,
+    conversations: BTreeMap<String, i64>,
+    messages: BTreeMap<String, Message>,
+    /// The changes it was sent, ever.
+    sent: usize,
+    /// Say this rather than keep the next batch.
+    end: Option<String>,
+}
+
+struct Device {
+    near: Near,
+    state: Arc<Mutex<State>>,
+    /// It takes connections.
+    on: Arc<AtomicBool>,
+    connections: Arc<AtomicUsize>,
+}
+
+impl Device {
+    fn new(name: &str, vault: [u8; 32]) -> Device {
+        let me = Identity::generate();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at: SocketAddr = listener.local_addr().unwrap();
+        let near = Near { device: Known { key: me.key(), name: name.into() }, at };
+        let state = State { allowed: true, store: "first".into(), ..State::default() };
+        let state = Arc::new(Mutex::new(state));
+        let (on, connections) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicUsize::new(0)));
+        let (s, o, c) = (state.clone(), on.clone(), connections.clone());
+        std::thread::spawn(move || {
+            for socket in listener.incoming() {
+                if o.load(Ordering::Relaxed) {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    let _ = attend(socket.unwrap(), &me, &vault, &s, &o);
+                }
+            }
+        });
+        Device { near, state, on, connections }
+    }
+
+    fn has(&self) -> Vec<String> {
+        let state = self.state.lock().unwrap();
+        let mut all: Vec<_> = state.messages.values().collect();
+        all.sort_by_key(|m| m.sent);
+        all.iter().map(|m| m.text.clone()).collect()
+    }
+
+    fn sent(&self) -> usize {
+        self.state.lock().unwrap().sent
+    }
+}
+
+/// One connection, until it ends or the device is turned off.
+fn attend(
+    mut socket: TcpStream,
+    me: &Identity,
+    vault: &[u8; 32],
+    state: &Mutex<State>,
+    on: &AtomicBool,
+) -> std::io::Result<()> {
+    let fail = |_| std::io::Error::other("no good");
+    let mut shake = Handshake::accept(me, vault, "Device");
+    shake.read(&read_frame(&mut socket)?).map_err(fail)?;
+    write_frame(&mut socket, &shake.write().map_err(fail)?)?;
+    shake.read(&read_frame(&mut socket)?).map_err(fail)?;
+    let (mut link, peer) = shake.finish().map_err(fail)?;
+    assert_eq!(peer.name, "Test Mac");
+    let first: computer_link::Request = link.open(&read_frame(&mut socket)?).map_err(fail)?;
+    assert_eq!(first, computer_link::Request::Messages { version: VERSION });
+    if state.lock().unwrap().old {
+        return Ok(());
+    }
+    let say = |link: &mut computer_link::Link, reply: Reply| {
+        write_frame(&mut &socket, &link.seal(&reply).map_err(fail)?)
+    };
+    let mut ready = false;
+    let mut number = 0;
+    let answer = |link: &mut computer_link::Link, ready: &mut bool| {
+        let state = state.lock().unwrap();
+        let reply = match state.allowed {
+            true => Reply::Ready { store: state.store.clone() },
+            false => Reply::Waiting,
+        };
+        if !*ready {
+            *ready = state.allowed;
+            say(link, reply)?;
+        }
+        std::io::Result::Ok(())
+    };
+    answer(&mut link, &mut ready)?;
+    loop {
+        let request = link.open(&read_frame(&mut &socket)?).map_err(fail)?;
+        if !on.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let reply = match request {
+            Request::Ping => {
+                answer(&mut link, &mut ready)?;
+                Reply::Pong
+            }
+            Request::Batch { number: n, shared, changes } => {
+                assert!(ready && n == number + 1);
+                number = n;
+                let mut s = state.lock().unwrap();
+                if let Some(reason) = s.end.take() {
+                    write_frame(&mut &socket, &link.seal(&Reply::Ended { reason }).map_err(fail)?)?;
+                    return Ok(());
+                }
+                assert!(n > 1 || shared.is_some(), "a first batch says what's shared");
+                if let Some(shared) = shared {
+                    s.shared = shared.into_iter().collect();
+                    let State { shared, conversations, messages, .. } = &mut *s;
+                    conversations.retain(|id, _| shared.contains(id));
+                    messages.retain(|_, m| shared.contains(&m.conversation));
+                }
+                s.sent += changes.len();
+                for change in changes {
+                    match change {
+                        Said::Conversation(c) => {
+                            assert!(s.shared.contains(&c.id), "only what's shared");
+                            s.conversations.insert(c.id, c.read);
+                        }
+                        Said::Message(m) => {
+                            assert!(
+                                s.conversations.contains_key(&m.conversation),
+                                "its conversation is first"
+                            );
+                            s.messages.insert(m.id.clone(), m);
+                        }
+                        Said::Gone { messages, .. } => s.messages.retain(|id, _| !messages.contains(id)),
+                    }
+                }
+                Reply::Stored { number }
+            }
+        };
+        write_frame(&mut &socket, &link.seal(&reply).map_err(fail)?)?;
+    }
+}
+
+struct Desk {
+    mac: Mac,
+    core: Arc<Core>,
+    relay: Relay,
+    near: Arc<Mutex<Vec<Near>>>,
+    vault: [u8; 32],
+    _dir: TempDir,
+}
+
+/// How many seconds after [`NOON`] it is.
+fn now() -> i64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
+    (now - NOON) / 1000
+}
+
+fn start(core: &Arc<Core>, mac: &Mac, near: &Arc<Mutex<Vec<Near>>>) -> Relay {
+    let near = near.clone();
+    let find = Box::new(move || near.lock().unwrap().clone());
+    let sharing = Sharing::open(Some(mac.path.clone()), &mac.dir.0);
+    Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {})
+}
+
+/// A Mac with some messages, and a device to have them.
+fn desk(name: &str) -> (Desk, Device) {
+    let dir = temp(name);
+    let server = BackupServer::start(dir.0.join("server"));
+    let (pi, core) = joined(&dir, &server, &["Todo"]);
+    let core = Arc::new(core);
+    let vault = *pi.keys.vault.computers_key();
+    let mac = mac();
+    let t = now() - 1000;
+    mac.say(1, 1, t - 40 * 24 * 3600, "old", "too old");
+    mac.say(1, 1, t, "a", "one");
+    mac.say(1, 0, t + 1, "b", "two");
+    mac.say(3, 2, t + 2, "c", "in the group");
+    let device = Device::new("Kitchen", vault);
+    let near = Arc::new(Mutex::new(vec![device.near.clone()]));
+    let relay = start(&core, &mac, &near);
+    (Desk { mac, core, relay, near, vault, _dir: dir }, device)
+}
+
+#[track_caller]
+fn until(what: &str, seconds: u64, f: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(seconds);
+    while !f() {
+        assert!(Instant::now() < end, "never: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+impl Desk {
+    fn set(&self, change: Change) {
+        self.relay.set(change).unwrap();
+    }
+
+    fn share_with(&self, device: &Device, ids: &[&str]) {
+        let share = ids.iter().map(|id| (*id).to_owned()).collect();
+        let device = Some(device.near.device.clone());
+        self.set(Change { on: Some(true), share, device, ..Change::default() });
+    }
+
+    #[track_caller]
+    fn stage(&self, stage: Stage) -> Status {
+        until(&format!("{stage:?}"), 15, || self.relay.status().stage == stage);
+        self.relay.status()
+    }
+}
+
+#[test]
+fn only_whats_chosen_is_passed_on_and_then_whats_new() {
+    let (desk, device) = desk("link-chosen");
+    assert_eq!(desk.relay.status().stage, Stage::Off);
+    desk.set(Change { on: Some(true), share: vec![ADA.into()], ..Change::default() });
+    let status = desk.stage(Stage::Choose);
+    assert_eq!(status.found, std::slice::from_ref(&device.near.device));
+    assert_eq!(device.connections.load(Ordering::Relaxed), 0, "it isn't chosen yet");
+
+    desk.share_with(&device, &[]);
+    until("the first ones", 10, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+    assert_eq!(device.sent(), 3, "a conversation and two messages");
+
+    let t = now();
+    desk.mac.say(1, 1, t - 10, "d", "three");
+    until("a new one", 5, || device.has() == ["one", "two", "three"]);
+    desk.mac.set("d", "text = ?2, date_edited = 5", "three, edited");
+    until("an edit", 5, || device.has() == ["one", "two", "three, edited"]);
+    desk.mac.react(1, 0, t - 5, "d", 2001, None);
+    until("a reaction", 5, || !device.state.lock().unwrap().messages["d"].reactions.is_empty());
+    desk.mac.db.execute("DELETE FROM message WHERE guid = 'b'", []).unwrap();
+    until("a deletion", 5, || device.has() == ["one", "three, edited"]);
+
+    desk.share_with(&device, &[GROUP]);
+    until("another conversation", 5, || device.has() == ["one", "in the group", "three, edited"]);
+    desk.set(Change { unshare: vec![ADA.into()], ..Change::default() });
+    until("one is taken back", 5, || device.has() == ["in the group"]);
+    assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn the_device_must_allow_it_and_may_end_it() {
+    let (desk, device) = desk("link-allow");
+    device.state.lock().unwrap().allowed = false;
+    desk.share_with(&device, &[ADA]);
+    desk.stage(Stage::Waiting);
+    // Longer than either end puts up with silence.
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(desk.relay.status().stage, Stage::Waiting);
+    assert_eq!((device.sent(), device.connections.load(Ordering::Relaxed)), (0, 1));
+    device.state.lock().unwrap().allowed = true;
+    until("they come", 5, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+
+    device.state.lock().unwrap().end = Some("It was turned off there.".into());
+    desk.mac.say(1, 1, now(), "d", "three");
+    until("why", 5, || desk.relay.status().why.as_deref() == Some("Kitchen: It was turned off there."));
+    until("it comes in the end", 10, || device.has() == ["one", "two", "three"]);
+}
+
+#[test]
+fn a_device_gets_only_what_it_lacks_again_unless_it_starts_afresh() {
+    let (mut desk, device) = desk("link-again");
+    desk.share_with(&device, &[ADA]);
+    until("the first ones", 10, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+    let sent = device.sent();
+
+    // The app is quit, and a message comes meanwhile.
+    desk.relay.stop();
+    desk.mac.say(1, 1, now(), "d", "three");
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    until("the new one", 10, || device.has() == ["one", "two", "three"]);
+    assert_eq!(device.sent(), sent + 1);
+
+    desk.relay.stop();
+    *device.state.lock().unwrap() = State { allowed: true, store: "second".into(), ..State::default() };
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    until("all of them", 10, || device.has() == ["one", "two", "three"]);
+}
+
+#[test]
+fn whats_turned_off_while_the_device_is_away_is_taken_back_later() {
+    let (mut desk, device) = desk("link-back");
+    desk.share_with(&device, &[ADA]);
+    until("the first ones", 10, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+    let near = std::mem::take(&mut *desk.near.lock().unwrap());
+    device.on.store(false, Ordering::Relaxed);
+    desk.stage(Stage::Looking);
+    desk.set(Change { on: Some(false), ..Change::default() });
+    until("it's off", 5, || desk.relay.status().stage == Stage::Off);
+    assert_eq!(desk.relay.status().holding, ["Kitchen"]);
+    assert_eq!(device.has().len(), 2);
+
+    // Not forgotten when the app is quit.
+    desk.relay.stop();
+    device.on.store(true, Ordering::Relaxed);
+    *desk.near.lock().unwrap() = near;
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    until("they're gone", 10, || device.has().is_empty());
+    until("that's known", 5, || desk.relay.status().holding.is_empty());
+}
+
+#[test]
+fn another_device_chosen_takes_them_back_from_the_first() {
+    let (desk, kitchen) = desk("link-other");
+    desk.share_with(&kitchen, &[ADA]);
+    until("the first ones", 10, || kitchen.has() == ["one", "two"]);
+    let workshop = Device::new("Workshop", desk.vault);
+    desk.near.lock().unwrap().push(workshop.near.clone());
+    desk.share_with(&workshop, &[]);
+    until("the second has them", 10, || workshop.has() == ["one", "two"]);
+    until("the first doesn't", 5, || kitchen.has().is_empty());
+    assert!(desk.relay.status().holding.is_empty());
+}
+
+#[test]
+fn a_device_that_cant_have_them_is_told_apart() {
+    let (desk, device) = desk("link-cant");
+    device.state.lock().unwrap().old = true;
+    desk.share_with(&device, &[ADA]);
+    desk.stage(Stage::Old);
+
+    let strange = Device::new("Neighbour", [9; 32]);
+    desk.near.lock().unwrap().push(strange.near.clone());
+    desk.share_with(&strange, &[]);
+    desk.stage(Stage::Refused);
+    assert_eq!(strange.sent(), 0);
+
+    // Someone else answers in the kitchen's place.
+    let impostor = Device::new("Kitchen", desk.vault);
+    *desk.near.lock().unwrap() = vec![Near { at: impostor.near.at, ..device.near.clone() }];
+    desk.share_with(&device, &[]);
+    desk.stage(Stage::Changed);
+    assert_eq!(impostor.sent(), 0);
+    *desk.near.lock().unwrap() = vec![impostor.near.clone()];
+    desk.stage(Stage::Changed);
+}
+
+#[test]
+fn messages_that_cant_be_read_are_never_taken_for_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut desk, device) = desk("link-denied");
+    desk.share_with(&device, &[ADA]);
+    until("the first ones", 10, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+    desk.relay.stop();
+    let mode = |m| std::fs::set_permissions(&desk.mac.path, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    desk.stage(Stage::Unread);
+    assert_eq!(device.has(), ["one", "two"]);
+    mode(0o600);
+    desk.stage(Stage::Ready);
+    assert_eq!(device.has(), ["one", "two"]);
+}
+
+#[test]
+fn many_messages_go_in_more_than_one_batch() {
+    let (desk, device) = desk("link-many");
+    desk.mac.db.execute_batch("BEGIN").unwrap();
+    let t = now() - 900;
+    for i in 0..600 {
+        desk.mac.say(3, 1, t + i, &format!("m{i}"), &format!("{i} {}", "word ".repeat(40)));
+    }
+    desk.mac.db.execute_batch("COMMIT").unwrap();
+    desk.share_with(&device, &[GROUP]);
+    until("the newest 500", 20, || device.has().len() == 500);
+    desk.stage(Stage::Ready);
+    let all = device.has();
+    assert!(all[0].starts_with("100 ") && all[499].starts_with("599 "));
+}

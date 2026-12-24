@@ -11,11 +11,12 @@ const person = (id: string, more: Partial<Conversation> = {}): Conversation => (
   ...{ id, name: null, group: false, people: [id], service: "iMessage", last: NOW - 60_000, shared: false },
   ...more,
 });
+const KITCHEN = { key: "a1", name: "Kitchen" };
 const ADA = person("+15550100001");
 const CLIMBING = person("g1", { group: true, name: "Climbing", people: [ADA.id, "ben@example.com"] });
 
 async function open(conversations = [ADA, CLIMBING]) {
-  const backend = memoryBackend([], () => NOW);
+  const backend = memoryBackend([], () => NOW, {}, [KITCHEN]);
   backend.messagesAre({ conversations });
   const user = userEvent.setup({ delay: null });
   render(<App backend={backend} now={() => NOW} />);
@@ -32,16 +33,41 @@ describe("sharing messages", () => {
     expect(share).not.toBeChecked();
     expect(main.getAllByRole("switch")).toHaveLength(1);
     await user.click(share);
-    expect(await main.findByRole("status")).toHaveTextContent("None yet");
+    expect(await main.findByText("None yet")).toBeInTheDocument();
     expect(main.getByRole("switch", { name: /^\+15550100001/ })).not.toBeChecked();
     await user.click(main.getByRole("switch", { name: /Climbing/ }));
-    expect(main.getByRole("status")).toHaveTextContent("1 shared");
+    expect(main.getByText("1 shared")).toBeInTheDocument();
     const kept = await backend.messageSharing();
     expect(kept?.conversations.filter((c) => c.shared).map((c) => c.id)).toEqual(["g1"]);
     await user.click(main.getByRole("switch", { name: /Climbing/ }));
-    expect(main.getByRole("status")).toHaveTextContent("None yet");
+    expect(main.getByText("None yet")).toBeInTheDocument();
     await user.click(share);
     expect(main.getAllByRole("switch")).toHaveLength(1);
+  });
+
+  it("asks which device, and follows how it goes", async () => {
+    const { backend, user, main } = await open();
+    await user.click(main.getByRole("switch"));
+    const status = await main.findByRole("status");
+    expect(status).toHaveTextContent("Choose a device");
+    await user.click(main.getByRole("radio", { name: "Kitchen" }));
+    expect(status).toHaveTextContent("Choose conversations below to read them there.");
+    await user.click(main.getByRole("switch", { name: /Climbing/ }));
+    expect(status).toHaveTextContent("The last 30 days of what you share are on Kitchen.");
+    await act(async () => backend.messagesAre({ stage: "waiting" }));
+    expect(status).toHaveTextContent("On Kitchen, open Settings and allow messages from this Mac.");
+    await act(async () => backend.messagesAre({ stage: "looking", why: "The connection to Kitchen was lost." }));
+    expect(status).toHaveTextContent("Looking for Kitchen…");
+    expect(status).toHaveTextContent("The connection to Kitchen was lost.");
+    await act(async () => backend.messagesAre({ stage: "join" }));
+    await user.click(within(status).getByRole("button", { name: "Join your vault…" }));
+    expect(await screen.findByRole("dialog", { name: "Join your vault" })).toBeInTheDocument();
+  });
+
+  it("says which device still has some once it's off", async () => {
+    const { backend, main } = await open();
+    await act(async () => backend.messagesAre({ holding: ["Kitchen"] }));
+    expect(main.getByText(/Kitchen still has messages you shared before/)).toBeInTheDocument();
   });
 
   it("asks for permission, and carries on by itself once it has it", async () => {

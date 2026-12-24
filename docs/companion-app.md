@@ -121,8 +121,14 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
 - To find what's new, the recent messages are read again and compared with what was
   passed on, so edits and deletions are found too. In a made-up database of 325,000
   messages that takes less than 0.1 seconds for two conversations.
-- They'll go straight to the device over the home network, never through the vault, and
-  stay out of backups.
+- They go straight to the device over the home network (`messages/link.rs`, and
+  `crates/computer-link/src/messages.rs` for what's said), never through the vault, and stay
+  out of backups. The user picks the device, and allows the Mac's messages on it.
+- The app looks for changes twice a second, and keeps fingerprints of what each device was
+  passed, so a device that was away gets only what it lacks. One that starts afresh gets
+  everything again.
+- What's no longer shared is taken back. If the device is away then, that's done when it's
+  next on the network, and the section says so until it is.
 
 ## Not covered
 

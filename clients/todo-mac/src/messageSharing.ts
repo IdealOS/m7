@@ -30,8 +30,12 @@ export function useMessageSharing(backend: Backend, showing: boolean): MessageSh
     void look();
     if (!showing) return;
     const timer = setInterval(() => void look(), LOOK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [look, showing]);
+    const stop = backend.onMessageSharing(() => void look());
+    return () => {
+      clearInterval(timer);
+      stop();
+    };
+  }, [backend, look, showing]);
   const act = async (f: () => Promise<void>) => {
     setError(null);
     try {
@@ -75,7 +79,7 @@ export function matching(all: Conversation[], query: string): Conversation[] {
 }
 
 /** Why there are no conversations to show, and what to do about it. */
-export function accessLine(access: MessageSharing["access"]): { title: string; text: string } | null {
+function accessLine(access: MessageSharing["access"]): { title: string; text: string } | null {
   switch (access) {
     case "unknown":
     case "allowed":
@@ -95,5 +99,53 @@ export function accessLine(access: MessageSharing["access"]): { title: string; t
         title: "Your messages couldn't be read",
         text: "This version of macOS may keep them in a way this app doesn't know yet.",
       };
+  }
+}
+
+/** How passing them on stands, and what to do about it if anything. */
+export function sharingLine(status: MessageSharing): { title: string; text: string } {
+  const { access, device, conversations } = status;
+  const refused = accessLine(access);
+  if (refused) return refused;
+  const name = device?.name ?? "the device";
+  const count = conversations.filter((c) => c.shared).length;
+  switch (status.stage) {
+    case "off":
+    case "unread":
+      return { title: "Starting…", text: "" };
+    case "join":
+      return {
+        title: "This Mac hasn't joined your vault",
+        text: "Devices only let in computers of the same vault, so join it first.",
+      };
+    case "looking":
+      return {
+        title: device ? `Looking for ${name}…` : "Looking for devices…",
+        text: "On the device, turn on Messages from your Mac in Settings. It must be on the same network as this Mac.",
+      };
+    case "choose":
+      return { title: "Choose a device", text: "Pick the one to read them on below." };
+    case "connecting":
+      return { title: `Connecting to ${name}…`, text: "" };
+    case "waiting":
+      return {
+        title: `Allow this Mac on ${name}`,
+        text: `On ${name}, open Settings and allow messages from this Mac. That's needed only once.`,
+      };
+    case "passing":
+      return { title: `Sending messages to ${name}…`, text: "" };
+    case "ready":
+      return count === 0
+        ? { title: `Connected to ${name}`, text: "Choose conversations below to read them there." }
+        : { title: "Up to date", text: `The last 30 days of what you share are on ${name}.` };
+    case "changed":
+      return {
+        title: `${name} isn't the device it was`,
+        text: `Something calling itself ${name} has a different key. That's expected if you've set the device up again: then choose it again below. If you haven't, don't.`,
+      };
+    case "refused":
+      return { title: `${name} didn't let this Mac in`, text: "It's not in the same vault as this Mac." };
+    case "old":
+      return { title: `${name} can't show messages yet`, text: "Update Ideal OS on it first." };
   }
 }
