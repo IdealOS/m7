@@ -1,4 +1,4 @@
-// textArea: Several lines of text, styled as Markdown or code as it's typed with `syntax`.
+// textArea: Several lines of text, styled as Markdown or code as it's typed with `syntax`. A double click selects a word, and a triple click the paragraph.
 import { textArea, vstack } from "@idealos/sdk";
 
 export default () =>

@@ -55,7 +55,7 @@ use crate::texthistory::{Kind, TextHistory};
 use crate::theme;
 use crate::wm::{self, WindowManager};
 use editmenu::EditCmd;
-use readtext::{ReadClick, ReadSel, Spot, Unit};
+use readtext::{ReadSel, Spot, TextClick, Unit};
 
 mod actions;
 mod bound;
@@ -603,8 +603,13 @@ enum Drag {
     },
     /// A number field held, then dragged to change it (see `scrub`).
     Scrub(Scrub),
-    /// Selecting text with the pointer.
-    Text(NodeId),
+    /// Selecting a text field's or area's text with the pointer, by `unit`, from
+    /// `origin` (the characters a double or triple click chose).
+    Text {
+        node: NodeId,
+        unit: Unit,
+        origin: (usize, usize),
+    },
     /// Selecting read-only text (a page's, a selectable label's) with the
     /// pointer, by `unit`, from `origin` (the word or paragraph a double or
     /// triple click chose). Pressed on a link (`link`) and not yet moved from
@@ -927,8 +932,8 @@ pub struct Desktop {
     /// Where Shift-Up and Shift-Down keep the caret across lines in read-only
     /// text: the node, and the x it started at.
     read_goal: Option<(NodeId, f32)>,
-    /// The last press on read-only text, for double and triple clicks.
-    read_click: Option<ReadClick>,
+    /// The last press on text, for double and triple clicks.
+    text_click: Option<TextClick>,
     /// Bound text fields following their documents, and for each, how many of
     /// its edits db hasn't answered yet, the newest change set they made, and
     /// the newest text that arrived meanwhile. Text that arrives while edits are
@@ -1251,7 +1256,7 @@ impl Desktop {
             told_selection: HashMap::new(),
             finds: HashMap::new(),
             read_goal: None,
-            read_click: None,
+            text_click: None,
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),
