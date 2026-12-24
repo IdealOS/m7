@@ -12,7 +12,8 @@
 import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type RemoteServer, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
-import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
+import { formatName, formatNamed, formatOf, FORMATS, isCode, syntaxOf, titleOf } from "./library.ts";
+import { parseTags, retagged, sameTags, tagsOf } from "./tags.ts";
 import { blobImages, blobRefs, docLinks, htmlToMarkdown, imageLine, saysTitle } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
 import { remoteStatus } from "./remote.ts";
@@ -53,6 +54,16 @@ export interface PaneProps {
   /** Told what can be done to the document shown, and none when it's gone. */
   onActions: (actions: () => AppAction[]) => void;
 }
+
+/** How long typing tags pauses before they're saved. */
+const SAVE_TAGS_AFTER = 1000;
+
+/** What was typed in the tags field: not saved yet, a change to the tags that
+ * were there `from` the start; on its way; or saved. */
+type TypedTags =
+  | { state: "typing"; text: string; from: string[] }
+  | { state: "saving"; text: string; want: string[] }
+  | { state: "saved"; text: string };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -186,6 +197,36 @@ export function documentPane(p: PaneProps): UiNode {
     return `${s(words, "word")} · ${s(chars, "character")} · Line ${line}, Column ${col}${picked ? ` · ${s(picked, "character")} selected` : ""}`;
   };
 
+  // Tags are saved once typing them pauses, on Enter, or when another document is
+  // shown (a field can't tell that it's been left). What was typed stays as it is
+  // in the field, a comma at its end and all, until the tags change elsewhere.
+  const [typedTags, setTypedTags] = signal<TypedTags | null>(null);
+  const tagsNow = () => {
+    const d = p.doc();
+    return d ? tagsOf(d) : [];
+  };
+  let tagsTimer = -1;
+  const saveTags = () => {
+    clearTimeout(tagsTimer);
+    const t = untrack(typedTags);
+    if (t?.state !== "typing") return;
+    const want = retagged(untrack(tagsNow), t.from, parseTags(t.text));
+    const saved: TypedTags = { state: "saved", text: t.text };
+    if (sameTags(want, untrack(tagsNow))) return setTypedTags(saved);
+    const saving: TypedTags = { state: "saving", text: t.text, want };
+    setTypedTags(saving);
+    db.update(id, { tags: want }).then(
+      // The document itself follows in a moment.
+      () => setTimeout(() => untrack(typedTags) === saving && setTypedTags(saved), 1000),
+      (e: Error) => {
+        // Still to be saved: with the next key, or Enter.
+        if (untrack(typedTags) === saving) setTypedTags(t);
+        fail(e);
+      },
+    );
+  };
+  onCleanup(saveTags);
+
   const togglePanel = (which: Panel) => p.setPanel(p.panel() === which ? "none" : which);
   const openPicker = (which: "link" | "image") => {
     setPicking(which);
@@ -305,13 +346,20 @@ export function documentPane(p: PaneProps): UiNode {
   );
 
   const tags = textField({
-    placeholder: "Tags, separated by commas (Enter sets them)",
+    placeholder: "Tags, separated by commas",
     hidden: plain,
     value: () => {
-      const d = p.doc();
-      return d ? tagsOf(d).join(", ") : "";
+      const t = typedTags();
+      return t && (t.state !== "saved" || sameTags(parseTags(t.text), tagsNow())) ? t.text : tagsNow().join(", ");
     },
-    onSubmit: (v) => void db.update(id, { tags: parseTags(v) }).catch(fail),
+    onChange: (v) => {
+      const t = untrack(typedTags);
+      const from = t?.state === "typing" ? t.from : t?.state === "saving" ? t.want : untrack(tagsNow);
+      setTypedTags({ state: "typing", text: v, from });
+      clearTimeout(tagsTimer);
+      tagsTimer = setTimeout(saveTags, SAVE_TAGS_AFTER);
+    },
+    onSubmit: saveTags,
   });
 
   const find = findBar({
