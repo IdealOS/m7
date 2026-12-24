@@ -249,20 +249,22 @@ describe("a note's format", () => {
     [...field.querySelectorAll("span")].some((s) => s.textContent === text && s.className !== "");
 
   it("styles Markdown and leaves plain text as it is, and can be changed", async () => {
-    const body = "# Trip\n\n**bold**\n\n```rust\nfn main() {}\n```";
+    const body = "# Trip\n\n**bold** and *slanted*\n\n> said\n\n```rust\nfn main() {}\n```";
     const { user, open, saved } = await setup([
       note("a", "Marked", body, undefined, { format: "markdown" }),
       note("b", "Plain", body),
     ]);
     const plain = await open("Plain");
     expect(plain.field.querySelector(".cm-line span")).toBeNull();
+    expect(plain.field).not.toHaveClass("code");
     const marked = await open("Marked");
-    expect(["Trip", "bold", "fn"].map((t) => styled(marked.field, t) || styled(marked.field, ` ${t}`))).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(marked.field.querySelector(".code-line")).toHaveTextContent("fn main() {}");
+    // Monospaced, and each part with a look of its own.
+    expect(marked.field).toHaveClass("code");
+    const looks = ["Trip", "bold", "slanted", "said", "fn"].map(
+      (t) => [...marked.field.querySelectorAll("span")].find((e) => e.textContent?.trim() === t)?.className,
+    );
+    expect(looks.every(Boolean)).toBe(true);
+    expect(new Set(looks).size).toBe(looks.length);
 
     await user.click(screen.getByRole("button", { name: /Format/ }));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Plain text", "Markdown"]);
@@ -271,6 +273,7 @@ describe("a note's format", () => {
     // The same editor, its text and undo as they were.
     expect(marked.field).toBeInTheDocument();
     expect(marked.field.querySelector(".cm-line span")).toBeNull();
+    expect(marked.field).not.toHaveClass("code");
     expect((await saved("a"))?.body).toBe(body);
   });
 
