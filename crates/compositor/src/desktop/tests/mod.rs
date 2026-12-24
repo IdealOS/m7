@@ -33,6 +33,7 @@ mod paths;
 mod pointer;
 mod prompts;
 mod returning;
+mod scroll_plane;
 mod scrolling;
 mod shortcut_sheet;
 mod styles;

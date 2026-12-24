@@ -480,7 +480,7 @@ fn a_selection_drops_when_the_page_is_laid_out_again() {
 }
 
 #[test]
-fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
+fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_a_pointing_hand() {
     let mut d = desk();
     let page = page_of(&mut d, r#"<p>Read <a href="https://example.com/a">the news</a></p>"#);
     let text = run_rect(&mut d, page, "Read");
@@ -488,6 +488,11 @@ fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
     move_to(&mut d, (text.x + 2.0, text.y + 4.0));
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Text);
     move_to(&mut d, (link.x + 2.0, link.y + 4.0));
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Link);
+    // A summary is pressed, not followed: the arrow.
+    let page = page_of(&mut d, "<details><summary>More</summary><p>Hidden</p></details>");
+    let summary = run_rect(&mut d, page, "More");
+    move_to(&mut d, (summary.x + 2.0, summary.y + 4.0));
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
 }
 
@@ -1179,4 +1184,28 @@ fn part_of_a_paragraph_copies_as_html_of_just_that_part() {
     assert!(text.starts_with("Hello big w") && !text.ends_with("world"), "{text:?}");
     let html = d.clipboard.html.clone().unwrap();
     assert!(html.starts_with("<p>Hello <b>big</b> w") && !html.contains("world"), "{html}");
+}
+
+#[test]
+fn a_scroll_views_scrollbar_is_drawn_over_the_page_in_it() {
+    let mut d = desk();
+    let (_, view, _) = page(&mut d);
+    let bar = crate::draw::scroll_thumb(
+        d.scene.screen_rects()[&view].0,
+        &d.scene.node(view).unwrap().props,
+        d.scene.table_metrics(view),
+    )
+    .expect("the page is taller than the view");
+    let list = d.draw_list();
+    let (at, layer) = list
+        .layers
+        .iter()
+        .enumerate()
+        .find(|(_, l)| l.quads.iter().any(|q| q.rect == bar))
+        .expect("the bar is drawn");
+    // It starts a part of the layer, so nothing the page draws (a
+    // background, a picture, its text) is over it.
+    assert_eq!(layer.quads[0].rect, bar);
+    let text_after = list.layers[at..].iter().any(|l| l.texts.iter().any(|t| t.text.contains("Read")));
+    assert!(!text_after, "the page's text is under it");
 }
