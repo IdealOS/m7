@@ -15,23 +15,27 @@ import {
 import type { Key } from "react-aria-components";
 import { byOrder, dayText, movedTo, parseDay, scheduled, tagsFrom, unfiled } from "../../../apps/todo/src/todo.ts";
 import type { Day, Patch, Project, Todo } from "../../../apps/todo/src/todo.ts";
+import type { Texts } from "./backend.ts";
+import { charsOf, displayed, retyped } from "./merge.ts";
 
 interface FieldProps {
   label: string;
   value: string;
   multiline?: boolean;
   placeholder?: string;
-  /** Saves the text: a message to show if it isn't understood. */
-  onCommit(text: string): string | null;
+  /** Saves the text, typed where `base` was: a message to show if it isn't understood. */
+  onCommit(text: string, base: string): string | null;
 }
 
 /** A text field kept as typed until it's left or Enter is pressed, then saved. */
 function Field({ label, value, multiline, placeholder, onCommit }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The value when typing started. Sync may change it before the draft is saved.
+  const [base, setBase] = useState(value);
   const [problem, setProblem] = useState<string | null>(null);
   const commit = () => {
-    if (draft === null || draft === value) return setDraft(null);
-    const why = onCommit(draft);
+    if (draft === null || draft === value || draft === displayed(charsOf(base))) return setDraft(null);
+    const why = onCommit(retyped(charsOf(base), draft).join(""), base);
     setProblem(why ?? null);
     if (!why) setDraft(null);
   };
@@ -39,7 +43,10 @@ function Field({ label, value, multiline, placeholder, onCommit }: FieldProps) {
     <TextField
       className="field"
       value={draft ?? value}
-      onChange={setDraft}
+      onChange={(text) => {
+        if (draft === null) setBase(value);
+        setDraft(text);
+      }}
       onBlur={commit}
       isInvalid={problem !== null}
     >
@@ -60,7 +67,8 @@ interface Props {
   today: Day;
   /** On a phone, the list this covers, to go back to. */
   backTo?: string;
-  onChange(patch: Patch): void;
+  /** Texts in the patch that were typed in place of others give those in `base`. */
+  onChange(patch: Patch, base?: Texts): void;
   onDelete(): void;
   onClose(): void;
 }
@@ -68,8 +76,8 @@ interface Props {
 const NO_PROJECT = "none";
 
 /** A save that always succeeds. */
-const saving = (f: (text: string) => void) => (text: string) => {
-  f(text);
+const saving = (f: (text: string, base: string) => void) => (text: string, base: string) => {
+  f(text, base);
   return null;
 };
 
@@ -112,9 +120,14 @@ export function Detail({ todo, projects, today, backTo, onChange, onDelete, onCl
         label="Title"
         value={todo.title}
         placeholder="New To-Do"
-        onCommit={saving((title) => onChange({ title }))}
+        onCommit={saving((title, base) => onChange({ title }, { title: base }))}
       />
-      <Field label="Notes" value={todo.notes} multiline onCommit={saving((notes) => onChange({ notes }))} />
+      <Field
+        label="Notes"
+        value={todo.notes}
+        multiline
+        onCommit={saving((notes, base) => onChange({ notes }, { notes: base }))}
+      />
       <Field
         label="When"
         value={whenText}

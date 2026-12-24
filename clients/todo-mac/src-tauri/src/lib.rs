@@ -25,6 +25,7 @@ pub mod library;
 pub mod media;
 pub mod send;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -123,8 +124,9 @@ fn update(
     kick: State<Kick>,
     id: String,
     patch: Map<String, Value>,
+    base: HashMap<String, String>,
 ) -> Result<Doc, String> {
-    let doc = core.update(&id, &patch)?;
+    let doc = core.update_typed(&id, &patch, &base)?;
     kick.send();
     Ok(doc)
 }

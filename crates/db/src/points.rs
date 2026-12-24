@@ -513,7 +513,9 @@ impl Store {
             let doc = load(&tx, row, peer)?;
             let before = Before::of(&doc);
             if loro_json::read(&doc) != was {
-                loro_json::replace(&loro_json::data(&doc), &was, schemas::text_fields(&doc_type))?;
+                let texts = schemas::text_fields(&doc_type);
+                loro_json::make_patched_text(&doc, &was, texts)?;
+                loro_json::replace(&loro_json::data(&doc), &was, texts)?;
                 doc.commit();
                 if loro_json::read(&doc) != was {
                     return invalid(format!("document {} couldn't be put back as it was", parts.id));

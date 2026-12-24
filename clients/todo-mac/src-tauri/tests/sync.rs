@@ -115,6 +115,34 @@ fn it_keeps_only_todo_documents_and_refuses_damaged_keys() {
 }
 
 #[test]
+fn a_todos_notes_edited_on_both_sides_keep_both_edits() {
+    let dir = temp("todo-notes");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["Todo"]);
+    let id = pi.store.create("Todo", &obj(json!({"title": "Shop", "notes": "milk\n"})), "test").unwrap().id;
+    pi.sync();
+    mac.sync().unwrap();
+    let notes = |mac: &Core| mac.docs().unwrap()[0].data["notes"].clone();
+
+    // Apart.
+    pi.store.splice(&id, "notes", 0, 0, "oats\n", "test").unwrap();
+    mac.update(&id, &obj(json!({"notes": "milk\neggs\n"}))).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    assert_eq!(notes(&mac), "oats\nmilk\neggs\n");
+    assert_eq!(pi.todos()[0].data["notes"], notes(&mac));
+
+    // The Pi's edit arrives while the field is being typed in on the Mac.
+    pi.store.splice(&id, "notes", 0, 5, "", "test").unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    let base = [("notes".to_owned(), "oats\nmilk\neggs\n".to_owned())].into();
+    let typed = obj(json!({"notes": "oats\nmilk\neggs\ntea\n"}));
+    assert_eq!(mac.update_typed(&id, &typed, &base).unwrap().data["notes"], "milk\neggs\ntea\n");
+}
+
+#[test]
 fn a_note_edited_on_both_sides_while_apart_keeps_both_edits() {
     let dir = temp("notes");
     let server = BackupServer::start(dir.0.join("server"));

@@ -258,7 +258,7 @@ export function App({ backend, now = Date.now }: Props) {
           projects={s.projects}
           today={today}
           backTo={phone ? title : undefined}
-          onChange={(patch) => void s.update(selectedTodo.id, patch)}
+          onChange={(patch, base) => void s.update(selectedTodo.id, patch, base)}
           onDelete={() => {
             setSelected(null);
             void s.remove(selectedTodo.id);

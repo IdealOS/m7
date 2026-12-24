@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { AREA, PROJECT, TODO, areaOf, projectOf, todoOf } from "../../../apps/todo/src/todo.ts";
 import type { Area, Project, Todo } from "../../../apps/todo/src/todo.ts";
 import { deviceName } from "./device.ts";
-import type { Backend, Patch, SyncStatus } from "./backend.ts";
+import type { Backend, Patch, SyncStatus, Texts } from "./backend.ts";
 import type { Doc } from "./sdk-types.ts";
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -19,7 +19,7 @@ export interface TodoState {
   error: string | null;
   clearError(): void;
   create(type: string, data: Patch): Promise<Doc | null>;
-  update(id: string, patch: Patch): Promise<void>;
+  update(id: string, patch: Patch, base?: Texts): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -60,7 +60,7 @@ export function useTodos(backend: Backend): TodoState {
     error,
     clearError: () => setError(null),
     create: (type, data) => act(() => backend.create(type, data)),
-    update: async (id, patch) => void (await act(() => backend.update(id, patch))),
+    update: async (id, patch, base) => void (await act(() => backend.update(id, patch, base))),
     remove: async (id) => void (await act(() => backend.remove(id))),
   };
 }

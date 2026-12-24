@@ -45,6 +45,7 @@ pub use erase::{Erased, erase};
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;
+pub use loro_json::merge_texts;
 pub use points::{PointInfo, Points, WentBack};
 pub use purge::Purged;
 pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
@@ -561,8 +562,13 @@ impl Store {
             return Err(Error::NotFound(id.into()));
         };
         let doc = load(&tx, row, peer)?;
-        let before = Before::of(&doc);
-        loro_json::merge(&loro_json::data(&doc), patch, schemas::text_fields(&doc_type))?;
+        let mut before = Before::of(&doc);
+        let texts = schemas::text_fields(&doc_type);
+        // Undo goes back to after this, as it does for a splice.
+        loro_json::make_patched_text(&doc, patch, texts)?;
+        doc.commit();
+        before.frontiers = doc.oplog_frontiers();
+        loro_json::merge(&loro_json::data(&doc), patch, texts)?;
         doc.commit();
         let mut updated: i64 =
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
