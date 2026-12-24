@@ -40,9 +40,12 @@ These choices were made when building started:
 - Messages have a connection of their own, so they can't hold up the mouse. The wire format is in `crates/computer-link/src/messages.rs`.
 - Showing messages is off at first on the device, and the Mac must be allowed there. Being allowed to share the mouse doesn't count.
 - The device keeps the last 30 days of a conversation, up to 500 messages. That answers whether it keeps a history: a short one, so messages can be read while the Mac is away.
-- What's no longer shared is erased from the device, and so is everything when the Mac is removed or the setting is turned off.
+- The Mac looks for changes twice a second, and compares the recent messages of each chosen conversation with fingerprints of what it passed on. That way it finds edits, unsent messages and deletions too.
+- What's no longer shared is erased from the device, and so is everything when the Mac is removed or the setting is turned off. If the device is away when sharing is turned off on the Mac, that's done when it's back.
 - Messages are in no backup or restore point, and never sync through the vault.
 - Nothing can be sent from the device. The Chat app shows these conversations without a place to type.
+
+Both ends have been tested together with made-up messages. A real device and a real Messages database come next.
 
 ## What a Mac app can do with Messages
 
