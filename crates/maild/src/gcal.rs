@@ -53,6 +53,22 @@ pub trait Calendars: Send + Sync {
     fn patch_event(&self, cal: &str, id: &str, body: &Value) -> Result<Value>;
     /// Delete event `id` of calendar `cal` ([`Error::NotFound`] if it's gone already).
     fn delete_event(&self, cal: &str, id: &str) -> Result<()>;
+    /// Answer an invitation to event `id` of calendar `cal` as attendee
+    /// `email`: `response` is `accepted`, `tentative` or `declined`. Google
+    /// tells the organizer. Google's `Event` ([`Error::NotFound`] if it's gone).
+    fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value>;
+    /// The events of calendar `cal` with iCalendar UID `uid`: a repeating one
+    /// itself, not its times (though those changed on their own are there too).
+    /// Unlike [`Self::events`], also invitations Google hides, from senders the
+    /// account doesn't know.
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>>;
+}
+
+/// What to PATCH to answer an invitation as `email`: only that attendee, with
+/// `attendeesOmitted` so Google leaves the others alone (and lets an attendee
+/// who isn't the organizer change just their own answer).
+pub fn response_body(email: &str, response: &str) -> Value {
+    json!({"attendeesOmitted": true, "attendees": [{"email": email, "responseStatus": response}]})
 }
 
 /// `events.list`'s answer.
@@ -154,6 +170,7 @@ pub fn event_from(event: &Value, calendar: &str) -> Option<Map<String, Value>> {
         ("link", "htmlLink", MAX_TEXT),
         ("videoLink", "hangoutLink", MAX_TEXT),
         ("recurringEventId", "recurringEventId", 1024),
+        ("uid", "iCalUID", 1024),
         ("etag", "etag", 200),
     ] {
         if let Some(v) = str_at(event, theirs) {

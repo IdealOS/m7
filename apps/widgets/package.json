@@ -1,0 +1,42 @@
+{
+  "name": "@idealos/app-widgets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.widgets",
+    "name": "Widgets",
+    "autostart": true,
+    "widgets": [
+      { "id": "digital-clock", "name": "Digital Clock" },
+      { "id": "analog-clock", "name": "Analog Clock" },
+      { "id": "weather", "name": "Weather" },
+      { "id": "tasks", "name": "Today's Tasks" },
+      { "id": "now-playing", "name": "Now Playing" },
+      { "id": "volume", "name": "Volume" },
+      { "id": "caffeine", "name": "Caffeine" },
+      { "id": "theme", "name": "Light & Dark" },
+      { "id": "stats", "name": "System Stats" },
+      { "id": "news", "name": "Unread News" }
+    ],
+    "permissions": [
+      { "type": "Widget", "access": ["read", "write"], "filter": { "app": "org.idealos.widgets" } },
+      { "type": "Setting", "access": ["read"], "filter": { "key": { "$in": ["location.place", "weather.fahrenheit"] } } },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "display.sleep_after_minutes"] } } },
+      { "type": "Todo", "access": ["read", "write"] },
+      { "type": "FeedItem", "access": ["read", "write"] },
+      { "type": "Track", "access": ["read"] },
+      { "capability": "service:weather" },
+      { "capability": "service:audio" },
+      { "capability": "service:sysmon" },
+      { "capability": "service:session" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

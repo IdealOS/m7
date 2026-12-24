@@ -7,13 +7,16 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
-import { helpTarget } from "../src/help.ts";
-import { frames, here } from "../src/debug.ts";
-import type { Doc, SceneOp } from "../src/protocol.ts";
+import { helpCommand, helpLink, helpTarget } from "../src/help.ts";
+import { frames, here, originOf } from "../src/debug.ts";
+import type { Doc, PrintJob, SceneOp } from "../src/protocol.ts";
 import {
   batch,
   button,
   buttonGroup,
+  colorPicker,
+  details,
+  dialog,
   checkbox,
   clipboard,
   db,
@@ -22,6 +25,7 @@ import {
   graph,
   group,
   html,
+  HTML_API,
   hstack,
   type KeyEvent,
   label,
@@ -32,10 +36,12 @@ import {
   openWindow,
   opens,
   pdf,
+  printing,
   video,
   permissions,
   pty,
   rect,
+  sound,
   root,
   surface,
   web,
@@ -43,13 +49,19 @@ import {
   signal,
   textArea,
   textControl,
+  findAction,
   textField,
   virtualList,
+  windowsKept,
   table,
   toRanges,
   fromRanges,
   nextSort,
   vstack,
+  remote,
+  wakeups,
+  widgetHost,
+  nextBoundary,
 } from "../src/index.ts";
 
 type Stream = { to: string; method: string; params: unknown; part: (p: unknown) => void; end: (e?: Error) => void; cancelled: boolean };
@@ -214,6 +226,27 @@ test("a list's status says Loading… until its query arrives, then why it's emp
   assert.equal(last("hidden"), true, "hidden while the list has rows");
 });
 
+test("clicks and tracks say what the modifiers held ask, by name", async () => {
+  const host = fresh();
+  const heard: unknown[] = [];
+  void openWindow({ title: "Dial" }, () =>
+    button({ onClick: (e) => void heard.push(e), onTrack: (e) => void heard.push(e) }));
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 4, width: 300, height: 240 });
+  await tick();
+  const listen = host.commits()[0].find((op) => op.op === "listen") as { id: number };
+  s.part({ kind: "event", node: listen.id, event: "click" });
+  s.part({ kind: "event", node: listen.id, event: "click", value: { mod: true, duplicate: true } });
+  const at = { phase: "move", x: 1, y: 2, w: 3, h: 4 };
+  s.part({ kind: "event", node: listen.id, event: "track", value: { ...at, constrain: true, add_to_selection: true } });
+  const none = { constrain: false, add_to_selection: false, duplicate: false };
+  assert.deepEqual(heard, [
+    { mod: false, ...none },
+    { mod: true, ...none, duplicate: true },
+    { ...at, constrain: true, add_to_selection: true, duplicate: false },
+  ]);
+});
+
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {
   const host = fresh();
   const opened = openWindow({ title: "Counter", width: 300 }, () => {
@@ -221,7 +254,7 @@ test("a window is built once, committed per microtask, and clicks reach handlers
     return vstack(
       { padding: 16, gap: 12 },
       label({ text: () => `Count: ${count()}`, size: 20 }),
-      button({ label: "Add one", onClick: () => setCount((n) => n + 1) }),
+      button({ label: "Add one", onClick: (e) => setCount((n) => n + (e.mod ? 10 : 1)) }),
     );
   });
   const s = host.streams[0];
@@ -250,9 +283,35 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   const second = host.commits()[1];
   assert.deepEqual(second.at(-1), { op: "set", id: labelId, props: { text: "Count: 2" } });
 
+  // A click with Mod held says so.
+  s.part({ kind: "event", node: buttonId, event: "click", value: { mod: true } });
+  await tick();
+  assert.deepEqual(host.commits()[2].at(-1), { op: "set", id: labelId, props: { text: "Count: 12" } });
+
   // The close button closes the window: the request is cancelled.
   s.part({ kind: "close" });
   assert.ok(s.cancelled);
+  await win.closed;
+});
+
+test("onClose can hold on to the window or refuse, and says so", async () => {
+  const host = fresh();
+  let answer: boolean | "refuse" | undefined = false;
+  const opened = openWindow({ title: "Draft", onClose: () => answer }, () => label({ text: "hi" }));
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 3, width: 100, height: 100 });
+  const win = await opened;
+  const answers = () => host.requests.filter((r) => r.method === "answer_close").map((r) => r.params);
+  s.part({ kind: "close" });
+  assert.deepEqual(answers(), [{ window: 3, answer: "holding" }]);
+  answer = "refuse";
+  s.part({ kind: "close", quit: true });
+  assert.deepEqual(answers()[1], { window: 3, answer: "refuse" });
+  assert.ok(!s.cancelled);
+  answer = undefined;
+  s.part({ kind: "close" });
+  assert.ok(s.cancelled, "closing it is the answer");
+  assert.equal(answers().length, 2);
   await win.closed;
 });
 
@@ -270,6 +329,119 @@ test("a window's app menu items follow a signal, and choosing one calls onMenu",
   assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { app_menu: ["New", "Export"] } }]);
   host.streams[0].part({ kind: "event", node: 1, event: "menu", value: "Export" });
   assert.deepEqual(chosen, ["Export"]);
+});
+
+test("a window's title may follow a signal", async () => {
+  const host = fresh();
+  const [game, setGame] = signal("Klondike");
+  const opened = openWindow({ title: () => `Cards - ${game()}` }, () => label({ text: "hi" }));
+  assert.equal((host.streams[0].params as { title: string }).title, "Cards - Klondike");
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  assert.ok(!host.commits()[0].some((op) => op.op === "set" && op.id === 1), "it opened with that title");
+  setGame("FreeCell");
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { title: "Cards - FreeCell" } }]);
+  setGame("FreeCell");
+  await tick();
+  assert.equal(host.commits().length, 2);
+});
+
+test("what a window keeps follows signals, and comes back after a restart", async () => {
+  const host = fresh();
+  const [doc, setDoc] = signal<string | undefined>(undefined);
+  const opened = openWindow({ title: "Reader", keep: () => (doc() ? { doc: doc() } : undefined) }, () => label({ text: "hi" }));
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  const kept = () => host.requests.filter((r) => r.method === "keep_window").map((r) => r.params);
+  await tick();
+  assert.deepEqual(kept(), [], "nothing to keep");
+  setDoc("a");
+  await tick();
+  setDoc(undefined);
+  await tick();
+  assert.deepEqual(kept(), [{ window: 2, state: '{"doc":"a"}' }, { window: 2, state: null }]);
+
+  host.answer = (to, method) => (to === "session" && method === "kept" ? { windows: ['{"doc":"a"}', null] } : null);
+  assert.deepEqual(await windowsKept(), [{ doc: "a" }, undefined]);
+  host.answer = () => {
+    throw new Error("no such method");
+  };
+  assert.deepEqual(await windowsKept(), [], "an older system: afresh");
+});
+
+test("a window's actions follow signals, and run when asked for while enabled", async () => {
+  const host = fresh();
+  const [on, setOn] = signal(false);
+  const ran: string[] = [];
+  const opened = openWindow(
+    {
+      title: "Actions",
+      actions: () => [
+        { id: "new-document", label: "New Note", run: () => ran.push("new") },
+        { id: "print", enabled: on(), run: () => ran.push("print") },
+      ],
+      menu: [{ action: "new-document" }, "Help"],
+    },
+    () => dialog({ actions: [{ id: "print", run: () => ran.push("dialog") }] }),
+  );
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  const sets = host.commits()[0].flatMap((op) => (op.op === "set" ? [op] : []));
+  const declared = (enabled: boolean) => [{ id: "new-document", label: "New Note" }, { id: "print", enabled }];
+  assert.deepEqual(sets.find((op) => op.id === 1 && "actions" in op.props)?.props, { actions: declared(false) });
+  assert.deepEqual(sets.find((op) => op.id === 1 && "app_menu" in op.props)?.props, { app_menu: [{ action: "new-document" }, "Help"] });
+  const shown = sets.find((op) => op.id !== 1 && "actions" in op.props);
+  assert.deepEqual(shown?.props, { actions: [{ id: "print" }] });
+  const ask = (node: number, id: string) => s.part({ kind: "event", node, event: "action", value: { id } });
+  ask(1, "new-document");
+  ask(1, "print");
+  ask(1, "save");
+  ask(shown!.id, "print");
+  assert.deepEqual(ran, ["new", "dialog"], "print is off, and nothing saves");
+  setOn(true);
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { actions: declared(true) } }]);
+  ask(1, "print");
+  assert.deepEqual(ran, ["new", "dialog", "print"]);
+});
+
+test("a held action begins and always ends, once each", async () => {
+  const host = fresh();
+  const [on, setOn] = signal(true);
+  const [open, setOpen] = signal(true);
+  const heard: string[] = [];
+  const hold = (what: string) => (held: boolean) => heard.push(`${what} ${held}`);
+  const opened = openWindow({ title: "Held", actions: () => (on() ? [{ id: "x.pan", label: "Pan", hold: hold("pan") }] : []) }, () =>
+    vstack({}, each(() => (open() ? ["only"] : []), (k) => k, () => dialog({ actions: [{ id: "x.peek", hold: hold("peek") }] }))),
+  );
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  const sets = host.commits()[0].flatMap((op) => (op.op === "set" && "actions" in op.props ? [op] : []));
+  assert.deepEqual(sets.find((op) => op.id === 1)?.props, { actions: [{ id: "x.pan", label: "Pan", held: true }] });
+  const ask = (node: number, id: string, phase: string) => s.part({ kind: "event", node, event: "action", value: { id, phase } });
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "begin");
+  ask(1, "x.pan", "end");
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"]);
+  ask(1, "x.pan", "begin");
+  setOn(false);
+  await tick();
+  ask(1, "x.pan", "end");
+  assert.deepEqual(heard.splice(0), ["pan true", "pan false"], "though it's gone by then");
+  ask(1, "x.pan", "begin");
+  assert.deepEqual(heard, [], "and not begun");
+  const peek = sets.find((op) => op.id !== 1)!;
+  ask(peek.id, "x.peek", "begin");
+  setOpen(false);
+  await tick();
+  assert.deepEqual(heard, ["peek true", "peek false"], "its dialog went");
 });
 
 test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {
@@ -326,9 +498,81 @@ test("an html page sends its tree and hears the links followed in it", async () 
   await tick();
   const create = host.commits()[0].find((op) => op.op === "create") as { id: number; type: string; props: Record<string, unknown> };
   assert.equal(create.type, "html");
-  assert.deepEqual(withoutSrc(create.props), { doc });
+  assert.deepEqual(withoutSrc(create.props), { doc, api: HTML_API }, "with the API version it's written for");
   host.streams[0].part({ kind: "event", node: create.id, event: "link", value: { href: "https://example.com", index: 0 } });
   assert.deepEqual(followed, [{ href: "https://example.com", index: 0 }]);
+});
+
+test("an html page with onSelect asks for selection events and hears them", async () => {
+  const host = fresh();
+  const told: unknown[] = [];
+  const doc = { version: 1, nodes: [] };
+  const opened = openWindow({ title: "Page" }, () => html({ doc, onSelect: (s) => told.push(s) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const create = host.commits()[0].find((op) => op.op === "create") as { id: number; props: Record<string, unknown> };
+  assert.deepEqual(withoutSrc(create.props), { doc, api: HTML_API, selectEvents: true });
+  host.streams[0].part({ kind: "event", node: create.id, event: "select", value: { text: "Hello" } });
+  host.streams[0].part({ kind: "event", node: create.id, event: "select", value: null });
+  assert.deepEqual(told, [{ text: "Hello" }, null]);
+});
+
+test("an html page's hosts and forms are the app's widgets, and a form sends its values", async () => {
+  const host = fresh();
+  const sent: unknown[] = [];
+  const commands: unknown[] = [];
+  const doc = {
+    version: 1,
+    nodes: [],
+    forms: [{ node: 1, action: "--review", hidden: [["app", "weather"]] }],
+    controls: [
+      { node: 2, form: 1, kind: "radio", name: "stars", value: "4" },
+      { node: 3, form: 1, kind: "radio", name: "stars", value: "5", checked: true },
+      { node: 4, form: 1, kind: "text", name: "title", placeholder: "Sum it up" },
+      { node: 5, form: 1, kind: "checkbox", name: "recommend" },
+      { node: 6, form: 1, kind: "select", name: "version", options: [{ value: "96", label: "96.2", selected: false }, { value: "97", label: "97.0", selected: true }] },
+      { node: 7, form: 1, kind: "submit" },
+    ],
+  };
+  const opened = openWindow({ title: "Store" }, () =>
+    html({
+      doc,
+      firstParty: true,
+      hosts: { install: button({ label: "Install" }) },
+      onSubmit: (f) => sent.push(f),
+      onCommand: (c) => commands.push(c),
+    }),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const ops = host.commits().flat() as { op: string; id?: number; type?: string; props?: Record<string, unknown>; parent?: number; child?: number }[];
+  const created = ops.filter((o) => o.op === "create");
+  const page = created.find((o) => o.type === "html")!;
+  assert.ok(!("hosts" in page.props!) && !("onSubmit" in page.props!), "both stay in the app");
+  const hostsOf = created.filter((o) => o.type === "hstack" && ops.some((i) => i.op === "insert" && i.parent === page.id && i.child === o.id));
+  assert.deepEqual(hostsOf.map((o) => o.props!.host), ["install", "radio", "radio", "text", "checkbox", "select"]);
+  const field = created.find((o) => o.type === "text_field")!;
+  assert.equal(field.props!.placeholder, "Sum it up");
+  const select = created.find((o) => o.type === "select")!;
+  assert.equal(select.props!.value, "97.0", "the option the markup chose");
+
+  // The user types a title, turns the box on, picks the first radio and the other version.
+  const [radio4] = created.filter((o) => o.type === "checkbox" && created.indexOf(o) < created.indexOf(field));
+  const box = created.filter((o) => o.type === "checkbox").at(-1)!;
+  const event = (node: number, event: string, value: unknown) => host.streams[0].part({ kind: "event", node, event, value });
+  event(field.id!, "change", "Sunny");
+  event(box.id!, "change", true);
+  event(radio4.id!, "change", true);
+  event(select.id!, "change", "96.2");
+  event(page.id!, "command", { command: "--review" });
+  assert.deepEqual(sent, [
+    { action: "--review", values: [["app", "weather"], ["stars", "4"], ["title", "Sunny"], ["recommend", "on"], ["version", "96"]] },
+  ]);
+  // Another command is the app's, as before.
+  event(page.id!, "command", { command: "--share" });
+  assert.deepEqual(commands, [{ command: "--share" }]);
 });
 
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {
@@ -421,6 +665,20 @@ test("a context menu goes to the compositor as context_menu and its choice to on
   assert.deepEqual(seen, ["Remove"]);
 });
 
+test("a node listens for a secondary click only when it's asked to hear it", async () => {
+  const host = fresh();
+  const seen: unknown[] = [];
+  const opened = openWindow({ title: "Game" }, () => vstack({ onSecondaryClick: (e) => seen.push(e) }, label({ text: "Board" })));
+  host.streams[0].part({ kind: "opened", window: 2, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const listens = host.commits()[0].filter((op) => op.op === "listen") as { id: number; events: string[] }[];
+  assert.deepEqual(listens.map((l) => l.events), [["secondary"]]);
+  const at = { x: 12, y: 4, w: 280, h: 20 };
+  host.streams[0].part({ kind: "event", node: listens[0].id, event: "secondary", value: at });
+  assert.deepEqual(seen, [at]);
+});
+
 test("a drag-out list and a list taking drops on some rows hear the drop and where it came from", async () => {
   const host = fresh();
   const seen: [number, number][] = [];
@@ -477,6 +735,27 @@ test("text widgets report selections to apps that listen, and a control selects 
     { op: "set", id: area.id, props: { focus: true } },
     { op: "set", id: area.id, props: { undo_group: [7, 8] } },
   ], "each call is sent, repeats too (an empty undo group isn't)");
+});
+
+test("the Find action shows its field, then focuses it with all its text selected", async () => {
+  const host = fresh();
+  const field = textControl();
+  const did: string[] = [];
+  const opened = openWindow({ title: "Contacts" }, () => textField({ value: "ann", control: field }));
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const { id } = host.commits()[0].find((op) => op.op === "create") as { id: number };
+  const find = findAction(field, "Find Contact", { show: () => did.push("shown") });
+  assert.deepEqual([find.id, find.label, find.enabled], ["find", "Find Contact", true]);
+  find.run();
+  await tick();
+  assert.deepEqual(did, ["shown"]);
+  assert.deepEqual(host.commits()[1], [
+    { op: "set", id, props: { focus: true } },
+    { op: "set", id, props: { selection: [0, 0x7fffffff] } },
+  ]);
+  assert.equal(findAction(field, "Find Contact", { enabled: false }).enabled, false);
 });
 
 test("a node with onKey asks for key events, hears them, and may be a Tab stop", async () => {
@@ -770,12 +1049,54 @@ test("a delete gives back the change set that undoing it takes", async () => {
   ]);
 });
 
+test("erasing many documents goes in batches, adding up what they free", async () => {
+  const host = fresh();
+  host.answer = (_to, _method, params) => {
+    const n = (params as { ids: string[] }).ids.length;
+    return { docs: n, bytes: 10 * n, blobs: n, blob_bytes: 100 * n };
+  };
+  const ids = Array.from({ length: 1001 }, (_, i) => `d${i}`);
+  assert.deepEqual(await db.erase(ids), { docs: 1001, bytes: 10_010, blobs: 1001, blob_bytes: 100_100 });
+  assert.deepEqual(host.requests.map((r) => r.params), [
+    { ids: ids.slice(0, 1000), dry_run: false },
+    { ids: ["d1000"], dry_run: false },
+  ]);
+  host.requests.length = 0;
+  assert.equal((await db.eraseSize(["a"])).blob_bytes, 100);
+  assert.deepEqual(host.requests.map((r) => [r.to, r.method, r.params]), [["db", "erase", { ids: ["a"], dry_run: true }]]);
+});
+
 test("the clipboard goes through the compositor", async () => {
   const host = fresh();
   host.answer = (_, method) => (method === "get_clipboard" ? { text: "hi" } : null);
   assert.deepEqual(await clipboard(), { text: "hi" });
   await setClipboard("note", "d2");
   assert.deepEqual(host.requests.at(-1), { to: "compositor", method: "set_clipboard", params: { text: "note", doc: "d2" } });
+});
+
+test("sound.play finds the app's own sounds first, then asks synthd by name", async () => {
+  const host = fresh();
+  host.answer = () => ({ id: "7", duration: 0.3 });
+  const beep = { sound: { nodes: [{ node: "oscillator" as const, frequency: 880 }], length: 0.1 } };
+  sound.undefineAll();
+  assert.deepEqual(await sound.play("success"), { id: "7", duration: 0.3 });
+  sound.define({ success: beep });
+  await sound.play("success");
+  await sound.play(beep);
+  await sound.stop("7");
+  await sound.play("wake", { alarm: true });
+  await sound.play(beep, { alarm: true });
+  assert.deepEqual(host.requests, [
+    { to: "synth", method: "play", params: { name: "success" } },
+    { to: "synth", method: "play", params: beep },
+    { to: "synth", method: "play", params: beep },
+    { to: "synth", method: "stop", params: { id: "7" } },
+    { to: "synth", method: "play", params: { name: "wake", alarm: true } },
+    { to: "synth", method: "play", params: { ...beep, alarm: true } },
+  ]);
+  assert.equal("alarm" in beep, false, "the app's sound isn't changed");
+  assert.throws(() => sound.define({ odd: {} as never }), /neither a sound nor a melody/);
+  sound.undefineAll();
 });
 
 test("permissions.request asks perm, waiting as long as a prompt may", async () => {
@@ -822,14 +1143,23 @@ test("web.open streams a page: its id, where it goes, and steering it", async ()
 test("pdf.open streams a document: its pages and sizes, failed pages, and closing", async () => {
   const host = fresh();
   const failed: [number, string][] = [];
-  const opening = pdf.open("d1", { onFailed: (page, reason) => failed.push([page, reason]) });
+  const slow: [number, boolean][] = [];
+  const opening = pdf.open("d1", {
+    onFailed: (page, reason) => failed.push([page, reason]),
+    onSlow: (page, is) => slow.push([page, is]),
+  });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["pdf", "open", { doc: "d1" }]);
   s.part({ event: "opened", id: "4", pages: 3, sizes: [{ width: 612, height: 792, count: 2 }, { width: 792, height: 612, count: 1 }] });
   const doc = await opening;
   assert.deepEqual([doc.id, doc.pages, pdf.pageId(doc.id, 2)], ["4", 3, "4/2"]);
   assert.deepEqual(doc.sizes, [{ width: 612, height: 792 }, { width: 612, height: 792 }, { width: 792, height: 612 }]);
+  s.part({ event: "slow", page: 1 });
+  s.part({ event: "drawn", page: 1 });
+  s.part({ event: "slow", page: 2 });
+  assert.deepEqual(slow, [[1, true], [1, false], [2, true]]);
   s.part({ event: "failed", page: 2, reason: "took too long" });
+  assert.deepEqual(slow.at(-1), [2, false], "a failed page isn't slow any more");
   assert.deepEqual(failed, [[2, "took too long"]]);
   s.part({ event: "crashed", reason: "the worker kept failing" });
   assert.equal(await doc.closed, "the worker kept failing");
@@ -842,11 +1172,105 @@ test("pdf.open streams a document: its pages and sizes, failed pages, and closin
   await assert.rejects(refused, (e: Error & { code?: string }) => e.code === "locked");
 });
 
+test("printing.print asks for the dialog, and says which job or that it was cancelled", async () => {
+  const host = fresh();
+  host.answer = () => ({ job: 7 });
+  assert.equal(await printing.print("d1"), 7);
+  const [asked] = host.requests;
+  assert.deepEqual([asked.to, asked.method, asked.params], ["print", "ask", { doc: "d1" }]);
+  assert.ok((asked.options?.timeoutMs ?? 0) >= 600_000, "it waits for the user");
+  host.answer = () => ({});
+  assert.equal(await printing.print("d1"), undefined);
+  const page = { title: "Shopping", text: "Milk" };
+  await printing.print(page);
+  assert.deepEqual(host.requests[2].params, { page });
+  const mods = { shift: false, ctrl: false, alt: false, logo: false };
+  assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
+  assert.ok(!printing.isPrintKey({ key: "p", mods }));
+});
+
+test("a page saved as a PDF says so for a moment, and one that fails rejects", async () => {
+  const host = fresh();
+  let rows = 0;
+  const opened = openWindow({ title: "Mail" }, () => printing.status((n) => (rows = n)));
+  host.streams[0].part({ kind: "opened", window: 4, width: 300, height: 240 });
+  const win = await opened;
+  await tick();
+  host.answer = () => ({ saved: true });
+  assert.equal(await printing.print({ title: "Lunch", text: "Noon" }), undefined, "there's no job");
+  await tick();
+  const texts = host.commits().flat().flatMap((op) => ("props" in op && typeof op.props?.text === "string" ? [op.props.text] : []));
+  assert.ok(texts.includes("Saved “Lunch” as a PDF, with your documents"), String(texts));
+  assert.equal(rows, 1);
+  host.answer = () => ({});
+  await printing.print({ title: "Dinner", text: "Six" });
+  await tick();
+  assert.equal(rows, 1, "cancelled, there's nothing to say");
+  win.close();
+});
+
+const job = (over: Partial<PrintJob>): PrintJob => ({
+  id: 1,
+  title: "Notes",
+  printer: "a",
+  printerName: "Laser",
+  state: "sending",
+  pages: 3,
+  sent: 1,
+  created: 0,
+  ...over,
+});
+
+test("a print job's progress, in words", () => {
+  const says = (over: Partial<PrintJob>) => printing.jobText(job(over));
+  assert.equal(says({}), "Printing “Notes” on Laser, page 2 of 3");
+  assert.equal(says({ sent: 3 }), "Printing “Notes” on Laser, page 3 of 3");
+  assert.equal(says({ pages: 1, sent: 0 }), "Printing “Notes” on Laser");
+  assert.equal(says({ problem: "out of paper" }), "“Notes” is held up on Laser: out of paper");
+  assert.equal(says({ state: "waiting" }), "“Notes” is waiting to print on Laser");
+  assert.equal(says({ state: "done" }), "Printed “Notes” on Laser");
+  assert.equal(says({ state: "failed", error: "it has 3 pages" }), "“Notes” didn't print: it has 3 pages");
+});
+
+test("printing.status shows jobs going, and those that failed until they're dismissed", async () => {
+  const host = fresh();
+  const opened = openWindow({ title: "Reader" }, () => printing.status());
+  host.streams[0].part({ kind: "opened", window: 4, width: 300, height: 240 });
+  const win = await opened;
+  await tick();
+  const s = host.streams.find((s) => s.to === "print")!;
+  assert.equal(s.method, "watch");
+  const texts = () => {
+    const now = new Map<number, unknown>();
+    for (const op of host.commits().flat()) {
+      if (op.op === "set" && "text" in op.props) now.set(op.id, op.props.text);
+      if (op.op === "remove") now.delete(op.child);
+    }
+    return [...now.values()];
+  };
+  s.part({ jobs: [job({ id: 1, state: "failed", error: "old" })] });
+  await tick();
+  assert.ok(!texts().some((t) => String(t).includes("old")), "from before the window opened");
+  s.part({ jobs: [job({ id: 2 })] });
+  await tick();
+  assert.ok(texts().includes("Printing “Notes” on Laser, page 2 of 3"));
+  s.part({ jobs: [job({ id: 2, state: "failed", error: "the paper is jammed" })] });
+  await tick();
+  assert.ok(texts().includes("“Notes” didn't print: the paper is jammed"));
+  win.close();
+  assert.ok(s.cancelled, "closing the window stops the watch");
+});
+
 test("video.open plays a video: its size, steering, the end, and closing", async () => {
   const host = fresh();
   let ended = 0;
   const positions: [number, boolean][] = [];
-  const opening = video.open("v1", { onEnded: () => ended++, onPosition: (f, p) => positions.push([f, p]) });
+  const buffering: boolean[] = [];
+  const opening = video.open("v1", {
+    onEnded: () => ended++,
+    onPosition: (f, p) => positions.push([f, p]),
+    onBuffering: (b) => buffering.push(b),
+  });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["video", "open", { doc: "v1" }]);
   s.part({ event: "opened", id: "2", width: 1920, height: 1080, frame_rate: 30, frames: 600 });
@@ -860,9 +1284,12 @@ test("video.open plays a video: its size, steering, the end, and closing", async
     [["play", { id: "2" }], ["seek", { id: "2", frame: 90 }], ["pause", { id: "2" }]],
   );
   s.part({ event: "position", frame: 90, playing: true });
+  s.part({ event: "buffering", buffering: true });
+  s.part({ event: "buffering", buffering: false });
   s.part({ event: "ended" });
   assert.equal(ended, 1);
   assert.deepEqual(positions, [[90, true]]);
+  assert.deepEqual(buffering, [true, false]);
   s.part({ event: "failed", reason: "the stream changed size partway" });
   assert.equal(await v.closed, "the stream changed size partway");
   v.close();
@@ -1046,6 +1473,18 @@ test("stack frames are read in QuickJS's form and in V8's", () => {
   ]);
 });
 
+test("a node's origin names the source file for an app run from its sources, and only the place otherwise", () => {
+  // As app-host runs apps: each file a module, named by its path from the repository.
+  assert.deepEqual(originOf("    at threadRow (apps/x/src/main.ts:12:5)\n    at map (native)\n"), {
+    name: "threadRow",
+    at: "apps/x/src/main.ts:12:5",
+  });
+  assert.deepEqual(originOf("    at <anonymous> (apps/x/src/main.ts:12:5)\n"), { at: "apps/x/src/main.ts:12:5" });
+  // A bundle, and Node's file:// modules.
+  assert.equal(originOf("    at threadRow (/opt/idealos/apps/x/app.js:9:2)\n").at, "9:2");
+  assert.equal(originOf("    at row (file:///x/apps/x/src/main.ts:4:2)\n").at, "4:2");
+});
+
 test("asset() gives the hash build-app built in for a file of assets/, and refuses others", async () => {
   const { asset, assetNames } = await import("../src/assets.ts");
   assert.throws(() => asset("back.png"), /no asset "back.png"/, "an app built without assets has none");
@@ -1068,6 +1507,31 @@ test("links on help pages go to the other pages, ignoring case, ./ and #fragment
   assert.equal(helpTarget("#top", pages), undefined, "the compositor scrolls to those");
   assert.equal(helpTarget("https://example.com/compose.html", pages), undefined);
   assert.equal(helpTarget("missing.html", pages), undefined);
+});
+
+test("help pages' buttons copy what they're for and run the app's commands", () => {
+  const host = fresh();
+  assert.equal(helpCommand({ command: "--copy", for: "ex", text: "osctl app list" }), true);
+  assert.deepEqual(host.requests.at(-1), { to: "compositor", method: "set_clipboard", params: { text: "osctl app list" } });
+  assert.equal(helpCommand({ command: "--copy", for: "missing" }), false, "nothing to copy");
+  const ran: string[] = [];
+  const commands = { "--open-terminal": () => ran.push("terminal") };
+  assert.equal(helpCommand({ command: "--open-terminal" }, commands), true);
+  assert.deepEqual(ran, ["terminal"]);
+  assert.equal(helpCommand({ command: "--unknown" }, commands), false);
+  assert.equal(helpCommand({ command: "--toString" } as never, commands), false, "only the app's own");
+});
+
+test("links out of help open apps, Settings sections and web pages", () => {
+  const pages = ["index.html", "compose.html"];
+  assert.deepEqual(helpLink("compose.html#top", pages), { page: "compose.html" });
+  assert.deepEqual(helpLink("app:terminal", pages), { app: "org.idealos.terminal" });
+  assert.deepEqual(helpLink(" APP:Terminal ", pages), { app: "org.idealos.terminal" });
+  assert.deepEqual(helpLink("settings:bluetooth", pages), { url: "settings:bluetooth" });
+  assert.deepEqual(helpLink("https://example.com/a", pages), { url: "https://example.com/a" });
+  for (const nothing of ["#top", "missing.html", "app:", "app:../x", "settings:a b", "javascript:x()", "mailto:a@b.example", "https://"]) {
+    assert.equal(helpLink(nothing, pages), undefined, nothing);
+  }
 });
 
 test("a button group joins its buttons in a .segmented stack, a divider between each two", async () => {
@@ -1098,6 +1562,113 @@ test("a button group joins its buttons in a .segmented stack, a divider between 
   assert.equal(creates.at(-1)?.props.gap, 8, "where it's placed goes on the outer stack");
 });
 
+test("details open and close by their row or chevron, one at a time when they share a name", async () => {
+  const host = fresh();
+  const [one, setOne] = signal(false);
+  const [second, setSecond] = signal(false);
+  const heard: string[] = [];
+  const section = (text: string, more: { open?: () => boolean } = {}) =>
+    details(
+      { summary: text, name: () => (one() ? "sections" : undefined), onToggle: (o) => heard.push(`${text} ${o}`), ...more },
+      label({ text: `in ${text}` }),
+    );
+  const opened = openWindow({ title: "Details" }, () =>
+    vstack({}, section("A"), section("B", { open: second }), section("C")),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; child: number; parent: number; props: Record<string, unknown>; events: string[] };
+  const ops = () => host.commits().flat() as unknown as Op[];
+  const parent = (id: number) => ops().find((op) => op.op === "insert" && op.child === id)!.parent;
+  const text = (t: string) => ops().find((op) => op.op === "create" && op.props.text === t)!.id;
+  // A summary's label is in the row that's clicked; a body's is in the stack that hides.
+  const click = (t: string) => host.streams[0].part({ kind: "event", node: parent(text(t)), event: "click", value: null });
+  const shown = (t: string) => {
+    const body = parent(text(`in ${t}`));
+    return ops().findLast((op) => op.op === "set" && op.id === body && "hidden" in op.props)!.props.hidden === false;
+  };
+  const open = () => ["A", "B", "C"].filter(shown).join("");
+
+  assert.equal(open(), "", "closed at first");
+  click("A");
+  click("C");
+  await tick();
+  assert.equal(open(), "AC", "with no name, each is its own");
+  const chevron = ops().find((op) => op.op === "insert" && op.parent === parent(text("A")))!.child;
+  assert.equal(ops().find((op) => op.op === "create" && op.id === chevron)!.props.class, "disclosure");
+  assert.equal(ops().findLast((op) => op.op === "set" && op.id === chevron)!.props.icon, "$disclosure-icon-open", "the icon the style sheet chooses for it");
+  setOne(true);
+  await tick();
+  assert.equal(open(), "A", "named alike, the first open stays");
+  setSecond(true);
+  await tick();
+  assert.equal(open(), "B", "opening one by its prop closes the others");
+  host.streams[0].part({ kind: "event", node: chevron, event: "click", value: null });
+  await tick();
+  assert.equal(open(), "A", "and so does a click, on the chevron too");
+  assert.deepEqual(heard, ["A true", "C true", "C false", "A false", "B false", "A true"]);
+});
+
+test("the colour picker offers named colours, and cancelling puts back what it was opened on", async () => {
+  const host = fresh();
+  const heard: string[] = [];
+  let picker!: ReturnType<typeof colorPicker>;
+  const opened = openWindow({ title: "Colours" }, () => {
+    picker = colorPicker({
+      named: { title: "Theme", colors: () => [{ name: "--accent", color: "#ff0000", value: "var(--accent)" }, { name: "--text", color: "#000000", value: "var(--text)" }] },
+    });
+    return vstack({}, picker.node);
+  });
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 400 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; props: Record<string, unknown> };
+  const ops = () => host.commits().flat() as unknown as Op[];
+  const list = ops().find((op) => op.op === "create" && op.type === "vlist")!.id;
+  const button = (text: string) => ops().find((op) => op.op === "create" && op.props.label === text)!.id;
+  const selected = () => ops().findLast((op) => op.id === list && "selected" in op.props)!.props.selected;
+  const send = async (node: number, event: string, value: unknown) => {
+    host.streams[0].part({ kind: "event", node, event, value });
+    await tick();
+  };
+
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)", onCancel: () => heard.push("cancelled") });
+  await tick();
+  assert.deepEqual(selected(), [[1, 1]], "it opens on the named colour it is");
+  await send(button("Cancel"), "click", null);
+  assert.equal(heard.length, 0, "nothing changed, so there's nothing to put back");
+
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)", onCancel: () => heard.push("cancelled") });
+  await tick();
+  await send(list, "selection", [[0, 0]]);
+  await send(button("Cancel"), "click", null);
+  assert.deepEqual(heard, ["var(--accent)", "cancelled"]);
+
+  // Without onCancel, what it was opened with is chosen again.
+  heard.splice(0);
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)" });
+  await tick();
+  await send(list, "selection", [[0, 0]]);
+  await send(button("Cancel"), "click", null);
+  assert.deepEqual(heard, ["var(--accent)", "var(--text)"]);
+});
+
+test("a number field hears each step of a drag", async () => {
+  const host = fresh();
+  const heard: string[] = [];
+  const opened = openWindow({ title: "Size" }, () => textField({ value: "12px", scrub: { min: 0, step: 2 }, onScrub: (v) => heard.push(v) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; props: Record<string, unknown>; events: string[] };
+  const field = (host.commits().flat() as unknown as Op[]).find((op) => op.type === "text_field")!;
+  assert.deepEqual(field.props.scrub, { min: 0, step: 2 });
+  assert.ok(JSON.stringify(host.commits()).includes('"scrub"'));
+  host.streams[0].part({ kind: "event", node: field.id, event: "scrub", value: "14px" });
+  assert.deepEqual(heard, ["14px"]);
+});
+
 test("a style that follows a signal restyles the window as it changes", async () => {
   const host = fresh();
   host.answer = (_to, method) =>
@@ -1122,4 +1693,101 @@ test("a style that follows a signal restyles the window as it changes", async ()
   assert.equal(sets().length, 1, "the same sheet isn't sent again");
   assert.deepEqual(await win.setStyle(null), [{ line: 1, col: 1, message: "a mistake" }], "its mistakes");
   assert.deepEqual(sets().at(-1), { window: 3, style: null });
+});
+
+test("wakeups set, cancel and list through sched, and onWake hears each as it comes due", async () => {
+  const host = fresh();
+  host.answer = (_to, method) => (method === "list" ? { wakeups: [{ key: "alarm:1", at: 5 }] } : null);
+  await wakeups.set("alarm:1", 5, { label: "Up" });
+  await wakeups.set("timer:1", 9);
+  await wakeups.cancel("timer:1");
+  assert.deepEqual(await wakeups.list(), [{ key: "alarm:1", at: 5 }]);
+  assert.deepEqual(host.requests, [
+    { to: "sched", method: "set", params: { key: "alarm:1", at: 5, note: { label: "Up" } } },
+    { to: "sched", method: "set", params: { key: "timer:1", at: 9 } },
+    { to: "sched", method: "cancel", params: { key: "timer:1" } },
+    { to: "sched", method: "list", params: {} },
+  ]);
+  const heard: string[] = [];
+  const stop = wakeups.onWake((w) => heard.push(w.key));
+  const s = host.streams[0]!;
+  assert.deepEqual([s.to, s.method], ["sched", "wakeups"]);
+  s.part({ key: "alarm:1", at: 5 });
+  assert.deepEqual(heard, ["alarm:1"]);
+  stop();
+  assert.equal(s.cancelled, true);
+});
+
+test("remote opens files through the remote service and follows a document's status", async () => {
+  const host = fresh();
+  host.answer = (_to, method) =>
+    method === "open" ? { doc: "d1" } : method === "theirs" ? { text: "theirs" } : method === "servers" ? { servers: [] } : null;
+  assert.equal(await remote.open("s1", "src/main.rs"), "d1");
+  assert.equal(await remote.theirs("d1"), "theirs");
+  await remote.resolve("d1", "mine");
+  await remote.list("s1");
+  await remote.probe("box.local", 2222);
+  assert.deepEqual(await remote.servers(), []);
+  assert.deepEqual(host.requests, [
+    { to: "remote", method: "open", params: { server: "s1", path: "src/main.rs" } },
+    { to: "remote", method: "theirs", params: { doc: "d1" } },
+    { to: "remote", method: "resolve", params: { doc: "d1", keep: "mine" } },
+    { to: "remote", method: "list", params: { server: "s1" } },
+    { to: "remote", method: "probe", params: { host: "box.local", port: 2222 } },
+    { to: "remote", method: "servers", params: {} },
+  ]);
+  const states: string[] = [];
+  const stop = remote.onStatus("d1", (s) => states.push(s.state));
+  const s = host.streams[0]!;
+  assert.deepEqual([s.to, s.method, s.params], ["remote", "status", { doc: "d1" }]);
+  s.part({ state: "saving" });
+  s.part({ state: "saved" });
+  assert.deepEqual(states, ["saving", "saved"]);
+  stop();
+  assert.equal(s.cancelled, true);
+});
+
+test("widgetHost opens a widget window per placed widget, keeps where it's moved, and removes it", async () => {
+  const host = fresh();
+  (host as unknown as { app: string }).app = "org.example.clocks";
+  host.answer = (_to, method) => (method === "delete" ? { change_set: 7 } : null);
+  const built: string[] = [];
+  widgetHost({
+    kinds: {
+      clock: { name: "Clock", width: 200, height: 80, build: (w) => (built.push(w.id), label({ text: "9:41" })) },
+    },
+  });
+  const watch = host.streams[0];
+  assert.deepEqual([watch.to, watch.method, watch.params], ["db", "watch", { type: "Widget", where: { app: "org.example.clocks" }, limit: 500 }]);
+  const placed = (id: string, data: Record<string, unknown>): Doc => ({ id, type: "Widget", created: 1, updated: 1, data });
+  watch.part({ kind: "initial", docs: [placed("w1", { app: "org.example.clocks", kind: "clock", x: 40, y: 60 }), placed("w2", { kind: "gone" })] });
+  const opens = () => host.streams.filter((s) => s.method === "open_window");
+  assert.equal(opens().length, 1, "a kind the app doesn't have is left out");
+  const s = opens()[0];
+  assert.deepEqual(s.params, { title: "Clock", width: 200, height: 80, app: "org.example.clocks", widget: true, x: 40, y: 60 });
+  s.part({ kind: "opened", window: 5, width: 200, height: 80 });
+  await tick();
+  assert.deepEqual(built, ["w1"]);
+  const updates = () => host.requests.filter((r) => r.method === "update").map((r) => r.params);
+  s.part({ kind: "moved", x: 40, y: 60 });
+  assert.deepEqual(updates(), [], "where it is already");
+  s.part({ kind: "moved", x: 300, y: 120 });
+  assert.deepEqual(updates(), [{ id: "w1", patch: { x: 300, y: 120 } }]);
+  // Its right-click menu removes it; it closes when its document goes.
+  const menuNode = host
+    .commits()[0]
+    .find((op) => op.op === "set" && JSON.stringify(op.props.context_menu) === '["Remove Widget"]') as { id: number };
+  s.part({ kind: "event", node: menuNode.id, event: "context", value: "Remove Widget" });
+  assert.deepEqual(host.requests.filter((r) => r.method === "delete").map((r) => r.params), [{ id: "w1" }]);
+  assert.ok(!s.cancelled);
+  watch.part({ kind: "diff", added: [], changed: [], removed: ["w1"] });
+  await tick();
+  assert.ok(s.cancelled, "closed");
+});
+
+test("a widget's tick lands on the boundary, in local time for minutes", () => {
+  const at = new Date(2026, 11, 18, 9, 41, 30, 250).getTime();
+  assert.equal(nextBoundary(at, 60_000), new Date(2026, 11, 18, 9, 42).getTime());
+  assert.equal(nextBoundary(at, 1000), new Date(2026, 11, 18, 9, 41, 31).getTime());
+  assert.equal(nextBoundary(at, 3600_000), new Date(2026, 11, 18, 10, 0).getTime());
 });

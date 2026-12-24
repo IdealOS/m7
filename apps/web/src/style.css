@@ -16,3 +16,6 @@
 .on { color: var(--accent); }
 
 .err { color: var(--danger); }
+
+/* A line under the toolbar: what went wrong, or a word after filling a password. */
+.notice { background: var(--surface-alt); }

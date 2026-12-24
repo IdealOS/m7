@@ -35,17 +35,20 @@
 //! an alias's pass touches only its own (~0.5 ms for 64x64). Where an alias can't be
 //! imported, partial frames are drawn with scissors on the whole buffer instead.
 //!
-//! Still to come (milestone M1):
-//!
-//! - **Fences instead of waiting:** a direct frame blocks until the GPU finishes before
-//!   the flip; a fence the display waits on would let the next frame start sooner.
+//! Where the GPU's driver makes a fence for a frame ([`crate::frame_fence`]) and the
+//! display takes it (`IN_FENCE_FD`), a direct frame flips once it's submitted: the
+//! kernel holds the flip until the fence says it's drawn, so the next
+//! frame's CPU work overlaps its GPU work (the `display.gpu_overlap` setting, on by
+//! default). Elsewhere, and while a viewer watches the shared screen, a frame
+//! waits for the GPU first.
 //!
 //! While the user has screen sharing on, it also shares the screen, coded to H.264 by
 //! the Pi 4's video hardware straight from the scanout buffers ([`share`]).
 //!
 //! While the desktop sleeps ([`crate::sleep`]) the display is turned off, and over
 //! HDMI-CEC the TV is sent to standby, then turned back on when it wakes ([`cec`];
-//! `--cec off` leaves the TV alone).
+//! `--cec off` leaves the TV alone). While it's awake the GPU stays on too, so no frame
+//! waits for it to power up ([`gpu_power`]).
 //!
 //! [`display`] is shared with `spikes/kms-probe`, which measures the same path, and
 //! [`share`] with `spikes/share-probe`.
@@ -53,11 +56,18 @@
 #[cfg(target_os = "linux")]
 mod aliases;
 #[cfg(target_os = "linux")]
+pub mod canvas_plane;
+#[cfg(target_os = "linux")]
 mod cec;
 #[cfg(target_os = "linux")]
 mod console;
 #[cfg(target_os = "linux")]
 pub mod display;
+/// The frame on an overlay plane, the background on the primary under it (#108).
+mod frame_plane;
+/// Keeping the GPU awake while the display is on (#1238).
+#[cfg(any(target_os = "linux", test))]
+mod gpu_power;
 #[cfg(target_os = "linux")]
 pub mod input;
 #[cfg(target_os = "linux")]
@@ -70,6 +80,8 @@ pub mod share;
 mod signals;
 #[cfg(target_os = "linux")]
 pub mod window_plane;
+#[cfg(target_os = "linux")]
+pub mod writeback;
 
 #[cfg(target_os = "linux")]
 pub use run::run;

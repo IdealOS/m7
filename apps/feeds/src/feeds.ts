@@ -6,6 +6,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText, numberText } from "../../../sdk/src/count.ts";
 import { dateTimeText, whenText } from "../../../sdk/src/date.ts";
 
 /** A `Feed` document, as the app uses it. */
@@ -17,6 +18,8 @@ export interface Feed {
   description: string;
   /** Why the last fetch failed, in words for the user. */
   error: string;
+  /** Its items are shown as the full articles from their own pages. */
+  fullArticles: boolean;
 }
 
 /** A `FeedItem` document, without its HTML. */
@@ -36,6 +39,10 @@ export interface Item {
   /** Its pictures too big for feedd to fetch unasked: sizes in bytes (0 if
    * unknown) by URL. The page offers to load each. */
   tooBig: Record<string, number>;
+  /** Its HTML is the full article from its own page (reader mode). */
+  fullArticle: boolean;
+  /** Why its full article couldn't be had. */
+  articleError: string;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
@@ -55,6 +62,7 @@ export function feedOf(d: Doc): Feed {
     link: str(d.data.link),
     description: str(d.data.description),
     error: str(d.data.error),
+    fullArticles: d.data.fullArticles === true,
   };
 }
 
@@ -71,6 +79,8 @@ export function itemOf(d: Doc): Item {
     starred: d.data.starred === true,
     images: htmlImages(d.data.htmlImages),
     tooBig: tooBigImages(d.data.htmlImagesTooBig),
+    fullArticle: d.data.fullArticle === true,
+    articleError: str(d.data.articleError),
   };
 }
 
@@ -205,4 +215,60 @@ export function loadButton(bytes: number, state?: LoadState): string | { label: 
     return { label: `Loading… ${Math.floor(progress * 100)}%`, progress };
   }
   return bytes > 0 ? `Load picture (${megabytes(bytes)})` : "Load picture";
+}
+
+const xmlText = (s: string): string =>
+  s
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replace(/[\t\n\r]/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** `feeds` as an OPML 2.0 subscription list, which other readers import. */
+export function opmlOf(feeds: Feed[]): string {
+  const lines = sortedFeeds(feeds).map((f) => {
+    const name = xmlText(feedName(f));
+    const site = f.link ? ` htmlUrl="${xmlText(f.link)}"` : "";
+    return `    <outline type="rss" text="${name}" title="${name}" xmlUrl="${xmlText(f.url)}"${site}/>`;
+  });
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<opml version="2.0">`,
+    `  <head><title>Feeds subscriptions</title></head>`,
+    `  <body>`,
+    ...lines,
+    `  </body>`,
+    `</opml>`,
+    ``,
+  ].join("\n");
+}
+
+/** What an import did, in words: feedd's `import_opml` answer. */
+export function importedText(r: { found?: unknown; added?: unknown }, locale?: string): string {
+  const found = typeof r.found === "number" ? r.found : 0;
+  const added = typeof r.added === "number" ? r.added : 0;
+  const feedsWord = (n: number) => countText(n, "feed", "feeds", locale);
+  if (added === 0) return found === 1 ? "You already follow its feed." : `You already follow all ${numberText(found, locale)} of its feeds.`;
+  if (added === found) return `Subscribed to ${feedsWord(added)}.`;
+  return `Subscribed to ${feedsWord(added)}. You already followed the other ${numberText(found - added, locale)}.`;
+}
+
+/** A subscription list among the user's files: an imported `.opml` file, a
+ * `TextDocument` in XML. */
+export interface ListFile {
+  id: string;
+  title: string;
+}
+
+/** The subscription lists in `docs` (XML `TextDocument`s), by title. */
+export function listFiles(docs: readonly Doc[]): ListFile[] {
+  return docs
+    .filter((d) => d.data.format === "xml")
+    .map((d) => {
+      const t = typeof d.data.title === "string" ? d.data.title.trim() : "";
+      return { id: d.id, title: t || "Untitled" };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }

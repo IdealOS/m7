@@ -89,6 +89,120 @@ fn a_photo_background_is_an_image_over_the_desktop_the_compositor_fetches() {
 }
 
 #[test]
+fn a_background_whose_picture_is_gone_is_the_themes_until_it_changes() {
+    let (day, night) = ("ab".repeat(32), "cd".repeat(32));
+    let globe = json!({"kind": "globe", "day": {"$blob": day}, "night": {"$blob": night}});
+    let failed = |hash: &str, why: &str| Call::Blob { hash: hash.into(), app: None, result: Err(why.into()) };
+    let mut d = desk();
+    let theme = desktop_quad(&mut d);
+
+    background(&mut d, globe.clone());
+    d.call(failed(&night, "no_such_service: db"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "the database was only away");
+    d.call(failed(&"ef".repeat(32), "not_found: no blob"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "another picture's");
+    d.call(failed(&night, "not_found: no blob"));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_none());
+    assert_eq!(desktop_quad(&mut d), theme);
+
+    background(&mut d, globe);
+    assert!(d.scene.node(DESKTOP_PHOTO).is_some(), "the setting again tries again");
+}
+
+#[test]
+fn the_globe_is_a_shader_node_over_the_desktop_lit_by_the_sun_now() {
+    let mut d = desk();
+    let (day, night) = ("ab".repeat(32), "cd".repeat(32));
+    // 2026-12-21 20:50 UTC, the solstice: the sun over the Tropic of Capricorn.
+    let wall = std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200);
+    d.hold_time(wall, 0.0);
+    let mut out = d.call(Call::Background {
+        value: Some(json!({"kind": "globe", "day": day, "night": night, "lat": 10, "lon": -120})),
+    });
+    let node = d.scene.node(DESKTOP_PHOTO).expect("a shader node");
+    assert_eq!(node.kind, NodeKind::Shader);
+    assert_eq!(node.props.get("effect"), Some(&json!("globe")));
+    assert_eq!(
+        (node.props.get("blob"), node.props.get("backdrop")),
+        (Some(&json!(day)), Some(&json!(night)))
+    );
+    // A square in the middle of the 1280x800 screen, 0.84 of its height.
+    let at = ["x", "y", "w", "h"].map(|k| num(&node.props, k, 0.0));
+    assert_eq!(at, [304.0, 64.0, 672.0, 672.0]);
+    let params = node.props.get("params").expect("its parameters").clone();
+    assert!((params["sun_lat"].as_f64().unwrap() + 23.44).abs() < 0.05, "{params}");
+    assert_eq!((params["view_lat"].as_f64(), params["view_lon"].as_f64()), (Some(10.0), Some(-120.0)));
+    assert_eq!(d.scene.top_level()[..2], [DESKTOP, DESKTOP_PHOTO], "just over the desktop");
+    d.relayout();
+    out.extend(d.take_outs());
+    for hash in [&day, &night] {
+        assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: None }), "{out:?}");
+    }
+
+    // As its clock moves (every GLOBE_RATE; a held one by its seconds), it looks
+    // at the time again: an hour on, the sun is 15° west.
+    d.hold_time(wall + Duration::from_secs(3600), 10.0);
+    d.tick(Instant::now());
+    let later = d.scene.node(DESKTOP_PHOTO).unwrap().props.get("params").cloned().unwrap();
+    let west = params["sun_lon"].as_f64().unwrap() - later["sun_lon"].as_f64().unwrap();
+    assert!((west - 15.0).abs() < 0.01, "{west}");
+
+    background(&mut d, json!({"kind": "color", "color": "#000000"}));
+    assert!(d.scene.node(DESKTOP_PHOTO).is_none(), "another kind takes it away");
+}
+
+#[test]
+fn the_globe_faces_where_the_user_is() {
+    let mut d = desk();
+    d.hold_time(std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200), 0.0);
+    background(&mut d, json!({"kind": "globe", "day": "ab".repeat(32), "night": "cd".repeat(32)}));
+    let view = |d: &Desktop| {
+        let p = d.scene.node(DESKTOP_PHOTO).unwrap().props.get("params").cloned().unwrap();
+        (p["view_lat"].as_f64().unwrap() as f32, p["view_lon"].as_f64().unwrap() as f32)
+    };
+    // The time zone's city, at once.
+    d.call(Call::TimeZone { name: Some("Europe/Paris".into()) });
+    assert_eq!(view(&d), (48.8667, 2.3333));
+    // Settings > Location's place wins over it.
+    d.call(Call::Location { at: Some((44.05, -123.09)) });
+    assert_eq!(view(&d), (44.05, -123.09));
+    d.call(Call::Location { at: None });
+    assert_eq!(view(&d), (48.8667, 2.3333), "back to the zone's city");
+}
+
+#[test]
+fn the_globe_turning_damages_only_where_the_desktop_shows() {
+    let mut d = desk();
+    let wall = std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200);
+    d.hold_time(wall, 0.0);
+    background(&mut d, json!({"kind": "globe", "day": "ab".repeat(32), "night": "cd".repeat(32)}));
+    let window = open(&mut d, 1, json!([]));
+    let frame = d.apps.frame_of(window).unwrap();
+    let list = d.draw_list();
+    assert!(list.backdrop_damage.is_some(), "where the desktop shows");
+    let body = list
+        .layers
+        .iter()
+        .find(|l| l.key.0 == frame)
+        .unwrap()
+        .quads
+        .iter()
+        .filter(|q| !q.is_shadow())
+        .map(|q| q.rect)
+        .max_by(|a, b| a.area().total_cmp(&b.area()))
+        .unwrap();
+    let middle = Rect { x: body.x + 20.0, y: body.y + 40.0, w: body.w - 40.0, h: body.h - 60.0 };
+    let t0 = Instant::now();
+    d.tick(t0);
+    let before = d.draw_list();
+    d.hold_time(wall + Duration::from_secs(60), 10.0);
+    d.tick(t0 + background::GLOBE_RATE);
+    let rects = crate::damage::diff(&before, &d.draw_list()).unwrap();
+    assert!(!rects.is_empty(), "the globe turned");
+    assert!(rects.iter().all(|r| r.intersect(&middle).is_empty()), "not under the window: {rects:?}");
+}
+
+#[test]
 fn a_background_set_before_the_desktop_exists_waits_for_it() {
     let mut d = Desktop::with_fonts(1280.0, 800.0, crate::fonts::ui_only());
     background(&mut d, json!({"kind": "color", "color": "#336699"}));

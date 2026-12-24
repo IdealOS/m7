@@ -105,6 +105,10 @@ pub enum Cmd {
     Last { epoch: u64, after: Key },
     /// Drop what's buffered and play nothing.
     Stop { epoch: u64 },
+    /// Server's file `url`, open already: play from this when it's started.
+    Keep { url: String, track: Track },
+    /// The last server's file won't be played again: close it.
+    Forget,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,6 +136,12 @@ struct Player {
     events: UnboundedSender<Event>,
     epoch: u64,
     playing: Option<(Key, Track)>,
+    /// The address `playing` is read from, if a server's file.
+    url: Option<String>,
+    /// The last server's file played, kept open: going elsewhere in it is a
+    /// request or two, but opening it again is many more, which over a home
+    /// network took a second or more at each seek.
+    kept: Option<(String, Track)>,
     /// The playing track's levelling, and its samples scaled by it.
     gain: f32,
     scaled: Vec<f32>,
@@ -168,6 +178,8 @@ pub fn spawn(
                 events,
                 epoch: 0,
                 playing: None,
+                url: None,
+                kept: None,
                 gain: 1.0,
                 scaled: Vec::new(),
                 waiting: None,
@@ -223,6 +235,8 @@ impl Player {
                 self.begin(load, at);
             }
             Cmd::Stop { epoch } => self.reset(epoch),
+            Cmd::Keep { url, track } => self.kept = Some((url, track)),
+            Cmd::Forget => self.kept = None,
             Cmd::Next { epoch, after, load } if epoch == self.epoch => {
                 if self.waiting == Some(after) {
                     self.waiting = None;
@@ -247,7 +261,9 @@ impl Player {
     /// Drop everything buffered, decoded or planned.
     fn reset(&mut self, epoch: u64) {
         self.epoch = epoch;
-        self.playing = None;
+        if let (Some((_, track)), Some(url)) = (self.playing.take(), self.url.take()) {
+            self.kept = Some((url, track));
+        }
         self.waiting = None;
         self.following = Following::Unknown;
         self.resampler = None;
@@ -266,7 +282,13 @@ impl Player {
     /// Start decoding `load` from `at` seconds, straight after what's pushed.
     fn begin(&mut self, load: Load, at: f64) {
         let (key, gain) = (load.key, load.gain);
-        let opened = load.file.open_at(at);
+        let url = if let Input::Url(u) = &load.file { Some(u.clone()) } else { None };
+        let kept = self.kept.take().filter(|(u, _)| Some(u) == url.as_ref());
+        let there = kept.and_then(|(_, mut track)| {
+            let start = track.seek(at.max(track.first())).ok()?;
+            Some((track, start))
+        });
+        let opened = there.map_or_else(|| load.file.open_at(at), Ok);
         match opened {
             Ok((track, start)) => {
                 // A track at another rate needs another resampler: finish the old one.
@@ -281,6 +303,7 @@ impl Player {
                 let frame = self.base + r.output_frame(r.taken());
                 let duration = track.duration();
                 self.playing = Some((key, track));
+                self.url = url;
                 self.gain = gain;
                 self.following = Following::Unknown;
                 self.send(Event::Began { epoch: self.epoch, key, frame, start, duration });
@@ -653,6 +676,23 @@ mod tests {
             seen[1].starts_with("GET /Audio/1/stream.wav?api_key=k&StartTimeTicks=25000000 HTTP"),
             "{seen:?}"
         );
+    }
+
+    #[test]
+    fn a_live_stream_that_says_its_length_is_nothing_plays() {
+        // What a Jellyfin server sends of an MP3 it's still making: its header has
+        // room for the length, filled in at the end.
+        let body =
+            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone-unfinished.mp3")).unwrap();
+        let (url, _) = serve_live(body);
+        let live = Input::Live { url, start: "StartTimeTicks".into(), first: 0.0 };
+        let (mut t, _) = live.open_at(0.0).unwrap();
+        assert_eq!(t.duration(), None, "it isn't known");
+        let mut frames = 0;
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+        }
+        assert!((47_000..51_000).contains(&frames), "about a second: {frames}");
     }
 
     #[test]

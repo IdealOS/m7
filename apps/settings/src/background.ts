@@ -18,9 +18,53 @@ export function grainOf(doc: { data: { value?: unknown } } | undefined): number 
   return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
-/** Whether the compositor puts grain over `b`: everything but a photo, which covers it. */
+/** Whether the compositor puts grain over `b`: everything but a photo or the globe, which cover it. */
 export function takesGrain(b: Background): boolean {
-  return b.kind !== "photo";
+  return b.kind !== "photo" && b.kind !== "globe";
+}
+
+/**
+ * The setting that says which blobs hold the globe's two whole-world maps, the
+ * day side and the night lights: `{"day": {"$blob": hash}, "night": {"$blob": hash}}`.
+ * tools/install-globe-imagery stores them and sets it; without it there's no globe.
+ */
+export const GLOBE_MAPS_KEY = "desktop.globe_maps";
+
+/** The globe's maps. */
+export interface GlobeMaps {
+  day: string;
+  night: string;
+}
+
+/** The maps a `desktop.globe_maps` setting document holds, or undefined if it holds none. */
+export function globeMapsOf(doc: { data: { value?: unknown } } | undefined): GlobeMaps | undefined {
+  const v = doc?.data.value;
+  if (typeof v !== "object" || v === null) return undefined;
+  const { day, night } = v as Record<string, unknown>;
+  const maps = { day: pictureOf(day), night: pictureOf(night) };
+  return maps.day && maps.night ? { day: maps.day, night: maps.night } : undefined;
+}
+
+/** The hash of a picture a setting names: `{"$blob": hash}`, or the bare hash older
+ * settings hold. */
+function pictureOf(v: unknown): string | undefined {
+  const hash = blobOf(v) ?? v;
+  return typeof hash === "string" && isBlob(hash) ? hash.toLowerCase() : undefined;
+}
+
+/**
+ * `b` as the setting holds it, for a merge patch: its pictures as `{"$blob": hash}`,
+ * which keeps them from the database's clean-up, and `null` (no field) for the
+ * pictures of other kinds, so one that's gone from the desktop isn't kept.
+ */
+export function savedAs(b: Background): Record<string, unknown> {
+  const keep = (hash: string) => ({ $blob: hash });
+  return {
+    ...b,
+    blob: b.kind === "photo" ? keep(b.blob) : null,
+    day: b.kind === "globe" ? keep(b.day) : null,
+    night: b.kind === "globe" ? keep(b.night) : null,
+  };
 }
 
 /** The most colours a gradient has (the compositor's MAX_STOPS). */
@@ -48,7 +92,8 @@ export type Background =
   | GradientValue
   | { kind: "drift"; palette: string; speed: Speed }
   | { kind: "snow"; density: Density; speed: Speed; settle: boolean }
-  | { kind: "photo"; blob: string; fit: Fit; fill: string };
+  | { kind: "photo"; blob: string; fit: Fit; fill: string }
+  | ({ kind: "globe"; lat?: number; lon?: number } & GlobeMaps);
 
 export type Kind = Background["kind"];
 
@@ -60,6 +105,7 @@ export const KINDS: readonly { kind: Kind; label: string }[] = [
   { kind: "drift", label: "Animated gradient" },
   { kind: "snow", label: "Snow" },
   { kind: "photo", label: "Photo" },
+  { kind: "globe", label: "Globe" },
 ];
 
 /**
@@ -95,6 +141,9 @@ export const FITS: readonly { value: Fit; label: string }[] = [
   { value: "cover", label: "Fill the screen" },
   { value: "contain", label: "Show the whole photo" },
 ];
+
+/** Round the globe, as the compositor draws it. */
+const SPACE = "#02040a";
 
 /** The sky under the snow, as the compositor draws it. */
 export const NIGHT = ["#070b1a", "#16244a", "#3b4f78"];
@@ -160,9 +209,19 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
         settle: typeof o.settle === "boolean" ? o.settle : true,
       };
     case "photo": {
-      if (!isBlob(str("blob"))) return THEME;
+      const blob = pictureOf(o.blob);
+      if (!blob) return THEME;
       const fill = isColor(str("fill")) ? str("fill") : "#000000";
-      return { kind: "photo", blob: str("blob").toLowerCase(), fit: oneOf(o.fit, FITS, "cover"), fill };
+      return { kind: "photo", blob, fit: oneOf(o.fit, FITS, "cover"), fill };
+    }
+    case "globe": {
+      const maps = globeMapsOf({ data: { value: o } });
+      if (!maps) return THEME;
+      // A place it's seen from (without one, the time zone says) is kept.
+      const { lat, lon } = o;
+      return typeof lat === "number" && typeof lon === "number"
+        ? { kind: "globe", ...maps, lat, lon }
+        : { kind: "globe", ...maps };
     }
     default:
       return THEME;
@@ -172,9 +231,9 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
 /**
  * A background of kind `kind`, starting from `from` where they share something
  * (a colour becomes a gradient's first colour), else from defaults. A photo needs
- * a blob: `null` until one is picked.
+ * a blob: `null` until one is picked; the globe its maps: `null` without them.
  */
-export function switchKind(from: Background, kind: Kind, blob?: string): Background | null {
+export function switchKind(from: Background, kind: Kind, blob?: string, maps?: GlobeMaps): Background | null {
   const first = from.kind === "color" ? from.color : from.kind === "gradient" ? from.colors[0]! : "#1e3a8a";
   switch (kind) {
     case "theme":
@@ -191,6 +250,8 @@ export function switchKind(from: Background, kind: Kind, blob?: string): Backgro
       return { kind: "snow", density: "medium", speed: "medium", settle: true };
     case "photo":
       return blob && isBlob(blob) ? { kind: "photo", blob, fit: "cover", fill: "#000000" } : null;
+    case "globe":
+      return maps ? { kind: "globe", ...maps } : null;
   }
 }
 
@@ -304,6 +365,8 @@ export function previewOf(b: Background): Preview {
       return through(NIGHT, 180);
     case "photo":
       return through([b.fill, b.fill], 180);
+    case "globe":
+      return through([SPACE, SPACE], 180);
   }
 }
 
@@ -329,6 +392,7 @@ function blobOf(v: unknown): string | undefined {
 
 /** An `Image` document as the picker offers it; `null` without a blob. */
 export function photoOf(d: { id: string; data: Record<string, unknown> }): Photo | null {
-  const blob = blobOf(d.data.blob);
+  // A WebP or GIF shows as its display copy (a JPEG or PNG) as Photos does.
+  const blob = blobOf(d.data.display) ?? blobOf(d.data.blob);
   return blob ? { id: d.id, blob, thumb: blobOf(d.data.thumb) ?? blob } : null;
 }

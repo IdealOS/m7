@@ -88,9 +88,37 @@ impl Desktop {
 
     /// Keep the top bar and overlays above every window.
     pub(super) fn restack(&mut self) {
-        for id in [TOP_BAR, MENU, SUBMENU, SWITCHER, DROP, prompt::PROMPT] {
+        // Desktop widgets go under every window, in the order they were in.
+        let widgets: Vec<NodeId> = self
+            .scene
+            .top_level()
+            .iter()
+            .copied()
+            .filter(|&id| wm::is_desktop_widget(&self.scene, id))
+            .collect();
+        for &id in widgets.iter().rev() {
+            self.scene.sink(id);
+        }
+        // But over the desktop itself and its photo.
+        for id in [DESKTOP_PHOTO, DESKTOP] {
+            self.scene.sink(id);
+        }
+        for id in [
+            TOP_BAR,
+            MENU,
+            SUBMENU,
+            SWITCHER,
+            shortcuts::SHORTCUTS,
+            DROP,
+            prompt::PROMPT,
+            prompt::PROMPT_LIST,
+        ] {
             if self.scene.node(id).is_some() {
                 self.scene.raise(id);
+            }
+            // A pie's second ring goes behind its first (`desktop/pie.rs`).
+            if id == SUBMENU && self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+                self.scene.raise(MENU);
             }
         }
     }
@@ -155,6 +183,7 @@ impl Desktop {
                 view.sel = None;
             }
             self.read_sels.remove(&old);
+            self.tell_selection(old);
             self.surface_input(old, protocol::surface::SurfaceInput::Focus { on: false });
         }
         self.focus = node;
@@ -179,6 +208,8 @@ impl Desktop {
                         || self.scroll_keys(id)
                         || (self.apps.listens_for_key(id)
                             && self.prop(id, "focusable") == Some(&Value::Bool(true)))
+                        || self.pressable(id)
+                        || self.edits(id).is_some()
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || (self.kind(id) == Some(NodeKind::Html) && self.html_links(id) > 0)
                         || matches!(
@@ -199,6 +230,15 @@ impl Desktop {
             .collect()
     }
 
+    /// Whether `id` is a container made one control (`onClick` and
+    /// `focusable: true` on a stack, the SDK's `pressable`): a Tab stop that
+    /// Enter and Space press, as a button.
+    pub(super) fn pressable(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), Some(NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Group))
+            && self.prop(id, "focusable") == Some(&Value::Bool(true))
+            && self.apps.listens_for_click(id)
+    }
+
     /// Whether `id` is a surface that takes no input (`input: false`).
     pub(super) fn inert(&self, id: NodeId) -> bool {
         self.kind(id) == Some(NodeKind::Surface) && self.prop(id, "input") == Some(&Value::Bool(false))
@@ -212,9 +252,15 @@ impl Desktop {
             && self.prop(id, "scroll_keys") == Some(&Value::Bool(true))
     }
 
-    /// The topmost visible window.
+    /// The topmost visible window: an app's, not a desktop widget, which never
+    /// has the keyboard (nor the keys that close, move or minimize the top window).
     pub(super) fn top_window(&self) -> Option<NodeId> {
-        self.scene.top_level().iter().rev().copied().find(|&id| wm::is_window(&self.scene, id))
+        self.scene
+            .top_level()
+            .iter()
+            .rev()
+            .copied()
+            .find(|&id| wm::is_window(&self.scene, id) && !wm::is_desktop_widget(&self.scene, id))
     }
 
     pub(super) fn move_focus(&mut self, back: bool) {
@@ -223,6 +269,12 @@ impl Desktop {
         // A page's links take Tab first.
         if let Some(f) = self.focus.filter(|&f| self.kind(f) == Some(NodeKind::Html))
             && self.tab_in_html(f, back)
+        {
+            return;
+        }
+        // And a canvas's objects.
+        if let Some(f) = self.focus.filter(|&f| self.edits(f).is_some())
+            && self.tab_on_canvas(f, back)
         {
             return;
         }
@@ -243,7 +295,92 @@ impl Desktop {
         if self.kind(n) == Some(NodeKind::Html) {
             let count = self.html_links(n);
             self.focus_link(n, if back { count - 1 } else { 0 });
+        } else if self.edits(n).is_some() {
+            // Onto a canvas's first object, unless some are selected.
+            if self.scene.selected_objects(n).is_empty() || at.is_some_and(|i| order[i] == n) {
+                self.set(n, json!({"_selected": []}));
+                self.tab_on_canvas(n, back);
+            }
+        } else {
+            self.show_focused(n);
         }
+    }
+
+    /// Scroll what `node` is in so it can be seen, if it can't be: the keyboard
+    /// moved the focus there.
+    fn show_focused(&mut self, node: NodeId) {
+        if let Some(&(r, _)) = self.scene.screen_rects().get(&node) {
+            self.reveal_in_scroll(node, 0.0, r.h, false);
+        }
+    }
+
+    /// Move the focus to the first widget in the next part of the window (a pane
+    /// of a split view), or the one before. False if it has just one.
+    pub(super) fn move_group(&mut self, back: bool) -> bool {
+        let Some(window) = self.top_window() else { return false };
+        let root = self.dialog_in(window).unwrap_or(window);
+        // Each pane with something to focus, in order, and its first such widget.
+        let mut panes: Vec<(Option<NodeId>, NodeId)> = Vec::new();
+        for n in self.focusable(root) {
+            let pane = self.pane_of(n, root);
+            if panes.iter().all(|(p, _)| *p != pane) {
+                panes.push((pane, n));
+            }
+        }
+        if panes.len() < 2 {
+            return false;
+        }
+        let here = self.focus.map(|f| self.pane_of(f, root));
+        let at = here.and_then(|h| panes.iter().position(|(p, _)| *p == h));
+        let next = match (at, back) {
+            (None, false) => 0,
+            (None, true) => panes.len() - 1,
+            (Some(i), false) => (i + 1) % panes.len(),
+            (Some(i), true) => (i + panes.len() - 1) % panes.len(),
+        };
+        self.set_focus(Some(panes[next].1));
+        self.show_focused(panes[next].1);
+        true
+    }
+
+    /// The pane of the innermost split view in `root` that `node` is in.
+    fn pane_of(&self, mut node: NodeId, root: NodeId) -> Option<NodeId> {
+        while node != root {
+            let parent = self.scene.parent(node)?;
+            if self.kind(parent) == Some(NodeKind::Split) {
+                return Some(node);
+            }
+            node = parent;
+        }
+        None
+    }
+
+    /// Scroll what the focus is in, or else what's under the pointer, by most of
+    /// its height. False if nothing there scrolls.
+    pub(super) fn scroll_page(&mut self, up: bool) -> bool {
+        // From the focus out, then whatever is under the pointer, topmost first.
+        let mut tries = Vec::new();
+        let mut at = self.focus.filter(|&f| self.scene.node(f).is_some());
+        while let Some(n) = at {
+            tries.push(n);
+            at = self.scene.parent(n);
+        }
+        let (x, y) = self.seat.cursor();
+        if let Some(window) = self.wm.window_at(&self.scene, x, y) {
+            let root = self.dialog_in(window).unwrap_or(window);
+            let under = self.scene.paint_order(root).into_iter().rev();
+            tries
+                .extend(under.filter(|(_, r, clip, ..)| r.intersect(clip).contains(x, y)).map(|(id, ..)| id));
+        }
+        let Some(view) = tries.into_iter().find(|&id| {
+            matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
+                && self.scroll_extent(id) > 0.0
+        }) else {
+            return false;
+        };
+        let height = self.scene.screen_rects().get(&view).map_or(0.0, |r| r.0.h);
+        self.scroll_by(view, if up { -0.9 } else { 0.9 } * height);
+        true
     }
 
     // --- Text --------------------------------------------------------------------

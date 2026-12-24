@@ -1,0 +1,121 @@
+#!/bin/sh
+# Spike M: how much memory is free on the Pi under a normal IdealOS session, and how
+# fast and how big small language models run there, for the PDF indexer
+# (docs/pdf-indexer-plan.md). Each model runs in llama-bench (tools/build-llama-bench)
+# on a ~1,000-token prompt, the size of one summary chunk, then writes 100 tokens,
+# about one chunk's summary. Its peak resident memory (VmHWM) and the least
+# MemAvailable while it ran are sampled from /proc.
+#
+# The models are fetched from Hugging Face once, into target/models, and checked
+# against the SHA-256 sums below:
+#   qwen3-0.6b-q8     Qwen3-0.6B Q8_0 (Qwen's own)  the plan's starting point
+#   qwen3-0.6b-q4     Qwen3-0.6B Q4_K_M (unsloth)   the same, at 4 bits
+#   qwen2.5-1.5b-q4   Qwen2.5-1.5B-Instruct Q4_K_M  the plan's old summarizer, to compare
+#
+# Needs this checkout's exclusive lease (tools/pi-claim): it's a benchmark. It leaves
+# llama-bench and the models (2.2 GB) in this checkout's /data directory on the Pi;
+# --clean removes them instead.
+#
+# --model NAME runs only that model (one of the names above).
+#
+# Usage: tools/pi-model-bench HOST [PORT] [--threads "4 2"] [--model NAME] [--clean]
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE='usage: tools/pi-model-bench HOST [PORT] [--threads "4 2"] [--model NAME] [--clean]'
+HOST="${1:?$USAGE}"
+shift
+PORT=22
+THREADS="4 2"
+CLEAN=0
+ONLY=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--threads) THREADS="${2:?$USAGE}"; shift 2 ;;
+	--model) ONLY="${2:?$USAGE}"; shift 2 ;;
+	--clean) CLEAN=1; shift ;;
+	[0-9]*) PORT="$1"; shift ;;
+	*) echo "$USAGE"; exit 1 ;;
+	esac
+done
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+DIR="$(owner_dir)/models"
+
+if [ "$CLEAN" = 1 ]; then
+	remote "rm -rf $(sh_quote "$DIR")"
+	echo "Removed $DIR on $HOST"
+	exit 0
+fi
+
+BENCH="$REPO/target/device/llama-bench"
+[ -x "$BENCH" ] || { echo "No $BENCH. Run: tools/build-llama-bench"; exit 1; }
+
+HF=https://huggingface.co
+# name file url sha256
+MODELS="qwen3-0.6b-q8 Qwen3-0.6B-Q8_0.gguf $HF/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+qwen3-0.6b-q4 Qwen3-0.6B-Q4_K_M.gguf $HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a
+qwen2.5-1.5b-q4 qwen2.5-1.5b-instruct-q4_k_m.gguf $HF/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+
+CACHE="$REPO/target/models"
+mkdir -p "$CACHE"
+echo "$MODELS" | while read -r _name file url sha; do
+	if [ -f "$CACHE/$file" ] && [ "$(shasum -a 256 "$CACHE/$file" | cut -d' ' -f1)" = "$sha" ]; then
+		continue
+	fi
+	echo "Fetching $file"
+	curl -fL --retry 4 -o "$CACHE/$file.part" "$url"
+	got="$(shasum -a 256 "$CACHE/$file.part" | cut -d' ' -f1)"
+	if [ "$got" != "$sha" ]; then
+		rm -f "$CACHE/$file.part"
+		echo "pi-model-bench: $file has SHA-256 $got, not $sha"
+		exit 1
+	fi
+	mv "$CACHE/$file.part" "$CACHE/$file"
+done
+
+# Copy what's missing or changed (rsync isn't on the device: compare sizes).
+remote "mkdir -p $(sh_quote "$DIR")"
+for f in "$BENCH" "$CACHE"/*.gguf; do
+	b="$(basename "$f")"
+	size="$(wc -c <"$f" | tr -d ' ')"
+	there="$(remote "if [ -f $(sh_quote "$DIR/$b") ]; then wc -c <$(sh_quote "$DIR/$b"); else echo 0; fi" </dev/null | tr -d ' ')"
+	if [ "$size" != "$there" ]; then
+		echo "Copying $b"
+		remote "cat >$(sh_quote "$DIR/$b.part") && mv $(sh_quote "$DIR/$b.part") $(sh_quote "$DIR/$b")" <"$f"
+	fi
+done
+remote "chmod +x $(sh_quote "$DIR/llama-bench")"
+
+echo "== The Pi before any model runs"
+# shellcheck disable=SC2016 # expanded on the device
+remote 'grep -E "^(MemTotal|MemAvailable|SwapTotal|SwapFree):" /proc/meminfo
+	echo "Largest processes (RSS, MB):"
+	for p in /proc/[0-9]*; do
+		r=$(awk "/^VmRSS:/ {print \$2}" "$p/status" 2>/dev/null) || continue
+		[ -n "$r" ] && printf "%s %s\n" "$r" "$(tr "\0" " " <"$p/cmdline" 2>/dev/null | cut -c1-60)"
+	done | sort -rn | head -12 | awk "{printf \"  %6.0f  \", \$1/1024; \$1=\"\"; print}"'
+
+echo "$MODELS" | while read -r name file _url _sha; do
+	[ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || continue
+	for t in $THREADS; do
+		echo "== $name, $t threads"
+		# Run llama-bench in the background and sample its peak RSS and the least
+		# MemAvailable every 0.2 s until it exits.
+		remote "cd $(sh_quote "$DIR")
+			./llama-bench -m $(sh_quote "$file") -p 1000 -n 100 -t $t -r 2 -o md >bench.out 2>bench.err &
+			pid=\$!
+			peak=0; least=\$(awk '/^MemAvailable:/ {print \$2}' /proc/meminfo)
+			while kill -0 \$pid 2>/dev/null; do
+				h=\$(awk '/^VmHWM:/ {print \$2}' /proc/\$pid/status 2>/dev/null || echo 0)
+				[ \"\${h:-0}\" -gt \$peak ] && peak=\$h
+				a=\$(awk '/^MemAvailable:/ {print \$2}' /proc/meminfo)
+				[ \"\$a\" -lt \$least ] && least=\$a
+				sleep 0.2
+			done
+			wait \$pid || { echo 'llama-bench failed:'; tail -5 bench.err; }
+			cat bench.out
+			echo \"peak RSS \$((peak / 1024)) MB; least MemAvailable \$((least / 1024)) MB\"
+			echo \"CPU \$((\$(cat /sys/class/thermal/thermal_zone0/temp) / 1000)) C, \$((\$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq) / 1000)) MHz now; throttled: \$(cat /sys/devices/platform/soc/soc:firmware/get_throttled 2>/dev/null || echo unknown)\"" </dev/null
+	done
+done
+echo "Left on $HOST: llama-bench and the models in $DIR (tools/pi-model-bench $HOST --clean removes them)"

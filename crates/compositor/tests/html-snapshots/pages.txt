@@ -1,4 +1,5 @@
-# The simplehtml corpus pages (crates/simplehtml/tests/corpus/) whose drawing
+# The HTML corpus pages (fixtures/html/corpus/), and stress pages
+# (fixtures/html/stress/, as stress/NAME), whose drawing
 # tests/html_snapshots.rs compares with a checked-in PNG: at least one of each
 # kind of page, not all of them, to keep the PNGs small. Add a line, then
 # write its PNG on the lavapipe runner (see the test's doc).
@@ -13,6 +14,7 @@ mail/email-boilerplate
 mail/hybrid
 mail/konsav-promotional
 mail/leemunroe-responsive
+mail/long-link
 mail/mailgun-alert
 mail/mailgun-billing
 mail/newsletter
@@ -42,3 +44,12 @@ feeds/rust-06
 store/calculator
 store/fractal
 store/weather
+editor/sample
+# The stress pages (fixtures/html/stress), as first-party pages.
+stress/cjk
+stress/corners
+stress/pictures
+stress/shadows
+stress/gradients
+stress/borders
+stress/mixed

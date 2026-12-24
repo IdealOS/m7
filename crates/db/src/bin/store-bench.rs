@@ -4,7 +4,7 @@
 //! [`db::Store`] with N synthetic emails (default 10,000, ~2 KB bodies, each
 //! linked to a Contact), then times what apps and services will do: writes,
 //! queries through the filter language and the Email schema's indexes, search,
-//! live query refreshes, history, undo, snapshots (and what a day's adds) and blobs. It prints Markdown,
+//! live query refreshes, history, undo, restore points (and what a day's adds) and blobs. It prints Markdown,
 //! and checks along the way that the copies agree. Run it on the Mac, in QEMU and
 //! on the Pi (`make pi-report` does) and compare.
 //!
@@ -12,9 +12,10 @@
 //! measures the store.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use db::{Blobs, Snapshots, Store, Watches};
+use db::export::Reader;
+use db::{Blobs, Points, Store, Watches};
 use protocol::db::{Direction, OrderBy, Query};
 use serde_json::{Map, Value, json};
 
@@ -24,6 +25,8 @@ struct Config {
     docs: usize,
     dir: PathBuf,
     keep: bool,
+    /// SQLite's own checkpoints, inside the commit that passes this many WAL pages.
+    autocheckpoint: Option<u32>,
 }
 
 fn config() -> Result<Config> {
@@ -31,6 +34,7 @@ fn config() -> Result<Config> {
         docs: 10_000,
         dir: std::env::temp_dir().join(format!("idealos-store-bench-{}", std::process::id())),
         keep: false,
+        autocheckpoint: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -39,8 +43,9 @@ fn config() -> Result<Config> {
             "--docs" => c.docs = value()?.parse()?,
             "--dir" => c.dir = value()?.into(),
             "--keep" => c.keep = true,
+            "--autocheckpoint" => c.autocheckpoint = Some(value()?.parse()?),
             "-h" | "--help" => {
-                println!("store-bench [--docs N] [--dir DIR] [--keep]");
+                println!("store-bench [--docs N] [--dir DIR] [--keep] [--autocheckpoint PAGES]");
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument {other}").into()),
@@ -138,13 +143,21 @@ impl Samples {
         let total: Duration = self.0.iter().sum();
         let rate = self.0.len() as f64 / total.as_secs_f64().max(1e-9);
         format!(
-            "| {name} | {} | {} | {} | {rate:.0}/s |",
+            "| {name} | {} | {} | {} | {} | {} | {rate:.0}/s |",
             self.0.len(),
             ms(self.pct(0.5)),
-            ms(self.pct(0.99))
+            ms(self.pct(0.99)),
+            ms(self.pct(1.0)),
+            self.0.iter().filter(|d| **d > SLOW).count(),
         )
     }
 }
+
+/// The pause between paced writes.
+const PACE: Duration = Duration::from_millis(50);
+
+/// Slow enough for a person to notice what waits for it.
+const SLOW: Duration = Duration::from_millis(50);
 
 fn ms(d: Duration) -> String {
     format!("{:.3} ms", d.as_secs_f64() * 1000.0)
@@ -177,7 +190,12 @@ struct Report {
 fn run(c: &Config) -> Result<Report> {
     std::fs::create_dir_all(&c.dir)?;
     let mut store = Store::open(&c.dir.join("bench.db"))?;
-    let snapshots = Snapshots::new(c.dir.join("snapshots"))?;
+    match c.autocheckpoint {
+        Some(pages) => store.connection().pragma_update(None, "wal_autocheckpoint", pages)?,
+        // As dbd does.
+        None => store.checkpoint_in_background(db::checkpoint::Limits::default())?,
+    }
+    let mut points = Points::open(&c.dir.join("points"))?;
     let blobs = Blobs::new(c.dir.join("blobs"))?;
     let mut rng = Rng(0x005e_ed0f_d0c5);
     let mut out = Vec::new();
@@ -190,8 +208,8 @@ fn run(c: &Config) -> Result<Report> {
         std::env::consts::ARCH
     ));
     out.push(String::new());
-    out.push("| Store operation | Count | p50 | p99 | Throughput |".into());
-    out.push("| --- | --- | --- | --- | --- |".into());
+    out.push("| Store operation | Count | p50 | p99 | Longest | Over 50 ms | Throughput |".into());
+    out.push("| --- | --- | --- | --- | --- | --- | --- |".into());
 
     // Writes: each a change set of its own, as apps make them.
     let contacts: Vec<String> = PEOPLE
@@ -220,6 +238,16 @@ fn run(c: &Config) -> Result<Report> {
         updated.push(id);
     }
     out.push(updates.row("Update (mark read, relabel)"));
+    // The same with the store idle in between, as it mostly is for a person: what
+    // they'd wait, where the rows above write as fast as the disk allows.
+    let mut paced = Samples::default();
+    for i in 0..500.min(c.docs) {
+        std::thread::sleep(PACE);
+        let id = &ids[rng.below(ids.len())];
+        let patch = json!({"read": i % 2 == 0, "labels": ["INBOX", format!("Paced{i}")]});
+        paced.time(|| store.update(id, patch.as_object().expect("object"), "bench"))?;
+    }
+    out.push(paced.row("Update, 20 a second"));
 
     // History and undo on documents that have changed.
     let mut reads = Samples::default();
@@ -244,13 +272,14 @@ fn run(c: &Config) -> Result<Report> {
             &store,
             k,
             query(json!({"from.address": format!("{who}@example.com"), "read": false})),
+            &mut |_, _| {},
         )?;
     }
     let mut each = Samples::default();
     for _ in 0..200 {
         let id = &ids[rng.below(ids.len())];
         store.update(id, json!({"read": rng.chance(50)}).as_object().expect("object"), "bench")?;
-        each.time(|| watches.refresh(&store))?;
+        each.time(|| watches.refresh(&store, &mut |_, _| {}))?;
     }
     out.push(each.row("Refresh 20 live queries after 1 write"));
     let mut batched = Samples::default();
@@ -259,7 +288,7 @@ fn run(c: &Config) -> Result<Report> {
             let id = &ids[rng.below(ids.len())];
             store.update(id, json!({"read": rng.chance(50)}).as_object().expect("object"), "bench")?;
         }
-        batched.time(|| watches.refresh(&store))?;
+        batched.time(|| watches.refresh(&store, &mut |_, _| {}))?;
     }
     out.push(batched.row("Refresh 20 live queries after 50 writes"));
     let (checked, reran) = watches.stats();
@@ -289,25 +318,21 @@ fn run(c: &Config) -> Result<Report> {
     }
     let (t, n) = median(|| Ok(store.links(&contacts[0])?.1.len()))?;
     out.push(format!("| Backlinks of one Contact | {n} | {} |", ms(t)));
-    let (t, hits) = median(|| Ok(store.search(RARE_WORD, Some("Email"), 50)?))?;
+    let (t, hits) = median(|| Ok(store.search(RARE_WORD, Some("Email"), 50, &[])?))?;
     out.push(format!("| Search: one rare word | {} | {} |", hits.len(), ms(t)));
-    let (t, hits2) = median(|| Ok(store.search("quarterly budget", Some("Email"), 50)?))?;
+    let (t, hits2) = median(|| Ok(store.search("quarterly budget", Some("Email"), 50, &[])?))?;
     out.push(format!("| Search: two common words, top 50 | {} | {} |", hits2.len(), ms(t)));
 
-    // Snapshots and blobs.
+    // Restore points and blobs.
     out.push(String::new());
     let mb = |n: u64| n as f64 / 1e6;
     let db_bytes = store.file_bytes()?;
+    let mut reader = Reader::open(&c.dir.join("bench.db"))?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
     let start = Instant::now();
-    let whole = c.dir.join("whole-copy.db");
-    store.connection().execute("VACUUM INTO ?1", [whole.to_str().ok_or("the directory isn't UTF-8")?])?;
-    let copied = start.elapsed();
-    let whole_bytes = std::fs::metadata(&whole)?.len();
-    std::fs::remove_file(&whole)?;
-    let start = Instant::now();
-    let snap = snapshots.take(&store)?;
+    let first = reader.read(|live| points.take(live, &[], now))?.ok_or("no first restore point")?;
     let took = start.elapsed();
-    let first_bytes = snapshots.store_bytes();
+    let first_bytes = points.bytes()?;
     // A day later: 1% more emails, 2% relabelled (a quiet day in a real mailbox).
     let more = (c.docs / 100).max(1);
     for i in c.docs..c.docs + more {
@@ -318,40 +343,25 @@ fn run(c: &Config) -> Result<Report> {
         store.update(&id, json!({"labels": ["INBOX", "Day2"]}).as_object().expect("object"), "bench")?;
     }
     let start = Instant::now();
-    let next = snapshots.take(&store)?;
+    let next = reader.read(|live| points.take(live, &[], now + 1))?;
     let took_next = start.elapsed();
-    let next_bytes = snapshots.store_bytes() - first_bytes;
     let start = Instant::now();
-    let listed = snapshots.list()?.len();
-    let listing = start.elapsed();
-    let start = Instant::now();
-    let exported = snapshots.export(&snap.name, &mut std::io::sink(), &mut |_| {})?;
-    let wrote = start.elapsed();
-    let start = Instant::now();
-    snapshots.restore(&mut store, &snap.name)?;
-    let restored = start.elapsed();
+    let back = store.go_back(&points.read(first.taken, None)?, None, "bench")?;
+    let went_back = start.elapsed();
     out.push(format!(
-        "Snapshot of a {:.1} MB database: a whole copy (`VACUUM INTO`) is {:.1} MB in {}; the first page \
-         snapshot stores {:.1} MB in {}, and one a day later ({more} new emails, {} relabelled) adds {:.1} MB in {}.",
+        "Restore point of a {:.1} MB database, mail included (dbd leaves mail out): {:.1} MB in {}; one a day \
+         later ({more} new emails, {} relabelled) takes {}. Going back to the first changes {} \
+         documents in {}.",
         mb(db_bytes),
-        mb(whole_bytes),
-        ms(copied),
         mb(first_bytes),
         ms(took),
         (c.docs / 50).max(1),
-        mb(next_bytes),
         ms(took_next),
+        back.changed,
+        ms(went_back),
     ));
-    out.push(format!(
-        "Listing the {listed} snapshots with what each costs: {}. Writing one out as a file ({:.1} MB, as \
-         backups do): {}; restore (which first snapshots the current state): {}.",
-        ms(listing),
-        mb(exported),
-        ms(wrote),
-        ms(restored)
-    ));
-    if next.name == snap.name {
-        problems.push("the second snapshot didn't see the day's changes".into());
+    if next.is_none() {
+        problems.push("the second restore point didn't see the day's changes".into());
     }
     let blob: Vec<u8> =
         (0..32 * 1024 * 1024u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
@@ -432,7 +442,7 @@ mod tests {
     #[test]
     fn a_small_run_finds_no_problems() {
         let dir = std::env::temp_dir().join(format!("idealos-store-bench-test-{}", std::process::id()));
-        let report = run(&Config { docs: 300, dir: dir.clone(), keep: false }).unwrap();
+        let report = run(&Config { docs: 300, dir: dir.clone(), keep: false, autocheckpoint: None }).unwrap();
         assert!(report.problems.is_empty(), "{:?}", report.problems);
         assert!(report.lines.iter().any(|l| l.starts_with("| Store operation |")));
         assert!(!dir.exists(), "cleaned up");

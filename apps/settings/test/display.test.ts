@@ -4,7 +4,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  COLOR_CORRECTION_KEY,
+  correctionNote,
   CANDY_CANE_KEY,
+  PIE_MENU_KEY,
+  GPU_OVERLAP_KEY,
+  gpuOverlapOn,
+  BACKGROUND_PLANE_KEY,
+  backgroundPlaneOn,
+  MINIMIZE_CHOICES,
+  MINIMIZE_EFFECT_KEY,
+  minimizeEffect,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -30,8 +40,44 @@ test("the key is the one the compositor follows", () => {
   assert.equal(WINDOW_SHADOWS_KEY, "display.window_shadows");
 });
 
+test("windows minimize with Scale unless the setting says Genie, as the compositor reads it", () => {
+  assert.equal(MINIMIZE_EFFECT_KEY, "appearance.minimize_effect");
+  assert.equal(minimizeEffect(undefined), "scale");
+  assert.equal(minimizeEffect("genie"), "genie");
+  assert.equal(minimizeEffect("Genie"), "scale");
+  assert.deepEqual(
+    MINIMIZE_CHOICES.map(([v]) => v),
+    ["scale", "genie"],
+  );
+});
+
+test("the GPU overlap key is the one the compositor follows", () => {
+  assert.equal(GPU_OVERLAP_KEY, "display.gpu_overlap");
+});
+
+test("the GPU overlap is on until a setting turns it off", () => {
+  assert.equal(gpuOverlapOn(undefined), true);
+  assert.equal(gpuOverlapOn({ data: { value: true } }), true);
+  assert.equal(gpuOverlapOn({ data: { value: false } }), false);
+  // The compositor takes anything but `true` as off, so the toggle must too.
+  assert.equal(gpuOverlapOn({ data: { value: "yes" } }), false);
+});
+
+test("the background plane key is the one the compositor follows", () => {
+  assert.equal(BACKGROUND_PLANE_KEY, "display.background_plane");
+});
+
+test("the background plane is on until a setting turns it off", () => {
+  assert.equal(backgroundPlaneOn(undefined), true);
+  assert.equal(backgroundPlaneOn({ data: { value: true } }), true);
+  assert.equal(backgroundPlaneOn({ data: { value: false } }), false);
+  // The compositor takes anything but `true` as off, so the toggle must too.
+  assert.equal(backgroundPlaneOn({ data: { value: "yes" } }), false);
+});
+
 test("the candy-cane title bar key is the one the compositor follows", () => {
   assert.equal(CANDY_CANE_KEY, "appearance.candy_cane_title_bars");
+  assert.equal(PIE_MENU_KEY, "desktop.pie_menu");
 });
 
 test("the display sleeps after ten minutes until a setting says otherwise", () => {
@@ -56,7 +102,12 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
+});
+
+test("a monitor's note says whether there's anything to correct", () => {
+  assert.match(correctionNote("LG HDR WQHD", true), /LG HDR WQHD/);
+  assert.match(correctionNote("Dell", false), /nothing to correct/);
 });

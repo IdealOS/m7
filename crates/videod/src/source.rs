@@ -1,5 +1,5 @@
-//! Where decoded frames come from: the Pi 4's hardware decoder ([`Hardware`]), or in
-//! tests a stand-in that writes frames itself ([`fake`]). Either way the frames are
+//! Where decoded frames come from: the Pi 4's hardware decoders ([`Hardware`] for H.264,
+//! [`Hevc`] for H.265), or in tests a stand-in that writes frames itself ([`fake`]). Either way the frames are
 //! a fixed set of buffers, shared as dma-bufs (or files, in tests), each handed out
 //! with [`Polled::Frame`] and given back with [`Source::requeue`].
 
@@ -13,7 +13,7 @@ use crate::stream::Demux;
 
 /// How the frame buffers are laid out: NV12, luma rows `stride` bytes apart from
 /// the start, chroma at `chroma_offset`, the picture `width` x `height` from the
-/// top left.
+/// top left. Or in columns, `stride` wide, each with its chroma at `chroma_offset`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
     pub width: u32,
@@ -21,6 +21,17 @@ pub struct Layout {
     pub stride: u32,
     pub chroma_offset: u32,
     pub colour: Colour,
+    pub columns: Option<Columns>,
+}
+
+/// Frames in columns [`protocol::surface::COLUMN`] bytes wide, as the H.265 decoder
+/// writes them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Columns {
+    /// Three 10-bit samples to a little-endian 32-bit word, rather than 8-bit samples.
+    pub ten: bool,
+    /// Rows from the start of one column to the next.
+    pub rows: u32,
 }
 
 /// What [`Source::poll`] found.
@@ -43,12 +54,17 @@ pub trait Source {
     fn poll(&mut self, wait: Duration) -> Result<Polled, String>;
     /// Give buffer `index` back to decode into.
     fn requeue(&mut self, index: u32) -> Result<(), String>;
+    /// Get ready to [`Source::seek`], which is to follow: whether it is, and if not, to be
+    /// asked again. It may need buffers given back first.
+    fn settle(&mut self) -> Result<bool, String> {
+        Ok(true)
+    }
     /// Go on from the keyframe at or before frame `frame`: frames decoded before
     /// never come out. The number of the frame it landed on.
     fn seek(&mut self, frame: u32) -> Result<u32, String>;
 }
 
-/// Makes the source for a stream: [`Hardware::open`] on the device. An error means
+/// Makes the source for a stream: [`hardware`] on the device. An error means
 /// there's no decoder to use.
 pub type MakeSource = Arc<dyn Fn(Box<dyn Demux>) -> Result<Box<dyn Source>, String> + Send + Sync>;
 
@@ -64,11 +80,17 @@ pub fn colour(colorspace: u32, ycbcr_enc: u32, quantization: u32) -> Colour {
     Colour { matrix: if bt601 { Matrix::Bt601 } else { Matrix::Bt709 }, full_range }
 }
 
+/// The Pi's decoder for `demux`'s kind of video.
 #[cfg(target_os = "linux")]
-pub use hardware::Hardware;
+pub fn hardware(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+    match demux.codec() {
+        crate::stream::Codec::H264 => h264::Hardware::open(demux),
+        crate::stream::Codec::H265 => h265::Hevc::open(demux),
+    }
+}
 
 #[cfg(target_os = "linux")]
-mod hardware {
+mod h264 {
     use std::time::Duration;
 
     use v4l2::DeviceEvent;
@@ -153,6 +175,7 @@ mod hardware {
                 stride: f.bytesperline,
                 chroma_offset: f.bytesperline * f.height,
                 colour: colour(f.colorspace, f.ycbcr_enc, f.quantization),
+                columns: None,
             };
             log::info!(
                 "videod: decoding {}x{} (coded {}x{}, pitch {}) into {} buffers",
@@ -208,6 +231,165 @@ mod hardware {
             self.generation += 1;
             self.pending = None;
             self.fed = 0;
+            self.drained = false;
+            Ok(at)
+        }
+    }
+}
+
+/// The colour matrix and range an H.265 stream's own codes name (H.273), or why it
+/// can't be shown: high dynamic range needs its brightness mapped to the display's.
+pub fn hevc_colour(c: &hevc::params::Colour) -> Result<Colour, String> {
+    const PQ: u8 = 16;
+    const HLG: u8 = 18;
+    if matches!(c.transfer, PQ | HLG) {
+        return Err("HDR video can't be shown yet".into());
+    }
+    let matrix = if matches!(c.matrix, 5 | 6) { Matrix::Bt601 } else { Matrix::Bt709 };
+    Ok(Colour { matrix, full_range: c.full_range })
+}
+
+#[cfg(target_os = "linux")]
+mod h265 {
+    use std::time::Duration;
+
+    use protocol::surface::{COLUMN, MAX_BUFFERS};
+    use v4l2::hevc_decoder::HevcDecoder;
+
+    use super::{Columns, Layout, Polled, Source, hevc_colour};
+    use crate::stream::Demux;
+
+    /// Buffers beyond what the decoder needs: one on screen, one the compositor may
+    /// still be reading, and two decoded ahead.
+    const EXTRA_BUFFERS: u32 = 4;
+
+    /// The Pi 4's `rpi-hevc-dec` H.265 decoder, fed one access unit a picture.
+    pub struct Hevc {
+        demux: Box<dyn Demux>,
+        dec: HevcDecoder,
+        /// An access unit the decoder had no room for yet.
+        pending: Option<Vec<u8>>,
+        fed: u64,
+        /// The demuxer has given its last.
+        drained: bool,
+        ready: bool,
+        errors: u32,
+    }
+
+    impl Hevc {
+        pub fn open(mut demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
+            // The parameters come with the first picture.
+            let first = demux.next_unit()?.ok_or("its video has no pictures")?;
+            let mut stream = hevc::Sequence::new();
+            for unit in hevc::nal::in_stream(&first) {
+                stream.parameters(&first[unit]).map_err(|e| e.to_string())?;
+            }
+            let dec = HevcDecoder::open(stream)?;
+            hevc_colour(&dec.sps().colour)?;
+            Ok(Box::new(Hevc {
+                demux,
+                dec,
+                pending: Some(first),
+                fed: 0,
+                drained: false,
+                ready: false,
+                errors: 0,
+            }))
+        }
+
+        fn setup(&mut self) -> Result<Polled, String> {
+            let l = self.dec.layout();
+            let (left, top, width, height) = l.visible;
+            if (left, top) != (0, 0) {
+                return Err(format!("a picture at ({left}, {top}), not the corner"));
+            }
+            let count = (self.dec.min_buffers() + EXTRA_BUFFERS).min(MAX_BUFFERS);
+            let buffers = self.dec.start_capture(count)?;
+            self.ready = true;
+            log::info!(
+                "videod: decoding H.265 {width}x{height}{} into {} buffers of {} bytes",
+                if l.ten { " 10-bit" } else { "" },
+                buffers.len(),
+                l.bytes
+            );
+            let layout = Layout {
+                // An odd edge row or column isn't shown: chroma is half of each side.
+                width: width & !1,
+                height: height & !1,
+                stride: COLUMN,
+                chroma_offset: l.luma_rows * COLUMN,
+                colour: hevc_colour(&self.dec.sps().colour)?,
+                columns: Some(Columns { ten: l.ten, rows: l.column_rows }),
+            };
+            Ok(Polled::Ready { layout, buffers })
+        }
+
+        fn feed(&mut self) -> Result<(), String> {
+            while !self.drained {
+                let unit = match self.pending.take() {
+                    Some(u) => u,
+                    None => match self.demux.next_unit()? {
+                        Some(u) => u,
+                        None => {
+                            self.drained = true;
+                            break;
+                        }
+                    },
+                };
+                if !self.dec.feed(&unit, &hevc::nal::in_stream(&unit), self.fed)? {
+                    self.pending = Some(unit);
+                    return Ok(());
+                }
+                self.fed += 1;
+            }
+            self.dec.stop();
+            Ok(())
+        }
+    }
+
+    impl Source for Hevc {
+        fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
+            if !self.ready {
+                return self.setup();
+            }
+            self.feed()?;
+            let frame = self.dec.frame()?;
+            if self.dec.errors > self.errors {
+                self.errors = self.dec.errors;
+                let why = self.dec.last_error.as_deref().unwrap_or_default();
+                log::warn!("videod: {} H.265 pictures lost: {why}", self.errors);
+            }
+            if let Some(f) = frame {
+                return Ok(Polled::Frame { index: f.index });
+            }
+            if self.dec.finished() {
+                return Ok(Polled::Ended);
+            }
+            // Writable once there's room, which is only of interest with a unit waiting.
+            let events = if self.pending.is_some() { libc::POLLIN | libc::POLLOUT } else { libc::POLLIN };
+            let mut p = libc::pollfd { fd: self.dec.fd(), events, revents: 0 };
+            let ms = wait.as_millis().clamp(1, 100) as i32;
+            // SAFETY: one valid pollfd.
+            let r = unsafe { libc::poll(&mut p, 1, ms) };
+            // Nothing queued (every buffer is out) is POLLERR at once; don't spin on it.
+            if r > 0 && p.revents & libc::POLLERR != 0 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(Polled::Idle)
+        }
+
+        fn requeue(&mut self, index: u32) -> Result<(), String> {
+            self.dec.requeue(index)
+        }
+
+        fn settle(&mut self) -> Result<bool, String> {
+            if self.ready { self.dec.settle() } else { Ok(true) }
+        }
+
+        fn seek(&mut self, frame: u32) -> Result<u32, String> {
+            let at = self.demux.seek(frame)?;
+            self.dec.seek()?;
+            self.pending = None;
             self.drained = false;
             Ok(at)
         }
@@ -289,6 +471,7 @@ pub mod fake {
                     stride: WIDTH,
                     chroma_offset: WIDTH * HEIGHT,
                     colour: Colour::default(),
+                    columns: None,
                 };
                 let buffers = self.buffers.iter().map(|f| f.try_clone().map(OwnedFd::from));
                 return Ok(Polled::Ready {
@@ -344,5 +527,15 @@ mod tests {
         assert_eq!(colour(1, 0, 0), c(Matrix::Bt601, false), "SMPTE170M");
         assert_eq!(colour(7, 0, 0), c(Matrix::Bt601, true), "JPEG");
         assert_eq!(colour(3, 1, 1), c(Matrix::Bt601, true), "said outright");
+    }
+
+    #[test]
+    fn an_h265_streams_colours_are_read_and_hdr_refused() {
+        let c = |transfer, matrix| {
+            hevc_colour(&hevc::params::Colour { full_range: false, primaries: 2, transfer, matrix })
+        };
+        assert_eq!(c(2, 2).map(|c| c.matrix), Ok(Matrix::Bt709), "unsaid: HD's");
+        assert_eq!(c(6, 6).map(|c| c.matrix), Ok(Matrix::Bt601));
+        assert!(c(16, 9).is_err() && c(18, 9).is_err(), "PQ and HLG");
     }
 }

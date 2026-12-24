@@ -5,10 +5,11 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc, Progress } from "@idealos/sdk";
+import type { Doc, PasteEvent, Progress, printing } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
+import { inviteOf, type Invite } from "./invite.ts";
 
 /** An email address, with the name shown for it. */
 export interface Address {
@@ -29,6 +30,9 @@ export interface Thread {
   labels: string[];
   attachments: boolean;
 }
+
+/** Whether thread `t` has label `id`; it's "UNREAD" while any of its mail is. */
+export const inLabels = (t: Thread, id: string): boolean => (id === "UNREAD" ? t.unread > 0 : t.labels.includes(id));
 
 export interface Attachment {
   name: string;
@@ -56,8 +60,12 @@ export interface Email {
   sendError: string;
   /** The user asked to see the pictures its HTML loads from the web. */
   showWebImages: boolean;
+  /** What kind of mail the language model said it is, when asked: "" if not. */
+  category: string;
   /** Those pictures, once maild has fetched them: blob hashes by URL. */
   webImages: Record<string, string>;
+  /** The meeting invite in it, if it has one. */
+  invite: Invite | null;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -117,7 +125,9 @@ export function emailOf(doc: Doc): Email {
     outbox: d.outbox === true,
     sendError: str(d.sendError),
     showWebImages: d.showWebImages === true,
+    category: str(d.category),
     webImages: htmlImages(d.webImages),
+    invite: inviteOf(d.invite),
   };
 }
 
@@ -150,7 +160,7 @@ export function storageText(account: Doc | undefined): string {
 /** What the status line says, from the account's document (none: no account)
  * and how far a sync has got, which maild tells as it goes (`mail.watch`). */
 export function statusText(account: Doc | undefined, now: number, progress?: Progress | null): string {
-  if (!account || account.data.signedOut === true) return "Not signed in. Run osctl mail login on a computer with a browser.";
+  if (!account || account.data.signedOut === true) return "Not signed in. Sign in to Gmail in Settings, Mail.";
   const p = progress;
   if (account.data.syncing === true) return p && p.total ? `Syncing ${p.done} of ${p.total}…` : "Syncing…";
   if (str(account.data.error)) return `Couldn't sync: ${str(account.data.error)}`;
@@ -159,6 +169,14 @@ export function statusText(account: Doc | undefined, now: number, progress?: Pro
 }
 
 /** A place mail is shown from: one of Gmail's own, or a label of the user's. */
+/** What to say when Gmail refused a change since `since` (ms since the epoch):
+ * maild has put the thread back as it was. "" if it hasn't. */
+export function refusedText(account: Doc | undefined, since: number): string {
+  const r = account?.data.refused as { at?: unknown; subject?: unknown; why?: unknown } | undefined;
+  if (!r || num(r.at) <= since) return "";
+  return `Gmail refused the change to “${str(r.subject) || "(no subject)"}”, so it was put back: ${str(r.why)}`;
+}
+
 /** What to show when one of the window's live queries ended with an error (its
  * list would otherwise just stay empty); "" when none did. */
 export function loadProblem(errors: readonly (Error | undefined)[]): string {
@@ -215,10 +233,46 @@ export function inMailbox(t: Thread, m: Mailbox): boolean {
   return m.label === undefined || t.labels.includes(m.label);
 }
 
-/** How many threads in `m` have unread mail. */
-export function unreadIn(threads: readonly Thread[], m: Mailbox): number {
-  return threads.filter((t) => t.unread > 0 && inMailbox(t, m)).length;
+/** The mailbox to show thread `t` in, for an email opened in Mail from
+ * elsewhere: `current` if it's there, or else the first of `boxes` it's in
+ * (the Inbox, Sent, All Mail, Spam, Trash). */
+export function boxFor(t: Thread, current: Mailbox, boxes: readonly Mailbox[]): Mailbox {
+  return inMailbox(t, current) ? current : (boxes.find((b) => inMailbox(t, b)) ?? current);
 }
+
+/** How many threads each of `boxes` has with unread mail, by its key,
+ * counted in one pass over the threads. */
+export function unreadCounts(threads: readonly Thread[], boxes: readonly Mailbox[]): ReadonlyMap<string, number> {
+  const labels = new Map<string, number>();
+  const more = (key: string) => labels.set(key, (labels.get(key) ?? 0) + 1);
+  let all = 0;
+  for (const t of threads) {
+    if (t.unread === 0) continue;
+    if (t.labels.includes("TRASH") || t.labels.includes("SPAM")) {
+      // These show only in their own.
+      for (const l of ["TRASH", "SPAM"]) if (t.labels.includes(l)) more(l);
+      continue;
+    }
+    all++;
+    for (const l of t.labels) more(l);
+  }
+  return new Map(boxes.map((b) => [b.key, b.label === undefined ? all : (labels.get(b.label) ?? 0)]));
+}
+
+/** `threadOf`, the same thread each time for the same document: a live query
+ * keeps the documents that didn't change, and thousands needn't be read again. */
+export function threadReader(): (doc: Doc) => Thread {
+  const read = new WeakMap<Doc, Thread>();
+  return (doc) => {
+    let t = read.get(doc);
+    if (!t) read.set(doc, (t = threadOf(doc)));
+    return t;
+  };
+}
+
+/** What an email's HTML goes with, to fetch it again only when it may have
+ * changed: reading, labelling or starring an email leaves it as it was. */
+export const htmlKey = (e: Email): string => JSON.stringify([e.id, e.outbox, e.truncated, e.text]);
 
 /** The words of a search, lowercased. */
 export const words = (search: string): string[] => search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -309,7 +363,67 @@ export interface Draft {
   replyTo?: string;
   /** That email's thread. */
   threadId?: string;
+  /** Files sent with it: pictures and files pasted in. */
+  attachments?: DraftFile[];
 }
+
+/** A file sent with a draft, by the blob db holds it in. */
+export interface DraftFile {
+  name: string;
+  type: string;
+  /** The blob's hash. */
+  blob: string;
+  /** Its bytes, if known (maild finds out when it sends). */
+  size?: number;
+}
+
+/** Most files sent with one message (as maild takes). */
+export const MAX_DRAFT_FILES = 20;
+
+/** File name endings for the picture types the clipboard holds. */
+const PICTURE_ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
+/** `name`, or with " 2", " 3", … before its ending if `taken` has it already. */
+export function freeName(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 2; ; n++) if (!taken.includes(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
+}
+
+/** The files a paste adds to draft files `have`: its picture, if it has one,
+ * named for its type ("Picture.jpg"), and its files (copied in Files), by
+ * their names. Only as many as there's room for. */
+export function pastedFiles(e: PasteEvent, have: readonly DraftFile[]): DraftFile[] {
+  const added: DraftFile[] = [];
+  const names = () => [...have, ...added].map((f) => f.name);
+  if (e.image) {
+    const end = PICTURE_ENDINGS[e.image.mime] ?? "img";
+    added.push({ name: freeName(`Picture.${end}`, names()), type: e.image.mime, blob: e.image.blob });
+  }
+  for (const f of e.files ?? []) {
+    added.push({ name: freeName(f.name, names()), type: f.mime, blob: f.blob, size: f.size });
+  }
+  return added.slice(0, Math.max(0, MAX_DRAFT_FILES - have.length));
+}
+
+/** How big messages' text can be, as shares of the size they ask for. */
+export const TEXT_SCALES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+
+/** A text size as it was stored, or 1 if that's none of them. */
+export const textScaleFrom = (v: unknown): number => (typeof v === "number" && TEXT_SCALES.includes(v) ? v : 1);
+
+/** The size `by` steps from `scale`, staying at the last one. */
+export const nextTextScale = (scale: number, by: number): number =>
+  TEXT_SCALES[Math.max(0, Math.min(TEXT_SCALES.length - 1, TEXT_SCALES.indexOf(scale) + by))];
+
+/** Whether the user wrote anything in draft `d`, which started as `start`. */
+export const edited = (d: Draft, start: Draft): boolean =>
+  d.to !== start.to ||
+  d.cc !== start.cc ||
+  d.subject !== start.subject ||
+  d.text !== start.text ||
+  (d.attachments?.length ?? 0) !== (start.attachments?.length ?? 0);
 
 export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
 
@@ -422,7 +536,31 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
     read: true,
   };
   if (d.replyTo) data.replyTo = { $link: d.replyTo };
+  if (d.attachments?.length) {
+    data.attachments = d.attachments.map((f) => ({
+      name: f.name,
+      type: f.type,
+      ...(f.size === undefined ? {} : { size: f.size }),
+      blob: { $blob: f.blob },
+    }));
+  }
   return { data };
+}
+
+/** `e` to print: its sender, recipients and date above its HTML (`tree`, with its
+ * pictures), or its text if it has none. */
+export function printPage(e: Email, tree: unknown, images: Record<string, string>): printing.PrintPage {
+  const line = (label: string, text: string) => (text ? [{ label, text }] : []);
+  return {
+    title: e.subject || "(no subject)",
+    heading: [
+      ...line("From:", formatAddress(e.from)),
+      ...line("To:", e.to.map(formatAddress).join(", ")),
+      ...line("Cc:", e.cc.map(formatAddress).join(", ")),
+      ...line("Date:", fullDate(e.date)),
+    ],
+    ...(tree ? { html: tree, images } : { text: e.text || "(no text)" }),
+  };
 }
 
 /** Whether an HTML tree (a `simplehtml` Doc, as JSON) shows any picture from
@@ -435,4 +573,68 @@ export function hasWebPictures(tree: unknown): boolean {
     const src = (n as { kind?: { Image?: { src?: unknown } } } | null)?.kind?.Image?.src;
     return typeof src === "object" && src !== null && typeof (src as { Remote?: unknown }).Remote === "string";
   });
+}
+
+/** The categories the language model sorts mail into, as Mail shows them. */
+export const CATEGORY_NAMES: Record<string, string> = {
+  personal: "Personal",
+  social: "Social",
+  promotions: "Promotions",
+  updates: "Updates",
+  forums: "Forums",
+};
+
+/** What modeld's classify_email reads of an email. */
+export function classifyParams(e: Email): { from: string; subject: string; text: string } {
+  const from = e.from.name ? `${e.from.name} <${e.from.address}>` : `<${e.from.address}>`;
+  // modeld reads only the start; no need to send a long one whole.
+  return { from, subject: e.subject, text: e.text.slice(0, 6000) };
+}
+
+/** What modeld's summarize reads of an email: its subject as a title, then its text. */
+export function summarizeParams(e: Email): { text: string } {
+  return { text: `${e.subject}\n\n${e.text}`.trim().slice(0, 6000) };
+}
+
+/** What to say when summarizing fails, by its error code. */
+export function summaryFailure(code: string | undefined, message: string): string {
+  return code === "no_model" || code === "low_memory" || code === "not_found" || code === "no_such_service"
+    ? classifyFailure(code, message).replace("so mail can't be classified", "so mail can't be summarized")
+    : `This message couldn't be summarized: ${message}`;
+}
+
+/** Whether an attachment opens from Mail: a PDF, which maild fetches and
+ * importd imports as a Document (once) for the Reader to show. */
+export function opensInReader(a: Attachment): boolean {
+  return a.type.toLowerCase() === "application/pdf" || a.name.toLowerCase().endsWith(".pdf");
+}
+
+/** What to say when opening an attachment fails, by its error code. */
+export function openFailure(name: string, code: string | undefined, message: string): string {
+  switch (code) {
+    case "busy":
+      return `${name} can't be opened while an import is running. Try again when it's done.`;
+    case "no_such_service":
+      return `${name} can't be opened: the import service isn't running.`;
+    case "not_connected":
+    case "unreachable":
+      return `${name} couldn't be fetched from Gmail: ${message}`;
+    default:
+      return `${name} couldn't be opened: ${message}`;
+  }
+}
+
+/** What to say when classifying fails, by its error code. */
+export function classifyFailure(code: string | undefined, message: string): string {
+  switch (code) {
+    case "no_model":
+      return "No language model is installed, so mail can't be classified.";
+    case "low_memory":
+      return "There isn't enough free memory to load the language model now.";
+    case "not_found":
+    case "no_such_service":
+      return "The model service isn't running.";
+    default:
+      return `This message couldn't be classified: ${message}`;
+  }
 }

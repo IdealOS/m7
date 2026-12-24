@@ -21,3 +21,43 @@ config BR2_PACKAGE_IDEALOS_USERSPACE_TEST_APPS
 	  start at boot. The QEMU smoke test checks their windows, their
 	  sandbox and their permissions, and drags the Counter window. Off
 	  for devices: they aren't apps anyone uses.
+
+config BR2_PACKAGE_IDEALOS_USERSPACE_LTO
+	bool "link-time optimization (release builds)"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	help
+	  Build the Rust workspace with thin LTO, which optimizes across
+	  crates when each binary is linked. On the Pi 4 it makes the
+	  HTML code (normalize, parse, layout) about 7% faster, but a
+	  clean build takes about 11.5 minutes instead of 5. For release
+	  images; off for development builds.
+
+config BR2_PACKAGE_IDEALOS_HEIC
+	bool "HEIC photos (libheif, libde265)"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	depends on !BR2_TOOLCHAIN_HAS_BINUTILS_BUG_30730 # libheif
+	depends on BR2_INSTALL_LIBSTDCPP # libheif, libde265
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_10 # libheif: C++20
+	depends on BR2_TOOLCHAIN_HAS_THREADS # libheif, libde265
+	select BR2_PACKAGE_LIBHEIF
+	select BR2_PACKAGE_LIBDE265
+	help
+	  Show HEIC photos (what iPhones take): import-reader decodes
+	  each one with libheif and libde265 and keeps a JPEG copy to
+	  show, with a thumbnail. Without this option the image has no
+	  HEIC decoder, and HEIC files are imported and kept, but not
+	  shown.
+
+	  HEIC pictures are HEVC (H.265) video frames, and HEVC is
+	  covered by patents, licensed through patent pools; libheif
+	  and libde265 come with no patent licence. Whoever ships an
+	  image built with this option has to settle that question,
+	  so it's off by default.
+
+	  The libraries are LGPL-3.0+ (about 2.3 MB), loaded at run
+	  time; nothing links them.
+
+comment "HEIC photos need a toolchain w/ C++, threads, gcc >= 10"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_GCC_AT_LEAST_10 || \
+		!BR2_TOOLCHAIN_HAS_THREADS

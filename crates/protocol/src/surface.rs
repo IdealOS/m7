@@ -34,6 +34,18 @@
 //! with the colour matrix and range the layout names (BT.709, limited range, unless
 //! it says otherwise).
 //!
+//! The Pi 4's H.265 decoder writes its frames in columns 128 bytes wide, each its rows
+//! of luma and then its rows of chroma: [`DRM_FORMAT_NV12`], or [`DRM_FORMAT_P030`] for
+//! 10-bit video, with the modifier [`columns_modifier`]. `stride` is then a column's
+//! width, 128, and `chroma_offset` where the first column's chroma starts.
+//!
+//! **Pixels an app draws itself.** An app has no name on the bus to attach to, so it
+//! goes the other way: it asks the compositor to `offer_surface`
+//! ([`OfferSurfaceParams`]), a streamed request whose parts ([`SurfaceEvent`]) say
+//! how big it's shown and what's done to it, and sends each frame with
+//! `draw_surface` ([`DrawSurfaceParams`]). A `surface` node of the app's with that
+//! `id` and no `service` shows it. app-host does this for apps (`crates/app-host/src/surface.rs`).
+//!
 //! The service checks that the session is the app's: an app may only show its own,
 //! and only a system service may act for an app (`"as"`: the app's id, or
 //! `conn:N` for a tool's connection, as an app run with `app-host --bundle` is).
@@ -45,7 +57,7 @@ pub const MAX_SIDE: u32 = 4096;
 /// Most buffers one surface has at once. A drawn surface needs two or three; a
 /// hardware video decoder decodes into each of its own set in turn (videod's take
 /// the decoder's minimum and four more), and every one is shared.
-pub const MAX_BUFFERS: u32 = 8;
+pub const MAX_BUFFERS: u32 = 16;
 
 /// The methods every surface service has, beside its own.
 ///
@@ -55,11 +67,13 @@ pub const MAX_BUFFERS: u32 = 8;
 /// | `resize`  | [`SizeParams`]     | null |
 /// | `release` | [`ReleaseParams`]  | null |
 /// | `input`   | [`InputParams`]    | null |
+/// | `visible` | [`VisibleParams`]  | null |
 pub mod method {
     pub const ATTACH: &str = "attach";
     pub const RESIZE: &str = "resize";
     pub const RELEASE: &str = "release";
     pub const INPUT: &str = "input";
+    pub const VISIBLE: &str = "visible";
 }
 
 /// Params of `attach`: the session, the size it's shown at (in pixels), and
@@ -95,6 +109,16 @@ pub struct ReleaseParams {
     pub seq: u64,
 }
 
+/// Params of `visible`: whether the surface can be seen now. It can't while its
+/// window is minimized or on another workspace; a service may stop drawing it
+/// until it can. Surfaces start out visible.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct VisibleParams {
+    pub id: String,
+    pub visible: bool,
+}
+
 /// A part of `attach`'s streamed answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -114,6 +138,46 @@ pub enum SurfacePart {
     },
     /// Buffer `buffer` holds a new frame. `seq` counts frames.
     Frame { buffer: u32, seq: u64 },
+    /// Something in the surface was copied or cut: put `text` on the clipboard.
+    Clipboard { text: String },
+}
+
+/// Most surfaces one app offers at once.
+pub const MAX_OFFERED: usize = 16;
+
+/// Params of the compositor's `offer_surface`, a streamed request: a surface the
+/// app draws, shown by its `surface` node with this `id` and no `service`. (The
+/// newest such node, if there are several.) It lasts as long as the request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OfferSurfaceParams {
+    pub id: String,
+}
+
+/// A part of `offer_surface`'s streamed answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SurfaceEvent {
+    /// A node shows it, this many pixels big, `scale` of which make a logical one:
+    /// time to draw it. Again when the size changes, or another node shows it.
+    Size { width: u32, height: u32, scale: f32 },
+    /// Whether it can be seen now (see [`VisibleParams`]).
+    Visible { visible: bool },
+    /// The user did something to it.
+    Input { event: SurfaceInput },
+}
+
+/// Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top
+/// first and packed, in the shared memory whose descriptor comes with the request.
+/// It's shown at the node's size, whatever its own. The answer (null) comes once
+/// it's been copied out, and the memory may be drawn into again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DrawSurfaceParams {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is
@@ -175,8 +239,31 @@ pub enum Matrix {
 pub const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
 /// `NV12`: 8-bit luma, then 8-bit Cb and Cr interleaved at half size each way.
 pub const DRM_FORMAT_NV12: u32 = u32::from_le_bytes(*b"NV12");
+/// `P030`: as NV12 with 10-bit samples, three to a little-endian 32-bit word.
+pub const DRM_FORMAT_P030: u32 = u32::from_le_bytes(*b"P030");
 /// Pixels in rows, one after another, with no tiling.
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
+
+/// A column's width in bytes ([`columns_modifier`]).
+pub const COLUMN: u32 = 128;
+/// `DRM_FORMAT_MOD_BROADCOM_SAND128`, before the column's rows (bits 8 up).
+const SAND128: u64 = 7 << 56 | 4;
+
+/// The modifier for frames in columns [`COLUMN`] bytes wide, `rows` rows from the start
+/// of one to the next (`DRM_FORMAT_MOD_BROADCOM_SAND128_COL_HEIGHT`).
+pub const fn columns_modifier(rows: u32) -> u64 {
+    SAND128 | (rows as u64) << 8
+}
+
+/// A column's rows, if `modifier` is [`columns_modifier`]'s.
+pub const fn column_rows(modifier: u64) -> Option<u32> {
+    let rows = (modifier & !SAND128) >> 8;
+    if rows <= u32::MAX as u64 && modifier == columns_modifier(rows as u32) {
+        Some(rows as u32)
+    } else {
+        None
+    }
+}
 
 /// Params of `input`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -222,13 +309,40 @@ pub enum SurfaceInput {
     /// A button went down or up at (x, y).
     Button { x: f32, y: f32, button: Button, pressed: bool },
     /// The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-    /// moves the view down the page, as the web's `deltaY` does.
-    Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// moves the view down the page, as the web's `deltaY` does. `mods` are the
+    /// modifier keys held meanwhile (none, if left out).
+    Wheel {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        #[serde(default)]
+        mods: Mods,
+    },
     /// A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
     /// character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).
     Key { key: String, pressed: bool, mods: Mods },
     /// The surface gained or lost the keyboard.
     Focus { on: bool },
+    /// The person asked to copy, cut, paste or select all in the surface (with
+    /// its shortcut, or from the Edit menu). A paste carries the clipboard's
+    /// `text`: the service never reads the clipboard itself.
+    Edit {
+        action: EditAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+}
+
+/// What an [`SurfaceInput::Edit`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum EditAction {
+    Copy,
+    Cut,
+    Paste,
+    SelectAll,
 }
 
 #[cfg(test)]
@@ -289,5 +403,15 @@ mod tests {
             }
         );
         assert_eq!(serde_json::to_value(Mods::default()).unwrap(), json!({}));
+        let wheel = |mods| SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0, mods };
+        let i: SurfaceInput = serde_json::from_value(
+            json!({"kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 30, "mods": {"ctrl": true}}),
+        )
+        .unwrap();
+        assert_eq!(i, wheel(Mods { ctrl: true, ..Mods::default() }));
+        // A sender that says nothing about modifiers: none are held.
+        let i: SurfaceInput =
+            serde_json::from_value(json!({"kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 30})).unwrap();
+        assert_eq!(i, wheel(Mods::default()));
     }
 }

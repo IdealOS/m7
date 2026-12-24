@@ -11,14 +11,18 @@
 //   Anytime   sorted, and not put off: everything open but the Inbox,
 //             Someday and Upcoming (Today's to-dos are here too)
 //   Someday   start "someday": put off, with no day
-//   Logbook   completed, newest first
+//   Logbook   completed on an earlier day, newest first
+//
+// A to-do completed today stays, ticked, where it was until the day ends.
 //
 // Days are local calendar days, "YYYY-MM-DD", so they sort as text. Every list
 // keeps one order, `order`: moving a to-do puts it between its new neighbours,
 // which changes one document.
 
 import type { Doc } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, relativeDayText } from "../../../sdk/src/date.ts";
+import { EVENT_DAYS, type DayEvent } from "./events.ts";
 
 export const TODO = "Todo";
 export const PROJECT = "Project";
@@ -123,7 +127,8 @@ export function todoOf(d: Doc): Todo {
     title: str(x.title),
     notes: str(x.notes),
     checklist: checklistOf(x.checklist),
-    tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== "") : [],
+    // Added on two devices at once, a tag is there twice.
+    tags: Array.isArray(x.tags) ? [...new Set(x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== ""))] : [],
     start,
     when: day(x.when),
     deadline: day(x.deadline),
@@ -205,21 +210,19 @@ export function dayText(d: Day, today: Day, locale?: string): string {
   return dateFormat(locale, { ...fields, timeZone: "UTC" }).format(t);
 }
 
-/** A day in full: "Monday 30 November". */
-export function longDay(d: Day): string {
-  const t = plain(d);
-  const name = DAY_NAMES[t.dayOfWeek % 7];
-  const month = MONTH_NAMES[t.month - 1];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${t.day} ${month[0].toUpperCase()}${month.slice(1)}`;
+/** A day in full: "Monday, November 30", or "Montag, 30. November" in German. */
+export function longDay(d: Day, locale?: string): string {
+  const t = plain(d).toZonedDateTime("UTC").epochMilliseconds;
+  return dateFormat(locale, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }).format(t);
 }
 
 /** A deadline from `today`: "Due today", "3 days left", "2 days late". */
-export function deadlineText(d: Day, today: Day): string {
+export function deadlineText(d: Day, today: Day, locale?: string): string {
   const n = daysBetween(today, d);
   if (n === 0) return "Due today";
   if (n === 1) return "Due tomorrow";
-  if (n > 1) return `${n} days left`;
-  return n === -1 ? "1 day late" : `${-n} days late`;
+  const days = countText(Math.abs(n), "day", "days", locale);
+  return n > 0 ? `${days} left` : `${days} late`;
 }
 
 /**
@@ -274,6 +277,9 @@ function swap(m: RegExpExecArray | null): [string, string, string, string | unde
 
 export const isOpen = (t: Todo) => t.completed === null;
 
+/** When day `d` starts here, in milliseconds since the epoch. */
+const startOf = (d: Day) => plain(d).toZonedDateTime(Temporal.Now.timeZoneId()).epochMilliseconds;
+
 export const inInbox = (t: Todo) => t.start === "inbox" && t.project === null && t.area === null && t.when === null;
 
 export const inToday = (t: Todo, today: Day) =>
@@ -308,14 +314,15 @@ export function belongs(t: Todo, v: View, today: Day): boolean {
 }
 
 /**
- * The to-dos view `v` lists, in order: the open ones that belong there, and
- * those completed while the window has been open (`keep`), so a mistaken click
- * can be undone where it happened. The Logbook has the completed ones, newest
+ * The to-dos view `v` lists, in order: those that belong there and are open, or
+ * were completed today. The Logbook has those completed on earlier days, newest
  * first; Upcoming is by day.
  */
-export function todosIn(all: Todo[], v: View, today: Day, keep: ReadonlySet<string> = new Set()): Todo[] {
-  if (v.kind === "logbook") return all.filter((t) => !isOpen(t)).sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0));
-  const shown = byOrder(all.filter((t) => (isOpen(t) || keep.has(t.id)) && belongs(t, v, today)));
+export function todosIn(all: Todo[], v: View, today: Day): Todo[] {
+  const dayStart = startOf(today);
+  const logged = (t: Todo) => t.completed !== null && t.completed < dayStart;
+  if (v.kind === "logbook") return all.filter(logged).sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0));
+  const shown = byOrder(all.filter((t) => !logged(t) && belongs(t, v, today)));
   if (v.kind === "upcoming") return shown.sort((a, b) => (a.when ?? "").localeCompare(b.when ?? "") || a.order - b.order);
   return shown;
 }
@@ -343,28 +350,39 @@ export function progressText(p: { done: number; total: number }): string {
 
 // --- The rows a list shows ------------------------------------------------------------
 
-/** A row of the main list: a to-do, a project (in an area), or a day's heading. */
+/** A row of the main list: a to-do, a project (in an area), a day's heading,
+ * or a calendar event on a day of Upcoming (read-only). */
 export type Row =
   | { kind: "todo"; todo: Todo }
   | { kind: "project"; project: Project }
-  | { kind: "heading"; text: string; key: string };
+  | { kind: "heading"; text: string; key: string }
+  | { kind: "event"; event: DayEvent; day: Day };
 
 /**
- * The rows view `v` shows. Upcoming has a heading for each day; an area lists
- * its projects, then its own to-dos; the Logbook its completed projects too.
+ * The rows view `v` shows. Upcoming has a heading for each day, with the day's
+ * calendar events (from `events`, by day) before its to-dos: every day with
+ * events for the next week, and after that the days that have to-dos. An area
+ * lists its projects, then its own to-dos; the Logbook its completed projects too.
  */
-export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day, keep: ReadonlySet<string> = new Set()): Row[] {
-  const items = todosIn(todos, v, today, keep);
+export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day, events?: Map<Day, DayEvent[]>): Row[] {
+  const items = todosIn(todos, v, today);
   const todoRows = (ts: Todo[]): Row[] => ts.map((todo) => ({ kind: "todo", todo }));
   if (v.kind === "upcoming") {
-    const rows: Row[] = [];
-    let last = "";
+    const byDay = new Map<Day, Todo[]>();
     for (const t of items) {
-      if (t.when !== last) {
-        last = t.when ?? "";
-        rows.push({ kind: "heading", text: dayText(last, today), key: last });
-      }
-      rows.push({ kind: "todo", todo: t });
+      const d = t.when ?? "";
+      const list = byDay.get(d);
+      if (list) list.push(t);
+      else byDay.set(d, [t]);
+    }
+    const week = addDays(today, EVENT_DAYS);
+    const days = new Set(byDay.keys());
+    for (const d of events?.keys() ?? []) if (d > today && (d <= week || byDay.has(d))) days.add(d);
+    const rows: Row[] = [];
+    for (const d of [...days].sort()) {
+      rows.push({ kind: "heading", text: dayText(d, today), key: d });
+      for (const event of events?.get(d) ?? []) rows.push({ kind: "event", event, day: d });
+      rows.push(...todoRows(byDay.get(d) ?? []));
     }
     return rows;
   }
@@ -445,8 +463,12 @@ export function pastedTodos(text: string): string[] {
 /** The data of a new to-do typed into view `v`'s quick entry: it goes where it was typed. */
 export function newTodo(text: string, v: View, today: Day, order: number): Patch | null {
   const { title, tags } = quickEntry(text);
-  if (title === "") return null;
-  const data: Patch = { title, notes: "", checklist: [], tags, start: "anytime", order };
+  return title === "" ? null : { ...blankTodo(v, today, order), title, tags };
+}
+
+/** The data of a to-do made in view `v` before it has a title (New Task). */
+export function blankTodo(v: View, today: Day, order: number): Patch {
+  const data: Patch = { title: "", notes: "", checklist: [], tags: [], start: "anytime", order };
   switch (v.kind) {
     case "inbox":
     case "logbook":
@@ -524,6 +546,16 @@ export const completedPatch = (done: boolean, now: number): Patch => ({ complete
 export function checklistWith(list: ChecklistItem[], id: string, change: Partial<ChecklistItem> | null): ChecklistItem[] {
   if (change === null) return list.filter((c) => c.id !== id);
   return list.map((c) => (c.id === id ? { ...c, ...change } : c));
+}
+
+/** A checklist with what's been typed and not yet saved: items' new texts by
+ * their ids, and the text of one being added, which gets `id`. Null when that
+ * changes nothing. */
+export function checklistTyped(list: ChecklistItem[], typed: ReadonlyMap<string, string>, adding: string, id: string): ChecklistItem[] | null {
+  const text = adding.trim();
+  if (text === "" && !list.some((c) => (typed.get(c.id) ?? c.text) !== c.text)) return null;
+  const now = list.map((c) => ({ ...c, text: typed.get(c.id) ?? c.text }));
+  return text === "" ? now : [...now, { id, text, done: false }];
 }
 
 /** "2/5" for a checklist with some of five done, or "" without one. */
@@ -655,7 +687,7 @@ export const sameView = (a: View, b: View) =>
  */
 export function rowMove(rows: Row[], from: number, to: number): [string, Patch][] {
   const moved = rows[from];
-  if (!moved || moved.kind === "heading" || to < 0 || to >= rows.length || from === to) return [];
+  if (!moved || moved.kind === "heading" || moved.kind === "event" || to < 0 || to >= rows.length || from === to) return [];
   const rest = rows.filter((_, i) => i !== from);
   const at = rest.slice(0, to).filter((r) => r.kind === moved.kind).length;
   const items = rows.flatMap((r) => (r.kind === "todo" && moved.kind === "todo" ? [r.todo] : r.kind === "project" && moved.kind === "project" ? [r.project] : []));

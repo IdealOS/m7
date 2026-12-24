@@ -10,9 +10,12 @@ import {
   feedUrl,
   fullDate,
   htmlImages,
+  importedText,
+  listFiles,
   itemOf,
   loadButton,
   loadProblem,
+  opmlOf,
   shownItems,
   sortedFeeds,
   subscribed,
@@ -27,7 +30,7 @@ const T = Date.UTC(2026, 11, 7, 10, 0);
 
 test("feeds and items are read from their documents, oddities and all", () => {
   const f = feedOf(doc("Feed", { url: "https://tram.example/feed.xml", title: 7 }, "f1"));
-  assert.deepEqual(f, { id: "f1", url: "https://tram.example/feed.xml", title: "", link: "", description: "", error: "" });
+  assert.deepEqual(f, { id: "f1", url: "https://tram.example/feed.xml", title: "", link: "", description: "", error: "", fullArticles: false });
   assert.equal(feedName(f), "tram.example/feed.xml");
   assert.equal(feedName({ ...f, title: "Tram Notes" }), "Tram Notes");
   const i = itemOf(doc("FeedItem", { feed: { $link: "f1" }, key: "k", title: "Line 7", date: T, read: "yes" }, "i1"));
@@ -35,6 +38,9 @@ test("feeds and items are read from their documents, oddities and all", () => {
   assert.equal(i.date, T);
   assert.equal(i.read, false);
   assert.equal(i.starred, false);
+  assert.equal(i.fullArticle, false);
+  const full = itemOf(doc("FeedItem", { fullArticle: true, articleError: "Couldn’t find it." }));
+  assert.deepEqual([full.fullArticle, full.articleError], [true, "Couldn’t find it."]);
   assert.equal(itemOf(doc("FeedItem", { feed: "f1" })).feed, "");
 });
 
@@ -113,4 +119,47 @@ test("pictures too big to fetch unasked offer a button that says how big", () =>
   assert.deepEqual(loadButton(10, { done: 5 }), { label: "Loading… 50%", progress: 0.5 });
   assert.equal(loadButton(0, { done: 3.2 * 1024 * 1024 }), "Loading… 3.2 MB");
   assert.equal(loadButton(0, { done: 0 }), "Loading…");
+});
+
+test("subscriptions export as OPML, escaped and in the sidebar's order", () => {
+  const f = (id: string, url: string, title: string, link = "") => ({ id, url, title, link, description: "", error: "", fullArticles: false });
+  const xml = opmlOf([f("b", "https://b.example/rss?x=1&y=2", "Zebra <News>", "https://b.example/"), f("a", "https://a.example/feed", "")]);
+  assert.equal(
+    xml,
+    [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<opml version="2.0">`,
+      `  <head><title>Feeds subscriptions</title></head>`,
+      `  <body>`,
+      `    <outline type="rss" text="a.example/feed" title="a.example/feed" xmlUrl="https://a.example/feed"/>`,
+      `    <outline type="rss" text="Zebra &lt;News&gt;" title="Zebra &lt;News&gt;" xmlUrl="https://b.example/rss?x=1&amp;y=2" htmlUrl="https://b.example/"/>`,
+      `  </body>`,
+      `</opml>`,
+      ``,
+    ].join("\n"),
+  );
+  assert.ok(!opmlOf([f("q", "https://q.example/", 'Say "hi"\nnow')]).includes("\nnow"));
+});
+
+test("an import says what it did", () => {
+  assert.equal(importedText({ found: 3, added: 3 }), "Subscribed to 3 feeds.");
+  assert.equal(importedText({ found: 1, added: 1 }), "Subscribed to 1 feed.");
+  assert.equal(importedText({ found: 5, added: 2 }), "Subscribed to 2 feeds. You already followed the other 3.");
+  assert.equal(importedText({ found: 4, added: 0 }), "You already follow all 4 of its feeds.");
+  assert.equal(importedText({ found: 1, added: 0 }), "You already follow its feed.");
+  assert.equal(importedText({ found: 1200, added: 1200 }, "de-DE"), "Subscribed to 1.200 feeds.");
+});
+
+test("the subscription lists among the user's files are their XML text documents, by title", () => {
+  const files = listFiles([
+    doc("TextDocument", { title: "work", format: "xml" }, "w"),
+    doc("TextDocument", { title: "Notes", format: "plain" }, "n"),
+    doc("TextDocument", { title: "  ", format: "xml" }, "u"),
+    doc("TextDocument", { title: "Blogs", format: "xml" }, "b"),
+  ]);
+  assert.deepEqual(files, [
+    { id: "b", title: "Blogs" },
+    { id: "u", title: "Untitled" },
+    { id: "w", title: "work" },
+  ]);
 });

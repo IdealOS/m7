@@ -1,14 +1,24 @@
 #!/bin/sh
-# Put the text-to-speech runtime and voices speechd speaks with (crates/speechd)
-# in a device's voices directory, /data/voices, or with --local in this Mac's,
-# ~/.local/share/idealos/voices (for make mac). They aren't in the image: about
-# 150 MB, fetched from the sherpa-onnx releases on GitHub and checked against the
-# SHA-256 sums below, and kept in target/voices so they're fetched once.
+# Put the speech runtime, the voices speechd speaks with and the recognizers it
+# listens with (crates/speechd) in a device's voices directory, /data/voices, or
+# with --local in this Mac's, ~/.local/share/idealos/voices (for make mac). They
+# aren't in the image, but for speechd's own voice, Heart: about 340 MB (300 MB to fetch), from the sherpa-onnx
+# releases on GitHub, checked against the SHA-256 sums below, and kept in target/voices so
+# they're fetched once.
 #
 # The runtime is sherpa-onnx 1.13.8, the last release with eSpeak NG built in to
 # turn text into phonemes: 2.x leaves that to the caller. The voices:
 #   piper-lessac-medium  Piper VITS, en_US lessac medium (the default)
 #   kitten-nano          Kitten TTS 0.8 nano, fp32 (int8 is twice as slow on a Pi 4)
+# The recognizers (Moonshine v2, MIT; picked in the speech recognition spike):
+#   moonshine-v2-tiny    the default: about 5x faster than real time on a Pi 4
+#   moonshine-v2-base    fewer mistakes, about twice as slow and big
+# and the sample clip clips/jfk.wav (from the Moonshine release: John F.
+# Kennedy's 1961 inaugural address, a US government work).
+#
+# A device can also install them itself: Voice Lab's Install voices button asks
+# speechd to (crates/speechd/src/install.rs), from the same archives. Keep the
+# URLs and sums here and there the same (its tests check the sums).
 #
 # On a device it needs this checkout's exclusive lease (tools/pi-claim). It leaves
 # /data/voices behind (a reflash wipes /data); speechd lists the voices it finds
@@ -28,16 +38,20 @@ PIPER=vits-piper-en_US-lessac-medium
 PIPER_SHA=9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e
 KITTEN=kitten-nano-en-v0_8-fp32
 KITTEN_SHA=16092117bfe591ddcd58d078e1454603b8e1caea46f85653b2c2efae76bd883e
+MOON_TINY=sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27
+MOON_TINY_SHA=9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d
+MOON_BASE=sherpa-onnx-moonshine-base-en-quantized-2026-02-27
+MOON_BASE_SHA=43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891
 if [ "$HOST" = --local ]; then
 	case "$(uname -s)-$(uname -m)" in
-	Darwin-arm64) RUNTIME=sherpa-onnx-$VERSION-osx-arm64-static RUNTIME_SHA=d97d56f677168b0a35cf96e587f65e4f036fe5776e40476e4f84e3f47cd4d978 ;;
-	Darwin-x86_64) RUNTIME=sherpa-onnx-$VERSION-osx-x64-static RUNTIME_SHA=74dccfe7e35c6d0cc63021d4e85e4c83d73d93a30de336f358046eb7f41f36d8 ;;
-	Linux-x86_64) RUNTIME=sherpa-onnx-$VERSION-linux-x64-static RUNTIME_SHA=d265986f7b990026e45bca573415575140106a2c663014924037d8f2c2e297cc ;;
+	Darwin-arm64) RUNTIME=sherpa-onnx-$VERSION-osx-arm64-shared RUNTIME_SHA=b10e5c7e2c30ea03de9c442655d14860d9edc475c6251d58a8f5f06e913a1d56 ;;
+	Darwin-x86_64) RUNTIME=sherpa-onnx-$VERSION-osx-x64-shared RUNTIME_SHA=54aad64acee9d2d596535a6080d6f22602a720af5460e1d50461b1e1b06bee40 ;;
+	Linux-x86_64) RUNTIME=sherpa-onnx-$VERSION-linux-x64-shared RUNTIME_SHA=c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4 ;;
 	*) echo "install-voices: no runtime for $(uname -s) $(uname -m) here"; exit 1 ;;
 	esac
 else
-	RUNTIME=sherpa-onnx-$VERSION-linux-aarch64-static
-	RUNTIME_SHA=d1c621ed68f2ff77738505ba0137b947141c27e431c12f266a6b4ba218e78a4e
+	RUNTIME=sherpa-onnx-$VERSION-linux-aarch64-shared-cpu
+	RUNTIME_SHA=4e3734f82bc1379fd91f219f5869c7e9d03b7a4f7561907d8abca4849c51a789
 	. "$REPO/tools/_device.sh"
 	require_lease exclusive
 fi
@@ -63,20 +77,30 @@ fetch() {
 fetch "$RELEASES/$VERSION/$RUNTIME.tar.bz2" "$RUNTIME.tar.bz2" "$RUNTIME_SHA"
 fetch "$RELEASES/tts-models/$PIPER.tar.bz2" "$PIPER.tar.bz2" "$PIPER_SHA"
 fetch "$RELEASES/tts-models/$KITTEN.tar.bz2" "$KITTEN.tar.bz2" "$KITTEN_SHA"
+fetch "$RELEASES/asr-models/$MOON_TINY.tar.bz2" "$MOON_TINY.tar.bz2" "$MOON_TINY_SHA"
+fetch "$RELEASES/asr-models/$MOON_BASE.tar.bz2" "$MOON_BASE.tar.bz2" "$MOON_BASE_SHA"
 
 # Lay out the voices directory in the cache, as speechd reads it
-# (crates/speechd/src/voices.rs), taking only the files it needs.
+# (crates/speechd/src/voices.rs and listen.rs), taking only the files it needs.
 OUT="$CACHE/voices"
 rm -rf "$OUT" "$CACHE/x"
-mkdir -p "$OUT/runtime" "$OUT/piper-lessac-medium" "$OUT/kitten-nano" "$CACHE/x"
-tar xjf "$CACHE/$RUNTIME.tar.bz2" -C "$CACHE/x" "$RUNTIME/bin/sherpa-onnx-offline-tts"
-mv "$CACHE/x/$RUNTIME/bin/sherpa-onnx-offline-tts" "$OUT/runtime/"
+mkdir -p "$OUT/runtime" "$OUT/piper-lessac-medium" "$OUT/kitten-nano" "$OUT/clips" "$CACHE/x"
+tar xjf "$CACHE/$RUNTIME.tar.bz2" -C "$CACHE/x"
+r="$CACHE/x/$RUNTIME"
+mv "$r/bin/sherpa-onnx-offline" "$r"/lib/libsherpa-onnx-c-api.* "$r"/lib/libonnxruntime.* "$OUT/runtime/"
 tar xjf "$CACHE/$PIPER.tar.bz2" -C "$CACHE/x"
 p="$CACHE/x/$PIPER"
 mv "$p/en_US-lessac-medium.onnx" "$p/tokens.txt" "$p/espeak-ng-data" "$p/MODEL_CARD" "$OUT/piper-lessac-medium/"
 tar xjf "$CACHE/$KITTEN.tar.bz2" -C "$CACHE/x"
 k="$CACHE/x/$KITTEN"
 mv "$k/model.fp32.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/espeak-ng-data" "$k/LICENSE" "$OUT/kitten-nano/"
+for m in "$MOON_TINY:moonshine-v2-tiny" "$MOON_BASE:moonshine-v2-base"; do
+	tar xjf "$CACHE/${m%%:*}.tar.bz2" -C "$CACHE/x"
+	d="$CACHE/x/${m%%:*}"
+	mkdir -p "$OUT/${m#*:}"
+	mv "$d/encoder_model.ort" "$d/decoder_model_merged.ort" "$d/tokens.txt" "$d/LICENSE" "$OUT/${m#*:}/"
+done
+mv "$CACHE/x/$MOON_TINY/test_wavs/0.wav" "$OUT/clips/jfk.wav"
 rm -rf "$CACHE/x"
 echo "$VERSION" > "$OUT/runtime/VERSION"
 

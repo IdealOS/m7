@@ -1,0 +1,14 @@
+[package]
+name = "keyframes"
+description = "Where a video file's keyframes are, from its index (Matroska Cues, MP4 sample tables), and a Matroska file read so that symphonia seeks in it rightly."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+symphonia = { version = "0.6", default-features = false }
+
+[dev-dependencies]
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }

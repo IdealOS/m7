@@ -1,0 +1,38 @@
+#!/bin/sh
+# Keep the clock roughly right across reboots: the Pi has no battery-backed clock,
+# so it starts at 1970 until ntpd reaches a time server, and every HTTPS
+# certificate looks "not yet valid" until then.
+#   clock restore   at boot (S05data, once /data is mounted): move the clock
+#                   forward to the last time saved, or to when the image was built
+#   clock save      (or ntpd's -S hook: step, periodic, stratum) remember the time
+# The clock only ever moves forward here; ntpd corrects it from there.
+set -u
+# (Overridable for tools/clock.test.ts.)
+SAVED=${CLOCK_SAVED:-/data/clock}
+BUILT=${CLOCK_BUILT:-/etc/idealos/built}
+
+seconds() { [ -r "$1" ] && read -r s <"$1" && case "$s" in '' | *[!0-9]*) ;; *) echo "$s"; return ;; esac; echo 0; }
+
+case "${1:-save}" in
+restore)
+	now=$(date -u +%s)
+	saved=$(seconds "$SAVED")
+	built=$(seconds "$BUILT")
+	[ "$built" -gt "$saved" ] && saved=$built
+	if [ "$saved" -gt "$now" ]; then
+		date -u -s "@$saved" >/dev/null && echo "clock: set to $(date -u '+%Y-%m-%d %H:%M UTC'), the last time known; ntpd corrects it"
+	fi
+	;;
+unsync)
+	# ntpd lost its servers: the clock is no better than before.
+	;;
+save | step | periodic | stratum)
+	now=$(date -u +%s)
+	[ "$now" -gt "$(seconds "$SAVED")" ] || exit 0
+	echo "$now" >"$SAVED.new" && mv "$SAVED.new" "$SAVED"
+	;;
+*)
+	echo "usage: clock restore|save"
+	exit 2
+	;;
+esac

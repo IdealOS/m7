@@ -16,7 +16,9 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
-simplehtml = { path = "../simplehtml" }
+simplehtml.workspace = true
+# Writes a canvas as SVG and PDF.
+drawing = { path = "../drawing" }
 protocol.workspace = true
 serde_json.workspace = true
 serde.workspace = true
@@ -26,6 +28,7 @@ bus-client.workspace = true
 tokio.workspace = true
 wgpu.workspace = true
 glyphon.workspace = true
+osfonts.workspace = true
 swash.workspace = true
 kurbo.workspace = true
 taffy.workspace = true
@@ -41,6 +44,8 @@ env_logger.workspace = true
 winit = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The version wgpu uses: a semaphore of our own, exported for the display (src/frame_fence.rs).
+ash = { version = "0.38", default-features = false }
 drm = { version = "0.15", optional = true }
 input = { version = "0.10", optional = true, default-features = false, features = ["udev", "libinput_1_21"] }
 xkbcommon = { version = "0.9", optional = true, default-features = false }
@@ -48,5 +53,11 @@ v4l2 = { workspace = true, optional = true }
 
 
 [dev-dependencies]
+# Drawing the files a canvas is exported as (src/desktop/tests/exports.rs).
+pdf = { path = "../pdf" }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+# The CPU painter, to check it draws pages as the compositor does
+# (tests/paint_compare.rs).
+simplehtml-paint.workspace = true
 # The same naga wgpu uses, to check the built-in effects (see src/shader.rs).
 naga = { version = "30", features = ["wgsl-in"] }

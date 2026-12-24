@@ -1,0 +1,33 @@
+{
+  "docs": [
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Milk\nBread\nOranges\nCoffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "site.css",
+        "body": "/* The site's look. */\nbody {\n    margin: 0;\n    font: 16px/1.5 system-ui, sans-serif;\n}\n\n.header {\n    display: flex;\n    gap: 1rem;\n    padding: 1rem 2rem;\n}\n",
+        "format": "css",
+        "tags": [],
+        "remote": {
+          "server": "b2",
+          "path": "/srv/site/site.css",
+          "hash": "0f3a",
+          "mtime": 1796029200
+        }
+      }
+    }
+  ],
+  "steps": [
+    "site.css"
+  ]
+}

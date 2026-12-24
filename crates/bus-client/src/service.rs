@@ -1,7 +1,8 @@
 //! What every service built on the bus shares: building errors, reading params and
 //! writing results ([`error`], [`bad_request`], [`parse`], [`to_value`]), storing
-//! a blob ([`put_blob`]), and the start-up and shut-down a service's `main` goes
-//! through ([`init_logging`], [`run`], [`connect_and_claim`], [`usage_error`]).
+//! a blob ([`put_blob`]), waiting for a service it needs ([`wait_for_service`],
+//! [`is_up`]), and the start-up and shut-down a service's `main` goes through
+//! ([`init_logging`], [`run`], [`connect_and_claim`], [`usage_error`]).
 //!
 //! A service's `main`, once it has read its arguments:
 //!
@@ -25,6 +26,39 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::Client;
+
+/// How long [`wait_for_service`] waits between looks, at first and at most.
+const WAIT_FIRST: std::time::Duration = std::time::Duration::from_millis(100);
+const WAIT_MOST: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether a service has claimed `name` on the bus.
+pub async fn is_up(bus: &Client, name: &str) -> Result<bool, String> {
+    bus.list()
+        .await
+        .map(|l| l.services.contains_key(name))
+        .map_err(|e| format!("the bus wouldn't list services: {e}"))
+}
+
+/// Wait until a service has claimed `name`, looking less often as it goes,
+/// for as long as it takes. session starts every service at once, so at boot
+/// or after a deploy one may be up before a service it needs. `program` names
+/// the waiter in the log, which says so once.
+pub async fn wait_for_service(bus: &Client, program: &str, name: &str) -> Result<(), String> {
+    let mut wait = WAIT_FIRST;
+    let mut said = false;
+    while !is_up(bus, name).await? {
+        if !said {
+            log::info!("{program}: {name} isn't up yet; waiting for it");
+            said = true;
+        }
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(WAIT_MOST);
+    }
+    if said {
+        log::info!("{program}: {name} is up");
+    }
+    Ok(())
+}
 
 /// A [`BusError`] with this code and message.
 pub fn error(code: &str, message: impl Into<String>) -> BusError {
@@ -101,7 +135,7 @@ pub async fn put_blob(bus: &Client, bytes: Vec<u8>) -> Result<String, String> {
 
 /// A file holding `bytes`, read from the start, with no path: a memfd on
 /// Linux; on macOS, which has no memfd, a temporary file removed at once.
-fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
+pub fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
     use std::io::{Seek, Write};
     #[cfg(target_os = "linux")]
     let mut file = {

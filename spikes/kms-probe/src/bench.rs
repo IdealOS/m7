@@ -51,6 +51,7 @@ use serde_json::{Value, json};
 use crate::{Options, animate};
 
 mod alloc;
+mod canvas_plane;
 #[cfg(target_os = "linux")]
 mod dumb;
 mod effects;
@@ -76,7 +77,7 @@ type Kms = compositor::backend::kms::display::Display;
 enum Kms {}
 
 /// The sections, in the order they run; `--only` picks some by these names.
-pub const SECTIONS: [&str; 13] = [
+pub const SECTIONS: [&str; 14] = [
     "floor",
     "rect",
     "alias-check",
@@ -90,6 +91,7 @@ pub const SECTIONS: [&str; 13] = [
     "blur-variants",
     "upload",
     "planes",
+    "canvas-plane",
 ];
 
 /// Percentiles of a set of timings, in milliseconds.
@@ -404,7 +406,8 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             "effects" => b.effects(),
             "blur-variants" => b.blur(),
             "upload" => b.upload(),
-            _ => b.planes(),
+            "planes" => b.planes(),
+            _ => b.canvas_plane(),
         };
         if let Err(e) = result {
             b.out.push(format!("**{section} failed:** {e}"));

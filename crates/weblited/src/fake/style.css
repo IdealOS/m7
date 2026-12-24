@@ -1,0 +1,10 @@
+body { margin: 0 auto; max-width: 640px; padding: 24px; font-family: Georgia, serif; line-height: 1.5; color: #26323a; background-color: #fbfaf6; }
+h1 { color: #14506b; margin: 0 0 4px; }
+h2 { color: #14506b; border-bottom: 1px solid #cfd8d6; padding-bottom: 4px; }
+.lead { font-size: 18px; color: #5a6a70; }
+a { color: #0b6e99; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #dde3e0; }
+th { background-color: #e8efec; }
+.icon { width: 18px; height: 18px; fill: currentColor; margin-right: 8px; vertical-align: -3px; }
+.tram { color: #c2410c; }

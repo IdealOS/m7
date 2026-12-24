@@ -54,10 +54,9 @@ Reflashing wipes `/data`, so updates go through RAUC (planned for M8):
   Buildroot config.
 - **Rollback and the database.** `db::Store` refuses a database whose schema is
   newer than its build (`SCHEMA_VERSION`). If an update migrates the database and
-  then rolls back, the old slot's dbd can't open it. Options: snapshot the database
-  before migrating (M3's snapshots make this cheap, though nothing takes one
-  before a migration yet) and restore it on rollback, or allow rollback only
-  until the new version has run cleanly once.
+  then rolls back, the old slot's dbd can't open it. So an update should
+  migrate the database only once the new version has proved healthy (#685).
+  Restore points ([api.md](api.md)) bring back documents, not the old schema.
 - **Who builds releases.** Start with a local `tools/release` script: build in the
   Lima VM, then `gh release create` with the assets. Later, GitHub's free ARM
   Linux runners for public repos can build it; a cold Buildroot build took about

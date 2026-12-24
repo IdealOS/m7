@@ -22,6 +22,7 @@ use protocol::NodeId;
 use serde_json::Value;
 
 use crate::scene::{MAX_STOPS, Rgba};
+use crate::style::{BoxShadow, Shadows};
 
 /// How long the colours of a widget changing state (hovered, pressed, focused)
 /// take to fade.
@@ -34,6 +35,9 @@ pub const WINDOW_OPEN: Duration = Duration::from_millis(200);
 pub const WINDOW_CLOSE: Duration = Duration::from_millis(150);
 /// How long minimizing and restoring a window take.
 pub const WINDOW_MINIMIZE: Duration = Duration::from_millis(250);
+/// How long minimizing and restoring take with the genie effect: longer, as the
+/// window has further to pour.
+pub const WINDOW_GENIE: Duration = Duration::from_millis(400);
 /// How long a window takes to zoom to its new size when it's maximized or put
 /// back.
 pub const WINDOW_ZOOM: Duration = Duration::from_millis(200);
@@ -59,7 +63,7 @@ pub enum Channel {
 }
 
 /// The props a node's `transition` can name.
-pub const PROPS: [&str; 15] = [
+pub const PROPS: [&str; 16] = [
     "x",
     "y",
     "color",
@@ -76,6 +80,8 @@ pub const PROPS: [&str; 15] = [
     "skew_y",
     "origin_x",
     "origin_y",
+    // A group's (see crate::groups).
+    "opacity",
 ];
 
 /// A colour a style gives a node.
@@ -89,6 +95,12 @@ pub enum StyleColor {
     Image,
     /// The colours of its border's gradient.
     BorderImage,
+    /// Its `box-shadow`: offsets, blur, spread and colour.
+    Shadow,
+    /// Its `text-shadow`, as `box-shadow`'s.
+    TextShadow,
+    /// Its `text-outline`: each band's width (a spread) and colour.
+    TextOutline,
 }
 
 /// A value a track moves between.
@@ -98,6 +110,9 @@ pub enum Val {
     Color(Rgba),
     /// A gradient's list of colours: the first `.1` of them.
     Colors([Rgba; MAX_STOPS], usize),
+    /// A `box-shadow` list: each shadow's sizes move as numbers, its colour as
+    /// colours do.
+    Shadow(Shadows),
 }
 
 impl Val {
@@ -188,8 +203,19 @@ struct Track {
     /// When it started; `None` until the next tick, which starts it (a window's
     /// track, so its first frame shows where it starts).
     start: Option<Instant>,
+    /// Its first frame was drawn ahead: see [`Animator::drawn_ahead`].
+    ahead: Option<Ahead>,
     duration: Duration,
     ease: Ease,
+}
+
+/// How the next tick moves the start of a window's track whose first frame was drawn
+/// ahead: to `frame` before that tick, but at most `most` later than it was. It ends
+/// when it would have.
+#[derive(Debug, Clone, Copy)]
+struct Ahead {
+    frame: Duration,
+    most: Duration,
 }
 
 impl Track {
@@ -204,6 +230,7 @@ impl Track {
             (Val::Colors(a, n), Val::Colors(b, m)) if n == m => {
                 Val::Colors(std::array::from_fn(|i| mix(a[i], b[i], k)), n)
             }
+            (Val::Shadow(a), Val::Shadow(b)) => Val::Shadow(mix_shadows(a, b, k)),
             (_, to) => to,
         }
     }
@@ -242,7 +269,7 @@ impl Animator {
             self.stop(node, channel);
             return;
         }
-        self.insert(node, channel, Track { from, to, start: Some(self.now()), duration, ease });
+        self.insert(node, channel, Track { from, to, start: Some(self.now()), ahead: None, duration, ease });
     }
 
     /// Move a window's `channel` ([`Channel::Opacity`] or [`Channel::Morph`]) from
@@ -269,7 +296,7 @@ impl Animator {
         self.insert(
             node,
             channel,
-            Track { from: Val::Num(from), to: Val::Num(to), start: None, duration, ease },
+            Track { from: Val::Num(from), to: Val::Num(to), start: None, ahead: None, duration, ease },
         );
     }
 
@@ -277,6 +304,27 @@ impl Animator {
         if self.tracks.insert((node, channel), track).is_none() {
             *self.nodes.entry(node).or_default() += 1;
         }
+    }
+
+    /// The first frame of window `node`'s animation, the one just ticked, was spent
+    /// drawing it ready to animate, which can take longer than a frame. Rather than
+    /// skip what that took, go on from the next tick as if one `frame` had passed,
+    /// starting at most `most` later. It ends when it would have, so it runs that much
+    /// faster. Does nothing past the first frame.
+    pub fn drawn_ahead(&mut self, node: NodeId, frame: Duration, most: Duration) {
+        for channel in [Channel::Opacity, Channel::Morph] {
+            if let Some(t) = self.tracks.get_mut(&(node, channel))
+                && t.start.is_some()
+                && t.start == self.now
+            {
+                t.ahead = Some(Ahead { frame, most });
+            }
+        }
+    }
+
+    /// Whether `node`'s `channel` started with the last tick, so it's at its start.
+    pub fn starting(&self, node: NodeId, channel: Channel) -> bool {
+        self.tracks.get(&(node, channel)).is_some_and(|t| t.start.is_some() && t.start == self.now)
     }
 
     /// Stop `node`'s `channel` where it ends.
@@ -324,7 +372,13 @@ impl Animator {
     pub fn tick(&mut self, now: Instant) -> bool {
         self.now = Some(now);
         for t in self.tracks.values_mut() {
-            t.start.get_or_insert(now);
+            let start = *t.start.get_or_insert(now);
+            if let Some(Ahead { frame, most }) = t.ahead.take() {
+                let late = now.saturating_duration_since(start).saturating_sub(frame);
+                let late = late.min(most).min(t.duration);
+                t.start = Some(start + late);
+                t.duration -= late;
+            }
         }
         let done: Vec<(NodeId, Channel)> = self
             .tracks
@@ -370,7 +424,7 @@ fn from_linear(v: f32) -> u8 {
 }
 
 /// sRGB to Oklab (Björn Ottosson's matrices).
-fn oklab(c: Rgba) -> [f32; 3] {
+pub(crate) fn oklab(c: Rgba) -> [f32; 3] {
     let [r, g, b] = [to_linear(c.0[0]), to_linear(c.0[1]), to_linear(c.0[2])];
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
     let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
@@ -382,7 +436,7 @@ fn oklab(c: Rgba) -> [f32; 3] {
     ]
 }
 
-fn from_oklab([ll, a, b]: [f32; 3], alpha: u8) -> Rgba {
+pub(crate) fn from_oklab([ll, a, b]: [f32; 3], alpha: u8) -> Rgba {
     let l = (ll + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
     let m = (ll - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
     let s = (ll - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
@@ -406,6 +460,54 @@ pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
     from_oklab(lab, alpha)
 }
 
+/// `k` of the way from shadow `a` to `b`: each size moved along, and the colour
+/// mixed as [`mix`] does. An inset shadow and an outer one can't move between
+/// each other: it's `b` at once.
+pub fn mix_shadow(a: BoxShadow, b: BoxShadow, k: f32) -> BoxShadow {
+    if a.inset != b.inset {
+        return b;
+    }
+    let at = |x: f32, y: f32| x + (y - x) * k;
+    BoxShadow {
+        dx: at(a.dx, b.dx),
+        dy: at(a.dy, b.dy),
+        blur: at(a.blur, b.blur).max(0.0),
+        spread: at(a.spread, b.spread),
+        color: mix(a.color, b.color, k),
+        inset: b.inset,
+    }
+}
+
+/// `k` of the way from list `a` to `b`, shadow by shadow in order. Lists
+/// [`shadow_pair`] made are the same length; past the shorter, `b`'s.
+pub fn mix_shadows(a: Shadows, b: Shadows, k: f32) -> Shadows {
+    let list: Vec<BoxShadow> = b
+        .as_slice()
+        .iter()
+        .enumerate()
+        .map(|(i, &to)| a.as_slice().get(i).map_or(to, |&from| mix_shadow(from, to, k)))
+        .collect();
+    Shadows::new(&list)
+}
+
+/// The lists a `box-shadow` fades between, going from `old` to `new` (`None`
+/// for none): paired by position, as CSS pairs them, the shorter padded with
+/// clear copies of the longer's, so a shadow that comes or goes fades in or
+/// out at its own size. `None` if there's nothing to fade.
+pub fn shadow_pair(old: Option<Shadows>, new: Option<Shadows>) -> Option<(Shadows, Shadows)> {
+    if old == new {
+        return None;
+    }
+    let (a, b) = (old.unwrap_or_default(), new.unwrap_or_default());
+    let n = a.len().max(b.len());
+    let pad = |own: &[BoxShadow], other: &[BoxShadow]| -> Shadows {
+        let list: Vec<BoxShadow> =
+            (0..n).map(|i| own.get(i).copied().unwrap_or_else(|| other[i].clear())).collect();
+        Shadows::new(&list)
+    };
+    Some((pad(a.as_slice(), b.as_slice()), pad(b.as_slice(), a.as_slice())))
+}
+
 /// `c` as a colour prop's text.
 pub fn hex(c: Rgba) -> String {
     format!("#{:02x}{:02x}{:02x}{:02x}", c.0[0], c.0[1], c.0[2], c.0[3])
@@ -418,6 +520,36 @@ mod tests {
 
     fn hexc(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn shadow_lists_pair_by_position_padded_clear_and_inset_against_outer_snaps() {
+        let sh = |spread: f32, inset: bool, color: &str| BoxShadow {
+            dx: 0.0,
+            dy: 0.0,
+            blur: 4.0,
+            spread,
+            color: hexc(color),
+            inset,
+        };
+        let one = Shadows::new(&[sh(2.0, false, "#ff0000")]);
+        let two = Shadows::new(&[sh(6.0, false, "#0000ff"), sh(1.0, true, "#000000")]);
+        let (from, to) = shadow_pair(Some(one), Some(two)).unwrap();
+        assert_eq!((from.len(), to.len()), (2, 2));
+        assert_eq!(from.as_slice()[1], sh(1.0, true, "#000000").clear(), "padded with a clear copy");
+        let mid = mix_shadows(from, to, 0.5);
+        assert_eq!(mid.as_slice()[0].spread, 4.0);
+        assert_eq!(mid.as_slice()[1].color.0[3], 128, "fading in");
+        // Going away, the second fades out at its size.
+        let (from, to) = shadow_pair(Some(two), Some(one)).unwrap();
+        assert_eq!(to.as_slice()[1], sh(1.0, true, "#000000").clear());
+        assert_eq!(mix_shadows(from, to, 0.5).as_slice()[1].spread, 1.0);
+        // Inset against outer snaps to the new one.
+        let outer = Shadows::new(&[sh(3.0, false, "#ff0000")]);
+        let inset = Shadows::new(&[sh(3.0, true, "#0000ff")]);
+        let (from, to) = shadow_pair(Some(outer), Some(inset)).unwrap();
+        assert_eq!(mix_shadows(from, to, 0.1), inset);
+        assert_eq!(shadow_pair(Some(one), Some(one)), None);
     }
 
     #[test]

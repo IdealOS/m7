@@ -99,6 +99,10 @@ struct Body {
     html: Option<String>,
     attachments: Vec<Value>,
     inline: Vec<Inline>,
+    /// The first `text/calendar` part: a meeting invite (see ics.rs).
+    calendar: Option<String>,
+    /// Or its `attachmentId` and Content-Type, when Gmail left its bytes out.
+    calendar_part: Option<(String, String)>,
 }
 
 /// A picture the HTML body shows by `cid:`: a part with a Content-ID.
@@ -149,6 +153,18 @@ fn walk(part: &Value, body: &mut Body, depth: u32) {
     let mime = part.get("mimeType").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
     let filename = part.get("filename").and_then(Value::as_str).unwrap_or("");
     let data = part.get("body").and_then(|b| b.get("data")).and_then(Value::as_str);
+    // An invite's calendar. Gmail sends a part's bytes along only if it has no
+    // filename, and Google Calendar names its own (invite.ics), so those are
+    // fetched apart (see calendar_part).
+    if mime == "text/calendar" && body.calendar.is_none() && body.calendar_part.is_none() {
+        let kind = header(part, "Content-Type").unwrap_or("");
+        let id = part.get("body").and_then(|b| b.get("attachmentId")).and_then(Value::as_str);
+        if let Some(bytes) = data.and_then(unbase64) {
+            body.calendar = Some(decode(&bytes, kind));
+        } else if let Some(id) = id {
+            body.calendar_part = Some((id.to_owned(), kind.to_owned()));
+        }
+    }
     if let Some(i) = inline_of(part, &mime) {
         if body.inline.len() < MAX_INLINE && (i.data.is_some() || i.part.is_some()) {
             body.inline.push(i);
@@ -372,6 +388,30 @@ pub fn inline_images(msg: &Value) -> Vec<Inline> {
     body.inline
 }
 
+/// A Gmail message's attachments, as an `Email` keeps them (`{name, type,
+/// size, part}`), in the same order: index `i` here is index `i` there.
+pub fn attachments(msg: &Value) -> Vec<Value> {
+    let mut body = Body::default();
+    if let Some(p) = msg.get("payload") {
+        walk(p, &mut body, 0);
+    }
+    body.attachments
+}
+
+/// The `attachmentId` and Content-Type of a Gmail message's invite, if it has
+/// one whose bytes Gmail left out: [`email_from`] can't read that one, so its
+/// bytes are fetched and read with [`invite_from`].
+pub fn calendar_part(msg: &Value) -> Option<(String, String)> {
+    let mut body = Body::default();
+    walk(msg.get("payload")?, &mut body, 0);
+    body.calendar_part
+}
+
+/// An `Email`'s `invite` from a calendar part's bytes and Content-Type.
+pub fn invite_from(bytes: &[u8], content_type: &str) -> Option<Value> {
+    crate::ics::invite_from(&decode(bytes, content_type)).map(Into::into)
+}
+
 /// An `Email` document's data for a Gmail message (`format=full`), or None if
 /// it isn't one.
 pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {
@@ -424,6 +464,9 @@ pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {
     if !body.attachments.is_empty() {
         data.insert("attachments".into(), body.attachments.into());
     }
+    if let Some(invite) = body.calendar.as_deref().and_then(crate::ics::invite_from) {
+        data.insert("invite".into(), invite.into());
+    }
     data.insert("read".into(), (!labels.iter().any(|l| l == "UNREAD")).into());
     data.insert("labels".into(), labels.into());
     Some(data)
@@ -446,7 +489,7 @@ pub fn address_ok(a: &Address) -> bool {
         && a.name.as_deref().is_none_or(|n| n.len() <= 200)
 }
 
-/// A plain-text message to send: what an outbox `Email` holds.
+/// A plain-text message to send, with any files: what an outbox `Email` holds.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outgoing {
     pub to: Vec<Address>,
@@ -454,6 +497,56 @@ pub struct Outgoing {
     pub bcc: Vec<Address>,
     pub subject: String,
     pub text: String,
+    pub attachments: Vec<OutAttachment>,
+}
+
+/// A file sent with a message: `{name, type, blob: {"$blob": hash}}` in an
+/// outbox `Email`'s `attachments` (the Mail app puts pasted pictures and files
+/// there). Its bytes are read from db just before it's sent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OutAttachment {
+    pub name: String,
+    pub mime: String,
+    /// The blob's SHA-256.
+    pub blob: String,
+    /// Its bytes, once read.
+    pub bytes: Vec<u8>,
+}
+
+/// Most files sent with one message.
+pub const MAX_OUT_ATTACHMENTS: usize = 20;
+
+/// Most bytes of files sent with one message: Gmail takes 25 MB.
+pub const MAX_OUT_BYTES: usize = 25 * 1000 * 1000;
+
+impl OutAttachment {
+    /// An outbox email's `attachments` item, or what's wrong with it.
+    fn from_value(v: &Value) -> Result<OutAttachment, String> {
+        let blob = v.get("blob").and_then(|b| b.get("$blob")).and_then(Value::as_str).unwrap_or("");
+        if blob.len() != 64 || !blob.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return Err("an attachment has no file".into());
+        }
+        let name: String = v
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .chars()
+            .filter(|c| !c.is_control() && !"/\\".contains(*c))
+            .take(200)
+            .collect();
+        let name = if name.trim().is_empty() { "attachment".to_owned() } else { name.trim().to_owned() };
+        let mime = v.get("type").and_then(Value::as_str).unwrap_or("");
+        let ok = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 100
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b))
+        };
+        let mime = match mime.split_once('/') {
+            Some((a, b)) if ok(a) && ok(b) => mime.to_ascii_lowercase(),
+            _ => "application/octet-stream".to_owned(),
+        };
+        Ok(OutAttachment { name, mime, blob: blob.to_owned(), bytes: Vec::new() })
+    }
 }
 
 impl Outgoing {
@@ -484,6 +577,16 @@ impl Outgoing {
             bcc: list("bcc")?,
             subject: data.get("subject").and_then(Value::as_str).unwrap_or("").to_owned(),
             text: data.get("text").and_then(Value::as_str).unwrap_or("").to_owned(),
+            attachments: match data.get("attachments") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(items)) if items.len() <= MAX_OUT_ATTACHMENTS => {
+                    items.iter().map(OutAttachment::from_value).collect::<Result<_, _>>()?
+                }
+                Some(Value::Array(_)) => {
+                    return Err(format!("at most {MAX_OUT_ATTACHMENTS} files can be sent at once"));
+                }
+                Some(_) => return Err("attachments isn't a list".into()),
+            },
         };
         let count = o.to.len() + o.cc.len() + o.bcc.len();
         if count == 0 {
@@ -534,7 +637,8 @@ pub fn reply_subject(subject: &str) -> String {
 
 /// An RFC 5322 message from `from` with `p`'s addresses, subject and text,
 /// answering `answering` if given, with Message-ID `message_id` (so a send cut
-/// short can be found again). The body is UTF-8 in base64, in lines of 76.
+/// short can be found again). The body is UTF-8 in base64, in lines of 76; with
+/// attachments (their bytes read), it's `multipart/mixed`: the text, then each.
 pub fn compose(
     from: &str,
     p: &Outgoing,
@@ -570,15 +674,61 @@ pub fn compose(
         line(&mut m, "References", &refs);
     }
     line(&mut m, "MIME-Version", "1.0");
+    let text = p.text.replace("\r\n", "\n").replace('\n', "\r\n");
+    if p.attachments.is_empty() {
+        line(&mut m, "Content-Type", "text/plain; charset=UTF-8");
+        line(&mut m, "Content-Transfer-Encoding", "base64");
+        m.push_str("\r\n");
+        base64_lines(&mut m, text.as_bytes());
+        return m.into_bytes();
+    }
+    // Base64 never holds "=_", so no part can end the message early.
+    let id: String = message_id.chars().filter(char::is_ascii_alphanumeric).take(40).collect();
+    let boundary = format!("=_idealos_{id}");
+    line(&mut m, "Content-Type", &format!("multipart/mixed; boundary=\"{boundary}\""));
+    m.push_str("\r\n");
+    m.push_str(&format!("--{boundary}\r\n"));
     line(&mut m, "Content-Type", "text/plain; charset=UTF-8");
     line(&mut m, "Content-Transfer-Encoding", "base64");
     m.push_str("\r\n");
-    let body = base64(p.text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes(), false);
+    base64_lines(&mut m, text.as_bytes());
+    for a in &p.attachments {
+        m.push_str(&format!("--{boundary}\r\n"));
+        line(&mut m, "Content-Type", &format!("{}; {}", a.mime, name_param("name", &a.name)));
+        line(&mut m, "Content-Disposition", &format!("attachment; {}", name_param("filename", &a.name)));
+        line(&mut m, "Content-Transfer-Encoding", "base64");
+        m.push_str("\r\n");
+        base64_lines(&mut m, &a.bytes);
+    }
+    m.push_str(&format!("--{boundary}--\r\n"));
+    m.into_bytes()
+}
+
+/// `bytes` as base64, in lines of 76, each ended.
+fn base64_lines(m: &mut String, bytes: &[u8]) {
+    let body = base64(bytes, false);
     for chunk in body.as_bytes().chunks(76) {
         m.push_str(std::str::from_utf8(chunk).expect("base64 is ASCII"));
         m.push_str("\r\n");
     }
-    m.into_bytes()
+}
+
+/// A file's name as header parameter `key`: `key="..."` if it's plain ASCII,
+/// else RFC 2231's `key*=UTF-8''...` with each other byte as `%XX`.
+fn name_param(key: &str, name: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    if name.is_ascii() && !name.contains(['"', '\\']) {
+        return format!("{key}=\"{name}\"");
+    }
+    let mut out = format!("{key}*=UTF-8''");
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// A time as an RFC 5322 date in UTC: `Mon, 30 Nov 2026 09:00:00 +0000`.
@@ -649,6 +799,37 @@ mod tests {
             <ul><li>a</li><li>b</li></ul><p>Caf&eacute; &#8364;5 &#x2014; ok</p></body></html>";
         assert_eq!(html_to_text(html), "Hello there\n\nOne & two\nthree\n\n• a\n• b\n\nCafé €5 — ok");
         assert_eq!(unescape("a &lt;b&gt; &bogus; &"), "a <b> &bogus; &");
+    }
+
+    #[test]
+    fn a_meeting_invite_is_read_from_its_calendar_part() {
+        let ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:abc@google.com\r\n\
+            DTSTART:20261211T173000Z\r\nDTEND:20261211T180000Z\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let mut msg = gmail_message();
+        msg["payload"]["parts"][0]["parts"].as_array_mut().unwrap().push(json!({
+            "mimeType": "text/calendar",
+            "headers": [{"name": "Content-Type", "value": "text/calendar; charset=\"UTF-8\"; method=REQUEST"}],
+            "body": {"data": base64(ics.as_bytes(), true)}
+        }));
+        let e = Value::from(email_from(&msg).unwrap());
+        assert_eq!(e["invite"]["uid"], "abc@google.com");
+        assert_eq!(e["invite"]["method"], "REQUEST");
+        assert_eq!(e["invite"]["start"], "2026-12-11T17:30:00Z");
+        assert_eq!(e["text"], "Lunch on Friday? It's my treat.", "the body is still the plain text");
+        assert!(Value::from(email_from(&gmail_message()).unwrap()).get("invite").is_none());
+        assert_eq!(calendar_part(&msg), None, "nothing to fetch");
+
+        // As Google Calendar's own invitations come: named, so without its bytes.
+        let mut msg = gmail_message();
+        let kind = "text/calendar; charset=\"UTF-8\"; method=REQUEST";
+        msg["payload"]["parts"][0]["parts"].as_array_mut().unwrap().push(json!({
+            "mimeType": "text/calendar", "filename": "invite.ics",
+            "headers": [{"name": "Content-Type", "value": kind}],
+            "body": {"attachmentId": "A1", "size": ics.len()}
+        }));
+        assert!(Value::from(email_from(&msg).unwrap()).get("invite").is_none());
+        assert_eq!(calendar_part(&msg), Some(("A1".into(), kind.into())));
+        assert_eq!(invite_from(ics.as_bytes(), kind).unwrap()["uid"], "abc@google.com");
     }
 
     fn gmail_message() -> Value {
@@ -726,6 +907,7 @@ mod tests {
             bcc: vec![],
             subject: String::new(),
             text: "Yes!\nSee you there.".into(),
+            attachments: vec![],
         };
         let answering = Answering {
             message_id: "<abc@example.com>".into(),
@@ -778,6 +960,71 @@ mod tests {
         for bad in ["a b@example.com", "nobody", "x@", "<x>@y.z", "a@b\nBcc: c@d"] {
             assert!(Outgoing::from_email(&m(json!({"to": [{"address": bad}]}))).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_outbox_emails_files_are_read_with_safe_names_and_types() {
+        let m = |v: Value| v.as_object().cloned().unwrap();
+        let hash = "ab".repeat(32);
+        let o = Outgoing::from_email(&m(json!({
+            "to": [{"address": "rosa@example.com"}],
+            "attachments": [
+                {"name": "../Paris\r\n.jpg", "type": "IMAGE/JPEG", "blob": {"$blob": hash}},
+                {"name": " ", "type": "text/html\r\nX-Evil: 1", "blob": {"$blob": hash}},
+            ]
+        })))
+        .unwrap();
+        assert_eq!(
+            o.attachments.iter().map(|a| (a.name.as_str(), a.mime.as_str())).collect::<Vec<_>>(),
+            [("..Paris.jpg", "image/jpeg"), ("attachment", "application/octet-stream")]
+        );
+        let bad =
+            |a: Value| Outgoing::from_email(&m(json!({"to": [{"address": "r@x.org"}], "attachments": a})));
+        assert!(bad(json!([{"name": "x", "blob": {"$blob": "nothex"}}])).is_err(), "a blob's hash");
+        assert!(bad(json!([{"name": "x", "blob": hash}])).is_err(), "a blob, not a string");
+        assert!(bad(json!("x")).is_err());
+        let many: Vec<Value> = (0..=MAX_OUT_ATTACHMENTS).map(|_| json!({"blob": {"$blob": hash}})).collect();
+        assert!(bad(json!(many)).is_err(), "too many");
+    }
+
+    #[test]
+    fn a_message_with_files_is_multipart_with_each_file_named() {
+        let p = Outgoing {
+            to: vec![Address { name: None, address: "rosa@example.com".into() }],
+            subject: "Pictures".into(),
+            text: "Here.\n".into(),
+            attachments: vec![
+                OutAttachment {
+                    name: "Paris.jpg".into(),
+                    mime: "image/jpeg".into(),
+                    bytes: vec![0xff, 0xd8, 0, 1],
+                    ..Default::default()
+                },
+                OutAttachment {
+                    name: "Zoë \"1\".pdf".into(),
+                    mime: "application/pdf".into(),
+                    bytes: b"%PDF".repeat(40),
+                    ..Default::default()
+                },
+            ],
+            ..Outgoing::default()
+        };
+        let raw = String::from_utf8(compose("you@example.com", &p, None, "d", "<d1@idealos>")).unwrap();
+        let (head, body) = raw.split_once("\r\n\r\n").unwrap();
+        assert!(head.ends_with("Content-Type: multipart/mixed; boundary=\"=_idealos_d1idealos\""), "{head}");
+        let parts: Vec<&str> = body.split("--=_idealos_d1idealos").collect();
+        assert_eq!(parts.len(), 5, "before, text, two files, the end: {body}");
+        assert_eq!(parts[4], "--\r\n");
+        let part = |i: usize| parts[i].trim_start_matches("\r\n").split_once("\r\n\r\n").unwrap();
+        assert_eq!(unbase64(&part(1).1.replace("\r\n", "")).unwrap(), b"Here.\r\n");
+        let (h, b) = part(2);
+        assert!(h.contains("Content-Type: image/jpeg; name=\"Paris.jpg\""), "{h}");
+        assert!(h.contains("Content-Disposition: attachment; filename=\"Paris.jpg\""), "{h}");
+        assert_eq!(unbase64(&b.replace("\r\n", "")).unwrap(), [0xff, 0xd8, 0, 1]);
+        let (h, b) = part(3);
+        assert!(h.contains("filename*=UTF-8''Zo%C3%AB%20%221%22.pdf"), "{h}");
+        assert!(b.split("\r\n").all(|l| l.len() <= 76), "lines of 76");
+        assert_eq!(unbase64(&b.replace("\r\n", "")).unwrap(), b"%PDF".repeat(40));
     }
 
     #[test]

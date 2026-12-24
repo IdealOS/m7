@@ -40,6 +40,15 @@ impl Setup {
 
     /// The same, with pdfd configured as `config`.
     async fn start_with(name: &str, config: pdfd::Config) -> Setup {
+        let s = Setup::without_pdfd(name).await;
+        let pdf_bus = s.bus.system().await;
+        pdf_bus.claim(SERVICE).await.unwrap();
+        tokio::spawn(pdfd::serve(pdf_bus, config));
+        s
+    }
+
+    /// All but pdfd.
+    async fn without_pdfd(name: &str) -> Setup {
         let dir = std::env::temp_dir().join(format!("pdfd-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -59,9 +68,6 @@ impl Setup {
         let db = dir.join("test.db");
         tokio::spawn(dbd::serve(db_bus, db::Store::open(&db).unwrap(), dbd::Config::beside(&db)));
         bus.system().await.request(protocol::db::SERVICE, "schemas", Value::Null).await.unwrap();
-        let pdf_bus = bus.system().await;
-        pdf_bus.claim(SERVICE).await.unwrap();
-        tokio::spawn(pdfd::serve(pdf_bus, config));
         Setup { dir, bus, perm: publisher }
     }
 
@@ -144,6 +150,7 @@ impl Page {
                     file.read_exact_at(&mut rgba, 0).unwrap();
                     return (*w, *h, rgba, seq);
                 }
+                SurfacePart::Clipboard { .. } => panic!("a page copies nothing"),
             }
         }
     }
@@ -368,7 +375,12 @@ async fn a_locked_or_broken_pdf_or_worker_fails_to_open() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_page_that_kills_the_worker_fails_alone() {
-    let config = pdfd::Config { worker_memory: 64 * 1024 * 1024, ..pdfd::Config::new(real_worker()) };
+    let config = pdfd::Config {
+        worker_memory: 64 * 1024 * 1024,
+        // Big pages are slow too: here only what fails is of interest.
+        slow_after: Duration::from_secs(600),
+        ..pdfd::Config::new(real_worker())
+    };
     let s = Setup::start_with("memory", config).await;
     let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
     let tool = s.bus.system().await;
@@ -421,4 +433,188 @@ async fn the_pages_shown_share_a_budget_of_memory() {
     tool.request(SERVICE, "resize", shrink).await.unwrap();
     let mut p3 = Page::attach(&tool, &format!("{id}/3"), 153, 198).await.unwrap();
     p3.frame().await;
+}
+
+/// A page not drawn in time is said to be slow, until it's drawn or taken away;
+/// one shown from the cache never is.
+#[tokio::test]
+async fn a_slow_page_is_said_to_be() {
+    let config = pdfd::Config { slow_after: Duration::ZERO, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("slow", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 1224, 1584).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 1 });
+    p1.frame().await;
+    assert_eq!(event(&mut open).await, DocEvent::Drawn { page: 1 });
+
+    // Scrolled away before it's drawn (at a size it can't have been drawn ahead at).
+    let p2 = Page::attach(&tool, &format!("{id}/2"), 1020, 1320).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 2 });
+    drop(p2);
+    assert_eq!(event(&mut open).await, DocEvent::Drawn { page: 2 });
+
+    // Page 1 again, from the cache: the next page said to be slow is page 3.
+    drop(p1);
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 1224, 1584).await.unwrap();
+    p1.frame().await;
+    let _p3 = Page::attach(&tool, &format!("{id}/3"), 1584, 1224).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 3 });
+}
+
+/// Once a page is drawn, so are the next, before they're asked for; and a file
+/// opened again shows the pages it had, to whoever may read it.
+#[tokio::test]
+async fn pages_are_ready_ahead_and_when_a_file_is_opened_again() {
+    let config = pdfd::Config { slow_after: Duration::ZERO, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("ahead", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 1224, 1584).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 1 });
+    let (_, _, first, _) = p1.frame().await;
+    assert_eq!(event(&mut open).await, DocEvent::Drawn { page: 1 });
+    // Give it time to draw page 2, which is never slow then. Page 3 is turned, so
+    // it isn't drawn ahead.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let mut p2 = Page::attach(&tool, &format!("{id}/2"), 1224, 1584).await.unwrap();
+    p2.frame().await;
+    let mut p3 = Page::attach(&tool, &format!("{id}/3"), 1584, 1224).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 3 }, "not page 2");
+    p3.frame().await;
+    drop(open);
+    assert!(p1.ended().await && p2.ended().await && p3.ended().await);
+
+    // An app that may not read the document gets nothing of it.
+    let app = s.bus.app("org.example.reader").await;
+    let e = app.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    assert_eq!(refused(e).await.code(), PERMISSION_DENIED);
+
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 1224, 1584).await.unwrap();
+    let (_, _, again, _) = p1.frame().await;
+    assert!(first == again, "the same picture");
+    // At a size it never had: the first page said to be slow, so page 1 wasn't.
+    let _p3 = Page::attach(&tool, &format!("{id}/3"), 1500, 1159).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 3 });
+}
+
+/// Zooming draws nothing ahead, until another page is turned to.
+#[tokio::test]
+async fn nothing_is_drawn_ahead_while_zooming() {
+    let config = pdfd::Config { slow_after: Duration::ZERO, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("zoom", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 816, 1056).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 1 });
+    p1.frame().await;
+    assert_eq!(event(&mut open).await, DocEvent::Drawn { page: 1 });
+    let zoom = json!({"id": format!("{id}/1"), "width": 1224, "height": 1584});
+    tool.request(SERVICE, "resize", zoom).await.unwrap();
+    p1.frame().await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let _p2 = Page::attach(&tool, &format!("{id}/2"), 1224, 1584).await.unwrap();
+    assert_eq!(event(&mut open).await, DocEvent::Slow { page: 2 }, "it wasn't ready");
+}
+
+/// A closed file's pages are kept only so long.
+#[tokio::test]
+async fn a_closed_files_pages_are_forgotten_in_time() {
+    let config = pdfd::Config {
+        slow_after: Duration::ZERO,
+        keep: Duration::from_millis(50),
+        ..pdfd::Config::new(real_worker())
+    };
+    let s = Setup::start_with("keep", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    for _ in 0..2 {
+        let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+        let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+        let mut p1 = Page::attach(&tool, &format!("{id}/1"), 1224, 1584).await.unwrap();
+        assert_eq!(event(&mut open).await, DocEvent::Slow { page: 1 }, "drawn afresh each time");
+        p1.frame().await;
+        drop(open);
+        assert!(p1.ended().await);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// The pages drawn for a document are given back to the system when it closes,
+/// not kept in the allocator's heaps. This runs the program, as its `main` is what
+/// sets the allocator up.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[tokio::test]
+async fn a_closed_document_leaves_no_memory_behind() {
+    struct Program(std::process::Child);
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let s = Setup::without_pdfd("closed").await;
+    let program = std::process::Command::new(env!("CARGO_BIN_EXE_pdfd"))
+        .arg("--socket")
+        .arg(&s.bus.socket)
+        .arg("--worker")
+        .arg(real_worker())
+        .args(["--keep-secs", "0"])
+        .spawn()
+        .unwrap();
+    let program = Program(program);
+    let status = format!("/proc/{}/status", program.0.id());
+    // Its own memory in KB, not the buffers it shares.
+    let own = || {
+        let status = std::fs::read_to_string(&status).unwrap();
+        let line = status.lines().find_map(|l| l.strip_prefix("RssAnon:")).unwrap();
+        line.trim().trim_end_matches(" kB").parse::<u64>().unwrap()
+    };
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut tries = 0;
+    let (open, id) = loop {
+        // Until it has claimed its name.
+        if let Ok(mut open) = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await
+            && let Some(Ok(part)) = wait("answer", open.next()).await
+        {
+            let DocEvent::Opened { id, .. } = serde_json::from_value(part).unwrap() else { panic!() };
+            break (open, id);
+        }
+        tries += 1;
+        assert!(tries < 200, "pdfd never answered");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let before = own();
+    // Each page through the Reader's zoom steps: glibc, left to itself, kept 60 MB.
+    let mut pages = Vec::new();
+    for n in 1..=3 {
+        let mut page = Page::attach(&tool, &format!("{id}/{n}"), 816, 1056).await.unwrap();
+        page.frame().await;
+        for (width, height) in [(1020, 1320), (1224, 1584), (1632, 2112), (2448, 3168), (816, 1056)] {
+            let params = json!({"id": format!("{id}/{n}"), "width": width, "height": height});
+            tool.request(SERVICE, "resize", params).await.unwrap();
+            page.frame().await;
+        }
+        pages.push(page);
+    }
+    let open_kb = own();
+    assert!(open_kb > before + 30_000, "the pages are cached: {before} KB, then {open_kb} KB");
+    drop(open);
+    for page in &mut pages {
+        assert!(page.ended().await);
+    }
+    // Its pages are forgotten just after.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let after = own();
+    eprintln!("own memory: {before} KB opened, {open_kb} KB with pages, {after} KB closed");
+    assert!(after < before + 10_000, "{before} KB before any page, {open_kb} KB with them, {after} KB after");
 }

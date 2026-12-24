@@ -34,8 +34,10 @@ A **capability** covers something else:
 | `clipboard` | reading the clipboard (copying, and pasting into text widgets, need nothing) |
 | `storage` | the database's sizes and snapshots |
 | `permissions` | managing other apps' grants (Settings) |
-| `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps (the Inspector) |
+| `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps, their source included (the Inspector) |
 | `share` | turning screen sharing on and off |
+| `printers` | seeing and cancelling every app's print jobs (Settings) |
+| `wakeups` | seeing every app's wakeups, without their notes (the Activity Monitor) |
 
 ## Services
 
@@ -48,6 +50,7 @@ request themselves. Any other service needs `service:NAME`:
 | `audio` | play music, and follow what's playing |
 | `video` | play videos in a `surface` |
 | `pdf` | show PDF pages in a `surface` |
+| `print` | [print](ui.md#printing) a PDF, a picture or a page of HTML or text, through the system's print dialog |
 | `web` | web pages in a `surface` (a browser) |
 | `pty` | terminals |
 | `net` | network status, Wi-Fi |
@@ -70,6 +73,9 @@ List what the app needs in its manifest's `permissions`. Installing the app
 grants them all, without asking, so ask for no more than the app uses: narrow
 types with a `filter`, and prefer `read` alone where the app only shows data.
 (When there's an app store, installing will show the user what's asked for.)
+
+Installing a new version replaces the last one's permissions, so what you take
+out of the manifest is taken away. What the user allowed at run time stays.
 
 ## Asking at run time
 
@@ -100,4 +106,5 @@ revoked a grant in Settings, which takes effect at once.
 An app that lists a type in its manifest's `opens` is granted read access to
 each document of that type opened in it (from Files, search, or another app's
 `session.open`), one document at a time. So a viewer needs no standing grant to
-read every document of its type. See [app-structure.md](app-structure.md#opening-documents).
+read every document of its type. The app keeps its access to the 500 documents
+opened in it last; opening an older one grants it again. See [app-structure.md](app-structure.md#opening-documents).

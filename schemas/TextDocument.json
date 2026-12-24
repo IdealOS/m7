@@ -2,16 +2,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/TextDocument",
   "title": "TextDocument",
-  "description": "A piece of writing, edited in the Editor. The body (and the title) become collaborative text the first time they're spliced, so edits from several writers merge. links and images list what a Markdown body links to ([text](doc:<id>)) and shows (![alt](blob:<sha-256>)), so backlinks work and the blobs are kept.",
+  "description": "A piece of writing, edited in the Editor. The body and the title are collaborative text (x-text), so edits from several writers merge. links and images list what a Markdown body links to ([text](doc:<id>)) and shows (![alt](blob:<sha-256>)), so backlinks work and the blobs are kept: the database works them out from the body at each edit, whoever makes it.",
   "type": "object",
   "properties": {
     "title": { "type": "string" },
     "body": { "type": "string" },
-    "format": { "enum": ["plain", "markdown", "rust", "javascript", "typescript", "python", "json", "shell", "css", "c", "go"], "default": "plain", "description": "Plain text, Markdown, or code in a language; the Editor styles Markdown and code as they're typed." },
+    "format": { "enum": ["plain", "markdown", "rust", "javascript", "typescript", "python", "json", "shell", "css", "c", "go", "xml"], "default": "plain", "description": "Plain text, Markdown, or code in a language; the Editor styles Markdown and code as they're typed. An imported .opml file (a feed subscription list) is xml." },
     "tags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "examples": [["draft", "letters"]] },
     "links": { "type": "array", "items": { "x-kind": "link" } },
     "images": { "type": "array", "items": { "x-kind": "blob" } },
-    "pins": { "type": "object", "description": "Names of pinned versions, by change set.", "examples": [{ "1042": "draft sent" }] }
+    "pins": { "type": "object", "description": "Names of pinned versions, by change set.", "examples": [{ "1042": "draft sent" }] },
+    "remote": {
+      "type": "object",
+      "description": "Set on a file opened from another machine over SSH: remoted writes the body back to it as it changes (see protocol::remote).",
+      "properties": {
+        "server": { "type": "string", "description": "The server's id, as remoted keeps it." },
+        "path": { "type": "string", "description": "The file's full path on the server." },
+        "hash": { "type": "string", "description": "SHA-256 (hex) of the file as last read or written." },
+        "mtime": { "type": "integer", "description": "The file's modification time then, in seconds since the Unix epoch." },
+        "conflict": { "type": "string", "description": "Set when the file changed on the server too: the hash of the server's version." }
+      },
+      "required": ["server", "path", "hash"]
+    }
   },
-  "x-indexes": ["title", "format"]
+  "x-indexes": ["title", "format"],
+  "x-text": ["title", "body"]
 }

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use app_host::runtime::{self, Exit};
+use app_host::runtime::{self, Exit, Program};
 use bus_client::{Client, Incoming};
 use busd::testing::TestBus;
 use serde_json::{Value, json};
@@ -54,11 +54,15 @@ impl Stack {
 
     /// Run `source` as app `id` and return what it passed to `__idealos.exit`.
     async fn run(&self, id: &str, source: &str) -> i32 {
+        self.run_program(id, Program::Bundle { name: "test.js".into(), source: source.into() }).await
+    }
+
+    async fn run_program(&self, id: &str, program: Program) -> i32 {
         let client = self.bus.app(id).await;
         let local = tokio::task::LocalSet::new();
         let exit = tokio::time::timeout(
-            Duration::from_secs(10),
-            local.run_until(runtime::run(client, "test.js", source)),
+            Duration::from_secs(30),
+            local.run_until(runtime::run_program(client, program, Some(id))),
         )
         .await
         .expect("finished in time")
@@ -177,6 +181,8 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
         opens: Vec::new(),
         schemes: Vec::new(),
         category: None,
+        keymap: None,
+        widgets: Vec::new(),
     };
     let tool = s.tool().await;
     let done = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
@@ -200,4 +206,31 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
     // Installing the same files again changes nothing.
     let again = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
     assert!(!again.changed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_stores_a_blob() {
+    let stack = Stack::start("store-blob").await;
+    let source = r#"
+        const hash = await __idealos.storeBlob("aGVsbG8=");
+        const bad = await __idealos.storeBlob("not base64!").catch((e) => e.code);
+        const hello = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        __idealos.exit(hash === hello && bad === "bad_request" ? 0 : 1);
+    "#;
+    assert_eq!(stack.run("org.example.draw", source).await, 0);
+    let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    let info = stack.tool().await.request("db", "blob_info", json!({"hash": hash})).await.unwrap();
+    assert_eq!((info["size"].as_u64(), info["refs"].as_u64()), (Some(5), Some(0)));
+}
+
+/// The broker checks a WebAssembly app's calls against its grants, as any app's.
+#[tokio::test]
+async fn a_webassembly_app_gets_what_its_granted() {
+    let s = Stack::start("wasm").await;
+    let app = "org.example.grants";
+    let rules = json!([{"type": "Note", "access": ["create"]}]);
+    s.tool().await.request("perm", "grant", json!({"app": app, "rules": rules})).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let guest = Program::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm")));
+    assert_eq!(s.run_program(app, guest.unwrap()).await, 0);
 }

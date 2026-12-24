@@ -1,4 +1,4 @@
-/* Mail's look: messages as cards, and a star colour. */
+/* Mail's look: messages as cards, HTML mail on white paper, and a star colour. */
 :root {
   --star: #eab308;
 }
@@ -8,5 +8,11 @@
   }
 }
 
+.paper { background: #ffffff; border-radius: 6px; }
+.account { background: var(--surface-alt); }
+.notice { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 8px; }
 .err { color: var(--danger); }
 .message { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 8px; }
+.summary { background: var(--surface-alt); border-radius: 8px; }
+.invite { background: var(--surface); border-color: var(--border); border-width: 1px; border-radius: 8px; }
+.category { background: var(--surface); border-color: var(--border); border-width: 1px; border-radius: 999px; }

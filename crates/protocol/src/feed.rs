@@ -45,6 +45,45 @@ pub mod method {
     /// [`super::LOAD_PICTURE_TIMEOUT_MS`]. Asked as a streamed request, each
     /// part says how much has come: a [`crate::progress::Part`] in bytes.
     pub const LOAD_PICTURE: &str = "load_picture";
+    /// [`super::ImportOpmlParams`]: subscribe to the feeds an OPML
+    /// subscription list names (from another reader), each not already
+    /// subscribed to. The list is read in the sandboxed worker. Answers
+    /// [`super::ImportOpmlResult`], or an error in words for the user. A Feed
+    /// whose address is such a list does the same when it's fetched, and is
+    /// then deleted.
+    pub const IMPORT_OPML: &str = "import_opml";
+    /// [`super::LoadArticleParams`]: fetch a FeedItem's own web page and keep
+    /// its main article (reader mode, found by the sandboxed worker) as its
+    /// `htmlTree`, setting `fullArticle`. Answers once it's kept, or with an
+    /// error in words for the user, also kept as the item's `articleError`.
+    /// A Feed with `fullArticles` set has this done for its new items.
+    pub const LOAD_ARTICLE: &str = "load_article";
+}
+
+/// `load_article`'s parameters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoadArticleParams {
+    /// The FeedItem's id.
+    pub item: String,
+}
+
+/// The most OPML `import_opml` takes, in bytes.
+pub const MAX_OPML_BYTES: usize = 4 * 1024 * 1024;
+
+/// `import_opml`'s parameters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ImportOpmlParams {
+    /// The list's text.
+    pub opml: String,
+}
+
+/// `import_opml`'s answer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ImportOpmlResult {
+    /// The feeds the list names.
+    pub found: usize,
+    /// How many of them were new, and are now subscribed to.
+    pub added: usize,
 }
 
 /// How long a `load_picture` may take, in ms: ask with this timeout.

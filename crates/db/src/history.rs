@@ -8,16 +8,18 @@
 //! Undoing a change set writes a new change set (marked `undoes`), so the undo is in
 //! history too and can itself be undone. For an update it applies the Loro diff
 //! from the version after back to the version before onto the current state: what
-//! that change did is reverted and later changes to other fields stay. Undoing a
+//! that change did is reverted and later changes to other fields, and to the rest of
+//! the same text or list of plain values, stay. Undoing a
 //! create deletes the document, and undoing a delete restores it.
 
-use loro::{Frontiers, LoroDoc};
+use loro::event::{Diff, DiffBatch, ListDiffItem};
+use loro::{Container, Frontiers, LoroDoc, LoroValue, TextDelta, ValueOrContainer};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 
 use crate::{
     Before, Error, Kind, Result, Store, change_set, delete_row, invalid, load, log_change, loro_json, now_ms,
-    restore_row, write_tx,
+    restore_row, schemas, write_tx,
 };
 
 /// One change set's effect on one document.
@@ -182,12 +184,14 @@ impl Store {
                 (Kind::Update, false) => {
                     let start = Before::of(&doc);
                     let was = loro_json::read(&doc);
-                    let revert = doc.diff(&Frontiers::decode(&after)?, &Frontiers::decode(&before)?)?;
-                    doc.apply_diff(revert)?;
+                    revert(&doc, &Frontiers::decode(&before)?, &Frontiers::decode(&after)?)?;
+                    // Back to before the field was text: the string becomes text again.
+                    loro_json::make_text(&doc, schemas::text_fields(&doc_type))?;
                     doc.commit();
                     // Reverting can write ops that set keys to the values they already
                     // have (a later change got there first); those aren't a change.
                     if loro_json::read(&doc) != was {
+                        crate::body_refs::follow(&tx, &id, &doc_type, &doc)?;
                         log_change(&tx, row, &doc_type, &doc, &start, set, now)?;
                     }
                 }
@@ -209,6 +213,133 @@ impl Store {
             .optional()?
             .ok_or_else(|| Error::NotFound(id.into()))
     }
+}
+
+/// Undo what took `doc` from version `before` to `after`, whatever came later. A key
+/// goes back to what it held; text and lists keep later edits, wherever they were.
+fn revert(doc: &LoroDoc, before: &Frontiers, after: &Frontiers) -> Result<()> {
+    let mut back = doc.inner().diff(after, before)?;
+    let now = doc.oplog_frontiers();
+    if *after != now {
+        // `back` counts characters in each text, and items in each list, as they were
+        // at `after`: move them to where they are now.
+        let mut later = DiffBatch::default();
+        for (id, diff) in doc.diff(&now, after)?.iter() {
+            let edits = match (diff, doc.get_container(id.clone())) {
+                (Diff::Text(delta), Some(Container::Text(text))) => {
+                    let now: Vec<char> = text.to_string().chars().collect();
+                    let edits = edits_since(delta.iter().map(text_step), &now);
+                    Diff::Text(edits.into_iter().map(text_delta).collect())
+                }
+                (Diff::List(delta), Some(Container::List(list))) => {
+                    // Only a list of plain values is ever edited; others are replaced.
+                    let Some(steps) = delta.iter().map(list_step).collect::<Option<Vec<_>>>() else {
+                        continue;
+                    };
+                    let edits = edits_since(steps, &list.to_vec());
+                    Diff::List(edits.into_iter().map(list_delta).collect())
+                }
+                _ => continue,
+            };
+            let _ = later.push(id.clone(), edits);
+        }
+        back.transform(&later.into(), true);
+    }
+    Ok(doc.apply_diff(back.into())?)
+}
+
+/// A step along a sequence, from one version of it to another: the characters of a
+/// text or the items of a list.
+enum Step<T> {
+    Retain(usize),
+    Insert(Vec<T>),
+    Delete(usize),
+}
+
+fn text_step(d: &TextDelta) -> Step<char> {
+    match d {
+        TextDelta::Insert { insert, .. } => Step::Insert(insert.chars().collect()),
+        TextDelta::Delete { delete } => Step::Delete(*delete),
+        TextDelta::Retain { retain, .. } => Step::Retain(*retain),
+    }
+}
+
+fn text_delta(s: Step<char>) -> TextDelta {
+    match s {
+        Step::Insert(chars) => TextDelta::Insert { insert: chars.into_iter().collect(), attributes: None },
+        Step::Delete(delete) => TextDelta::Delete { delete },
+        Step::Retain(retain) => TextDelta::Retain { retain, attributes: None },
+    }
+}
+
+/// `None` if it puts in an object or an array.
+fn list_step(d: &ListDiffItem) -> Option<Step<LoroValue>> {
+    Some(match d {
+        ListDiffItem::Insert { insert, .. } => {
+            let items = insert.iter().map(|v| match v {
+                ValueOrContainer::Value(v) => Some(v.clone()),
+                ValueOrContainer::Container(_) => None,
+            });
+            Step::Insert(items.collect::<Option<_>>()?)
+        }
+        ListDiffItem::Delete { delete } => Step::Delete(*delete),
+        ListDiffItem::Retain { retain } => Step::Retain(*retain),
+    })
+}
+
+fn list_delta(s: Step<LoroValue>) -> ListDiffItem {
+    match s {
+        Step::Insert(items) => ListDiffItem::Insert {
+            insert: items.into_iter().map(ValueOrContainer::Value).collect(),
+            is_move: false,
+        },
+        Step::Delete(delete) => ListDiffItem::Delete { delete },
+        Step::Retain(retain) => ListDiffItem::Retain { retain },
+    }
+}
+
+/// The edits that made a sequence what it is `now`, from `delta`, which takes them
+/// back. Items taken out and put back as they were (undone and redone) aren't edits:
+/// what was beside them still is.
+fn edits_since<T: Clone + PartialEq>(delta: impl IntoIterator<Item = Step<T>>, now: &[T]) -> Vec<Step<T>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut steps = delta.into_iter().peekable();
+    // Each stretch that was `old` and is now the `new` items at `at`.
+    while steps.peek().is_some() {
+        let (mut old, mut new, mut kept) = (Vec::new(), 0, 0);
+        for step in steps.by_ref() {
+            match step {
+                Step::Insert(items) => old.extend(items),
+                Step::Delete(n) => new += n,
+                Step::Retain(n) => {
+                    kept = n;
+                    break;
+                }
+            }
+        }
+        // One that isn't shown any more needn't match: nothing to move.
+        let Some(put) = now.get(at..at + new) else { return Vec::new() };
+        let start = old.iter().zip(put).take_while(|(a, b)| a == b).count();
+        let end =
+            old[start..].iter().rev().zip(put[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+        let insert = put[start..new - end].to_vec();
+        let delete = old.len() - start - end;
+        if start > 0 {
+            out.push(Step::Retain(start));
+        }
+        if !insert.is_empty() {
+            out.push(Step::Insert(insert));
+        }
+        if delete > 0 {
+            out.push(Step::Delete(delete));
+        }
+        if end + kept > 0 {
+            out.push(Step::Retain(end + kept));
+        }
+        at += new + kept;
+    }
+    out
 }
 
 /// One field that differs between two versions of a document. Objects are compared

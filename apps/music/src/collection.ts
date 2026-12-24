@@ -17,6 +17,12 @@ const CLEARED: Record<keyof Required<Rule>, null> = {
   limit: null,
 };
 
+/** Songs to delete for good, if the listener says so. */
+export interface Erasing {
+  name: string;
+  trackIds: readonly string[];
+}
+
 export interface Collection {
   /** The listener's playlists (not the built-in ones), by name. */
   playlists(): Playlist[];
@@ -24,9 +30,11 @@ export interface Collection {
   ready(): boolean;
   /** What last went wrong saving, if anything. */
   problem(): string;
-  /** A playlist just deleted, which `restore` brings back. */
-  deleted(): { name: string; changeSet: number } | null;
+  /** What was just deleted (a playlist, songs), which `restore` brings back. */
+  deleted(): { name: string; changeSets: number[] } | null;
   rate(trackId: string, rating: number | null): void;
+  /** Give these tracks (an album's) the cover whose blob this is. */
+  setCover(trackIds: readonly string[], blob: string): void;
   /** Make a playlist; resolves to its id, or null if it failed. */
   create(name: string, content: { tracks: string[] } | { smart: Rule }): Promise<string | null>;
   rename(p: Playlist, name: string): void;
@@ -36,14 +44,23 @@ export interface Collection {
   removeAt(p: Playlist, at: readonly number[]): void;
   move(p: Playlist, from: number, to: number): void;
   remove(p: Playlist): void;
+  /** Delete songs from the library; `name` is what the notice calls them. */
+  deleteTracks(name: string, trackIds: readonly string[]): void;
   restore(): void;
+  /** Ask whether to delete songs for good, which `eraseDialog` does; `name` is
+   * what it calls them. */
+  askErase(name: string, trackIds: readonly string[]): void;
+  /** What's being asked about, or null. */
+  erasing(): Erasing | null;
+  stopErasing(): void;
 }
 
 export function collection(): Collection {
   const docs = db.live({ type: PLAYLIST, limit: 1000 });
   onCleanup(() => docs.close());
   const [problem, setProblem] = signal("");
-  const [deleted, setDeleted] = signal<{ name: string; changeSet: number } | null>(null);
+  const [deleted, setDeleted] = signal<{ name: string; changeSets: number[] } | null>(null);
+  const [erasing, setErasing] = signal<Erasing | null>(null);
   const fail = (e: Error) => setProblem(e.message);
   const save = (id: string, patch: Record<string, unknown>) => {
     setProblem("");
@@ -57,6 +74,10 @@ export function collection(): Collection {
     problem,
     deleted,
     rate: (trackId, rating) => save(trackId, { rating }),
+    setCover: (ids, blob) => {
+      setProblem("");
+      void Promise.all(ids.map((id) => db.update(id, { artwork: { $blob: blob } }))).catch(fail);
+    },
     create: async (name, content) => {
       setProblem("");
       try {
@@ -74,13 +95,29 @@ export function collection(): Collection {
     move: (p, from, to) => setTracks(p, move(p.tracks, from, to)),
     remove: (p) => {
       setProblem("");
-      db.remove(p.id).then((changeSet) => setDeleted({ name: p.name, changeSet }), fail);
+      db.remove(p.id).then((changeSet) => setDeleted({ name: `“${p.name}”`, changeSets: [changeSet] }), fail);
+    },
+    deleteTracks: (name, ids) => {
+      if (ids.length === 0) return;
+      setProblem("");
+      void Promise.allSettled(ids.map((id) => db.remove(id))).then((results) => {
+        const changeSets = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        // What did go can still come back when some of it couldn't.
+        if (changeSets.length > 0) setDeleted({ name, changeSets });
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) fail(failed.reason as Error);
+      });
     },
     restore: () => {
       const d = deleted();
       if (!d) return;
       setDeleted(null);
-      void db.undo(d.changeSet).catch(fail);
+      void Promise.all(d.changeSets.map((n) => db.undo(n))).catch(fail);
     },
+    askErase: (name, trackIds) => {
+      if (trackIds.length > 0) setErasing({ name, trackIds });
+    },
+    erasing,
+    stopErasing: () => setErasing(null),
   };
 }

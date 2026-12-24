@@ -61,19 +61,15 @@ function nearest(places: readonly Place[], from: number, dir: Direction): number
 
 const ARROWS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
-/** What key `e` does in a game, if anything. */
+/** What key `e` does in a game, if anything: the cursor's keys. (Deal, Undo and
+ * the rest are the window's `actions`, with keys from keymap.json or the user's
+ * keymap.) */
 export function keyAction(e: KeyEvent): Action | null {
-  const command = e.mods.logo || e.mods.ctrl;
+  if (e.mods.logo || e.mods.ctrl || e.mods.alt) return null;
   const key = e.key.toLowerCase();
-  if (command) {
-    if (key === "z") return { type: e.mods.shift ? "redo" : "undo" };
-    return null;
-  }
-  if (e.mods.alt) return null;
   const dir = ARROWS[e.key];
   if (dir) return { type: "cursor", dir };
   if (key === " " || key === "enter") return { type: "press" };
   if (key === "escape") return { type: "deselect" };
-  if (key === "d") return { type: "deal" };
   return null;
 }

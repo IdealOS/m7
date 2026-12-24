@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { moved, nights, parseMetrics, report } from "./pi-alert.ts";
+import { fewerThreads, moved, nights, parseMetrics, report } from "./pi-alert.ts";
 
 const record = (source: string, recorded: string, metrics: Record<string, number>) =>
   JSON.stringify({ schema: 1, sha: "x", date: recorded, recorded, source, subject: "s", metrics });
@@ -48,4 +48,32 @@ test("the report: a table, or nothing", () => {
   const text = report([{ key: "pi.rss.total_kib", tonight: 123456, median: 100000, change: 0.23456 }], "https://run");
   assert.match(text, /^1 of the Pi's numbers moved more than 10% from their median over the last 7 nights \(https:\/\/run\)\./);
   assert.match(text, /\| `pi\.rss\.total_kib` \| 123,456 \| 100,000 \| \+23\.5% \|/);
+});
+
+test("a quad shader on fewer threads than the night before, however few nights there are", () => {
+  const before = [{ "pi.shader.fs_main.threads": 4, "pi.shader.fs_full.threads": 2, "pi.shader.fs_plain.threads": 4 }];
+  const tonight = { "pi.shader.fs_main.threads": 2, "pi.shader.fs_full.threads": 4, "pi.shader.fs_plain.threads": 4, "pi.shader.fs_new.threads": 2 };
+  assert.deepEqual(
+    fewerThreads(tonight, before).map((m) => [m.key, m.tonight, m.median]),
+    [["pi.shader.fs_main.threads", 2, 4]],
+    "fs_full went up, fs_plain stayed and fs_new has no night before",
+  );
+  const seven = Array.from({ length: 7 }, () => ({ "pi.shader.fs_main.threads": 4 }));
+  assert.deepEqual(moved({ "pi.shader.fs_main.threads": 2 }, seven), [], "only fewerThreads() reports threads");
+});
+
+test("the report: shaders on fewer threads first, alone or with what moved", () => {
+  const threads = [{ key: "pi.shader.fs_main.threads", tonight: 2, median: 4, change: -0.5 }];
+  const alone = report([], "", threads);
+  assert.match(alone, /^1 of the quad shaders run on fewer threads on the Pi's GPU than the night before:/);
+  assert.match(alone, /\| `fs_main` \| 2 \| 4 \|/);
+  assert.doesNotMatch(alone, /from their median/);
+  const both = report([{ key: "pi.rss.total_kib", tonight: 123456, median: 100000, change: 0.23456 }], "", threads);
+  assert.ok(both.indexOf("fewer threads") < both.indexOf("from their median"));
+});
+
+test("moved: a wait's worst cases need 50%, and what follows the person's use is left out", () => {
+  const before = Array.from({ length: 7 }, () => ({ "pi.input.move_ms": 30, "pi.input.move_p99_ms": 50, "pi.store.update_p99_ms": 10, "pi.used.slow_frames": 10, "pi.db.newest50_bytes": 1000 }));
+  const tonight = { "pi.input.move_ms": 36, "pi.input.move_p99_ms": 70, "pi.store.update_p99_ms": 16, "pi.used.slow_frames": 90, "pi.db.newest50_bytes": 9000 };
+  assert.deepEqual(moved(tonight, before).map((m) => m.key), ["pi.store.update_p99_ms", "pi.input.move_ms"]);
 });

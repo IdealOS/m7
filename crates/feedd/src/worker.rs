@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{atom, date, discover, jsonfeed, rss};
+use crate::{atom, date, discover, jsonfeed, opml, rss};
 
 /// The most feed the worker reads.
 pub const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
@@ -45,6 +45,14 @@ pub struct Parsed {
     /// names, absolute, best first (and no items).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub discovered: Vec<String>,
+    /// When what was read is an item's own web page ([`ARTICLE`]): its main
+    /// article, as a simple HTML tree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article: Option<Value>,
+    /// When what was fetched is an OPML subscription list: the feeds it names
+    /// (and no items).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subscriptions: Vec<opml::Subscription>,
 }
 
 /// One item, as a FeedItem keeps it (less `feed` and `read`).
@@ -64,6 +72,32 @@ pub struct Item {
     pub summary: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub html_tree: Option<Value>,
+}
+
+/// What starts the URL the worker is given when it's to read an item's own
+/// web page for its main article (reader mode), rather than a feed.
+pub const ARTICLE: &str = "article ";
+
+/// The most elements of a page reader mode looks at.
+const ARTICLE_ELEMENTS: usize = 20_000;
+
+/// An item's own web page `html`, fetched from `url`, reduced to its main
+/// article (as Firefox's Reader View does) and made a simple HTML tree.
+pub fn article(url: &str, html: &[u8]) -> Result<Parsed, String> {
+    if !discover::looks_like_html(html) {
+        return Err("not a web page".into());
+    }
+    let text = String::from_utf8_lossy(html);
+    let cfg =
+        dom_smoothie::Config { max_elements_to_parse: ARTICLE_ELEMENTS, ..dom_smoothie::Config::default() };
+    let mut reader = dom_smoothie::Readability::new(text.as_ref(), Some(url), Some(cfg))
+        .map_err(|e| format!("reader mode: {e}"))?;
+    let found = reader.parse().map_err(|e| format!("no article found: {e}"))?;
+    if found.text_content.trim().len() < 200 {
+        return Err("no article found: too little text".into());
+    }
+    let doc = simplehtml::normalize_at(&found.content, Some(url), &simplehtml::Limits::default());
+    Ok(Parsed { title: plain(&found.title), article: serde_json::to_value(&doc).ok(), ..Parsed::default() })
 }
 
 /// How the worker's error for a web page with no feed in it starts.
@@ -86,7 +120,13 @@ fn read(bytes: &[u8]) -> Result<rss::Channel, String> {
 /// Feed, each item's HTML turned into a simple HTML tree with its links
 /// resolved against `url`. A web page instead gives the feeds it names.
 pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
+    if let Some(page) = url.strip_prefix(ARTICLE) {
+        return article(page, xml);
+    }
     let base = simplehtml::url::Base::parse(url);
+    if opml::is_opml(xml) {
+        return Ok(Parsed { subscriptions: opml::parse(xml)?, ..Parsed::default() });
+    }
     let channel = match read(xml) {
         Ok(c) => c,
         Err(why) if discover::looks_like_html(xml) => {
@@ -153,7 +193,7 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         link: absolute(&channel.link),
         description: plain(&channel.description),
         items,
-        discovered: Vec::new(),
+        ..Parsed::default()
     })
 }
 
@@ -222,6 +262,21 @@ fn summary_of(doc: &simplehtml::Doc, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// The sandbox the worker at `program` runs in: the tightest, a helper's (no
+/// network, nowhere to write, nothing to read but the system's programs and
+/// libraries, its own user when started by root), with capped memory, open
+/// files and core dumps. `tests/sandbox.rs` probes it.
+pub fn sandbox_spec(program: &Path) -> sandbox::Spec {
+    use sandbox::{Limit, Spec};
+    let limits = vec![
+        (Limit::Memory, WORKER_MEMORY),
+        (Limit::FileSize, 0),
+        (Limit::OpenFiles, 16),
+        (Limit::CoreSize, 0),
+    ];
+    Spec::for_helper(program, WORKER_USER, limits)
+}
+
 /// Run `program`, the worker, on `xml` fetched from `url`, and check what it
 /// says. It's sandboxed unless `IDEALOS_NO_SANDBOX` is set.
 pub fn run(program: &Path, url: &str, xml: &[u8]) -> Result<Parsed, String> {
@@ -233,15 +288,7 @@ pub fn run_with(program: &Path, url: &str, xml: &[u8], sandboxed: bool) -> Resul
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if sandboxed {
-        use sandbox::{Limit, Sandbox, Spec};
-        let limits = vec![
-            (Limit::Memory, WORKER_MEMORY),
-            (Limit::FileSize, 0),
-            (Limit::OpenFiles, 16),
-            (Limit::CoreSize, 0),
-        ];
-        let sb =
-            Sandbox::prepare(&Spec::for_helper(program, WORKER_USER, limits)).map_err(|e| e.to_string())?;
+        let sb = sandbox::Sandbox::prepare(&sandbox_spec(program)).map_err(|e| e.to_string())?;
         use std::os::unix::process::CommandExt;
         // SAFETY: enter only makes system calls, between fork and exec.
         unsafe { cmd.pre_exec(move || sb.enter()) };
@@ -311,6 +358,18 @@ pub fn checked(out: &[u8]) -> Result<Parsed, String> {
     p.discovered.truncate(discover::MAX_FOUND);
     p.discovered.retain(|u| u.len() <= rss::MAX_URL && simplehtml::url::Base::parse(u).is_some());
     p.items.retain(|i| !i.key.trim().is_empty());
+    if let Some(tree) = p.article.take() {
+        p.article = kept(tree);
+    }
+    p.subscriptions.truncate(opml::MAX_SUBSCRIPTIONS);
+    p.subscriptions.retain(|s| {
+        s.url.len() <= rss::MAX_URL
+            && crate::engine::is_web(&s.url)
+            && simplehtml::url::Base::parse(&s.url).is_some()
+    });
+    for s in &mut p.subscriptions {
+        s.title = cut(&s.title, rss::MAX_SHORT);
+    }
     for it in &mut p.items {
         it.key = cut(&it.key, rss::MAX_URL);
         it.title = cut(&it.title, rss::MAX_SHORT);

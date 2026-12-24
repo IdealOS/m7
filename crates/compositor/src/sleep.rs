@@ -116,14 +116,14 @@ impl Sleep {
         let wakes = match input {
             Input::Button { pressed } | Input::Secondary { pressed } => *pressed,
             Input::Key { .. }
-            | Input::Shortcut(_)
             | Input::Motion { .. }
             | Input::MotionTo { .. }
             | Input::Scroll { .. }
             | Input::Pinch { .. } => true,
             // A modifier pressed or let go: the seat still follows it (see Desktop::input).
             Input::Modifiers(_) => true,
-            Input::Media(_) => false,
+            Input::PadButton { .. } => true,
+            Input::Keyboard { .. } | Input::Media(_) | Input::KeyUp { .. } | Input::KeysUp => false,
         };
         if !wakes || now.saturating_duration_since(since) < GRACE {
             return Verdict::Ignore;

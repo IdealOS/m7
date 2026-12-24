@@ -495,3 +495,432 @@ fn over_a_text_field_or_selectable_label_the_pointer_is_an_i_beam() {
     move_to(&mut d, at);
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
 }
+
+/// A text area's `marks` (character ranges) become rects on the rows they
+/// cover, follow the text as it's replaced and the area as it's resized, and
+/// go when the marks are cleared.
+#[test]
+fn text_area_marks_become_rects_on_their_rows() {
+    let mut d = desk();
+    let text = "label {\n  colour: #fff;\n  color: reddish;\n}";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "marks": [[10, 23], [32, 39]]}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let rects = |d: &Desktop| -> Vec<[f32; 4]> {
+        match prop(d, area, "_marks") {
+            Value::Array(a) => {
+                a.iter().map(|r| std::array::from_fn(|i| r[i].as_f64().unwrap() as f32)).collect()
+            }
+            _ => Vec::new(),
+        }
+    };
+    let marks = rects(&d);
+    assert_eq!(marks.len(), 2, "one rect for each one-row mark: {marks:?}");
+    let [first, second] = [marks[0], marks[1]];
+    assert!(first[1] > 0.0 && second[1] > first[1], "on the second and third rows: {marks:?}");
+    assert!(first[0] > 0.0 && first[2] > 0.0, "indented, and as wide as the text: {first:?}");
+    // Narrowed, the same marks are placed again for the new width.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"w": 40}}]));
+    d.relayout();
+    assert!(rects(&d).len() > 2, "wrapped, a mark covers more rows: {:?}", rects(&d));
+    // Cleared, they go.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 2, "props": {"marks": []}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_marks"), Value::Null);
+    // What's highlighted is placed the same, beside them.
+    commit(&mut d, 10, w, json!([{"op": "set", "id": 2, "props": {"highlight": [[0, 2]]}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_highlight").as_array().map(Vec::len), Some(1));
+    assert_eq!(prop(&d, area, "_marks"), Value::Null);
+}
+
+/// A number field, a step every 4 pixels: dragged, it changes and its app hears
+/// each number; clicked, it's typed in.
+#[test]
+fn a_number_is_dragged_stepped_with_the_arrows_or_typed() {
+    let mut d = desk();
+    let range = json!({"step": 1, "min": 0, "max": 20});
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_field", "props": {"w": 120, "value": "6px", "scrub": range}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let field = global(&d, w, 2);
+    let (x, y) = center(&mut d, field);
+    let scrubs = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "scrub").map(|(.., v)| v).collect()
+    };
+    d.input(Input::MotionTo { x, y });
+    assert_eq!(d.cursor_shape(), Shape::ResizeEw);
+    d.input(Input::Button { pressed: true });
+    assert!(scrubs(&d.input(Input::MotionTo { x: x + 2.0, y }).1).is_empty(), "not yet a drag");
+    assert_eq!(scrubs(&d.input(Input::MotionTo { x: x + 12.0, y }).1), [json!("9px")]);
+    assert_eq!(d.holding(), Some("number"));
+    // The app's answers are late: they leave the number under the pointer be.
+    d.input(Input::MotionTo { x: x + 20.0, y });
+    commit(&mut d, 20, w, json!([{"op": "set", "id": 2, "props": {"value": "9px"}}]));
+    assert_eq!(prop(&d, field, "_value"), "11px");
+    assert_eq!(scrubs(&d.input(Input::MotionTo { x: x - 200.0, y }).1), [json!("0px")], "its least");
+    // Escape puts it back, and the drag is over.
+    assert_eq!(scrubs(&key(&mut d, Key::Escape)), [json!("6px")]);
+    assert!(scrubs(&d.input(Input::MotionTo { x: x + 12.0, y }).1).is_empty());
+    d.input(Input::Button { pressed: false });
+    assert_eq!(d.focus, None, "a drag doesn't start typing");
+
+    // A click does, and then the arrows step it.
+    click(&mut d, (x, y));
+    assert_eq!(d.focus, Some(field));
+    assert_eq!(d.cursor_shape(), Shape::Text);
+    assert_eq!(scrubs(&key(&mut d, Key::Up)), [json!("7px")]);
+    let shift = Mods { shift: true, ..Mods::default() };
+    assert_eq!(scrubs(&d.input(Input::Key { key: Key::Up, mods: shift }).1), [json!("17px")]);
+    assert!(scrubs(&typed(&mut d, "x")).is_empty(), "typing is only a change");
+}
+
+/// Without a number in it, it's a text field like any other.
+#[test]
+fn a_number_field_with_no_number_selects_text() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_field", "props": {"w": 160, "value": "var(--radius)", "scrub": {}}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let field = global(&d, w, 2);
+    let (x, y) = center(&mut d, field);
+    d.input(Input::MotionTo { x, y });
+    assert_eq!(d.cursor_shape(), Shape::Text);
+    d.input(Input::Button { pressed: true });
+    assert_eq!(d.holding(), Some("select"));
+    assert_eq!(d.focus, Some(field));
+}
+
+/// A node that listens for `secondary` hears a right-click and where it was,
+/// unless a node on top of it has a menu to open.
+#[test]
+fn a_right_click_goes_to_the_node_listening_for_it() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 100, "h": 20, "align": "start"}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {"w": 20, "h": 20, "context_menu": ["Copy"]}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "listen", "id": 2, "events": ["secondary"]},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let (x, y) = center(&mut d, node);
+    let at = json!({"x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0});
+    assert_eq!(events(&right_click(&mut d, (x, y))), [(2, "secondary".into(), at)]);
+    assert!(d.menu.is_none());
+    // An ordinary click isn't one, and the menu on it opens as ever.
+    assert_eq!(events(&click(&mut d, (x, y))), []);
+    assert_eq!(events(&right_click(&mut d, (x - 40.0, y))), []);
+    assert!(d.menu.is_some());
+}
+
+/// A node that listens for `track` hears where it's pressed and dragged.
+#[test]
+fn a_tracked_node_follows_the_pointer_until_its_let_go() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 100, "h": 20, "align": "start"}},
+            {"op": "create", "id": 4, "type": "button", "props": {"w": 20, "h": 20}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "listen", "id": 2, "events": ["track"]},
+            {"op": "listen", "id": 4, "events": ["click"]},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let (x, y) = center(&mut d, node);
+    let heard = |out: &[Out]| -> Vec<(String, f64)> {
+        let tracks = events(out).into_iter().filter(|(n, e, _)| (*n, e.as_str()) == (2, "track"));
+        tracks.map(|(.., v)| (v["phase"].as_str().unwrap().into(), v["x"].as_f64().unwrap())).collect()
+    };
+    d.input(Input::MotionTo { x, y });
+    let out = d.input(Input::Button { pressed: true }).1;
+    let all = events(&out).into_iter().find(|(_, e, _)| e == "track").unwrap().2;
+    assert_eq!(all, json!({"phase": "start", "x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0}));
+    assert_eq!(d.focus, Some(node));
+    assert_eq!(d.holding(), Some("track"));
+    // Off its edge too, and once for each place.
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 80.0, y }).1), [("move".into(), 130.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 80.0, y }).1), []);
+    assert_eq!(heard(&d.input(Input::Button { pressed: false }).1), [("end".into(), 130.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x, y }).1), []);
+    // Escape takes it back, and it's over.
+    d.input(Input::Button { pressed: true });
+    assert_eq!(heard(&key(&mut d, Key::Escape)), [("cancel".into(), 50.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 5.0, y }).1), []);
+    assert_eq!(heard(&d.input(Input::Button { pressed: false }).1), []);
+    // A button on it keeps its own press.
+    let out = click(&mut d, (x - 40.0, y));
+    assert_eq!(heard(&out), []);
+    assert_eq!(events(&out), [(4, "click".into(), Value::Null)]);
+    // What the modifiers held ask, as they change too.
+    d.input(Input::MotionTo { x, y });
+    d.input(Input::Button { pressed: true });
+    let shift = d.input(Input::Modifiers(Mods { shift: true, ..Mods::default() })).1;
+    let place = json!({"phase": "move", "x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0});
+    let mut with = place.clone();
+    with["constrain"] = json!(true);
+    with["add_to_selection"] = json!(true);
+    assert_eq!(events(&shift), [(2, "track".into(), with)]);
+    assert_eq!(events(&d.input(Input::Modifiers(Mods::default())).1), [(2, "track".into(), place)]);
+    d.input(Input::Button { pressed: false });
+    d.input(Input::Modifiers(Mods { alt: true, ..Mods::default() }));
+    let out = click(&mut d, (x - 40.0, y));
+    assert_eq!(events(&out), [(4, "click".into(), json!({"duplicate": true}))]);
+    d.input(Input::Modifiers(Mods::default()));
+    // Gone while it's held, it's let go.
+    d.input(Input::MotionTo { x, y });
+    d.input(Input::Button { pressed: true });
+    commit(&mut d, 21, w, json!([{"op": "destroy", "id": 2}]));
+    assert_eq!(d.holding(), None);
+}
+
+/// A click says whether Mod was held, so an app can do more with it (open in a
+/// new window); a plain click's value is empty, as before.
+#[test]
+fn a_click_says_when_mod_was_held() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "button", "props": {"x": 10, "y": 10, "w": 100, "h": 30, "label": "Open"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "listen", "id": 2, "events": ["click"]}
+        ]),
+    );
+    let button = global(&d, w, 2);
+    let at = center(&mut d, button);
+    let clicks = |out: &[Out]| {
+        events(out).into_iter().filter(|(_, e, _)| e == "click").map(|(_, _, v)| v).collect::<Vec<_>>()
+    };
+    assert_eq!(clicks(&click(&mut d, at)), [Value::Null]);
+    d.input(Input::Modifiers(Mods { logo: true, ..Mods::default() }));
+    assert_eq!(clicks(&click(&mut d, at)), [json!({"mod": true})]);
+    d.input(Input::Modifiers(Mods::default()));
+}
+
+/// A code editor's text area: with `lineNumbers`, a gutter numbers the
+/// paragraphs that show and the text moves right of it; with `tabs`, Tab and
+/// Shift-Tab indent and outdent instead of moving the focus (Sys-Tab still
+/// does), and Enter keeps the indent.
+#[test]
+fn code_text_areas_number_lines_and_type_indents() {
+    let mut d = desk();
+    let text = (1..=40).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "lineNumbers": true, "tabs": "  "}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"x": 10, "y": 220, "w": 100}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let gutter = prop(&d, area, "_gutter");
+    let rows = gutter["rows"].as_array().unwrap().clone();
+    assert_eq!(rows[0], json!([0.0, 1]), "numbered from 1, at the top");
+    assert!(rows.len() > 5 && rows.len() < 40, "only the lines that show: {}", rows.len());
+    assert!(gutter["w"].as_f64().unwrap() > 16.0);
+    // A click left of the text, in the gutter, is at a line's start.
+    let at = center(&mut d, area);
+    click(&mut d, (at.0 - 150.0 + 12.0, at.1));
+    let caret = d.edits[&area].caret();
+    assert!(caret == 0 || d.edits[&area].text().chars().nth(caret - 1) == Some('\n'), "at a line's start");
+    // Scrolled to the end, the last lines are numbered, the caret's among them.
+    d.input(Input::Key { key: Key::End, mods: Mods { ctrl: true, ..Mods::default() } });
+    d.relayout();
+    let gutter = prop(&d, area, "_gutter");
+    assert_eq!(gutter["at"], 40);
+    assert_eq!(gutter["rows"].as_array().unwrap().last().unwrap()[1], 40);
+    // Tab types an indent, and Enter keeps it; after a bracket, a level more.
+    key(&mut d, Key::Tab);
+    typed(&mut d, "f {");
+    key(&mut d, Key::Enter);
+    typed(&mut d, "x");
+    assert!(d.edits[&area].text().ends_with("line 40  f {\n  x"), "{:?}", d.edits[&area].text());
+    // Shift-Tab takes a level off the line.
+    d.input(Input::Key { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    assert!(d.edits[&area].text().ends_with("{\nx"));
+    assert_eq!(d.focus, Some(area), "Tab didn't move the focus");
+    // Sys-Tab (Ctrl where Command is Mod) moves it on.
+    d.input(Input::Key { key: Key::Tab, mods: Mods { ctrl: true, ..Mods::default() } });
+    assert_eq!(d.focus, Some(global(&d, w, 3)));
+    // Without line numbers the gutter goes.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"lineNumbers": false}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_gutter"), Value::Null);
+}
+
+/// Code's own editing keys, in a text area with `tabs`: Mod-; comments lines
+/// out and back, Alt-Up and Alt-Down move them, Mod-Shift-D copies them, and
+/// the bracket by the caret is outlined with its pair, which Mod-Shift-\ goes
+/// to. In other text the keys are typing: Alt-Up goes by paragraphs.
+#[test]
+fn code_text_areas_comment_move_and_pair_brackets() {
+    let mut d = desk();
+    let text = "fn a() {\n    b(\")\");\n}\nlast";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "tabs": "    ", "syntax": "rust"}},
+            {"op": "create", "id": 3, "type": "text_area", "props": {"x": 10, "y": 220, "w": 300, "h": 100, "value": "one\n\ntwo"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let with = |key: Key, mods: Mods| Input::Key { key, mods };
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let cmd_shift = Mods { logo: true, shift: true, ..Mods::default() };
+    let alt = Mods { alt: true, ..Mods::default() };
+    // The caret before the first `{` (a click puts it somewhere; Home goes to
+    // the text's start, then right seven).
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    d.input(with(Key::Home, cmd));
+    for _ in 0..7 {
+        key(&mut d, Key::Right);
+    }
+    assert_eq!(d.edits[&area].caret(), 7);
+    let brackets = prop(&d, area, "_brackets");
+    assert_eq!(brackets.as_array().map(Vec::len), Some(2), "both brackets outlined: {brackets}");
+    // To its pair, past the `)` in the string.
+    d.input(with(Key::Char('\\'), cmd_shift));
+    assert_eq!(d.edits[&area].caret(), 21, "before the closing brace");
+    // Comment the line out and back.
+    d.input(with(Key::Up, Mods::default()));
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n    // b(\")\");\n}\nlast");
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&area].text(), text);
+    // Move it down, past the `}`, and back up; copy it.
+    d.input(with(Key::Down, alt));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n}\n    b(\")\");\nlast");
+    d.input(with(Key::Up, alt));
+    assert_eq!(d.edits[&area].text(), text);
+    d.input(with(Key::Char('d'), cmd_shift));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n    b(\")\");\n    b(\")\");\n}\nlast");
+    // Plain text: Alt-Up is a paragraph move, and nothing is commented.
+    let plain = global(&d, w, 3);
+    let at = center(&mut d, plain);
+    click(&mut d, at);
+    d.input(with(Key::End, cmd));
+    d.input(with(Key::Up, alt));
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&plain].text(), "one\n\ntwo", "unchanged");
+    assert_eq!(prop(&d, plain, "_brackets"), Value::Null);
+}
+
+/// A read-only text area (`readOnly`): its text is selected, copied, scrolled and
+/// marked as any other, and no key, menu or paste changes it.
+#[test]
+fn read_only_text_is_selected_and_copied_but_not_changed() {
+    let mut d = desk();
+    let text = (1..=40).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {
+                "x": 10, "y": 10, "w": 300, "h": 200, "value": text, "readOnly": true, "tabs": "  ", "syntax": "typescript"}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"x": 10, "y": 220, "w": 100}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "listen", "id": 2, "events": ["change"]}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    assert_eq!(d.focus, Some(area));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let emacs = Mods { ctrl: true, ..Mods::default() };
+    let shift = Mods { shift: true, ..Mods::default() };
+    let press = |d: &mut Desktop, key: Key, mods: Mods| d.input(Input::Key { key, mods }).1;
+    press(&mut d, Key::Home, cmd);
+    for _ in 0..4 {
+        press(&mut d, Key::Right, shift);
+    }
+    d.clipboard = protocol::Clipboard::text("pasted".into());
+    let mut out = Vec::new();
+    for (key, mods) in [
+        (Key::Char('q'), Mods::default()),
+        (Key::Enter, Mods::default()),
+        (Key::Backspace, Mods::default()),
+        (Key::Delete, Mods::default()),
+        (Key::Backspace, cmd),
+        (Key::Char('v'), cmd),
+        (Key::Char('x'), cmd),
+        (Key::Char('z'), cmd),
+        (Key::Char(';'), cmd),
+        (Key::Char('k'), emacs),
+        (Key::Char('t'), emacs),
+    ] {
+        out.extend(press(&mut d, key, mods));
+        assert_eq!(d.text_value(area), text, "{key:?} {mods:?}");
+        assert_eq!(d.edits[&area].text(), text, "{key:?} {mods:?}");
+    }
+    assert!(!events(&out).iter().any(|(_, e, _)| e == "change"), "{:?}", events(&out));
+    assert_eq!(d.clipboard.text, "pasted", "a cut takes nothing");
+    assert_eq!(d.edits[&area].selected_text(), "line", "the selection stays");
+    // Copying works, and the menu offers only what does.
+    press(&mut d, Key::Char('c'), cmd);
+    assert_eq!(d.clipboard.text, "line");
+    use crate::desktop::editmenu::EditCmd;
+    let can: Vec<_> = EditCmd::ALL.into_iter().filter(|&c| d.edit_enabled(c)).collect();
+    assert_eq!(can, [EditCmd::Copy, EditCmd::SelectAll, EditCmd::Speak]);
+    assert_eq!(d.text_edit_cmds(area), Some(&[EditCmd::Copy, EditCmd::SelectAll, EditCmd::Speak][..]));
+    // The caret still moves and scrolls it.
+    press(&mut d, Key::End, cmd);
+    press(&mut d, Key::End, emacs);
+    assert!(prop(&d, area, "_scroll").as_f64().unwrap() > 0.0);
+    // Tab can't indent it, so it goes on to the next control.
+    press(&mut d, Key::Tab, Mods::default());
+    assert_eq!(d.focus, Some(global(&d, w, 3)));
+    // The app still sets the text, and can let it be typed in again.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"value": "new"}}]));
+    assert_eq!(d.text_value(area), "new");
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 2, "props": {"readOnly": false}}]));
+    click(&mut d, at);
+    typed(&mut d, "!");
+    assert_ne!(d.text_value(area), "new");
+}

@@ -10,6 +10,12 @@
 //! acting for it with `"as"`) may steer it, attach to it or send it input. Apps
 //! reach `web` only with the `service:web` grant. browser-host fetches pages
 //! itself, so the app needs no network grant.
+//!
+//! Saved passwords fill sign-in forms through browser-host, never through the
+//! app: `logins` asks the vault (passwordsd, [`crate::passwords`]) which logins
+//! are for the page's origin, as browser-host knows it, and gives the app their
+//! titles and usernames only; `fill` puts the one the person picked into the
+//! page's form. The app never sees a password, and the page can't ask for one.
 
 use serde::{Deserialize, Serialize};
 
@@ -30,12 +36,16 @@ pub const MAX_URL: usize = 8192;
 /// | `back`     | [`PageParams`]     | null |
 /// | `forward`  | [`PageParams`]     | null |
 /// | `reload`   | [`PageParams`]     | null |
+/// | `logins`   | [`LoginsParams`]   | [`PageLogins`] |
+/// | `fill`     | [`FillParams`]     | [`Filled`] |
 pub mod method {
     pub const OPEN: &str = "open";
     pub const NAVIGATE: &str = "navigate";
     pub const BACK: &str = "back";
     pub const FORWARD: &str = "forward";
     pub const RELOAD: &str = "reload";
+    pub const LOGINS: &str = "logins";
+    pub const FILL: &str = "fill";
 }
 
 /// Params of `open`: where to start, if anywhere (a blank page otherwise).
@@ -104,6 +114,68 @@ pub enum PageEvent {
     Crashed {
         reason: String,
     },
+}
+
+/// Params of `logins`. With `unlock`, a locked vault asks for its passphrase
+/// first (in the compositor's prompt), and the answer comes once it's typed or
+/// the prompt is cancelled.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LoginsParams {
+    pub id: String,
+    #[serde(default)]
+    pub unlock: bool,
+}
+
+/// Result of `logins`: what the vault has for the page shown.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PageLogins {
+    /// The page's origin (`https://bsky.app`); none for a page that isn't http or https.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// The page has a field to fill: a password, or a username on its own (the
+    /// first step of a two-step sign-in).
+    pub form: bool,
+    /// The vault is locked, so its logins aren't known: `unlock` to ask.
+    pub locked: bool,
+    /// The saved logins for the origin, by title, and after them those for other
+    /// addresses of the same site (with their `site`). Empty while locked.
+    pub logins: Vec<LoginChoice>,
+}
+
+/// A saved login as `logins` offers it: no password.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LoginChoice {
+    pub id: String,
+    pub title: String,
+    pub username: String,
+    /// The origin it was saved for, if that isn't the page's but another address
+    /// of the same site. The person has to agree before it's filled in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+}
+
+/// Params of `fill`: put saved login `login` (a [`LoginChoice`]'s id) into the
+/// page's sign-in form. A login with a `site` is refused unless `related` says the
+/// person agreed to it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FillParams {
+    pub id: String,
+    pub login: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub related: bool,
+}
+
+/// Result of `fill`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Filled {
+    /// How many fields were filled: 2 for a username and password, 1 for either
+    /// alone, 0 if the page had no field to fill.
+    pub fields: u32,
 }
 
 /// What browser-host loads for `typed`: the address as given if it has a scheme,

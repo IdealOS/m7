@@ -1,0 +1,23 @@
+{
+  "docs": [
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Milk\nBread\nOranges\nCoffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    }
+  ],
+  "steps": [
+    "Server…",
+    "site",
+    {
+      "key": "right"
+    },
+    "index.html"
+  ]
+}

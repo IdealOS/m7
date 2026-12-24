@@ -3,14 +3,17 @@
 // Tiles along the top show CPU (all cores, then each), memory, the GPU, the
 // compositor's frame rate and frame time, disk and network throughput, and
 // storage, each with a minute of history drawn by the compositor's graph widget. Below, the busiest processes (or the largest, by
-// memory), with apps named by their id; or, on the Activity tab, the background
+// memory or GPU memory), with apps named by their id; or, on the Activity tab, the background
 // work services are doing for apps (imports, syncs, loading pictures), each with
-// its progress. Where the GPU's driver keeps no busy
-// counter (QEMU's virtio-gpu, a Pi 3), the tile says so rather than guessing.
+// its progress; or, on the Scheduled tab, the wakeups apps have set with schedd
+// (the Clock's alarms and timers), soonest first. Where the GPU's driver keeps no busy
+// counter (QEMU's virtio-gpu, a Pi 3), the tile says so rather than guessing, and so
+// for the memory its buffers take.
 
 import {
   batch,
   button,
+  countText,
   each,
   graph,
   grid,
@@ -25,12 +28,14 @@ import {
   signal,
   stream,
   vstack,
+  wakeups,
   type ActivityList,
   type FrameStats,
   type ProcessSort,
   type Sample,
   type ScreenInfo,
   type UiNode,
+  type Wakeup,
 } from "@idealos/sdk";
 import style from "./style.css";
 import {
@@ -39,8 +44,10 @@ import {
   activityTab,
   serviceName,
   HISTORY,
+  MIN_GPU_MEMORY_SCALE,
   SMOOTH_FPS,
   bytes,
+  cmaLine,
   cpuDetail,
   diskRates,
   emptyFrameHistories,
@@ -51,6 +58,7 @@ import {
   frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
+  gpuMemoryLine,
   memoryDetail,
   memoryHeadline,
   meterWidth,
@@ -58,15 +66,20 @@ import {
   netRates,
   percent,
   processCpu,
+  processGpu,
   processName,
   rate,
   record,
   recordFrames,
   scaled,
   scaledTo,
+  scheduledTab,
   uptime,
   volumeLine,
   volumeUsed,
+  wakeupIn,
+  wakeupOwner,
+  wakeupTime,
 } from "./stats.ts";
 
 const SYSMON = "sysmon";
@@ -80,6 +93,10 @@ const PROCESSES = 40;
 const MAX_CORES = 8;
 /** How long to wait before watching again after sysmon goes away. */
 const RETRY_MS = 3000;
+/** How often schedd is asked for every app's wakeups (it has no stream of them). */
+const WAKEUPS_MS = 5000;
+
+type Tab = "processes" | "activity" | "scheduled";
 
 await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style }, () => {
   const [sample, setSample] = signal<Sample | null>(null);
@@ -137,7 +154,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
   // The background work going on, as sysmond hears of it, followed for as long
   // as the window's open.
   const [activity, setActivity] = signal<ActivityList>({ activities: [] });
-  const [tab, setTab] = signal<"processes" | "activity">("processes");
+  const [tab, setTab] = signal<Tab>("processes");
   let cancelActivity = () => {};
   let activityRetry = -1;
   const followActivity = () => {
@@ -152,6 +169,30 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
   onCleanup(() => {
     cancelActivity();
     clearTimeout(activityRetry);
+  });
+
+  // Every app's wakeups, asked of schedd every few seconds, and the time the
+  // countdowns are measured from, kept to the second.
+  const [scheduled, setScheduled] = signal<Wakeup[]>([]);
+  const [scheduledError, setScheduledError] = signal("");
+  const [now, setNow] = signal(Date.now());
+  const askWakeups = () =>
+    wakeups.listAll().then(
+      (list) => batch(() => {
+        setScheduled(list);
+        setScheduledError("");
+      }),
+      (e: Error) => batch(() => {
+        setScheduled([]);
+        setScheduledError(`The scheduler isn't answering: ${e.message}`);
+      }),
+    );
+  void askWakeups();
+  const wakeupsTimer = setInterval(askWakeups, WAKEUPS_MS);
+  const clockTimer = setInterval(() => setNow(Date.now()), 1000);
+  onCleanup(() => {
+    clearInterval(wakeupsTimer);
+    clearInterval(clockTimer);
   });
 
   const sortBy = (s: ProcessSort) => {
@@ -212,13 +253,29 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
     () => (s() ? memoryHeadline(s()!) : "–"),
     chart(() => hist().memory, "$memory", 56),
     detail(() => (s() ? memoryDetail(s()!) : "")),
+    label({ text: () => (s() ? cmaLine(s()!) : ""), color: "$muted", size: 12, hidden: () => !s()?.memory.cma }),
   );
 
   const gpuTile = tile(
     "GPU",
     () => (s() ? gpuHeadline(s()!.gpu) : "–"),
-    graph({ values: () => hist().gpu, count: HISTORY, color: "$gpu", h: 56, class: "chart", radius: 4, hidden: () => hist().gpu.length === 0 }),
+    graph({ values: () => hist().gpu, count: HISTORY, color: "$gpu", h: 26, class: "chart", radius: 4, hidden: () => hist().gpu.length === 0 }),
+    graph({
+      values: () => scaledTo(hist().gpuMemory, MIN_GPU_MEMORY_SCALE),
+      count: HISTORY,
+      color: "$gpu-memory",
+      h: 26,
+      class: "chart",
+      radius: 4,
+      hidden: () => hist().gpuMemory.length === 0,
+    }),
     label({ text: () => (s() ? gpuDetail(s()!.gpu) : ""), color: "$muted", size: 12 }),
+    label({
+      text: () => (s() ? gpuMemoryLine(s()!, hist().gpuMemoryFrom) : ""),
+      color: () => (hist().gpuMemory.length > 0 ? "$gpu-memory" : "$muted"),
+      size: 12,
+      hidden: () => !s()?.gpu,
+    }),
   );
 
   const fpsTile = tile(
@@ -277,7 +334,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
       (v) => vstack({ gap: 3 }, detail(() => volumeLine(v()), "$text"), meter(() => volumeUsed(v()), "$accent")),
       { gap: 8 },
     ),
-    detail(() => (s() ? `Up ${uptime(s()!.uptime_secs)} · ${s()!.process_count} processes` : "")),
+    detail(() => (s() ? `Up ${uptime(s()!.uptime_secs)} · ${countText(s()!.process_count, "process", "processes")}` : "")),
   );
 
   const heading = (text: string, w: number, by?: ProcessSort): UiNode =>
@@ -292,7 +349,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
 
   const cell = (text: () => string, w: number): UiNode => label({ text, w, align: "center", size: 13 });
 
-  const tabButton = (text: () => string, which: "processes" | "activity"): UiNode =>
+  const tabButton = (text: () => string, which: Tab): UiNode =>
     button({
       label: text,
       class: () => (tab() === which ? "flat sorted" : "flat"),
@@ -306,6 +363,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
       label({ text: "Process", class: "heading", size: 12, weight: "bold", grow: 1 }),
       heading("CPU", 90, "cpu"),
       heading("Memory", 100, "memory"),
+      heading("GPU memory", 120, "gpu"),
       heading("Threads", 70),
       heading("PID", 70),
     ),
@@ -320,6 +378,7 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
             label({ text: () => processName(p()), grow: 1, size: 13 }),
             cell(() => processCpu(p().cpu), 90),
             cell(() => bytes(p().memory), 100),
+            cell(() => processGpu(p()), 120),
             cell(() => String(p().threads), 70),
             cell(() => String(p().pid), 70),
           ),
@@ -354,6 +413,40 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
     ),
   );
 
+  const scheduledList = vstack(
+    { grow: 1, gap: 4, hidden: () => tab() !== "scheduled" },
+    hstack(
+      { padding: 8, hidden: () => scheduled().length > 0 },
+      label({
+        text: () => scheduledError() || "No app has asked to be woken.",
+        color: "$muted",
+      }),
+    ),
+    hstack(
+      { align: "center", gap: 8, padding: [0, 8], hidden: () => scheduled().length === 0 },
+      label({ text: "Wakeup", class: "heading", size: 12, weight: "bold", grow: 1 }),
+      heading("App", 140),
+      heading("When", 160),
+      heading("Due", 130),
+    ),
+    scroll(
+      { grow: 1 },
+      each(
+        scheduled,
+        (w) => `${w.app ?? ""}/${w.key}`,
+        (w) =>
+          hstack(
+            { align: "center", gap: 8, padding: [3, 8] },
+            label({ text: () => w().key, grow: 1, size: 13 }),
+            cell(() => wakeupOwner(w().app), 140),
+            cell(() => wakeupTime(w().at, now()), 160),
+            cell(() => wakeupIn(w().at, now()), 130),
+          ),
+        { gap: 0 },
+      ),
+    ),
+  );
+
   return vstack(
     { padding: 12, gap: 10, grow: 1 },
     label({ text: message, color: "$muted", hidden: () => !message() }),
@@ -372,8 +465,10 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
       { gap: 4 },
       tabButton(() => "Processes", "processes"),
       tabButton(() => activityTab(activity().activities.length), "activity"),
+      tabButton(() => scheduledTab(scheduled().length), "scheduled"),
     ),
     processes,
     activities,
+    scheduledList,
   );
 });

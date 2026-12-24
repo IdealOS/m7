@@ -27,6 +27,13 @@
 //! `orientation`, and a JPEG or PNG a `thumb`, a JPEG about 256 pixels on its
 //! short side, upright. `refresh` reads the pictures already imported without a
 //! `thumb` or `taken` again, from their stored blobs, and fills those in.
+//!
+//! A `Track` whose file has no cover gets the album's from another of its
+//! tracks, or one looked up online (the iTunes Search API, by album title and
+//! artist), stored as a blob in its `artwork`; an album with no match found gets
+//! `coverChecked` (when, in ms) on its tracks and isn't asked about for 30 days.
+//! That happens after an import of music and in a `refresh`, in a change set
+//! of its own.
 
 use serde::{Deserialize, Serialize};
 
@@ -56,13 +63,48 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `status` | none              | [`ImportStatus`] |
 /// | `watch`  | none, streamed    | parts: [`ImportStatus`], now and as it changes (at most every 100 ms); it never ends |
 /// | `refresh` | none             | [`ImportStatus`]: the refresh has started |
+/// | `find_covers` | [`FindCoversParams`], streamed | parts: a [`FoundCover`] each, as its picture arrives; it ends with [`FindCoversResult`] |
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
+/// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
+/// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
+/// | `import_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, but it isn't opened; for backupd only (a file sent from another computer) |
+/// | `save_pdf` | [`SavePdfParams`] and one descriptor | [`SavedPdf`]: the PDF is a document; for printd only |
+/// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
+/// | `read_text` | [`OpenPathParams`] | [`TextFile`]: what a text file says, kept nowhere |
+/// | `save_text` | [`SaveTextParams`] | null: the file is on the drive |
+/// | `delete_text` | [`DeleteTextParams`] | null: the file is gone |
+///
+/// `read_text` is for the Passwords app only: it reads another password manager's
+/// export, which mustn't end up in the database (or its backups) as a blob would.
+/// Beside it, and for that app only too, are the two methods that write to a USB
+/// drive: `save_text` makes a new file at its top (an export of the vault), and
+/// `delete_text` deletes a `.csv` or `.json` file (an export that's been imported).
+/// Shares are never written to.
+///
+/// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
+/// blob and imports nothing: Files copies it so it can be pasted (into Mail, as
+/// an attachment). Sources stay read-only.
+///
+/// `open` and `open_file` import one file as an import does, unless a
+/// document of the same contents is there already, and then ask session to
+/// open that document, which grants the app it opens in only that document.
+/// They count as an import while they run, so they wait for none. `import_file`
+/// is `open_file` without the opening, for files of up to [`MAX_IMPORT_FILE_BYTES`].
+///
+/// `save_pdf` keeps the PDF printd made of what an app shows, when the user chose
+/// Save as PDF in the print dialog. Its document is as an imported file's is, unless one of
+/// the same contents is there already. It isn't opened, isn't an import `status` tells
+/// of, and works while one runs. One that fails leaves nothing behind.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
 /// takes back (an app can't undo importd's change sets through db itself). A
 /// refresh's `total` is the pictures it reads again, `imported` those it filled
 /// something in for (all in one change set), and `skipped` those with nothing new.
+///
+/// `find_covers` searches iTunes and MusicBrainz for what a person typed and
+/// changes nothing: the app sets a track's `artwork` to the cover they pick. It's
+/// `unreachable` when neither could be asked, or looking covers up is turned off.
 pub mod method {
     pub const DRIVES: &str = "drives";
     pub const COMPUTERS: &str = "computers";
@@ -76,6 +118,202 @@ pub mod method {
     pub const WATCH: &str = "watch";
     pub const UNDO: &str = "undo";
     pub const REFRESH: &str = "refresh";
+    pub const FIND_COVERS: &str = "find_covers";
+    pub const OPEN: &str = "open";
+    pub const OPEN_FILE: &str = "open_file";
+    pub const IMPORT_FILE: &str = "import_file";
+    pub const SAVE_PDF: &str = "save_pdf";
+    pub const COPY_FILE: &str = "copy_file";
+    pub const READ_TEXT: &str = "read_text";
+    pub const SAVE_TEXT: &str = "save_text";
+    pub const DELETE_TEXT: &str = "delete_text";
+}
+
+/// The largest file `read_text` reads, in bytes: it has to fit in one message
+/// ([`crate::bus::MAX_FRAME_BYTES`]) once its quotes are escaped.
+pub const MAX_READ_TEXT_BYTES: u64 = 2 * 1000 * 1000;
+
+/// Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
+/// the USB drive with this `serial`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SaveTextParams {
+    pub serial: String,
+    pub name: String,
+    pub text: String,
+}
+
+impl std::fmt::Debug for SaveTextParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SaveTextParams({} on {}, {} bytes)", self.name, self.serial, self.text.len())
+    }
+}
+
+/// Params of `delete_text`: delete the file at `path` on the USB drive with this
+/// `serial`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeleteTextParams {
+    pub serial: String,
+    pub path: String,
+}
+
+/// Result of `read_text`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextFile {
+    pub text: String,
+}
+
+// It may be a file of passwords.
+impl std::fmt::Debug for TextFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "TextFile({} bytes)", self.text.len())
+    }
+}
+
+/// The largest file `copy_file` reads, in bytes: what Gmail sends.
+pub const MAX_COPY_FILE_BYTES: u64 = 25 * 1000 * 1000;
+
+/// Result of `copy_file`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CopiedFile {
+    /// Its name, without the folders.
+    pub name: String,
+    /// Its type, by its name's ending (`application/octet-stream` if unknown).
+    pub mime: String,
+    pub size: u64,
+    /// The blob's SHA-256.
+    pub blob: String,
+}
+
+/// A file's type by the ending of its `name`: the common ones, else
+/// `application/octet-stream`.
+pub fn mime_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "pdf" => "application/pdf",
+        "txt" | "text" | "log" => "text/plain",
+        "md" | "markdown" => "text/markdown",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The kinds of file importd imports, by the endings of their names.
+pub const EXTENSIONS: &[(Kind, &[&str])] = &[
+    (Kind::Text, &["txt", "text", "md", "markdown", "opml"]),
+    (Kind::Image, &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp"]),
+    (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
+    (Kind::Pdf, &["pdf"]),
+    (Kind::Video, &["mp4", "m4v", "mov", "mkv"]),
+];
+
+/// The kind of file `name` is, by its extension: [`Kind::Other`] isn't imported.
+pub fn kind_of(name: &str) -> Kind {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    EXTENSIONS.iter().find(|(_, all)| all.contains(&ext.as_str())).map_or(Kind::Other, |(kind, _)| *kind)
+}
+
+/// The largest file `open_file` takes, in bytes (Gmail's attachments are at
+/// most 25 MB).
+pub const MAX_OPEN_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The largest file `import_file` takes, in bytes: a video of some minutes.
+pub const MAX_IMPORT_FILE_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// Params of `open`: file `path` of `source`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenPathParams {
+    pub source: Source,
+    pub path: String,
+}
+
+/// Params of `open_file` and `import_file`: the file sent with it is called `name` (its
+/// extension says its kind) and came `from` somewhere ("Mail"), as its
+/// document's [`Origin`] says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenFileParams {
+    pub name: String,
+    pub from: String,
+}
+
+/// Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
+/// the PDF gives one), and app `from` showed it ("Mail"), as its document's [`Origin`] says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavePdfParams {
+    pub title: String,
+    pub from: String,
+}
+
+/// Result of `save_pdf`: the PDF's document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SavedPdf {
+    pub doc: String,
+}
+
+/// Result of `open`, `open_file` and `import_file`: the file's document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenResult {
+    pub doc: String,
+}
+
+/// The longest search `find_covers` takes, in characters.
+pub const MAX_COVER_SEARCH: usize = 200;
+
+/// Params of `find_covers`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindCoversParams {
+    /// What to search for: an album's title, its artist, or both.
+    pub text: String,
+    /// A `Track` of the album. An app that may read it may read the covers found,
+    /// which are cached for it for a day ([`crate::db`], `cache_blob`).
+    pub track: String,
+}
+
+/// A part of `find_covers`: an album found, and its cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FoundCover {
+    pub title: String,
+    pub artist: String,
+    /// The cover, 500 or 600 pixels square: a blob's hash.
+    pub blob: String,
+}
+
+/// How `find_covers` ends.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindCoversResult {
+    /// The places that couldn't be asked (`iTunes`, `MusicBrainz`): a search
+    /// again later may find more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
 }
 
 /// Error codes importd sends, besides the broker's.
@@ -295,7 +533,7 @@ pub struct BrowseParams {
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Folder,
-    /// `.txt` and `.md`: a `TextDocument`.
+    /// `.txt`, `.md` and `.opml`: a `TextDocument`.
     Text,
     /// An `Image`.
     Image,
@@ -320,6 +558,10 @@ pub struct Entry {
     /// When it was last changed, in ms since the epoch, if the source says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified: Option<i64>,
+    /// Whether a file of this name and size has been imported (from anywhere) and
+    /// is still there. A guess for people: importing goes by the file's contents.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
 }
 
 /// Result of `browse`: the folder's entries, folders first, then by name.
@@ -383,6 +625,9 @@ pub struct Origin {
     pub path: String,
     /// The file's SHA-256, in hex.
     pub hash: String,
+    /// The file's size in bytes. Documents imported before this was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
     /// When it was imported, in milliseconds since the Unix epoch.
     pub imported: i64,
 }

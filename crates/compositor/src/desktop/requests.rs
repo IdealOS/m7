@@ -7,16 +7,17 @@ impl Desktop {
     pub fn call(&mut self, call: Call) -> Vec<Out> {
         self.relayout();
         match call {
-            Call::Cancel { id } if self.prompts.iter().any(|a| a.perm_id() == Some(id)) => {
-                // permd gave up waiting (it timed out).
-                self.withdraw_prompt(|a| a.perm_id() == Some(id));
+            Call::Cancel { id } if self.prompts.iter().any(|a| a.given_up() == Some(id)) => {
+                // permd gave up waiting (it timed out), or printd (or the app that asked it went).
+                self.withdraw_prompt(|a| a.given_up() == Some(id));
             }
-            Call::Cancel { id } if self.sharing.cancel(id) => {}
+            Call::Cancel { id } if self.sharing.cancel(id) || self.end_control(id) => {}
             Call::Grants(table) => self.take_grants(table),
-            Call::Screenshot { id, from, params, fd } => {
-                let result = self.screenshot(from.as_ref(), params, fd);
-                self.outbox.push(Out::Respond { id, result });
-            }
+            Call::Screenshot { id, from, params, fd } => match self.shot(id, from.as_ref(), params, fd) {
+                Ok((shot, true)) if self.captures => self.shots.push(shot),
+                Ok((shot, _)) => self.finish_shot(shot, None),
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+            },
             Call::Theme { dark } => {
                 log::info!("desktop: {} theme", if dark { "dark" } else { "light" });
                 self.scene.set_dark(dark);
@@ -44,6 +45,27 @@ impl Desktop {
                 );
                 self.set_buffered_direct_resize(on);
             }
+            Call::LateInput { on } => {
+                log::info!(
+                    "desktop: frames start {}",
+                    if on { "as late as they can" } else { "as soon as something changes" }
+                );
+                self.set_late_input(on);
+            }
+            Call::GpuOverlap { on } => {
+                log::info!(
+                    "desktop: CPU and GPU work {}",
+                    if on { "overlapped" } else { "one after the other" }
+                );
+                self.set_gpu_overlap(on);
+            }
+            Call::BackgroundPlane { on } => {
+                log::info!(
+                    "desktop: the background {}",
+                    if on { "on a plane of its own" } else { "drawn with the frame" }
+                );
+                self.set_background_plane(on);
+            }
             Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
             Call::BackgroundGrain { grain } => self.set_background_grain(grain),
             Call::CurveTextOverlay { on } => {
@@ -61,6 +83,11 @@ impl Desktop {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
             }
+            Call::SavedWindows { layout } => self.bring_back(layout),
+            Call::MinimizeEffect { how } => {
+                log::info!("desktop: windows minimize with {how:?}");
+                self.minimize_effect = how;
+            }
             Call::ReverseScroll { on } => {
                 log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
                 self.reverse_scroll = on;
@@ -69,20 +96,49 @@ impl Desktop {
                 log::info!("desktop: the scroll wheel scrolls {speed}× as far");
                 self.scroll_speed = speed;
             }
+            Call::Keymaps { chosen, doc, profiles } => self.take_keymaps(chosen, doc, profiles),
+            Call::DeviceKeys { keys } => self.take_device_keys(keys),
+            Call::AppKeymaps { keymaps } => self.take_app_keymaps(keymaps),
             Call::TimeZone { name } => {
                 log::info!(
                     "desktop: the clock shows {}",
                     name.as_deref().unwrap_or("the device's time zone")
                 );
                 self.time_zone = name.as_deref().and_then(crate::shell::zone_named);
+                self.zone_city = name.as_deref().and_then(crate::zones::city_of);
+                self.globe_moved();
                 if self.scene.node(TOP_BAR).is_some() {
                     let clock = crate::shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
                     crate::shell::set_clock(&mut self.scene, &clock);
                 }
             }
+            Call::Location { at } => {
+                match at {
+                    Some((lat, lon)) => log::info!("desktop: the user is at {lat:.2}, {lon:.2}"),
+                    None => log::info!("desktop: no place set for the user"),
+                }
+                self.home_place = at;
+                self.globe_moved();
+            }
             Call::CapsLockControl { on } => {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
                 self.caps_lock_control = on;
+            }
+            Call::KeyRepeat { delay, rate } => {
+                log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
+                self.key_repeat = (delay, rate);
+            }
+            Call::PointerMotion { motion } => {
+                log::info!(
+                    "desktop: the pointer's speed is {}, its acceleration {}",
+                    motion.speed.map_or("each device's own".to_owned(), |s| s.to_string()),
+                    motion.acceleration.map_or("each device's own".to_owned(), |a| format!("{a:?}")),
+                );
+                self.pointer_motion = motion;
+            }
+            Call::CloseGrace { grace } => {
+                log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
+                self.close_grace = grace;
             }
             Call::SleepAfter { after } => {
                 match after {
@@ -91,9 +147,22 @@ impl Desktop {
                 }
                 self.sleep.set_after(after, Instant::now());
             }
+            Call::NightShift { setting } => {
+                log::info!("desktop: night shift: {:?}, {} K", setting.schedule, setting.kelvin);
+                self.night.set(setting);
+                self.scene.mark_dirty();
+            }
+            Call::ColorCorrection { on } => {
+                log::info!("desktop: colours {} the monitor", if on { "corrected for" } else { "left as" });
+                self.set_color_correction(on);
+            }
             Call::CandyCaneTitleBars { on } => {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
                 self.set_candy_cane(on);
+            }
+            Call::PieMenu { on } => {
+                log::info!("desktop: the Apps menu is a {}", if on { "pie" } else { "list" });
+                self.pie_menu = on;
             }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
@@ -105,43 +174,36 @@ impl Desktop {
             Call::SurfaceEnd { node } => {
                 if let Some(view) = self.surfaces.remove(&node) {
                     log::info!("surface: {} session {} ended", view.service, view.session);
-                    if let Some(key) = view.key {
-                        self.images.remove(&key);
-                    }
-                    if self.scene.node(node).is_some() {
-                        self.set(node, json!({"_frame": Value::Null}));
-                    }
+                    self.clear_surface(node, view.key);
                 }
             }
+            Call::DrawSurface { id, from, params, fds } => {
+                let result = self.draw_surface(from.as_ref(), params, fds).map_err(bad_request);
+                self.outbox.push(Out::Respond { id, result: result.map(|()| Value::Null) });
+            }
+            Call::Cancel { id } if self.withdraw_surface(id) => {}
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
+            Call::Cancel { id } if self.cancel_capture(id) || self.cancel_devices(id) => {}
             Call::Cancel { id } => {
-                // A window shown leaves a ghost that fades and shrinks away, its
-                // app gone or not (it crashed, or was killed).
-                let frame = self.apps.frame_of_request(id);
-                let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
-                if self.apps.close_request(&mut self.scene, id) {
-                    log::info!("apps: closed a window (request {id} ended)");
-                    if let Some(f) = frame {
-                        self.revealing.remove(&f);
-                        self.spill_snow_cap(f);
-                        if ghost {
-                            let a = crate::winanim::close(self.scene.reduce_motion());
-                            self.scene.animate_window(f, a);
-                        }
-                    }
-                    self.forget_gone();
-                    self.inspect_chosen();
-                    self.mark_active();
-                }
+                self.asked_closes.retain(|a| a.id != id);
+                self.window_ended(id);
             }
             Call::Doc { node, event } => self.doc_changed(node, event),
             Call::Audio(status) => {
                 self.audio = status;
                 shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
             }
+            Call::BackupProblem(problem) => {
+                self.backup_problem = problem;
+                shell::set_backup_notice(&mut self.scene, problem);
+                self.show_minimized();
+            }
             Call::Reply { token, result } => self.reply(token, result),
-            Call::Blob { hash, app, result } => self.blob_loaded(hash, app, result),
+            Call::Blob { hash, app, result } => {
+                self.blob_loaded(hash, app, result);
+                self.start_exports();
+            }
             Call::Request { id, from, method, params, stream } => {
                 self.request_in(id, from, &method, params, stream)
             }
@@ -190,8 +252,14 @@ impl Desktop {
             self.focus = None;
         }
         self.coasting.retain(|(n, _)| scene.node(*n).is_some());
-        if let Some(Drag::Slider(n) | Drag::Text(n) | Drag::Split(n) | Drag::Scroll { node: n, .. }) =
-            &self.drag
+        if let Some(
+            Drag::Slider(n)
+            | Drag::Track { node: n, .. }
+            | Drag::Scrub(Scrub { node: n, .. })
+            | Drag::Text(n)
+            | Drag::Split(n)
+            | Drag::Scroll { node: n, .. },
+        ) = &self.drag
             && scene.node(*n).is_none()
         {
             self.drag = None;
@@ -205,6 +273,11 @@ impl Desktop {
             && self.scene.node(d.node).is_none()
         {
             self.cancel_node_drag();
+        }
+        if let Some(Drag::Canvas(d)) = &self.drag
+            && self.scene.node(d.canvas).is_none()
+        {
+            self.cancel_canvas_drag();
         }
         let scene = &self.scene;
         if let Some(s) = &mut self.settling {
@@ -228,7 +301,9 @@ impl Desktop {
                 self.outbox.push(fail("open_window must be sent as a streamed request".into()))
             }
             method::OPEN_WINDOW => match parse::<OpenWindowParams>(params) {
-                Ok(p) => {
+                Ok(mut p) => {
+                    // One that was open before a restart opens as big as it was.
+                    let back = self.returning_window(&from, &mut p);
                     // The app's own style sheet, if it sent one. A mistake leaves out
                     // only what it's in, as in a browser; the mistakes go back with
                     // the opened window, so the app's author sees where each is.
@@ -291,24 +366,157 @@ impl Desktop {
                         self.window_styles.insert(content, (app_id, sheet));
                         self.restyle_window(content);
                     }
+                    let floating = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } if p.floating => {
+                            self.apps.frame_of(*window)
+                        }
+                        _ => None,
+                    };
+                    let widget = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } if p.widget => {
+                            self.apps.frame_of(*window)
+                        }
+                        _ => None,
+                    };
+                    let opened = match (&back, &reply.event) {
+                        (Some(_), protocol::WindowEvent::Opened { window, .. }) => Some(*window),
+                        _ => None,
+                    };
                     self.restack();
                     self.send(Some(reply));
+                    if let (Some(window), Some(back)) = (opened, back) {
+                        self.put_back(window, back);
+                    }
+                    if let Some(frame) = floating {
+                        self.floating_opened(frame);
+                    }
+                    // A widget's app hears where it went, which may not be where it
+                    // asked (kept on a smaller screen) or anywhere (a new one).
+                    if let Some(frame) = widget {
+                        let moved = self.apps.widget_moved(&self.scene, frame);
+                        self.send(moved);
+                    }
                 }
                 Err(e) => self.outbox.push(fail(e)),
             },
+            method::OFFER_SURFACE if !stream => {
+                self.outbox.push(fail("offer_surface must be sent as a streamed request".into()))
+            }
+            method::OFFER_SURFACE => {
+                if let Err(e) = parse(params).and_then(|p| self.offer_surface(id, &from, p)) {
+                    self.outbox.push(fail(e));
+                }
+            }
+            method::ACTIVATE | method::WINDOW_ACTIONS | method::RUN_ACTION => {
+                let from_assistant =
+                    matches!(&from, Sender::App { app, .. } if app == protocol::scene::ASSISTANT_APP);
+                if !from_assistant {
+                    let message = format!("only the assistant may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let result = match method {
+                    method::ACTIVATE => parse::<protocol::scene::ActivateParams>(params).map(|p| {
+                        self.activate(&p.app);
+                        Value::Null
+                    }),
+                    method::RUN_ACTION => {
+                        parse(params).and_then(|p| self.run_action(&p)).map(|done| json!(done))
+                    }
+                    _ => Ok(json!(self.actions_behind())),
+                };
+                self.outbox.push(match result {
+                    Ok(v) => Out::Respond { id, result: Ok(v) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::DESCRIBE_KEYMAP | method::CAPTURE_CHORD | method::WATCH_DEVICES => {
+                // A tool may look, too.
+                let may = match &from {
+                    Sender::App { app, .. } => app == protocol::scene::SETTINGS_APP,
+                    _ => method == method::DESCRIBE_KEYMAP,
+                };
+                if !may {
+                    let message = format!("only Settings may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let result = match method {
+                    method::DESCRIBE_KEYMAP => parse(params).map(|p| Some(json!(self.describe_keymap(&p)))),
+                    // The keys answer it.
+                    method::CAPTURE_CHORD => {
+                        parse(params).and_then(|p| self.capture_chord(id, &from, &p)).map(|()| None)
+                    }
+                    _ if !stream => Err("watch_devices is a streamed request".into()),
+                    _ => parse(params).and_then(|p| self.watch_devices(id, &from, &p)).map(|()| None),
+                };
+                match result {
+                    Ok(Some(v)) => self.outbox.push(Out::Respond { id, result: Ok(v) }),
+                    Ok(None) => {}
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::RAISE_WINDOW => {
+                let raised = parse(params).and_then(|p| self.raise_window(&from, p));
+                self.outbox.push(match raised {
+                    Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::KEEP_WINDOW => {
+                let kept = parse(params).and_then(|p| self.keep_window(&from, p));
+                self.outbox.push(match kept {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::RAISE_APP => {
+                if !matches!(&from, Sender::Service(s) if s == protocol::session::SERVICE) {
+                    let message = format!("only session may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let raised = parse(params).map(|p| self.raise_app(&p));
+                self.outbox.push(match raised {
+                    Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
+            method::EXPORT_CANVAS => {
+                if let Err(e) = parse(params).and_then(|p| self.export(id, &from, p)) {
+                    self.outbox.push(fail(e));
+                }
+            }
+            method::ANSWER_CLOSE => {
+                let answered = parse(params).and_then(|p| self.close_answered(&from, p));
+                self.outbox.push(match answered {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
+                    Err(e) => fail(e),
+                });
+            }
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);
                 let held = self.held_slider();
+                // Its nodes' places among the others are as it knows them.
+                let copying = window.is_some_and(|w| self.lift_stand_ins(w));
                 let result =
                     parse::<Commit>(params).and_then(|c| self.apps.commit(&mut self.scene, &from, c));
                 match result {
-                    Ok(created) => {
+                    Ok((created, style_errors)) => {
                         self.keep_slider(held);
                         // The app's answer to a drop: the nodes go where it put them.
-                        if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
+                        if self
+                            .settling
+                            .as_ref()
+                            .is_some_and(|s| Some(s.window) == window && (!s.agree || self.agreed(&s.nodes)))
+                        {
                             self.settle();
                         }
                         self.forget_gone();
+                        if copying {
+                            self.relayout();
+                            self.motion();
+                        }
                         self.load_bound(&created);
                         for (node, asked) in self.apps.take_asked() {
                             self.do_asked(node, asked);
@@ -320,7 +528,16 @@ impl Desktop {
                             }
                         }
                         self.catch_up_focus();
-                        self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                        self.refresh_menu();
+                        if self.apps.take_retitled() {
+                            self.show_minimized();
+                        }
+                        let value = if style_errors.is_empty() {
+                            Value::Null
+                        } else {
+                            json!(protocol::scene::CommitResult { style_errors })
+                        };
+                        self.outbox.push(Out::Respond { id, result: Ok(value) });
                     }
                     Err(e) => self.outbox.push(fail(e)),
                 }
@@ -366,8 +583,12 @@ impl Desktop {
                 });
             }
             method::SYSTEM_STYLE => {
-                let css = json!(protocol::scene::SystemStyleResult { css: crate::style::SYSTEM.into() });
-                self.outbox.push(Out::Respond { id, result: Ok(css) });
+                let style = protocol::scene::SystemStyleResult {
+                    css: crate::style::SYSTEM.into(),
+                    fonts: self.layout.font_families(),
+                    icons: crate::fonts::icon_names(),
+                };
+                self.outbox.push(Out::Respond { id, result: Ok(json!(style)) });
             }
             method::SCREEN => {
                 let (w, h) = self.seat.bounds();
@@ -378,9 +599,17 @@ impl Desktop {
                     workspace: self.workspace,
                     scale: self.pixel_scale,
                     frames: self.frame_stats,
+                    monitor: self.monitor.as_ref().map(|m| protocol::scene::MonitorInfo {
+                        name: m.title(),
+                        correctable: self.correction.is_some(),
+                    }),
                 };
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });
+            }
+            method::GPU_MEMORY => {
+                let memory = serde_json::to_value(self.gpu_memory).expect("serializes");
+                self.outbox.push(Out::Respond { id, result: Ok(memory) });
             }
             method::PROMPT => {
                 if from != Sender::Service(protocol::perm::SERVICE.into()) {
@@ -390,6 +619,35 @@ impl Desktop {
                 }
                 match parse::<PromptParams>(params) {
                     Ok(p) => self.ask(Ask::Perm { id, params: p }),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::ASK_PRINT => {
+                if from != Sender::Service(protocol::print::SERVICE.into()) {
+                    let message = "only print may show the print dialog".to_owned();
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match parse::<protocol::scene::AskPrintParams>(params) {
+                    Ok(p) => self.ask_print(id, p),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::ASK_PASSPHRASE => {
+                // The Passwords app, or Web wanting to fill a password.
+                let who = match &from {
+                    Sender::App { app, .. } if app == protocol::passwords::APP => {
+                        "the Passwords app".to_owned()
+                    }
+                    Sender::Service(name) if name == protocol::passwords::WEB => "Web".to_owned(),
+                    _ => {
+                        let message = "only the Passwords app and Web may ask for the passphrase".to_owned();
+                        let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                        return self.outbox.push(Out::Respond { id, result: Err(e) });
+                    }
+                };
+                match parse::<protocol::scene::AskPassphraseParams>(params) {
+                    Ok(p) => self.ask_passphrase(id, who, p.setup),
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
@@ -403,9 +661,15 @@ impl Desktop {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
+            method::INSPECT_SOURCE => match self.inspect_source(&from, params) {
+                Ok((app, file)) => self.outbox.push(Out::ReadSource { id, app, file }),
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+            },
             method::INSPECT_INPUT => {
-                let result = self.inspect_input(&from, params);
-                self.outbox.push(Out::Respond { id, result });
+                // Nothing yet if an app has still to say whether it closes a window.
+                if let Some(result) = self.inspect_input(id, &from, params).transpose() {
+                    self.outbox.push(Out::Respond { id, result });
+                }
             }
             method::INSPECT_PICK => match self.may_inspect(&from) {
                 Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
@@ -431,6 +695,14 @@ impl Desktop {
                     _ => self.sharing.watch(id, &mut self.outbox),
                 }
             }
+            method::CONTROL_START if !stream => {
+                self.outbox.push(fail("control_start is a streamed request".into()))
+            }
+            method::CONTROL_START => self.start_control(id, &from),
+            method::CONTROL_INPUT => {
+                let result = self.control_input(&from, params);
+                self.outbox.push(Out::Respond { id, result });
+            }
             method::SLEEP | method::WAKE => {
                 // Apps may not: one could keep the screen dark.
                 if let Sender::App { app, .. } = &from {
@@ -445,9 +717,13 @@ impl Desktop {
                 }
                 self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
             }
-            method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
+            method::SET_CLIPBOARD => match parse::<Clipboard>(params).and_then(|c| c.check().map(|()| c)) {
                 Ok(c) => {
-                    self.clipboard = c;
+                    let app = match &from {
+                        Sender::App { app, .. } => Some(app.as_str()),
+                        _ => None,
+                    };
+                    self.copy(c, app);
                     self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
                 }
                 Err(e) => self.outbox.push(fail(e)),
@@ -541,6 +817,25 @@ impl Desktop {
         Ok(value)
     }
 
+    /// Whose source `inspect_source` asks for, and which file, once `from` is
+    /// known to be allowed it: the app comes from the window, so only an app with
+    /// a window open can be named. Reading it waits on `db`, so that's done off
+    /// the frame loop ([`Out::ReadSource`]).
+    fn inspect_source(&mut self, from: &Sender, params: Value) -> Result<(String, Option<String>), BusError> {
+        use protocol::scene::{InspectSourceParams, NO_SOURCE};
+        self.may_inspect(from)?;
+        let p = parse::<InspectSourceParams>(params).map_err(bad_request)?;
+        let window = self.pick_window(p.window, p.app.as_deref(), self.top_window())?;
+        let none = |message: &str| BusError { code: NO_SOURCE.into(), message: message.into() };
+        match self.apps.window_owner(window) {
+            None => Err(none("This window is a system service's; it has no app source.")),
+            Some(app) if app.starts_with("conn:") => {
+                Err(none("This app was run by hand, not installed, so there's no installed source to show."))
+            }
+            Some(app) => Ok((app, p.file)),
+        }
+    }
+
     /// Whether `from` may use the inspector's methods: tools and services may, and
     /// apps granted `inspect` (the Inspector). Other apps may not: a window's
     /// props hold what's in it, and an app could read every other app's windows.
@@ -548,8 +843,14 @@ impl Desktop {
     /// the three gates hold: this compositor allows it, the sender is no app, and
     /// no prompt waits for the person (checked before every event, as one may
     /// open part way through).
-    pub(super) fn inspect_input(&mut self, from: &Sender, params: Value) -> Result<Value, BusError> {
-        use protocol::scene::{InspectInputParams, InspectInputResult, MAX_INPUT_EVENTS};
+    pub(super) fn inspect_input(
+        &mut self,
+        id: u64,
+        from: &Sender,
+        params: Value,
+    ) -> Result<Option<Value>, BusError> {
+        use crate::injected::Step;
+        use protocol::scene::{InspectInputParams, MAX_INPUT_EVENTS};
         let refuse = |code: &str, message: String| BusError { code: code.into(), message };
         if !self.injected_input {
             return Err(refuse(
@@ -565,21 +866,38 @@ impl Desktop {
         if p.events.len() > MAX_INPUT_EVENTS {
             return Err(refuse(code::BAD_REQUEST, format!("at most {MAX_INPUT_EVENTS} events a request")));
         }
-        let inputs = crate::injected::inputs(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
+        let steps = crate::injected::steps(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
         // What the inputs send is held here and put back after, so it goes out
         // ahead of this answer, as the backends' own input would.
         let mut sent = std::mem::take(&mut self.outbox);
-        for (n, input) in inputs.into_iter().enumerate() {
+        let mut asked = closing::AskedCloses::new(id, p.events.len() as u32);
+        for (n, step) in steps.into_iter().enumerate() {
             if !self.prompts.is_empty() {
                 self.outbox.splice(0..0, sent);
                 let message =
                     format!("a prompt is waiting for the person; {n} inputs were handled before it");
                 return Err(refuse(code::PERMISSION_DENIED, message));
             }
-            let (_, outs) = self.input(input);
-            sent.extend(outs);
+            sent.extend(match step {
+                Step::Input(input) => self.input(input).1,
+                Step::Action { action, window } => {
+                    let (done, closing, outs) = self.do_action(&action, window);
+                    asked.add(done, closing);
+                    outs
+                }
+                Step::PadButton { device, button } => {
+                    for (done, closing) in self.pad_button(&device, button, &mut Effect::default()) {
+                        asked.add(done, closing);
+                    }
+                    self.drain()
+                }
+            });
         }
         self.outbox.splice(0..0, sent);
-        Ok(serde_json::to_value(InspectInputResult { applied: p.events.len() as u32 }).unwrap())
+        if asked.waiting() {
+            self.asked_closes.push(asked);
+            return Ok(None);
+        }
+        Ok(Some(asked.answer()))
     }
 }

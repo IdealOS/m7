@@ -9,8 +9,10 @@
 //! talk over channels.
 
 mod bench;
+mod budget;
 // The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
 // Linux (see egl.rs for why).
+mod fill;
 #[cfg(not(target_os = "linux"))]
 mod gl;
 #[cfg(target_os = "linux")]
@@ -20,6 +22,7 @@ mod host;
 mod malloc;
 mod prefs;
 mod readback;
+mod runaway;
 #[cfg(target_os = "linux")]
 mod share;
 mod shm;
@@ -41,14 +44,39 @@ pub enum Cmd {
     Request { id: u64, caller: String, method: String, params: Value },
     /// Request `id` was given up on (or its requester went away).
     Cancel { id: u64 },
+    /// The answer to call `tag` ([`Out::Call`]).
+    Answer { tag: u64, result: Result<Value, BusError> },
     /// The bus connection closed.
     Closed,
 }
 
 /// Something for the bus thread to send.
 pub enum Out {
-    Part { id: u64, data: Value, fds: Vec<OwnedFd> },
-    Respond { id: u64, result: Result<Value, BusError> },
+    Part {
+        id: u64,
+        data: Value,
+        fds: Vec<OwnedFd>,
+    },
+    /// A part saying a frame is ready, sent once `fence` (a dma-buf the GPU is
+    /// still drawing into, if any) is readable: so Servo's thread needn't wait.
+    Frame {
+        id: u64,
+        data: Value,
+        fence: Option<OwnedFd>,
+    },
+    Respond {
+        id: u64,
+        result: Result<Value, BusError>,
+    },
+    /// A request of our own to another service (the password vault), answered
+    /// with [`Cmd::Answer`] under `tag`. Waits at most `timeout`.
+    Call {
+        tag: u64,
+        to: &'static str,
+        method: &'static str,
+        params: Value,
+        timeout: Duration,
+    },
 }
 
 /// Wakes the Servo thread, from Servo's threads or the bus thread.
@@ -167,6 +195,7 @@ fn main() {
             match cmd {
                 Cmd::Request { id, caller, method, params } => host.request(id, &caller, &method, params),
                 Cmd::Cancel { id } => host.cancel(id),
+                Cmd::Answer { tag, result } => host.answer(tag, result),
                 Cmd::Closed => {
                     log::error!("browser-host: the bus closed the connection");
                     std::process::exit(1);
@@ -174,6 +203,16 @@ fn main() {
             }
         }
         host.run();
+        if host.ran_away() {
+            log::warn!(
+                "browser-host: still busy with no pages open: a closed page's script won't stop. \
+                 Exiting, for session to start a fresh one"
+            );
+            // Not `exit`: it would run the libraries' cleanup under the script
+            // that's still going.
+            // Safety: _exit ends the process and touches nothing in it.
+            unsafe { libc::_exit(0) };
+        }
     }
 }
 
@@ -211,10 +250,32 @@ fn run_bus(
         let Some(mut requests) = bus.take_requests() else { return };
         let _ = ready.send(Ok(()));
         let sender = bus.clone();
+        let answers = cmds.clone();
+        let answer_waker = waker.clone();
         tokio::spawn(async move {
             while let Some(o) = out.recv().await {
                 let sent = match o {
+                    Out::Call { tag, to, method, params, timeout } => {
+                        let (bus, answers, waker) = (sender.clone(), answers.clone(), answer_waker.clone());
+                        tokio::spawn(async move {
+                            let result =
+                                bus.request_timeout(to, method, params, timeout).await.map_err(|e| match e {
+                                    bus_client::CallError::Bus(e) => e,
+                                    e => error("unavailable", e.to_string()),
+                                });
+                            if answers.send(Cmd::Answer { tag, result }).is_ok() {
+                                waker.wake();
+                            }
+                        });
+                        Ok(())
+                    }
                     Out::Part { id, data, fds } => sender.stream_with(id, data, fds).await,
+                    Out::Frame { id, data, fence } => {
+                        if let Some(fence) = fence {
+                            drawn(fence).await;
+                        }
+                        sender.stream_with(id, data, Vec::new()).await
+                    }
                     Out::Respond { id, result } => sender.respond(id, result).await,
                 };
                 if let Err(e) = sent {
@@ -244,6 +305,23 @@ fn run_bus(
         waker.wake();
     });
 }
+
+/// Waits until the GPU has finished drawing into dma-buf `fence`, or for at most
+/// [`FENCE_WAIT`] (a frame sent early may show torn, which beats one never sent).
+async fn drawn(fence: OwnedFd) {
+    // SAFETY: `fence` is an open descriptor the AsyncFd owns, and an OwnedFd
+    // always gives the same one.
+    let Ok(fd) =
+        (unsafe { tokio::io::unix::AsyncFd::register_with_interest(fence, tokio::io::Interest::READABLE) })
+    else {
+        return;
+    };
+    if tokio::time::timeout(FENCE_WAIT, fd.readable()).await.is_err() {
+        log::warn!("browser-host: a frame wasn't drawn in {FENCE_WAIT:?}; sending it anyway");
+    }
+}
+
+const FENCE_WAIT: Duration = Duration::from_millis(250);
 
 #[cfg(test)]
 mod tests {

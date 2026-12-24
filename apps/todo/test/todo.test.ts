@@ -7,12 +7,15 @@ import {
   daysBetween,
   areaOf,
   checklistText,
+  checklistTyped,
   checklistWith,
   counts,
   dayText,
   deadlineText,
+  longDay,
   link,
   movedTo,
+  blankTodo,
   newTodo,
   parseDay,
   pastedTodos,
@@ -35,6 +38,7 @@ import {
   type Todo,
   type View,
 } from "../src/todo.ts";
+import { calendarsOf, eventsByDay, eventsOf, eventTimeText } from "../src/events.ts";
 
 /** Monday 30 November 2026, as in app-shot. */
 const TODAY = "2026-11-30";
@@ -53,7 +57,7 @@ test("documents are read defensively: links, days, starts and checklists", () =>
       deadline: "2026-12-04",
       project: { $link: "p1" },
       area: "a1",
-      tags: ["home", 3, " "],
+      tags: ["home", 3, " ", "home"],
       checklist: [{ text: "Tape", done: true }, "junk", { id: "x", text: "Roll" }],
     }),
   );
@@ -86,7 +90,10 @@ test("days: arithmetic, words for them, and deadlines", () => {
   assert.equal(dayText("2026-12-11", TODAY, "de-DE"), "Fr., 11. Dez.");
   assert.equal(deadlineText(TODAY, TODAY), "Due today");
   assert.equal(deadlineText("2026-12-04", TODAY), "4 days left");
-  assert.equal(deadlineText("2026-11-28", TODAY), "2 days late");
+  assert.equal(deadlineText("2026-11-28", TODAY, "en-US"), "2 days late");
+  assert.equal(deadlineText("2026-11-29", TODAY, "en-US"), "1 day late");
+  assert.equal(longDay(TODAY, "en-US"), "Monday, November 30");
+  assert.equal(longDay(TODAY, "de-DE"), "Montag, 30. November");
 });
 
 test("typed days: words, weekdays, offsets, dates, and what isn't understood", () => {
@@ -137,9 +144,22 @@ test("each list holds the to-dos its rules say", () => {
   assert.deepEqual(list(view("logbook")), ["done later", "done"]);
   assert.deepEqual(list(view("project", "p1")), ["project", "unsorted project"]);
   assert.deepEqual(counts(all, TODAY), { inbox: 1, today: 3, late: 0 });
+});
 
-  const kept = todosIn(all, view("anytime"), TODAY, new Set([all[9].id]));
-  assert.ok(titles(kept).includes("done"), "completed while open, it stays where it was");
+test("a to-do completed today stays in its lists until the day ends, then is logged", () => {
+  const start = new Date(2026, 10, 30).getTime();
+  const all = [
+    todo({ title: "just before midnight", start: "anytime", when: TODAY, completed: start - 1 }),
+    todo({ title: "at midnight", start: "anytime", when: TODAY, completed: start }),
+    todo({ title: "tonight", start: "anytime", when: TODAY, project: link("p"), completed: start + 23 * 3_600_000 }),
+  ];
+  const list = (kind: View["kind"], day = TODAY) => titles(todosIn(all, view(kind, "p"), day));
+  assert.deepEqual(list("today"), ["at midnight", "tonight"]);
+  assert.deepEqual(list("project"), ["tonight"]);
+  assert.deepEqual(list("logbook"), ["just before midnight"]);
+  assert.equal(counts(all, TODAY).today, 0, "completed ones aren't counted");
+  assert.deepEqual(list("today", "2026-12-01"), []);
+  assert.deepEqual(list("logbook", "2026-12-01"), ["tonight", "at midnight", "just before midnight"]);
 });
 
 test("to-dos are in their order, and Upcoming is by day with headings", () => {
@@ -166,7 +186,7 @@ test("an area lists its projects then its own to-dos; the Logbook its completed 
     todo({ title: "In kitchen", start: "anytime", area: link("a1"), project: link(projects[0].id) }),
     todo({ title: "Old", completed: 3 }),
   ];
-  const label = (r: ReturnType<typeof rowsFor>[number]) => (r.kind === "todo" ? r.todo.title : r.kind === "project" ? r.project.title : r.text);
+  const label = (r: ReturnType<typeof rowsFor>[number]) => (r.kind === "todo" ? r.todo.title : r.kind === "project" ? r.project.title : r.kind === "event" ? r.event.title : r.text);
   assert.deepEqual(rowsFor(view("area", "a1"), todos, projects, TODAY).map(label), ["Garden", "Kitchen", "Call"]);
   assert.deepEqual(rowsFor(view("logbook"), todos, projects, TODAY).map(label), ["Shed", "Old"]);
 });
@@ -202,6 +222,11 @@ test("quick entry takes #tags out of the title, and files the to-do where it was
   assert.equal(newTodo("Milk", view("someday"), TODAY, 1)?.start, "someday");
   assert.deepEqual(newTodo("Milk", view("project", "p1"), TODAY, 1)?.project, { $link: "p1" });
   assert.deepEqual(newTodo("Milk", view("area", "a1"), TODAY, 1)?.area, { $link: "a1" });
+});
+
+test("a new task goes in the list shown, without a title yet", () => {
+  assert.deepEqual(blankTodo(view("today"), TODAY, 2), { title: "", notes: "", checklist: [], tags: [], start: "anytime", order: 2, when: TODAY });
+  assert.equal(blankTodo(view("inbox"), TODAY, 1).start, "inbox");
 });
 
 test("copied to-dos are lines of title and tags, and pasting them makes them again", () => {
@@ -248,6 +273,20 @@ test("checklists change by item", () => {
   assert.deepEqual(checklistWith(list, "a", null).map((c) => c.id), ["b"]);
   assert.equal(checklistText(checklistWith(list, "b", { done: true })), "1/2");
   assert.equal(checklistText([]), "");
+});
+
+test("what's typed in a checklist is kept when another to-do is opened", () => {
+  const list = [
+    { id: "a", text: "Tape", done: true },
+    { id: "b", text: "Sand", done: false },
+  ];
+  assert.equal(checklistTyped(list, new Map(), " ", "c"), null, "nothing typed");
+  assert.equal(checklistTyped(list, new Map([["b", "Sand"], ["gone", "x"]]), "", "c"), null, "the same text, and an item since removed");
+  assert.deepEqual(checklistTyped(list, new Map([["a", "Tape edges"], ["b", "Sand walls"]]), "", "c"), [
+    { id: "a", text: "Tape edges", done: true },
+    { id: "b", text: "Sand walls", done: false },
+  ]);
+  assert.deepEqual(checklistTyped(list, new Map(), " Prime ", "c"), [...list, { id: "c", text: "Prime", done: false }]);
 });
 
 test("reordering moves one item between its neighbours, or numbers them all again", () => {
@@ -320,4 +359,86 @@ test("day arithmetic across months, years, leap days and clock changes", () => {
   assert.equal(daysBetween("2026-12-31", "2026-01-01"), -364);
   assert.equal(parseDay("2026-02-29", TODAY), undefined);
   assert.equal(parseDay("29 feb", TODAY), "2028-02-29", "the next 29 February");
+});
+
+// --- Calendar events in Upcoming (#602) ---------------------------------------------
+
+const LA = "America/Los_Angeles";
+const ev = (data: Record<string, unknown>) => doc("Event", { calendar: "work", ...data });
+
+test("events are read from their documents: hidden calendars, cancelled and deleted ones left out", () => {
+  const cals = calendarsOf([
+    doc("Calendar", { calendarId: "work", color: "#ff0000" }),
+    doc("Calendar", { calendarId: "hidden", color: "#00ff00", hidden: true }),
+  ]);
+  const events = eventsOf(
+    [
+      ev({ title: "Standup", startMs: 1, endMs: 2 }),
+      ev({ title: "Secret", calendar: "hidden", startMs: 1, endMs: 2 }),
+      ev({ title: "Off", status: "cancelled", startMs: 1, endMs: 2 }),
+      ev({ title: "Gone", deleted: true, startMs: 1, endMs: 2 }),
+      ev({ calendar: "other", startMs: 5, endMs: 1 }),
+    ],
+    cals,
+  );
+  assert.deepEqual(events.map((e) => [e.title, e.color, e.endMs]), [
+    ["Standup", "#ff0000", 2],
+    ["(No title)", "#4f8fe8", 5],
+  ]);
+});
+
+test("events go on each day they're on, in the time zone, all-day ones first", () => {
+  const events = eventsOf(
+    [
+      // 9:30–10 on Dec 2 in Los Angeles.
+      ev({ title: "Dentist", start: "2026-12-02T09:30:00-08:00", startMs: Date.parse("2026-12-02T17:30:00Z"), endMs: Date.parse("2026-12-02T18:00:00Z") }),
+      // Dec 2 and 3, all day (Google's end is the day after).
+      ev({ title: "Trip", allDay: true, start: "2026-12-02", end: "2026-12-04", startMs: Date.parse("2026-12-02"), endMs: Date.parse("2026-12-04") }),
+      // 11 pm Dec 3 to 1 am Dec 4.
+      ev({ title: "Late", startMs: Date.parse("2026-12-04T07:00:00Z"), endMs: Date.parse("2026-12-04T09:00:00Z") }),
+      // Before the range.
+      ev({ title: "Past", startMs: Date.parse("2026-11-20T17:00:00Z"), endMs: Date.parse("2026-11-20T18:00:00Z") }),
+    ],
+    new Map(),
+  );
+  const days = eventsByDay(events, "2026-12-01", "2026-12-31", LA);
+  const titles = (d: string) => days.get(d)?.map((e) => e.title);
+  assert.deepEqual([...days.keys()].sort(), ["2026-12-02", "2026-12-03", "2026-12-04"]);
+  assert.deepEqual(titles("2026-12-02"), ["Trip", "Dentist"]);
+  assert.deepEqual(titles("2026-12-03"), ["Trip", "Late"]);
+  assert.deepEqual(titles("2026-12-04"), ["Late"]);
+
+  const late = days.get("2026-12-03")![1];
+  assert.equal(eventTimeText(days.get("2026-12-02")![0], "2026-12-02", LA, "en-US"), "All day");
+  assert.equal(eventTimeText(days.get("2026-12-02")![1], "2026-12-02", LA, "en-US").replace(/\s/g, " "), "9:30 AM – 10:00 AM");
+  assert.equal(eventTimeText(late, "2026-12-03", LA, "en-US").replace(/\s/g, " "), "From 11:00 PM");
+  assert.equal(eventTimeText(late, "2026-12-04", LA, "en-US").replace(/\s/g, " "), "Until 1:00 AM");
+});
+
+test("Upcoming shows each day's events before its to-dos: every day for a week, later only days with to-dos", () => {
+  const e = (title: string) => eventsOf([ev({ title, startMs: 1, endMs: 2 })], new Map())[0];
+  const events = new Map([
+    ["2026-11-30", [e("Today's")]],
+    ["2026-12-02", [e("Wednesday")]],
+    ["2026-12-07", [e("A week on")]],
+    ["2026-12-20", [e("Far, alone")]],
+    ["2026-12-21", [e("Far, with a to-do")]],
+  ]);
+  const todos = [todo({ title: "Buy paint", when: "2026-12-02" }), todo({ title: "Plant bulbs", when: "2026-12-21" })];
+  const rows = rowsFor(view("upcoming"), todos, [], TODAY, events);
+  const text = rows.map((r) => (r.kind === "heading" ? `# ${r.key}` : r.kind === "event" ? `@ ${r.event.title}` : r.kind === "todo" ? r.todo.title : ""));
+  assert.deepEqual(text, [
+    "# 2026-12-02",
+    "@ Wednesday",
+    "Buy paint",
+    "# 2026-12-07",
+    "@ A week on",
+    "# 2026-12-21",
+    "@ Far, with a to-do",
+    "Plant bulbs",
+  ]);
+  // Events can't be dragged: rowMove ignores them.
+  assert.deepEqual(rowMove(rows, 1, 2), []);
+  // Without events, Upcoming is as it was.
+  assert.deepEqual(rowsFor(view("upcoming"), todos, [], TODAY).filter((r) => r.kind === "event"), []);
 });

@@ -1,0 +1,125 @@
+{
+  "docs": [
+    {
+      "type": "Track",
+      "as": "t1",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Golden Hours",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 1,
+        "duration": 187,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t2",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Paper Moons",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 2,
+        "duration": 224,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t3",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Slow Tide",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 3,
+        "duration": 261
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t4",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Night Drive",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 4,
+        "duration": 298,
+        "rating": 5
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t5",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Ember",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 5,
+        "duration": 175,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t6",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Afterglow",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 6,
+        "duration": 212
+      }
+    }
+  ],
+  "steps": [
+    "Northern Lights"
+  ]
+}

@@ -1,5 +1,6 @@
 //! Title bars: the frame's buttons at the left, the app menu at the right, and a
-//! height the style sheet sets.
+//! height the style sheet sets. And the frame's border, which an app can't cover,
+//! and its title, which an app can change.
 
 use super::*;
 
@@ -15,7 +16,7 @@ fn the_frame_buttons_are_at_the_left_and_the_app_menu_at_the_right() {
     let frame = d.apps.frame_of(w).unwrap();
     let frame = rect(&mut d, frame);
     let [close, max, min, menu] = d.apps.frame_buttons(w)[..] else { panic!() };
-    let title = d.apps.title_parts(w).unwrap()[2];
+    let title = d.apps.title_parts(w).unwrap()[1];
     let [close, max, min, menu, title] = [close, max, min, menu, title].map(|n| rect(&mut d, n));
     assert_eq!(close.x, frame.x + 10.0, "close first, at the left edge");
     assert!(
@@ -66,10 +67,16 @@ fn the_app_menu_has_about_and_the_apps_own_items() {
 }
 
 #[test]
-fn only_the_app_menu_can_be_set_on_the_content_area() {
+fn only_the_title_and_app_menu_can_be_set_on_the_content_area() {
     let mut d = desk();
     let w = open(&mut d, 7, json!([]));
-    for props in [json!({"x": 5}), json!({"app_menu": "About"}), json!({"app_menu": [1, 2]})] {
+    for props in [
+        json!({"x": 5}),
+        json!({"title": null}),
+        json!({"title": 5}),
+        json!({"app_menu": "About"}),
+        json!({"app_menu": [1, 2]}),
+    ] {
         let out = d.call(request(
             9,
             "commit",
@@ -101,7 +108,7 @@ fn the_title_bar_is_as_tall_as_the_sheet_says() {
     assert_eq!(prop(&d, frame, "title_height"), json!(55.0));
     let content = d.apps.content_of(w).unwrap();
     assert_eq!(prop(&d, content, "y"), json!(55.0), "the content area starts under it");
-    assert_eq!(prop(&d, frame, "h"), json!(300.0 + 55.0), "keeping its size");
+    assert_eq!(prop(&d, frame, "h"), json!(300.0 + 55.0 + 1.0), "keeping its size, over the bottom border");
     assert!(out.is_empty(), "so the app isn't told of a resize: {out:?}");
     let close = d.apps.frame_buttons(w)[0];
     assert_eq!(prop(&d, close, "w"), json!(37.0), "the buttons grow with it");
@@ -127,4 +134,214 @@ fn a_title_bars_buttons_have_classes_a_sheet_can_style() {
     let red = crate::css_color::parse("#ff0000");
     assert_eq!(d.scene.style(close).background, red, "each has its own class too");
     assert_ne!(d.scene.style(max).background, red);
+}
+
+/// A system sheet edit, applied.
+fn edit(d: &mut Desktop, css: &str) {
+    let edits = crate::style::Sheet::parse(css).strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    d.draw_list();
+}
+
+#[test]
+fn every_part_of_a_title_bar_follows_its_height() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.call(Call::CandyCaneTitleBars { on: true });
+    for h in [19.0, 28.0, 44.0, 80.0] {
+        edit(&mut d, &format!(":root {{ --titlebar-height: {h}px }}"));
+        let frame = d.apps.frame_of(w).unwrap();
+        let top = rect(&mut d, frame).y;
+        // The bar from the frame's border to the line under it, with nothing else
+        // to fill it.
+        let [bar, title] = d.apps.title_parts(w).unwrap();
+        let bar = rect(&mut d, bar);
+        assert_eq!((bar.y, bar.h), (top + 1.0, h - 1.0), "{h}");
+        let content = d.apps.content_of(w).unwrap();
+        assert_eq!(rect(&mut d, content).y, top + h, "{h}");
+        // Title, backing and buttons centred in it (to the nearest pixel), and
+        // the buttons inside it.
+        let back = d.apps.title_back(w).unwrap();
+        let mut parts = d.apps.frame_buttons(w);
+        parts.extend([title, back]);
+        for part in parts {
+            let r = rect(&mut d, part);
+            assert!((r.y + r.h / 2.0 - (top + h / 2.0)).abs() <= 0.5, "{h}: {r:?} in {bar:?}");
+        }
+        let close = d.apps.frame_buttons(w)[0];
+        let close = rect(&mut d, close);
+        assert!(close.y > bar.y && close.y + close.h < bar.y + bar.h, "{h}: {close:?} in {bar:?}");
+        // What's pressed to drag it, too.
+        assert_eq!(crate::wm::title_height(&d.scene, frame), h);
+    }
+}
+
+#[test]
+fn a_candy_cane_shine_reaches_the_top_at_any_height_and_its_own_height_counts() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.call(Call::CandyCaneTitleBars { on: true });
+    let height = |d: &Desktop| prop(d, d.apps.frame_of(w).unwrap(), "title_height");
+    for h in [28.0, 44.0] {
+        edit(&mut d, &format!(".titlebar {{ height: {h}px; border-radius: 6px }}"));
+        let bar = d.apps.title_parts(w).unwrap()[0];
+        let rect = rect(&mut d, bar);
+        let list = d.draw_list();
+        // Its stripes, and the shading over them, each over the whole bar with
+        // only its top corners round.
+        let quads: Vec<_> = list
+            .layers
+            .iter()
+            .flat_map(|l| &l.quads)
+            .filter(|q| q.rect == rect && q.gradient.is_some())
+            .collect();
+        assert_eq!(quads.len(), 2, "{h}");
+        for q in &quads {
+            assert_eq!((q.radius, q.square), (6.0, crate::scene::QuadItem::SQUARE_BOTTOM));
+        }
+        let top = quads[1].gradient.as_ref().unwrap();
+        let shine = d.scene.style(bar).var("candy-shine");
+        assert_eq!(top.colors().last(), Some(shine));
+        assert_eq!(top.stops(rect.h).last().unwrap().at, 1.0, "full at the top, {h}");
+    }
+    // `.candy-titlebar` may have a height of its own, only while it's on.
+    edit(&mut d, ".candy-titlebar { height: 50px }");
+    assert_eq!(height(&d), json!(50.0));
+    d.call(Call::CandyCaneTitleBars { on: false });
+    d.draw_list();
+    assert_eq!(height(&d), json!(28.0));
+}
+
+/// An app that paints all of its window: one opaque rect, far bigger than it.
+fn painted() -> Value {
+    json!([
+        {"op": "create", "id": 2, "type": "rect",
+         "props": {"x": -500, "y": -500, "w": 9000, "h": 9000, "color": "#2f7a4f"}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ])
+}
+
+/// Whether window `w`'s 1px border is drawn at its frame's edges, and what its app
+/// paints (node 2) reaches just to it at the sides and bottom.
+#[track_caller]
+fn has_its_border(d: &mut Desktop, w: u64, when: &str) {
+    let frame = d.apps.frame_of(w).unwrap();
+    let f = rect(d, frame);
+    let surface = d.apps.surface(w).unwrap();
+    let body = quad_of(d, surface);
+    assert_eq!((body.rect, body.border_width), (f, 1.0), "{when}: the border is round the frame");
+    assert_eq!(body.border_color.0[3], 255, "{when}");
+    let app = global(d, w, 2);
+    let app = quad_of(d, app);
+    let shown = app.rect.intersect(&app.clip);
+    assert_eq!(shown.x, f.x + 1.0, "{when}: left");
+    assert_eq!(shown.x + shown.w, f.x + f.w - 1.0, "{when}: right");
+    assert_eq!(shown.y + shown.h, f.y + f.h - 1.0, "{when}: bottom");
+}
+
+#[test]
+fn a_window_shows_its_border_whatever_its_app_paints() {
+    let mut d = desk();
+    d.call(Call::ReduceMotion { on: true });
+    let w = open(&mut d, 7, painted());
+    has_its_border(&mut d, w, "as it opened");
+    assert_eq!(d.apps.size_of(w), Some((400, 300)), "the size it asked for is its content's");
+    d.apps.resize(&mut d.scene, w, 520, 380);
+    has_its_border(&mut d, w, "resized");
+    d.call(Call::CandyCaneTitleBars { on: true });
+    has_its_border(&mut d, w, "with a candy-cane title bar");
+    d.call(Call::Theme { dark: true });
+    has_its_border(&mut d, w, "in the dark theme");
+    edit(&mut d, ":root { --titlebar-height: 44px }");
+    has_its_border(&mut d, w, "with a taller title bar");
+    // Maximized and tiled, its frame fills its part of the work area.
+    let frame = d.apps.frame_of(w).unwrap();
+    d.toggle_maximize(w);
+    has_its_border(&mut d, w, "maximized");
+    let max = rect(&mut d, frame);
+    assert_eq!((max.x, max.w), (0.0, 1280.0));
+    edit(&mut d, ":root { --titlebar-height: 28px }");
+    assert_eq!(rect(&mut d, frame), max, "still filling it with another title bar");
+    d.place_top(crate::apps::Place::Left);
+    has_its_border(&mut d, w, "tiled");
+    assert_eq!(rect(&mut d, frame), Rect { w: 640.0, ..max });
+}
+
+#[test]
+fn a_window_without_a_title_bar_has_its_border_all_round() {
+    let mut d = desk();
+    let params = json!({"title": "Clock", "width": 200, "height": 100, "widget": true, "x": 400, "y": 300});
+    let out = d.call(request(10, "open_window", params, true));
+    let Some(Out::Part { data, .. }) = out.first() else { panic!("{out:?}") };
+    let w = data["window"].as_u64().unwrap();
+    commit(&mut d, 10, w, painted());
+    let frame = d.apps.frame_of(w).unwrap();
+    d.scene.end_window_animation(frame);
+    has_its_border(&mut d, w, "a widget");
+    assert_eq!(rect(&mut d, frame), Rect { x: 400.0, y: 300.0, w: 202.0, h: 102.0 });
+    let content = d.apps.content_of(w).unwrap();
+    assert_eq!(rect(&mut d, content), Rect { x: 401.0, y: 301.0, w: 200.0, h: 100.0 }, "the top too");
+}
+
+#[test]
+fn an_app_can_retitle_its_window() {
+    let mut d = desk();
+    d.call(Call::CandyCaneTitleBars { on: true });
+    let w = open(&mut d, 7, json!([]));
+    d.draw_list();
+    let frame = d.apps.frame_of(w).unwrap();
+    let text = d.apps.title_parts(w).unwrap()[1];
+    let back = d.apps.title_back(w).unwrap();
+    let before = rect(&mut d, back).w;
+    let retitle = |d: &mut Desktop, title: &str| {
+        commit(d, 7, w, json!([{"op": "set", "id": 1, "props": {"title": title}}]));
+        d.draw_list();
+    };
+    retitle(&mut d, "Cards - Forty Thieves");
+    assert_eq!(prop(&d, text, "text"), json!("Cards - Forty Thieves"));
+    assert_eq!(prop(&d, frame, "title"), json!("Cards - Forty Thieves"), "what window lists read");
+    assert!(rect(&mut d, back).w > before + 50.0, "the backing fits the longer title");
+    let content = d.apps.content_of(w).unwrap();
+    assert_eq!(prop(&d, content, "title"), Value::Null, "it's the frame's");
+    // While it's minimized too: its entry in the top bar follows.
+    d.minimize(frame);
+    let said = |d: &Desktop, s: &str| d.scene.ids().any(|id| prop(d, id, "label") == json!(s));
+    assert!(said(&d, "Cards - Forty Thieves"));
+    retitle(&mut d, "Cards - Golf");
+    assert!(said(&d, "Cards - Golf") && !said(&d, "Cards - Forty Thieves"));
+}
+
+#[test]
+fn the_cards_table_is_green_to_the_bottom_of_its_window_at_any_size() {
+    let mut d = desk();
+    let params = json!({"title": "Cards", "width": 1080, "height": 620,
+                        "style": include_str!("../../../../../apps/cards/src/style.css")});
+    let out = d.call(request(7, "open_window", params, true));
+    let Some(Out::Part { data, .. }) = out.first() else { panic!("{out:?}") };
+    assert!(data.get("style_errors").is_none(), "{data}");
+    let w = data["window"].as_u64().unwrap();
+    // As apps/cards lays its window out: a toolbar, and the table in the rest.
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 3, "type": "toolbar", "props": {"h": 38, "gap": 8, "padding": [6, 10]}},
+        {"op": "create", "id": 4, "type": "group", "props": {"grow": 1, "clip": true, "class": "felt"}},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    commit(&mut d, 7, w, ops);
+    let frame = d.apps.frame_of(w).unwrap();
+    d.scene.end_window_animation(frame);
+    let felt = global(&d, w, 4);
+    for (cw, ch) in [(1080, 620), (1081, 621), (640, 333), (300, 200), (1200, 701)] {
+        // Nothing back from the app: what's drawn is right the moment it's resized.
+        d.apps.resize(&mut d.scene, w, cw, ch);
+        let green = quad_of(&mut d, felt);
+        assert!(green.gradient.is_some());
+        let f = rect(&mut d, frame);
+        let bottom = f.y + f.h - 1.0;
+        assert_eq!((green.rect.x, green.rect.w), (f.x + 1.0, cw as f32), "{cw}x{ch}");
+        assert_eq!(green.rect.y + green.rect.h, bottom, "{cw}x{ch}: down to the border");
+        assert_eq!(green.rect.h, ch as f32 - 38.0, "{cw}x{ch}");
+    }
 }

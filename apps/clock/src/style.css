@@ -1,0 +1,16 @@
+/* Clock's own style, over the system's. */
+
+.big { font-family: "Space Mono"; font-size: 40px; }
+.huge { font-family: "Space Mono"; font-size: 64px; }
+.time { font-family: "Space Mono"; font-size: 30px; }
+.time-off { font-family: "Space Mono"; font-size: 30px; color: var(--muted); }
+.note { color: var(--muted); font-size: 12px; }
+.lap { font-family: "Space Mono"; font-size: 14px; }
+.lap-now { font-family: "Space Mono"; font-size: 14px; color: var(--muted); }
+.row { border-bottom: 1px solid var(--border); }
+.empty { color: var(--muted); }
+.status { color: var(--muted); font-size: 12px; }
+.ring-title { font-size: 22px; font-weight: bold; }
+.ring-time { font-family: "Space Mono"; font-size: 40px; }
+.day { padding: 4px 12px; }
+.ring-note { font-size: 16px; color: var(--muted); }

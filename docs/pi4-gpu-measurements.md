@@ -71,9 +71,14 @@ Beyond the benches and `V3D_DEBUG=shaderdb`:
   `/sys/kernel/debug/`. They count traffic from V3D, the HVS and the ISP, which
   tells you whether a scene is limited by memory bandwidth rather than shader
   time.
-- **GPU idle (runtime PM).** Since 6.18, v3d turns its clock off after 50 ms of
-  idle. The first frame after a pause pays a short wake-up cost, so time
-  first frames apart from steady-state frames.
+- **GPU idle (runtime PM).** Since 6.18, v3d powers the GPU off after 50 ms of
+  idle, and turning it on takes 13 to 23 ms (median 16): about six messages to
+  the firmware about its clock, at 2 to 2.5 ms each, sometimes queued behind a
+  CPU speed change. The compositor keeps it on while the display is on
+  (`backend/kms/gpu_power.rs`, #1238). A bench run without the compositor, or on
+  an older one, still pays it in the first frame after a pause, so time those
+  apart. `cat /sys/bus/platform/drivers/v3d/*/power/runtime_status` says whether
+  it's on, and the `rpm` trace events time each wake.
 
 ## Part A: runs with what exists today
 
@@ -224,6 +229,8 @@ Using the plane properties from A4:
 2. Move it 10 px a frame for 600 frames (10 s) with one atomic commit per
    vblank, drawing nothing on the GPU. Record commit time, missed vblanks, and
    any `vc4`/HVS underrun lines in `dmesg`.
+   (The kernel never logs these on the Pi 4: `decode-probe --watch-display` reads the
+   display's own flag instead, and someone should watch the monitor. #1312.)
 3. Repeat with plane `alpha` going from 0 to 1 and back, if it exists.
 4. Repeat with 2, 4 and 6 such planes, and with one scaled 0.95x (as a window
    opening). Use `TEST_ONLY` commits to find the most planes the driver accepts
@@ -383,6 +390,31 @@ Drawn onto the screen, every animation runs at about 21 to 25 fps on the GPU alo
 (37 to 41 ms GPU p50, `encode` 3 to 7 ms); buffered, 50 to 60 fps at the median.
 The first minimize costs about 16 to 19 ms more than later ones: a first-use cost,
 but nowhere near the 200 ms the estimate feared, and smaller than the frame itself.
+
+#### Genie against Scale (#162)
+
+On 2026-12-20, main b3b543bc, `tools/pi-bench drag-bench 192.168.86.51 --runs 2
+--size 3440x1440 --desktop real --animate --cycles 5`, with and without `--genie`
+and `--buffered`. Reports `drag-bench-192.168.86.51-20261220-035729.md` (Scale,
+drawn on), `…-035815.md` (Genie, drawn on), `…-035905.md` (Scale, buffered) and
+`…-035950.md` (Genie, buffered). Whole-frame ms, run 2 (run 1 was within 2% on
+p50s), with the share of the screen redrawn:
+
+| Drawn | Animation | Scale p50 | Scale p95 | Genie p50 | Genie p95 | Redrawn, Scale / Genie |
+|---|---|---|---|---|---|---|
+| on the screen | minimize | 40.26 | 59.39 | 41.14 | 59.63 | 23% / 28% |
+| | restore | 41.62 | 59.78 | 41.86 | 60.97 | 20% / 28% |
+| buffered | minimize | 15.23 | 21.00 | **17.48** | 21.36 | 15% / 22% |
+| | restore | 17.63 | 32.34 | 18.05 | **19.82** | 15% / 23% |
+
+Genie costs about as much as Scale. Drawn onto the screen, both are bound by
+drawing the desktop under the window (34 to 37 ms GPU), and the bent window adds
+under 1 ms. Buffered, Genie's median frame is 2.3 ms more on minimize (GPU p50
+15.8 against 13.6 ms). Its redrawn area is one box around the window and its
+entry, a third bigger than Scale's. Genie runs 400 ms against Scale's 250, so it
+draws more frames, at the same 50 to 60 fps. Narrowing its damage to the funnel
+(bands that follow its sides) would win back most of the 2 ms. It isn't worth
+doing at these numbers.
 
 ### A4. The planes
 
@@ -677,7 +709,7 @@ makes it worth a change now.
 ### R6 on the real desktop: windows on an overlay plane (#167)
 
 `compositor --overlay-windows on` (off by default until #563 turned it on) takes the dragged window, or one
-opening, closing, minimizing or restoring, out of the frame, draws it once into a
+opening, closing, minimizing or restoring (the last two until #380), out of the frame, draws it once into a
 scannable ARGB buffer (premultiplied, shadow included) and shows it on overlay
 plane 290 (zpos 16, above video's), with its place and alpha set in the atomic
 commit. Each new size and place is asked with a TEST_ONLY commit first; a
@@ -719,9 +751,142 @@ Animations don't gain yet. The window was on the plane in 22 of 32, but an
 animation is 3 or 4 frames here, and its first frame pays for everything: the
 window drawn into the plane, the desktop around it redrawn, and a new window's
 first content. The rest stayed on the GPU, mostly closes where several windows
-animate at once (one plane) or one is covered. Follow-up: #380 (use the buffered
-window's own buffer as the plane's, more planes, start the animation after the
-first draw).
+animate at once (one plane) or one is covered. #380 timed them again, below.
+
+### Which window animations go on the plane (#380)
+
+`--overlay-windows` on and off again, with every animation on the plane when it's on.
+The Pi's own session, 3440x1440 at 60 Hz, kernel 6.18.65, the globe background on its
+own plane, on 2026-12-22 (UTC). Clock, Calendar and Contacts opened, minimized,
+restored and closed one at a time; then those with Files and Tasks opened at once and
+closed at once. On, off, on, off, two rounds each: 12 runs of each single-window case
+and 4 of each five-window one. "Later" is every frame from the third on; "total" is
+the median sum of one animation's frames; "on time" is one refresh after the frame
+before.
+
+**`display.buffered_windows` off, `display.gpu_overlap` off.** Frames wait for the
+GPU, so their times include it.
+
+| Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| open | off | 52.9 ms | 15.4 ms | 10.0 / 45.3 ms | 137 ms | 85% | 0% |
+| open | on | 54.1 ms | 16.4 ms | 0.6 / 41.9 ms | **77 ms** | 89% | 88% |
+| close | off | 49.8 ms | 13.4 ms | 10.4 / 17.3 ms | 95 ms | 93% | 0% |
+| close | on | 32.1 ms | 0.8 ms | 0.7 / 9.9 ms | **38 ms** | 100% | 100% |
+| minimize | off | 20.1 ms | 37.3 ms | 10.5 / 43.6 ms | 156 ms | 77% | 0% |
+| minimize | on | 21.3 ms | 18.8 ms | 21.5 / 89.4 ms | 170 ms | **44%** | 43% |
+| restore | off | 44.0 ms | 10.4 ms | 11.0 / 19.5 ms | 153 ms | 96% | 0% |
+| restore | on | 44.1 ms | 10.8 ms | 8.3 / 35.4 ms | 120 ms | 90% | 36% |
+| open 5 | off | 66.9 ms | 43.4 ms | 52.1 / 105.7 ms | 538 ms | 11% | 0% |
+| open 5 | on | 62.0 ms | 67.3 ms | 46.1 / 140.8 ms | 526 ms | 11% | 46% |
+
+**`display.buffered_windows` on, `display.gpu_overlap` on.** Frames flip once
+submitted, so their times leave out the GPU: don't compare them with the table above.
+
+| Case | Plane | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| open | off | 18.8 ms | 4.3 ms | 2.6 / 5.3 ms | 48 ms | 97% | 0% |
+| open | on | 21.8 ms | 13.4 ms | 0.6 / 21.4 ms | 42 ms | 96% | 90% |
+| close | off | 4.8 ms | 5.3 ms | 3.1 / 6.4 ms | 29 ms | 98% | 0% |
+| close | on | 28.4 ms | 0.7 ms | 0.7 / 6.6 ms | 34 ms | 100% | 100% |
+| minimize | off | 17.7 ms | 3.5 ms | 3.3 / 5.7 ms | 64 ms | 100% | 0% |
+| minimize | on | 18.4 ms | 15.2 ms | 3.2 / 37.4 ms | 76 ms | **88%** | 29% |
+| restore | off | 25.6 ms | 4.7 ms | 3.0 / 7.0 ms | 66 ms | 100% | 0% |
+| restore | on | 23.8 ms | 4.5 ms | 2.7 / 27.2 ms | 62 ms | 96% | 37% |
+| open 5 | off | 35.9 ms | 16.1 ms | 5.7 / 52.2 ms | 223 ms | 65% | 0% |
+| open 5 | on | 24.6 ms | 35.3 ms | 7.8 / 50.0 ms | 285 ms | 55% | 59% |
+| close 5 | off | 6.2 ms | 6.6 ms | 4.3 / 8.8 ms | 42 ms | 65% | 0% |
+| close 5 | on | 6.3 ms | 31.4 ms | 6.3 / 10.3 ms | 69 ms | 68% | 85% |
+
+A frame that only moves the plane costs under 1 ms, against about 10 ms to draw the
+window again without buffers, or 3 ms to composite its buffer. Drawing it into the
+plane's buffer comes first, and costs 7 to 30 ms of the first or second frame. So with
+both settings off the plane saves an opening or closing window about half its frame
+time; with both on, it's about even. A minimizing window ends in the top bar, which is drawn
+over it, so it leaves the plane partway and is drawn again on the GPU: that one frame
+took 40 to 89 ms in all 12 runs with both settings off. So **opening and closing go on the plane;
+minimizing and restoring stay on the GPU**. Zooming wasn't timed, and stays on the
+GPU too: it draws two pictures of the window, one over the other, and a plane could
+take only the top one (`winanim.rs`).
+
+**The change, timed: `display.buffered_windows` off, `display.gpu_overlap` on.** The
+same build, merged with main e0a40590, with every animation on the plane (before)
+against only opening and closing (after). Before, after, after, before, two rounds
+each: 12 runs of each case. These times leave out the GPU too.
+
+| Case | | First, median | Second, median | Later, p50 / p99 | Total | On time | Frames on the plane |
+|---|---|---|---|---|---|---|---|
+| minimize | before | 3.7 ms | 20.9 ms | 5.9 / 48.3 ms | 102 ms | 70% | 48% |
+| minimize | after | 4.0 ms | 19.9 ms | 7.0 / 14.7 ms | 105 ms | **85%** | 0% |
+| restore | before | 31.7 ms | 7.7 ms | 4.5 / 25.5 ms | 94 ms | 97% | 45% |
+| restore | after | 31.8 ms | 9.9 ms | 6.1 / 11.3 ms | 112 ms | 97% | 0% |
+| open | before | 37.1 ms | 14.8 ms | 0.6 / 7.8 ms | 60 ms | 97% | 89% |
+| open | after | 38.2 ms | 13.8 ms | 0.6 / 4.6 ms | 58 ms | 99% | 90% |
+| close | before | 30.6 ms | 0.8 ms | 0.8 / 7.3 ms | 36 ms | 100% | 100% |
+| close | after | 32.9 ms | 0.9 ms | 0.8 / 9.4 ms | 43 ms | 100% | 100% |
+
+Minimizing shows 12 frames instead of 10, and its slowest is 24 ms instead of 48.
+Restoring keeps its pace: it costs more in all, but loses the frame of up to 27 ms
+where it changed over. Opening and closing draw as before.
+
+**Drawing an opening window ahead: `display.buffered_windows` off,
+`display.gpu_overlap` on.** An opening window's first frame is invisible, so that's
+when it's drawn into the plane's buffer (`overlay::take_ahead`). Its animation goes on
+from there, starting one refresh late at most and running that much faster, so it ends
+when it would have (`Animator::drawn_ahead`). One test build, with this off (before),
+on (after), and on without running faster. Six batches in one lease, in the order
+before, not faster, after, after, not faster, before: 18 openings of each, 6 each of
+Clock, Calendar and Contacts. Times are from the window's first content being ready to
+the page flip that showed the frame, so they include the GPU.
+
+| Median (worst) | Before | After | Not faster |
+|---|---|---|---|
+| First visible frame | 70 ms (96) | **52 ms** (94) | 55 ms (103) |
+| Its opacity | 42% (71%) | **25%** (45%) | 23% (42%) |
+| 98% opaque | 166 ms (279) | 165 ms (278) | 180 ms (304) |
+| Animation over | 216 ms (298) | 216 ms (283) | **241 ms** (320) |
+| Clock: first visible, over | 67, 212 ms | 35, 215 ms | 40, 220 ms |
+| Calendar: first visible, over | 84, 279 ms | 79, 277 ms | 81, 292 ms |
+| Contacts: first visible, over | 73, 211 ms | 52, 209 ms | 55, 238 ms |
+
+The compositor's own frame times for the same openings, without the GPU:
+
+| | First, median | Second, median | Later, p50 / p99 | Slowest after the first, median | Total | On time |
+|---|---|---|---|---|---|---|
+| Before | 35.2 ms | 14.2 ms | 0.6 / 10.6 ms | 14.2 ms | 58 ms | 97% |
+| After | 1.1 ms | 0.8 ms | 0.6 / 7.5 ms | 1.0 ms | 7 ms | 100% |
+| Not faster | 1.1 ms | 0.8 ms | 0.6 / 35.0 ms | 6.7 ms | 18 ms | 98% |
+
+The drawing ahead isn't always counted in the second table, so its first frames and
+totals flatter the change: go by the first table.
+
+There's one plane: of several windows opening at once, the top one is drawn ahead, and
+the others open on the GPU as before. Those with Files and Tasks, all five opened at
+once and closed at once, 6 times each:
+
+| Median (worst) | Before | After |
+|---|---|---|
+| Each window first visible | 182 ms (300) | 173 ms (270) |
+| Its opacity | 70% (93%) | 70% (93%) |
+| Its animation over | 319 ms (508) | 316 ms (501) |
+| Opening, total of frame times | 386 ms | 337 ms |
+| Closing, total of frame times | 92 ms | 124 ms |
+
+Five at once are GPU-bound, and open about as before. Closing five took 119
+to 140 ms after and 84 to 120 before, all of it in the frame that draws the top window
+onto the plane. Both draw it once and nothing in the change touches closing, so why
+isn't known. Closing one didn't change: its first frame took a median of 32 to 35 ms
+in each of the six batches, so the 31 to 33 ms in the table before this is no change.
+
+Limits: only six widgets were under the animating windows, against #167's 20 app
+windows. The five-window cases have 4 runs each, and closing five with both
+settings off managed only about two frames either way, so it's left out. One minimize without the plane
+wasn't logged. The compositor was a test build of PR 1150's source with each frame's
+time added to its log, and settings the saved ones couldn't change. The rest of the
+system was what was installed at the time: for the first table, main 8c7292e5 with
+#213's build of the compositor and Inspector; for the second, the one before it, whose
+commit wasn't recorded; for the last, whatever was there at 03:28 UTC (only its
+compositor, sha256 cbe03974, was noted, and it wasn't the one timed). Nobody watched the screen.
 
 ### R2 in the renderer: a small change drawn aside and copied in (#369)
 
@@ -825,6 +990,181 @@ frame is a plane-only commit: draw p50 1.0 ms, 70% of frames one refresh apart
 (40% off), input to screen 10.8 ms (31.3 off); the drag's first frame still costs
 about 50 ms. Resizes don't change with planes: the window is drawn every frame.
 
+### Live resizes, with and without `display.gpu_overlap` (#563)
+
+2026-12-21, the Pi's own session at 3440x1440 and 60 Hz: Mail at 1180x788 with an
+HTML email open, over the desktop's widgets, resized by its corner to 1780x1088 and
+back (`osctl inspect drag --steps 120 --pace 6`, the compositor restarted with
+`--inject`). The compositor was the one on the Pi, built that day (sha256
+530313fc3627; it doesn't record its commit, but has the `display.gpu_overlap`
+setting, so everything up to #705). Its settings were left as they were:
+**`display.buffered_windows` on**, globe background, grain 1, dark theme. Eight
+resizes a phase, four each way, phases in the order shown. The compositor's
+`drag (resize)` lines, the median of the eight:
+
+| | Overlap off | On | Off again | On again |
+|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.5 (27.1–28.2) | **11.0** (10.6–11.4) | 27.6 (27.3–27.7) | **11.0** (10.7–11.1) |
+| Draw p99, ms | 32.8 | 14.9 | 33.6 | 15.0 |
+| Encode p50 / p99, ms | 6.0 / 9.0 | 7.3 / 11.1 | 6.0 / 8.9 | 7.4 / 11.8 |
+| GPU p50 / p99, ms | 18.1 / 21.7 | not timed | 18.0 / 21.9 | not timed |
+| Draw list to commit, mean, ms | 28.1 | 16.0 | 27.9 | 16.0 |
+| Screen redrawn | 43–44% | 43–44% | 43–44% | 43–44% |
+| Frames one refresh after the last | 0% | 50% | 0% | 50% |
+| Frames three or more after | 37% | 1.5% | 36% | 1.1% |
+| Frames a second | 25 | 40 | 26 | 40 |
+| Input to screen p50, ms | 37.2 | 39.3 | 37.2 | 39.4 |
+
+`draw` is the draw list, encoding and, with overlap off, the wait for the GPU; layout
+isn't in it. With overlap on nothing waits for the GPU, so its time reads 0. "Draw
+list to commit" also has the wait for the last frame's flip.
+
+**With overlap off a live resize isn't under 16 ms, nor near it:** 27.5 ms, 18 of
+them the GPU's, so no frame makes the next refresh. With it on, the compositor's own
+work is 11 ms and half the frames do, 40 a second rather than 25. The GPU still needs
+about 18 ms a frame, so it now sets the pace. Input takes 2 ms longer to show.
+
+**Buffered windows cost a live resize 6 to 8 ms.** The first table is slower than
+2026-12-11, when the same drags took about 20 ms with overlap off, and 82% of frames
+were one refresh apart with it on (#705). `display.buffered_windows` was turned on
+here on 2026-12-19. The same build, window, email and drags straight after, changing
+only the two settings, eight resizes a phase in the order shown:
+
+| Buffered windows, overlap | On, off | Off, off | On, off | Off, off | **Off, on** |
+|---|---|---|---|---|---|
+| Draw p50 (its range), ms | 27.6 (27.4–28.2) | 21.2 (21.0–21.3) | 29.4 (29.1–30.0) | 21.1 (20.9–21.3) | **9.2** (8.9–9.3) |
+| Draw p99, ms | 33.5 | 25.2 | 34.3 | 25.6 | 11.0 |
+| Encode p50 / p99, ms | 6.1 / 9.0 | 5.1 / 6.3 | 6.2 / 9.5 | 5.1 / 6.6 | 5.8 / 7.3 |
+| GPU p50 / p99, ms | 18.1 / 21.8 | 12.6 / 15.6 | 19.8 / 23.6 | 12.6 / 15.8 | not timed |
+| Draw list to commit, mean, ms | 28.3 | 21.6 | 29.7 | 21.7 | 11.3 |
+| Frames one refresh after the last | 0% | 11% | 0% | 12% | **83%** |
+| Frames three or more after | 39% | 6% | 47% | 7% | 0.4% |
+| Frames a second | 25 | 31 | 24 | 31 | **52** |
+| Input to screen p50, ms | 37.1 | 30.2 | 38.4 | 31.2 | **27.0** |
+
+(Redrawn: 43–44% throughout.) Without buffers and with overlap off, a resize is back
+within a millisecond of Dec 11 (21.1 against 20.3 ms), so buffering accounts for
+nearly all of that difference. With overlap on, as many frames are one refresh apart
+as then (83% against 82%), but the compositor's time is 9.2 ms against 6.6. The globe
+background is also new since then and wasn't changed here; it could be some of what's
+left. Even without buffers, 21 ms is over
+16 with overlap off. With overlap on it's the best of the four: 9 ms of the
+compositor's time, and the lowest input delay. The price is moves, which buffers make
+cheaper (7 to 8 ms against 11 to 12 in `drag-bench`, #189), though a window dragged
+on an overlay plane isn't drawn either way (#167).
+
+Nothing in dmesg from vc4 or v3d during any of these drags. The log has four slow
+frames, all with buffers on and overlap off: 62 ms in the first resize after Mail
+opened, each time (28 of it preparing glyphs), and two of 51 ms later. Whether the
+picture flickers or tears with overlap on is for someone watching the screen to say.
+
+2026-12-22: Josh resized windows on the Pi with buffers off and overlap on, and the
+picture stayed clean. `display.gpu_overlap` is now on by default (at first on V3D
+only, trusting its kernel driver to fence every buffer a job uses; that wasn't enough,
+see "A fence with every overlapped frame" below), and not
+while someone watches the shared screen, as the video hardware reads frames without
+waiting for the GPU. (At first it paused whenever sharing was on: the same Mail
+resizes then ran at 29 frames a second with nobody watching, against 52 with sharing
+off.) With it on, the live drag line's GPU time reads 0: turn it off to time the GPU.
+
+### A fence with every overlapped frame (#380, #563)
+
+2026-12-22. With overlap on and buffered windows off, windows flickered just after
+opening. With overlap off, or buffers on, Josh saw none.
+
+**Cause.** The kernel holds a flip by the fences on the buffer when it takes the
+commit. Mesa's V3DV submits from a thread of its own, and v3d powers the GPU off after
+50 ms idle: the submit that wakes it takes 13 to 20 ms (all 65 traced after 60 ms idle
+or more; the other 1,273 at most 0.26 ms), and only then is the fence on the buffer.
+The commit got there first, found none, and showed the buffer's old picture. An
+animation on the window plane leaves the GPU idle, so the frame that ends it met this
+nearly every time.
+
+**Fix.** The frame's last submission signals a semaphore, exported as a sync file and
+given to the plane showing the frame as `IN_FENCE_FD` (`src/frame_fence.rs`).
+Exporting waits for the driver's thread, so for the GPU to wake, but not for it to
+draw. It has to be the *last* submission: the renderer makes others while it encodes
+(groups, window buffers), and with the fence on the first of those, 10 of 101 frames
+were still shown early with `--damage-alias off`.
+
+A test build compared each flip's vblank with when the GPU finished the frame, while
+Clock, Calendar and Contacts opened and closed. Before, that's by watching the buffer's
+own fence; after, by the kernel's time for the frame's fence.
+
+| | Frames | Shown before drawn |
+|---|---|---|
+| Before | 105 | **45** |
+| After | 135 | **0** |
+| After, `--damage-alias off`, two runs | 199 | **0** |
+
+After, with buffered windows on: 0 of 107, by watching the buffer. The closest any
+fence came to its flip was 0.12 ms.
+
+**Speed**, the Pi's own session with `--inject`, overlap on, buffers off, 3440x1440:
+Mail 1182x789 (its list, no email open) resized by 500x200 and back, six drags, and moved
+four times (`osctl inspect drag --steps 120 --pace 6`), and Clock opened and closed five
+times. Three runs before and two after, the medians of the drags' medians:
+
+| | Before | After |
+|---|---|---|
+| Resize: draw p50, ms | 6.9, 7.0, 7.2 | 7.2, 7.2 |
+| Resize: frames a second | 60 | 60 |
+| Resize: input to screen p50, ms | 28.9, 28.9, 28.3 | 28.5, 28.5 |
+| Move, on the window plane: draw p50, ms | 14.9, 14.9, 14.7 | 14.7, 14.7 |
+| Move: draw p99, ms | 15.5, 15.4, 15.4 | 23.6, 23.1 |
+| Move: input to screen p50, ms | 31.4, 31.4, 31.3 | 31.3, 31.3 |
+| Windows opening and closing: frames one refresh apart | 99, 97, 96% | 97, 97% |
+
+A move draws 3 or 4 frames of its 120, each after an idle spell; those wait for the
+GPU to wake, which is its p99. A Mail window that small gives the GPU too little to do
+to show what overlap gains, so also a big one, resized from 2541x1141 to about
+3140x1340 and back, six drags each:
+
+| | Before | After | After, overlap off |
+|---|---|---|---|
+| Draw p50, ms | 8.6 | 8.9 | 30.1 |
+| Of it, waiting for the GPU, ms | 0 | 0.2 | 21.9 |
+| Frames a second | 40 | 40 | 25 |
+| Frames three or more refreshes after the last | 1% | 0% | 44% |
+| Input to screen p50, ms | 40.5 | 40.7 | 39.7 |
+
+So overlap's gain holds: the compositor still doesn't wait for the GPU to draw.
+
+**The price is the first frame after an idle spell**, such as a clock's tick: 34 ms
+from starting it to the screen (median of 67; the worst 65 to 68), against 17 to 19
+before, when what was shown was often the old picture. 15 ms of it is the GPU waking.
+Exporting costs 0.1 ms when the GPU is awake.
+
+Josh watched the three windows open and close with the fix, at normal speed and ten
+times slower, and saw no flicker.
+
+### A fence for a window drawn for its plane (#1238)
+
+2026-12-22. A window opening, closing or starting to move is drawn into its plane's
+buffer, and the frame loop waited there for the GPU to finish. Now the window's last
+submission signals a semaphore of its own, and the commit that first shows the buffer
+carries that fence. It's exported after the frame is submitted, so that the frame is
+encoded while the GPU wakes.
+
+Two builds alike but for this, with the slow-frame limit at 12 ms, in turn on the
+Pi's own session at 3440x1440, overlap on, buffers off. Seven apps opened and closed
+and Mail moved 5 times (two runs each), then three apps and 14 moves (one run each).
+Frames that drew a window for its plane 50 ms or more after the last frame:
+
+| | Before | After |
+|---|---|---|
+| Frame, median of each run, ms | 41, 40, 34 | 26, 23, 23 |
+| Of 25 ms or more | 26 of 26 | 4 of 22 |
+| Waiting for the GPU to finish, median of each run, ms | 22, 23, 22 | 0 |
+| Slowest draw of a move, median of 14, ms | 34 | 23 |
+| Slowest input to screen of a move, median of 14, ms | 49 | 42 |
+
+**What's left is the GPU waking.** The frame's own `submit` now blocks for 10 to 14 ms
+of it. Windows opening and closing pace as before (about 85% of frames one refresh
+apart, 84% after), though their slowest frame fell from about 26 to 20 ms. Input to
+screen varies a lot: in the two shorter pairs of runs, one was better after and one
+worse.
+
 ### Plain quads' insides through a fill-only path (#563)
 
 The quad breakdown above (4.5 ms) was shader work, not overdraw: occlusion
@@ -846,3 +1186,246 @@ without `--no-solid`, run 2 of 2 (run 1 within 1%), p50 ms:
 That's 4 ms of GPU a frame. The same command's GPU time on today's main (12.45 ms)
 is higher than the morning's 10.83, so the quads cost more now than in that
 breakdown. The resize frame is now 16.8 ms: desktop 2.9, encode 3.2 and GPU 8.7.
+
+### A still gradient backdrop, cached (#563)
+
+The Pi's own background is a three-colour radial gradient with grain 1. It cost
+6.5 ms of a drag frame's GPU time at 3440x1440: 8.20 ms with `drag-bench --desktop
+mail --aliases --background <the Pi's> --grain 1 --strip text,images,paths,shadows,quads`,
+against 1.70 ms with `--strip all`. Of that, 3.7 ms was the ring mesh and its
+dither, and 2.8 ms more was the grain. Now a gradient that stays the same for a
+second frame is drawn once into a texture the frame's size, and each frame after
+loads its pixels from it. The backdrop alone is now 3.88 ms (2.2 over nothing).
+
+The same build, with and without `--no-backdrop-cache`, run 2 of 2, p50 ms:
+
+| | Move GPU | Move frame | Resize GPU | Resize frame |
+|---|---|---|---|---|
+| mesh every frame | 12.77 | 15.75 | 13.01 | 19.27 |
+| cached | **8.08** | **11.17** | **8.49** | **14.70** |
+
+With the stock background (a linear gradient, no grain) it makes no difference:
+move GPU is 8.02 ms against 8.29. Screenshots of the two after 10 frames are the
+same bytes. The cache takes about 20 MB of GPU memory while there's a gradient.
+
+### R4 in the renderer: blurs made ahead (#370)
+
+blur, bloom, frosted and liquid glass each call `blurSrc` or `blurBg` with one
+`@param` as the radius. `ShaderRunner` now blurs that picture before the effect
+runs (`blur.wgsl`): boxed down by a power of two (so a Gaussian of at least about
+1.2 texels is left), into a texture with a clear margin round it, then a
+separable Gaussian across and down, two taps a bilinear read. The Gaussian's
+deviation is the 64-tap disk's (0.41 of the radius; the disk is a Gaussian of half
+the radius cut off at the radius), less what the box and the bilinear read back up
+add. The effect then reads the blurred picture once where it read 64 times, and
+the blur is kept until the picture, the node's size, its scale, its padding or the
+radius changes. An effect whose radius is worked out (`P.r * 2.0`) still takes
+the disk, now from a constant table rather than sqrt, cos, sin and exp per tap.
+Shader Lab's "heavy" badge follows the same rule.
+
+Next to the disk, at radii 1.5 to 30 over a checker (`blurs_made_ahead_look_like_the_disk`),
+the mean difference is at most 1.5 of 255 and the 99th percentile at most 13,
+mostly where the disk's 64 taps show grain at large radii.
+
+`tools/pi-draw-bench --only effects --frames 10 --runs 1`, reports
+`draw-bench-192.168.86.51-20261220-053915.md` (after) and B3's (before), GPU p50 ms:
+
+| Effect | 1000x700 before | after | 1920x1080 before | after | Fragment shader after |
+|---|---|---|---|---|---|
+| blur (any radius) | 224 | **3.9** | 659 | **8.7** | 96 instructions, no loop |
+| bloom | 223 | **7.1** | 657 | **17.2** | 154, no loop |
+| frosted (any blur) | 187 | **11.9** | 547 | **31.3** | 248, no loop |
+| liquid glass | 517 | **15.9** | 1525 | **43.0** | 358, no loop |
+| blur, radius changing every frame | | 12.5 | | 24.9 | |
+| frosted, blur changing every frame | | 21.1 | | 46.6 | |
+
+All run 4 threads without spills. Blur and bloom are under the 10 ms aim. Frosted
+and liquid glass are over it, but what's left is their own arithmetic (frosted's
+sRGB round trip for its grain, liquid glass's five rounded-box distances), not
+the blur: they now cost what the other effects of their size do. A radius that
+changes every frame makes the blur again each time, about 8.6 ms more at 1000x700.
+First frames, which compile the effect and make the blur, are 15 to 86 ms
+(liquid glass was 605).
+
+The bench's own blur variants hung V3D (B3), but nothing here did. The variants'
+first pass to hang was their copy of the plain 64-tap disk, the same arithmetic
+that ran fine through `ShaderRunner`, so the hang was in that harness rather than
+in blurring over several passes. It wasn't looked into further.
+
+With `FAST_BLUR_BG` the prelude's `blurBg` had kept the disk for a radius of 0,
+which left its loop and table in frosted (766 instructions, 450 uniforms) and
+liquid glass (1885, 1282 uniforms, first frame 5.3 s): a radius of 0 now reads
+the backdrop once instead.
+
+### R7 in the compositor: big pictures uploaded a strip a frame (#373)
+
+A picture over 2 MB (`decode::STRIP_BYTES`) is held back once decoded. The KMS
+loop uploads 2 MB of its rows a frame (`Offscreen::upload_ahead`), submitting each
+strip on its own, and shows the picture once every row is on the GPU. kms-probe's
+`upload` section times the same thing: the 4032x3024 photo going up 2 MB at a time,
+a strip before each frame of the 20-window demo desktop.
+
+`draw-bench-192.168.86.51-20261220-100112.md`, 3440x1440, two runs:
+
+| Photo, 49 MB | Run 1 | Run 2 |
+|---|---|---|
+| Frames alone, p50 | 33.80 ms | 34.12 ms |
+| `write_texture` whole, best | 103.6 ms | 104.4 ms |
+| Whole, from a thread: frame meanwhile | 129.7 ms | 126.2 ms |
+| In strips: frame p50 (worst) | 35.71 ms (37.46) | 35.54 ms (37.24) |
+| In strips: all of it | 24 frames, 856 ms | 24 frames, 856 ms |
+
+A whole photo upload is faster than it was in B5 (236 ms then), but it still holds
+up the frame drawn meanwhile for about 130 ms. In strips, frames take 1.5 to 2 ms
+longer while the photo goes up (3.5 ms at worst), and the photo shows about 0.9 s
+after it's decoded. This is the bench's version of the real path, not a photo opened
+in Photos while something animates. That check is still to do by hand.
+
+### One submit a frame (#371) and a texture pool (#372): no gain
+
+Two changes, measured on the Pi and not merged (draft PR 1094; #372's branch built
+on it):
+
+- **#371:** a buffered frame's layer updates, composite and direct draws recorded
+  into one encoder and submitted once. Each draw's buffers rotate, so one draw
+  doesn't overwrite another's data before the submit.
+- **#372:** layer buffers and animation temporaries taken from a pool (sizes
+  rounded to `STEP`, a 64 MB budget, freed after 600 unused frames), with one
+  screen-sized texture made at start-up.
+
+Run back to back on the same Pi, two rounds each, main (200190d1), then #371, then
+#372: `drag-bench --size 3440x1440 --desktop real`. Reports
+`drag-bench-192.168.86.51-20261220-0948…0955`. Frame p50 in ms, the two runs'
+mean:
+
+| Case | main | #371 | #372 |
+|---|---|---|---|
+| Resize, `--buffered --direct-resize` (GPU p50) | 45.4 (39.2) | 45.6 (39.4) | 45.6 (39.5) |
+| Move, `--buffered --direct-resize` | 17.3 | 17.3 | 17.4 |
+| `--animate` minimize | 39.9 | 40.5 | 40.8 |
+| restore | 41.7 | 42.3 | 42.5 |
+| close | 41.7 | 42.0 | 42.1 |
+| open | 42.4 | 46.3 | 46.5 |
+| minimize, worst frame | 66–67 | 68–69 | 69–70 |
+
+Neither meets its issue's goal. #371 merged the submits but kept every pass, and
+passes are what the `layer` section found expensive. Its GPU column for the
+animations rose by 1.5 to 3 ms and encode fell by about 0.5 ms, so the work moved
+into the measured submit rather than shrinking. Opening a window got about 9%
+slower. One guess, not checked: with one submit, the GPU can't start on the layers
+while the CPU is still encoding the rest of the frame. #372 left the worst
+(first-cycle) frames where they were, so the first frame's cost isn't made
+textures. The memory hints (small blocks) made earlier may already have removed
+that cost.
+### The quad shaders back to four threads (#374)
+
+Main had slipped: `fs_main` was back at 2 threads after grain (#855), inset
+shadows (#857) and corners of their own (#1034). `V3D_DEBUG=shaderdb
+MESA_SHADER_CACHE_DISABLE=true`, `drag-bench --candy-border`, at 7108a323 and
+after:
+
+| Shader | Before | After |
+|---|---|---|
+| `fs_main` (gradient) | 688, **2 threads**, 44 temps, 115 uniforms | 756, **4 threads**, 37 temps, 156 uniforms |
+| `fs_border` | 868, **2 threads**, 55 temps, 137 uniforms | 777, **4 threads**, 37 temps, 135 uniforms |
+| `fs_border_image` (new) | (in `fs_border`) | 740, 4 threads, 36 temps, 165 uniforms |
+| `fs_exact` | 371, 4 threads, 36 temps | 361, 4 threads, 36 temps |
+| `fs_full` | 1726, 2 threads, 65 temps | 1717, 2 threads, 66 temps |
+| `fs_border_full` | 1349, 2 threads, 69 temps | 1355, 2 threads, 69 temps |
+
+None spill, before or after. Two changes did it:
+
+- **Only the instance's index is passed as a varying** to the gradient and border
+  fragment shaders. They read the rect, line and params from the storage buffer
+  that already holds the colours and stops. V3D loads every flat varying at the
+  start and keeps it, so those 12 floats were taken from every other value's
+  registers. That alone brought `fs_main` to 4 threads.
+- **Image borders (`border-image`) have a shader of their own.** Taking code out of
+  `fs_border` one piece at a time on the Pi showed that removing any one of the
+  image slicing, the tiled layout or the border's ramp brings it to 4 threads.
+  The image mode is the rarest, so it went: `render.rs` sends quads whose mode is
+  `MODE_IMAGE` to `fs_border_image`, which has only that mode's code.
+
+`fs_full` and `fs_border_full` (conic gradients, more than eight stops) stay at
+2 threads.
+
+**On frame times it changes nothing measurable.** The shaders draw only title
+bars and small widgets here. Back to back, two rounds each (reports
+`drag-bench-192.168.86.51-20261220-1038…1050`), GPU p50 in ms, main → after:
+
+| Case | Run 1 | Run 2 |
+|---|---|---|
+| `--candy-border` move | 19.69 → 19.53 | 19.71 → 19.67 |
+| `--candy-border` resize | 19.92 → 19.91 | 19.79 → 19.63 |
+| `--candy-cane` move | 19.17 → 19.34 | 19.32 → 19.38 |
+| `--candy-cane` resize | 19.66 → 19.43 | 19.54 → 19.59 |
+| `--candy-border --animate` minimize | 36.85 → 36.35 | 36.63 → 36.27 |
+| restore | 38.66 → 38.41 | 38.66 → 38.59 |
+| close | 38.18 → 37.87 | 38.20 → 38.13 |
+| open | 38.40 → 38.64 | 39.13 → 38.61 |
+
+Within a percent either way. A page or app that fills big areas with gradients
+or gradient borders is where the threads would show; the stock desktop has
+none.
+
+### A resized window drawn directly, or from its buffer (#189)
+
+2026-12-21, main at 6cc49cff, one build (`drag-bench` 06662b3f1bb1), the Pi at
+3440x1440, V3D at 550 MHz: `drag-bench --size 3440x1440 --aliases`, with
+`--desktop mail` and `--desktop real`, plain, with `--buffered`, and with
+`--buffered --direct-resize` (the `display.buffered_direct_resize` setting). Two
+rounds of two runs, the second in the opposite order. Reports
+`drag-bench-192.168.86.51-20261221-153708` to `-154743`. As before, the driver
+refused the bench's dma-buf, so each damaged rectangle is a texture of its own.
+
+In these drags the `gpu` column is the wait after the last submit, for the layer
+updates still running and the composite together; what overlaps the CPU's encoding
+is in `encode`. So the frame total has both, but the bench can't split them for a
+drag (only `--edit` times layer updates apart).
+
+p50 / p99, ms, runs 1 and 2 of round 1, then runs 1 and 2 of round 2:
+
+| Resize | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.40 / 10.78, 8.34 / 10.97, 8.33 / 11.02, 8.38 / 10.79 | 15.66 / 25.13, 15.89 / 22.63, 16.18 / 23.67, 16.38 / 22.35 |
+| mail, buffered | 13.23 / 17.23, 13.24 / 17.19, 13.33 / 17.27, 13.30 / 16.97 | 22.80 / 33.84, 22.52 / 31.79, 22.77 / 33.36, 22.77 / 33.35 |
+| mail, buffered, direct resize | 10.81 / 13.74, 10.76 / 13.86, 10.94 / 13.95, 10.80 / 13.71 | **19.61** / 27.03, **19.67** / 26.96, **19.69** / 26.43, **19.87** / 26.62 |
+| real, unbuffered | 8.17 / 10.45, 8.21 / 10.45, 8.20 / 10.51, 8.21 / 10.43 | 12.31 / 15.97, 12.32 / 16.04, 12.19 / 16.03, 12.22 / 15.57 |
+| real, buffered | 13.89 / 18.46, 14.05 / 18.56, 13.82 / 18.45, 14.06 / 18.81 | **19.44** / 25.07, **19.37** / 25.08, **19.31** / 25.14, **19.49** / 25.20 |
+| real, buffered, direct resize | 15.35 / 21.61, 15.43 / 21.56, 15.29 / 21.51, 15.47 / 21.55 | 21.66 / 28.48, 21.40 / 28.19, 21.40 / 28.25, 21.33 / 28.33 |
+
+| Move | GPU | Whole frame |
+|---|---|---|
+| mail, unbuffered | 8.22 / 9.59, 8.20 / 9.29, 8.22 / 9.25, 8.22 / 9.59 | 11.55 / 13.33, 11.53 / 13.26, 11.58 / 12.91, 11.60 / 13.19 |
+| mail, buffered | 5.21 / 6.26, 5.23 / 6.21, 5.25 / 6.29, 5.22 / 6.48 | 7.17 / 9.43, 7.20 / 9.44, 7.25 / 9.55, 7.22 / 9.77 |
+| mail, buffered, direct resize | 5.22 / 6.27, 5.25 / 6.24, 5.24 / 6.25, 5.20 / 6.39 | 7.24 / 9.64, 7.20 / 10.01, 7.24 / 9.62, 7.20 / 9.73 |
+| real, unbuffered | 8.06 / 9.25, 8.04 / 9.21, 8.09 / 9.27, 8.04 / 9.01 | 11.28 / 14.22, 11.35 / 13.43, 11.36 / 13.75, 11.26 / 13.32 |
+| real, buffered | 6.01 / 7.14, 6.01 / 7.09, 6.00 / 7.11, 6.03 / 7.18 | 7.82 / 10.34, 7.82 / 10.34, 7.81 / 10.37, 7.87 / 10.43 |
+| real, buffered, direct resize | 6.03 / 7.15, 6.03 / 7.16, 6.00 / 7.14, 6.00 / 7.33 | 7.83 / 10.41, 7.85 / 10.25, 7.82 / 10.24, 7.82 / 10.32 |
+
+**The two desktops disagree.** Drawing the resized window directly takes about
+3 ms (13%) off a buffered resize on the mail desktop, and adds about 2 ms (11%) on
+the real one. The old figure of 20 ms worse no longer holds on either. The worst
+frame is better directly on both: 30 to 33 ms against 38 to 40 on mail, 28 to 29
+against 36 to 38 on real.
+
+**What's behind the window decides it.** The mail desktop has one window, the real
+one three. Mail again with three demo windows behind it (`--windows 3`, one round
+of two runs, reports `-154848` and `-154950`), resize p50:
+
+| Mail, three windows behind | GPU | Whole frame |
+|---|---|---|
+| buffered | 13.65, 13.60 | **23.69**, **23.68** |
+| buffered, direct resize | 15.17, 15.26 | 25.64, 25.27 |
+
+The windows add 0.4 ms of GPU to the buffered resize and 4.4 ms to the direct one.
+That fits how `buffered.rs` puts the frame together: with no buffers beneath it, a
+window drawn directly shares its pass with the background; with some, they need a
+pass of their own first, which stores the damage's tiles for the window's pass to
+load again. The passes weren't timed apart.
+
+So `display.buffered_direct_resize` stays, off by default: it helps a window with
+nothing behind it and costs one that has. Either way a buffered resize is dearer
+than an unbuffered one (by about 4 to 9 ms), and a buffered move about 4 ms cheaper.
+Drawing the resized window inside the one compositing pass, not built yet, would
+save the extra passes whatever is behind it.

@@ -19,6 +19,9 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
 | K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic IdealOS/m7#142 |
 | L | H.264 decoded by the Pi 4's hardware onto a KMS overlay plane, zero-copy (#221) | **Done on a Pi 4**: 1080p30/24 and 720p60 play at their own rate on an overlay plane for about 1 ms of CPU a frame; the decoder alone runs 1080p at 1.7x real time; CMA is the limit with the desktop running |
+| M | Small language models on the Pi 4 (2 GB) with llama.cpp, for the PDF indexer | **Done on a Pi 4**: a session leaves ~1.4 GB free, no swap; Qwen3-0.6B Q8_0 peaks at 820 MB, reads 9 and writes 3.6–4 tokens/s (throttled, no heatsink); the 1.5B doesn't fit comfortably |
+| N | One small LLM on the Pi 4 for sorting mail, summaries and SQL | **Done on a Pi 4 and an M3**: no ready-made model is good enough at a size the 2 GB Pi runs well; fine-tune our own Qwen3.5-0.8B (Q4_0, ~930 MB, ~23 tokens/s reading, ~4 writing) from a bigger teacher; Qwen3.5-2B IQ4_NL is the best off-the-shelf but runs at ~5 tokens/s reading and leaves too little memory |
+| O | Apps compiled to WebAssembly in app-host, with Wasmtime beside QuickJS (#840) | **Done on a Pi 4**: go, compiling at install; launches as fast as QuickJS (13 ms warm), compute 39–176× faster, 1 MB more binary without the compiler (10 MB with it), about 2 MB more memory per app |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -1191,8 +1194,9 @@ The database was built so this would be possible:
 
 - **Blobs are named by SHA-256** (`crates/db/src/blobs.rs`): deduplicated and
   incremental by construction.
-- **Snapshots store each distinct SQLite page once** (`crates/db/src/pages.rs`): a day's
-  snapshot costs the few percent of pages that changed, not another copy.
+- **Snapshots store each distinct SQLite page once** (`crates/db/src/pages.rs`, since
+  removed for restore points): a day's snapshot costs the few percent of pages that
+  changed, not another copy.
 - **Every document is a Loro CRDT** (`crates/db/src/lib.rs`): concurrent edits merge on
   their own. The feature list's "sync designed in via CRDTs" holds up.
 - **USB backup and restore** (`crates/backupd`), **history compaction and blob
@@ -1418,8 +1422,9 @@ with x264 from ffmpeg's `testsrc2`, 20 s each.
   and YU12, with `COLOR_ENCODING` (BT.601, 709, 2020) and `COLOR_RANGE` (limited, full)
   properties. They default to BT.709 limited range, the usual for HD video; a stream whose VUI
   says otherwise (BT.601 for SD, full range) needs them set.
-- **Still to check by eye**: colours and placement on the monitor. A compositor
-  screenshot can't see an overlay plane; the writeback connector (#171) could.
+- **Still to check by eye**: colours and placement on the monitor. A screenshot
+  drawn offscreen can't see an overlay plane; `osctl screenshot` on the Pi now reads the
+  picture back through the writeback connector, planes and all (#171).
 - **Not measured**: the desktop drawing on the primary plane while video plays (the
   probe's primary plane is still), audio, containers, HEVC (`rpivid`, #169).
 
@@ -1434,6 +1439,536 @@ decode-probe clip.h264 --window 1280x720 --fps 24    # in a window-sized rectang
 decode-probe clip.h264 --dump f.yuv                  # the 30th frame, raw, then on the Mac:
 ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.png
 ```
+
+### The HEVC decoder's frames (#487)
+
+`decode-probe --hevc-formats [--null]`
+([hevc.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc.rs)).
+
+**Question.** H.265 has a decoder of its own on the Pi 4 (`rpi-hevc-dec`, `/dev/video19`),
+which writes only column-tiled frames. Do the display and the GPU take them, 10-bit too?
+
+**Correction (2026-12-23, #1312): 4K wasn't shown to work on a plane.** With a 4K film
+shrunk into a window, the whole monitor went black while the sound played. Three things
+hid it here: nobody watched the monitor, the screen was read back through the display's
+writeback, which has no monitor to keep up with, and the "underruns" came from the
+kernel's `hvs_underrun`, which this kernel never adds to. So the plane results below say
+only that the driver took the frames and the colours are right. The compositor now
+estimates the load first (`plane_load.rs`) and draws on the GPU what's too much.
+
+**Answer: the display's driver takes them all on its planes, though 4K is too much for
+the display to shrink; the GPU can draw them, but 10-bit full screen is too slow.** The probe has the decoder allocate its own buffers, paints colour bars in
+them, flips between 8 of them on an overlay plane 180 times, reads the screen back to
+check the colours, and times the GPU drawing one. Nothing is decoded yet.
+
+On the Pi (kernel 6.18.65, 2560x1440 of a 60 Hz display; a window is 1100x619):
+
+| Frames | Buffer | Plane, flips (not what the monitor showed) | GPU, window | GPU, full screen | GPU import |
+| --- | --- | --- | --- | --- | --- |
+| 1080p 8-bit | 3.1 MB | 60 a second | 3.5 ms | 14.8 ms | 2.3 to 4.3 ms |
+| 1080p 10-bit | 4.2 MB | 60 a second | 10.6 ms | 50.2 ms | 2.7 to 2.8 ms |
+| 4K 8-bit | 12.4 MB | 60 a second | 4.2 ms | 15.7 ms | 4.1 to 8.1 ms |
+| 4K 10-bit | 16.6 MB | 60 a second | 12.0 ms | 51.7 ms | 5.3 to 9.9 ms |
+
+GPU times are medians; the 99th percentile is within 1 ms. Bars came back at most 2 of
+255 off on the plane and 1 on the GPU.
+
+**The format.** A column is 128 bytes wide and holds its luma rows, then its chroma rows
+(`NC12`). 10-bit (`NC30`) packs three samples in each 32-bit word, so a column is 96 pixels.
+The driver's `bytesperline` is a column's rows, not a pitch.
+
+- **Display:** `NV12` and `P030` framebuffers with the modifier
+  `DRM_FORMAT_MOD_BROADCOM_SAND128_COL_HEIGHT(rows)`. The `drm` crate doesn't know `P030`,
+  so the probe calls `ADDFB2` itself.
+- **GPU:** Mesa's Vulkan driver has no such modifier. Each column is imported as an ordinary
+  linear texture (luma and chroma apart) and drawn as a strip. 10-bit filters by hand
+  in the shader, which is what makes it slow.
+
+**What it means for the player:**
+
+- Video on its plane is cheapest where the display keeps up with it: 1080p, unless
+  it's made very small, but not 4K in a window (#1312). Drawn (Night Shift, colour
+  correction), 10-bit needs a smaller target scaled up, or a faster shader.
+- 8 buffers of 4K 10-bit take 133 MB of CMA. With the desktop up about 180 to 230 MB of
+  the 512 is free.
+- HDR isn't covered: the planes know BT.2020's matrix but not its brightness curve.
+
+**Decoding.** `decode-probe FILE.h265 [--null] [--crc FILE]`
+([hevc_play.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc_play.rs))
+plays through `v4l2::hevc_decoder`. On the Pi, decoding only, with the desktop up:
+
+| Clip | Pictures a second | CPU a picture |
+| --- | --- | --- |
+| 1080p 8-bit | 283 | 0.41 ms |
+| 1080p 10-bit | 243 | 0.45 ms |
+| 4K 8-bit | 73 | 0.89 ms |
+| 4K 10-bit | 62 | 1.24 ms |
+
+Three small clips (B-frame pyramid, 10-bit with slices, temporal layers) match ffmpeg's
+decoder in every pixel. The large clips' pixels haven't been compared.
+
+**A hang.** An earlier version closed each media request once it was queued, and the whole
+Pi hung in its third clip. The likely cause, from the driver's source: its interrupt
+handler then frees the request, which waits for a mutex that the thread queueing the next
+picture may hold. No kernel log survived to prove it. `v4l2` now keeps its requests and
+reuses them, and the same clip ran 51 times without trouble. Use
+`decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
+reboot the Pi.
+
+**On screen.** (Measured by logs and screenshots; nobody watched the monitor, and 4K on
+its plane turns it black in a window, #1312.) Videos, playing 24 pictures a second in its window, as a share of one core
+over 8 to 10 s, one run each. On its plane the decoder's picture goes straight to the
+display; with Night Shift on, the GPU draws it.
+
+| Clip | On its plane: videod | compositor | Night Shift: videod | compositor |
+| --- | --- | --- | --- | --- |
+| 1080p H.264 | 7% | 22% | 5% | 30% |
+| 1080p H.265 | 14% | 12% | 12% | 29% |
+| 1080p H.265 10-bit | 17% | 12% | 13% | 32% |
+| 4K H.265 | 26% | 17% | 20% | 36% |
+| 4K H.265 10-bit | 38% | 22% | 29% | 47% |
+
+videod skipped no pictures in any of these. Maximized on the 3440x1440 display, video on
+its plane flips as often (4K there hasn't been watched), but with Night Shift the compositor draws only 11 to 12 frames a
+second, 8-bit or 10-bit, so about half the pictures aren't seen. (videod doesn't count
+those: it had sent them.) H.264 is drawn as slowly, and falls seconds behind its sound as
+well, since it has fewer buffers (#1228).
+
+A seek lands in about 30 ms at 1080p and 100 ms at 4K.
+
+With another window over half the video or all of it, 1080p and 4K 10-bit keep time with
+the sound, none skipped by videod. At half covered the compositor drew 20 frames a second
+at 1080p and 15 at 4K 10-bit, so some of the 24 pictures weren't seen. A 1080p and a 4K
+video decoded at once each gave 24 pictures a second (to a test client, not on screen).
+Posters work, and videod stopped by session while playing comes back with nothing logged
+by the kernel.
+
+The first 60 pictures of the 1080p and 4K clips, 8-bit and 10-bit, match ffmpeg's exactly.
+
+**What the display keeps up with (#1312).** An estimate from vc4's own rules, not a
+measurement (`crates/compositor/src/plane_load.rs`). The display reads the whole picture
+for every refresh, so one shrunk to a third of its height costs three lines for each on
+screen. On the 3440x1440 display, over the desktop's two planes, of a clock of 314 MHz
+(a plane comes on below 90% of it, and stays up to all of it):
+
+| Video | 491 rows high | 720 | 1080 | as tall as the screen |
+| --- | --- | --- | --- | --- |
+| 1920x1080 | 232 MHz | 203 | 194 | 228 |
+| 3840x1714 | 538: too much | 396: too much | 319: too much | 299: only if it's on already |
+| 3840x2160 | 654: too much | 475: too much | 347: too much | 313: only if it's on already |
+
+314 MHz is what the driver asks the firmware for at least; the clock can go up to 500 or
+more, but nothing asks it to for this. So 4K near full height may work in fact.
+`compositor --plane-limit MHZ` moves the limit to find out, with someone watching.
+
+What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
+second in a window. Cheaper ways looked at, none built:
+
+- **The GPU shrinks each picture once, into a buffer the plane shows.** The probe's times
+  (12 ms to draw, 5 to 10 to import) would leave room for 24 a second, if redrawing the
+  desktop's frame around the video is what costs the rest. That needs timing on the Pi.
+- **The ISP shrinks it.** Its driver reads the decoder's 8-bit columns but not 10-bit ones.
+- **Taking the background off its plane** saves about 46 MHz: not enough in a window.
+- **Skipping every other line** by doubling the pitch can't be done with columns.
+
+**A kernel warning.** Closing a 4K video logged this, once for each picture still queued
+with the decoder:
+
+    WARNING: CPU: 1 PID: 4219 at drivers/media/mc/mc-request.c:470 media_request_object_unbind+0x12c/0x1b0 [mc]
+     v4l2_ctrl_handler_free_request / v4l2_ctrl_handler_free / hevc_d_release / v4l2_release
+
+From the source: the driver marks each request as one it will complete itself
+(`media_request_mark_manual_completion`), but when a stream stops with pictures queued,
+`hevc_d_queue_cleanup` completes what's in the request and never the request. It stays
+"queued" with nothing left in it, which is what line 470 warns of. By then the hardware is
+idle, and nothing is written that shouldn't be. Each such request is leaked: a few hundred
+bytes, until a restart. It isn't the path that hung the Pi, which needs a request freed
+from the interrupt handler.
+
+`v4l2` now has the decoder finish what it has (three pictures at most) before it stops, on
+closing, seeking and errors, and videod closes its videos on SIGTERM. That got rid of the
+warning in 11 closes out of 12. The last came just after a screenshot, which stops the
+compositor for more than a second. Most likely it held every spare buffer by then, so the
+decoder had nowhere to write and couldn't finish: a test reproduces that, though the log
+doesn't prove it's what happened. Closing now reuses the pictures the compositor holds but
+will never show, and a seek waits for it to give them back. On the Pi since, 10 closes in a
+row logged nothing: six just after or during a screenshot, four of a video just opened or
+paused. (That compositor no longer stood still for as long: see #1225.)
+
+A videod killed outright (SIGKILL, a crash) can still cause it: only a fix in the driver
+would help. Raspberry Pi's `rpi-6.18.y` branch has one (its `hevc_d_queue_cleanup` completes
+the request too); `stable_20261127`, which the image uses, doesn't.
+
+## Spike M: small language models on the Pi 4, for the PDF indexer
+
+`tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's
+toolchain at b8117, the version Buildroot's own `llama-cpp` package pins) and
+`tools/pi-model-bench HOST [--threads "4 2"] [--model NAME]`. Branch
+`claude/pi-model-bench`, for [the PDF indexer plan](pdf-indexer-plan.md), milestone 1.
+
+**Question.** How much memory does a normal IdealOS session leave free on the Pi 4
+(2 GB), and how big and how fast are the summarizer candidates there?
+
+**Answer, from the Pi 4: Qwen3-0.6B fits and is usable; Qwen2.5-1.5B does not leave
+enough.** A session with the desktop, Servo's `browser-host`, dbd, maild and audiod
+running leaves about **1.4 GB available, with no swap**. Qwen3-0.6B at Q8_0 peaks at
+820 MB, so one summary chunk (about 1,000 tokens read, 100 written) takes about
+2.3 minutes. The 1.5B is half as fast and would leave almost nothing for the rest of
+the system.
+
+Each model ran in `llama-bench`: a 1,000-token prompt (`pp1000`, one summary chunk)
+and 100 tokens written (`tg100`, about one chunk's summary), two repetitions. Peak
+memory is the process's `VmHWM`, sampled every 0.2 s.
+
+| Model | Threads | Peak RSS | Reading (pp1000) | Writing (tg100) | Least MemAvailable while running |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen3-0.6B Q8_0 (604 MiB) | 4 | 820 MB | 9.1 tokens/s | 3.6 tokens/s | 557 MB |
+| Qwen3-0.6B Q8_0 | 2 | 822 MB | 5.9 tokens/s | 4.0 tokens/s | 557 MB |
+| Qwen3-0.6B Q4_K_M (373 MiB) | 4 | 590 MB | 7.2 tokens/s | 5.0 tokens/s | 788 MB |
+| Qwen3-0.6B Q4_K_M | 2 | 590 MB | 5.2 tokens/s | 4.2 tokens/s | 440 MB |
+| Qwen2.5-1.5B Q4_K_M (1.04 GiB) | 4 | not yet measured | 4.2 tokens/s | 2.6 tokens/s | not yet measured |
+
+**The Pi throttles.** It has no heatsink or fan. The CPU reached 80–82 °C and its clock
+fell from 1.5 GHz to 900–1,000 MHz during the runs, so these are throttled numbers: the
+floor, not the ceiling. That is also why four threads read faster but don't write
+faster than two.
+
+What it means for the indexer:
+
+1. **Qwen3-0.6B at Q8_0.** Reading the document is most of each job, and Q8_0 reads
+   faster than Q4_K_M; Q8_0 also loses less quality. At 2.3 minutes a chunk, a
+   30-chunk manual takes about 70 minutes, an invoice (about 1,500 tokens read)
+   about 3 minutes, and classifying (about 400 tokens) about 45 seconds. That is
+   within the plan's budget of hours for new files.
+2. **Two threads by default.** Writing is as fast on two as on four, two heat the Pi
+   less, and they leave two cores to the compositor and apps (speechd chose two for
+   the same reason). Four threads are for the one-time backlog, while the Pi is idle.
+3. **One model at a time is required, not just preferred.** With no swap, two loaded
+   models, or the 1.5B with a few web pages open, would end in the OOM killer.
+4. **A heatsink case** would likely speed all of this by a third or more.
+
+## Spike N: one small LLM for sorting mail, summaries and SQL
+
+`LLAMA=v1.2.0 tools/build-llama-bench --task-tools` and `tools/pi-llm-bench HOST
+[--no-mmap] MODEL.gguf...`. Branch `claude/pi-llm-spike`. Quality was scored on the Mac
+(same GGUF files, same prompts, greedy decoding) with a harness kept outside the repo
+because its test sets are Josh's own mail and contacts (`~/projects/llm-spike` on
+Josh's Mac: `scripts/prep.ts`, `scripts/eval.ts`, `data/`, `results/`).
+
+**Question.** Is there a model small enough for the Pi 4 (2 GB, ~1.25 GB free with
+the desktop running, no swap, no fan) that is good enough to sort email, summarize a
+document and turn a question into SQL? Which one, and how would it fit IdealOS?
+
+**Answer: nothing off the shelf is both good enough and small enough, so make our
+own: fine-tune Qwen3.5-0.8B on these three tasks.** Qwen3.5-2B is the only model
+tested that is good enough at all three (in its IQ4_NL build: 85% of mail sorted the
+way a careful reader does, where Gmail's own categories agree 80%; right SQL for
+61–67% of questions; mostly faithful summaries, 3.75 of 5). But it doesn't fit the
+2 GB Pi: loaded into memory it ran the Pi down to 113 MB free before the guard
+stopped it, and it only runs with part of it mapped from the SD card (reads
+about 5 tokens/s, writes 2), which risks thrashing the card as soon as anything
+else wants memory. Qwen3.5-0.8B (Apache-2.0) fits (~0.95 GB at its peak, fully in
+memory), reads 23 tokens/s and writes 4.3, so it sorts an email in about 18 s and summarizes a
+chunk in about a minute; untuned it sorts only 62% right and writes SQL 50% right. A
+fine-tune with labels from a large teacher model, which the PDF indexer plan already
+proposes for summaries, is the way to get 2B quality at 0.8B cost.
+
+### The candidates
+
+Newest small open-weight models as of December 2026 that llama.cpp runs, all
+Apache-2.0 or similar unless noted. Gemma 4 E2B (3.4 GB as a GGUF) and anything at
+3B and up don't fit.
+
+| Model | Released | Params | Notes |
+| --- | --- | ---: | --- |
+| Qwen3-0.6B | 2025-04 | 0.6B | Spike M's pick, the baseline |
+| Qwen3.5-0.8B | 2026-03 | 0.8B | hybrid Gated DeltaNet attention |
+| Qwen3.5-2B | 2026-03 | 1.9B | same family |
+| LFM2.5-1.2B-Instruct | 2026 | 1.2B | Liquid AI, built for CPUs; LFM Open License (has a revenue limit) |
+| LFM3-1.7B | 2026-10 | 1.7B | Liquid AI's newest; same licence |
+| MiniCPM5-1B | 2026-05 | 1.1B | OpenBMB |
+| Gemma 3 1B | 2025-03 | 1B | Gemma licence |
+
+### Test sets
+
+- **Email:** 150 messages from the Mac's copy of the mail database, 30 from each of
+  Gmail's five categories, cleaned (links replaced, entities decoded) and cut to
+  1,500 characters, then hand-labelled with written rules (`personal`: a person
+  writing to me or a few people; `social`: LinkedIn, Facebook, Nextdoor, Meetup;
+  `promotions`: marketing and newsletters; `updates`: notices about my own accounts,
+  orders, bills, job alerts, build failures; `forums`: lists, boards, GitHub threads).
+  Gmail's own label agrees with the hand label on 120 of 150. The model's answer is
+  forced to one of the five words by a grammar.
+- **Summaries:** 12 texts of 1,900–4,000 characters (about one summary chunk): 8
+  emails (a forwarded event notice, a long personal thread, an invoice thread, two
+  newsletters, a team message, a board thread, a user-group invite) and 4 of this
+  repo's docs. Asked for 2–4 sentences, at most 80 words, then each summary was graded
+  1–5 by one reader for faithfulness, the main point and length.
+- **SQL:** 36 questions over a SQLite database built from the same data (`emails`
+  28,641 rows, `contacts` 621, `tracks` 101; dates as local-time text) — counts,
+  filters, dates relative to "today", group-bys, top-N, two joins. Scored by running
+  the model's SQL and the hand-written answer and comparing rows (any order; extra
+  columns allowed).
+
+### Quality (Mac, same GGUF files)
+
+Prompts with worked examples ("few-shot": 10 synthetic emails, 4 SQL examples), which
+helped or held every model but two (LFM2.5 and Gemma 3). Plain-prompt scores are in brackets.
+
+| Model (quantization) | Email (of 150) | SQL (of 36) | Summaries (1–5) | Summary length |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen3-0.6B (Q8_0) | 59 (36) | 19 (19) | 3.0 | 31 words |
+| Qwen3.5-0.8B (Q8_0) | 90 (79) | 18 (19) | 3.1 | 56 |
+| Qwen3.5-0.8B (Q4_0) | 93 (93) | 13 (15) | 2.7 | 56 |
+| LFM2.5-1.2B (Q4_K_M) | 51 (55) | 17 (19) | 3.25 | 46 |
+| MiniCPM5-1B (Q4_K_M) | — (28) | — (16) | 2.1 | 64 |
+| Gemma 3 1B (Q4_K_M) | 43 (51) | 11 (14) | 2.9 | 48 |
+| LFM3-1.7B (Q4_K_M) | 88 (69) | 22 (21) | 3.7 | 94, often over the limit |
+| LFM3-1.7B (QAD Q4_0) | 101 | 23 | — | — |
+| **Qwen3.5-2B (Q4_K_M)** | **132** (122) | **23–24** (15) | **4.1** | 50 |
+| Qwen3.5-2B (Q4_0) | 104 | 21 | — | — |
+| **Qwen3.5-2B (IQ4_NL)** | **127** | **22** | **3.75** | 47 |
+
+What the numbers say:
+
+- **Under 1B, mail sorting is unreliable** (at best 62%): the small models pile
+  everything into two or three categories (Qwen3-0.6B calls almost everything
+  personal or social; LFM2.5 never says social or forums).
+- **Quantization matters more than expected for sorting.** The 2B loses 28 emails
+  going from Q4_K_M to plain Q4_0, and gets most of them back with IQ4_NL (the same
+  size as Q4_0). The decisions are close calls, so a little noise flips them; a
+  fine-tuned model would be far less fragile.
+- **SQL tops out around two thirds** for every model here. Most misses are about
+  the data, not SQL: counting mail "I received" without leaving out sent mail,
+  matching a person by name instead of address, birthdays as dates in 2026. A
+  schema written for the model (views like `received_mail`, one sentence per
+  column) would fix several; one extra line of notes added one right answer.
+- **Summaries from the 0.6–1B models** often swap who did what (the person who wrote
+  versus the person quoted) and invent small facts. The 2B rarely does.
+- MiniCPM5-1B's few-shot run failed (not looked into); it was last on everything
+  else, so it wasn't retried.
+
+### Speed and memory on the Pi 4
+
+`llama-bench`, 4 threads, prompts of 256 and 1,024 tokens, 64 tokens written, two
+repetitions, after cooling below 55 °C. The Pi has no heatsink: every run reached
+76–85 °C and dropped to 600–1,100 MHz, so these are throttled numbers.
+
+| Model (quantization, file) | Reads (pp256 / pp1024) | Writes (tg64) | Memory it really holds |
+| --- | ---: | ---: | ---: |
+| Qwen3-0.6B (Q8_0, 604 MiB) | 26.6 / 20.1 | 4.7 | ~780 MB |
+| Qwen3.5-0.8B (Q8_0, 785 MiB) | 19.1 / 18.6 | 3.2 | ~930 MB |
+| Qwen3.5-0.8B (Q4_0, 527 MiB) | 24.7 / 22.8 | 4.1 | ~940 MB; in memory (`--no-mmap`): 24.4 / 22.7, 4.25, peak 956 MB |
+| LFM2.5-1.2B (Q4_K_M, 695 MiB) | 6.8 / 6.6 | 4.0 | ~700 MB (file pages) |
+| Qwen3.5-2B (Q4_0, 1.12 GiB) | 7.4 / 8.5 | 1.5 | ~870 MB + file pages |
+| Qwen3.5-2B (Q4_K_M, 1.18 GiB) | 4.25 / 4.2 | stopped: thrashing | none (file pages) |
+| Qwen3.5-2B (IQ4_NL, 1.12 GiB) | 5.1 / 4.8 | 2.1 | file pages only; in memory: ran out (113 MB free, stopped) |
+
+- **Use Q4_0 or Q8_0 on the Pi.** llama.cpp v1.2.0 repacks those two into layouts
+  its Arm kernels read 3–4x faster on the A72. Q4_K_M and IQ4_NL weren't repacked
+  here (they stay mapped from the file), which is why LFM2.5 and the 2B Q4_K_M and
+  IQ4_NL read at 4–7 tokens/s. That makes quantization a trade on the Pi: for the 2B,
+  Q4_0 reads 50–80% faster than IQ4_NL but sorts 23 fewer emails right.
+- **Upgrading llama.cpp doubled reading speed.** Spike M measured Qwen3-0.6B Q8_0 at
+  9.1 tokens/s on b8117 (Buildroot's pin); v1.2.0 reads 20.1 with the same file.
+  The image should move to v1.2.0 before any of this ships.
+- **Never map a model the Pi can't keep in its page cache.** K-quants aren't
+  repacked, so llama.cpp reads them straight from the mapped file. The 2B Q4_K_M is
+  1.18 GiB: while writing, the kernel kept dropping its pages, and the Pi read 37–40
+  MB/s from the SD card with 60–70% of its time waiting on I/O, until the run was
+  stopped after 15 minutes. Load models into memory (`--no-mmap`, or modeld reading
+  the file into its own buffers) so they either fit or fail at once.
+- **"Peak RSS" over-counts.** With the file mapped, the repacked copy and the mapped
+  file pages it was read from both count (1.2–1.3 GB for every model), but the kernel
+  can drop the file pages. "Memory it really holds" is the drop in MemAvailable, or
+  peak RSS with `--no-mmap`.
+- Writing is 4–6x slower than reading, so prompts should ask for short answers: one
+  word for a category, one SQL line, 80 words for a summary.
+
+What that means per job, with the model loaded and its fixed prompt already read:
+
+| Job | Read | Written | Qwen3.5-0.8B Q4_0 | Qwen3.5-2B IQ4_NL |
+| --- | ---: | ---: | ---: | ---: |
+| Sort one email (cut to 1,500 characters) | ~420 tokens | 1 | ~18 s | ~85 s |
+| Summarize one chunk | ~900 | ~70 | ~56 s | ~3.7 min |
+| One SQL question | ~20 (schema cached) | ~25 | ~7 s | ~16 s |
+
+New mail (about 35 a day here) is a few minutes a day for the 0.8B. The ~28,000 messages
+already on the Pi would take about 6 days of continuous work, so sort the backlog
+newest first and stop at a cutoff (say 90 days); simple sender rules (GitHub,
+LinkedIn, Nextdoor) and the user's corrections can cover older mail.
+
+### Recommendation
+
+1. **Make our own model: Qwen3.5-0.8B fine-tuned for the three tasks.** On the V100
+   server (`docs/pdf-indexer-plan.md`), have a large teacher label a few thousand
+   emails with these five categories (and whatever labels the user adds), write
+   summaries of mail and documents, and write SQL for questions over IdealOS's own
+   schema; train one 0.8B on all three, with each task's prompt, as the plan's "one
+   shared model". Gate it on these same test sets: at least the untuned 2B's scores
+   (email 85%, SQL 61%, summaries 3.75). Ship it as Q4_0 (or Q8_0 if Q4_0
+   costs too much quality), which the Pi reads fastest; check the quantized file on
+   the test sets, since sorting proved sensitive to quantization. A narrow fine-tune
+   like this usually lifts a small model past a larger untuned one on a fixed label
+   set, but that has to be measured.
+2. **Until then, if wanted:** Qwen3.5-2B IQ4_NL can sort new mail and summarize in the
+   background while the desktop is idle (no browser open), with modeld stopping it
+   when memory runs short. It is not a safe default on a 2 GB Pi.
+3. **SQL is the weakest task; never run it raw.** Give the model views written for
+   it (`received_mail`, `sent_mail`, one comment per column), run what it writes on
+   a read-only connection with an authorizer that allows only SELECT on those views
+   and a time limit, and show the user the query beside the answer. Expect 1 in 3
+   wrong before a fine-tune.
+4. **Move the image's llama.cpp to v1.2.0** (reading doubled), and only ship Q4_0 or
+   Q8_0 files.
+5. **A heatsink or fan case.** Every run reached 76–85 °C and throttled to 600–1,100 MHz.
+6. **An 8 GB Pi** (the feature list's target) would run the 2B fully in memory beside
+   the desktop, and the 0.8B at Q8_0.
+
+### How it plugs into IdealOS
+
+- **modeld** gets an `llm` engine beside OCR: llama.cpp (v1.2.0, the library, not a
+  CLI per job) in a sandboxed worker with its own uid, an address-space cap and a
+  time limit per request, like `ocr-worker` and `speechd --engine`. It loads the
+  model into memory (not mapped) when there is work and lets it go after 5 idle
+  minutes, so the ~1 GB is only taken while it works, and it refuses to load when
+  MemAvailable is too low (one model at a time, as Spike M found). A smaller batch
+  (`n_ubatch` 128) trims the compute buffers. 2 threads in the background, 4 when a
+  person is waiting.
+- **Fixed prompt prefixes are read once.** Each task's instructions and examples
+  (~700 tokens for sorting, ~400 of schema for SQL) are kept as a saved KV state and
+  reused, so each email costs only its own tokens (a fine-tuned model needs no
+  examples at all).
+- **Bus methods:** `classify {text, labels}` (grammar-constrained, returns a label
+  and the label's probability), `summarize {text}` and `sql {question}`, plus the
+  background watchers: `Email` with no `Classification`, `Document` with no
+  `DocumentSummary`.
+- **The assistant (#820)** is the natural caller for SQL: a typed question becomes a
+  query over the user's documents, shown with its results.
+- **Models in `/data/models`,** installed by a button the way Voice Lab installs
+  voices (a reflash keeps /data), checked by SHA-256.
+
+### Not measured yet
+
+- The fine-tuned 0.8B, which is the real candidate.
+- LFM3-1.7B's QAD Q4_0 build on the Pi (on the Mac it sorted 67% and wrote SQL 64%
+  right, but writes long answers, so it would be slow there).
+- End-to-end time with prefix caching in a resident process (estimated above from
+  llama-bench rates, not run).
+- Two threads, and running beside a busy desktop (these ran with the session up but
+  idle).
+- Quality on the Pi itself: the same files and grammar give the same answers up to
+  floating-point differences, but that wasn't checked one by one.
+
+## Spike O: WebAssembly apps on the Pi 4
+
+Can `app-host` run apps compiled to WebAssembly beside QuickJS, and what does it
+cost on a Pi 4? Step 1 of the epic IdealOS/m7#839 (issue #840). **Recommendation: go**,
+compiling at install, never at launch, and with the compiler outside `app-host`.
+
+`spikes/wasm-app` is a stand-in for `app-host` with Wasmtime 48 (a long-term support
+release) next to QuickJS, a test app in Rust (`guest/`, built to a component as
+`app.wasm`) and the same app in JavaScript on the raw bus API (`js/app.js`). Both open
+a window with a label and a button by sending `open_window` and `commit` JSON. The
+host interface is `wit/app.wit`: `log`, timers, `request`, `stream`, `cancel`, `exit`
+and a clock. It's a crate of its own, outside the workspace, so nothing else gets
+Wasmtime's crates.
+
+    tools/spike-wasm build                  # three builds, in the build VM
+    tools/spike-wasm measure 192.168.86.51  # needs the exclusive lease
+    tools/spike-wasm sandbox 192.168.86.51  # as an installed app; then: restore
+
+![The Rust app's window on the Pi](screenshots/wasm-spike.png)
+
+Measured 2026-12-22 on a Pi 4 (2 GB, idle desktop running, `ondemand` governor, 1500 MHz
+at most), one session, release builds from the build VM (Rust 1.100.1).
+
+### Launch and memory
+
+From starting the process to the compositor's answer to the first commit. Medians of 9
+runs (5 for "compiled at launch"); cold means after dropping the page cache.
+
+| | Warm | Cold | PSS | Anonymous memory |
+|---|--:|--:|--:|--:|
+| WebAssembly, compiled ahead (479 KB) | 12.8 ms | 72.6 ms | 4.9 MB | 2.4 MB |
+| WebAssembly, compiled at launch (133 KB) | 292.5 ms | 511.1 ms | 32.8 MB | 24.8 MB |
+| QuickJS | 14.4 ms | 91.9 ms | 3.2 MB | 0.5 MB |
+| QuickJS, in the build with Wasmtime | 15.1 ms | 89.3 ms | 3.1 MB | 0.5 MB |
+
+- Loading compiled code takes 1.5 ms warm and instantiating it 0.8 ms.
+- A WebAssembly app used 1.9 MB more of its own memory than the JavaScript one. On an x86
+  Linux machine it used slightly less (0.4 against 0.6 MB), so it may be a 2 MB huge
+  page behind the app's linear memory. That's a guess; look at it in #842.
+- The JavaScript app is a small bundle without the SDK. Real apps load the SDK's
+  sources too, 69 ms on average on the Pi ([app-loading.md](app-loading.md)), and a
+  Rust app will carry its own SDK, so this compares the engines, not finished apps.
+
+### Compute
+
+The same code in each (`src/compute.rs`, `js/compute.js`), middle of three runs, one core:
+
+| | QuickJS | WebAssembly | Native Rust | WebAssembly against QuickJS |
+|---|--:|--:|--:|--:|
+| 5x5 box blur, 512x512, 4 passes | 7,270 ms | 41.4 ms | 5.9 ms | 176x faster |
+| Mandelbrot, 350x200, 200 iterations | 1,832 ms | 47.5 ms | 30.6 ms | 39x faster |
+
+Native is 7 times faster at the blur, probably because the compiler vectorizes it: the
+guest was built without WebAssembly's SIMD instructions, which wasn't tried.
+
+### Compiling on the Pi (Cranelift)
+
+The three larger modules are dprint plugins, real programs written in Rust.
+
+| Module | Size | Compiled | All four cores | One core |
+|---|--:|--:|--:|--:|
+| The test app | 0.13 MB | 0.48 MB | 0.28 s | 0.60 s |
+| dprint-markdown | 0.85 MB | 2.2 MB | 1.7 s | 3.7 s |
+| dprint-typescript | 3.7 MB | 8.3 MB | 6.5 s | 15.7 s |
+| dprint-biome | 10.7 MB | 22.4 MB | 16.2 s | 41.4 s |
+
+So about 2 s for a 1 MB app and, reading between the rows, 8 to 9 s for a 5 MB one:
+fine once, at install, and far too slow at launch.
+
+### Binary size (aarch64, stripped)
+
+| `app-host` | Size | Added |
+|---|--:|--:|
+| Without Wasmtime | 17.4 MB | |
+| Running compiled apps only | 18.5 MB | 1.0 MB |
+| Compiling them too | 27.2 MB | 9.8 MB |
+
+Both Wasmtime builds also compile and link with Buildroot 2026.08's Rust (1.97.1) and
+cross GCC, at the same sizes. That was run by hand with crates downloaded, not vendored
+through the package, and those binaries weren't run on the Pi.
+
+### In the sandbox
+
+Installed as an app and launched by session, it opened its window under its own user, with
+seccomp and no-new-privileges on. Its compiled code was mapped executable straight from
+its blob in `/data/db/blobs`, so the sandbox needs no change and nothing is copied.
+
+### What it means for the next steps
+
+- **Compile in a separate helper** (#843). `app-host` then grows by 1 MB instead of 10,
+  and an app never holds a compiler.
+- **Map components from a descriptor.** An app gets its blob as a descriptor, but
+  Wasmtime 48 opens a component's compiled file only by path (modules can use an open
+  file). The spike maps it itself and passes `Component::deserialize_raw` the memory,
+  with a small `CustomCodeMemory` to make it executable (`src/engine.rs`).
+- **Compiled code must be trusted.** Loading it is `unsafe`: a crafted file could run any
+  native code in the app's process. Only the install helper's output may be loaded, never
+  a compiled file that came in a package, which the spike doesn't check.
+- **Guest target.** The test app was built for `wasm32-unknown-unknown` and made a
+  component with `wasm-tools`, so it imports no WASI. #842 and #846 plan `wasm32-wasip2`,
+  whose standard library imports WASI interfaces; which ones the host must supply is
+  still to be checked.
+
+### Not measured
+
+The button on the Pi (clicks were tested only against a pretend compositor), many apps
+at once, SIMD, a guest stopped for looping forever or for using too much memory (both
+limits are set, neither was triggered), and whether the CPU throttled (54 °C afterwards;
+the image has no `vcgencmd`).
 
 ## What these spikes don't tell us yet
 

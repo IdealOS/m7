@@ -1,0 +1,5 @@
+{
+  "docs": [
+    { "type": "Widget", "data": { "app": "org.idealos.widgets", "kind": "stats", "x": 40, "y": 60 } }
+  ]
+}

@@ -20,16 +20,24 @@
 //!   document stays deleted with the edit in its history, and undoing the delete
 //!   on any device brings it back for all. A document deleted before its type
 //!   was synced has no mark, and doesn't sync.
+//! - **Text fields** (see [`schemas::text_fields`]) are text from when a document is
+//!   made, and [`Store::set_sync_types`] converts those from before. A plain string
+//!   other devices have already becomes text when it's edited, in a way that gives
+//!   devices that do so apart the same text (see `loro_json`).
+//! - **Blobs** don't sync yet: a document that refers to one arrives without it
+//!   (see [`crate::refs`]).
 //! - **Links** to documents that haven't arrived yet are fine: `links` already
 //!   keeps a target's id whether or not it exists.
 
 use loro::{ExportMode, LoroDoc, LoroValue, VersionVector};
 use protocol::db::valid_type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde_json::Value;
 
 use crate::{
-    Before, Kind, Result, Store, change_set, checked_json, delete_row, invalid, load, log_change, log_state,
-    now_ms, record_version, restore_row, retention, write_tx, write_views,
+    Before, Kind, Result, Store, body_refs, change_set, checked_json, delete_row, invalid, load, log_change,
+    log_state, loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx,
+    write_views,
 };
 
 /// The Loro root map for the store's own fields, apart from `data`.
@@ -42,6 +50,9 @@ pub struct Record {
     pub doc_type: String,
     /// When it was made (ms), which a device that hasn't seen it needs.
     pub created: i64,
+    /// When it was last changed (ms), on the device sending it. None from a device
+    /// that doesn't say: the change then counts as made when it arrives.
+    pub updated: Option<i64>,
     /// Loro updates (or, for a document trimmed past the version last sent, a
     /// snapshot): anything `LoroDoc::import` takes.
     pub bytes: Vec<u8>,
@@ -87,8 +98,12 @@ impl Store {
         new.dedup();
         let tx = write_tx(&mut self.conn)?;
         let old = read_types(&tx)?;
-        if new.iter().any(|t| !old.contains(t)) {
+        let added: Vec<&String> = new.iter().filter(|t| !old.contains(t)).collect();
+        if !added.is_empty() {
             tx.execute("UPDATE meta SET value = -1 WHERE key = 'sync_seq'", [])?;
+        }
+        for t in added {
+            make_text(&tx, t, self.peer)?;
         }
         let json = serde_json::to_string(&new).map_err(|e| crate::Error::Invalid(e.to_string()))?;
         tx.execute("UPDATE meta SET value = ?1 WHERE key = 'sync_types'", [json])?;
@@ -110,7 +125,7 @@ impl Store {
         let cursor: i64 = tx.query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| r.get(0))?;
         let types = serde_json::to_string(&read_types(&tx)?).unwrap_or_else(|_| "[]".into());
         let mut stmt = tx.prepare(
-            "SELECT d.doc, d.id, d.type, d.created, d.deleted IS NOT NULL, max(v.seq) AS s
+            "SELECT d.doc, d.id, d.type, d.created, d.updated, d.deleted IS NOT NULL, max(v.seq) AS s
              FROM doc_versions v JOIN documents d ON d.doc = v.doc
              WHERE v.seq > ?1 AND d.type IN (SELECT value FROM json_each(?2))
              GROUP BY d.doc ORDER BY s LIMIT ?3",
@@ -122,14 +137,15 @@ impl Store {
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, i64>(3)?,
-                    r.get::<_, bool>(4)?,
-                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, bool>(5)?,
+                    r.get::<_, i64>(6)?,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut out = Outgoing { through: cursor, ..Outgoing::default() };
         let mut total = 0u64;
-        for (row, id, doc_type, created, deleted, seq) in rows {
+        for (row, id, doc_type, created, updated, deleted, seq) in rows {
             if total >= max_bytes {
                 break;
             }
@@ -150,7 +166,7 @@ impl Store {
             let bytes =
                 doc.export(ExportMode::updates(&sent)).or_else(|_| doc.export(ExportMode::Snapshot))?;
             total += bytes.len() as u64;
-            out.records.push(Record { id, doc_type, created, bytes });
+            out.records.push(Record { id, doc_type, created, updated: Some(updated), bytes });
             out.versions.push(now.encode());
         }
         Ok(out)
@@ -194,35 +210,50 @@ impl Store {
         if !synced(&tx, &record.doc_type)? {
             return invalid(format!("{} documents don't sync on this device", record.doc_type));
         }
-        let found: Option<(i64, String, bool)> = tx
+        let found: Option<(i64, String, i64, bool)> = tx
             .query_row(
-                "SELECT doc, type, deleted IS NOT NULL FROM documents WHERE id = ?1",
+                "SELECT doc, type, updated, deleted IS NOT NULL FROM documents WHERE id = ?1",
                 [&record.id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
         let now = now_ms();
+        // When the change was made, not when it got here. Another device's clock may
+        // be ahead, but nothing here was changed in the future.
+        let made = record.updated.map_or(now, |at| at.min(now));
+        // Pictures and files stay on the device they're on: refer to them anyway.
+        let expect = |doc: &LoroDoc| refs::expect(&tx, &Value::Object(loro_json::read(doc)));
         let (row, changed) = match found {
-            Some((_, doc_type, _)) if doc_type != record.doc_type => {
+            Some((_, doc_type, ..)) if doc_type != record.doc_type => {
                 return invalid(format!("document {} is a {doc_type}, not a {}", record.id, record.doc_type));
             }
-            Some((row, doc_type, was_deleted)) => {
+            Some((row, doc_type, updated, was_deleted)) => {
                 let doc = load(&tx, row, peer)?;
                 let before = Before::of(&doc);
                 import(&doc, record)?;
                 if doc.oplog_vv() == before.vv {
                     (row, false)
                 } else {
+                    expect(&doc)?;
                     let set = change_set(&tx, now, origin, None)?;
+                    // The later of the two sides' changes. It always moves on: a
+                    // document that says the same time as before is taken for unchanged.
+                    let at = made.max(updated + 1);
                     match (was_deleted, is_deleted(&doc)) {
-                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, now)?,
+                        (false, false) => {
+                            // More than one last change: edits made apart.
+                            if doc.oplog_frontiers().len() > 1 {
+                                body_refs::follow(&tx, &record.id, &doc_type, &doc)?;
+                            }
+                            log_change(&tx, row, &doc_type, &doc, &before, set, at)?
+                        }
                         (false, true) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
                             delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;
                         }
                         (true, false) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
-                            restore_row(&tx, row, &doc_type, &doc, set, now)?;
+                            restore_row(&tx, row, &doc_type, &doc, set, at)?;
                         }
                         // Edited while deleted: kept in its history, still deleted.
                         (true, true) => {
@@ -244,11 +275,12 @@ impl Store {
                 let doc = LoroDoc::new();
                 import(&doc, record)?;
                 doc.set_peer_id(peer)?;
+                expect(&doc)?;
                 let deleted = is_deleted(&doc);
                 tx.execute(
                     "INSERT INTO documents (id, type, created, updated, creator, deleted)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![record.id, record.doc_type, record.created, now, origin, deleted.then_some(now)],
+                    params![record.id, record.doc_type, record.created, made, origin, deleted.then_some(now)],
                 )?;
                 let row = tx.last_insert_rowid();
                 tx.execute(
@@ -278,6 +310,37 @@ impl Store {
         tx.commit()?;
         Ok(changed)
     }
+}
+
+/// Make the text fields of `doc_type`'s documents that no other device has yet
+/// collaborative text, if they're still plain strings. It isn't an edit: the
+/// documents read the same, and keep when they were last changed.
+fn make_text(tx: &Transaction, doc_type: &str, peer: u64) -> Result<()> {
+    let texts = schemas::text_fields(doc_type);
+    if texts.is_empty() {
+        return Ok(());
+    }
+    let rows: Vec<i64> = tx
+        .prepare(
+            "SELECT doc FROM documents WHERE type = ?1 AND doc NOT IN (SELECT doc FROM sync_sent) ORDER BY doc",
+        )?
+        .query_map([doc_type], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut set = None;
+    for row in rows {
+        let doc = load(tx, row, peer)?;
+        let before = doc.oplog_vv();
+        loro_json::make_text(&doc, texts)?;
+        doc.commit();
+        if doc.oplog_vv() != before {
+            let set = match set {
+                Some(s) => s,
+                None => *set.insert(change_set(tx, now_ms(), "sync", None)?),
+            };
+            log_state(tx, row, &doc, &before, set)?;
+        }
+    }
+    Ok(())
 }
 
 /// Mark document `row` deleted (or not) in its Loro state, as part of change set
@@ -313,12 +376,12 @@ fn import(doc: &LoroDoc, record: &Record) -> Result<()> {
     Ok(())
 }
 
-fn read_types(conn: &Connection) -> Result<Vec<String>> {
+pub(crate) fn read_types(conn: &Connection) -> Result<Vec<String>> {
     let json: String = conn.query_row("SELECT value FROM meta WHERE key = 'sync_types'", [], |r| r.get(0))?;
     serde_json::from_str(&json).map_err(|e| crate::Error::Invalid(format!("sync_types: {e}")))
 }
 
-fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
+pub(crate) fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
     Ok(read_types(conn)?.iter().any(|t| t == doc_type))
 }
 

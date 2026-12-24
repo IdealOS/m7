@@ -10,7 +10,7 @@ compositor's side.
 
 ```ts
 const win = await openWindow(
-  { title: "Reading List", width: 400, height: 460, style, menu: ["Help"], onMenu, onClose },
+  { title: "Reading List", width: 400, height: 460, style, actions, menu: [{ action: "new-document" }], onClose },
   () => vstack({ padding: 12 }, /* ... */),
 );
 await win.closed;
@@ -19,13 +19,95 @@ await win.closed;
 - `width` and `height` are the content area's size in logical pixels (the
   compositor scales for the display, 2x on a Retina Mac). The user can resize
   it; `win.size()` follows.
+- `title` may be a function, like any prop: ``title: () => `Cards - ${game()}` `` keeps the
+  title bar and the window switcher up to date.
 - The build function runs once. Everything reactive in the window is a signal
   read inside it, and effects made in it end when the window closes.
-- `onClose` is called when the user clicks the close button; return `false` to
-  keep the window open (to ask about unsaved changes).
+- `onClose` is called when the user closes the window or quits the app. Return
+  nothing to let it close, `false` to hold on to it while you ask about unsaved
+  changes (then call `win.close()` if it's to close), or `"refuse"` to keep it.
+  Answer at once: an app that says nothing for a second has its window closed
+  for it.
 - `win.close()` closes it from code. `win.closed` resolves when it's gone,
   either way.
 - An app may open several windows. It keeps running while any is open.
+- `win.raise()` brings a window forward with the keyboard (the one already
+  showing a document opened again, say). It works while one of the app's
+  windows is on top, or just after the user pressed a key or clicked, so an app
+  behind can't take the keyboard; it resolves to whether it did.
+- A button's `onClick` hears `{mod}`: whether Mod was held, to do more with the
+  click (open a document in a new window).
+
+### Modifiers on clicks and drags
+
+`onClick` and `onTrack` also hear what the modifier keys ask, by name: `constrain`
+(keep to one direction, a shape or even steps), `add_to_selection` and `duplicate`
+(drag a copy). They're Shift, Shift and Alt until the user's
+[keymap](../keymap.md#pointer-modifiers) says otherwise, so go by the names:
+
+```ts
+rect({ w: 200, h: 24, onTrack: (e) => setAngle(e.constrain ? Math.round(e.x / 15) * 15 : e.x) })
+```
+
+`onTrack` hears a `move` when they change while the node is held, even if the pointer
+doesn't move. A canvas with `edit` does all this itself, and its `onEdit` says
+`duplicate: true` when copies were dragged.
+
+## Actions
+
+An app never handles shortcuts. It says what it does, by name, and the system asks:
+
+```ts
+await openWindow({
+  title: "Reading List",
+  actions: () => [
+    { id: "new-document", label: "New Book", run: addBook },
+    { id: "undo", enabled: canUndo(), run: undo },
+    { id: "readinglist.archive", label: "Archive", enabled: chosen() !== null, run: archive },
+  ],
+  menu: [{ action: "new-document" }, { action: "readinglist.archive" }],
+}, build);
+```
+
+- Which keys ask for an action is [the keymap](../keymap.md)'s business, and the user's.
+  The standard actions there have keys already; give your own (`app.name-of-action`)
+  their first keys in [`keymap.json`](app-structure.md#keys). Your own may have keys
+  alone there, such as a player's `Space` or `K`: they act only where the focus isn't
+  in a text field, terminal or surface and the focused widget doesn't use the key.
+- Give `hold` instead of `run` for something done only while its keys are down. It's
+  called with `true`, then always with `false`, even if the window loses the focus
+  first ([when it ends](../keymap.md#held-actions)). With `"Space": "drawing.pan"` in
+  `keymap.json`, this pans a canvas while Space is held:
+
+  ```ts
+  const [panning, setPanning] = signal(false);
+  // in actions:
+  { id: "drawing.pan", label: "Pan", hold: setPanning }
+  // and the canvas:
+  canvas({ view, onView: setView, pan: panning }, ...shapes)
+  ```
+- `undo`, `copy` and the other editing actions go to the focused text field, list or
+  page first, and come to the app if it has no use for them.
+- A window with a search field answers `find`, so the same keys (`Mod+F`) search in
+  every app. `findAction` makes the action: it focuses the field with its text selected,
+  to type over. Put it in the `menu` too:
+
+  ```ts
+  const search = textControl();
+  // in openWindow's options:
+  actions: () => [findAction(search, "Find Book")],
+  menu: [{ action: "find" }],
+  // and the field:
+  textField({ control: search, placeholder: "Search", value: query, onChange: setQuery })
+  ```
+
+  Pass `{ enabled }` when the field isn't always there, and `{ show }` to bring it on
+  screen first.
+- `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
+  so it follows signals.
+- A `dialog` takes `actions` too. While it's open, the window's own wait.
+- In `menu` and `contextMenu`, `{ action: id }` is an item with the action's label and
+  its keys.
 
 ## Layout
 
@@ -42,6 +124,7 @@ Layout is props, not CSS. A window's content is a tree of containers:
 | `group(props, ...children)` | at their own `x` and `y`, later ones on top; can rotate and scale |
 | `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms |
 | `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
+| `pressable({ label, onClick, row }, ...children)` | as one control: a stack that takes focus, a click, Space or Return |
 
 Stacks take `gap`, `padding` (one number, `[vertical, horizontal]`, or `[top,
 right, bottom, left]`), `align` (across: `start`, `center`, `end`, `stretch`),
@@ -77,7 +160,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `slider({ value, min, max, step })` | a slider | `onChange(value)` |
 | `select({ options, value })` | a button that opens a menu and keeps the choice | `onChange(value)` |
 | `menu({ label, icon, options })` | a button that opens a menu of actions | `onChoose(option)` |
-| `textField({ value, placeholder })` | one line of text; `secret` for passwords | `onChange`, `onSubmit`, `onSelect` |
+| `textField({ value, placeholder })` | one line of text; `secret` for passwords, `scrub` for a number to drag | `onChange`, `onSubmit`, `onSelect`, `onScrub` |
 | `textArea({ value, syntax })` | many lines; `syntax` styles Markdown or code as it's typed | `onChange`, `onSelect` |
 | `icon({ name, size })` | a [Lucide](https://lucide.dev/icons) icon, by name | |
 | `image({ blob, fit })` | a PNG or JPEG from a blob | `onClick`, `onState` |
@@ -91,6 +174,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `surface({ service, id })` | frames another service draws: a web page, a PDF page, a video | |
 | `shader({ effect, blob })` | one of the compositor's GPU effects (frosted glass, shadow, CRT...) over a picture | |
 | `virtualList`, `table`, `treeTable` | long lists, tables and trees (below) | selection and more |
+| `details({ summary, open, name }, ...body)` | a section that opens and closes, as HTML's `<details>`; those with one `name` open one at a time | `onToggle(open)` |
 | `datePicker()`, `colorPicker()` | ready-made dialogs | `onPick`, `onChange` |
 
 Colours in props are written as in CSS (`"#336699"`, `"tomato"`) or as a theme
@@ -106,7 +190,8 @@ A text widget given a `control` can be told to select and focus:
 const find = textControl();
 textField({ control: find, value: query, onChange: setQuery });
 find.focus();
-find.select(0, query().length);
+find.select(0, 5);
+find.focusAll(); // the focus, with all its text selected
 ```
 
 A text widget given `bind: { doc, path }` edits a document's text field
@@ -176,14 +261,17 @@ table(
 
 `treeTable` is a table whose rows open and close, with `treeModel` and
 `loadChildren` to load children as they're opened (Files and the Inspector use
-it).
+it). `children.refresh(item)` loads a row's again, its old ones shown until the
+new come; `children.forget()` drops them, to load when next opened.
 
 ## Menus, dialogs and keys
 
 - **App menu**: `openWindow`'s `menu` and `onMenu` (above).
 - **Context menus**: any node takes `contextMenu: ["Rename", "Delete"]` and
   `onContextMenu(item)`, shown on a right-click, two-finger click or
-  Control-click. On a selectable list the click selects the row first.
+  Control-click. On a selectable list the click selects the row first. For a
+  click that does something at once instead (a flag on a game's board),
+  `onSecondaryClick({ x, y, w, h })` hears it and where it was.
 - **Dialogs**: put a `dialog` last in the window's content and show it with
   `hidden`. It takes all the window's input while shown; `onCancel` hears
   Escape.
@@ -201,7 +289,11 @@ it).
   didn't use, as the web names them (`e.key` is `"ArrowLeft"`, `"Enter"`,
   `"z"`), with `e.mods` (`shift`, `ctrl`, `alt`, and `logo` for Command). Add
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
-  keys they use.
+  keys they use, but Command with a letter (other than the Edit menu's A, C, V,
+  X and Z) comes here from them too. It's for keys that are the app's input, such
+  as a game's arrows. For a command, declare an [action](#actions) instead, even one
+  with a key alone (a game's `H` for Hint), which then never comes here
+  (`isCommand` and `printing.isPrintKey` are deprecated).
 
 ## Dragging
 
@@ -247,11 +339,25 @@ selected in a text field, a text area, an `html` page or a label with
 `selectable: true`. Pages and selectable labels are selected by dragging over
 them (a double click takes a word, a triple click a paragraph, Shift-click
 extends it), Command-A selects all of one, and a secondary click on a selection
-offers Copy and Select All. Every window's app menu has an Edit submenu (Undo,
-Redo, Cut, Copy, Paste, Select All) that does what those shortcuts do, so an
+offers Copy, Select All and Speak Selection, which says it aloud. Every window's
+app menu has an Edit submenu (Undo, Redo, Cut, Copy, Paste, Select All, Speak Selection) that does what those shortcuts do, so an
 app with `onCopy`, `onCut` or `onPaste` gets the menu items too, with nothing
-more to write. A page's copied text has a new line between blocks and at each
-`<br>`, and leaves out list bullets.
+more to write. Web pages (a `surface` showing `web`) copy, cut, paste and
+select all with the same shortcuts, the Edit menu and a secondary click, through
+the same clipboard. The clipboard can hold a picture as well as text
+(`setClipboard({text, image})`, the picture by its blob): a paste brings every
+form in `PasteEvent`, and a text field or area with `onPaste` hears a pasted
+picture or files (it can't type them in), as the Editor does to put it in a document.
+Photos copies the photo it shows. Files copies files (`files`, each by its blob,
+read in by importd's `copy_file`; drives and shares stay read-only), which Mail
+compose takes as attachments, as it does a picture. A page's copied text has a new line between blocks and at each
+`<br>`, and leaves out list bullets. It goes as styled text too (`html`): a
+clean fragment of its paragraphs, headings, list items, bold, italic, code and
+web links, written afresh from the laid-out page. A text area with
+`pasteHtml: true` hears a paste that has `html` in `onPaste` rather than typing
+its text in: the Editor, in Markdown, turns it into Markdown
+(`htmlToMarkdown`, which drops scripts, styles, attributes and any link that
+isn't to the web or an address).
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V
 (Ctrl off a Mac) go to the nearest node with `onCopy`, `onCut` or `onPaste`
@@ -270,3 +376,75 @@ virtualList({
   onPaste: (e) => e.text.split("\n").forEach(addTodo),
 }, row);
 ```
+
+## Printing
+
+With the `service:print` capability, an app prints a `Document` (a PDF) or an
+`Image` (a JPEG or PNG) it may read:
+
+```ts
+import { button, openWindow, printing, vstack } from "@idealos/sdk";
+
+const print = () => void printing.print(doc);
+openWindow({ title: "Letter", actions: [{ id: "print", run: print }], menu: [{ action: "print" }] }, () => vstack(
+  {},
+  button({ icon: "printer", label: "Print", onClick: print }),
+  printing.status(),
+));
+```
+
+`printing.print(id)` shows the system's print dialog, where the user picks the
+printer, the pages and so on. It resolves with the job's id once they press
+Print, or `undefined` if they cancel, and rejects if the app may not read the
+document (`permission_denied`) or its dialog is already showing
+(`limit_exceeded`). An app can't print without the dialog, or see what was chosen
+in it. The job goes on without the app.
+
+`printing.status()` is a node with a row for each of the app's jobs: how far it
+has got, what's holding it up ("out of paper"), and a Cancel button. It takes no
+room while there are none. To show them your own way, `printing.watchJobs()` is a
+signal of the jobs, `printing.jobText(job)` says how one is going, and
+`printing.cancel(id)` stops it.
+
+To print what has no pages of its own, pass a page instead of an id: plain `text`, or
+the same HTML tree, `images` and `firstParty` an `html` node takes.
+
+```ts
+void printing.print({ title: "Shopping", heading: [], text: "Milk\nEggs" });
+void printing.print({ title: "Lunch", heading: [{ label: "From:", text: "Ann" }], html: tree, images });
+```
+
+The system splits it into pages of the paper the user picks, without cutting through a
+line, a picture or a table row. A `heading` prints the title and its lines above; leave
+it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.
+
+The dialog can also save a page as a PDF among the user's documents, where Reader and
+search find it. There's nothing for the app to do: `print` resolves with `undefined`, as
+there's no job, and `printing.status()` says it was saved for a moment. If it couldn't be,
+`print` rejects with `not_saved`. The app isn't given the document.
+
+### SVG and PDF files
+
+`window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"` or `"svg"` file
+that looks as it does on screen, and `importSvg` reads an SVG file as nodes to put on
+one:
+
+```ts
+const drawing = await importSvg(fileText);
+const main = await openWindow({ title: "Slide" }, () => (slide = canvas({ page: [960, 540], w: 640, h: 360 }, svg(drawing, { x: 40, y: 40, w: 400 }))));
+const { blob, left_out } = await main.exportCanvas(slide, { format: "pdf", title: "Slide" });
+await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blob: blob } });
+```
+
+A list of canvases makes a PDF with a page each. Text in a PDF is text, to select and
+search; in an SVG it's its letters' outlines, so it looks right without the fonts.
+`left_out` says what isn't in the file: a video, a web page, a shader's effect.
+See-through parts, such as soft shadows and faded groups, come out a little stronger
+in the file than on screen when they're dark on light, and a little fainter when
+they're light on dark: SVG and PDF viewers blend colours on their sRGB values, and the
+desktop blends linear light.
+
+`importSvg` gives plain data (`drawing.nodes`: paths, labels, images and groups), so a
+document can keep it, and `drawing.unsupported` says what the file asks for that nodes
+can't do: filters, patterns, markers, text along a path. Its embedded pictures are
+stored in db; refer to their blobs from a document before you show them.

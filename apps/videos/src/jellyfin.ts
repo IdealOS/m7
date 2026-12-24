@@ -37,6 +37,8 @@ export interface Item {
   played: boolean;
   /** Where the user stopped, in seconds. */
   position?: number;
+  /** Its place in Next up, from 0, if the server says to watch it next. */
+  nextUp?: number;
   /** A cached blob's hash. */
   poster?: string;
 }
@@ -69,7 +71,7 @@ export function itemOf(d: Doc): Item | null {
     const v = str(data[k]);
     if (v) it[k] = v;
   }
-  for (const k of ["index", "parentIndex", "year", "runtime", "added", "position"] as const) {
+  for (const k of ["index", "parentIndex", "year", "runtime", "added", "position", "nextUp"] as const) {
     const v = data[k];
     if (isNum(v) && v >= 0) it[k] = v;
   }
@@ -100,9 +102,35 @@ export function libraries(items: readonly Item[]): Item[] {
   return items.filter((i) => i.kind === "library").sort(byName);
 }
 
-/** What a library shows: its films, series and videos, by name. */
-export function shelf(items: readonly Item[], library: string): Item[] {
-  return items.filter((i) => i.library === library && (i.kind === "movie" || i.kind === "series" || i.kind === "video")).sort(byName);
+/** How the libraries are shown: their order, and whether watched things are left out. */
+export interface Arrangement {
+  sort: "name" | "added";
+  unwatched: boolean;
+}
+
+/** The Setting keeping the arrangement (the manifest lets the app write only this one). */
+export const ARRANGEMENT_KEY = "org.idealos.videos.library";
+
+/** The orders, in words. */
+export const SORTS: readonly { sort: Arrangement["sort"]; label: string }[] = [
+  { sort: "name", label: "By name" },
+  { sort: "added", label: "Newest first" },
+];
+
+/** An arrangement from a stored value; by name, showing everything, where it says nothing sensible. */
+export function arrangementFrom(v: unknown): Arrangement {
+  const { sort, unwatched } = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  return { sort: sort === "added" ? "added" : "name", unwatched: unwatched === true };
+}
+
+const byAdded = (a: Item, b: Item) => (b.added ?? 0) - (a.added ?? 0) || byName(a, b);
+
+/** What a library shows: its films, series and videos, as `how` says. A series
+ * counts as watched when the server says so: every episode is. */
+export function shelf(items: readonly Item[], library: string, how: Arrangement = arrangementFrom(null)): Item[] {
+  return items
+    .filter((i) => i.library === library && (i.kind === "movie" || i.kind === "series" || i.kind === "video") && !(how.unwatched && i.played))
+    .sort(how.sort === "added" ? byAdded : byName);
 }
 
 /** A series' seasons, in order, each with its episodes in order. Episodes with
@@ -124,6 +152,22 @@ export function seasons(items: readonly Item[], series: string): { season: Item 
 /** Films, episodes and videos started and not finished, by name. */
 export function continuing(items: readonly Item[]): Item[] {
   return items.filter((i) => i.position !== undefined && i.position > 0 && !i.played && i.kind !== "series").sort(byName);
+}
+
+/** The episodes to watch next, in the server's order. One already started is
+ * under Continue watching instead. */
+export function nextUp(items: readonly Item[]): Item[] {
+  return items
+    .filter((i) => i.nextUp !== undefined && !i.played && !((i.position ?? 0) > 0))
+    .sort((a, b) => a.nextUp! - b.nextUp! || byIndex(a, b));
+}
+
+/** An item where shows are mixed (Next up, Continue watching): an episode goes
+ * by its show's name, with its own under it. */
+export function mixedTitle(i: Item): { name: string; under: string } {
+  if (i.kind !== "episode" || !i.seriesName) return { name: i.name, under: subtitle(i) };
+  const place = i.parentIndex !== undefined && i.index !== undefined ? `S${i.parentIndex} E${i.index} · ` : "";
+  return { name: i.seriesName, under: `${place}${i.name}` };
 }
 
 /** An item's line under its name: "2019 · 1:52:00", "S1 · E2 · 42:00". */
@@ -189,6 +233,7 @@ export type Place =
   | { kind: "device" }
   | { kind: "signin" }
   | { kind: "continue" }
+  | { kind: "next" }
   | { kind: "library"; jid: string };
 
 export type Row = { heading: string } | { place: Place; text: string; icon: string };
@@ -199,7 +244,7 @@ export function placeKey(p: Place): string {
 }
 
 /** The sidebar's rows. */
-export function sidebarRows(server: Server | null, libraries: readonly Item[], continuing: number): Row[] {
+export function sidebarRows(server: Server | null, libraries: readonly Item[], continuing: number, next: number): Row[] {
   const rows: Row[] = [{ heading: "This device" }, { place: { kind: "device" }, text: "Videos", icon: "hard-drive" }];
   rows.push({ heading: server ? server.name : "Jellyfin" });
   if (!server) {
@@ -207,9 +252,49 @@ export function sidebarRows(server: Server | null, libraries: readonly Item[], c
     return rows;
   }
   if (continuing > 0) rows.push({ place: { kind: "continue" }, text: "Continue watching", icon: "circle-play" });
+  if (next > 0) rows.push({ place: { kind: "next" }, text: "Next up", icon: "skip-forward" });
   for (const l of libraries) {
     const i = l.collection === "movies" ? "film" : l.collection === "tvshows" ? "tv" : "clapperboard";
     rows.push({ place: { kind: "library", jid: l.jid }, text: l.name, icon: i });
   }
   return rows;
+}
+
+/** A sound or subtitle track, as the jellyfin service lists them. */
+export interface Track {
+  /** The server's number for it. */
+  index: number;
+  label: string;
+}
+
+/** The tracks an item has, and the ones it's playing with. */
+export interface Tracks {
+  audio: Track[];
+  subtitles: Track[];
+  /** `Track.index`es; null is none. */
+  playing: { audio: number | null; subtitle: number | null };
+}
+
+/** The choice of no subtitles. */
+export const NO_SUBTITLES = "No subtitles";
+
+/** The tracks' labels to choose from, each told from the others: a picker
+ * knows a choice only by its label, and files do name two tracks the same. */
+export function trackLabels(tracks: Track[]): string[] {
+  const seen = new Map<string, number>();
+  return tracks.map(({ label }) => {
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return n === 1 ? label : `${label} (${n})`;
+  });
+}
+
+/** The label of track `index`, or `none` if it's not one of them. */
+export function labelOf(tracks: Track[], index: number | null, none = ""): string {
+  return trackLabels(tracks)[tracks.findIndex((t) => t.index === index)] ?? none;
+}
+
+/** The index of the track labelled `label`, or null. */
+export function trackOf(tracks: Track[], label: string): number | null {
+  return tracks[trackLabels(tracks).indexOf(label)]?.index ?? null;
 }

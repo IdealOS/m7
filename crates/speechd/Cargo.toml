@@ -1,6 +1,6 @@
 [package]
 name = "speechd"
-description = "Text to speech: runs the sherpa-onnx runtime on a voice's model, sandboxed, and has audiod play the speech."
+description = "Text to speech and speech to text: runs a built-in voice, or the sherpa-onnx runtime on a voice's or recognizer's model, sandboxed, and has audiod play the speech."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,3 +15,12 @@ protocol.workspace = true
 bus-client.workspace = true
 sandbox = { path = "../sandbox" }
 libc = "0.2"
+# The Heart voice (src/heart.rs): its WebAssembly, and its scripts.
+wasmtime.workspace = true
+rquickjs = { workspace = true, features = ["loader"] }
+# Installing the voices (src/install.rs): fetched over HTTPS, checked, and
+# unpacked as they stream in. bzip2 is the pure-Rust libbz2-rs-sys by default.
+ureq.workspace = true
+sha2 = "0.10"
+bzip2 = "0.6"
+tar = { version = "0.4", default-features = false }

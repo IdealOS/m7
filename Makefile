@@ -1,14 +1,14 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
 
-mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus; the apps relaunch as their sources change (WATCH=no: they don't)
-	tools/run-hosted $(if $(filter no,$(WATCH)),--no-watch) $(APPS)
+mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus; the apps relaunch as their sources change (WATCH=no: they don't); builds Servo for the Web app (WEB=no: it doesn't)
+	tools/run-hosted $(if $(filter no,$(WATCH)),--no-watch) $(if $(filter no,$(WEB)),--no-web) $(APPS)
 
 demo:              ## The desktop on this Mac with the demo library: generated music, photos, PDFs and Markdown, and a pretend mailbox, imported on first start (APPS="photos reader"; start over: rm -rf target/hosted-demo)
-	tools/run-hosted --demo $(if $(filter no,$(WATCH)),--no-watch) $(APPS)
+	tools/run-hosted --demo $(if $(filter no,$(WATCH)),--no-watch) $(if $(filter no,$(WEB)),--no-web) $(APPS)
 
 demo-content:      ## Write the demo library (all generated, CC0) to target/demo-content, or OUT=dir
 	cargo run -q -p demo-content -- $(or $(OUT),target/demo-content)
@@ -38,20 +38,25 @@ html-bench:        ## HTML email and help pages: ms to normalize, keep, parse, l
 	cargo run --release -p compositor --bin html-bench -- $(ARGS)
 html-replay:       ## Real mail through the HTML renderer: every .eml and .html under DIR, listing panics, fuel, depth and steps over 200 ms (ARGS="DIR")
 	cargo run --release -p compositor --bin html-replay -- $(ARGS)
-html-census:       ## What normalizing HTML leaves out (CSS properties, values, elements), ranked by pages affected, over the corpus (ARGS="--dir DIR --top 20")
-	cargo run --release -p simplehtml --bin html-census -- $(ARGS)
 html-compare:      ## A page (target/html-compare/index.html) of each HTML corpus case in Chrome beside the compositor's drawing, most different first (ARGS="--only PREFIX --width 600 DIR")
 	cargo run --release -p compositor --bin html-compare -- $(ARGS)
-fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email, resize) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
-	crates/simplehtml/fuzz/run.sh $(or $(TARGET),email) $(or $(FUZZ_TIME),300)
-bench-html:        ## Instruction counts (Valgrind) of the HTML renderer per corpus page, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main')
-	cd crates/simplehtml/bench && cargo bench -- $(ARGS)
+bench-html:        ## Instruction counts (Valgrind) of the compositor scrolling HTML pages, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main'). simplehtml's own counts: make bench in IdealOS/simplehtml
+	cd crates/compositor/bench && cargo bench -- $(ARGS)
 
 slug-bench:        ## Large text drawn from its curves against glyphon's atlas: ms per frame, still and zooming (ARGS="--size 1920x1080 --frames 60")
 	cargo run --release -p compositor --bin slug-bench -- $(ARGS)
+scroll-bench:      ## Scrolling a full window, drawn whole against on a display plane: ms per wheel notch (ARGS="--size 1920x1080 --frames 60")
+	cargo run --release -p compositor --bin scroll-bench -- $(ARGS)
 
 drag-bench:        ## Moving and resizing a window full of text (or --animate: window animations): ms per frame, damage share (ARGS="--size 3440x1440 --windows 20")
 	cargo run --release -p compositor --bin drag-bench -- $(ARGS)
+
+load-bench:        ## Apps loading from their sources and from an esbuild bundle: ms, QuickJS heap and peak memory, each way (APPS="music mail" RUNS=5)
+	node tools/load-bench.ts --runs $(or $(RUNS),5) $(APPS)
+
+mail-bench:        ## Mail with 10,000 threads: ms until a deleted or archived one leaves the list, and until one clicked shows its HTML (ARGS="--threads 2000 --rounds 4")
+	node tools/build-app.ts apps/mail
+	cargo run --release -p app-host --example mail-bench -- $(ARGS)
 
 db-bench:          ## The document store at 10,000 emails: writes, queries, live queries, snapshots, blobs
 	cargo run --release -p db --bin store-bench
@@ -79,13 +84,23 @@ screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
 
 gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gallery.png, no desktop (THEME=dark, SCALE=1, OUT=file)
 	node tools/build-app.ts apps/gallery/
-	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/app.js $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
+	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/sources.json $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
+
+web:               ## Apps in a web browser with stand-in services and test data: http://localhost:8710/?app=clock (PORT=8710)
+	node tools/web-host/serve.ts --port $(or $(PORT),8710)
+
+browser-test:      ## One app in the web browser with your test data: make browser-test app=clock data=testdata.json (a setup file, as screenshot.json)
+	@test -n "$(app)" || { echo "make browser-test app=NAME [data=FILE]"; exit 2; }
+	node tools/web-host/serve.ts --port $(or $(PORT),8710) --app $(app) $(if $(data),--data "$(data)") --open
 
 app-shots:         ## Every app but the web browser, each window alone, to target/app-shots/ (THEME=dark, SCALE=1, APPS="music editor", OUT_DIR=dir)
 	node tools/app-shots.ts --theme $(or $(THEME),light) --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/app-shots$(if $(filter dark,$(THEME)),/dark)) $(APPS)
 
 desktop-shots:     ## Whole desktops, the scenes in tools/desktop-shots/, to target/desktop-shots/: pictures, and videos the scenes ask for (needs ffmpeg) (SCALE=1, SCENES="candy-cane-snow", OUT_DIR=dir, VIDEO_DIR=dir or none)
 	node tools/desktop-shots.ts --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/desktop-shots) $(if $(VIDEO_DIR),--videos $(VIDEO_DIR)) $(SCENES)
+
+demo-videos:       ## Demo videos of the apps, the scenes in tools/demos/, filmed to target/demos/ (needs ffmpeg) (SCENES="mail cards", OUT_DIR=dir)
+	node tools/demo-videos.ts --out $(or $(OUT_DIR),target/demos) $(SCENES)
 
 test:
 	cargo test --workspace
@@ -114,7 +129,7 @@ sdk-pack:          ## Pack the app SDK for developers to download: target/sdk/id
 widget-docs:       ## The SDK's widget reference, docs/sdk/widgets.md, with a picture of each example in sdk/widget-examples/ (NAMES="button slider": just those pictures)
 	node tools/widget-docs.ts $(NAMES)
 
-apps:              ## Bundle every app in apps/ and the test apps in fixtures/apps/ (dist/app.js and dist/manifest.json)
+apps:              ## Gather every app in apps/ and the test apps in fixtures/apps/ to install (dist/sources.json and dist/manifest.json)
 	node tools/build-app.ts apps/*/ fixtures/apps/*/
 
 apps-check:        ## Type-check and unit-test the apps that have tests (apps/*/check)

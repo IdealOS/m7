@@ -75,7 +75,7 @@ fn only_local_names_are_looked_up_this_way() {
 
 #[test]
 fn the_query_asks_for_an_ipv4_address() {
-    let q = mdns::query(7, "tv.local");
+    let q = mdns::dns::query(7, "tv.local", mdns::dns::TYPE_A);
     assert_eq!(
         q,
         [0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, b't', b'v', 5, b'l', b'o', b'c', b'a', b'l', 0, 0, 1, 0, 1]

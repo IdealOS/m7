@@ -1,0 +1,14 @@
+{
+  "docs": [
+    {"type": "AskConversation", "data": {"title": "Give me three ideas for a quick weeknight dinner.", "updated": 1765900000000, "messages": [
+      {"role": "user", "content": "Give me three ideas for a quick weeknight dinner."},
+      {"role": "assistant", "content": "1. Spaghetti with garlic and olive oil: pasta, sliced garlic, chili flakes and parsley, ready in 15 minutes.\n2. A vegetable stir-fry: whatever vegetables you have, with soy sauce and rice.\n3. Quesadillas: tortillas, cheese and black beans, browned in a pan.", "seconds": 38.2, "tokens": 74},
+      {"role": "user", "content": "Which one is quickest?"},
+      {"role": "assistant", "content": "The quesadillas: about 10 minutes, and they need only a pan.", "seconds": 6.4, "tokens": 16}
+    ]}},
+    {"type": "AskConversation", "data": {"title": "What is a Raspberry Pi?", "updated": 1765800000000, "messages": [
+      {"role": "user", "content": "What is a Raspberry Pi?"},
+      {"role": "assistant", "content": "A small, cheap single-board computer, about the size of a credit card, made for learning and for projects.", "seconds": 12.1, "tokens": 27}
+    ]}}
+  ]
+}

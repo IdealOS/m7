@@ -1,0 +1,33 @@
+{
+  "docs": [
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "deploy.sh",
+        "body": "#!/bin/sh\n# Put the site live.\nset -eu\n\nbuild() {\n    npm run build\n}\n\nbuild\nrsync -a dist/ /srv/site/\n",
+        "format": "shell",
+        "tags": [],
+        "remote": {
+          "server": "b2",
+          "path": "/home/deploy/deploy.sh",
+          "hash": "0f3a",
+          "mtime": 1796029200
+        }
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Milk\nBread\nOranges\nCoffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    }
+  ],
+  "steps": [
+    "deploy.sh"
+  ]
+}

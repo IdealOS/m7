@@ -121,6 +121,14 @@
         else host.request(id, to, method, JSON.stringify(params ?? null), Number(timeout));
       });
     },
+    /** Store base64 data as a blob in db; resolves with its hash. */
+    storeBlob(base64) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
+        host.storeBlob(id, String(base64));
+      });
+    },
     /** A streamed request: `onPart(data)` for each part, `onEnd(error?, result?)` once. Returns a cancel function. */
     stream(to, method, params, onPart, onEnd) {
       const id = nextId++;
@@ -139,12 +147,48 @@
         }
       };
     },
+    /**
+     * Offer surface `name`, whose pixels the app draws: `onEvent` for what happens
+     * to it, `onEnd(error?)` if it ends. `draw` shows a frame of RGBA bytes.
+     */
+    surface(name, onEvent, onEnd) {
+      const id = nextId++;
+      let open = true;
+      callbacks.set(id, (kind, data) => {
+        if (kind === "part") return onEvent(data);
+        open = false;
+        onEnd?.(kind === "err" ? busError(data) : undefined);
+      });
+      host.surface(id, String(name));
+      return {
+        draw(width, height, pixels) {
+          if (!open) return;
+          const { buffer, byteOffset, byteLength } = pixels;
+          const whole = byteOffset === 0 && byteLength === buffer.byteLength;
+          host.draw(id, width, height, whole ? buffer : buffer.slice(byteOffset, byteOffset + byteLength));
+        },
+        close() {
+          if (open && callbacks.delete(id)) {
+            open = false;
+            host.cancel(id);
+          }
+        },
+      };
+    },
     /** Blob `hash`, an HTML file, as a simple HTML tree for an `html` node. */
     htmlPage(hash) {
       return new Promise((resolve, reject) => {
         const id = nextId++;
         callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
         host.htmlPage(id, String(hash));
+      });
+    },
+    /** HTML the app made, as a simple HTML tree for an `html` node (first-party). */
+    htmlString(html) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
+        host.htmlString(id, String(html));
       });
     },
     exit(code) {

@@ -23,6 +23,7 @@ rate and Include mail. Or with osctl:
 osctl backup offsite setup https://backup.josh.earth INVITE-CODE pi   # prints the recovery code, once
 osctl backup offsite now                                              # or wait: it runs daily
 osctl backup status                                                   # "offsite": the last backup, progress
+osctl backup offsite test                                             # restore it beside the live data and compare
 osctl backup offsite mail include                                     # mail in too (left out by default)
 osctl backup offsite limit 2000000                                    # upload at up to 2 MB/s (0: no limit)
 ```
@@ -69,6 +70,8 @@ manifest  (ObjectKind::Manifest)  snapshot-<device>-<taken ms>: every document a
 - Objects are named by a keyed hash of their plaintext
   ([`backup_crypto::object_name`](../crates/backup-crypto/src/object.rs)), so the same
   bytes go up once, from any of the vault's devices.
+- The password vault goes up as passwordsd keeps it, sealed under its own passphrase, so
+  the recovery code alone doesn't open it.
 - The manifest goes up last: a backup cut short leaves pieces the next backup reuses,
   never a manifest naming pieces that aren't there. The format is
   [`format.rs`](../crates/backupd/src/offsite/format.rs).
@@ -97,6 +100,36 @@ to go up again.
 - Before uploading it asks the vault's room, so a full vault is reported as `full`.
   Uploads also send `Expect: 100-continue`, so the server's refusal of an upload that
   won't fit comes before the body.
+
+## Testing a backup
+
+A backup is only proven by a restore, so `offsite_test` (`osctl backup offsite test`)
+does one, without touching the live data
+([`restore.rs`](../crates/backupd/src/offsite/restore.rs)):
+
+1. It downloads this device's newest backup, checks every piece against its SHA-256,
+   and rebuilds a database and its blobs in `/data/backup/restore-test`. It refuses to
+   start if that would leave less than 512 MB free.
+2. It compares each document with the live one: its data, its Loro history, its type,
+   times and creator. One edited, made or deleted since the backup is counted as that;
+   any other difference, or a document that didn't come back, is a problem, and is
+   named in the answer and the log.
+3. It deletes the copy, unless asked to keep it (`osctl backup offsite test keep`).
+
+Part of the backup missing from the server, or damaged there, is a problem too, and is
+sent again with the next backup. The server never replaces an object, so a damaged one's
+contents go up under another name (the record keeps the damaged names).
+
+backupd tests the newest backup by itself once a week, and after a test that found
+problems, as soon as there's a newer backup. It starts 15 minutes after backupd does at
+the earliest; a test that couldn't be done (no network, no room) is tried again a day
+later. After every backup, the manifest and up to four objects are also read back and
+decrypted; the backup counts only if they're whole. When a place's backups need the
+person, see `places` in [api.md](api.md) and [`health.rs`](../crates/backupd/src/health.rs).
+
+The rebuilt database has a Loro peer id of its own, not the backed-up device's: the
+device may have synced edits made after the backup, and new ones under the same id would
+reuse their numbers (`crates/db/src/import.rs`).
 
 ## Keys and settings
 
@@ -130,8 +163,9 @@ changed. With mail included the manifest would list all 204,000 documents, about
 
 ## Not yet
 
-- Restoring onto a device (#146): the format test in `crates/backupd/tests/offsite.rs`
-  already restores every document and blob from the recovery code and the server alone.
+- Restoring onto a device (#146): replacing the live database with the rebuilt one, and
+  doing so on a fresh card from the recovery code. Testing a backup (above) does all
+  but that last step.
 - Pruning old backups and repacking (#147); changing the recovery code from the device.
 - Waiting for the network to be idle before uploading.
 - Manifests in parts: each backup sends the whole list of documents again (see the

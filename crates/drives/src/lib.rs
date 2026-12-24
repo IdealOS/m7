@@ -96,7 +96,7 @@ pub enum Access {
 pub enum Drives {
     /// Block devices, mounted under `mounts`.
     Block { mounts: PathBuf },
-    /// A directory standing in for one exFAT drive, `dir`.
+    /// A directory standing in for one exFAT drive, `dir`: unplugged while it's missing.
     Dir(PathBuf),
 }
 
@@ -138,6 +138,7 @@ impl Drives {
     pub fn list(&self) -> Vec<Volume> {
         match self {
             Drives::Block { mounts } => sys::volumes(mounts),
+            Drives::Dir(path) if !path.exists() => Vec::new(),
             Drives::Dir(path) => vec![Volume {
                 dev: "dir".into(),
                 fs: Fs::Exfat,

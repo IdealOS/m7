@@ -16,6 +16,7 @@
 import style from "./style.css";
 import {
   button,
+  checkbox,
   db,
   each,
   effect,
@@ -28,15 +29,36 @@ import {
   opens,
   rect,
   request,
+  select,
   signal,
   split,
+  stored,
   stream,
   toolbar,
   virtualList,
   vstack,
   type Progress,
 } from "@idealos/sdk";
-import { ITEM, SERVER, SERVICE, continuing, itemOf, libraries, serverOf, shelf, sidebarRows, syncText, type Item, type Place } from "./jellyfin.ts";
+import {
+  ARRANGEMENT_KEY,
+  arrangementFrom,
+  continuing,
+  ITEM,
+  itemOf,
+  libraries,
+  mixedTitle,
+  nextUp,
+  SERVER,
+  serverOf,
+  SERVICE,
+  shelf,
+  sidebarRows,
+  SORTS,
+  subtitle,
+  syncText,
+  type Item,
+  type Place,
+} from "./jellyfin.ts";
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
 import { sidebar } from "./sidebar.ts";
@@ -74,7 +96,9 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
   const items = memo(() => itemDocs().map(itemOf).filter((i): i is Item => i !== null));
   const libs = memo(() => libraries(items()));
   const started = memo(() => continuing(items()));
-  const rows = memo(() => sidebarRows(server(), libs(), started().length));
+  const next = memo(() => nextUp(items()));
+  const rows = memo(() => sidebarRows(server(), libs(), started().length, next().length));
+  const arrangement = stored(ARRANGEMENT_KEY, arrangementFrom);
 
   // Where the window is: what the user chose, or until they choose, Jellyfin
   // when signed in (it's what Videos is mostly for), else this device's videos.
@@ -83,9 +107,14 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     const c = chosen();
     const s = server();
     if (c && (c.kind === "device" || (c.kind === "signin" && !s))) return c;
-    if (c && s && (c.kind === "continue" ? started().length > 0 : c.kind === "library" && libs().some((l) => l.jid === c.jid))) return c;
+    if (c && s) {
+      if (c.kind === "continue" && started().length > 0) return c;
+      if (c.kind === "next" && next().length > 0) return c;
+      if (c.kind === "library" && libs().some((l) => l.jid === c.jid)) return c;
+    }
     if (s) {
       if (started().length > 0) return { kind: "continue" };
+      if (next().length > 0) return { kind: "next" };
       const first = libs()[0];
       if (first) return { kind: "library", jid: first.jid };
       return { kind: "continue" };
@@ -106,19 +135,23 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     if (it.kind === "series") setSeries(it.jid);
     else setOpened(it);
   };
-  const onJellyfin = () => place().kind === "continue" || place().kind === "library";
+  const onJellyfin = () => place().kind !== "device" && place().kind !== "signin";
   const shown = memo(() => {
     const p = place();
     if (p.kind === "continue") return started();
-    if (p.kind === "library") return shelf(items(), p.jid);
+    if (p.kind === "next") return next();
+    if (p.kind === "library") return shelf(items(), p.jid, arrangement.value());
     return [];
   });
   const title = () => {
     const p = place();
     if (p.kind === "continue") return "Continue watching";
+    if (p.kind === "next") return "Next up";
     if (p.kind === "library") return libs().find((l) => l.jid === p.jid)?.name ?? "";
     return "";
   };
+  // The order and filter are for a library's posters, not a series' page.
+  const arranging = () => place().kind === "library" && series() === null;
   const [now, setNow] = signal(Date.now());
   const tick = setInterval(() => setNow(Date.now()), 30_000);
   onCleanup(() => clearInterval(tick));
@@ -212,6 +245,18 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
         truncate: true,
         grow: 1,
       }),
+      select({
+        options: SORTS.map((s) => s.label),
+        value: () => SORTS.find((s) => s.sort === arrangement.value().sort)!.label,
+        onChange: (l) => arrangement.save({ ...arrangement.value(), sort: SORTS.find((s) => s.label === l)?.sort ?? "name" }),
+        hidden: () => !arranging(),
+      }),
+      checkbox({
+        label: "Unwatched only",
+        checked: () => arrangement.value().unwatched,
+        onChange: (unwatched) => arrangement.save({ ...arrangement.value(), unwatched }),
+        hidden: () => !arranging(),
+      }),
       button({ icon: "refresh-cw", label: "Sync", onClick: () => void request(SERVICE, "sync").catch(() => {}) }),
       button({ icon: "log-out", label: "Sign out", onClick: () => void signOut() }),
     ),
@@ -219,12 +264,15 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
       items: shown,
       width: () => size().width * (1 - ratio()),
       open: openItem,
+      words: (it) => (place().kind === "library" ? { name: it.name, under: subtitle(it) } : mixedTitle(it)),
       empty: () =>
         server()?.syncing
           ? "Fetching the library from the server…"
           : place().kind === "continue"
             ? "Nothing started yet."
-            : "Nothing in this library.",
+            : arrangement.value().unwatched
+              ? "Nothing left to watch in this library."
+              : "Nothing in this library.",
       hidden: () => series() !== null,
     }),
     seriesPage({ items, series: seriesItem, open: openItem, back: () => setSeries(null) }),
@@ -242,7 +290,8 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
       close: () => setOpened(null),
       play: (it, resume) => {
         setOpened(null);
-        player.openItem(it.jid, it.seriesName ? `${it.seriesName}: ${it.name}` : it.name, resume);
+        const name = it.seriesName ? `${it.seriesName}: ${it.name}` : it.name;
+        player.openItem(it.jid, name, resume ? (it.position ?? 0) : 0);
       },
     }),
     playerView(player, playerTitle, size),

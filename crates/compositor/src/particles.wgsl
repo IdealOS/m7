@@ -21,6 +21,7 @@ struct Snow {
     time: f32,  // seconds, already scaled by the speed
     scale: f32, // physical pixels per logical pixel
     _pad: vec2<f32>,
+    color: vec4<f32>, // the flakes' colour, linear: white, but for the screen's tint
 };
 
 @group(1) @binding(0) var<uniform> snow: Snow;
@@ -58,7 +59,10 @@ fn vs_main(@builtin(vertex_index) vi: u32, @location(0) flake: u32) -> VOut {
     let freq = mix(0.25, 0.8, hash(seed + 1u));       // radians a second
     let phase = hash(seed + 2u) * 6.2831853;
     let size = globals.viewport;
-    let room = 2.0 * radius + 2.0;
+    // In proportion to the scale, as everything here is: a flake is in the same
+    // place on the screen at any scale (the background plane draws snow at half
+    // size, #716, and background::Flake lands it where it's seen).
+    let room = 2.0 * radius + 2.0 * snow.scale;
     let span = size + 2.0 * room;
     let y = fract(hash(seed + 3u) + snow.time * fall / span.y) * span.y - room;
     let drift = sin(snow.time * freq + phase) * sway;
@@ -84,5 +88,5 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let edge = clamp(in.radius - d + 0.5, 0.0, 1.0);
     let glow = 1.0 - smoothstep(in.radius * 0.4, in.radius, d);
     let a = in.alpha * edge * mix(0.55, 1.0, glow);
-    return vec4<f32>(a, a, a, a);
+    return snow.color * a;
 }

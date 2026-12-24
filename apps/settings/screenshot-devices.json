@@ -1,0 +1,19 @@
+{
+  "docs": [
+    {
+      "type": "Setting",
+      "data": {
+        "key": "input.devices/feed:6060:1",
+        "value": {
+          "name": "Desk Pad",
+          "pad": {
+            "Base": { "global": { "183": "undo", "184": ["copy", "next-window", "paste"], "185": "switch-layer:Music" } },
+            "Music": { "global": { "183": "media-play-pause", "185": "switch-layer:Base" } }
+          }
+        }
+      }
+    },
+    { "type": "Setting", "data": { "key": "input.devices/046d:c52b@usb-1.2", "value": { "name": "Big Keyboard", "profile": "PC-style" } } }
+  ],
+  "steps": ["Keyboard", "Set Up…"]
+}

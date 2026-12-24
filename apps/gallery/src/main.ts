@@ -7,6 +7,7 @@ import style from "./style.css";
 import {
   button,
   checkbox,
+  countText,
   db,
   dialog,
   grid,
@@ -18,6 +19,7 @@ import {
   memo,
   menu,
   nextSort,
+  numberText,
   rect,
   scroll,
   select,
@@ -180,7 +182,7 @@ function cityTable(): UiNode {
         { align: "center" },
         cell(() => c()?.name ?? ""),
         cell(() => c()?.country ?? ""),
-        cell(() => String(c()?.people ?? 0).replace(/\B(?=(\d{3})+$)/g, ","), "right"),
+        cell(() => numberText(c()?.people ?? 0), "right"),
         cell(() => String(c()?.area ?? ""), "right"),
         cell(() => String(c()?.founded ?? ""), "right"),
       );
@@ -216,7 +218,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
     toolbar(
       {},
       button({ label: "Open dialog", onClick: () => setShowDialog(true) }),
-      label({ text: () => `${clicks()} clicks`, color: "$muted" }),
+      label({ text: () => countText(clicks(), "click", "clicks"), color: "$muted" }),
       toggle({ label: "Roomy", checked: roomy, onChange: setRoomy }),
     ),
     scroll(
@@ -278,6 +280,49 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "A serif heading", class: "serif" }),
         label({ text: "let x = 42; // monospace", class: "code" }),
         label({ text: "An italic note, in the muted colour.", class: "note" }),
+      ),
+      section(
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline; a conic colour wheel and checkerboard; red to blue in sRGB, Oklab and Oklch, and with a hint at 20%; text filled with gradients by background-clip: text)",
+        hstack(
+          { gap: 12, align: "center", debug: "effects" },
+          rect({ class: "grain-sunset", w: 120, h: 72 }),
+          rect({ class: "grain-paper", w: 120, h: 72 }),
+          button({ label: "Grainy", class: "grain-button", onClick: () => setClicks((n) => n + 1) }),
+          button({ label: "Glow", class: "glow-button", onClick: () => setClicks((n) => n + 1) }),
+        ),
+        hstack(
+          { gap: 16, align: "center", padding: 8, debug: "shadows" },
+          rect({ class: "shadow-pressed", w: 96, h: 56 }),
+          rect({ class: "shadow-focus", w: 96, h: 56 }),
+          rect({ class: "shadow-mixed", w: 96, h: 56 }),
+        ),
+        hstack(
+          { gap: 24, align: "center", padding: 16, debug: "text-effects" },
+          label({ text: "Neon", class: "text-neon" }),
+          label({ text: "Badge", class: "text-badge" }),
+          label({ text: "Lifted", class: "text-lifted" }),
+        ),
+        hstack(
+          { gap: 12, align: "center", debug: "gradients" },
+          rect({ class: "grad-wheel", w: 72, h: 72 }),
+          rect({ class: "grad-checks", w: 72, h: 72 }),
+          vstack(
+            { gap: 4 },
+            rect({ class: "grad-srgb", w: 200, h: 14 }),
+            rect({ class: "grad-oklab", w: 200, h: 14 }),
+            rect({ class: "grad-oklch", w: 200, h: 14 }),
+            rect({ class: "grad-hint", w: 200, h: 14 }),
+          ),
+        ),
+        vstack(
+          { gap: 4, debug: "gradient-text" },
+          hstack(
+            { gap: 16, align: "center" },
+            label({ text: "Sunset", class: "text-sunset" }),
+            label({ text: "Spectrum", class: "text-spectrum" }),
+          ),
+          label({ text: "Small gradient text, drawn through the glyph atlas", class: "text-small" }),
+        ),
       ),
       section(
         "Transitions (the compositor moves it; the app only sets where to)",

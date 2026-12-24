@@ -58,6 +58,11 @@ pub struct Engine<D: Docs> {
 /// Most pictures fetched for one feed in one refresh. The items left wait for
 /// the next, newest first, so a feed's first fetch doesn't take an hour.
 pub const PICTURES_PER_REFRESH: usize = 40;
+/// The most full articles fetched for a feed with `fullArticles` in one
+/// refresh, newest items first. The rest follow at later refreshes.
+pub const ARTICLES_PER_REFRESH: usize = 10;
+/// What an item's page is asked for as.
+const ACCEPT_PAGE: &str = "text/html, application/xhtml+xml;q=0.9, */*;q=0.1";
 /// How many times a picture that couldn't be fetched (a timeout, a busy
 /// server) is tried before its item gives up on it.
 pub const PICTURE_TRIES: u32 = 3;
@@ -88,6 +93,20 @@ pub const NO_HTTPS: &str = "Feeds needs an https:// address, and this site doesn
 /// Whether `url` is plain `http:`, which is never fetched.
 pub fn is_http(url: &str) -> bool {
     url.trim().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+}
+
+/// Whether `url` is a web address (`https:` or `http:`).
+pub fn is_web(url: &str) -> bool {
+    let url = url.trim();
+    is_http(url) || url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+}
+
+/// A feed's address as feeds are compared: scheme, case and a final slash
+/// ignored, as the Feeds app does.
+fn same_feed(url: &str) -> String {
+    let u = url.trim().to_ascii_lowercase();
+    let u = u.strip_prefix("https://").or_else(|| u.strip_prefix("http://")).unwrap_or(&u);
+    u.trim_end_matches('/').to_string()
 }
 
 /// A feed's address as fetched: an `http:` one is tried once as `https:`.
@@ -236,6 +255,7 @@ impl<D: Docs> Engine<D> {
                 last_modified: st.last_modified.clone().filter(|_| current),
                 accept: Some(ACCEPT.into()),
                 max_body: None,
+                user_agent: None,
                 progress: false,
             }
         };
@@ -245,6 +265,11 @@ impl<D: Docs> Engine<D> {
             .unwrap_or_else(|e| Err(fetch::Error::Connect(e.to_string())));
         match fetched {
             Ok(Fetched::NotModified) => {
+                if feed.data.get("fullArticles") == Some(&Value::Bool(true))
+                    && let Err(e) = self.fetch_waiting_articles(&feed.id).await
+                {
+                    log::warn!("feedd: couldn't fetch a feed's full articles: {e}");
+                }
                 self.pictures_for(feed).await;
                 self.worked(feed, None).await
             }
@@ -256,12 +281,32 @@ impl<D: Docs> Engine<D> {
                     .unwrap_or_else(|e| Err(e.to_string()));
                 match parsed {
                     Ok(p) if !p.discovered.is_empty() => self.discovered(feed, &r.url, &p.discovered).await,
+                    Ok(p) if !p.subscriptions.is_empty() => {
+                        // A subscription list rather than a feed: subscribe
+                        // to what it names, in place of this Feed.
+                        log::info!("feedd: {} is a subscription list", r.url);
+                        match self.subscribe_all(&p.subscriptions).await {
+                            Ok(_) => {
+                                if let Err(e) = self.docs.delete(&feed.id).await {
+                                    log::warn!("feedd: couldn't delete a subscription list's Feed: {e}");
+                                }
+                            }
+                            Err(e) => {
+                                self.failed(feed, format!("Couldn't subscribe to its feeds: {e}"), None).await
+                            }
+                        }
+                    }
                     Ok(p) => {
                         if let Err(e) = self.apply(feed, &p).await {
                             log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
                         }
                         if let Err(e) = self.prune(feed, &p).await {
                             log::warn!("feedd: couldn't drop {}'s old items: {e}", r.url);
+                        }
+                        if feed.data.get("fullArticles") == Some(&Value::Bool(true))
+                            && let Err(e) = self.fetch_waiting_articles(&feed.id).await
+                        {
+                            log::warn!("feedd: couldn't fetch {}'s full articles: {e}", r.url);
                         }
                         self.pictures_for(feed).await;
                         {
@@ -290,6 +335,44 @@ impl<D: Docs> Engine<D> {
             }
             Err(e) => self.failed(feed, words(&e), None).await,
         }
+    }
+
+    /// Subscribe to each of `subs` not already subscribed to: a Feed each,
+    /// with its title. Returns how many were new.
+    pub async fn subscribe_all(&self, subs: &[crate::opml::Subscription]) -> Result<usize, String> {
+        let feeds = self
+            .docs
+            .query(Query { limit: Some(10_000), fields: vec!["url".into()], ..Query::all(FEED) })
+            .await?;
+        let mut have: BTreeSet<String> =
+            feeds.iter().filter_map(|f| f.data.get("url").and_then(Value::as_str)).map(same_feed).collect();
+        let mut added = 0;
+        for sub in subs {
+            if !is_web(&sub.url) || !have.insert(same_feed(&sub.url)) {
+                continue;
+            }
+            let mut data = Map::new();
+            put(&mut data, "url", sub.url.trim());
+            put(&mut data, "title", &sub.title);
+            self.docs.create(FEED, data).await?;
+            added += 1;
+        }
+        Ok(added)
+    }
+
+    /// `import_opml`: read `opml`, a subscription list, in the worker, and
+    /// subscribe to the feeds it names that aren't subscribed to yet.
+    pub async fn import_opml(&self, opml: String) -> Result<protocol::feed::ImportOpmlResult, String> {
+        let read = self.read.clone();
+        let parsed = tokio::task::spawn_blocking(move || read("", opml.as_bytes()))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        let subs = match parsed {
+            Ok(p) if !p.subscriptions.is_empty() => p.subscriptions,
+            Ok(_) | Err(_) => return Err("This isn't a subscription list (OPML) Feeds can read.".into()),
+        };
+        let added = self.subscribe_all(&subs).await.map_err(|e| format!("Couldn't subscribe: {e}"))?;
+        Ok(protocol::feed::ImportOpmlResult { found: subs.len(), added })
     }
 
     /// A web page was fetched rather than a feed, naming `found`: the Feed
@@ -462,7 +545,8 @@ impl<D: Docs> Engine<D> {
         // Read by an older feedd: its items' trees are compared too, and
         // rebuilt where the new parser makes different ones.
         let reread = self.state.borrow().feeds.get(&feed.id).is_some_and(|st| st.parser != PARSER_VERSION);
-        let mut fields = ["key", "title", "link", "author", "summary", "date"].map(String::from).to_vec();
+        let mut fields =
+            ["key", "title", "link", "author", "summary", "date", "fullArticle"].map(String::from).to_vec();
         if reread {
             fields.push("htmlTree".into());
         }
@@ -495,11 +579,12 @@ impl<D: Docs> Engine<D> {
                     self.docs.create(FEED_ITEM, data).await?;
                 }
                 Some(old) => {
+                    let full = old.data.get("fullArticle") == Some(&Value::Bool(true));
                     let changed = ["title", "link", "author", "summary"]
                         .iter()
                         .any(|k| old.data.get(*k) != data.get(*k))
                         || (data.contains_key("date") && old.data.get("date") != data.get("date"))
-                        || (reread && old.data.get("htmlTree") != data.get("htmlTree"));
+                        || (reread && !full && old.data.get("htmlTree") != data.get("htmlTree"));
                     if changed {
                         let mut patch = data;
                         patch.remove("feed");
@@ -513,6 +598,10 @@ impl<D: Docs> Engine<D> {
                             "htmlTree",
                             "htmlImages",
                             "htmlImagesTooBig",
+                            // The full article, if it had one, is the
+                            // feed's version again, until it's fetched anew.
+                            "fullArticle",
+                            "articleError",
                         ] {
                             patch.entry(k).or_insert(Value::Null);
                         }
@@ -705,6 +794,107 @@ impl<D: Docs> Engine<D> {
         Ok(())
     }
 
+    /// For a feed whose Feed has `fullArticles`: fetch the full article of
+    /// its newest items that have none yet (and haven't failed to), at most
+    /// [`ARTICLES_PER_REFRESH`] at a time.
+    async fn fetch_waiting_articles(&self, feed: &str) -> Result<(), String> {
+        let q = Query {
+            filter: json!({
+                "feed": {"$link": feed},
+                "fullArticle": {"$exists": false},
+                "articleError": {"$exists": false},
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+            order_by: vec![OrderBy("date".into(), Direction::Desc)],
+            limit: Some(ARTICLES_PER_REFRESH as u32),
+            fields: vec!["link".into()],
+            ..Query::all(FEED_ITEM)
+        };
+        for item in self.docs.query(q).await? {
+            let link = item.data.get("link").and_then(Value::as_str).unwrap_or("").to_string();
+            if let Err(why) = self.article_of(&item.id, &link).await {
+                log::info!("feedd: no full article from {link}: {why}");
+            }
+        }
+        Ok(())
+    }
+
+    /// `load_article`: fetch FeedItem `item`'s own web page and keep its main
+    /// article as the item's tree, because the user asked.
+    pub async fn load_article(&self, item: &str) -> Result<(), String> {
+        let q = Query {
+            filter: json!({"$id": item}).as_object().cloned().unwrap_or_default(),
+            limit: Some(1),
+            fields: vec!["link".into()],
+            ..Query::all(FEED_ITEM)
+        };
+        let doc = self.docs.query(q).await?.into_iter().next().ok_or("There's no such item.")?;
+        let link = doc.data.get("link").and_then(Value::as_str).unwrap_or("").to_string();
+        self.article_of(item, &link).await
+    }
+
+    /// Fetch `link`, item `item`'s page, have the worker find its article,
+    /// and keep it: `htmlTree` becomes the article (its pictures are fetched
+    /// again) and `fullArticle` is set. If that fails, `articleError` says
+    /// why, in words for the user, and the item keeps the feed's version.
+    async fn article_of(&self, item: &str, link: &str) -> Result<(), String> {
+        let r = self.fetch_article(link).await;
+        let patch = match &r {
+            Ok(tree) => json!({
+                "htmlTree": tree,
+                "fullArticle": true,
+                "articleError": null,
+                "htmlImages": null,
+                "htmlImagesTooBig": null,
+            }),
+            Err(why) => json!({"articleError": why}),
+        };
+        self.docs.update(item, patch.as_object().cloned().unwrap_or_default()).await?;
+        r.map(|_| ())
+    }
+
+    /// The article on page `link`, as a simple HTML tree.
+    async fn fetch_article(&self, link: &str) -> Result<Value, String> {
+        let link = link.trim();
+        let https = link.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
+        if !(https || is_http(link)) || link.len() > crate::rss::MAX_URL {
+            return Err("The item doesn't link to a web page.".into());
+        }
+        let req = Request {
+            url: fetch_url(link),
+            etag: None,
+            last_modified: None,
+            accept: Some(ACCEPT_PAGE.into()),
+            max_body: None,
+            user_agent: None,
+            progress: false,
+        };
+        let fetch = self.fetch.clone();
+        let fetched = tokio::task::spawn_blocking(move || fetch.fetch(&req))
+            .await
+            .unwrap_or_else(|e| Err(fetch::Error::Connect(e.to_string())));
+        let page = match fetched {
+            Ok(Fetched::Ok(r)) if r.status == 200 => r,
+            Ok(Fetched::Ok(r)) => return Err(status_words(r.status).replace("the feed", "the page")),
+            Ok(Fetched::NotModified) => return Err("The server's answer didn't make sense.".into()),
+            Err(e) => return Err(words(&e).replace("The feed", "The page")),
+        };
+        let read = self.read.clone();
+        let url = format!("{}{}", crate::worker::ARTICLE, page.url);
+        let parsed = tokio::task::spawn_blocking(move || read(&url, &page.body))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        match parsed {
+            Ok(p) => p.article.ok_or_else(|| "The article is too long to keep.".to_string()),
+            Err(why) => {
+                log::info!("feedd: reader mode found nothing in {link}: {why}");
+                Err("Couldn't find the article on its page.".into())
+            }
+        }
+    }
+
     /// Fetch picture `url` of FeedItem `item`, one too big to fetch unasked
     /// (listed in its `htmlImagesTooBig`), because the user asked: up to
     /// [`webimage::MAX_ASKED_BYTES`]. Once it's kept it moves to the item's
@@ -867,6 +1057,176 @@ mod tests {
 
     fn data(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()
+    }
+
+    fn page(title: &str) -> String {
+        let para = "<p>The tram crossed the river at dawn, its bell ringing over the water as the city woke. Riders leaned on the rail to watch the mist lift off the old docks, and the driver slowed for the curve by the mill.</p>";
+        format!(
+            "<html><head><title>{title}</title></head><body><nav><a href='/'>Home</a> <a href='/about'>About</a></nav>\
+             <article><h1>{title}</h1>{}<p><img src='/img/full.jpg' alt='dawn'></p></article>\
+             <footer>Copyright Tram Notes. <a href='/privacy'>Privacy</a></footer></body></html>",
+            para.repeat(6)
+        )
+    }
+
+    fn html_page(web: &Web, url: &str, html: &str) {
+        let r =
+            Response { status: 200, url: url.into(), body: html.as_bytes().to_vec(), ..Response::default() };
+        web.serve(url, Ok(Fetched::Ok(r)));
+    }
+
+    fn tree_text(v: &Value) -> String {
+        let doc = simplehtml::Doc::deserialize(v).unwrap();
+        doc.nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                simplehtml::Kind::Text(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    const SHORT: &str = "<rss><channel><title>Tram Notes</title>\
+        <item><guid>1</guid><title>Dawn crossing</title><link>https://tram.example/dawn</link><description>Just a teaser.</description></item>\
+        <item><guid>2</guid><title>Gone</title><link>https://tram.example/gone</link><description>Another teaser.</description></item>\
+        </channel></rss>";
+
+    #[tokio::test]
+    async fn a_full_article_is_fetched_when_asked() {
+        let web = Arc::new(Web::default());
+        web.rss("https://tram.example/feed.xml", SHORT);
+        html_page(&web, "https://tram.example/dawn", &page("Dawn crossing"));
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://tram.example/feed.xml"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let find =
+            |its: &[Map<String, Value>], key: &str| its.iter().find(|i| i["key"] == key).cloned().unwrap();
+        let ids: HashMap<String, String> = e
+            .docs
+            .query(Query::all(FEED_ITEM))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.data["key"].as_str().unwrap().to_string(), d.id))
+            .collect();
+        // Not fetched unasked.
+        assert!(!web.asked.lock().unwrap().iter().any(|r| r.url == "https://tram.example/dawn"));
+
+        e.load_article(&ids["1"]).await.unwrap();
+        let it = find(&items(&e).await, "1");
+        assert_eq!(it["fullArticle"], true);
+        let text = tree_text(&it["htmlTree"]);
+        assert!(text.contains("mist lift off the old docks"), "{text}");
+        assert!(!text.contains("Privacy") && !text.contains("Just a teaser"), "{text}");
+        assert_eq!(picture_srcs(&it["htmlTree"]), ["https://tram.example/img/full.jpg"]);
+
+        // The feed lists it unchanged: the article stays.
+        e.refresh(None, true).await.unwrap();
+        let it = find(&items(&e).await, "1");
+        assert_eq!(it["fullArticle"], true);
+        assert!(tree_text(&it["htmlTree"]).contains("old docks"));
+
+        // A page that can't be had: the error is kept, the teaser stays.
+        let why = e.load_article(&ids["2"]).await.unwrap_err();
+        let it = find(&items(&e).await, "2");
+        assert_eq!(it["articleError"], why.as_str());
+        assert!(it.get("fullArticle").is_none());
+        assert!(tree_text(&it["htmlTree"]).contains("Another teaser"));
+
+        // The feed changes the item: back to the feed's version.
+        web.rss("https://tram.example/feed.xml", &SHORT.replace("Just a teaser.", "A new teaser."));
+        e.refresh(None, true).await.unwrap();
+        let it = find(&items(&e).await, "1");
+        assert!(it.get("fullArticle").is_none());
+        assert!(tree_text(&it["htmlTree"]).contains("A new teaser"));
+    }
+
+    #[tokio::test]
+    async fn a_feed_with_full_articles_gets_them_for_new_items() {
+        let web = Arc::new(Web::default());
+        web.rss("https://tram.example/feed.xml", SHORT);
+        html_page(&web, "https://tram.example/dawn", &page("Dawn crossing"));
+        html_page(&web, "https://tram.example/gone", "<html><body><p>Hi.</p></body></html>");
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        e.docs
+            .create(FEED, data(json!({"url": "https://tram.example/feed.xml", "fullArticles": true})))
+            .await
+            .unwrap();
+        e.refresh(None, false).await.unwrap();
+        let its = items(&e).await;
+        let dawn = its.iter().find(|i| i["key"] == "1").unwrap();
+        assert_eq!(dawn["fullArticle"], true);
+        let gone = its.iter().find(|i| i["key"] == "2").unwrap();
+        assert_eq!(gone["articleError"], "Couldn't find the article on its page.");
+        // Neither is fetched again.
+        let pages = || {
+            web.asked
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.url.ends_with("/dawn") || r.url.ends_with("/gone"))
+                .count()
+        };
+        let before = pages();
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(pages(), before);
+    }
+
+    const OPML: &str = r#"<opml version="2.0"><body><outline text="Folder">
+<outline text="Tram" xmlUrl="https://tram.example/feed.xml"/>
+<outline text="Go" title="The Go Blog" xmlUrl="https://go.dev/blog/feed.atom"/></outline>
+<outline text="Old" xmlUrl="http://old.example/rss/"/></body></opml>"#;
+
+    async fn feed_urls(e: &Engine<StoreDocs>) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = e
+            .docs
+            .query(Query::all(FEED))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|d| {
+                let s = |k: &str| d.data.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                (s("url"), s("title"))
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[tokio::test]
+    async fn an_opml_list_subscribes_to_new_feeds_only() {
+        let web = Arc::new(Web::default());
+        let e = engine(web, Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://old.example/rss"}))).await.unwrap();
+        let r = e.import_opml(OPML.into()).await.unwrap();
+        assert_eq!((r.found, r.added), (3, 2));
+        assert_eq!(
+            feed_urls(&e).await,
+            [
+                ("https://go.dev/blog/feed.atom".into(), "The Go Blog".into()),
+                ("https://old.example/rss".into(), String::new()),
+                ("https://tram.example/feed.xml".into(), "Tram".into()),
+            ]
+        );
+        // Again: nothing new.
+        assert_eq!(e.import_opml(OPML.into()).await.unwrap().added, 0);
+        assert!(e.import_opml("<rss><channel/></rss>".into()).await.is_err());
+        assert!(e.import_opml("nonsense".into()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_feed_whose_address_is_a_list_becomes_its_feeds() {
+        let web = Arc::new(Web::default());
+        web.rss("https://me.example/subscriptions.opml", OPML);
+        let e = engine(web, Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://me.example/subscriptions.opml"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let urls: Vec<String> = feed_urls(&e).await.into_iter().map(|(u, _)| u).collect();
+        assert_eq!(
+            urls,
+            ["http://old.example/rss/", "https://go.dev/blog/feed.atom", "https://tram.example/feed.xml"]
+        );
     }
 
     #[tokio::test]

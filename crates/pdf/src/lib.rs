@@ -9,6 +9,8 @@
 //! is what turns that into one failed file (see `docs/spikes.md`, Spike H).
 
 mod outline;
+pub mod picture;
+mod sheet;
 mod strings;
 mod text;
 
@@ -23,6 +25,7 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{RenderCache, RenderSettings};
 
 pub use outline::OutlineItem;
+pub use sheet::{DrawnSheet, Sheet};
 pub use text::Line;
 
 /// Why a PDF couldn't be opened.
@@ -101,6 +104,15 @@ impl Document {
         text::page_lines(&self.pdf, index)
     }
 
+    /// Whether page `index` is turned (`/Rotate`), so its text's boxes, which
+    /// are in the page's own space, aren't where it's shown.
+    pub fn page_turned(&self, index: usize) -> bool {
+        self.pdf
+            .pages()
+            .get(index)
+            .is_some_and(|p| !matches!(p.rotation(), hayro::hayro_syntax::page::Rotation::None))
+    }
+
     /// Page `index`'s text, a line to a line.
     pub fn page_text(&self, index: usize) -> Option<String> {
         let lines = self.page_lines(index)?;
@@ -163,6 +175,13 @@ mod tests {
         let lines = doc.page_lines(0).unwrap();
         assert!(lines[0].y0 < lines[1].y0, "top to bottom: {:?}", (lines[0].y0, lines[1].y0));
         assert!((lines[0].x0 - 72.0).abs() < 1.0, "boxes are in points: {}", lines[0].x0);
+        for l in &lines {
+            assert_eq!(l.xs.len(), l.text.chars().count(), "a start for each character of {:?}", l.text);
+            assert!(l.xs.windows(2).all(|w| w[0] < w[1]), "left to right: {:?}", l.xs);
+            assert!((l.xs[0] - l.x0).abs() < 0.01 && *l.xs.last().unwrap() < l.x1);
+        }
+        assert!(!doc.page_turned(0));
+        assert!(doc.page_turned(2), "the last page is turned");
 
         let outline = doc.outline(100);
         let got: Vec<(&str, Option<u32>, u32)> =

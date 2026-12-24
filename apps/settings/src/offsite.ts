@@ -2,7 +2,7 @@
 // typed back, the upload rates offered, and lines about the last backup and one in
 // progress. The UI is in main.ts (backupSection).
 
-import type { OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
+import type { BackupPlace, OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */
@@ -46,6 +46,14 @@ export function limitFrom(label: string): number | undefined {
   return LIMITS.find(([, l]) => l === label)?.[0];
 }
 
+/** How the backups in a place are, in a line; `when` formats a time. */
+export function backupPlaceLine(p: BackupPlace, when: (ms: number) => string): string {
+  const name = p.place === "drive" ? "USB drive" : "Backup server";
+  if (p.good == null) return `${name}: none yet`;
+  const tested = p.restored == null ? "" : ` · test restore worked ${when(p.restored)}`;
+  return `${name}: ${when(p.good)}${tested}`;
+}
+
 /** The last offsite backup, in a line; `when` and `size` format a time and bytes. */
 export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, size: (n: number) => string): string {
   const files = countText(last.blobs, "file", "files");
@@ -54,8 +62,31 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
 }
 
-/** The document types the sync switch syncs. */
-export const SYNC_TYPES: readonly string[] = ["Todo"];
+/** What can sync, each with a switch: a name and its document types. To-dos are the
+ * Todo app's to-dos, projects and areas; notes are what the Editor edits; the
+ * library is everything with a file, which the other devices download when it's opened;
+ * a file sent here is imported once (backupd's incoming.rs). */
+export const SYNC_KINDS = [
+  { label: "Sync to-dos", types: ["Todo", "Project", "Area"] },
+  { label: "Sync notes", types: ["TextDocument"] },
+  { label: "Sync photos, videos, music and documents", types: ["Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"] },
+  { label: "Import files sent from my other computers", types: ["SentFile"] },
+] as const;
+
+/** Whether everything `kind` covers is syncing. */
+export function kindSyncs(s: SyncStatus | null, kind: (typeof SYNC_KINDS)[number]): boolean {
+  return (s?.on ?? false) && kind.types.every((t) => s?.types.includes(t));
+}
+
+/** What to ask backupd for to turn `kind` on or off, leaving the others as they
+ * are: sync is on while anything syncs. Turning the last one off keeps its types,
+ * so what's deleted meanwhile is still deleted elsewhere once it's back on. */
+export function syncChange(s: SyncStatus | null, kind: (typeof SYNC_KINDS)[number], on: boolean): { on: boolean; types: string[] } {
+  const mine: readonly string[] = kind.types;
+  const others = (s?.on ? s.types : []).filter((t) => !mine.includes(t));
+  const types = on ? [...others, ...mine] : others;
+  return types.length > 0 ? { on: true, types } : { on: false, types: [...(s?.types ?? [])] };
+}
 
 /** Sync with the vault's other devices, in a line; `when` formats a time. */
 export function syncLine(s: SyncStatus, when: (ms: number) => string): string {
@@ -74,4 +105,12 @@ export function progressLine(p: Progress, size: (n: number) => string): string {
   if (!p.total) return "Backing up offsite: looking for what changed…";
   const pct = Math.floor((100 * p.done) / p.total);
   return `Backing up offsite: ${pct}% (${size(p.done)} of ${size(p.total)})`;
+}
+
+/** What the recovery code is for, and whether it needs checking to reset passwords. */
+export function recoveryCodeText(resetsPasswords: boolean): string {
+  const what = "The twelve words shown when the backup server was set up get your backups back on a new device";
+  return resetsPasswords
+    ? `${what}, and reset a forgotten passphrase for your saved passwords.`
+    : `${what}. Check them once, and they can also reset a forgotten passphrase for your saved passwords.`;
 }

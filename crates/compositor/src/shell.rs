@@ -34,9 +34,12 @@ const PREVIOUS: NodeId = 21;
 const PLAY: NodeId = 22;
 const NEXT: NodeId = 23;
 const PLAYING: NodeId = 24;
-const SHARING: NodeId = 25;
+pub(crate) const SHARING: NodeId = 25;
 /// The sharing indicator's width; it sits left of the frame-time readout.
 const SHARING_W: f32 = 150.0;
+/// The notice that backups need looking at; left of the sharing indicator.
+const BACKUP: NodeId = 32;
+const BACKUP_W: f32 = 130.0;
 /// The media control's nodes, in order along the bar.
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
 /// Where the media control starts: after the workspace buttons, or the launcher
@@ -57,6 +60,8 @@ pub enum Action {
     Workspace(u32),
     Media(media::Action),
     StopSharing,
+    /// Open Settings at Backup.
+    Backup,
     /// Restore this minimized window (a root child).
     Restore(NodeId),
 }
@@ -123,6 +128,12 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
     );
     add(
         scene,
+        BACKUP,
+        NodeKind::Button,
+        json!({"x": w - 404.0 - SHARING_W - BACKUP_W, "y": 3, "w": BACKUP_W, "h": 24, "label": "Check backups", "icon": "circle-alert", "size": 12, "hidden": true}),
+    );
+    add(
+        scene,
         CLOCK,
         NodeKind::Text,
         json!({"x": w - 62.0, "y": 7, "w": 54, "h": 18, "text": "", "size": 13, "weight": "bold", "color": "$text", "align": "center"}),
@@ -179,15 +190,28 @@ pub fn set_sharing(scene: &mut Scene, label: Option<&str>) {
     }
 }
 
+/// Show the notice that backups need looking at, or hide it.
+pub fn set_backup_notice(scene: &mut Scene, show: bool) {
+    if scene.node(BACKUP).is_some() && shown(scene, BACKUP) != show {
+        scene.apply(SceneOp::Set { id: BACKUP, props: props(json!({"hidden": !show})) });
+    }
+}
+
+fn shown(scene: &Scene, id: NodeId) -> bool {
+    scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
+}
+
 /// Show an entry for each of `windows` (minimized windows' frames, and titles),
-/// up to [`MAX_MINIMIZED`], in a row ending left of the sharing indicator, on a bar
-/// `w` wide. Entries for windows no longer given go.
+/// up to [`MAX_MINIMIZED`], in a row ending left of the sharing indicator (and of
+/// the backup notice, while it's there), on a bar `w` wide. Entries for windows no longer given go.
 pub fn set_minimized(scene: &mut Scene, w: f32, windows: &[(NodeId, String)]) {
     if scene.node(TOP_BAR).is_none() {
         return;
     }
     let shown = windows.len().min(MAX_MINIMIZED);
-    let right = w - 404.0 - SHARING_W;
+    let notice =
+        if scene.node(BACKUP).is_some() && self::shown(scene, BACKUP) { BACKUP_W + 4.0 } else { 0.0 };
+    let right = w - 404.0 - SHARING_W - notice;
     for (i, (frame, title)) in windows.iter().take(shown).enumerate() {
         let x = right - (shown - i) as f32 * (MINIMIZED_W + MINIMIZED_GAP);
         add(
@@ -221,11 +245,12 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     if hit(LAUNCHER) {
         return Some(Action::Launcher);
     }
-    let shown = |id: NodeId| {
-        scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
-    };
+    let shown = |id: NodeId| shown(scene, id);
     if shown(SHARING) && hit(SHARING) {
         return Some(Action::StopSharing);
+    }
+    if shown(BACKUP) && hit(BACKUP) {
+        return Some(Action::Backup);
     }
     for id in (0..MAX_MINIMIZED as NodeId).map(|i| FIRST_MINIMIZED + i) {
         if hit(id)
@@ -259,22 +284,31 @@ pub fn launcher_rect(scene: &Scene) -> Rect {
 /// device's own local time without one.
 pub fn clock_text(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>) -> String {
     let secs = now.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let local = secs + zone.map_or_else(|| local_offset(secs), |z| zone_offset(z, secs));
+    let local = secs + utc_offset(now, zone);
     let minutes = local.div_euclid(60);
     format!("{:02}:{:02}", minutes.div_euclid(60).rem_euclid(24), minutes.rem_euclid(60))
 }
 
-/// The time zone called `name` (an IANA name, such as `Europe/Paris`): from
-/// /usr/share/zoneinfo, or jiff's built-in copy of the database where a device
-/// has none (images before tzdata was added).
+/// The time zone called `name` (an IANA name, such as `Europe/Paris`), from
+/// jiff's built-in copy of the database, as app-host's Intl does. Never the
+/// system's zoneinfo: on the device image its regions are symlinks (`Europe` to
+/// `posix/Europe`), which jiff takes for files, so it finds no zone in them.
 pub fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
-    match jiff::tz::TimeZone::get(name) {
+    static ZONES: std::sync::OnceLock<jiff::tz::TimeZoneDatabase> = std::sync::OnceLock::new();
+    match ZONES.get_or_init(jiff::tz::TimeZoneDatabase::bundled).get(name) {
         Ok(z) => Some(z),
         Err(e) => {
             log::warn!("shell: no time zone {name:?}, showing the device's own: {e}");
             None
         }
     }
+}
+
+/// The offset from UTC at `now` of `zone`, or of the device's own time zone
+/// without one, in seconds.
+pub fn utc_offset(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>) -> i64 {
+    let secs = now.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    zone.map_or_else(|| local_offset(secs), |z| zone_offset(z, secs))
 }
 
 /// `zone`'s offset from UTC at `secs`, in seconds.
@@ -323,7 +357,7 @@ mod tests {
     fn the_clock_shows_the_chosen_time_zone() {
         // 2026-07-01 12:00 UTC: summer in both.
         let noon = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_782_907_200);
-        let la = zone_named("America/Los_Angeles").expect("the zoneinfo database");
+        let la = zone_named("America/Los_Angeles").expect("the built-in database");
         let kolkata = zone_named("Asia/Kolkata").unwrap();
         assert_eq!(clock_text(noon, Some(&la)), "05:00");
         assert_eq!(clock_text(noon, Some(&kolkata)), "17:30");

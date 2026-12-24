@@ -32,6 +32,16 @@ impl Desktop {
         self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
     }
 
+    /// The top bar's word on who else sees the screen or controls it.
+    pub(super) fn show_sharing(&mut self) {
+        let label = match (self.sharing.indicator(), self.controlled()) {
+            (shared, false) => shared,
+            (None, true) => Some("● Controlled"),
+            (Some(_), true) => Some("● Shared, controlled"),
+        };
+        shell::set_sharing(&mut self.scene, label);
+    }
+
     // --- Sleep ---------------------------------------------------------------------
 
     /// Whether the display sleeps: the backends draw nothing and turn it off.
@@ -45,6 +55,8 @@ impl Desktop {
         self.close_menu();
         if self.sleep.sleep(Instant::now()) {
             log::info!("desktop: asleep");
+            // Asleep, the device may be left alone: lock the password vault.
+            self.request(None, protocol::passwords::SERVICE, protocol::passwords::method::LOCK, Value::Null);
             // So the hosted backend draws its black frame.
             self.scene.mark_dirty();
         }

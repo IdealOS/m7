@@ -47,6 +47,20 @@ pub fn set_worker(program: PathBuf) {
 pub struct Tree {
     pub doc: Value,
     pub pictures: Vec<(String, Vec<u8>)>,
+    /// What the HTML lost to normalizing, as the worker says (untrusted: see
+    /// [`crate::tally`], which counts it only by names it knows).
+    pub dropped: Vec<simplehtml::Dropped>,
+}
+
+/// The most things lost the worker's answer is read for.
+pub const MOST_DROPPED: usize = 1024;
+
+/// What the worker answers: the tree, and what normalizing left out.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Answer<D> {
+    pub doc: D,
+    #[serde(default)]
+    pub dropped: Vec<simplehtml::Dropped>,
 }
 
 /// `html` as a simple HTML tree, or None if there's no worker, it failed, or
@@ -112,14 +126,18 @@ fn run(program: &Path, html: &str) -> Result<Option<Tree>, String> {
     if out.len() > MAX_OUTPUT_BYTES {
         return Ok(None);
     }
-    kept(checked(&out)?)
+    let (doc, dropped) = checked(&out)?;
+    Ok(kept(doc)?.map(|t| Tree { dropped, ..t }))
 }
 
 /// The worker's answer, if it's a valid tree.
-fn checked(out: &[u8]) -> Result<simplehtml::Doc, String> {
-    let doc: simplehtml::Doc = serde_json::from_slice(out).map_err(|e| format!("it said nonsense: {e}"))?;
-    doc.validate(&simplehtml::Limits::default()).map_err(|e| format!("its tree: {e}"))?;
-    Ok(doc)
+fn checked(out: &[u8]) -> Result<(simplehtml::Doc, Vec<simplehtml::Dropped>), String> {
+    let a: Answer<simplehtml::Doc> =
+        serde_json::from_slice(out).map_err(|e| format!("it said nonsense: {e}"))?;
+    a.doc.validate(&simplehtml::Limits::default()).map_err(|e| format!("its tree: {e}"))?;
+    let mut dropped = a.dropped;
+    dropped.truncate(MOST_DROPPED);
+    Ok((a.doc, dropped))
 }
 
 /// `doc` with its `data:` pictures taken out, if it's then small enough to
@@ -131,7 +149,7 @@ fn kept(mut doc: simplehtml::Doc) -> Result<Option<Tree>, String> {
         return Ok(None);
     }
     let doc = serde_json::from_slice(&json).map_err(|e| e.to_string())?;
-    Ok(Some(Tree { doc, pictures }))
+    Ok(Some(Tree { doc, pictures, dropped: Vec::new() }))
 }
 
 /// Take the `data:` pictures out of `doc`, naming each by a made-up Content-ID
@@ -163,11 +181,15 @@ mod tests {
 
     #[test]
     fn a_tree_is_checked_before_its_kept() {
-        let doc =
-            serde_json::to_vec(&simplehtml::normalize("<p>Hi <a href='https://x.example'>there</a></p>"))
-                .unwrap();
-        let v = checked(&doc).unwrap();
+        let doc = simplehtml::normalize("<p>Hi <a href='https://x.example'>there</a></p>");
+        let answer = |dropped| serde_json::to_vec(&Answer { doc: &doc, dropped }).unwrap();
+        let (v, dropped) = checked(&answer(Vec::new())).unwrap();
         assert_eq!(v.links, ["https://x.example"]);
+        assert!(dropped.is_empty());
+        // What it says was left out is read only so far.
+        let many = vec![simplehtml::Dropped::Property("x".into()); MOST_DROPPED + 50];
+        assert_eq!(checked(&answer(many)).unwrap().1.len(), MOST_DROPPED);
+        assert!(checked(&serde_json::to_vec(&doc).unwrap()).is_err(), "a tree alone isn't an answer");
         assert!(checked(b"{\"version\": 1}").is_err());
         assert!(checked(b"not json").is_err());
     }

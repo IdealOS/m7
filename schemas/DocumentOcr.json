@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/DocumentOcr",
+  "title": "DocumentOcr",
+  "description": "What modeld's OCR did with one Document: which pages it read text from pictures of, or why it read none. There is one for each Document modeld has looked at, so it never looks at one twice; delete it to have the Document looked at again.",
+  "type": "object",
+  "required": ["document", "status"],
+  "properties": {
+    "document": { "x-kind": "link", "description": "The Document this is about." },
+    "status": {
+      "enum": ["done", "not-needed", "failed"],
+      "description": "done: the pages listed were read, each into a DocumentText with ocr set. not-needed: the PDF has its own text, or is locked. failed: it couldn't be read; error says why."
+    },
+    "pages": {
+      "type": "array",
+      "description": "The pages read, from 1, in order.",
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "skipped": { "type": "integer", "minimum": 0, "description": "Pages that needed reading but weren't, past the most one document may have read." },
+    "engine": { "type": "string", "description": "The OCR engine and its version, so a better one can read the document again." },
+    "error": { "type": "string" },
+    "seconds": { "type": "number", "minimum": 0, "description": "How long it took." }
+  }
+}

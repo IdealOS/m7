@@ -9,11 +9,15 @@
 # login key (tools/setup-pi-runner sets one up). It runs only at night, when nobody
 # is using the Pi, or from Run workflow on the Actions page. If the runner is
 # offline the run waits for it, and GitHub gives up after a day.
+#
+# There's no `schedule:` here: GitHub starts scheduled runs late, sometimes many
+# hours late (a 3 AM run once started at 8 PM). Instead a launchd agent on the
+# runner's Mac, which tools/setup-pi-runner installs, starts this workflow at 3 AM
+# local time, and only between 2 and 6 AM, so a Mac that slept through 3 AM doesn't
+# start it when it wakes in the morning.
 name: Pi nightly
 
 on:
-  schedule:
-    - cron: "0 11 * * *" # 11:00 UTC: 3 AM Pacific (4 AM in summer)
   workflow_dispatch:
 
 permissions:

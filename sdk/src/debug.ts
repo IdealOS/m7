@@ -1,12 +1,14 @@
 // Debug names: which of the app's functions made each node, read off the call
 // stack, so the layout inspector can say `threadRow` where it would otherwise
-// say `hstack #212`; and where in the bundle the call that made it is, so an
-// edit made in the inspector can be saved back to the source (tools/ui-save.ts).
+// say `hstack #212`; and where the call that made it is (in the app's source
+// file, or in its bundle), so an edit made in the inspector can be saved back to
+// the source (tools/ui-save.ts).
 //
 // The SDK's own frames are skipped: each SDK module that makes nodes or calls the
 // app back marks where its code starts and ends (`here()` at the top, `sdkCode`
-// at the bottom). That works the same in a bundle, where esbuild keeps each module
-// in one piece, and in Node's tests, where each module is a file of its own.
+// at the bottom). That works the same when each module is a file of its own (as
+// app-host runs apps, and in Node's tests) and in a bundle, where esbuild kept
+// each module in one piece.
 
 type Frame = { name: string | null; file: string | null; line: number; col: number };
 
@@ -34,7 +36,11 @@ export type Origin = { name?: string; at?: string };
  * Where a node being made comes from, read off the stack past the SDK's frames.
  *
  * `at` is the first of the app's frames: the call that made the node (`label(`
- * in `label({ text: "Hi" })`), as `LINE:COL` in its file (the app's bundle), or
+ * in `label({ text: "Hi" })`). An app run from its sources (each file a module,
+ * named by its path from the repository) gives `FILE:LINE:COL`, such as
+ * `apps/music/src/views.ts:12:5`: the place in the TypeScript itself, since
+ * app-host blanks the types out without moving anything. A bundle gives
+ * `LINE:COL` in the bundle, which its source map leads back to the source; and
  * `LINE` where there's no column.
  *
  * `name` is the first named function: anonymous functions and native ones
@@ -43,18 +49,40 @@ export type Origin = { name?: string; at?: string };
  * anonymous function given to `openWindow`), there's no name.
  */
 export function origin(): Origin {
+  const stack = new Error().stack ?? "";
+  let made = origins.get(stack);
+  if (!made) {
+    if (origins.size >= MOST_ORIGINS) origins.clear();
+    origins.set(stack, (made = originOf(stack)));
+  }
+  return made;
+}
+
+/** What each stack came to: most nodes are made where others were (the rows of a
+ * list, say), and reading a stack takes about as long as all the rest of making one. */
+const origins = new Map<string, Origin>();
+const MOST_ORIGINS = 1000;
+
+/** The origin an Error's `stack` leads to, read past the SDK's frames. */
+export function originOf(stack: string): Origin {
   let at: string | undefined;
-  for (const f of frames(new Error().stack ?? "")) {
+  for (const f of frames(stack)) {
     const ours = f.file !== null && sdk.some((r) => r.file === f.file && f.line >= r.from && f.line <= r.to);
     if (ours) {
       if (at !== undefined) return { at };
       continue;
     }
     if (f.file === null) continue;
-    at ??= f.col > 0 ? `${f.line}:${f.col}` : `${f.line}`;
+    at ??= `${sourceFile(f.file)}${f.col > 0 ? `${f.line}:${f.col}` : `${f.line}`}`;
     if (f.name) return { name: f.name, at };
   }
   return at === undefined ? {} : { at };
+}
+
+/** `FILE:` for a frame in one of the app's own source modules (`apps/x/src/main.ts`),
+ * nothing for one in a bundle or a URL (Node's tests). */
+function sourceFile(file: string): string {
+  return /\.m?ts$/.test(file) && !file.includes(":") && !file.startsWith("/") ? `${file}:` : "";
 }
 
 /**

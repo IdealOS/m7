@@ -3,9 +3,10 @@
 # and help page costs to normalize, keep, parse, lay out and draw) on a dev
 # image, and save the report under image/output/reports.
 #
-# Usage: tools/pi-html-bench HOST [PORT] [--runs N] [--no-build]
+# Usage: tools/pi-html-bench HOST [PORT] [--runs N] [--threads N] [--trace] [--no-build]
 #   tools/pi-html-bench 192.168.86.51
 #   tools/pi-html-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
+#   tools/pi-html-bench 192.168.86.51 --threads 3   (adds the threading prototypes, #480)
 #
 # It builds this checkout's html-bench in the build VM (as tools/deploy-one does)
 # and pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces
@@ -14,18 +15,27 @@
 # column then shares the GPU with the screen). It leaves
 # /data/<branch>/bin/html-bench and the reports under /data/<branch>/html-bench.
 #
+# Then it adds what each quad shader compiled to on the device's GPU (html-bench
+# --shaders with Mesa's V3D_DEBUG=shaderdb, through tools/shader-stats.ts): on the
+# Pi 4, one on 2 threads, not 4, is slower for every pixel it draws. On a GPU
+# other than V3D (QEMU) there are no numbers and the report has no such table.
+#
 # It times a benchmark, so on a real device it needs this checkout's exclusive
 # lease first (tools/pi-claim). A run takes under a minute.
 set -eu
 . "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-html-bench HOST [PORT] [--runs N] [--no-build]}"
+HOST="${1:?usage: tools/pi-html-bench HOST [PORT] [--runs N] [--threads N] [--trace] [--no-build]}"
 shift
 PORT=22
 RUNS=
+THREADS=
+TRACE=
 BUILD=1
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
+	--threads) THREADS="${2:?--threads needs a number}"; shift ;;
+	--trace) TRACE=1 ;;
 	--no-build) BUILD= ;;
 	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
 	*) PORT="$1" ;;
@@ -33,6 +43,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$RUNS" in *[!0-9]* | 0) echo "--runs must be a positive number"; exit 2 ;; esac
+case "$THREADS" in *[!0-9]* | 0) echo "--threads must be a positive number"; exit 2 ;; esac
 . "$REPO/tools/_device.sh"
 require_lease exclusive
 
@@ -62,6 +73,8 @@ echo "Pushed html-bench ($sum) to $HOST:$DIR/bin."
 STAMP="$(date +%Y%m%d-%H%M%S)"
 ARGS=""
 [ -n "$RUNS" ] && ARGS="--runs $RUNS"
+[ -n "$THREADS" ] && ARGS="$ARGS --threads $THREADS"
+[ -n "$TRACE" ] && ARGS="$ARGS --trace"
 mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/html-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
 {
@@ -72,6 +85,9 @@ OUT="$REPO/image/output/reports/html-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-
 } | tee "$OUT.md"
 status=$(cat "$OUT.status")
 rm -f "$OUT.status"
+# Mesa's shader cache off, so that it compiles, and prints, every shader.
+remote "cd /tmp && QUAD_SHADER_NAMES=1 MESA_SHADER_CACHE_DISABLE=true V3D_DEBUG=shaderdb '$DIR/bin/html-bench' --shaders 2>&1" |
+	node "$REPO/tools/shader-stats.ts" | tee -a "$OUT.md" || echo "No quad shader numbers: html-bench --shaders failed."
 remote "cp /dev/stdin '$DIR/html-bench/$STAMP.md'" <"$OUT.md" || true
 echo "Saved $OUT.md (also on the device in $DIR/html-bench)."
 echo "Left on $HOST: $DIR/bin/html-bench and $DIR/html-bench/."

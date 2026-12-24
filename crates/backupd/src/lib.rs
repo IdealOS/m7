@@ -1,12 +1,11 @@
 //! The `backup` service: backs the database and its blobs up to a USB drive, and
 //! restores them (see [`protocol::backup`] for the methods and the drive's layout).
 //!
-//! backupd asks dbd for a fresh snapshot, then writes it to the drive as a
-//! database file, with the blobs it records ([`set`]); blob files and snapshots
-//! are read straight from dbd's directories (snapshots through
-//! [`::db::Snapshots::export`]). Restoring copies the blobs back into dbd's blob
-//! directory, puts the backup's database in dbd's snapshot directory, and asks dbd
-//! to restore it.
+//! A backup is the documents, but for mail, in a file of its own, and the blobs they
+//! refer to ([`set`]). backupd reads both straight from dbd's directory, the database
+//! through a read-only connection beside dbd's. Restoring copies the blobs back into
+//! dbd's blob directory and the file into its restore points directory, and asks dbd
+//! to go back to it.
 //!
 //! It looks for drives every [`POLL`] ([`drives`]). When a backup drive appears it
 //! backs up if this device's newest backup there is over [`ON_PLUG_IN`] old, and
@@ -18,12 +17,18 @@
 //! `offsite_setup`: daily while [`Config::automatic`], and on `offsite_back_up`. An
 //! offsite backup runs beside a USB one; one offsite backup runs at a time.
 //!
+//! Some of each backup is read back once it's written. The newest server backup is
+//! restored weekly as a test, and [`health`] says when a place's backups need the
+//! person: overdue, or not coming back whole.
+//!
 //! Through the same server and vault it syncs documents with the vault's other
 //! devices ([`offsite::sync`], #150): every [`SYNC_EVERY`] while sync is on
 //! (`sync_settings`), and on `sync_now`. Which types sync is dbd's to keep; the
 //! switch and the server cursor are kept here, beside the offsite record.
 
 pub mod drives;
+pub mod health;
+pub mod incoming;
 pub mod offsite;
 pub mod set;
 
@@ -35,12 +40,14 @@ use std::time::Duration;
 use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
-    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, SERVICE,
-    SyncRun, SyncSettingsParams, SyncStatus, code, method,
+    BackedUp, BackupStatus, BackupsResult, Busy, ComputersKey, Doing, Drive, DriveParams, GoBackToParams,
+    OffsiteBackedUp, OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams,
+    OffsiteStatus, OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
+    SyncSettingsParams, SyncStatus, WentBack, code, method,
 };
-use protocol::bus::code as bus_code;
-use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
+use protocol::bus::{Sender, code as bus_code};
+use protocol::db::{self, StatsResult};
+use protocol::passwords::{self, RestoredVault};
 use protocol::progress::Progress;
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -49,6 +56,7 @@ use tokio::sync::Notify;
 
 use bus_client::service::{error, parse, to_value};
 use drives::Drives;
+use health::Kept;
 use set::BackupSet;
 
 /// How often backupd looks for drives.
@@ -59,13 +67,16 @@ pub const ON_PLUG_IN: Duration = Duration::from_secs(60 * 60);
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often sync runs while it's on.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
-/// How long dbd gets to snapshot or restore a large database.
+/// After an automatic test that couldn't be done, how long until the next try.
+const TEST_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long dbd gets to put every document back.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// What backupd needs to know.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Where dbd keeps its snapshots (`snapshots/`) and blobs (`blobs/`):
+    /// Where dbd keeps its database (`idealos.db`), blobs (`blobs/`) and restore points
+    /// (`points/`):
     /// `/data/db` on the device.
     pub db_dir: PathBuf,
     pub drives: Drives,
@@ -75,12 +86,18 @@ pub struct Config {
     /// Where backupd keeps its own files: the record of offsite uploads
     /// (`offsite.db`). `/data/backup` on the device.
     pub state_dir: PathBuf,
+    /// passwordsd's directory, whose vault is backed up as it is, sealed:
+    /// `/data/passwords` on the device.
+    pub passwords_dir: PathBuf,
     /// How hard the recovery code's key file is to open: [`backup_crypto::KdfParams::DEFAULT`]
     /// (about a second on a Pi 4) but in tests.
     pub kdf: backup_crypto::KdfParams,
     /// Let offsite backup use a plain `http://` server: tests only.
     pub allow_http: bool,
 }
+
+/// The setting the recovery code's reset key (its public half) is kept in.
+const RESET_KEY: &str = "reset_key";
 
 /// The shared state: what `status` answers.
 #[derive(Default)]
@@ -91,14 +108,25 @@ struct State {
     /// Drives plugged in at the last look: those that were there already don't
     /// count as just plugged in.
     seen: HashMap<String, u64>,
+    /// The change set of `status.went_back`, for undoing it.
+    went_back_set: Option<i64>,
     /// When the last automatic offsite backup started: another waits [`offsite::RETRY`].
     offsite_started: Option<std::time::Instant>,
+    /// The same for a test, which waits [`TEST_RETRY`].
+    test_started: Option<std::time::Instant>,
+    /// Drives whose last backup failed, and when: another waits [`offsite::RETRY`].
+    drive_failed: HashMap<String, std::time::Instant>,
+    /// What's remembered of USB drives and the server, once used.
+    drive: Option<Kept>,
+    server: Option<Kept>,
 }
 
 struct Service {
     bus: Client,
     config: Config,
     state: Mutex<State>,
+    /// When backupd started.
+    started: std::time::Instant,
     changed: Notify,
     /// Held while a drive is mounted: a drive can't be mounted twice at once.
     drive_lock: tokio::sync::Mutex<()>,
@@ -106,6 +134,8 @@ struct Service {
     offsite_lock: tokio::sync::Mutex<()>,
     /// Held during a sync round.
     sync_lock: tokio::sync::Mutex<()>,
+    /// Held while files sent from another computer are imported.
+    incoming_lock: tokio::sync::Mutex<()>,
 }
 
 impl From<offsite::Error> for BusError {
@@ -114,7 +144,9 @@ impl From<offsite::Error> for BusError {
             offsite::Error::Network(_) => code::UNREACHABLE,
             offsite::Error::Refused(_) => code::REFUSED,
             offsite::Error::Full(_) => code::FULL,
-            offsite::Error::Server(_) | offsite::Error::Local(_) => code::FAILED,
+            offsite::Error::Server(_) | offsite::Error::Damaged { .. } | offsite::Error::Local(_) => {
+                code::FAILED
+            }
         };
         error(c, e.to_string())
     }
@@ -141,7 +173,63 @@ impl Service {
     }
 
     fn status(&self) -> BackupStatus {
-        self.state.lock().expect("state lock").status.clone()
+        let s = self.state.lock().expect("state lock");
+        let mut status = s.status.clone();
+        let (drive, server) = (s.drive.as_ref(), s.server.as_ref());
+        status.places = health::places(drive, server, &status.offsite, now_ms(), self.started.elapsed());
+        status
+    }
+
+    /// Change what's remembered of USB drives or the server, here and on disk.
+    async fn remember(
+        &self,
+        key: &'static str,
+        of: fn(&mut State) -> &mut Option<Kept>,
+        f: impl FnOnce(&mut Option<Kept>),
+    ) {
+        let (before, after) = {
+            let mut s = self.state.lock().expect("state lock");
+            let kept = of(&mut s);
+            let before = *kept;
+            f(kept);
+            (before, *kept)
+        };
+        if before == after {
+            return;
+        }
+        self.changed.notify_one();
+        let path = self.offsite_record();
+        let saved = Self::blocking(move || Ok(offsite::state::State::open(&path)?.set_setting(key, &after)?));
+        if let Err(e) = saved.await {
+            log::error!("backupd: remembering how the backups are: {}", e.message);
+        }
+    }
+
+    /// Note the newest backup on any drive plugged in, so it's known once it's gone.
+    async fn note_drives(&self) {
+        let used: Vec<Option<i64>> = self
+            .state
+            .lock()
+            .expect("state lock")
+            .status
+            .drives
+            .iter()
+            .filter(|d| d.set_up)
+            .map(|d| d.last.as_ref().map(|b| b.taken))
+            .collect();
+        if used.is_empty() {
+            return;
+        }
+        let newest = used.into_iter().flatten().max();
+        self.remember(
+            "drive_kept",
+            |s| &mut s.drive,
+            |k| {
+                let k = k.get_or_insert(Kept { since: now_ms(), ..Kept::default() });
+                k.good = k.good.max(newest);
+            },
+        )
+        .await;
     }
 
     fn update(&self, f: impl FnOnce(&mut State)) {
@@ -206,6 +294,7 @@ impl Service {
         } else {
             self.state.lock().expect("state lock").seen = seen;
         }
+        self.note_drives().await;
         appeared
     }
 
@@ -235,6 +324,7 @@ impl Service {
                     *d = drive;
                 }
             });
+            self.note_drives().await;
         }
     }
 
@@ -300,6 +390,10 @@ impl Service {
         self.start(drive, Doing::BackingUp)?;
         let result = self.back_up_now(drive).await;
         self.finish(&result);
+        self.update(|s| match &result {
+            Ok(_) => drop(s.drive_failed.remove(drive)),
+            Err(_) => drop(s.drive_failed.insert(drive.to_owned(), std::time::Instant::now())),
+        });
         self.reinspect(drive).await;
         match &result {
             Ok(b) => log::info!(
@@ -314,24 +408,19 @@ impl Service {
     }
 
     async fn back_up_now(self: &Arc<Self>, drive: &str) -> Result<BackedUp, BusError> {
-        let device = self.device().await?;
-        let snap: SnapshotInfo = call(&self.bus, db::method::SNAPSHOT, json!({}), Some(DB_TIMEOUT)).await?;
         let id = drive.to_owned();
         let mut progress = self.progress();
         self.with_drive(move |this| {
             let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
-            let snapshots = ::db::Snapshots::new(this.config.db_dir.join("snapshots"))
-                .map_err(|e| error(code::FAILED, e.to_string()))?;
-            let written = set.back_up(
-                &snapshots,
-                &snap.name,
-                &device,
-                &this.config.db_dir.join("blobs"),
-                &mut progress,
-            )?;
-            let pruned = set.prune(&device, KEEP)?;
+            let (db, blobs) = (this.config.db_dir.join("idealos.db"), this.config.db_dir.join("blobs"));
+            let (mail, now) = (offsite::MAIL_TYPES.map(String::from), now_ms());
+            let again = ON_PLUG_IN.as_millis() as i64;
+            let passwords = this.passwords();
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: passwords.as_deref() };
+            let written = set.back_up(&source, &mail, now, again, &mut progress)?;
+            let pruned = set.prune(&written.backup.device, &mail, now)?;
             Ok(BackedUp {
                 backup: written.backup,
                 blobs_copied: written.blobs_copied,
@@ -340,6 +429,46 @@ impl Service {
             })
         })
         .await
+    }
+
+    /// The password vault, sealed, to back up. One that can't be read mustn't keep
+    /// everything else from being backed up.
+    fn passwords(&self) -> Option<Vec<u8>> {
+        passwordsd::backup::read(&self.config.passwords_dir.join("vault.db")).unwrap_or_else(|e| {
+            log::error!("backupd: saved passwords aren't in this backup: {e}");
+            None
+        })
+    }
+
+    /// Give passwordsd the vault `sealed` from a backup.
+    async fn restore_passwords(&self, sealed: &[u8]) -> PasswordsBack {
+        let file = format!("restore-{}.json", uuid::Uuid::now_v7());
+        let at = self.config.passwords_dir.join(&file);
+        let restored = match std::fs::write(&at, sealed) {
+            Ok(()) => self
+                .bus
+                .request(passwords::SERVICE, passwords::method::RESTORE, json!({"file": file}))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|v| serde_json::from_value::<RestoredVault>(v).map_err(|e| e.to_string())),
+            Err(e) => Err(e.to_string()),
+        };
+        let _ = std::fs::remove_file(&at);
+        match restored {
+            Ok(r) => PasswordsBack {
+                brought_back: r.brought_back,
+                problem: r.other_vault.then(|| {
+                    "This device has saved passwords of its own, so the backup's were left out.".into()
+                }),
+            },
+            Err(e) => {
+                log::error!("backupd: restoring saved passwords failed: {e}");
+                PasswordsBack {
+                    brought_back: 0,
+                    problem: Some(format!("The saved passwords couldn't be restored: {e}")),
+                }
+            }
+        }
     }
 
     async fn backups(self: &Arc<Self>, drive: &str) -> Result<BackupsResult, BusError> {
@@ -354,39 +483,101 @@ impl Service {
         .await
     }
 
-    async fn restore(self: &Arc<Self>, p: RestoreBackupParams) -> Result<RestoreResult, BusError> {
+    async fn restore(self: &Arc<Self>, p: RestoreBackupParams) -> Result<WentBack, BusError> {
         self.start(&p.drive, Doing::Restoring)?;
         let result = self.restore_now(&p).await;
         self.finish(&result);
         match &result {
-            Ok(_) => {
-                log::warn!("backupd: restored {} from {}", p.name, p.drive);
-                // The device may be another one now.
-                self.update(|s| s.device = None);
-                let device = self.device().await.unwrap_or_default();
-                log::info!("backupd: this device is {device}");
-                self.reinspect(&p.drive).await;
-            }
+            Ok(w) => log::warn!(
+                "backupd: restored {} from {}: {} documents put back, {} brought back, {} deleted",
+                p.name,
+                p.drive,
+                w.changed,
+                w.brought_back,
+                w.deleted
+            ),
             Err(e) => log::error!("backupd: restoring {} failed: {}", p.name, e.message),
         }
         result
     }
 
-    async fn restore_now(self: &Arc<Self>, p: &RestoreBackupParams) -> Result<RestoreResult, BusError> {
+    /// Go back to a restore point, for an app: dbd takes `go_back` only from system
+    /// services.
+    async fn go_back(self: &Arc<Self>, p: GoBackToParams) -> Result<WentBack, BusError> {
+        self.go_back_with(json!({"taken": p.taken})).await
+    }
+
+    /// dbd's `go_back` with `params`, remembered so it can be undone.
+    async fn go_back_with(self: &Arc<Self>, params: Value) -> Result<WentBack, BusError> {
+        let taken = params["taken"].as_i64().unwrap_or_default();
+        let done: db::GoBackResult = call(&self.bus, db::method::GO_BACK, params, Some(DB_TIMEOUT)).await?;
+        let went = WentBack {
+            taken,
+            changed: done.changed,
+            brought_back: done.brought_back,
+            deleted: done.deleted,
+            passwords: None,
+        };
+        // Having changed nothing, it leaves an earlier one to undo.
+        if done.change_set.is_some() {
+            self.update(|s| {
+                s.went_back_set = done.change_set;
+                s.status.went_back = Some(went.clone());
+            });
+        }
+        Ok(went)
+    }
+
+    async fn undo_go_back(self: &Arc<Self>) -> Result<(), BusError> {
+        let set = self.state.lock().expect("state lock").went_back_set;
+        let set = set.ok_or_else(|| error(code::NOT_FOUND, "there's nothing to undo"))?;
+        let _: Value =
+            call(&self.bus, db::method::UNDO, json!({"change_set": set}), Some(DB_TIMEOUT)).await?;
+        self.update(|s| {
+            // Not a newer one's, gone back to meanwhile.
+            if s.went_back_set == Some(set) {
+                (s.went_back_set, s.status.went_back) = (None, None);
+            }
+        });
+        Ok(())
+    }
+
+    async fn restore_now(self: &Arc<Self>, p: &RestoreBackupParams) -> Result<WentBack, BusError> {
+        let device = self.device().await?;
         let (id, name) = (p.drive.clone(), p.name.clone());
         let mut progress = self.progress();
-        // Blobs first, so the restored database finds every one it refers to.
-        let snapshot = self
+        // Where dbd's `go_back` looks for it.
+        let file = format!("restore-{}.docs", uuid::Uuid::now_v7());
+        let at = self.config.db_dir.join("points").join(&file);
+        let to = at.clone();
+        // Blobs too, so the documents find every one they refer to.
+        let fetched = self
             .with_drive(move |this| {
                 let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
                 let set = BackupSet::open(&mount.path)
                     .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
-                let (backup, _) =
-                    set.restore_blobs(&name, &this.config.db_dir.join("blobs"), &mut progress)?;
-                Ok(set::place_snapshot(&backup, &this.config.db_dir.join("snapshots"))?)
+                let mail = offsite::MAIL_TYPES.map(String::from);
+                let passwords = set.passwords(&name)?;
+                Ok((
+                    set.fetch(&name, &mail, &this.config.db_dir.join("blobs"), &to, &mut progress)?,
+                    passwords,
+                ))
             })
-            .await?;
-        call(&self.bus, db::method::RESTORE, json!({"name": snapshot, "adopt": true}), Some(DB_TIMEOUT)).await
+            .await;
+        let result = match fetched {
+            Ok((taken, passwords)) => {
+                let other = !p.name.starts_with(&format!("{device}/"));
+                let mut went =
+                    self.go_back_with(json!({"taken": taken, "file": file, "replace": other})).await;
+                if let (Ok(w), Some(sealed)) = (&mut went, passwords) {
+                    w.passwords = Some(self.restore_passwords(&sealed).await);
+                }
+                went
+            }
+            Err(e) => Err(e),
+        };
+        let _ = std::fs::remove_file(&at);
+        result
     }
 
     /// Back up to every backup drive that's due.
@@ -394,11 +585,15 @@ impl Service {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
+        let failed = self.state.lock().expect("state lock").drive_failed.clone();
+        let waits = |id: &String| {
+            !appeared.contains(id) && failed.get(id).is_some_and(|t| t.elapsed() < offsite::RETRY)
+        };
         let due: Vec<String> = self
             .status()
             .drives
             .iter()
-            .filter(|d| d.set_up)
+            .filter(|d| d.set_up && !waits(&d.id))
             .filter(|d| {
                 let age = d.last.as_ref().map_or(i64::MAX, |b| now - b.taken);
                 let limit = if appeared.contains(&d.id) { ON_PLUG_IN } else { EVERY };
@@ -441,6 +636,16 @@ impl Service {
         }
     }
 
+    /// `computers_key`, for computersd alone.
+    async fn computers_key(&self, from: Option<Sender>) -> Result<Value, BusError> {
+        if from != Some(Sender::Service(protocol::computers::SERVICE.into())) {
+            return Err(error(bus_code::PERMISSION_DENIED, "only the computers service may have that key"));
+        }
+        let keys = self.offsite_keys().await?;
+        let keys = keys.ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        Ok(to_value(ComputersKey { key: hex::encode(*keys.vault.computers_key()) }))
+    }
+
     /// Fill in the offsite status from the record and secretsd, at startup.
     async fn load_offsite(&self) {
         let path = self.offsite_record();
@@ -450,15 +655,34 @@ impl Service {
                 state.setting::<bool>("leave_out_mail")?.unwrap_or(true),
                 state.setting::<u64>("limit")?.unwrap_or(offsite::DEFAULT_LIMIT),
                 state.last_run::<OffsiteBackedUp>()?,
+                state.setting::<OffsiteTested>("last_test")?,
+                state.setting::<Kept>("drive_kept")?,
+                state.setting::<Kept>("server_kept")?,
+                state.setting::<String>(RESET_KEY)?,
             ))
         })
         .await;
+        // passwordsd may have missed it, or have a new vault.
+        if let Ok((.., Some(key))) = &loaded {
+            self.give_reset_key(key).await;
+        }
         let keys = self.offsite_keys().await;
         self.update(|s| {
             let o = &mut s.status.offsite;
             match loaded {
-                Ok((leave_out_mail, limit, last)) => {
-                    (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last)
+                Ok((leave_out_mail, limit, last, last_test, drive, server, reset_key)) => {
+                    o.resets_passwords = reset_key.is_some();
+                    (s.drive, s.server) = (drive, server);
+                    // Set up before this was remembered.
+                    if s.server.is_none() && matches!(&keys, Ok(Some(_))) {
+                        s.server = Some(Kept {
+                            since: now_ms(),
+                            good: last.as_ref().map(|l| l.taken),
+                            restored: last_test.as_ref().filter(|t| t.problem_count == 0).map(|t| t.tested),
+                        });
+                    }
+                    (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last);
+                    o.last_test = last_test;
                 }
                 Err(e) => o.error = Some(e.message),
             }
@@ -504,8 +728,43 @@ impl Service {
         self.update(|s| {
             let o = &mut s.status.offsite;
             (o.set_up, o.server, o.last, o.error) = (true, Some(keys.server.clone()), None, None);
+            o.last_test = None;
         });
+        self.keep_reset_key(&recovery).await?;
+        let fresh = Kept { since: now_ms(), ..Kept::default() };
+        self.remember("server_kept", |s| &mut s.server, |k| *k = Some(fresh)).await;
         Ok(OffsiteSetUp { recovery_code: recovery.display(), advice: backup_crypto::STORAGE_ADVICE.into() })
+    }
+
+    /// Remember the public half of `code`'s reset key, and tell passwordsd, so the code
+    /// can reset the password vault's passphrase.
+    async fn keep_reset_key(&self, code: &backup_crypto::RecoveryCode) -> Result<(), BusError> {
+        let key = code.reset_key().to_hex();
+        let (path, kept) = (self.offsite_record(), key.clone());
+        Self::blocking(move || Ok(offsite::state::State::open(&path)?.set_setting(RESET_KEY, &kept)?))
+            .await?;
+        self.give_reset_key(&key).await;
+        self.update(|s| s.status.offsite.resets_passwords = true);
+        Ok(())
+    }
+
+    /// Tell passwordsd; if it isn't there, the next start does.
+    async fn give_reset_key(&self, key: &str) {
+        let params = json!({"key": key});
+        if let Err(e) = self.bus.request(passwords::SERVICE, passwords::method::SET_RESET_KEY, params).await {
+            log::warn!("backupd: telling passwordsd which recovery code resets its passphrase: {e}");
+        }
+    }
+
+    /// Check that the person has the right recovery code, and let it reset the password
+    /// vault's passphrase.
+    async fn offsite_check_code(&self, p: OffsiteCheckCodeParams) -> Result<(), BusError> {
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        let code = Self::blocking(move || Ok(offsite::check_code(&keys, &p.recovery_code)?)).await?;
+        self.keep_reset_key(&code).await
     }
 
     async fn offsite_back_up(self: &Arc<Self>) -> Result<OffsiteBackedUp, BusError> {
@@ -527,6 +786,12 @@ impl Service {
                 Err(e) => o.error = Some(e.message.clone()),
             }
         });
+        if let Ok(r) = &result {
+            let set = |k: &mut Option<Kept>| {
+                k.get_or_insert(Kept { since: r.taken, ..Kept::default() }).good = Some(r.taken);
+            };
+            self.remember("server_kept", |s| &mut s.server, set).await;
+        }
         match &result {
             Ok(r) => log::info!(
                 "backupd: backed up offsite: {} ({} documents, {} blobs; {} pieces in {} objects, {} bytes sent)",
@@ -548,20 +813,10 @@ impl Service {
             if leave_out_mail { offsite::MAIL_TYPES.map(String::from).to_vec() } else { Vec::new() };
         let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
         let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
-        let mut progress = {
-            let this = self.clone();
-            let mut last = std::time::Instant::now();
-            move |done: u64, total: u64| {
-                if done < total && last.elapsed() < Duration::from_millis(250) {
-                    return;
-                }
-                last = std::time::Instant::now();
-                this.update(|s| {
-                    s.status.offsite.busy = Some(Progress::bytes(done, (total > 0).then_some(total)))
-                });
-            }
-        };
+        let mut progress = self.offsite_progress(|o| &mut o.busy);
+        let this = self.clone();
         Self::blocking(move || {
+            let passwords = this.passwords();
             let mut state = offsite::state::State::open(&path)?;
             let client = keys.client(limit);
             let now = now_ms();
@@ -575,13 +830,102 @@ impl Service {
                 }
                 state.set_setting("verified", &now)?;
             }
-            let source = offsite::run::Source { db: &db, blobs: &blobs };
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: passwords.as_deref() };
             let target = offsite::run::Target { vault: &keys.vault, client: &client, left_out: &left_out };
             let report = offsite::run::back_up(&source, &target, &mut state, &spool, now, &mut progress)?;
             state.add_run(now, &report)?;
             Ok(report)
         })
         .await
+    }
+
+    /// Restore the newest offsite backup into a scratch directory and compare it with
+    /// the live data (see [`offsite::restore::test`]). No backup runs meanwhile.
+    async fn offsite_test(self: &Arc<Self>, p: OffsiteTestParams) -> Result<OffsiteTested, BusError> {
+        let _held = self
+            .offsite_lock
+            .try_lock()
+            .map_err(|_| error(code::BUSY, "an offsite backup is in progress"))?;
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        let device = self.device().await?;
+        self.update(|s| s.status.offsite.testing = Some(Progress::bytes(0, None)));
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let (record, dir) = (self.offsite_record(), self.config.state_dir.join("restore-test"));
+        let mut progress = self.offsite_progress(|o| &mut o.testing);
+        let result = Self::blocking(move || {
+            let live = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
+            let client = keys.client(0);
+            let vault = &keys.vault;
+            let scratch = offsite::restore::Scratch { dir: &dir, keep: p.keep };
+            let (report, damaged) =
+                offsite::restore::test(vault, &client, &device, &live, scratch, now_ms(), &mut progress)?;
+            let mut state = offsite::state::State::open(&record)?;
+            if let Some(object) = damaged {
+                state.add_damaged(&object)?;
+            }
+            state.set_setting("last_test", &report)?;
+            if report.problem_count > 0 {
+                // The next backup checks what's on the server, to send again what isn't.
+                state.set_setting("verified", &0)?;
+            }
+            Ok(report)
+        })
+        .await;
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            o.testing = None;
+            if let Ok(r) = &result {
+                o.last_test = Some(r.clone());
+            }
+        });
+        if let Ok(r) = &result
+            && r.problem_count == 0
+        {
+            let set = |k: &mut Option<Kept>| {
+                k.get_or_insert(Kept { since: r.tested, ..Kept::default() }).restored = Some(r.tested);
+            };
+            self.remember("server_kept", |s| &mut s.server, set).await;
+        }
+        match &result {
+            Ok(r) if r.problem_count == 0 => log::info!(
+                "backupd: tested offsite backup {}: {} documents and {} blobs came back ({} the same, {} changed since)",
+                r.name,
+                r.docs,
+                r.blobs,
+                r.same,
+                r.changed_since
+            ),
+            Ok(r) => log::error!(
+                "backupd: offsite backup {} has {} problems: {}",
+                r.name,
+                r.problem_count,
+                r.problems.join("; ")
+            ),
+            Err(e) => log::error!("backupd: testing the offsite backup failed: {}", e.message),
+        }
+        result
+    }
+
+    /// A progress callback for the offsite status's field `of`, at most a few times a
+    /// second.
+    fn offsite_progress(
+        self: &Arc<Self>,
+        of: fn(&mut OffsiteStatus) -> &mut Option<Progress>,
+    ) -> impl FnMut(u64, u64) + Send + 'static {
+        let this = self.clone();
+        let mut last = std::time::Instant::now();
+        move |done: u64, total: u64| {
+            if done < total && last.elapsed() < Duration::from_millis(250) {
+                return;
+            }
+            last = std::time::Instant::now();
+            this.update(|s| {
+                *of(&mut s.status.offsite) = Some(Progress::bytes(done, (total > 0).then_some(total)))
+            });
+        }
     }
 
     async fn offsite_settings(self: &Arc<Self>, p: OffsiteSettingsParams) -> Result<OffsiteStatus, BusError> {
@@ -649,10 +993,7 @@ impl Service {
             }
         });
         if self.status().sync.on {
-            let this = self.clone();
-            tokio::spawn(async move {
-                let _ = this.sync_now().await;
-            });
+            self.sync_soon();
         }
         Ok(self.status().sync)
     }
@@ -665,18 +1006,30 @@ impl Service {
             .offsite_keys()
             .await?
             .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
-        if let Ok(t) = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await {
-            self.update(|s| s.status.sync.types = t.types);
-        }
+        let types = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await?.types;
+        self.update(|s| s.status.sync.types = types.clone());
         self.update(|s| s.status.sync.busy = true);
         let (path, bus, runtime) =
             (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
         let result = Self::blocking(move || {
-            let state = offsite::state::State::open(&path)?;
-            let cursor: u64 = state.setting("sync_cursor")?.unwrap_or(0);
+            let mut state = offsite::state::State::open(&path)?;
+            // Where files are counts as a type: a build from before it passed those over.
+            let types: Vec<String> = types.into_iter().chain([offsite::files::TYPE.to_owned()]).collect();
+            let cursor = offsite::sync::cursor_for(
+                state.setting("sync_cursor")?.unwrap_or(0),
+                &state.setting::<Vec<String>>("sync_cursor_types")?.unwrap_or_default(),
+                &types,
+            );
             let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
             let mut replica = offsite::sync::DbReplica::new(bus, runtime);
             let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
+            state.add_files(&done.files)?;
+            // The types first: cut short between the two, the old cursor only means
+            // taking some in again.
+            if cursor == 0 {
+                state.set_setting("sync_cursor", &0u64)?;
+            }
+            state.set_setting("sync_cursor_types", &types)?;
             state.set_setting("sync_cursor", &done.cursor)?;
             Ok(SyncRun {
                 at: now_ms(),
@@ -706,7 +1059,60 @@ impl Service {
                 Err(e) => y.error = Some(e.message.clone()),
             }
         });
+        if result.is_ok() {
+            let this = self.clone();
+            tokio::spawn(async move {
+                this.share_files().await;
+                this.take_in_files().await;
+            });
+        }
         result
+    }
+
+    /// Tell the vault where the files of synced documents are, sending any it hasn't
+    /// got ([`offsite::files::share`]). Not while a backup runs, which sends them too:
+    /// the next round comes in a minute.
+    async fn share_files(self: &Arc<Self>) {
+        let Ok(_held) = self.offsite_lock.try_lock() else { return };
+        let Ok(Some(keys)) = self.offsite_keys().await else { return };
+        let limit = self.status().offsite.limit;
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let path = self.offsite_record();
+        let shared = Self::blocking(move || {
+            let mut state = offsite::state::State::open(&path)?;
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
+            Ok(offsite::files::share(&source, &keys.vault, &keys.client(limit), &mut state)?)
+        })
+        .await;
+        match shared {
+            Ok(0) => {}
+            Ok(n) => log::info!("backupd: told the vault's devices where {n} files are"),
+            Err(e) => log::warn!("backupd: sharing files failed: {}", e.message),
+        }
+    }
+
+    /// Import the files sent from the user's other computers ([`incoming`]), and tell
+    /// those computers at once.
+    async fn take_in_files(self: &Arc<Self>) {
+        let Ok(_held) = self.incoming_lock.try_lock() else { return };
+        if !self.status().sync.types.iter().any(|t| t == incoming::TYPE) {
+            return;
+        }
+        let Ok(Some(keys)) = self.offsite_keys().await else { return };
+        let dir = self.config.state_dir.join("incoming");
+        match incoming::take_in(&self.bus, keys, &self.offsite_record(), &dir).await {
+            Ok(0) => {}
+            Ok(_) => self.sync_soon(),
+            Err(e) => log::warn!("backupd: taking in files sent from another computer failed: {e}"),
+        }
+    }
+
+    /// Another round of sync, in the background.
+    fn sync_soon(self: &Arc<Self>) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let _ = this.sync_now().await;
+        });
     }
 
     /// Start an automatic offsite backup if one is due.
@@ -732,6 +1138,33 @@ impl Service {
         }
     }
 
+    /// Start an automatic test of the newest server backup if one is due, once the
+    /// device has settled.
+    fn test_if_due(self: &Arc<Self>) {
+        if self.started.elapsed() < health::GRACE {
+            return;
+        }
+        let due = {
+            let mut s = self.state.lock().expect("state lock");
+            let due = health::test_due(s.server.as_ref(), &s.status.offsite, now_ms())
+                && s.test_started.is_none_or(|t| t.elapsed() > TEST_RETRY);
+            if due {
+                s.test_started = Some(std::time::Instant::now());
+            }
+            due
+        };
+        if due {
+            let this = self.clone();
+            tokio::spawn(async move {
+                let tested = this.offsite_test(OffsiteTestParams::default()).await;
+                if tested.is_err_and(|e| e.code == code::BUSY) {
+                    // A backup started first: the test goes after it.
+                    this.state.lock().expect("state lock").test_started = None;
+                }
+            });
+        }
+    }
+
     async fn call(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, BusError> {
         let drive = || parse::<DriveParams>(params.clone()).map(|p| p.drive);
         match method {
@@ -740,8 +1173,16 @@ impl Service {
             method::BACK_UP => self.back_up(&drive()?).await.map(to_value),
             method::BACKUPS => self.backups(&drive()?).await.map(to_value),
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
+            method::GO_BACK => self.go_back(parse(params)?).await.map(to_value),
+            method::UNDO_GO_BACK => self.undo_go_back().await.map(|()| Value::Null),
+            method::FORGET_DRIVES => {
+                self.remember("drive_kept", |s| &mut s.drive, |k| *k = None).await;
+                Ok(Value::Null)
+            }
+            method::OFFSITE_CHECK_CODE => self.offsite_check_code(parse(params)?).await.map(|()| Value::Null),
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
+            method::OFFSITE_TEST => self.offsite_test(parse(params)?).await.map(to_value),
             method::OFFSITE_SETTINGS => self.offsite_settings(parse(params)?).await.map(to_value),
             method::SYNC_SETTINGS => self.sync_settings(parse(params)?).await.map(to_value),
             method::SYNC_NOW => self.sync_now().await.map(to_value),
@@ -776,10 +1217,12 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         bus: bus.clone(),
         config,
         state: Mutex::new(State::default()),
+        started: std::time::Instant::now(),
         changed: Notify::new(),
         drive_lock: tokio::sync::Mutex::new(()),
         offsite_lock: tokio::sync::Mutex::new(()),
         sync_lock: tokio::sync::Mutex::new(()),
+        incoming_lock: tokio::sync::Mutex::new(()),
     });
     service.load_offsite().await;
     service.load_sync().await;
@@ -793,8 +1236,11 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 let appeared = service.look().await;
                 if service.config.automatic {
                     service.offsite_if_due();
+                    service.test_if_due();
                     service.automatic(&appeared).await;
                 }
+                // A backup may have become overdue.
+                service.changed.notify_one();
                 tokio::time::sleep(POLL).await;
             }
         })
@@ -846,6 +1292,18 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                         .map(|p| activity::Work::new("Backing up offsite", Some(p.clone())))
                 },
             );
+            let _testing = activity::follow(
+                service.bus.clone(),
+                SERVICE,
+                "offsite-test",
+                seen.subscribe(),
+                |s: &BackupStatus| {
+                    s.offsite
+                        .testing
+                        .as_ref()
+                        .map(|p| activity::Work::new("Testing the offsite backup", Some(p.clone())))
+                },
+            );
             let mut last = None;
             loop {
                 service.changed.notified().await;
@@ -874,6 +1332,13 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             Incoming::Request { id, method, .. } if method == method::WATCH => {
                 let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
                 let _ = bus.respond(id, Err(e)).await;
+            }
+            // Not a method like the others: apps reach those with `service:backup`.
+            Incoming::Request { id, method, from, .. } if method == method::COMPUTERS_KEY => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let _ = bus.respond(id, service.computers_key(from).await).await;
+                });
             }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());

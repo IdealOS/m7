@@ -5,6 +5,7 @@
 //! command encoder targeting any texture view, so the hosted window, the KMS
 //! backend and headless screenshots all share it.
 
+use crate::gpu_work;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -22,8 +23,8 @@ use crate::transform::Affine;
 use wgpu::util::DeviceExt;
 
 use crate::scene::{
-    BorderGradient, BorderMode, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba,
-    TextItem, premultiplied,
+    BorderGradient, BorderMode, Dash, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect,
+    Rgba, TextFill, TextItem, premultiplied,
 };
 
 /// The glyph atlas's side in pixels from the start (see [`Renderer::grow_atlas`]):
@@ -37,6 +38,8 @@ struct ParticleUniform {
     time: f32,
     scale: f32,
     _pad: [f32; 2],
+    /// The flakes' colour, linear: white, but for the screen's tint.
+    color: [f32; 4],
 }
 
 /// Snow is culled ([`Renderer::place_particles`]) when drawn in this many
@@ -100,20 +103,30 @@ struct QuadInstance {
     /// Linear RGBA.
     color: [f32; 4],
     border_color: [f32; 4],
-    /// Radius, border width and blur (physical px), and nothing.
+    /// Radius, border width and blur (physical px), and nothing. An inset
+    /// shadow's border width is [`INSET`], and its `border_color` holds where
+    /// its clear middle is: offset x and y and spread (physical px), and 0.
     params: [f32; 4],
     clip: [f32; 4],
 }
 
+/// The border width that marks an inset shadow (quad.wgsl's `shade`).
+const INSET: f32 = -1.0;
+
 impl QuadInstance {
     fn of(q: &QuadItem, scale: f32) -> QuadInstance {
-        QuadInstance {
+        let mut quad = QuadInstance {
             rect: phys(q.rect, scale),
             color: q.color.to_linear(),
             border_color: q.border_color.to_linear(),
             params: [packed_radius(q, scale), q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
             clip: phys(q.clip, scale),
+        };
+        if let Some(i) = q.inset {
+            quad.params[1] = INSET;
+            quad.border_color = [i.dx * scale, i.dy * scale, i.spread * scale, 0.0];
         }
+        quad
     }
 }
 
@@ -124,13 +137,30 @@ impl QuadInstance {
 /// worth drawing apart.
 fn solid_part(q: &QuadInstance) -> Option<[f32; 4]> {
     let [radius, border, blur, _] = q.params;
-    if blur > 0.0 {
+    if blur > 0.0 || border == INSET {
         return None;
     }
     // The packed radius holds the square corners' bits: take the radius alone,
     // as if every corner were round.
     let radius = radius % CORNER_UNIT;
     let inset = radius.max(border) + 1.0;
+    let [x, y, w, h] = q.rect;
+    let (l, t) = ((x + inset).ceil() + 1.0, (y + inset).ceil() + 1.0);
+    let (r, b) = ((x + w - inset).floor() - 1.0, (y + h - inset).floor() - 1.0);
+    (r - l >= SOLID_MIN && b - t >= SOLID_MIN).then_some([l, t, r - l, b - t])
+}
+
+/// The part of a dashed border's box (as [`solid_part`]'s of a plain quad)
+/// inside its border, its corners and a pixel of anti-aliasing, where
+/// fs_dashed gives the fill: drawn apart as a plain quad's, so that fs_dashed
+/// shades only the border round it. `None` for any other quad, a bar (no
+/// border of its own) or one with too little inside.
+fn dashed_solid(q: &GradientInstance) -> Option<[f32; 4]> {
+    if !matches!(gradient_pipe(q), Pipe::Dashed | Pipe::DashedRound) || q.params[1] <= 0.0 {
+        return None;
+    }
+    let most = q.corners.iter().flatten().fold(0.0f32, |m, &r| m.max(r));
+    let inset = most.max(q.params[1]) + 1.0;
     let [x, y, w, h] = q.rect;
     let (l, t) = ((x + inset).ceil() + 1.0, (y + inset).ceil() + 1.0);
     let (r, b) = ((x + w - inset).floor() - 1.0, (y + h - inset).floor() - 1.0);
@@ -175,13 +205,43 @@ fn packed_radius(q: &QuadItem, scale: f32) -> f32 {
 /// quad.wgsl's `CORNER_UNIT`.
 const CORNER_UNIT: f32 = 8192.0;
 
+/// What gradients share: the quad shader's, and text's paints (`paint.wgsl`,
+/// for the curves and glyphon shaders).
+pub(crate) const PAINT_WGSL: &str = concat!(include_str!("gradient.wgsl"), include_str!("paint.wgsl"));
+/// The quad and backdrop shaders, each after the noise they share (`noise.wgsl`):
+/// the dither's pattern and grain.
+const QUAD_WGSL: &str =
+    concat!(include_str!("noise.wgsl"), include_str!("gradient.wgsl"), include_str!("quad.wgsl"));
+const BACKDROP_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("backdrop.wgsl"));
+
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
 /// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
-/// keeps the instance within its 16 attributes.
+/// keeps the vertex shader's attributes to five. Linear and radial ones, and
+/// repeating ones, are numbered as before conic gradients, so the shader most
+/// gradients take (fs_main) is the same few instructions; conic ones, and
+/// [`KIND_MANY`], only the full shaders take ([`full_kind`]).
 const KIND_NONE: f32 = 0.0;
 const KIND_LINEAR: f32 = 1.0;
 const KIND_RADIAL: f32 = 2.0;
+const KIND_CONIC: f32 = 5.0;
 const KIND_REPEATING: f32 = 2.0;
+/// Added to a gradient's kind when it has more than eight stops, so it takes
+/// the full shaders ([`full_kind`]), which read all sixteen; the others read
+/// only the first eight (see `few_segment` in quad.wgsl).
+const KIND_MANY: f32 = 16.0;
+
+/// A kind's shape, without its repeating or its many stops: [`KIND_LINEAR`],
+/// [`KIND_RADIAL`] or [`KIND_CONIC`].
+fn shape_of(kind: f32) -> f32 {
+    let kind = if kind > KIND_MANY - 0.5 { kind - KIND_MANY } else { kind };
+    if kind > KIND_CONIC - 0.5 {
+        KIND_CONIC
+    } else if kind > KIND_REPEATING + 0.5 {
+        kind - KIND_REPEATING
+    } else {
+        kind
+    }
+}
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
 /// quads are off. The vertex shader reads its first five fields as attributes;
@@ -197,13 +257,34 @@ struct GradientInstance {
     clip: [f32; 4],
     /// For [`KIND_LINEAR`], its direction (a unit vector) and length (physical
     /// px), and nothing; for [`KIND_RADIAL`], its centre from the rect's top left
-    /// and its radii (physical px).
+    /// and its radii (physical px); for [`KIND_CONIC`], its centre and where its
+    /// turn starts (radians clockwise from straight up), and nothing.
     line: [f32; 4],
     /// Its colours, premultiplied sRGB, which is what CSS blends them in. Past its
     /// last, the last again.
     colors: [[f32; 4]; MAX_STOPS],
     /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
     stops: [f32; MAX_STOPS],
+    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); 1
+    /// when its corners are `corners` ([`EXACT_CORNERS`]); then nothing.
+    effects: [f32; 4],
+    /// Each corner's radii across and down (physical px), top left, top
+    /// right, bottom right, bottom left: for corners its radius and square
+    /// ones can't say ([`QuadItem::corners`]). Only `fs_full` reads them.
+    corners: [[f32; 4]; 2],
+}
+
+/// In [`GradientInstance::effects`]' second slot: the quad's corners are its
+/// `corners`, which only the full shader draws (see `shade_exact` in
+/// quad.wgsl), so fs_plain and fs_main stay as they were. One more for a
+/// border in dashes, two more for one in dots ([`QuadItem::dash`]), which
+/// `shade_exact` draws too.
+const EXACT_CORNERS: f32 = 1.0;
+
+/// Whether quad `q` is drawn by `shade_exact`: corners of their own, or a
+/// border in dashes or dots (not a shadow's: shadows have no border).
+fn exact(q: &QuadItem) -> bool {
+    q.inset.is_none() && (q.corners.is_some() || (q.dash != Dash::Solid && !q.is_shadow()))
 }
 
 impl GradientInstance {
@@ -217,12 +298,30 @@ impl GradientInstance {
             line: [0.0; 4],
             colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
+            effects: [0.0; 4],
+            corners: [[0.0; 4]; 2],
         };
         quad.params[3] = KIND_NONE;
+        // An inset shadow keeps its one radius: shade_exact draws no inset.
+        if exact(q) {
+            // Corners its radius and square ones say, if it has none of its own.
+            let c = q.corners.map(|c| c.get()).unwrap_or_else(|| {
+                std::array::from_fn(|i| if q.square & (1 << i) != 0 { [0.0; 2] } else { [q.radius; 2] })
+            });
+            let c = c.map(|r| r.map(|v| v * scale));
+            quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
+            quad.effects[1] = EXACT_CORNERS
+                + match q.dash {
+                    Dash::Solid => 0.0,
+                    Dash::Dashed => 1.0,
+                    Dash::Dotted => 2.0,
+                };
+        }
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
             (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
             quad.colors = colors.map(premultiplied);
+            quad.effects[0] = g.grain;
         }
         quad
     }
@@ -241,9 +340,139 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
         Geometry::Ellipse { center: [cx, cy], radii: [rx, ry] } => {
             (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
         }
+        Geometry::Conic { center: [cx, cy], from } => {
+            (KIND_CONIC, [cx * scale, cy * scale, from.to_radians(), 0.0])
+        }
     };
     let kind = if g.repeating { kind + KIND_REPEATING } else { kind };
+    let kind = if stops.len() > 8 { kind + KIND_MANY } else { kind };
     (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
+}
+
+/// Gradient text's paint, as paint.wgsl's `Paint` reads it from the paints
+/// buffer: its gradient laid out across its box, physical px.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PaintInstance {
+    rect: [f32; 4],
+    line: [f32; 4],
+    /// Its kind, then nothing.
+    kind: [f32; 4],
+    /// Premultiplied sRGB.
+    colors: [[f32; 4]; MAX_STOPS],
+    stops: [f32; MAX_STOPS],
+}
+
+impl PaintInstance {
+    fn of(fill: &TextFill, scale: f32) -> PaintInstance {
+        let (kind, line, colors, stops) = ramp(&fill.gradient, fill.rect, scale);
+        PaintInstance {
+            rect: phys(fill.rect, scale),
+            line,
+            kind: [kind, 0.0, 0.0, 0.0],
+            colors: colors.map(premultiplied),
+            stops,
+        }
+    }
+
+    /// Path `p`'s gradient `g`, laid out across its geometry's bounds in path
+    /// units, then placed as the path is.
+    fn of_path(g: &Gradient, p: &crate::scene::PathItem, scale: f32) -> PaintInstance {
+        let b = p.geometry.bounds;
+        let k = p.scale * scale;
+        let (kind, line, colors, stops) = ramp(g, b, k);
+        PaintInstance {
+            rect: [p.origin.0 * scale + b.x * k, p.origin.1 * scale + b.y * k, b.w * k, b.h * k],
+            line,
+            kind: [kind, 0.0, 0.0, 0.0],
+            colors: colors.map(premultiplied),
+            stops,
+        }
+    }
+
+    /// The same for paints that look alike to an outline at `origin` (physical px),
+    /// wherever that is.
+    fn look(&self, origin: [f32; 4]) -> u64 {
+        let near = |v: f32| (v * 64.0).round() as i64;
+        let [x, y, w, h] = self.rect;
+        let rect = [x - origin[0], y - origin[1], w, h].map(near);
+        crate::stills::hash(&(rect, bytemuck::bytes_of(&PaintInstance { rect: [0.0; 4], ..*self })))
+    }
+}
+
+/// The paints gradient text is drawn with (paint.wgsl), in a storage buffer
+/// both text renderers read at group 2: the curves renderer through `curves`,
+/// glyphon through the bind group its viewport holds.
+struct Paints {
+    buffer: wgpu::Buffer,
+    capacity: usize,
+    layout: wgpu::BindGroupLayout,
+    curves: wgpu::BindGroup,
+    /// glyphon's cache, for its own bind group of the buffer.
+    text: Cache,
+}
+
+impl Paints {
+    fn new(device: &wgpu::Device, text: Cache, viewport: &mut Viewport) -> Paints {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("paints"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let (buffer, curves) = Self::buffer(device, &layout, &text, viewport, 4);
+        Paints { buffer, capacity: 4, layout, curves, text }
+    }
+
+    fn buffer(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        text: &Cache,
+        viewport: &mut Viewport,
+        capacity: usize,
+    ) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let buffer = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("paints"),
+                size: (capacity * std::mem::size_of::<PaintInstance>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
+        let curves = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("paints"),
+            layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        viewport.set_paint(text.create_paint_bind_group(device, &buffer));
+        (buffer, curves)
+    }
+
+    /// `paints` into the buffer, grown to hold them.
+    fn write(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        viewport: &mut Viewport,
+        paints: &[PaintInstance],
+    ) {
+        if paints.len() > self.capacity {
+            self.capacity = paints.len().next_power_of_two();
+            (self.buffer, self.curves) =
+                Self::buffer(device, &self.layout, &self.text, viewport, self.capacity);
+        }
+        if !paints.is_empty() {
+            gpu_work::write_buffer(queue, &self.buffer, 0, bytemuck::cast_slice(paints));
+        }
+    }
 }
 
 /// How a [`BorderInstance`] fills its border, in its `mode` slot.
@@ -275,7 +504,7 @@ struct BorderInstance {
     border_stops: [f32; MAX_STOPS],
     /// [`MODE_LAYERED`], [`MODE_IMAGE`] or [`MODE_TILED`]; for an image, how far in from the left
     /// and right edges it's sliced, and from the top and bottom (physical px); and
-    /// nothing.
+    /// how much grain goes over the fill, 0 to 1 ([`Gradient::grain`]).
     mode: [f32; 4],
 }
 
@@ -308,11 +537,13 @@ impl BorderInstance {
             };
             let inside = Rect { w: inside.w.max(0.0), h: inside.h.max(0.0), ..inside };
             let (kind, mut line, colors, stops) = ramp(g, inside, scale);
-            if kind == KIND_RADIAL || kind == KIND_RADIAL + KIND_REPEATING {
+            // Rings and turns are placed from the rect's corner.
+            if shape_of(kind) == KIND_RADIAL || shape_of(kind) == KIND_CONIC {
                 line[0] += (inside.x - q.rect.x) * scale;
                 line[1] += (inside.y - q.rect.y) * scale;
             }
             (quad.params[2], quad.line, quad.colors, quad.stops) = (kind, line, colors.map(pack), stops);
+            quad.mode[3] = g.grain;
         }
         let (kind, line, colors, stops) = ramp(&border.gradient, q.rect, scale);
         (quad.params[3], quad.border_line, quad.border_colors, quad.border_stops) =
@@ -321,7 +552,7 @@ impl BorderInstance {
             // At most all of the rect, as CSS has it.
             let across = slice.of(q.rect.w).clamp(0.0, q.rect.w.max(0.0));
             let down = slice.of(q.rect.h).clamp(0.0, q.rect.h.max(0.0));
-            quad.mode = [MODE_IMAGE, across * scale, down * scale, 0.0];
+            quad.mode = [MODE_IMAGE, across * scale, down * scale, quad.mode[3]];
         }
         quad
     }
@@ -339,7 +570,8 @@ impl BorderInstance {
         let inside =
             Rect { x: 0.0, y: 0.0, w: (q.rect.w - 2.0 * w).max(0.0), h: (q.rect.h - 2.0 * w).max(0.0) };
         let (kind, line, colors, stops) = ramp(g, inside, scale);
-        let (_, border_line, border_colors, border_stops) = ramp(&g.under(q.border_color), inside, scale);
+        let (_, border_line, border_colors, border_stops) =
+            ramp(&g.clone().under(q.border_color), inside, scale);
         BorderInstance {
             rect: phys(q.rect, scale),
             params: [packed_radius(q, scale), w * scale, kind, kind],
@@ -350,21 +582,94 @@ impl BorderInstance {
             border_line,
             border_colors: border_colors.map(pack),
             border_stops,
-            mode: [MODE_TILED, 0.0, 0.0, 0.0],
+            mode: [MODE_TILED, 0.0, 0.0, g.grain],
         }
     }
 }
 
 /// What a backdrop mesh is made from: its rect (physical pixels), the display
 /// scale, its colour and its gradient.
-type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
+type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>, Option<crate::night::Matrix>);
+
+/// A still gradient backdrop drawn whole, once, into a texture the frame's size,
+/// which every frame after copies from: one texel load a pixel, in place of the
+/// mesh's triangles and the dither and grain hashes. On a Pi 4 at 3440x1440 the
+/// mesh, a radial gradient with grain, took ~6.5 ms of a drag frame's GPU time.
+///
+/// Filled the second frame a backdrop stays the same, so one that animates (each
+/// frame a new one) never is; emptied when it changes. A frame's worth of memory
+/// (~20 MB at 3440x1440) only while there's a gradient.
+#[derive(Default)]
+struct BackdropCache {
+    /// For a frame of this size, its texture, and the bind group that reads it.
+    texture: Option<((u32, u32), wgpu::Texture, wgpu::BindGroup)>,
+}
+
+impl BackdropCache {
+    fn ready_for(&self, size: (u32, u32)) -> bool {
+        self.texture.as_ref().is_some_and(|(s, _, _)| *s == size)
+    }
+}
 
 /// Which quad pipeline, and so which instance buffer, a run of quads draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pipe {
     Plain,
     Gradient,
+    /// The gradient pipeline's other shader, for conic gradients and ones of
+    /// more than eight stops ([`full_kind`]); the same instances.
+    GradientFull,
+    /// The gradient pipeline's shader for quads with corners of their own
+    /// and no gradient (`fs_exact`): the same instances.
+    Exact,
+    /// Its shader for borders in dashes or dots, and bars, with no gradient
+    /// and square corners (`fs_dashed`): the same instances. Apart from
+    /// fs_exact, which their code would leave with half its threads on the
+    /// Pi's GPU.
+    Dashed,
+    /// The same with a round corner (`fs_dashed_round`), whose code would do
+    /// the same to fs_dashed.
+    DashedRound,
     Border,
+    /// The border pipeline's shader for image borders (`border-image`), which
+    /// `fs_border` leaves out to keep to four threads on the Pi; the same
+    /// instances.
+    BorderImage,
+    BorderFull,
+}
+
+/// Which pipeline draws gradient instance `quad`: corners of its own or a
+/// dashed border, with a gradient, take the full shader; with no gradient,
+/// fs_exact, fs_dashed or (a round corner) fs_dashed_round, which are apart so
+/// that each keeps its threads on the Pi's GPU. A gradient that needs the full
+/// shader ([`full_kind`]) or an inset shadow (a gradient pipeline's only while
+/// plain quads are off) takes fs_full too; the rest, fs_main. fs_main has no
+/// inset shadows' code, which cost every gradient's pixels on the Pi's GPU.
+/// Grain stays in fs_main: in fs_full, which the Pi runs on half the threads,
+/// a big grained gradient took 5 ms more a frame.
+fn gradient_pipe(quad: &GradientInstance) -> Pipe {
+    let exact = quad.effects[1] >= EXACT_CORNERS;
+    if exact && quad.params[3] == KIND_NONE {
+        if quad.effects[1] < EXACT_CORNERS + 0.5 {
+            Pipe::Exact
+        } else if quad.corners.iter().flatten().any(|&r| r > 0.0) {
+            Pipe::DashedRound
+        } else {
+            Pipe::Dashed
+        }
+    } else if exact || full_kind(quad.params[3]) || quad.params[1] == INSET {
+        Pipe::GradientFull
+    } else {
+        Pipe::Gradient
+    }
+}
+
+/// Whether a gradient of `kind` takes the full shaders (`fs_full` and
+/// `fs_border_full` in quad.wgsl): a conic one, or one of more than eight stops.
+/// The rest take shaders without that code, which on the Pi's GPU costs a big
+/// gradient's pixels even where they don't run it.
+fn full_kind(kind: f32) -> bool {
+    kind > KIND_MANY - 0.5 || shape_of(kind) == KIND_CONIC
 }
 
 /// A vertex buffer of instances, grown (to the next power of two) when a frame
@@ -403,12 +708,10 @@ impl Instances {
         if storage {
             usage |= wgpu::BufferUsages::STORAGE;
         }
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size,
-            usage,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false },
+        )
     }
 
     fn bind_group(
@@ -434,7 +737,7 @@ impl Instances {
             }
         }
         if !bytes.is_empty() {
-            queue.write_buffer(&self.buffer, 0, bytes);
+            gpu_work::write_buffer(queue, &self.buffer, 0, bytes);
         }
     }
 }
@@ -449,6 +752,11 @@ struct ImageInstance {
     uv: [f32; 4],
 }
 
+/// The bytes a texture of `size` takes, at four a pixel.
+pub(crate) fn rgba_bytes((w, h): (u32, u32)) -> u64 {
+    u64::from(w) * u64::from(h) * 4
+}
+
 /// An image uploaded to the GPU, kept while it's drawn.
 struct GpuImage {
     bind_group: wgpu::BindGroup,
@@ -458,6 +766,17 @@ struct GpuImage {
     /// The pixels' size: a blob decoded again bigger (shown larger than before)
     /// is uploaded again.
     size: (u32, u32),
+    /// Its pixels are a texture of its own, not a shader node's or a shared frame's.
+    own: bool,
+}
+
+/// A picture being uploaded a strip of rows at a time, ahead of being shown
+/// ([`Renderer::upload_ahead`]).
+struct Partial {
+    texture: wgpu::Texture,
+    size: (u32, u32),
+    /// Rows written so far, from the top.
+    rows: u32,
 }
 
 /// A surface's dma-buf, imported once and sampled in place for as long as the
@@ -472,11 +791,13 @@ struct SharedImage {
 
 /// A dma-buf's planes as textures.
 #[derive(Clone)]
-enum Planes {
+pub(crate) enum Planes {
     /// RGBA, drawn as it is.
     Rgba(wgpu::TextureView),
     /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
     Nv12 { luma: wgpu::TextureView, chroma: wgpu::TextureView, colour: protocol::surface::Colour },
+    /// Video in columns, converted the same: each column's luma and chroma.
+    Columns(std::sync::Arc<[crate::yuv::Column]>, crate::surface::Columns),
 }
 
 /// A text item's paragraphs, kept across frames: a new text reshapes only the
@@ -494,10 +815,20 @@ struct CachedText {
 
 pub struct Renderer {
     format: wgpu::TextureFormat,
-    /// Quads with a gradient.
+    /// Quads with a gradient; `full_pipeline` for those that need the full
+    /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
-    /// Quads with a gradient border.
+    full_pipeline: wgpu::RenderPipeline,
+    /// Quads with corners of their own and no gradient ([`Pipe::Exact`]).
+    exact_pipeline: wgpu::RenderPipeline,
+    /// Quads with a border in dashes or dots, or bars, and no gradient
+    /// ([`Pipe::Dashed`], [`Pipe::DashedRound`]).
+    dashed_pipeline: wgpu::RenderPipeline,
+    dashed_round_pipeline: wgpu::RenderPipeline,
+    /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
+    border_image_pipeline: wgpu::RenderPipeline,
+    border_full_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
     plain_pipeline: wgpu::RenderPipeline,
@@ -514,6 +845,20 @@ pub struct Renderer {
     backdrop_count: u32,
     /// Whether that backdrop has grain, so draws with `backdrop_grain_pipeline`.
     backdrop_grain: bool,
+    /// Draws the backdrop from [`BackdropCache`] when it's ready.
+    backdrop_cached_pipeline: wgpu::RenderPipeline,
+    backdrop_cache_layout: wgpu::BindGroupLayout,
+    backdrop_cache: BackdropCache,
+    /// Use [`BackdropCache`] (the default), or draw the mesh every frame, to compare.
+    cache_backdrop: bool,
+    /// Leave a full-screen background out, clearing to transparent where it shows:
+    /// the KMS backend shows it on a plane of its own under the frame (#715).
+    transparent_backdrop: bool,
+    /// Groups with effects (see [`crate::groups`]).
+    pub(crate) groups: crate::groups::Groups,
+    /// The next [`Renderer::draw_to`] that draws over its target clears it first: a
+    /// group's texture.
+    pub(crate) fresh: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -525,7 +870,9 @@ pub struct Renderer {
     /// The time, scale and frame size [`Renderer::prepare_particles`] got ready.
     particle_frame: (f32, f32, (u32, u32)),
     /// The time and scale in `particles_uniform`.
-    particle_uniform: Option<(f32, f32)>,
+    particle_uniform: Option<(f32, f32, Option<crate::night::Matrix>)>,
+    /// See [`Renderer::set_tint`].
+    tint: Option<crate::night::Matrix>,
     /// Flake numbers, in runs: all of them, then those meeting each rectangle
     /// [`Renderer::place_particles`] was given this frame (`particle_runs`), as
     /// `particle_list` holds them.
@@ -555,6 +902,9 @@ pub struct Renderer {
 
     image_pipeline: wgpu::RenderPipeline,
     /// Shader nodes' effects, rendered into textures drawn as images.
+    /// Layers drawn elsewhere (the background plane's), whose pictures and shader
+    /// textures frames keep though they don't draw them ([`Renderer::hold`]).
+    held: Vec<crate::scene::Layer>,
     shaders: crate::shader::ShaderRunner,
     image_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -562,26 +912,33 @@ pub struct Renderer {
     image_capacity: usize,
     /// Uploaded images by blob hash.
     images: HashMap<String, GpuImage>,
+    /// Pictures part uploaded, by blob ([`Renderer::upload_ahead`]).
+    partial: HashMap<String, Partial>,
     /// Surfaces' dma-bufs, by [`crate::surface::SharedBuffer::id`].
     shared: HashMap<u64, SharedImage>,
     /// Dma-bufs that wouldn't import, so it's said once each.
-    unshareable: std::collections::HashSet<u64>,
+    unshareable: HashMap<u64, std::sync::Weak<crate::surface::SharedBuffer>>,
     /// Each video surface's latest frame as RGBA, by buffer set: one target per
     /// surface rather than one per buffer, as the Pi's GPU memory is scarce.
     /// Converting the next frame into it is safe, as the queue runs in order.
     video_targets: HashMap<u64, wgpu::TextureView>,
     /// Converts video frames, made when the first one arrives.
     nv12: Option<crate::yuv::Nv12Converter>,
+    columns: Option<crate::yuv::ColumnConverter>,
 
     font_system: FontSystem,
     swash_cache: SwashCache,
     viewport: Viewport,
+    /// Gradient text's paints, this frame's.
+    paints: Paints,
     atlas: TextAtlas,
     /// One text renderer per layer, so text draws in stacking order.
     text_renderers: Vec<TextRenderer>,
     texts: HashMap<(NodeId, u32), CachedText>,
     /// Large text, drawn from its glyphs' outlines (see [`crate::curves`]).
     curves: crate::curves::Curves,
+    /// Those that stay the same, kept as pixels.
+    stills: crate::stills::Stills,
     /// Tint text by how it's drawn: glyphon's atlas blue, curves orange.
     curve_overlay: bool,
     /// Text this size and above (physical px) is drawn from its curves.
@@ -662,14 +1019,26 @@ pub struct FrameStats {
     /// The CPU preparing text's glyphs: rasterizing those not in the atlas yet (a
     /// size not drawn before has none there) and growing the atlas when it fills.
     pub glyphs: std::time::Duration,
+    /// Curve instances drawn: glyphs of large or transformed text drawn from
+    /// their curves (see [`crate::curves`]), and vector paths.
+    pub curves: usize,
+    /// Curve glyphs and paths copied from where they were drawn before (see
+    /// [`crate::stills`]).
+    pub stills: usize,
+    /// Those of them drawn soft, that another frame of the same could draw sharp.
+    pub soft: usize,
 }
 
 impl FrameStats {
-    /// Add `other`'s quad draws by pipeline, and its text times, to these.
+    /// Add `other`'s quad draws by pipeline, its curve instances and its text
+    /// times, to these.
     pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
         for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
             *n += d;
         }
+        self.curves += other.curves;
+        self.stills += other.stills;
+        self.soft += other.soft;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -677,10 +1046,13 @@ impl FrameStats {
 
 impl Renderer {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("quad"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("quad.wgsl").into()),
-        });
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("quad"),
+                source: wgpu::ShaderSource::Wgsl(QUAD_WGSL.into()),
+            },
+        );
         let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("globals"),
             contents: bytemuck::bytes_of(&Globals::new([1.0, 1.0], [0.0; 2], None)),
@@ -739,6 +1111,11 @@ impl Renderer {
         let gradient_attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
+        // With QUAD_SHADER_NAMES set, each quad pipeline's fragment entry point
+        // is printed (stderr) just before it's made: on the Pi, Mesa compiles it
+        // then, and with V3D_DEBUG=shaderdb prints its numbers, threads among
+        // them, under no name of ours (html-bench --shaders, tools/pi-html-bench).
+        let shader_names = std::env::var_os("QUAD_SHADER_NAMES").is_some();
         let quad_pipeline = |label,
                              layout: &wgpu::PipelineLayout,
                              vertex_entry,
@@ -746,44 +1123,86 @@ impl Renderer {
                              blend,
                              stride,
                              attributes: &[wgpu::VertexAttribute]| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vertex_entry),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: stride,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes,
-                    })],
+            if shader_names {
+                eprintln!("quad shader: {entry_point}");
+            }
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vertex_entry),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: stride,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry_point),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry_point),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
         let pipeline = quad_pipeline(
             "quad gradient",
             &read_layout,
             "vs_main",
             "fs_main",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let full_pipeline = quad_pipeline(
+            "quad gradient full",
+            &read_layout,
+            "vs_main",
+            "fs_full",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let exact_pipeline = quad_pipeline(
+            "quad exact corners",
+            &read_layout,
+            "vs_main",
+            "fs_exact",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let dashed_pipeline = quad_pipeline(
+            "quad dashed",
+            &read_layout,
+            "vs_main",
+            "fs_dashed",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let dashed_round_pipeline = quad_pipeline(
+            "quad dashed round",
+            &read_layout,
+            "vs_main",
+            "fs_dashed_round",
             Some(wgpu::BlendState::ALPHA_BLENDING),
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
@@ -798,6 +1217,24 @@ impl Renderer {
             std::mem::size_of::<BorderInstance>() as u64,
             &border_attributes,
         );
+        let border_image_pipeline = quad_pipeline(
+            "quad border image",
+            &read_layout,
+            "vs_border",
+            "fs_border_image",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
+        let border_full_pipeline = quad_pipeline(
+            "quad border full",
+            &read_layout,
+            "vs_border",
+            "fs_border_full",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
         let plain_pipeline = quad_pipeline(
             "quad",
             &layout,
@@ -808,34 +1245,86 @@ impl Renderer {
             &plain_attributes,
         );
 
-        let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("backdrop"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("backdrop.wgsl").into()),
-        });
+        let backdrop_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("backdrop"),
+                source: wgpu::ShaderSource::Wgsl(BACKDROP_WGSL.into()),
+            },
+        );
         let backdrop_attributes =
             wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
         let backdrop_with = |label: &str, vs: &str, fs: &str| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &backdrop_shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &backdrop_attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &backdrop_shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        // Opaque, so it replaces what's there and blends with nothing.
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                },
+            )
+        };
+        let backdrop_pipeline = backdrop_with("backdrop", "vs_main", "fs_main");
+        let backdrop_cache_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("backdrop cache"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let backdrop_cached_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("backdrop cached"),
+                layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("backdrop cached"),
+                    bind_group_layouts: &[Some(&bgl), Some(&backdrop_cache_layout)],
+                    immediate_size: 0,
+                })),
                 vertex: wgpu::VertexState {
                     module: &backdrop_shader,
-                    entry_point: Some(vs),
+                    entry_point: Some("vs_cached"),
                     compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &backdrop_attributes,
-                    })],
+                    buffers: &[],
                 },
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &backdrop_shader,
-                    entry_point: Some(fs),
+                    entry_point: Some("fs_cached"),
                     compilation_options: Default::default(),
-                    // Opaque, so it replaces what's there and blends with nothing.
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
                         blend: None,
@@ -844,22 +1333,24 @@ impl Renderer {
                 }),
                 multiview_mask: None,
                 cache: None,
-            })
-        };
-        let backdrop_pipeline = backdrop_with("backdrop", "vs_main", "fs_main");
+            },
+        );
         let backdrop_grain_pipeline = backdrop_with("backdrop grain", "vs_grain", "fs_grain");
         let backdrop_capacity = 64;
         let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
 
-        let particles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("particles"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
-        });
+        let particles_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("particles"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
+            },
+        );
         let particles_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("particles"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -868,12 +1359,15 @@ impl Renderer {
                 count: None,
             }],
         });
-        let particles_uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("particles"),
-            size: std::mem::size_of::<ParticleUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let particles_uniform = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("particles"),
+                size: std::mem::size_of::<ParticleUniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
         let particles_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("particles"),
             layout: &particles_layout,
@@ -884,35 +1378,38 @@ impl Renderer {
             bind_group_layouts: &[Some(&bgl), Some(&particles_layout)],
             immediate_size: 0,
         });
-        let particles_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("particles"),
-            layout: Some(&particles_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &particles_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 4,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Uint32],
-                })],
+        let particles_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("particles"),
+                layout: Some(&particles_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &particles_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: 4,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &particles_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &particles_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let instances =
             Instances::new(device, "quad instances", 256 * std::mem::size_of::<QuadInstance>() as u64);
         let gradient_instances = Instances::readable(
@@ -928,10 +1425,13 @@ impl Renderer {
             &instance_bgl,
         );
 
-        let image_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("image"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("image.wgsl").into()),
-        });
+        let image_shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("image"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("image.wgsl").into()),
+            },
+        );
         let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("image texture"),
             entries: &[
@@ -960,38 +1460,41 @@ impl Renderer {
         });
         let image_attributes =
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
-        let image_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("image"),
-            layout: Some(&image_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &image_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<ImageInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &image_attributes,
-                })],
+        let image_pipeline = gpu_work::pipeline(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("image"),
+                layout: Some(&image_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &image_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<ImageInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &image_attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &image_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &image_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("image"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -1001,15 +1504,23 @@ impl Renderer {
         let image_capacity = 16;
         let image_instances = Self::image_buffer(device, image_capacity);
 
-        let cache = Cache::new(device);
-        let viewport = Viewport::new(device, &cache);
+        // Its text can be filled with gradients (paint.wgsl).
+        let cache = Cache::with_paint(device, PAINT_WGSL);
+        let mut viewport = Viewport::new(device, &cache);
         let atlas = TextAtlas::new(device, queue, &cache, format);
+        let paints = Paints::new(device, cache.clone(), &mut viewport);
 
         let mut r = Renderer {
             format,
             pipeline,
+            full_pipeline,
+            exact_pipeline,
+            dashed_pipeline,
+            dashed_round_pipeline,
             plain_pipeline,
             border_pipeline,
+            border_image_pipeline,
+            border_full_pipeline,
             occlude: true,
             plain_quads: true,
             solid: true,
@@ -1020,12 +1531,20 @@ impl Renderer {
             backdrop_key: None,
             backdrop_count: 0,
             backdrop_grain: false,
+            backdrop_cached_pipeline,
+            backdrop_cache_layout,
+            backdrop_cache: BackdropCache::default(),
+            cache_backdrop: true,
+            transparent_backdrop: false,
+            groups: crate::groups::Groups::default(),
+            fresh: false,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
             particle_count: 0,
             particle_frame: (0.0, 1.0, (1, 1)),
             particle_uniform: None,
+            tint: None,
             particle_ids: Self::particle_buffer(device, 1024),
             particle_capacity: 1024,
             particle_list: Vec::new(),
@@ -1041,21 +1560,26 @@ impl Renderer {
             border_instances,
             image_pipeline,
             shaders: crate::shader::ShaderRunner::new(device),
+            held: Vec::new(),
             image_layout,
             sampler,
             image_instances,
             image_capacity,
             images: HashMap::new(),
+            partial: HashMap::new(),
             shared: HashMap::new(),
-            unshareable: Default::default(),
+            unshareable: HashMap::new(),
             video_targets: HashMap::new(),
             nv12: None,
+            columns: None,
             font_system: crate::fonts::system(),
             swash_cache: SwashCache::new(),
+            curves: crate::curves::Curves::new(device, &bgl, &paints.layout, format),
+            stills: crate::stills::Stills::new(device, &bgl, format),
             viewport,
+            paints,
             atlas,
             text_renderers: Vec::new(),
-            curves: crate::curves::Curves::new(device, &bgl, format),
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             texts: HashMap::new(),
@@ -1096,6 +1620,7 @@ impl Renderer {
             bounds: TextBounds { left: 0, top: 0, right: size as i32 * 2, bottom: size as i32 * 2 },
             default_color: Color::rgb(255, 255, 255),
             custom_glyphs: &[],
+            paint: 0,
         };
         self.viewport.update(queue, Resolution { width: size as u32 * 2, height: size as u32 * 2 });
         if let Err(e) = renderer.prepare(
@@ -1127,6 +1652,37 @@ impl Renderer {
         }
     }
 
+    /// The fonts text is drawn with: what to measure it with, by [`crate::fonts::like`].
+    pub fn fonts(&self) -> &FontSystem {
+        &self.font_system
+    }
+
+    /// Show frames through the colour matrix `m` (see [`crate::night`]), or as they
+    /// are. While there's one, frames are put together from layers' buffers, buffered
+    /// or not. The target still holds the old colours, so it needs redrawing whole.
+    pub fn set_tint(&mut self, m: Option<crate::night::Matrix>) {
+        self.tint = m;
+    }
+
+    pub fn tint(&self) -> Option<crate::night::Matrix> {
+        self.tint
+    }
+
+    /// Draw without the tint until it's set again: layers into their buffers.
+    pub(crate) fn take_tint(&mut self) -> Option<crate::night::Matrix> {
+        self.tint.take()
+    }
+
+    /// Whether frames are put together from layers' buffers; when not, those kept
+    /// are freed.
+    fn layered(&mut self) -> bool {
+        let layered = self.buffered || self.tint.is_some();
+        if !layered {
+            self.layers = None;
+        }
+        layered
+    }
+
     /// Draw only what opaque quads leave showing (the default), or every quad
     /// whole, to compare.
     pub fn set_occlusion(&mut self, on: bool) {
@@ -1137,6 +1693,28 @@ impl Renderer {
     /// with the gradient one, to compare.
     pub fn set_plain_quads(&mut self, on: bool) {
         self.plain_quads = on;
+    }
+
+    /// Leave out a full-screen background without snow, clearing to transparent
+    /// where it shows, for a plane under the frame to show it (#715). Frames come
+    /// out premultiplied, partly transparent wherever something over the background
+    /// is (shadows, anti-aliased edges).
+    pub fn set_transparent_backdrop(&mut self, on: bool) {
+        self.transparent_backdrop = on;
+    }
+
+    /// See [`Renderer::set_transparent_backdrop`].
+    pub fn transparent_backdrop(&self) -> bool {
+        self.transparent_backdrop
+    }
+
+    /// Draw a still gradient backdrop once into a texture and from it after (the
+    /// default; see [`BackdropCache`]), or its mesh every frame, to compare.
+    pub fn set_backdrop_cache(&mut self, on: bool) {
+        self.cache_backdrop = on;
+        if !on {
+            self.backdrop_cache = BackdropCache::default();
+        }
     }
 
     /// Draw the part of a plain quad inside its fill as the fill alone (the
@@ -1175,12 +1753,25 @@ impl Renderer {
     /// For profiling: see [`crate::curves::Curves::set_probe`].
     pub fn set_curve_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
         self.curves.set_probe(device, probe, density);
+        self.stills.forget();
         self.layers = None;
     }
 
     /// See [`crate::curves::Curves::band_stats`].
     pub fn curve_band_stats(&self) -> (f32, usize) {
         self.curves.band_stats()
+    }
+
+    /// Keep the pixels of curves that stay the same (the default), or draw them all
+    /// every frame: to compare the two.
+    pub fn set_still_curves(&mut self, on: bool) {
+        self.stills.set_on(on);
+        self.layers = None;
+    }
+
+    /// Bytes still curves' pixels take, and how many are kept.
+    pub fn still_curves(&self) -> (u64, usize) {
+        self.stills.kept()
     }
 
     /// Glyphs whose curves are cached for large text, and the bytes their
@@ -1217,10 +1808,38 @@ impl Renderer {
         self.layers.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
     }
 
+    /// The memory the textures of groups with effects take, in bytes, and how many
+    /// the last frame drew rather than kept (see [`crate::groups`]).
+    pub fn groups(&self) -> (u64, usize) {
+        (self.groups.bytes(), self.groups.drawn())
+    }
+
     /// The memory the temporary textures of animating windows take while not
     /// buffered, in bytes: 0 once no layer has an effect.
     pub fn effect_bytes(&self) -> u64 {
         self.effects.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
+    }
+
+    /// The GPU memory its textures take, by kind, each texture in one: every kind but
+    /// the display's own buffers and the frames services share, which it only borrows.
+    pub fn gpu_memory(&self) -> protocol::scene::CompositorGpuMemory {
+        let layers = |l: &Option<crate::buffered::LayerBuffers>| {
+            l.as_ref().map_or(0, |l| l.bytes() + l.scratch_bytes())
+        };
+        let images = self.images.values().filter(|i| i.own).map(|i| rgba_bytes(i.size)).sum::<u64>();
+        let backdrop = self.backdrop_cache.texture.as_ref().map_or(0, |(size, _, _)| rgba_bytes(*size));
+        let converted = self.video_targets.values().map(|v| {
+            let size = v.texture().size();
+            rgba_bytes((size.width, size.height))
+        });
+        protocol::scene::CompositorGpuMemory {
+            windows: layers(&self.layers),
+            images: images + self.partial_bytes() as u64 + self.shaders.picture_bytes(),
+            text: self.atlas.texture_bytes() + self.curves.texture_bytes() + self.stills.kept().0,
+            effects: layers(&self.effects) + self.groups.bytes() + self.shaders.target_bytes() + backdrop,
+            surfaces: converted.sum(),
+            ..Default::default()
+        }
     }
 
     /// Put the frame together with [`crate::buffered`] for its layers with effects,
@@ -1263,15 +1882,103 @@ impl Renderer {
     }
 
     fn image_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("image instances"),
-            size: (capacity * std::mem::size_of::<ImageInstance>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("image instances"),
+                size: (capacity * std::mem::size_of::<ImageInstance>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Upload `item`'s pixels unless they're already on the GPU. False if it has none.
+    /// Upload as many of `img`'s rows as fit in `budget` bytes (at least one row
+    /// when `budget` is a whole frame's, `full`), carrying on from where the last
+    /// call for `blob` stopped, and take what was written off `budget`. Once every
+    /// row is there the picture is kept as `blob`'s, as drawing it would have
+    /// uploaded it, and this returns true: show it then.
+    ///
+    /// A 12 MP photo written whole holds up the GPU queue, and so every frame,
+    /// for ~240 ms on a Pi 4 (#373); a strip a frame keeps frames coming.
+    pub fn upload_ahead(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        blob: &str,
+        img: &crate::image::Image,
+        budget: &mut usize,
+        full: usize,
+    ) -> bool {
+        let size = (img.width, img.height);
+        if self.images.get(blob).is_some_and(|g| g.size == size) {
+            self.partial.remove(blob);
+            return true;
+        }
+        if self.partial.get(blob).is_none_or(|p| p.size != size) {
+            let texture = gpu_work::texture(
+                device,
+                &wgpu::TextureDescriptor {
+                    label: Some("image"),
+                    size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                },
+            );
+            self.partial.insert(blob.to_owned(), Partial { texture, size, rows: 0 });
+        }
+        let p = self.partial.get_mut(blob).expect("just made");
+        let row = 4 * size.0 as usize;
+        let fit = if *budget >= row || *budget < full { *budget / row } else { 1 };
+        let n = (fit as u32).min(size.1 - p.rows);
+        if n > 0 {
+            let start = p.rows as usize * row;
+            gpu_work::write_texture(
+                queue,
+                wgpu::TexelCopyTextureInfo {
+                    texture: &p.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x: 0, y: p.rows, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &img.rgba[start..start + n as usize * row],
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row as u32),
+                    rows_per_image: Some(n),
+                },
+                wgpu::Extent3d { width: size.0, height: n, depth_or_array_layers: 1 },
+            );
+            p.rows += n;
+            *budget = budget.saturating_sub(n as usize * row);
+        }
+        if p.rows < size.1 {
+            return false;
+        }
+        let p = self.partial.remove(blob).expect("there");
+        let view = p.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = self.image_bind_group("image", &view, device);
+        // Drawn next frame: kept until then like an image drawn this one.
+        self.images
+            .insert(blob.to_owned(), GpuImage { bind_group, used: true, flip: false, size, own: true });
+        true
+    }
+
+    /// Let go of part-uploaded pictures `keep` doesn't name.
+    pub fn keep_partial(&mut self, keep: impl Fn(&str) -> bool) {
+        self.partial.retain(|blob, _| keep(blob));
+    }
+
+    /// Bytes of pictures part uploaded.
+    pub fn partial_bytes(&self) -> usize {
+        self.partial.values().map(|p| 4 * p.size.0 as usize * p.size.1 as usize).sum()
+    }
+
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, item: &ImageItem, scale: f32) -> bool {
         if let Some(spec) = &item.shader {
             let size = (
@@ -1280,7 +1987,10 @@ impl Renderer {
             );
             let Some(view) = self.shaders.run(device, queue, spec, size, scale) else { return false };
             let bind_group = self.image_bind_group("shader node", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+            self.images.insert(
+                item.blob.clone(),
+                GpuImage { bind_group, used: true, flip: false, size, own: false },
+            );
             return true;
         }
         let size = item.pixels.as_ref().map(|p| (p.width, p.height));
@@ -1317,24 +2027,44 @@ impl Renderer {
                     converter.convert(device, queue, &luma, &chroma, colour, &target);
                     (target, false)
                 }
+                Planes::Columns(columns, format) => {
+                    let target = self
+                        .video_targets
+                        .entry(buffer.set)
+                        .or_insert_with(|| {
+                            let (w, h) = crate::yuv::ColumnConverter::target_size(size, format.ten);
+                            crate::yuv::Nv12Converter::target(device, w, h)
+                                .create_view(&wgpu::TextureViewDescriptor::default())
+                        })
+                        .clone();
+                    let converter =
+                        self.columns.get_or_insert_with(|| crate::yuv::ColumnConverter::new(device));
+                    converter.convert(device, queue, &columns, &format, size, &target);
+                    (target, false)
+                }
             };
             let bind_group = self.image_bind_group("shared image", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size });
+            self.images
+                .insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size, own: false });
             return true;
         }
         let Some(img) = &item.pixels else { return false };
         let size = wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("image"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("image"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
+        gpu_work::write_texture(
+            queue,
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
                 mip_level: 0,
@@ -1352,12 +2082,13 @@ impl Renderer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("image", &view, device);
         let size = (img.width, img.height);
-        self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+        self.images
+            .insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size, own: true });
         true
     }
 
     /// A bind group sampling `view` with the image pipeline's sampler.
-    fn image_bind_group(
+    pub(crate) fn image_bind_group(
         &self,
         label: &str,
         view: &wgpu::TextureView,
@@ -1386,7 +2117,7 @@ impl Renderer {
         let planes = match shared_planes(device, buffer) {
             Ok(planes) => planes,
             Err(e) => {
-                if self.unshareable.insert(buffer.id) {
+                if self.unshareable.insert(buffer.id, std::sync::Arc::downgrade(buffer)).is_none() {
                     log::warn!("render: can't show a surface's dma-buf: {e}");
                 }
                 return None;
@@ -1402,12 +2133,15 @@ impl Renderer {
     }
 
     fn backdrop_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("backdrop vertices"),
-            size: (capacity * std::mem::size_of::<backdrop::Vertex>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("backdrop vertices"),
+                size: (capacity * std::mem::size_of::<backdrop::Vertex>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Record one frame. `size` is the target size in physical pixels and
@@ -1436,7 +2170,7 @@ impl Renderer {
         damage: Option<&[Rect]>,
     ) -> FrameStats {
         self.begin_frame();
-        let stats = if self.buffered {
+        let stats = if self.layered() {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
             let stats = layers.render(
@@ -1493,7 +2227,7 @@ impl Renderer {
     ) -> FrameStats {
         self.begin_frame();
         let target = Target::Aliases(aliases);
-        let stats = if self.buffered {
+        let stats = if self.layered() {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
             let stats =
@@ -1527,26 +2261,42 @@ impl Renderer {
             gpu.used = false;
         }
         self.shaders.begin_frame();
+        self.groups.begin_frame();
         for cached in self.texts.values_mut() {
             cached.used = false;
         }
         self.curves.begin_frame();
+        self.stills.begin_frame();
     }
 
     fn end_frame(&mut self) {
+        let held = std::mem::take(&mut self.held);
+        for l in &held {
+            self.keep(l);
+        }
+        self.held = held;
         self.alias_globals.retain(|_, g| g.2);
         self.xf_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
         self.shaders.end_frame();
+        self.groups.end_frame();
         // A dma-buf stays imported while its surface holds it: each is shown again
         // a few frames later.
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
         let shared = &self.shared;
-        self.unshareable.retain(|id| shared.contains_key(id));
+        self.unshareable.retain(|_, b| b.strong_count() > 0);
         self.video_targets.retain(|set, _| shared.values().any(|s| s.set == *set));
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
         self.curves.end_frame();
+        self.stills.end_frame();
+    }
+
+    /// Keep what `layers` draw (their pictures, shader textures and text) through
+    /// every frame from now on, though frames leave them out: the background
+    /// plane draws them (the globe's maps needn't be uploaded again each step).
+    pub fn hold(&mut self, layers: Vec<crate::scene::Layer>) {
+        self.held = layers;
     }
 
     /// Keep `layer`'s uploaded images and shaped text through this frame although it
@@ -1563,6 +2313,10 @@ impl Renderer {
             }
             if let Some(spec) = &i.shader {
                 self.shaders.keep(spec);
+            }
+            if let Some(g) = &i.group {
+                self.groups.keep(&i.blob);
+                g.all_layers().for_each(|l| self.keep(l));
             }
         }
     }
@@ -1592,23 +2346,42 @@ impl Renderer {
         let (w, h) = size;
         self.set_globals(queue, size);
         let background = backdrop(list, size, scale);
-        let clear = background.map_or(clear, |q| q.color);
+        // On a plane of its own: left out, a full frame cleared and a partial one
+        // filled with transparent (the backdrop replaces what's there, not blends).
+        let elsewhere = self.transparent_backdrop && background.is_some() && list.particles.is_none();
+        let clear = if elsewhere { Rgba::TRANSPARENT } else { background.map_or(clear, |q| q.color) };
         let key: Option<BackdropKey> = match background {
-            Some(q) if q.gradient.is_some() => Some((phys(q.rect, scale), scale, q.color, q.gradient)),
-            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
+            Some(q) if q.gradient.is_some() && !elsewhere => {
+                Some((phys(q.rect, scale), scale, q.color, q.gradient.clone(), self.tint))
+            }
+            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None, self.tint)),
             _ => None,
         };
+        // Kept when there's none: a layer drawn into its own buffer has none.
         let Some(key) = key else { return (clear, 0, background.is_some()) };
         // The same backdrop as the last one drawn is in the buffer already: a ring
         // mesh is thousands of vertices, and any upload costs the Pi.
-        if self.backdrop_key != Some(key) {
-            let (rect, scale, color, gradient) = key;
-            let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
+        if self.backdrop_key.as_ref() == Some(&key) {
+            // Still since the frame before: worth drawing once into the cache.
+            if self.cache_backdrop && key.3.is_some() && !self.backdrop_cache.ready_for(size) {
+                self.fill_backdrop_cache(device, queue, size);
+            }
+        } else {
+            self.backdrop_cache = BackdropCache::default();
+            let (rect, scale, color, gradient, tint) = key.clone();
+            let mut mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
+            // The corners are linear light and so is what's drawn between them, so
+            // tinting them tints it all.
+            if let Some(m) = &tint {
+                for v in &mut mesh {
+                    v.color = crate::night::apply(m, v.color);
+                }
+            }
             if mesh.len() > self.backdrop_capacity {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
                 self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
             }
-            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
+            gpu_work::write_buffer(queue, &self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
             self.backdrop_key = Some(key);
             self.backdrop_count = mesh.len() as u32;
             self.backdrop_grain = gradient.is_some_and(|g| g.grain > 0.0);
@@ -1631,19 +2404,23 @@ impl Renderer {
                 g.2 = true;
                 continue;
             }
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("alias globals"),
-                size: std::mem::size_of::<Globals>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let buffer = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("alias globals"),
+                    size: std::mem::size_of::<Globals>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
             let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("alias globals"),
                 layout: &self.globals_layout,
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
             });
             let origin = [a.rect[0] as f32, a.rect[1] as f32];
-            queue.write_buffer(
+            gpu_work::write_buffer(
+                queue,
                 &buffer,
                 0,
                 bytemuck::bytes_of(&Globals::new([w as f32, h as f32], origin, None)),
@@ -1656,7 +2433,7 @@ impl Renderer {
     /// at `origin` ([`Renderer::prepare_alias_globals`] made it ready).
     /// Make the globals for drawing through transform `xf` (physical px) on a target
     /// at `origin` (an alias's corner, or the frame's) of `size`.
-    fn prepare_xf_globals(
+    pub(crate) fn prepare_xf_globals(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -1669,19 +2446,27 @@ impl Renderer {
             g.2 = true;
             return;
         }
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("transformed globals"),
-            size: std::mem::size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let buffer = gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("transformed globals"),
+                size: std::mem::size_of::<Globals>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        );
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("transformed globals"),
             layout: &self.globals_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
         });
         let at = origin.map_or([0.0; 2], |(x, y)| [x as f32, y as f32]);
-        queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&Globals::new([w as f32, h as f32], at, Some(xf))));
+        gpu_work::write_buffer(
+            queue,
+            &buffer,
+            0,
+            bytemuck::bytes_of(&Globals::new([w as f32, h as f32], at, Some(xf))),
+        );
         self.xf_globals.insert(key, (buffer, bind_group, true));
     }
 
@@ -1689,6 +2474,20 @@ impl Renderer {
         match origin {
             Some(o) => &self.alias_globals[&(o, size)].1,
             None => &self.bind_group,
+        }
+    }
+
+    /// [`Renderer::globals_at`], or, drawn through `xf`, those
+    /// [`Renderer::prepare_xf_globals`] made ready.
+    pub(crate) fn globals_through(
+        &self,
+        origin: Option<(u32, u32)>,
+        size: (u32, u32),
+        xf: Option<&Affine>,
+    ) -> &wgpu::BindGroup {
+        match xf {
+            Some(xf) => &self.xf_globals[&(origin, size, xf_key(xf))].1,
+            None => self.globals_at(origin, size),
         }
     }
 
@@ -1703,9 +2502,63 @@ impl Renderer {
         self.draw_backdrop_with(pass, count, self.globals_at(origin, size));
     }
 
+    /// Draw the backdrop in `backdrop_vertices` whole into [`BackdropCache`], for a
+    /// frame of `size`: in a submission of its own, before the frame's.
+    fn fill_backdrop_cache(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, (w, h): (u32, u32)) {
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("backdrop cache"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        // Drawn from the mesh, not from a cache for another size.
+        self.backdrop_cache = BackdropCache::default();
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("backdrop cache") });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("backdrop cache"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            // The frame's own globals: its size, its corner at 0, 0.
+            self.draw_backdrop_with(&mut pass, self.backdrop_count, &self.bind_group);
+        }
+        gpu_work::submit(queue, Some(encoder));
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("backdrop cache"),
+            layout: &self.backdrop_cache_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+        self.backdrop_cache.texture = Some(((w, h), texture, bind_group));
+    }
+
     /// The globals for a target of `size`, physical pixels.
-    fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
-        queue.write_buffer(
+    pub(crate) fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
+        gpu_work::write_buffer(
+            queue,
             &self.globals,
             0,
             bytemuck::bytes_of(&Globals::new([w as f32, h as f32], [0.0; 2], None)),
@@ -1736,12 +2589,15 @@ impl Renderer {
         self.particle_frame = (time, scale, size);
         // Paused snow is the same time frame after frame: an upload costs the Pi
         // more than drawing the few flakes a drag uncovers.
-        if self.particle_uniform != Some((time, scale)) {
-            self.particle_uniform = Some((time, scale));
-            queue.write_buffer(
+        if self.particle_uniform != Some((time, scale, self.tint)) {
+            self.particle_uniform = Some((time, scale, self.tint));
+            let white = [1.0; 4];
+            let color = self.tint.map_or(white, |m| crate::night::apply(&m, white));
+            gpu_work::write_buffer(
+                queue,
                 &self.particles_uniform,
                 0,
-                bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2] }),
+                bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2], color }),
             );
         }
     }
@@ -1816,7 +2672,8 @@ impl Renderer {
             from = 0;
         }
         if from < self.particle_list.len() {
-            queue.write_buffer(
+            gpu_work::write_buffer(
+                queue,
                 &self.particle_ids,
                 (from * 4) as u64,
                 bytemuck::cast_slice(&self.particle_list[from..]),
@@ -1834,12 +2691,15 @@ impl Renderer {
     }
 
     fn particle_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("particle ids"),
-            size: (capacity * 4) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu_work::buffer(
+            device,
+            &wgpu::BufferDescriptor {
+                label: Some("particle ids"),
+                size: (capacity * 4) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            },
+        )
     }
 
     /// Draw the snow [`Renderer::prepare_particles`] got ready within `rect` (the
@@ -1865,7 +2725,15 @@ impl Renderer {
     /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices,
     /// with the globals in `globals`.
     fn draw_backdrop_with(&self, pass: &mut wgpu::RenderPass<'_>, count: u32, globals: &wgpu::BindGroup) {
-        if count > 0 {
+        if count == 0 {
+            return;
+        }
+        if let Some((_, _, cache)) = &self.backdrop_cache.texture {
+            pass.set_pipeline(&self.backdrop_cached_pipeline);
+            pass.set_bind_group(0, globals, &[]);
+            pass.set_bind_group(1, cache, &[]);
+            pass.draw(0..3, 0..1);
+        } else {
             pass.set_pipeline(if self.backdrop_grain {
                 &self.backdrop_grain_pipeline
             } else {
@@ -1922,6 +2790,10 @@ impl Renderer {
             Target::Whole(_) => None,
         };
         let damage = alias_damage.as_deref().or(damage);
+        // Groups with effects draw into textures first, each submitted, before any
+        // of what they draw from is written for this draw.
+        let fresh = std::mem::take(&mut self.fresh);
+        self.prepare_groups(device, queue, &list.layers, scale, damage);
         // Scissor rectangles (physical pixels) for a partial frame.
         let scissors: Option<Vec<[u32; 4]>> = match target {
             Target::Aliases(a) => Some(a.iter().map(|x| x.rect).collect()),
@@ -2046,21 +2918,36 @@ impl Renderer {
                 let border = q.border_gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
                 // A gradient under a solid border goes to the border pipeline, which
                 // can lay it out across the padding box and repeat it under the border.
-                let under = q.gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
+                // It draws one radius, so corners of their own go to the gradient
+                // pipeline, which lays the gradient across the whole box.
+                let under = q
+                    .gradient
+                    .as_ref()
+                    .filter(|_| q.border_width > 0.0 && !q.is_shadow() && q.corners.is_none());
                 let instance = if let Some(border) = border {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
                     Instance::Border(BorderInstance::tiled(q, g, scale))
-                } else if q.gradient.is_some() || !self.plain_quads {
+                } else if q.gradient.is_some() || exact(q) || !self.plain_quads {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
                 };
                 // A plain quad's piece is drawn as its part inside the fill, which the
                 // shader colours without working anything out, and the rest round it.
+                // So is a dashed border's box: its part inside as a plain quad's, its
+                // border round it with fs_dashed, which then shades only that.
+                let dashed_fill = match instance {
+                    Instance::Gradient(quad)
+                        if self.solid && layer.transform.is_none() && self.plain_quads =>
+                    {
+                        dashed_solid(&quad).map(|solid| (solid, QuadInstance::of(q, scale)))
+                    }
+                    _ => None,
+                };
                 let solid = match instance {
                     Instance::Plain(quad) if self.solid && layer.transform.is_none() => solid_part(&quad),
-                    _ => None,
+                    _ => dashed_fill.map(|(solid, _)| solid),
                 };
                 for p in pieces {
                     if matches!(instance, Instance::Plain(_)) {
@@ -2075,13 +2962,33 @@ impl Renderer {
                                 plain.push(QuadInstance { clip, params, ..quad });
                                 (plain.len() as u32 - 1, Pipe::Plain)
                             }
+                            Instance::Gradient(_) if inside => {
+                                let Some((_, fill)) = dashed_fill else {
+                                    unreachable!("only a dashed box has a part inside")
+                                };
+                                if fill.color[3] <= 0.0 {
+                                    continue;
+                                }
+                                let mut params = fill.params;
+                                params[3] = 1.0;
+                                plain.push(QuadInstance { clip, params, ..fill });
+                                (plain.len() as u32 - 1, Pipe::Plain)
+                            }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                (gradients.len() as u32 - 1, Pipe::Gradient)
+                                (gradients.len() as u32 - 1, gradient_pipe(&quad))
                             }
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
-                                (borders.len() as u32 - 1, Pipe::Border)
+                                let full = full_kind(quad.params[2]) || full_kind(quad.params[3]);
+                                let pipe = if full {
+                                    Pipe::BorderFull
+                                } else if quad.mode[0] == MODE_IMAGE {
+                                    Pipe::BorderImage
+                                } else {
+                                    Pipe::Border
+                                };
+                                (borders.len() as u32 - 1, pipe)
                             }
                         };
                         match runs.last_mut() {
@@ -2099,7 +3006,7 @@ impl Renderer {
 
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
-        let mut image_ranges: Vec<Vec<(u32, String)>> = Vec::with_capacity(list.layers.len());
+        let mut image_ranges: Vec<Vec<(u32, String, bool)>> = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let mut drawn = Vec::new();
             for (j, item) in layer.images.iter().enumerate() {
@@ -2111,14 +3018,30 @@ impl Renderer {
                     if let Some(spec) = &item.shader {
                         self.shaders.keep(spec);
                     }
+                    if let Some(g) = &item.group {
+                        self.groups.keep(&item.blob);
+                        g.all_layers().for_each(|l| self.keep(l));
+                    }
+                    continue;
+                }
+                if let Some(g) = &item.group {
+                    if let Some(s) = self.groups.shown(&item.blob) {
+                        drawn.push((image_instances.len() as u32, item.blob.clone(), true));
+                        image_instances.push(ImageInstance {
+                            rect: s.rect,
+                            params: [0.0, 0.0, 0.0, g.opacity],
+                            clip: phys(item.clip, scale),
+                            uv: s.uv,
+                        });
+                    }
                     continue;
                 }
                 if self.upload(device, queue, item, scale) {
                     let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
-                    drawn.push((image_instances.len() as u32, item.blob.clone()));
+                    drawn.push((image_instances.len() as u32, item.blob.clone(), false));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
-                        params: [item.radius * scale, flip, 0.0, 0.0],
+                        params: [item.radius * scale, flip, f32::from(item.turn), 0.0],
                         clip: phys(item.clip, scale),
                         uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });
@@ -2131,7 +3054,7 @@ impl Renderer {
             self.image_instances = Self::image_buffer(device, self.image_capacity);
         }
         if !image_instances.is_empty() {
-            queue.write_buffer(&self.image_instances, 0, bytemuck::cast_slice(&image_instances));
+            gpu_work::write_buffer(queue, &self.image_instances, 0, bytemuck::cast_slice(&image_instances));
         }
 
         // Shape (or reuse) text, then prepare one text renderer per layer.
@@ -2148,6 +3071,8 @@ impl Renderer {
         let (mut shape_time, mut glyph_time) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
         // Large text's glyphs, drawn from their curves after each layer's other text.
         let mut glyphs: Vec<(usize, CurveGlyph)> = Vec::new();
+        // Gradient text's paints; a text item's is its index plus one.
+        let mut paints: Vec<PaintInstance> = Vec::new();
         for (i, layer) in list.layers.iter().enumerate() {
             if !used[i] {
                 // Keep its shaped text cached for the next frame that draws it.
@@ -2177,14 +3102,26 @@ impl Renderer {
             // draw upright text), within its clip in its own space.
             let transformed = layer.transform.is_some();
             let threshold = if transformed { 0.0 } else { self.curve_threshold };
-            for t in drawn.iter().filter(|t| curved(t, scale, threshold)) {
+            let overlay = self.curve_overlay;
+            // Each one's paint: its gradient fill, if it has one (none to show the
+            // overlay's tint).
+            let paint_of: Vec<u32> = drawn
+                .iter()
+                .map(|t| match &t.fill {
+                    Some(fill) if !overlay => {
+                        paints.push(PaintInstance::of(fill, scale));
+                        paints.len() as u32
+                    }
+                    _ => 0,
+                })
+                .collect();
+            for (t, &paint) in drawn.iter().zip(&paint_of).filter(|(t, _)| curved(t, scale, threshold)) {
                 let cached = &self.texts[&(t.node, t.slot)];
                 let bounds = Px::xywh(phys(text_bounds(t), scale));
                 let clip = if transformed { bounds } else { bounds.intersect(&hull) }.to_xywh();
-                curve_glyphs(t, cached, scale, clip, transformed, |g| glyphs.push((i, g)));
+                curve_glyphs(t, cached, scale, clip, transformed, paint, |g| glyphs.push((i, g)));
             }
-            let overlay = self.curve_overlay;
-            let text_areas = drawn.into_iter().flat_map(|t| {
+            let text_areas = drawn.into_iter().zip(paint_of.iter().copied()).flat_map(|(t, paint)| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
                 // Cut to the damage too, so glyphon lays out only the lines in it.
@@ -2195,7 +3132,8 @@ impl Renderer {
                     bottom: ((clip[1] + clip[3]).ceil() as i32).min(hull.b as i32),
                 };
                 let color = if overlay {
-                    Color::rgba(30, 110, 255, t.color.0[3])
+                    // Gradient text shows its tint too, though its colour is clear.
+                    Color::rgba(30, 110, 255, if t.fill.is_some() { 255 } else { t.color.0[3] })
                 } else {
                     Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3])
                 };
@@ -2209,6 +3147,7 @@ impl Renderer {
                     bounds,
                     default_color: color,
                     custom_glyphs: &[],
+                    paint,
                 });
                 let icon =
                     cached.icon.as_ref().filter(|_| !transformed).map(|(_, _, buffer, (x, top))| TextArea {
@@ -2219,6 +3158,7 @@ impl Renderer {
                         bounds,
                         default_color: color,
                         custom_glyphs: &[],
+                        paint,
                     });
                 text.into_iter().chain(icon)
             });
@@ -2236,7 +3176,6 @@ impl Renderer {
             }
             glyph_time += preparing.elapsed();
         }
-
         // Paths that show, drawn by the same renderer as large text, before it:
         // each fill's outline, or its stroke's, expanded once and kept.
         type Shape<'a> = (usize, &'a crate::scene::PathItem, std::sync::Arc<crate::paths::Geometry>, u32);
@@ -2286,25 +3225,26 @@ impl Renderer {
             &mut self.font_system,
             path_keys.chain(glyphs.iter().map(|(_, g)| g.key)),
         );
-        let mut curve_instances: Vec<crate::curves::CurveInstance> =
-            Vec::with_capacity(paths.len() + glyphs.len());
-        let mut path_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
-        let mut curve_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
+        let xfs: Vec<Option<Affine>> =
+            list.layers.iter().map(|l| l.transform.map(|t| t.physical(scale))).collect();
+        // Those drawn the same way before are copied from where they were kept.
+        let mut kept = StillRuns { size, ..StillRuns::default() };
+        let mut path_runs: Vec<Vec<CurveRun>> = vec![Vec::new(); list.layers.len()];
+        let mut curve_runs: Vec<Vec<CurveRun>> = vec![Vec::new(); list.layers.len()];
         let flags = u32::from(self.curve_overlay);
         for (i, p, g, path_flags) in &paths {
-            let Some(placed) = self.curves.placed(&crate::curves::CurveKey::Path(g.key)) else {
+            let key = crate::curves::CurveKey::Path(g.key);
+            let Some(placed) = self.curves.placed(&key) else {
                 continue;
             };
-            let at = curve_instances.len() as u32;
-            let r = &mut path_ranges[*i];
-            if r.start == r.end {
-                *r = at..at;
-            }
-            r.end = at + 1;
+            let paint = p.gradient.as_ref().map_or(0, |g| {
+                paints.push(PaintInstance::of_path(g, p, scale));
+                paints.len() as u32
+            });
             let transformed = list.layers[*i].transform.is_some();
             let area = Px::xywh(phys(p.rect.expand(1.0).intersect(&p.clip), scale));
             let clip = if transformed { area } else { area.intersect(&hull) }.to_xywh();
-            curve_instances.push(crate::curves::CurveInstance {
+            let instance = crate::curves::CurveInstance {
                 origin: [
                     (p.origin.0 + g.at.0 * p.scale) * scale,
                     (p.origin.1 + g.at.1 * p.scale) * scale,
@@ -2319,27 +3259,42 @@ impl Renderer {
                 bbox: placed.bbox,
                 color: p.color.to_linear(),
                 clip,
-                glyph: [placed.bands, placed.n, *path_flags, 0],
-            });
+                glyph: [placed.bands, placed.n, *path_flags, paint],
+            };
+            kept.add(
+                &mut self.stills,
+                key,
+                instance,
+                (*i, xfs[*i].as_ref(), list.layers[*i].zooming),
+                &paints,
+                &mut path_runs[*i],
+            );
         }
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
-            let at = curve_instances.len() as u32;
-            let r = &mut curve_ranges[*i];
-            if r.start == r.end {
-                *r = at..at;
-            }
-            r.end = at + 1;
-            curve_instances.push(crate::curves::CurveInstance {
+            let instance = crate::curves::CurveInstance {
                 origin: [g.origin[0], g.origin[1], g.size, g.blur],
                 xform: crate::curves::CurveInstance::IDENTITY,
                 bbox: p.bbox,
                 color: g.color,
                 clip: g.clip,
-                glyph: [p.bands, p.n, flags, 0],
-            });
+                glyph: [p.bands, p.n, flags, g.paint],
+            };
+            kept.add(
+                &mut self.stills,
+                g.key,
+                instance,
+                (*i, xfs[*i].as_ref(), list.layers[*i].zooming),
+                &paints,
+                &mut curve_runs[*i],
+            );
         }
+        let StillRuns { curves: mut curve_instances, stills, scaled, records, .. } = kept;
+        let first_record = curve_instances.len() as u32;
+        curve_instances.extend(records.iter().map(|(_, r)| r.instance));
+        self.stills.write(device, queue, &stills, &scaled);
         self.curves.write_instances(device, queue, &curve_instances);
+        self.paints.write(device, queue, &mut self.viewport, &paints);
 
         // The whole frame once, or every layer once per damaged rectangle; and in
         // each, the backdrop only where no opaque quad covers it.
@@ -2362,8 +3317,6 @@ impl Renderer {
             self.prepare_alias_globals(device, queue, size, a);
         }
         // Transformed layers draw through globals of their own, on every target.
-        let xfs: Vec<Option<Affine>> =
-            list.layers.iter().map(|l| l.transform.map(|t| t.physical(scale))).collect();
         let origins: Vec<Option<(u32, u32)>> = match target {
             Target::Whole(_) => vec![None],
             Target::Aliases(a) => a.iter().map(|x| Some((x.rect[0], x.rect[1]))).collect(),
@@ -2373,6 +3326,49 @@ impl Renderer {
                 for &o in &origins {
                     self.prepare_xf_globals(device, queue, o, size, &xf);
                 }
+            }
+        }
+
+        // Curves to keep, each drawn as it would be on the frame, moved to its cell.
+        if !records.is_empty() {
+            let side = (self.stills.side(), self.stills.side());
+            let moved = |(i, r): &(usize, crate::stills::Record)| {
+                r.off_frame.then(|| {
+                    let to = Affine::translate(r.frame_at[0], r.frame_at[1]);
+                    xfs[*i].unwrap_or(Affine::IDENTITY).then(&to)
+                })
+            };
+            let moved: Vec<Option<Affine>> = records.iter().map(moved).collect();
+            for xf in moved.iter().flatten() {
+                self.prepare_xf_globals(device, queue, None, side, xf);
+            }
+            let (view, fresh) = self.stills.atlas(device);
+            let load = if fresh { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("still curves"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            for (n, (i, r)) in records.iter().enumerate() {
+                let [x, y, cw, ch] = r.cell;
+                let globals = if let Some(xf) = &moved[n] {
+                    pass.set_viewport(0.0, 0.0, side.0 as f32, side.1 as f32, 0.0, 1.0);
+                    self.globals_through(None, side, Some(xf))
+                } else {
+                    pass.set_viewport(r.frame_at[0], r.frame_at[1], w as f32, h as f32, 0.0, 1.0);
+                    self.globals_through(origins[0], size, xfs[*i].as_ref())
+                };
+                pass.set_scissor_rect(x, y, cw, ch);
+                let at = first_record + n as u32;
+                self.curves.draw(&mut pass, globals, &self.paints.curves, at..at + 1);
             }
         }
 
@@ -2395,7 +3391,7 @@ impl Renderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         // An alias is drawn whole, but over what another pass drew.
-                        load: if over || (partial && !aliased) {
+                        load: if (over && !fresh) || (partial && !aliased) {
                             wgpu::LoadOp::Load
                         } else {
                             wgpu::LoadOp::Clear(wgpu::Color {
@@ -2435,17 +3431,20 @@ impl Renderer {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
                     }
-                    let globals = match &xfs[i] {
-                        Some(xf) => &self.xf_globals[&(origin, size, xf_key(xf))].1,
-                        None => globals,
-                    };
+                    let globals = self.globals_through(origin, size, xfs[i].as_ref());
                     for (run, pipe) in runs {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
                         let (pipeline, instances) = match pipe {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
+                            Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
+                            Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
+                            Pipe::Dashed => (&self.dashed_pipeline, &self.gradient_instances),
+                            Pipe::DashedRound => (&self.dashed_round_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
+                            Pipe::BorderImage => (&self.border_image_pipeline, &self.border_instances),
+                            Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
@@ -2456,19 +3455,29 @@ impl Renderer {
                         pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
-                        pass.set_pipeline(&self.image_pipeline);
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.image_instances.slice(..));
-                        for (at, blob) in &image_ranges[i] {
-                            pass.set_bind_group(1, &self.images[blob].bind_group, &[]);
+                        let mut bound = None;
+                        for (at, blob, group) in &image_ranges[i] {
+                            if bound != Some(*group) {
+                                let grouped = self.groups.pipeline().filter(|_| *group);
+                                pass.set_pipeline(grouped.unwrap_or(&self.image_pipeline));
+                                bound = Some(*group);
+                            }
+                            let texture = match group {
+                                true => self.groups.bind_group(blob).expect("shown"),
+                                false => &self.images[blob].bind_group,
+                            };
+                            pass.set_bind_group(1, texture, &[]);
                             pass.draw(0..4, *at..*at + 1);
                         }
                     }
-                    self.curves.draw(&mut pass, globals, path_ranges[i].clone());
+                    let upright = self.globals_at(origin, size);
+                    self.draw_curves(&mut pass, globals, upright, &path_runs[i]);
                     if let Err(e) = self.text_renderers[i].render(&self.atlas, &self.viewport, &mut pass) {
                         log::error!("text render failed: {e}");
                     }
-                    self.curves.draw(&mut pass, globals, curve_ranges[i].clone());
+                    self.draw_curves(&mut pass, globals, upright, &curve_runs[i]);
                 }
             }
         }
@@ -2484,6 +3493,25 @@ impl Renderer {
             scratched: 0,
             shape: shape_time,
             glyphs: glyph_time,
+            curves: curve_instances.len(),
+            stills: stills.len() + scaled.len(),
+            soft: self.stills.soft(),
+        }
+    }
+
+    fn draw_curves(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        globals: &wgpu::BindGroup,
+        upright: &wgpu::BindGroup,
+        runs: &[CurveRun],
+    ) {
+        for run in runs {
+            match run {
+                CurveRun::Curves(r) => self.curves.draw(pass, globals, &self.paints.curves, r.clone()),
+                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), crate::stills::From::Exact),
+                CurveRun::Scaled(r, from) => self.stills.draw(pass, upright, r.clone(), *from),
+            }
         }
     }
 
@@ -2588,7 +3616,7 @@ impl ImportedVideo {
     ) -> Result<ImportedVideo, String> {
         match shared_planes(device, buffer)? {
             Planes::Nv12 { luma, chroma, colour } => Ok(ImportedVideo { luma, chroma, colour }),
-            Planes::Rgba(_) => Err("an RGBA dma-buf, not video".into()),
+            Planes::Rgba(_) | Planes::Columns(..) => Err("not NV12 in rows".into()),
         }
     }
 
@@ -2607,8 +3635,12 @@ impl ImportedVideo {
 /// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
 /// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
 /// Vulkan only; the desktop offers dma-bufs only where the device can import them.
-fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -> Result<Planes, String> {
+pub(crate) fn shared_planes(
+    device: &wgpu::Device,
+    buffer: &crate::surface::SharedBuffer,
+) -> Result<Planes, String> {
     use crate::surface::SharedFormat;
+    use protocol::surface::COLUMN;
     use wgpu::TextureFormat as F;
     let (w, h) = (buffer.width, buffer.height);
     Ok(match buffer.format {
@@ -2621,11 +3653,28 @@ fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -
             chroma: import_plane(device, buffer, F::Rg8Unorm, w / 2, h / 2, chroma_offset)?,
             colour,
         },
+        SharedFormat::Columns(c) => {
+            // Three 10-bit samples to a texel, or an 8-bit one (and a Cb and Cr).
+            let (luma, chroma) =
+                if c.ten { (F::Rgb10a2Unorm, F::Rgb10a2Unorm) } else { (F::R8Unorm, F::Rg8Unorm) };
+            let (lw, cw) = if c.ten { (COLUMN / 4, COLUMN / 4) } else { (COLUMN, COLUMN / 2) };
+            let column = |n| {
+                Ok(crate::yuv::Column {
+                    luma: import_plane(device, buffer, luma, lw, h, c.start(n))?,
+                    chroma: import_plane(device, buffer, chroma, cw, h / 2, c.start(n) + c.chroma_offset)?,
+                })
+            };
+            Planes::Columns((0..c.count(w)).map(column).collect::<Result<_, String>>()?, c)
+        }
     })
 }
 
 /// One plane of dma-buf `buffer`: `width` x `height` texels of `format` from
 /// `offset`, `buffer.stride` bytes a row.
+///
+/// It's linear whatever the buffer's modifier: that says how a frame's columns are
+/// arranged, and within a column rows simply follow each other. Mesa's driver for the Pi
+/// takes any modifier but linear for its own tiling.
 #[cfg(target_os = "linux")]
 fn import_plane(
     device: &wgpu::Device,
@@ -2653,14 +3702,14 @@ fn import_plane(
         view_formats: Vec::new(),
     };
     // SAFETY: the device has VULKAN_EXTERNAL_MEMORY_DMA_BUF (checked above), and the
-    // surface checked the buffer: linear, in AB24 (8-bit RGBA) or NV12, `stride`
-    // bytes a row, big enough for every plane at its offset.
+    // surface checked the buffer: rows `stride` bytes apart (of the whole picture, or
+    // of a column), big enough for every plane at its offset.
     let hal_texture = unsafe {
         let device = device.as_hal::<hal::api::Vulkan>().ok_or("not a Vulkan device")?;
         device.texture_from_dmabuf_fd(
             fd,
             &hal_desc,
-            buffer.modifier,
+            protocol::surface::DRM_FORMAT_MOD_LINEAR,
             u64::from(buffer.stride),
             u64::from(offset),
         )
@@ -2714,6 +3763,85 @@ fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
         || crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
 }
 
+/// Some of a layer's curves, in the order they're drawn: instances of one kind.
+#[derive(Debug, Clone, PartialEq)]
+enum CurveRun {
+    /// Drawn by the curve shader.
+    Curves(std::ops::Range<u32>),
+    /// Copied from where they're kept ([`crate::stills`]).
+    Stills(std::ops::Range<u32>),
+    /// The same, at another size.
+    Scaled(std::ops::Range<u32>, crate::stills::From),
+}
+
+/// A frame's curves, as each is to be drawn.
+#[derive(Default)]
+struct StillRuns {
+    size: (u32, u32),
+    curves: Vec<crate::curves::CurveInstance>,
+    stills: Vec<crate::stills::Still>,
+    scaled: Vec<crate::stills::Scaled>,
+    /// Those to keep this frame, and the layer of each.
+    records: Vec<(usize, crate::stills::Record)>,
+}
+
+impl StillRuns {
+    /// Add `instance` of `key`, of layer `i` through `xf` (and whether that's a
+    /// canvas's being zoomed), to the layer's `runs`.
+    fn add(
+        &mut self,
+        kept: &mut crate::stills::Stills,
+        key: crate::curves::CurveKey,
+        instance: crate::curves::CurveInstance,
+        (i, xf, zooming): (usize, Option<&Affine>, u32),
+        paints: &[PaintInstance],
+        runs: &mut Vec<CurveRun>,
+    ) {
+        use crate::stills::How;
+        let paint = match instance.glyph[3] {
+            0 => 0,
+            n => paints[n as usize - 1].look(instance.origin),
+        };
+        // The overlay shows what's drawn by curves, still or not.
+        let how = match instance.glyph[2] & 1 {
+            0 => kept.how(key, &instance, xf, self.size, paint, zooming),
+            _ => How::Curves,
+        };
+        let still = match how {
+            How::Hidden => return,
+            How::Curves => {
+                let at = self.curves.len() as u32;
+                self.curves.push(instance);
+                match runs.last_mut() {
+                    Some(CurveRun::Curves(r)) if r.end == at => r.end += 1,
+                    _ => runs.push(CurveRun::Curves(at..at + 1)),
+                }
+                return;
+            }
+            How::Scaled(scaled, from) => {
+                let at = self.scaled.len() as u32;
+                self.scaled.push(scaled);
+                match runs.last_mut() {
+                    Some(CurveRun::Scaled(r, f)) if r.end == at && *f == from => r.end += 1,
+                    _ => runs.push(CurveRun::Scaled(at..at + 1, from)),
+                }
+                return;
+            }
+            How::Still(still) => still,
+            How::Record(still, record) => {
+                self.records.push((i, record));
+                still
+            }
+        };
+        let at = self.stills.len() as u32;
+        self.stills.push(still);
+        match runs.last_mut() {
+            Some(CurveRun::Stills(r)) if r.end == at => r.end += 1,
+            _ => runs.push(CurveRun::Stills(at..at + 1)),
+        }
+    }
+}
+
 /// A glyph of large text to draw from its curves.
 struct CurveGlyph {
     key: crate::curves::CurveKey,
@@ -2728,6 +3856,9 @@ struct CurveGlyph {
     /// Linear, straight alpha.
     color: [f32; 4],
     clip: [f32; 4],
+    /// Its paint plus one, or 0 (see paint.wgsl): a gradient fill's, its fill
+    /// pass only.
+    paint: u32,
 }
 
 /// Each laid out glyph of a text item, placed as glyphon would place it (but
@@ -2738,6 +3869,7 @@ fn curve_glyphs(
     scale: f32,
     clip: [f32; 4],
     with_icon: bool,
+    paint: u32,
     mut out: impl FnMut(CurveGlyph),
 ) {
     let left = t.rect.x * scale;
@@ -2761,7 +3893,8 @@ fn curve_glyphs(
     let from = t.stroke.as_ref().map_or(0.0, |(_, s)| s.width / 2.0);
     let mut passes: Vec<Pass> = Vec::new();
     if let Some(fx) = fx {
-        if let Some(h) = fx.shadow {
+        // The last listed lowest.
+        for h in fx.shadows.iter().rev() {
             let by = fx.spread() + h.spread + from;
             passes.push(Pass::Spread { color: h.color, by, blur: h.blur, at: (h.dx * scale, h.dy * scale) });
         }
@@ -2789,6 +3922,9 @@ fn curve_glyphs(
                         let key = crate::curves::CurveKey::Path(shape.key(glyph));
                         (key, Some((glyph, shape)))
                     };
+                    // Its gradient fills the glyphs only, not their outlines,
+                    // shadow or stroke.
+                    let filled = matches!(pass, Pass::Fill) && paint != 0;
                     let ((key, shape), color, blur, at) = match (pass, &t.stroke) {
                         (Pass::Stroke, Some((ink, style))) => {
                             let width = style.width / g.font_size;
@@ -2813,7 +3949,7 @@ fn curve_glyphs(
                         }
                     };
                     // Outlined text with no fill: only its strokes.
-                    if color.0[3] == 0 {
+                    if color.0[3] == 0 && !filled {
                         continue;
                     }
                     out(CurveGlyph {
@@ -2827,6 +3963,7 @@ fn curve_glyphs(
                         size: g.font_size * scale,
                         color: color.to_linear(),
                         clip,
+                        paint: if filled { paint } else { 0 },
                     });
                 }
             }
@@ -2834,7 +3971,7 @@ fn curve_glyphs(
     }
 }
 
-fn text_bounds(t: &TextItem) -> Rect {
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     // A stroke reaches out past the glyphs.
     let reach = t.reach();
@@ -2928,9 +4065,12 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.x + r.w) * scale >= w as f32
             && (r.y + r.h) * scale >= h as f32
     };
-    // The backdrop's mesh doesn't repeat a gradient: a repeating one is drawn as
-    // a quad.
-    let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque() && !g.repeating);
+    // The backdrop's mesh doesn't repeat a gradient or go round one: a
+    // repeating or conic one is drawn as a quad.
+    let opaque = q.color.0[3] == 255
+        && q.gradient.as_ref().is_none_or(|g| {
+            g.is_opaque() && !g.repeating && !matches!(g.shape, crate::scene::GradientShape::Conic { .. })
+        });
     let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
@@ -2955,6 +4095,9 @@ mod background_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3031,14 +4174,19 @@ mod background_tests {
         let inst = GradientInstance::of(&q, 1.0);
         assert_eq!(inst.params[3], KIND_LINEAR);
         let [g, r, n] = [GREY, RED, NAVY].map(premultiplied);
-        assert_eq!(inst.colors, [g, r, n, n, n, n, n, n]);
-        assert_eq!(inst.stops, [0.0, 0.3, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(inst.colors[..4], [g, r, n, n]);
+        assert!(inst.colors[3..].iter().all(|&c| c == n), "padded with the last");
+        assert_eq!(inst.stops[..4], [0.0, 0.3, 1.0, 1.0]);
+        assert!(inst.stops[3..].iter().all(|&s| s == 1.0));
         // A plain quad in the gradient pipeline says it has none: its colour alone.
         let plain = GradientInstance::of(&quad(SCREEN, GREY), 1.0);
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 15 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 28 * 16);
+        // Its grain goes in its effects.
+        let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
+        assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
     }
 
     #[test]
@@ -3051,7 +4199,7 @@ mod background_tests {
         assert_eq!(inst.line, [50.0, 40.0, 60.0, 20.0]);
         // Stops placed in px are a share of the x radius, as CSS's ray runs right.
         use crate::scene::{ColorStop, StopAt};
-        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let px = |px| ColorStop::new(RED, Some(StopAt::Px(px)));
         let shape = GradientShape::Radial {
             circle: true,
             center: [Length::fraction(0.5); 2],
@@ -3063,9 +4211,29 @@ mod background_tests {
     }
 
     #[test]
+    fn only_a_conic_gradient_or_one_of_more_than_eight_stops_takes_the_full_shaders() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
+        let kind = |n: usize| {
+            let colors: Vec<Rgba> = (0..n).map(|i| if i % 2 == 0 { RED } else { NAVY }).collect();
+            GradientInstance::of(&stops(rect, &colors, None, 90.0), 1.0).params[3]
+        };
+        assert_eq!(kind(8), KIND_LINEAR);
+        assert_eq!(kind(9), KIND_LINEAR + KIND_MANY);
+        assert_eq!(shape_of(kind(9)), KIND_LINEAR);
+        // Only those, and conic ones, take the full shaders.
+        assert!(!full_kind(kind(8)) && full_kind(kind(9)));
+        assert!(full_kind(KIND_CONIC) && full_kind(KIND_CONIC + KIND_REPEATING));
+        assert!(!full_kind(KIND_RADIAL + KIND_REPEATING) && !full_kind(KIND_NONE));
+        // Eight stops fill the first two vec4s, which is all the shader reads;
+        // the rest repeat the last.
+        let at = GradientInstance::of(&stops(rect, &[RED; 8], None, 90.0), 1.0).stops;
+        assert!(at[8..].iter().all(|&a| a == at[7]), "{at:?}");
+    }
+
+    #[test]
     fn stops_placed_in_pixels_land_where_the_rect_puts_them() {
         use crate::scene::{ColorStop, Gradient, StopAt};
-        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let px = |px| ColorStop::new(RED, Some(StopAt::Px(px)));
         let g =
             Gradient::from_stops(&[px(10.0), px(30.0)], crate::scene::GradientShape::Linear { angle: 180.0 })
                 .unwrap();
@@ -3174,6 +4342,28 @@ mod background_tests {
         QuadItem { gradient: q.gradient.map(|g| g.with_grain(grain)), ..q }
     }
 
+    /// A gradient quad takes fs_main, which has no inset shadows' code,
+    /// unless it's an inset shadow (with plain quads off), needs the full
+    /// shader or has corners of its own. Grain stays in fs_main: in fs_full,
+    /// on half the Pi's threads, a big grained gradient cost 5 ms a frame.
+    #[test]
+    fn inset_shadows_take_the_full_gradient_shader() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 48.0 };
+        let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
+        assert_eq!(pipe(gradient(rect, GREY, NAVY, 90.0)), Pipe::Gradient);
+        assert_eq!(pipe(grainy(rect, GREY, 0.5)), Pipe::Gradient);
+        assert_eq!(pipe(QuadItem { blur: 8.0, ..quad(rect, GREY) }), Pipe::Gradient, "an outer shadow");
+        let inset = Some(crate::scene::Inset { dx: 2.0, dy: 2.0, spread: 1.0 });
+        assert_eq!(
+            pipe(QuadItem { inset, blur: 4.0, ..quad(rect, GREY) }),
+            Pipe::GradientFull,
+            "an inset one"
+        );
+        assert_eq!(pipe(QuadItem { inset, ..quad(rect, GREY) }), Pipe::GradientFull, "a hard inset one");
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0]; 4]));
+        assert_eq!(pipe(QuadItem { corners, ..quad(rect, GREY) }), Pipe::Exact);
+    }
+
     #[test]
     fn grain_scatters_pixels_round_the_colour_and_none_leaves_it_flat() {
         let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
@@ -3224,6 +4414,302 @@ mod background_tests {
         assert_eq!(differ, 0, "pixels differ");
         let Some(again) = draw(&second, w, h) else { return };
         assert!(again.pixels == full.pixels, "the same every time");
+    }
+
+    /// Grain on a quad that isn't the backdrop (a widget's background) is keyed
+    /// to the quad, not the screen: the quad moved by whole pixels is the same
+    /// picture moved, give or take the dither's step, where grain keyed to the
+    /// screen would put different noise under it.
+    #[test]
+    fn grain_on_a_quad_moves_with_it() {
+        let (w, h) = (140u32, 110u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let mid = Rgba([110, 120, 130, 255]);
+        let card = |x: f32, y: f32| grainy(Rect { x, y, w: 40.0, h: 30.0 }, mid, 0.6);
+        let at = |x: f32, y: f32| list(vec![quad(screen, Rgba([20, 20, 20, 255])), card(x, y)]);
+        let (Some(a), Some(b)) = (draw(&at(10.0, 10.0), w, h), draw(&at(73.0, 61.0), w, h)) else { return };
+        let mut moved = 0;
+        let mut reds = std::collections::HashSet::new();
+        for y in 0..30 {
+            for x in 0..40 {
+                let (p, q) = (a.pixel(10 + x, 10 + y), b.pixel(73 + x, 61 + y));
+                reds.insert(p[0]);
+                moved = moved.max(p.iter().zip(q).map(|(c, d)| c.abs_diff(d)).max().unwrap());
+            }
+        }
+        assert!(reds.len() > 8, "grained: {} values", reds.len());
+        assert!(moved <= 1, "the grain moved with the card: off by up to {moved}");
+    }
+
+    /// With a solid border round a grained fill (the border pipeline), the grain
+    /// is on the fill only.
+    #[test]
+    fn grain_under_a_border_stays_off_the_border() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let edge = Rgba([200, 40, 40, 255]);
+        let card = QuadItem {
+            border_width: 4.0,
+            border_color: edge,
+            ..grainy(Rect { x: 10.0, y: 10.0, w: 60.0, h: 40.0 }, Rgba([110, 120, 130, 255]), 0.8)
+        };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), card]), w, h) else { return };
+        for (x, y) in [(11, 11), (40, 12), (68, 30), (12, 48)] {
+            assert_eq!(img.pixel(x, y), edge.0, "the border at {x}, {y}");
+        }
+        let inside: std::collections::HashSet<u8> =
+            (16..64).flat_map(|x| (16..44).map(move |y| (x, y))).map(|(x, y)| img.pixel(x, y)[0]).collect();
+        assert!(inside.len() > 8, "the fill is grained: {} values", inside.len());
+    }
+
+    /// An inset shadow, as a pressed button's: dark along the top edge inside
+    /// the box, fading down, nothing in the middle or outside the box.
+    #[test]
+    fn an_inset_shadow_darkens_inside_the_edge_it_falls_from() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let white = Rgba([255, 255, 255, 255]);
+        let box_ = Rect { x: 20.0, y: 20.0, w: 60.0, h: 40.0 };
+        let shadow = QuadItem {
+            radius: 6.0,
+            blur: 3.0,
+            inset: Some(crate::scene::Inset { dx: 0.0, dy: 4.0, spread: 0.0 }),
+            ..quad(box_, Rgba([0, 0, 0, 160]))
+        };
+        let Some(img) = draw(&list(vec![quad(screen, white), shadow]), w, h) else { return };
+        let red = |x, y| img.pixel(x, y)[0];
+        assert!(red(50, 20) < 200, "dark at the top edge: {}", red(50, 20));
+        assert!(red(50, 22) < red(50, 26), "fading down");
+        assert_eq!(red(50, 40), 255, "clear in the middle");
+        assert!(red(50, 59) > 230, "barely at the bottom, which it's moved off: {}", red(50, 59));
+        assert_eq!(red(50, 18), 255, "nothing outside the box");
+        assert_eq!(red(19, 40), 255);
+    }
+
+    /// A hard inset ring inside a border: the ring's colour just inside the
+    /// border, the border's own colour and the middle untouched.
+    #[test]
+    fn a_hard_inset_ring_sits_inside_the_border() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let edge = Rgba([40, 40, 200, 255]);
+        let card = QuadItem {
+            border_width: 2.0,
+            border_color: edge,
+            ..quad(Rect { x: 20.0, y: 20.0, w: 60.0, h: 40.0 }, Rgba([250, 250, 250, 255]))
+        };
+        let ring = QuadItem {
+            inset: Some(crate::scene::Inset { dx: 0.0, dy: 0.0, spread: 3.0 }),
+            ..quad(Rect { x: 22.0, y: 22.0, w: 56.0, h: 36.0 }, Rgba([220, 30, 30, 255]))
+        };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), card, ring]), w, h) else { return };
+        assert_eq!(img.pixel(20, 40), edge.0, "the border");
+        for (x, y) in [(22, 40), (24, 40), (50, 23), (77, 40)] {
+            assert_eq!(img.pixel(x, y), [220, 30, 30, 255], "the ring at {x}, {y}");
+        }
+        assert_eq!(img.pixel(50, 40), [250, 250, 250, 255], "the middle");
+        assert_eq!(img.pixel(26, 40), [250, 250, 250, 255], "just past the ring");
+    }
+
+    /// A still backdrop drawn once into its cache and from it after: whole frames
+    /// and partial ones, the very pixels its mesh draws every time.
+    #[test]
+    fn a_cached_backdrop_draws_what_its_mesh_does() {
+        let (w, h) = (240u32, 150u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let rings = radial(
+            screen,
+            &[Rgba([209, 89, 5, 255]), Rgba([175, 29, 94, 255]), Rgba([2, 1, 4, 255])],
+            None,
+            false,
+            [0.4, 0.6],
+            Extent::FarthestCorner,
+        );
+        let backdrop = QuadItem { gradient: rings.gradient.map(|g| g.with_grain(1.0)), ..rings };
+        let tile = |x: f32| quad(Rect { x, y: 40.0, w: 30.0, h: 30.0 }, Rgba([240, 240, 240, 255]));
+        let frames = [None, None, Some(vec![Rect { x: 10.0, y: 30.0, w: 120.0, h: 50.0 }])];
+        let target = |cache: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_backdrop_cache(cache);
+            Some(t)
+        };
+        let (Some(mut mesh), Some(mut cached)) = (target(false), target(true)) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // The first frame draws the mesh, the second fills the cache, the third
+        // (partial) draws from it.
+        for (i, damage) in frames.iter().enumerate() {
+            let l = list(vec![backdrop.clone(), tile(20.0 + 30.0 * i as f32)]);
+            let frame = |t: &mut crate::headless::Offscreen| {
+                let mut pixels = Vec::new();
+                t.render(&l, 1.0, Rgba::BLACK, damage.as_deref(), |r| pixels.extend_from_slice(r)).unwrap();
+                pixels
+            };
+            let (want, got) = (frame(&mut mesh), frame(&mut cached));
+            let differ = want.chunks(4).zip(got.chunks(4)).filter(|(a, b)| a != b).count();
+            assert_eq!(differ, 0, "frame {i}: {differ} pixels differ");
+        }
+    }
+
+    /// A frame that leaves the background out (#715), blended over the background
+    /// as the display hardware does (premultiplied, on the stored sRGB values),
+    /// looks like the frame drawn with it: exactly where nothing's partly
+    /// transparent, and close at shadows and anti-aliased corners, where the
+    /// hardware blends stored values rather than light.
+    #[test]
+    fn a_frame_without_its_background_blends_over_it_to_the_same_picture() {
+        let (w, h) = (240u32, 150u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let rings = radial(
+            screen,
+            &[Rgba([209, 89, 5, 255]), Rgba([175, 29, 94, 255]), Rgba([2, 1, 4, 255])],
+            None,
+            false,
+            [0.4, 0.6],
+            Extent::FarthestCorner,
+        );
+        let background = QuadItem { gradient: rings.gradient.map(|g| g.with_grain(1.0)), ..rings };
+        let window = Rect { x: 60.0, y: 40.0, w: 110.0, h: 70.0 };
+        // A window's shadow as the system sheet casts it, light and dark.
+        let shadow = |dark: bool| QuadItem {
+            blur: 24.0,
+            radius: 8.0,
+            ..quad(Rect { y: window.y + 8.0, ..window }, Rgba([0, 0, 0, if dark { 128 } else { 56 }]))
+        };
+        let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
+        let frame = |transparent: bool, l: &DrawList, damage: Option<&[Rect]>| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            if damage.is_some() {
+                // A partial frame over a whole one of something else, as on screen.
+                t.render(&list(vec![quad(screen, Rgba([9, 200, 9, 255]))]), 1.0, Rgba::BLACK, None, |_| ())
+                    .ok()?;
+            }
+            t.render(l, 1.0, Rgba::BLACK, damage, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let Some(plane) = frame(false, &list(vec![background.clone()]), None) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        for (dark, damage) in [(false, None), (true, None), (true, Some(vec![screen]))] {
+            let l = list(vec![background.clone(), shadow(dark), body.clone()]);
+            let want = frame(false, &l, None).unwrap();
+            let got = frame(true, &l, damage.as_deref()).unwrap();
+            let (mut worst, mut differ) = (0u8, 0usize);
+            let mut composite = Vec::with_capacity(want.len());
+            for ((f, b), want) in got.chunks(4).zip(plane.chunks(4)).zip(want.chunks(4)) {
+                let a = f32::from(f[3]) / 255.0;
+                for c in 0..3 {
+                    let blended = (f32::from(f[c]) + f32::from(b[c]) * (1.0 - a)).round().min(255.0) as u8;
+                    let d = blended.abs_diff(want[c]);
+                    worst = worst.max(d);
+                    differ += usize::from(d > 1);
+                    composite.push(blended);
+                }
+                composite.push(255);
+            }
+            // BG_PLANE_SHOTS=dir: the two pictures, to look at.
+            if let Ok(dir) = std::env::var("BG_PLANE_SHOTS") {
+                let name = format!("{dir}/dark-{dark}-partial-{}", damage.is_some());
+                for (what, pixels) in [("gpu", want.clone()), ("plane", composite)] {
+                    let img = crate::headless::Image { width: w, height: h, pixels };
+                    img.save_png(std::path::Path::new(&format!("{name}-{what}.png"))).unwrap();
+                }
+            }
+            // Where the background shows the frame is clear, and the window opaque.
+            assert_eq!(got[3], 0, "the corner shows the background");
+            let at = |x: u32, y: u32| &got[((y * w + x) * 4) as usize..][..4];
+            assert_eq!(at(115, 75)[3], 255, "the window is opaque");
+            eprintln!(
+                "dark {dark}, partial {}: {differ} channel values off by more than 1, at most {worst}",
+                damage.is_some()
+            );
+            // Measured: 65 at most, at the window's anti-aliased edges (a pale edge
+            // over a dark background blends darker on stored values); the window
+            // plane's windows have blended so since #167.
+            assert!(worst <= 70, "blended over the plane, a value is {worst} off");
+        }
+    }
+
+    /// Snow drawn on its plane at half size (#716), scaled up as the display does
+    /// and the frame without it blended over, looks like snow drawn with the frame:
+    /// the same flakes in the same places, only softer.
+    #[test]
+    fn snow_at_half_size_on_its_plane_looks_like_snow_in_the_frame() {
+        use crate::bg_plane::{PlaneBackground, leave_out};
+        let (w, h) = (480u32, 300u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let night = stops(screen, &[Rgba([10, 16, 40, 255]), Rgba([40, 52, 92, 255])], None, 180.0);
+        let window = Rect { x: 120.0, y: 70.0, w: 220.0, h: 140.0 };
+        let shadow = QuadItem {
+            blur: 24.0,
+            radius: 8.0,
+            ..quad(Rect { y: window.y + 8.0, ..window }, Rgba([0, 0, 0, 128]))
+        };
+        let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
+        let mut l = list(vec![night, shadow, body]);
+        l.particles = Some(crate::background::Particles { time: 7.5, per_megapixel: 3000.0 });
+        let render = |l: &DrawList, (w, h): (u32, u32), scale: f32, transparent: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            t.render(l, scale, Rgba::BLACK, None, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let Some(want) = render(&l, (w, h), 1.0, false) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let bg = PlaneBackground::of(&l, (w, h), 1.0, None).expect("the plane holds it");
+        let size = bg.buffer_size((w, h), 1.0);
+        assert_eq!(size, (w / 2, h / 2));
+        let plane = render(&bg.list(), size, bg.scale(1.0), false).unwrap();
+        let mut frame_list = l.clone();
+        leave_out(&mut frame_list, None);
+        let frame = render(&frame_list, (w, h), 1.0, true).unwrap();
+        // Scaled up bilinearly, as the HVS filters, then the frame blended over.
+        let at = |x: usize, y: usize, c: usize| f32::from(plane[(y * size.0 as usize + x) * 4 + c]);
+        let mut composite = Vec::with_capacity(want.len());
+        let (mut total, mut window_off) = (0.0f64, 0u8);
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let fx = ((x as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.0 as f32 - 1.0);
+                let fy = ((y as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.1 as f32 - 1.0);
+                let (x0, y0) = (fx as usize, fy as usize);
+                let (x1, y1) = ((x0 + 1).min(size.0 as usize - 1), (y0 + 1).min(size.1 as usize - 1));
+                let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+                let i = (y * w as usize + x) * 4;
+                let a = f32::from(frame[i + 3]) / 255.0;
+                for c in 0..3 {
+                    let top = at(x0, y0, c) * (1.0 - ax) + at(x1, y0, c) * ax;
+                    let bottom = at(x0, y1, c) * (1.0 - ax) + at(x1, y1, c) * ax;
+                    let under = top * (1.0 - ay) + bottom * ay;
+                    let v = (f32::from(frame[i + c]) + under * (1.0 - a)).round().min(255.0) as u8;
+                    total += f64::from(v.abs_diff(want[i + c]));
+                    if window.contains(x as f32 + 0.5, y as f32 + 0.5) && a == 1.0 {
+                        window_off = window_off.max(v.abs_diff(want[i + c]));
+                    }
+                    composite.push(v);
+                }
+                composite.push(255);
+            }
+        }
+        if let Ok(dir) = std::env::var("BG_PLANE_SHOTS") {
+            for (what, pixels) in [("snow-gpu", want.clone()), ("snow-plane", composite)] {
+                let img = crate::headless::Image { width: w, height: h, pixels };
+                img.save_png(std::path::Path::new(&format!("{dir}/{what}.png"))).unwrap();
+            }
+        }
+        let mean = total / f64::from(w * h * 3);
+        eprintln!(
+            "snow on its plane: values off by {mean:.2} on average, the window by at most {window_off}"
+        );
+        assert_eq!(window_off, 0, "the window is the frame's own");
+        // Measured 2.5: the flakes are softer drawn at half size and scaled up.
+        assert!(mean < 4.0, "off by {mean:.2} on average");
+        // There is snow on the plane: flakes are brighter than the night sky.
+        let bright = plane.chunks(4).filter(|p| p[0] > 120).count();
+        assert!(bright > 50, "{bright} snowy pixels");
     }
 
     /// The middle of a wide gradient's middle row, drawn as a quad (not the
@@ -3495,6 +4981,191 @@ mod background_tests {
         assert_eq!(packed_radius(&q, 2.0), 60.0 + 10.0 * CORNER_UNIT);
     }
 
+    /// Corners that differ, on a flat box and on a gradient one, both with a
+    /// border: each cuts off as much as its own radius does, and the border
+    /// follows it.
+    #[test]
+    fn differing_corners_draw_each_with_its_own_radius() {
+        let corners = Some(crate::scene::Radii::new([[40.0; 2], [40.0; 2], [8.0; 2], [0.0; 2]]));
+        let boxed = QuadItem {
+            corners,
+            radius: 40.0,
+            square: 0b1000,
+            border_width: 4.0,
+            border_color: GREEN,
+            ..quad(BOXED, GREY)
+        };
+        let gradient = Gradient::new(&[GREY, GREY], None, 90.0);
+        for (what, q) in [("flat", boxed.clone()), ("gradient", QuadItem { gradient, ..boxed })] {
+            let Some(img) = on_black(q) else { return };
+            let at = |x, y, want| {
+                let got = img.pixel(x, y);
+                assert!(near(got, want, 3), "{what} at {x}, {y}: {got:?}");
+            };
+            // 8 in from both sides: outside a corner of 40, inside one of 8.
+            at(28, 28, Rgba::BLACK);
+            at(171, 28, Rgba::BLACK);
+            at(171, 131, GREY);
+            at(28, 131, GREY);
+            // The corners themselves: only the square one is filled.
+            at(179, 139, Rgba::BLACK);
+            at(20, 139, GREEN);
+            // On the curve of the top left, 2 in from its edge: the border.
+            at(33, 33, GREEN);
+        }
+    }
+
+    /// Dashed and dotted borders, and bars, have a shader of their own
+    /// (fs_dashed): in fs_exact their code more than doubled it, and the Pi's
+    /// GPU ran every quad with corners of its own on half the threads. Those
+    /// with a round corner have another (fs_dashed_round), so that square
+    /// ones, nearly all, keep fs_dashed small. One with a gradient takes the
+    /// full shader, as corners do.
+    #[test]
+    fn dashes_take_their_own_shader_and_corners_keep_fs_exact() {
+        let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0], [8.0, 4.0], [0.0; 2], [0.0; 2]]));
+        let dashed = |dash| QuadItem { border_width: 2.0, border_color: GREEN, dash, ..quad(BOXED, GREY) };
+        assert_eq!(pipe(QuadItem { corners, ..quad(BOXED, GREY) }), Pipe::Exact);
+        assert_eq!(pipe(dashed(Dash::Dashed)), Pipe::Dashed);
+        assert_eq!(pipe(dashed(Dash::Dotted)), Pipe::Dashed);
+        assert_eq!(pipe(QuadItem { corners, ..dashed(Dash::Dashed) }), Pipe::DashedRound);
+        assert_eq!(pipe(QuadItem { radius: 6.0, ..dashed(Dash::Dotted) }), Pipe::DashedRound);
+        // A bar: a side's border on its own, no border of its own.
+        assert_eq!(pipe(QuadItem { dash: Dash::Dotted, ..quad(BOXED, GREY) }), Pipe::Dashed);
+        let gradient = Gradient::new(&[RED, NAVY], None, 90.0);
+        assert_eq!(pipe(QuadItem { gradient: gradient.clone(), ..dashed(Dash::Dashed) }), Pipe::GradientFull);
+        assert_eq!(pipe(QuadItem { gradient, ..quad(BOXED, GREY) }), Pipe::Gradient);
+    }
+
+    /// A dashed border's box is drawn as its part inside, a plain quad's solid
+    /// part, and the border round it with fs_dashed, which then shades only
+    /// that: the part inside keeps clear of the border, the corners and a pixel
+    /// of anti-aliasing, as a plain quad's does. A bar (no border of its own)
+    /// and a solid border have none.
+    #[test]
+    fn a_dashed_boxs_inside_is_drawn_apart() {
+        let dashed = |q: QuadItem| dashed_solid(&GradientInstance::of(&q, 1.0));
+        let boxed =
+            |width, dash| QuadItem { border_width: width, border_color: GREEN, dash, ..quad(BOXED, GREY) };
+        // Border 2: inset 3, then whole pixels and one to spare.
+        assert_eq!(dashed(boxed(2.0, Dash::Dashed)), Some([24.0, 24.0, 152.0, 112.0]));
+        // Round corners of 10 keep it 11 in.
+        assert_eq!(
+            dashed(QuadItem { radius: 10.0, ..boxed(3.0, Dash::Dotted) }),
+            Some([32.0, 32.0, 136.0, 96.0])
+        );
+        assert_eq!(dashed(QuadItem { dash: Dash::Dashed, ..quad(BOXED, GREY) }), None, "a bar");
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0]; 4]));
+        assert_eq!(dashed(QuadItem { corners, ..boxed(2.0, Dash::Solid) }), None, "a solid border");
+    }
+
+    /// Drawn apart, a dashed box's inside is the very same pixels as drawn
+    /// whole by fs_dashed: square or round, dashes or dots.
+    #[test]
+    fn a_dashed_box_drawn_apart_looks_the_same() {
+        let fill = Rgba([200, 120, 40, 255]);
+        let boxes = list(vec![
+            quad(Rect { x: 0.0, y: 0.0, w: 200.0, h: 160.0 }, Rgba::BLACK),
+            QuadItem {
+                border_width: 2.0,
+                border_color: GREEN,
+                dash: Dash::Dashed,
+                ..quad(Rect { x: 10.0, y: 10.0, w: 80.0, h: 60.0 }, fill)
+            },
+            QuadItem {
+                border_width: 3.0,
+                border_color: NAVY,
+                dash: Dash::Dotted,
+                radius: 10.0,
+                ..quad(Rect { x: 100.5, y: 80.25, w: 90.0, h: 70.0 }, fill)
+            },
+        ]);
+        let draw = |apart: bool| {
+            let mut target =
+                crate::headless::Offscreen::new(200, 160, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            target.set_solid_insides(apart);
+            let mut pixels = Vec::new();
+            target.render(&boxes, 1.0, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).ok()?;
+            Some(pixels)
+        };
+        let (Some(whole), Some(apart)) = (draw(false), draw(true)) else { return };
+        let differ = whole.chunks(4).zip(apart.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+
+    /// A border in dashes or dots is drawn along its middle from the end of
+    /// its top-left corner, as simplehtml's CPU painter strokes it: dashes
+    /// three widths long with gaps as long, dots a width across, two apart,
+    /// the fill (here none) between them.
+    #[test]
+    fn dashed_and_dotted_borders_follow_the_cpu_painters_pattern() {
+        // 4 wide: its middle runs along y 22 from x 22 (the box is at 20, 20).
+        let border = |dash| QuadItem {
+            color: Rgba::TRANSPARENT,
+            border_color: Rgba([255, 255, 255, 255]),
+            border_width: 4.0,
+            dash,
+            ..quad(BOXED, Rgba::TRANSPARENT)
+        };
+        let Some(img) = on_black(border(Dash::Dashed)) else { return };
+        // Dashes over 22..34 and 46..58, a gap between.
+        for x in [24, 32, 48] {
+            assert!(
+                near(img.pixel(x, 22), Rgba([255, 255, 255, 255]), 8),
+                "a dash at {x}: {:?}",
+                img.pixel(x, 22)
+            );
+        }
+        for x in [36, 42] {
+            assert!(near(img.pixel(x, 22), Rgba::BLACK, 8), "a gap at {x}: {:?}", img.pixel(x, 22));
+        }
+        assert!(near(img.pixel(100, 80), Rgba::BLACK, 0), "nothing inside");
+        let Some(img) = on_black(border(Dash::Dotted)) else { return };
+        // Dots round x 22, 30, 38; between them, nothing.
+        for x in [30, 38] {
+            assert!(
+                near(img.pixel(x, 22), Rgba([255, 255, 255, 255]), 40),
+                "a dot at {x}: {:?}",
+                img.pixel(x, 22)
+            );
+        }
+        for x in [34, 42] {
+            assert!(near(img.pixel(x, 22), Rgba::BLACK, 8), "between dots at {x}: {:?}", img.pixel(x, 22));
+        }
+        // A side's bar alone, 4 high along y 20..24: the fill in the same
+        // pattern from its start, and it hides nothing under its gaps.
+        let white = Rgba([255, 255, 255, 255]);
+        let bar = |dash| QuadItem { dash, ..quad(Rect { x: 20.0, y: 20.0, w: 160.0, h: 4.0 }, white) };
+        let Some(img) = on_black(bar(Dash::Dashed)) else { return };
+        for (x, want) in [(24, white), (30, white), (36, Rgba::BLACK), (42, Rgba::BLACK), (48, white)] {
+            assert!(near(img.pixel(x, 22), want, 8), "a dashed bar at {x}: {:?}", img.pixel(x, 22));
+        }
+        // Only its 4 rows: none in the pixel either side of it.
+        for y in [19, 24] {
+            assert!(
+                near(img.pixel(24, y), Rgba::BLACK, 8),
+                "beside a dashed bar at y {y}: {:?}",
+                img.pixel(24, y)
+            );
+        }
+        let Some(img) = on_black(bar(Dash::Dotted)) else { return };
+        for (x, want) in [(30, white), (38, white), (34, Rgba::BLACK), (42, Rgba::BLACK)] {
+            assert!(near(img.pixel(x, 22), want, 40), "a dotted bar at {x}: {:?}", img.pixel(x, 22));
+        }
+        assert_eq!(
+            crate::occlusion::opaque(
+                &bar(Dash::Dotted),
+                1.0,
+                &crate::occlusion::Px::xywh([0.0, 0.0, 200.0, 160.0])
+            ),
+            [None, None]
+        );
+        // A solid one still goes to the quads' own pipeline.
+        assert!(!super::exact(&border(Dash::Solid)));
+        assert!(super::exact(&border(Dash::Dotted)));
+    }
+
     #[test]
     fn a_border_image_has_square_corners_round_a_rounded_fill() {
         // A radius of 50, so the fill's corner is cut deep inside the border, at
@@ -3652,7 +5323,7 @@ mod background_tests {
         // Colours as their bytes, red lowest; the fill's repeated, being one.
         assert_eq!(inst.colors, [u32::from_le_bytes(GREY.0); MAX_STOPS]);
         assert_eq!(inst.border_colors[0], 0xff28_28dc);
-        assert_eq!(std::mem::size_of::<BorderInstance>(), 14 * 16);
+        assert_eq!(std::mem::size_of::<BorderInstance>(), 22 * 16);
     }
 
     #[test]
@@ -3677,6 +5348,59 @@ mod background_tests {
         t.set_plain_quads(true);
         let stats = t.draw(&list(quads), 1.0, Rgba::BLACK, None).unwrap();
         assert_eq!(stats.pipes, [1, 1, 1]);
+    }
+
+    #[test]
+    fn a_conic_gradient_turns_clockwise_from_its_angle() {
+        // A quarter turn each of red, navy, grey and red again, hard edged,
+        // starting a quarter turn round (to the right).
+        let rect = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
+        let at = [0.0, 0.25, 0.25, 0.5, 0.5, 1.0];
+        let colors = [RED, RED, NAVY, NAVY, GREY, GREY];
+        let shape = GradientShape::Conic { from: 90.0, center: [Length::fraction(0.5); 2] };
+        let conic = QuadItem {
+            gradient: Gradient::new(&colors, Some(&at), 180.0).map(|g| g.with_shape(shape)),
+            ..quad(rect, RED)
+        };
+        let Some(img) = draw(&list(vec![conic]), 128, 128) else { return };
+        // Right of the centre, then clockwise: down, left and up.
+        for ((x, y), want) in
+            [((64 + 30, 64 + 20), RED), ((64 - 20, 64 + 30), NAVY), ((64 - 30, 64 - 20), GREY)]
+        {
+            assert!(near(img.pixel(x, y), want, 3), "at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+        assert!(near(img.pixel(64 + 20, 64 - 30), GREY, 3), "the last quarter: {:?}", img.pixel(84, 34));
+        // Repeating: the turn's first half again in its second.
+        let half = [0.0, 0.25, 0.25, 0.5];
+        let twice = Gradient::new(&[RED, RED, NAVY, NAVY], Some(&half), 180.0).map(|g| {
+            g.with_shape(GradientShape::Conic { from: 0.0, center: [Length::fraction(0.5); 2] })
+                .with_repeating(true)
+        });
+        let Some(img) = draw(&list(vec![QuadItem { gradient: twice, ..quad(rect, RED) }]), 128, 128) else {
+            return;
+        };
+        // Up and right, red; down and right, navy; down and left, red again.
+        assert!(near(img.pixel(64 + 20, 64 - 30), RED, 3), "{:?}", img.pixel(84, 34));
+        assert!(near(img.pixel(64 + 20, 64 + 30), NAVY, 3), "{:?}", img.pixel(84, 94));
+        assert!(near(img.pixel(64 - 20, 64 + 30), RED, 3), "{:?}", img.pixel(44, 94));
+    }
+
+    #[test]
+    fn sixteen_stops_reach_the_gpu_and_each_shades_its_own_band() {
+        // Eight hard-edged bands, alternating red and navy: sixteen stops, a pair
+        // at each edge.
+        let n = MAX_STOPS;
+        let colors: Vec<Rgba> = (0..n).map(|i| if (i / 2) % 2 == 0 { RED } else { NAVY }).collect();
+        let at: Vec<f32> = (0..n).map(|i| i.div_ceil(2) as f32 / (n / 2) as f32).collect();
+        let rect = Rect { x: 0.0, y: 0.0, w: 256.0, h: 8.0 };
+        let bands = stops(rect, &colors, Some(&at), 90.0);
+        let Some(img) = draw(&list(vec![bands]), 256, 8) else { return };
+        // Eight bands 32 px wide, alternating; the last is past the eighth stop.
+        for band in 0..8u32 {
+            let want = if band % 2 == 0 { RED } else { NAVY };
+            let x = band * 32 + 16;
+            assert!(near(img.pixel(x, 4), want, 3), "band {band}: {:?}", img.pixel(x, 4));
+        }
     }
 
     #[test]
@@ -3959,6 +5683,7 @@ mod background_tests {
                 runs: None,
                 stroke: None,
                 effects: None,
+                fill: None,
                 rect: r,
                 clip: r,
             };
@@ -4271,6 +5996,7 @@ mod text_tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         }
@@ -4369,6 +6095,73 @@ mod text_tests {
         }
     }
 
+    /// On the GPU when there is one: a gradient fills text's glyphs across its
+    /// box, red at the left to blue at the right, through the glyph atlas
+    /// (small), from curves (large) and inside a transform; its outline stays
+    /// its own colour, and an opaque colour covers the gradient.
+    #[test]
+    fn a_gradient_fills_texts_glyphs_across_its_box() {
+        use crate::scene::{DrawList, Effects, Layer, TextFill};
+        let (red, blue, green) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]), Rgba([0, 255, 0, 255]));
+        let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 160.0 };
+        let shoot = |size: f32, color: Rgba, outline: bool, turned: bool| {
+            let rect = Rect { x: 20.0, y: 20.0, w: 360.0, h: 120.0 };
+            let gradient = Gradient::new(&[red, blue], None, 90.0).unwrap();
+            let effects = outline
+                .then(|| std::sync::Arc::new(Effects { outlines: vec![(green, 3.0)], shadows: Vec::new() }));
+            let item = TextItem {
+                // About as wide as the box.
+                text: "H".repeat((300.0 / (size * 0.75)) as usize),
+                font: crate::style::Font { size, ..Default::default() },
+                color,
+                effects,
+                fill: Some(std::sync::Arc::new(TextFill { gradient, rect })),
+                ..item(rect, clip)
+            };
+            let transform = turned.then(|| crate::transform::Affine::rotate(4.0));
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), texts: vec![item], transform, ..Layer::default() }],
+                ..DrawList::default()
+            };
+            crate::headless::render(&list, 400, 160, 1.0)
+        };
+        // Red and blue in each third across: the left's, the right's.
+        let thirds = |img: &crate::headless::Image| {
+            let mut sums = [[0u64; 3]; 3];
+            for (i, c) in img.pixels.chunks(4).enumerate() {
+                let third = (i as u32 % img.width * 3 / img.width) as usize;
+                for k in 0..3 {
+                    sums[third][k] += c[k] as u64;
+                }
+            }
+            sums
+        };
+        for (size, turned) in [(24.0, false), (80.0, false), (24.0, true)] {
+            let Ok(img) = shoot(size, Rgba::TRANSPARENT, false, turned) else {
+                eprintln!("no GPU adapter: skipped");
+                return;
+            };
+            let [left, _, right] = thirds(&img);
+            assert!(left[0] > 1000 && left[0] > left[2] * 2, "at {size}, turned {turned}: left {left:?}");
+            assert!(
+                right[2] > 1000 && right[2] > right[0] * 2,
+                "at {size}, turned {turned}: right {right:?}"
+            );
+            // With an outline round it: still green, the glyphs' insides still
+            // the gradient.
+            let outlined = shoot(size, Rgba::TRANSPARENT, true, turned).unwrap();
+            let [left, _, right] = thirds(&outlined);
+            assert!(left[1] > 1000 && right[1] > 1000, "at {size}: the outline is green");
+            assert!(left[0] > left[2] * 2 && right[2] > right[0] * 2, "at {size}: {left:?} {right:?}");
+            // Opaque white over the gradient: grey at most, no colour.
+            let covered = shoot(size, Rgba([255, 255, 255, 255]), false, turned).unwrap();
+            assert!(
+                covered.pixels.chunks(4).all(|c| c[0].abs_diff(c[2]) < 8),
+                "at {size}: white covers the gradient"
+            );
+        }
+    }
+
     /// On the GPU when there is one: rich text draws each run in its own
     /// colour, through the glyph atlas when small and from curves when a run
     /// is large, and the large run makes its row taller.
@@ -4399,6 +6192,9 @@ mod text_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -4426,7 +6222,7 @@ mod text_tests {
             Rgba([0, 0, 255, 255]),
             Rgba([0, 255, 0, 255]),
         );
-        let fx = Effects { outlines: vec![(red, 4.0), (blue, 10.0)], shadow: None };
+        let fx = Effects { outlines: vec![(red, 4.0), (blue, 10.0)], shadows: vec![] };
         let Ok(img) = effects_shot(white, fx) else {
             return eprintln!("no GPU adapter: skipped");
         };
@@ -4442,7 +6238,7 @@ mod text_tests {
         }
         let shadow = Shadow { dx: 12.0, dy: 6.0, blur: 0.0, spread: 0.0, color: green };
         let moved =
-            effects_shot(white, Effects { outlines: vec![(red, 4.0)], shadow: Some(shadow) }).unwrap();
+            effects_shot(white, Effects { outlines: vec![(red, 4.0)], shadows: vec![shadow] }).unwrap();
         let g = bbox(&moved, is([0, 255, 0])).expect("the shadow");
         // The shadow is the outlined glyphs moved: its far sides are moved out.
         assert!(
@@ -4458,7 +6254,7 @@ mod text_tests {
         use crate::scene::{Effects, Shadow};
         let shadow = |blur| Effects {
             outlines: vec![],
-            shadow: Some(Shadow { dx: 0.0, dy: 0.0, blur, spread: 0.0, color: Rgba([255, 255, 255, 255]) }),
+            shadows: vec![Shadow { dx: 0.0, dy: 0.0, blur, spread: 0.0, color: Rgba([255, 255, 255, 255]) }],
         };
         let Ok(hard) = effects_shot(Rgba::TRANSPARENT, shadow(0.0)) else {
             return eprintln!("no GPU adapter: skipped");
@@ -4495,6 +6291,7 @@ mod text_tests {
                 origin: (100.0, 100.0),
                 scale: 2.0,
                 color: Rgba([255, 255, 255, 255]),
+                gradient: None,
                 paint,
                 rect: Rect { x: 40.0, y: 40.0, w: 220.0, h: 220.0 },
                 clip,
@@ -4640,6 +6437,9 @@ mod culling_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 
@@ -4657,6 +6457,7 @@ mod culling_tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip: rect,
         }
@@ -4689,6 +6490,49 @@ mod culling_tests {
         (pixels, stats)
     }
 
+    /// How far two frames `width` pixels wide are apart.
+    #[derive(Debug, Default, PartialEq)]
+    struct Apart {
+        /// Pixels that aren't the same.
+        pixels: usize,
+        /// The most any channel of any pixel is off by, of 255.
+        worst: u8,
+        /// The first pixel that far off (x, y), and its colour in each frame.
+        at: Option<([usize; 2], [u8; 4], [u8; 4])>,
+    }
+
+    fn apart(got: &[u8], want: &[u8], width: usize) -> Apart {
+        assert_eq!(got.len(), want.len());
+        let mut out = Apart::default();
+        for (i, (g, w)) in got.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0).enumerate() {
+            let off = g.iter().zip(w).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            out.pixels += usize::from(off > 0);
+            if off > out.worst {
+                out.worst = off;
+                out.at = Some(([i % width, i / width], *g, *w));
+            }
+        }
+        out
+    }
+
+    fn assert_same(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert_eq!(apart.pixels, 0, "{apart:?}");
+    }
+
+    /// The same but for rounding: no channel off by more than one step of 255.
+    ///
+    /// For text straight on a flat background. A whole frame clears to the
+    /// background's colour and a partial one paints it with the backdrop's shader.
+    /// On the Pi 4's GPU (V3D) glyphs' soft edges, blended over the two, come out a
+    /// step apart here and there. It isn't the damage's edge cutting glyphs: a
+    /// partial frame of the whole screen has it too, and text on a quad, which both
+    /// frames paint, has none of it (#297).
+    fn assert_same_but_rounding(got: &[u8], want: &[u8], width: usize) {
+        let apart = apart(got, want, width);
+        assert!(apart.worst <= 1, "{apart:?}");
+    }
+
     /// A small damage over a busy layer draws only what overlaps it, and the
     /// same pixels as a whole frame.
     #[test]
@@ -4705,8 +6549,7 @@ mod culling_tests {
         assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
         let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
         let (want, _) = frame(&mut fresh, &list, None);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same(&got, &want, 400);
     }
 
     /// Text under an opaque window in front isn't prepared; text only partly under
@@ -4745,8 +6588,7 @@ mod culling_tests {
         let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
         let (got, partial) = frame(&mut t, &list, Some(&damage));
         assert_eq!(partial.texts, 1);
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 300);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 20, "the uncovered text shows: {inked}");
     }
@@ -4779,7 +6621,6 @@ mod culling_tests {
         let (want, _) = frame(&mut fresh, &list(&all), None);
         let inked = want.chunks(4).filter(|p| p[0] < 128).count();
         assert!(inked > 1000, "the text is drawn: {inked}");
-        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "{differ} pixels differ");
+        assert_same_but_rounding(&got, &want, 320);
     }
 }

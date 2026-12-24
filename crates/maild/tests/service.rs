@@ -165,3 +165,214 @@ async fn maild_follows_the_documents_apps_change() {
         .await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn calendars_and_contacts_come_before_the_first_mail() {
+    // A new account's first mail takes Gmail's quota for minutes; here the
+    // quota's gone from the start, so that sync never ends. Calendars and
+    // contacts don't wait for it.
+    let dir = std::env::temp_dir().join(format!("maild-first-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    let db_conn = bus.system().await;
+    db_conn.claim("db").await.unwrap();
+    let db_path = dir.join("db.sqlite");
+    let store = db::Store::open(&db_path).unwrap();
+    tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
+
+    maild::html::set_worker(env!("CARGO_BIN_EXE_html-worker").into());
+    let fake = Arc::new(maild::fake::Fake::sample());
+    fake.limit_fetches(Some(0));
+    let mail = bus.system().await;
+    mail.claim("mail").await.unwrap();
+    let local = tokio::task::LocalSet::new();
+    let source = maild::Source::Fake(fake.clone());
+    local.spawn_local(async move { maild::serve(mail, source).await });
+
+    local
+        .run_until(async {
+            let app = bus.system().await;
+            let docs = |q: Value| {
+                let app = &app;
+                async move {
+                    let r: DocsResult =
+                        serde_json::from_value(app.request("db", "query", q).await.unwrap()).unwrap();
+                    r.docs
+                }
+            };
+            eventually("calendars and events", async || {
+                !docs(json!({"type": "Calendar"})).await.is_empty()
+                    && !docs(json!({"type": "Event"})).await.is_empty()
+            })
+            .await;
+            eventually("contacts", async || !docs(json!({"type": "Contact"})).await.is_empty()).await;
+            assert!(docs(json!({"type": "Email"})).await.is_empty(), "no mail yet: its quota's gone");
+            assert_eq!(fake.fetched(), 0);
+        })
+        .await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The CSS tally keeps counts and nothing else: each new HTML email, read by
+/// the real worker, counts once towards the features it uses, by names from
+/// maild's own lists; what a sender writes (words hidden in made-up
+/// properties, values, functions and elements) is only "other", and no
+/// subject, sender, text or message id is kept.
+#[tokio::test]
+async fn the_css_tally_keeps_only_counts() {
+    let dir = std::env::temp_dir().join(format!("maild-tally-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    let db_conn = bus.system().await;
+    db_conn.claim("db").await.unwrap();
+    let db_path = dir.join("db.sqlite");
+    let store = db::Store::open(&db_path).unwrap();
+    tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
+
+    maild::html::set_worker(env!("CARGO_BIN_EXE_html-worker").into());
+    let fake = Arc::new(maild::fake::Fake::sample());
+    let secret = "hunter2meetatnoon";
+    let page = |n: u32| {
+        format!(
+            "<html><head><style>.a{{box-shadow:0 1px 2px #000;{secret}-x{n}:1;width:fit-content({n}px)}}\
+             .b{{color:{secret};width:{secret}(3)}}</style></head><body>\
+             <div class=a><p class=b>Private words: {secret}</p></div><{secret}>x</{secret}></body></html>"
+        )
+    };
+    for n in 0..2 {
+        fake.deliver_html_at(
+            "Secret Sender <spy@example.org>",
+            &format!("Subject {secret} {n}"),
+            &page(n),
+            1_000 + n as i64,
+            &["INBOX"],
+        );
+    }
+    let mail = bus.system().await;
+    mail.claim("mail").await.unwrap();
+    let local = tokio::task::LocalSet::new();
+    let source = maild::Source::Fake(fake.clone());
+    local.spawn_local(async move { maild::serve(mail, source).await });
+
+    local
+        .run_until(async {
+            let app = bus.system().await;
+            let docs = |q: Value| {
+                let app = &app;
+                async move {
+                    let r: DocsResult =
+                        serde_json::from_value(app.request("db", "query", q).await.unwrap()).unwrap();
+                    r.docs
+                }
+            };
+            let html_emails = || async {
+                docs(json!({"type": "Email"}))
+                    .await
+                    .iter()
+                    .filter(|d| d.data.contains_key("htmlTree"))
+                    .count() as u64
+            };
+            // Every email with an HTML tree counted (the sample's own one too).
+            eventually("the tally", async || {
+                let t = docs(json!({"type": "MailCssTally"})).await;
+                let n = html_emails().await;
+                n >= 3 && t.first().and_then(|d| d.data.get("emails")).and_then(Value::as_u64) == Some(n)
+            })
+            .await;
+            let tally = docs(json!({"type": "MailCssTally"})).await;
+            assert_eq!(tally.len(), 1, "one document");
+            let data = &tally[0].data;
+            let mut keys: Vec<&str> = data.keys().map(String::as_str).collect();
+            keys.sort();
+            assert_eq!(keys, ["emails", "features", "since"], "counts and when they began, nothing else");
+            let features = data["features"].as_object().unwrap();
+            assert!(features.values().all(|v| v.as_u64().is_some()), "only counts: {features:?}");
+            assert_eq!(features.get("property `box-shadow`"), Some(&json!(2)));
+            assert_eq!(features.get("value `width: fit-content()`"), Some(&json!(2)));
+            for (name, _) in features {
+                let known = ["property `", "value `", "element `"].iter().any(|p| name.starts_with(p))
+                    || name.contains("(other)");
+                assert!(known, "a feature by a name of maild's: {name}");
+            }
+            // Nothing of the emails' own: not the words they hid, nor who
+            // sent them, nor their subjects, nor their ids.
+            let text = serde_json::to_string(&tally[0]).unwrap();
+            for word in [secret, "hunter", "spy@example.org", "Secret Sender", "Subject", "Private words"] {
+                assert!(!text.contains(word), "{word} in {text}");
+            }
+            for e in docs(json!({"type": "Email"})).await {
+                let gmail_id = e.data["gmailId"].as_str().unwrap();
+                assert!(!text.contains(gmail_id), "a message id in {text}");
+                assert!(!text.contains(&e.id), "an email's document id in {text}");
+            }
+            // Counted once each: a sync again doesn't count them again.
+            let before = data["emails"].as_u64().unwrap();
+            app.request("mail", "sync", Value::Null).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let again = docs(json!({"type": "MailCssTally"})).await;
+            assert_eq!(again[0].data["emails"].as_u64(), Some(before));
+        })
+        .await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// session starts every service at once, so maild may be up before dbd. It
+/// waits for dbd rather than failing its first sync: meanwhile its status is
+/// never an error or signed out (which `osctl mail status` showed as "no
+/// account"), and once dbd is up it syncs.
+#[tokio::test]
+async fn maild_started_before_db_waits_for_it() {
+    let dir = std::env::temp_dir().join(format!("maild-before-db-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+
+    maild::html::set_worker(env!("CARGO_BIN_EXE_html-worker").into());
+    let fake = Arc::new(maild::fake::Fake::sample());
+    let mail = bus.system().await;
+    mail.claim("mail").await.unwrap();
+    let local = tokio::task::LocalSet::new();
+    let source = maild::Source::Fake(fake.clone());
+    local.spawn_local(async move { maild::serve(mail, source).await });
+
+    local
+        .run_until(async {
+            let tool = bus.system().await;
+            let status = || async {
+                let v = tool.request("mail", "status", json!({})).await.unwrap();
+                serde_json::from_value::<MailStatus>(v).unwrap()
+            };
+            // A second with no dbd: long past maild's first try.
+            for _ in 0..50 {
+                let s = status().await;
+                assert!(
+                    !matches!(s.state, MailState::Error | MailState::SignedOut),
+                    "with no dbd yet, maild said {s:?}"
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(fake.fetched(), 0, "nothing synced without dbd");
+
+            let db_conn = bus.system().await;
+            db_conn.claim("db").await.unwrap();
+            let db_path = dir.join("db.sqlite");
+            let store = db::Store::open(&db_path).unwrap();
+            tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
+
+            eventually("a sync once dbd is up", async || {
+                let s = status().await;
+                assert_ne!(s.state, MailState::Error, "{s:?}");
+                s.state == MailState::Idle && s.account.is_some()
+            })
+            .await;
+            let emails: protocol::db::DocsResult = serde_json::from_value(
+                tool.request("db", "query", json!({"type": "Email", "limit": 1})).await.unwrap(),
+            )
+            .unwrap();
+            assert!(!emails.docs.is_empty(), "the mail's there");
+        })
+        .await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

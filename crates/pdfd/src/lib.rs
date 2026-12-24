@@ -6,26 +6,33 @@
 //! its own then drives a sandboxed [`worker`] for it, which reads the bytes and
 //! draws pages; pdfd itself never parses a PDF. A page attached at a size is drawn
 //! once and kept in the [`cache`], so scrolling back to it, or showing it again at
-//! a size it had, costs nothing; the pages wanted most recently are drawn first.
+//! a size it had, costs nothing; the pages wanted most recently are drawn first,
+//! and once the reader has stayed put a moment, the next ones the reader will come to ([`ahead`]).
 //!
 //! Each page's surface has one shared-memory buffer ([`surface`]). The compositor
 //! copies a frame out and hands the buffer back; a frame drawn meanwhile waits.
 
+pub mod ahead;
+pub mod budget;
 pub mod cache;
+pub mod malloc;
 pub mod shm;
 pub mod surface;
 pub mod worker;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::bus::code as bus_code;
 use protocol::bus::valid_app_id;
 use protocol::db::{self, Doc};
-use protocol::pdf::{self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, code};
+use protocol::pdf::{
+    self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, PageSizes, TextParams, code,
+};
 use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams};
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
@@ -48,6 +55,10 @@ pub struct Config {
     /// How many bytes of shared memory the attached pages' buffers may take, for
     /// every document together.
     pub buffer_bytes: u64,
+    /// How long a page may be on screen with nothing in it before it's said to be slow.
+    pub slow_after: Duration,
+    /// How long a file's drawn pages are kept once no document showing it is open.
+    pub keep: Duration,
 }
 
 impl Config {
@@ -57,16 +68,25 @@ impl Config {
             worker,
             cache_bytes: CACHE_BYTES,
             worker_memory: worker::WORKER_MEMORY,
-            buffer_bytes: BUFFER_BYTES,
+            buffer_bytes: budget::buffer_bytes(),
+            slow_after: SLOW_AFTER,
+            keep: KEEP,
         }
     }
 }
 
 /// The cache's size unless told otherwise: three A4 pages 1920 pixels wide.
 pub const CACHE_BYTES: usize = 64 * 1024 * 1024;
-/// The attached pages' buffers' share of memory unless told otherwise: a dozen A4
-/// pages 1920 pixels wide, or four of the biggest surfaces (4096 on a side).
-pub const BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+/// [`Config::keep`] unless told otherwise: long enough to open a document again
+/// after closing it, not so long that the memory is missed.
+pub const KEEP: Duration = Duration::from_secs(120);
+/// No page is drawn ahead in a document whose last took longer than this: one that's
+/// asked for meanwhile would have to wait for it.
+pub const TOO_SLOW_AHEAD: Duration = Duration::from_secs(1);
+
+/// [`Config::slow_after`] unless told otherwise: most pages are drawn sooner, and a
+/// sign that flashes by is worse than none.
+pub const SLOW_AFTER: Duration = Duration::from_millis(300);
 
 /// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service
 /// acting for an app (the compositor) says so with `"as"`, an app's id or
@@ -93,10 +113,14 @@ pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusEr
 
 /// What the request loop hears besides requests.
 enum Event {
-    /// dbd answered for the `open` request `req`: the PDF's bytes.
-    Fetched { req: u64, result: Result<OwnedFd, BusError> },
+    /// dbd answered for the `open` request `req`.
+    Fetched { req: u64, result: Result<Fetched, BusError> },
     /// A document's thread said something.
     Doc { session: String, done: Done },
+    /// The page attached by request `req` has had [`Config::slow_after`] to be drawn.
+    Waited { session: String, page: u32, req: u64 },
+    /// It's [`Config::keep`] since the last document showing `file` closed, at `closed`.
+    Kept { file: String, closed: Instant },
 }
 
 /// An open document (or one opening).
@@ -105,11 +129,27 @@ struct Document {
     owner: String,
     /// The `open` request, whose stream its events go out on.
     open: u64,
+    /// What its pages are cached as: its file's hash.
+    file: String,
     /// How many pages it has: 0 until its worker has opened it.
     pages: u32,
+    /// How big they are.
+    sizes: Vec<PageSizes>,
+    /// The page attached last.
+    newest: u32,
+    /// Whether the reader is turning pages, not zooming: that a page has been attached
+    /// since one was resized. While they zoom, pages drawn ahead would be at a size
+    /// they're leaving, and push the sizes they may go back to out of the cache.
+    turning: bool,
+    /// Pages that couldn't be drawn: not to try ahead.
+    failed: HashSet<u32>,
+    /// How long the last page took to draw.
+    took: Duration,
     jobs: Arc<Jobs>,
     /// Its pages that are attached, by page (from 1).
     surfaces: HashMap<u32, Surface>,
+    /// `text` requests waiting for a page's (from 1) text.
+    texts: HashMap<u32, Vec<u64>>,
 }
 
 struct Pdfd {
@@ -119,6 +159,8 @@ struct Pdfd {
     /// `open` requests waiting on dbd: who asked.
     fetching: HashMap<u64, String>,
     cache: Cache,
+    /// Files with pages in the cache and no document open: when the last closed.
+    closed: HashMap<String, Instant>,
     next: u64,
     events: mpsc::UnboundedSender<Event>,
 }
@@ -130,6 +172,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let mut p = Pdfd {
         bus,
         cache: Cache::new(config.cache_bytes),
+        closed: HashMap::new(),
         config,
         docs: HashMap::new(),
         fetching: HashMap::new(),
@@ -166,6 +209,11 @@ impl Pdfd {
         let _ = self.bus.stream_with(id, data, fds).await;
     }
 
+    /// Tell the app that made `open` request `open` about its document.
+    async fn tell(&self, open: u64, event: DocEvent) {
+        self.part(open, serde_json::to_value(event).expect("serializes"), Vec::new()).await;
+    }
+
     async fn request(&mut self, id: u64, who: &str, method: &str, params: Value) {
         let result = match method {
             pdf::method::OPEN => match self.open(id, who, params) {
@@ -177,12 +225,19 @@ impl Pdfd {
                 Ok(()) => return,
                 Err(e) => Err(e),
             },
+            pdf::method::TEXT => match self.text(id, who, params) {
+                // Answered once the worker has read the page.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
             wire::method::RESIZE => self.resize(who, params).await,
             wire::method::RELEASE => self.release(who, params).await,
             // Nothing on a page responds to input yet (links will).
             wire::method::INPUT => {
                 parse::<InputParams>(params).and_then(|p| self.page(who, &p.id).map(|_| Value::Null))
             }
+            // Pages are drawn only when asked for: nothing to stop while hidden.
+            wire::method::VISIBLE => Ok(Value::Null),
             other => Err(error(bus_code::BAD_REQUEST, format!("pdf has no method {other:?}"))),
         };
         self.respond(id, result).await;
@@ -204,9 +259,21 @@ impl Pdfd {
         self.fetching.insert(req, who.to_owned());
         let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
         tokio::spawn(async move {
-            let result = fetch(&bus, &who, &p.doc).await;
+            let result = fetch(&bus, &who, &p.doc, &["Document"]).await;
             let _ = events.send(Event::Fetched { req, result });
         });
+        Ok(())
+    }
+
+    /// `text` request `req`: read the page's text, answering when it's read.
+    fn text(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: TextParams = parse(params)?;
+        let (doc, page) = self.page(who, &pdf::surface_id(&p.id, p.page))?;
+        let waiting = doc.texts.entry(page).or_default();
+        waiting.push(req);
+        if waiting.len() == 1 {
+            doc.jobs.want_text(page);
+        }
         Ok(())
     }
 
@@ -216,17 +283,35 @@ impl Pdfd {
                 // Gone if the app gave up meanwhile.
                 let Some(who) = self.fetching.remove(&req) else { return };
                 match result {
-                    Ok(blob) => self.start(req, who, blob),
+                    Ok(fetched) => self.start(req, who, fetched),
                     Err(e) => self.respond(req, Err(e)).await,
                 }
             }
             Event::Doc { session, done } => self.done(&session, done).await,
+            Event::Kept { file, closed } => {
+                // Not if it has been opened, or closed again, since.
+                if self.closed.get(&file) == Some(&closed) {
+                    self.closed.remove(&file);
+                    self.cache.forget(&file);
+                }
+            }
+            Event::Waited { session, page, req } => {
+                let Some(doc) = self.docs.get_mut(&session) else { return };
+                // Not if it's been drawn, or attached again, meanwhile.
+                if doc.surfaces.get_mut(&page).is_some_and(|s| s.req == req && s.slow()) {
+                    let open = doc.open;
+                    self.tell(open, DocEvent::Slow { page }).await;
+                }
+            }
         }
     }
 
-    /// Start the thread for a document whose bytes are `blob`, for `open` request `req`.
-    fn start(&mut self, req: u64, owner: String, blob: OwnedFd) {
+    /// Start the thread for the document `fetched`, for `open` request `req`.
+    fn start(&mut self, req: u64, owner: String, fetched: Fetched) {
+        let Fetched { blob, hash, .. } = fetched;
         let session = self.next.to_string();
+        // With no hash, its pages are its own.
+        let file = hash.unwrap_or_else(|| format!("session {session}"));
         self.next += 1;
         let jobs = Arc::new(Jobs::default());
         let worker = Worker::new(self.config.worker.clone(), blob, self.config.worker_memory);
@@ -245,7 +330,24 @@ impl Pdfd {
             return;
         }
         log::info!("pdfd: document {session} opening for {owner}");
-        self.docs.insert(session, Document { owner, open: req, pages: 0, jobs, surfaces: HashMap::new() });
+        self.closed.remove(&file);
+        self.docs.insert(
+            session,
+            Document {
+                owner,
+                open: req,
+                file,
+                pages: 0,
+                sizes: Vec::new(),
+                newest: 1,
+                turning: false,
+                failed: HashSet::new(),
+                took: Duration::ZERO,
+                jobs,
+                surfaces: HashMap::new(),
+                texts: HashMap::new(),
+            },
+        );
     }
 
     async fn done(&mut self, session: &str, done: Done) {
@@ -253,6 +355,7 @@ impl Pdfd {
         match done {
             Done::Opened(Ok(opened)) => {
                 doc.pages = opened.pages;
+                doc.sizes = opened.sizes.clone();
                 let part =
                     DocEvent::Opened { id: session.to_owned(), pages: opened.pages, sizes: opened.sizes };
                 let open = doc.open;
@@ -267,27 +370,45 @@ impl Pdfd {
                 };
                 self.respond(open, Err(e)).await;
             }
-            Done::Rendered { job, result: Ok(frame) } => {
+            Done::Rendered { job, result: Ok(frame), took } => {
                 let frame = Arc::new(frame);
+                doc.took = took;
                 let key =
-                    Key { session: session.to_owned(), page: job.page, width: job.width, height: job.height };
+                    Key { file: doc.file.clone(), page: job.page, width: job.width, height: job.height };
                 self.cache.put(key, frame.clone());
+                let open = doc.open;
                 if let Some(s) = doc.surfaces.get_mut(&job.page) {
                     match s.show(frame) {
                         Ok(Some(part)) => {
-                            let req = s.req;
+                            let (req, was_slow) = (s.req, s.settle());
                             self.part(req, part, Vec::new()).await;
+                            if was_slow {
+                                self.tell(open, DocEvent::Drawn { page: job.page }).await;
+                            }
                         }
                         Ok(None) => {}
                         Err(e) => log::warn!("pdfd: page {} of {session}: {e}", job.page),
                     }
                 }
+                self.draw_ahead(session);
             }
-            Done::Rendered { job, result: Err(reason) } => {
+            Done::Rendered { job, result: Err(reason), .. } => {
                 log::warn!("pdfd: page {} of document {session} failed: {reason}", job.page);
                 let open = doc.open;
-                let part = DocEvent::Failed { page: job.page, reason };
-                self.part(open, serde_json::to_value(part).expect("serializes"), Vec::new()).await;
+                doc.failed.insert(job.page);
+                // Drawn ahead, and not on screen: the app hears if it's scrolled to.
+                let Some(s) = doc.surfaces.get_mut(&job.page) else { return };
+                s.settle();
+                self.tell(open, DocEvent::Failed { page: job.page, reason }).await;
+            }
+            Done::Text { page, result } => {
+                let result = match result {
+                    Ok(text) => Ok(serde_json::to_value(text).expect("serializes")),
+                    Err(why) => Err(error(code::UNREADABLE, why)),
+                };
+                for req in doc.texts.remove(&page).unwrap_or_default() {
+                    self.respond(req, result.clone()).await;
+                }
             }
             Done::Crashed(reason) => {
                 log::warn!("pdfd: document {session} closed: {reason}");
@@ -332,13 +453,24 @@ impl Pdfd {
         let (s, part, fd) =
             Surface::new(req, w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
         // A page is shown in one place: a new attachment ends the old.
-        let old = doc.surfaces.insert(page, s).map(|s| s.req);
+        let old = doc.surfaces.insert(page, s).map(|mut s| (s.req, s.settle()));
+        let open = doc.open;
+        doc.newest = page;
+        doc.turning = true;
         let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
-        if let Some(old) = old {
+        if let Some((old, was_slow)) = old {
             self.respond(old, Ok(Value::Null)).await;
+            if was_slow {
+                self.tell(open, DocEvent::Drawn { page }).await;
+            }
         }
         self.part(req, part, vec![fd]).await;
         self.want(&session, page).await;
+        let (events, slow_after) = (self.events.clone(), self.config.slow_after);
+        tokio::spawn(async move {
+            tokio::time::sleep(slow_after).await;
+            let _ = events.send(Event::Waited { session, page, req });
+        });
         Ok(())
     }
 
@@ -357,6 +489,7 @@ impl Pdfd {
         let (part, fd) =
             s.resize(w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
         let req = s.req;
+        doc.turning = false;
         let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
         self.part(req, part, vec![fd]).await;
         self.want(&session, page).await;
@@ -400,16 +533,42 @@ impl Pdfd {
     async fn want(&mut self, session: &str, page: u32) {
         let Some(doc) = self.docs.get_mut(session) else { return };
         let Some(s) = doc.surfaces.get_mut(&page) else { return };
-        let key = Key { session: session.to_owned(), page, width: s.width, height: s.height };
+        let key = Key { file: doc.file.clone(), page, width: s.width, height: s.height };
+        let open = doc.open;
         match self.cache.get(&key) {
             Some(frame) => {
+                doc.jobs.moved();
                 if let Ok(Some(part)) = s.show(frame) {
-                    let req = s.req;
+                    let (req, was_slow) = (s.req, s.settle());
                     self.part(req, part, Vec::new()).await;
+                    // Resized, before it was drawn, to a size it had been drawn at.
+                    if was_slow {
+                        self.tell(open, DocEvent::Drawn { page }).await;
+                    }
                 }
+                self.draw_ahead(session);
             }
             None => doc.jobs.want(Job { page, width: s.width, height: s.height }),
         }
+    }
+
+    /// Have the pages of `session` that the reader will come to next drawn once
+    /// there's nothing else to do.
+    fn draw_ahead(&self, session: &str) {
+        let Some(doc) = self.docs.get(session) else { return };
+        if !doc.turning || doc.took > TOO_SLOW_AHEAD {
+            return;
+        }
+        let attached: Vec<Job> =
+            doc.surfaces.iter().map(|(&page, s)| Job { page, width: s.width, height: s.height }).collect();
+        let same_size = |a, b| worker::page_size(&doc.sizes, a) == worker::page_size(&doc.sizes, b);
+        // Half the cache, so they don't push out each other or the pages just drawn.
+        let mut jobs = ahead::next(&attached, doc.newest, doc.pages, self.config.cache_bytes / 2, same_size);
+        jobs.retain(|j| {
+            let key = Key { file: doc.file.clone(), page: j.page, width: j.width, height: j.height };
+            !doc.failed.contains(&j.page) && !self.cache.has(&key)
+        });
+        doc.jobs.draw_ahead(jobs);
     }
 
     /// Request `id` ended: an `open` closes its document, an `attach` its page.
@@ -424,27 +583,57 @@ impl Pdfd {
             return;
         }
         for doc in self.docs.values_mut() {
+            for waiting in doc.texts.values_mut() {
+                waiting.retain(|&r| r != id);
+            }
             if let Some(page) = doc.surfaces.iter().find(|(_, s)| s.req == id).map(|(p, _)| *p) {
-                doc.surfaces.remove(&page);
+                let was_slow = doc.surfaces.remove(&page).is_some_and(|mut s| s.settle());
                 doc.jobs.drop_page(page);
+                if was_slow {
+                    let open = doc.open;
+                    self.tell(open, DocEvent::Drawn { page }).await;
+                }
                 return;
             }
         }
     }
 
-    /// Close `session`: its thread stops and its pages are forgotten. The
+    /// Close `session`: its thread stops, and its pages are forgotten in a while
+    /// ([`Config::keep`]) unless another document shows the same file. The
     /// attachments that were open, to end.
     fn close(&mut self, session: &str) -> Vec<u64> {
         let Some(doc) = self.docs.remove(session) else { return Vec::new() };
         doc.jobs.close();
-        self.cache.forget(session);
+        if !self.docs.values().any(|d| d.file == doc.file) {
+            let (events, keep) = (self.events.clone(), self.config.keep);
+            let (file, closed) = (doc.file.clone(), Instant::now());
+            self.closed.insert(file.clone(), closed);
+            tokio::spawn(async move {
+                tokio::time::sleep(keep).await;
+                let _ = events.send(Event::Kept { file, closed });
+            });
+        }
         log::info!("pdfd: document {session} closed");
-        doc.surfaces.values().map(|s| s.req).collect()
+        doc.surfaces.values().map(|s| s.req).chain(doc.texts.values().flatten().copied()).collect()
     }
 }
 
-/// Read `Document` `doc` from dbd as `who`, and the PDF's bytes: a descriptor.
-async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> {
+/// A document read from dbd.
+pub struct Fetched {
+    /// Its file's bytes.
+    pub blob: OwnedFd,
+    /// The hash db knows those bytes by, if they're from there.
+    pub hash: Option<String>,
+    /// What it's called, if it says.
+    pub title: Option<String>,
+    /// How many pages it has, if that's known: one, for a picture.
+    pub pages: Option<u32>,
+}
+
+/// Read document `doc`, which is one of `types` (`Document`, `Image`), from dbd as `who`
+/// (`app:ID`, or anything else for the connection's own rights), and its file's bytes: a
+/// descriptor.
+pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result<Fetched, BusError> {
     let with_as = |mut params: Value| {
         if let Some(app) = who.strip_prefix("app:") {
             params["as"] = json!(app);
@@ -458,20 +647,35 @@ async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> 
     let found =
         bus.request(db::SERVICE, db::method::GET, with_as(json!({"id": doc}))).await.map_err(from_db)?;
     let found: Doc = serde_json::from_value(found).map_err(|e| error(code::UNREADABLE, e.to_string()))?;
-    if found.doc_type != "Document" {
-        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a Document", found.doc_type)));
+    if !types.contains(&found.doc_type.as_str()) {
+        let wanted = types.join(" or ");
+        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a {wanted}", found.doc_type)));
     }
+    // A picture printed is the one shown: a WebP's or GIF's display copy.
+    let shown = (found.doc_type == "Image" && found.data.get("display").is_some()).then_some("display");
     let hash = found
         .data
-        .get("blob")
+        .get(shown.unwrap_or("blob"))
         .and_then(|b| b.get("$blob"))
         .and_then(Value::as_str)
-        .ok_or_else(|| error(code::UNREADABLE, "the Document has no blob"))?;
+        .ok_or_else(|| error(code::UNREADABLE, "it has no blob"))?
+        .to_owned();
     let mut reply = bus
         .request_with(db::SERVICE, db::method::GET_BLOB, with_as(json!({"hash": hash})), Vec::new(), None)
         .await
         .map_err(from_db)?;
-    reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))
+    let blob = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
+    let text =
+        |of: Option<&Value>| of.and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_owned);
+    let (title, pages) = if found.doc_type == "Image" {
+        let path = text(found.data.get("source").and_then(|s| s.get("path")));
+        let name = path.map(|p| p.rsplit('/').next().unwrap_or(&p).to_owned());
+        (text(found.data.get("caption")).or(name), Some(1))
+    } else {
+        let pages = found.data.get("pages").and_then(Value::as_u64);
+        (text(found.data.get("title")), pages.and_then(|n| u32::try_from(n).ok()))
+    };
+    Ok(Fetched { blob, hash: Some(hash), title, pages })
 }
 
 #[cfg(test)]

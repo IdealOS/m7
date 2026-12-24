@@ -49,11 +49,12 @@ type StyleMap = HashMap<NodeId, crate::style::Style>;
 /// A text's measured size, by (text, font, width limit).
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
 
-/// What a font is, for caching: families, size, weight, slant.
-type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>);
+/// What a font is, for caching: families, size, weight, slant, spacing.
+type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>, u32);
 
 fn font_key(f: &Font) -> FontKey {
-    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, f.icon_gap.map(f32::to_bits))
+    let (gap, letters) = (f.icon_gap.map(f32::to_bits), f.letter_spacing.to_bits());
+    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, gap, letters)
 }
 
 /// Most text nodes whose shaping is kept; past it, it's all let go.
@@ -105,6 +106,15 @@ pub struct Layout {
     html: HtmlKept,
     /// Words measured for html nodes.
     html_cache: crate::html::Cache,
+    /// Threads that measure a new page's words, made the first time a page
+    /// has enough of them (see [`crate::html::Cache::measure_ahead`]).
+    word_pool: Option<crate::html::WordPool>,
+    /// A new html page's words are measured on threads before its first
+    /// layout (#1038). On unless turned off, as the scroll bench does: a
+    /// single-threaded process that drops its layout, it would count the
+    /// threads' cost to its allocator and the pool's freeing, which the
+    /// compositor never pays.
+    pub measure_ahead: bool,
     /// A window is being resized: html nodes are laid out only down to a
     /// screenful below what's on screen ([`html_until`]), and whole once
     /// this is off again ([`Layout::settle`]).
@@ -115,10 +125,12 @@ pub struct Layout {
 type HtmlKept = HashMap<NodeId, HtmlEntry>;
 
 /// An html node's tree laid out at a few widths, latest last, with the
-/// pictures' sizes (`_sizes`) it was laid out with and its nodes' intrinsic
+/// text's scale and the pictures' sizes (`_sizes`) it was laid out with and its nodes' intrinsic
 /// widths, which hold at any width.
 struct HtmlEntry {
     doc: Arc<simplehtml::Doc>,
+    /// `doc` with its text at the node's `textScale`, if it has one.
+    scaled: Option<Arc<simplehtml::Doc>>,
     pictures: Value,
     sizes: Vec<HtmlAt>,
     intrinsics: simplehtml::layout::Intrinsics,
@@ -128,20 +140,30 @@ struct HtmlEntry {
     /// A cut-off or truncation was logged already: once for each tree.
     logged: bool,
     /// Last laid out only down to a line, while its window was being
-    /// resized: to be laid out whole once the size settles.
+    /// resized or as a new page: to be laid out whole once the size settles,
+    /// or in the next frame.
     partial: bool,
+    /// A new page, not yet laid out whole: laid out only down to a screenful
+    /// below its view, so its first frame comes sooner (#1045). The rest
+    /// follows in the next frame ([`Layout::finish`]).
+    fresh: bool,
+    /// Its words were measured ahead, on threads, before its first layout.
+    ahead: bool,
 }
 
 impl HtmlEntry {
     fn new(doc: Arc<simplehtml::Doc>, pictures: Value) -> HtmlEntry {
         HtmlEntry {
             doc,
+            scaled: None,
             pictures,
             sizes: Vec::new(),
             intrinsics: Default::default(),
             fallback: None,
             logged: false,
             partial: false,
+            fresh: true,
+            ahead: false,
         }
     }
 }
@@ -184,9 +206,11 @@ fn html_until(scene: &Scene, id: NodeId) -> f32 {
 /// window is being resized, only what's on screen and a screenful more is
 /// laid out (unless it was laid out whole at that width lately), and that
 /// layout isn't kept: see [`Layout::settle`].
+#[allow(clippy::too_many_arguments)]
 fn html_laid(
     fonts: &mut FontSystem,
     cache: &mut crate::html::Cache,
+    pool: Option<&mut Option<crate::html::WordPool>>,
     kept: &mut HtmlKept,
     scene: &Scene,
     id: NodeId,
@@ -196,12 +220,23 @@ fn html_laid(
     let doc = scene.html_doc(id)?;
     let w = crate::html::layout_width(width);
     let props = &scene.node(id)?.props;
-    // What sizes its pictures: their own, and the large ones' boxes.
-    let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages")]);
+    // What sizes its pictures: their own, and the large ones' boxes. And its text.
+    let scale = crate::html::text_scale(props);
+    let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages"), scale]);
     let entry = kept.entry(id).or_insert_with(|| HtmlEntry::new(doc.clone(), pictures.clone()));
-    if !Arc::ptr_eq(&entry.doc, doc) || entry.pictures != pictures {
+    if !Arc::ptr_eq(&entry.doc, doc) {
         *entry = HtmlEntry::new(doc.clone(), pictures);
+    } else if entry.pictures != pictures {
+        // Pictures arriving for a page already shown: laid out whole again.
+        let fresh = entry.fresh;
+        *entry = HtmlEntry::new(doc.clone(), pictures);
+        entry.fresh = fresh;
     }
+    let doc = if scale == 1.0 {
+        doc
+    } else {
+        &*entry.scaled.get_or_insert_with(|| Arc::new(doc.with_text_scale(scale)))
+    };
     let size = |cid: &str| {
         crate::html::image_size(props, cid)
             .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
@@ -212,7 +247,14 @@ fn html_laid(
         Some(s) if !s.is_empty() => format!("{s} (node {id})"),
         _ => format!("node {id}"),
     };
-    let until = if live { html_until(scene, id) } else { f32::INFINITY };
+    // A new page's words, measured on threads first.
+    if !entry.ahead {
+        entry.ahead = true;
+        if let Some(pool) = pool {
+            cache.measure_ahead(pool, fonts, doc, w);
+        }
+    }
+    let until = if live || entry.fresh { html_until(scene, id) } else { f32::INFINITY };
     let mut kept = loop {
         let shown = entry.fallback.clone().unwrap_or_else(|| doc.clone());
         let band = shown.band(w);
@@ -262,6 +304,9 @@ fn html_laid(
         );
     }
     entry.partial = kept.laid.partial;
+    if !kept.laid.partial {
+        entry.fresh = false;
+    }
     if kept.laid.partial {
         return Some(Arc::new(kept.laid.fitted(w)));
     }
@@ -300,6 +345,11 @@ pub struct Computed {
 }
 
 impl Layout {
+    /// The fonts it shapes with.
+    pub(crate) fn fonts(&self) -> &FontSystem {
+        &self.fonts
+    }
+
     pub fn new(fonts: FontSystem) -> Layout {
         Layout {
             fonts,
@@ -312,6 +362,8 @@ impl Layout {
             html_time: std::time::Duration::ZERO,
             html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
+            word_pool: None,
+            measure_ahead: true,
             live_resize: false,
         }
     }
@@ -321,8 +373,19 @@ impl Layout {
     /// laid out only in part while it went on.
     pub fn settle(&mut self, scene: &mut Scene) {
         self.live_resize = false;
-        for (&id, entry) in &self.html {
+        self.finish(scene);
+    }
+
+    /// Lay out whole, in the next pass, each html node laid out only in part:
+    /// a new page's first screen (see `HtmlEntry::fresh`), or one laid out
+    /// while its window was being resized. Not while a resize goes on.
+    pub fn finish(&mut self, scene: &mut Scene) {
+        if self.live_resize {
+            return;
+        }
+        for (&id, entry) in &mut self.html {
             if entry.partial {
+                entry.fresh = false;
                 scene.relayout_node(id);
             }
         }
@@ -458,7 +521,11 @@ impl Layout {
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
         let floats = scene.node(root).is_some_and(|n| n.kind == NodeKind::Dialog);
-        let parent = if in_vlist(scene, root) {
+        // An app's widget in a page's host element fills the host's box.
+        let host = host_box(scene, out, root);
+        let parent = if let Some(host) = host {
+            Some(host)
+        } else if in_vlist(scene, root) {
             // A row: as wide as its list (laid out just now), one row high.
             let list = scene.parent(root).expect("in a list");
             let lp = &scene.node(list).expect("exists").props;
@@ -491,12 +558,15 @@ impl Layout {
                 fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
             }
         }
-        if dim(props.get("w")).is_none()
+        // A root with no size, or `"fill"`, takes its parent's: there's no
+        // stack around it to fill.
+        let fills = |key: &str| matches!(dim(props.get(key)), None | Some(Dim::Fill));
+        if fills("w")
             && let Some(p) = parent
         {
             style.size.width = Dimension::length(p.w);
         }
-        if dim(props.get("h")).is_none()
+        if fills("h")
             && let Some(p) = parent
         {
             style.size.height = Dimension::length(p.h);
@@ -508,6 +578,7 @@ impl Layout {
         let shaped = &mut self.shaped;
         let html = &mut self.html;
         let html_cache = &mut self.html_cache;
+        let mut word_pool = self.measure_ahead.then_some(&mut self.word_pool);
         let live = self.live_resize;
         let html_time = &mut self.html_time;
         let styles = scene.styles();
@@ -531,7 +602,16 @@ impl Layout {
                         if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
                             // As wide as it's let be, and as tall as its tree is then.
                             let started = std::time::Instant::now();
-                            let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
+                            let laid = html_laid(
+                                fonts,
+                                html_cache,
+                                word_pool.as_deref_mut(),
+                                html,
+                                scene,
+                                id,
+                                width,
+                                live,
+                            );
                             *html_time += started.elapsed();
                             (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
                         } else {
@@ -549,8 +629,13 @@ impl Layout {
         for &(tid, id) in &ids {
             let l = tree.layout(tid).expect("computed");
             let rect = if id == root {
-                // The root keeps its own position.
-                let own = scene.local_rect(root).unwrap_or(Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 });
+                // The root keeps its own position (a host widget, its host's).
+                let own = host.or_else(|| scene.local_rect(root)).unwrap_or(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 0.0,
+                    h: 0.0,
+                });
                 Rect { x: own.x, y: own.y, w: l.size.width, h: l.size.height }
             } else {
                 Rect { x: l.location.x, y: l.location.y, w: l.size.width, h: l.size.height }
@@ -561,6 +646,7 @@ impl Layout {
                 let laid = html_laid(
                     &mut self.fonts,
                     &mut self.html_cache,
+                    self.measure_ahead.then_some(&mut self.word_pool),
                     &mut self.html,
                     scene,
                     id,
@@ -685,6 +771,24 @@ pub fn container_kind(kind: NodeKind) -> bool {
 fn in_tree(scene: &Scene, roots: &HashSet<NodeId>, id: NodeId) -> bool {
     scene.parent(id).and_then(|p| scene.parent(p)).is_some_and(|g| root_of(scene, roots, g).is_some())
         && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
+}
+
+/// Where `id`, a child of an html node naming one of its page's hosts by its
+/// `host` prop, goes: that host's box, in the html node's coordinates. The
+/// nth child naming a host takes the nth host of that name in the page.
+/// None for anything else, or a host the page hasn't laid out.
+fn host_box(scene: &Scene, out: &Computed, id: NodeId) -> Option<Rect> {
+    let name = scene.node(id)?.props.get("host")?.as_str()?;
+    let page = scene.parent(id)?;
+    let siblings = &scene.node(page).filter(|n| n.kind == NodeKind::Html)?.children;
+    let nth = siblings
+        .iter()
+        .take_while(|&&c| c != id)
+        .filter(|&&c| scene.node(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) == Some(name))
+        .count();
+    let laid = out.html.get(&page).or_else(|| scene.html_laid(page))?;
+    let b = laid.hosts.iter().filter(|b| laid.doc.host(b.node) == Some(name)).nth(nth)?;
+    Some(Rect { x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h })
 }
 
 fn in_vlist(scene: &Scene, id: NodeId) -> bool {
@@ -828,7 +932,10 @@ fn style_for(kind: NodeKind, p: &Props) -> Style {
         NodeKind::Grid => {
             s.display = Display::Grid;
             let columns = num(p, "columns", 2.0).clamp(1.0, 64.0) as u16;
-            s.grid_template_columns = vec![repeat(columns, vec![fr(1.0)])];
+            // Equal shares of the grid's width, whatever is in them: CSS's
+            // `repeat(n, minmax(0, 1fr))`. A bare `1fr` has a floor of its
+            // content's width, so one long title widened its column.
+            s.grid_template_columns = vec![repeat(columns, vec![minmax(length(0.0), fr(1.0))])];
         }
         _ => {}
     }
@@ -1007,7 +1114,7 @@ fn natural(
     // A control's height and side padding: the sheet's `height` and `padding`.
     let tall = style.height.unwrap_or(CONTROL_HEIGHT);
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let icon = crate::draw::icon_of(p);
+    let icon = crate::draw::icon_of(p, style);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
     let explicit = |key: &str| p.get(key).and_then(Value::as_f64).map(|v| v as f32);
     let own = p.get("text").and_then(Value::as_str).unwrap_or_default();
@@ -1037,7 +1144,7 @@ fn natural(
             }
         }
         NodeKind::Icon => {
-            let name = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon);
+            let name = p.get("name").and_then(Value::as_str).and_then(|n| crate::draw::icon_named(n, style));
             let font = crate::fonts::icon_font(font.size);
             let (w, h) = text_size(fonts, cache, &name.map(String::from).unwrap_or_default(), &font, None);
             (w.max(font.size), h)
@@ -1079,14 +1186,11 @@ fn natural(
         ),
         // Its own size, shrunk to fit `max_w`, `max_h` and the width it has,
         // keeping its shape: a photo previews whole.
-        NodeKind::Image => fit_within(
-            (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
-            [
-                explicit("max_w"),
-                explicit("max_h").map(|h| h * num(p, "_iw", 64.0) / num(p, "_ih", 64.0).max(1.0)),
-                width,
-            ],
-        ),
+        NodeKind::Image => {
+            // Turned a quarter, it's as wide as it was tall.
+            let (iw, ih) = crate::draw::turned_size(p, 64.0);
+            fit_within((iw, ih), [explicit("max_w"), explicit("max_h").map(|h| h * iw / ih.max(1.0)), width])
+        }
         // Its view box's size, or the path's, from path (0, 0).
         NodeKind::Path => match crate::draw::view_box(p) {
             Some([_, _, w, h]) => (w, h),
@@ -1231,6 +1335,11 @@ fn node_text_size(
 /// Where text sits, for carets, selections and clicks: shaped with the layout
 /// fonts and the renderer's metrics, so it lines up with what's drawn.
 impl Layout {
+    /// The font families installed, by name.
+    pub fn font_families(&self) -> Vec<String> {
+        crate::fonts::installed(self.fonts.db())
+    }
+
     /// How wide `text` is on one line in `font`.
     pub fn text_width(&mut self, text: &str, font: &Font) -> f32 {
         text_size(&mut self.fonts, &mut self.measured, text, font, None).0
@@ -1409,6 +1518,21 @@ impl Layout {
         rects_between(&mut self.fonts, &mut p, &drawn.text, a, b)
     }
 
+    /// The paragraphs of `text` in text widget `node`, wrapped at `width`, that
+    /// show between `from` and `to` from its top: each one's index and top.
+    pub fn paragraph_tops(
+        &mut self,
+        node: NodeId,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        from: f32,
+        to: f32,
+    ) -> Vec<(usize, f32)> {
+        let (fonts, p) = self.paragraphs(node, text, font, width);
+        p.tops_between(fonts, from, to)
+    }
+
     /// The height of `text` in text widget `node`, wrapped at `width`: exact
     /// through `through` from its top, estimated below (see
     /// [`Paragraphs::height_through`]).
@@ -1550,8 +1674,17 @@ mod tests {
         scene.apply(op(json!({"op": "insert", "parent": 0, "child": 1, "index": 0})));
         let mut layout = Layout::new(crate::fonts::ui_only());
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
-                .unwrap()
+            html_laid(
+                &mut layout.fonts,
+                &mut layout.html_cache,
+                Some(&mut layout.word_pool),
+                &mut layout.html,
+                &scene,
+                1,
+                Some(w),
+                false,
+            )
+            .unwrap()
         };
         let (a, b, c) = (at(430.0), at(429.0), at(400.0));
         assert!(Arc::ptr_eq(&a, &b), "a pixel narrower, the same zoom step: shown as it was");
@@ -1581,6 +1714,8 @@ mod tests {
         }
         let mut layout = Layout::new(crate::fonts::ui_only());
         layout.run(&mut scene);
+        layout.finish(&mut scene);
+        layout.run(&mut scene);
         let whole = scene.html_laid(2).expect("laid out").clone();
         assert!(!whole.partial);
 
@@ -1606,18 +1741,77 @@ mod tests {
         let settled = scene.html_laid(2).expect("laid out").clone();
         assert!(!settled.partial);
         let mut again = Layout::new(crate::fonts::ui_only());
-        let fresh = html_laid(
-            &mut again.fonts,
-            &mut again.html_cache,
-            &mut again.html,
-            &scene,
-            2,
-            Some(480.0),
-            false,
-        )
-        .unwrap();
+        let lay = |again: &mut Layout| {
+            html_laid(
+                &mut again.fonts,
+                &mut again.html_cache,
+                Some(&mut again.word_pool),
+                &mut again.html,
+                &scene,
+                2,
+                Some(480.0),
+                false,
+            )
+            .unwrap()
+        };
+        lay(&mut again);
+        again.html.get_mut(&2).unwrap().fresh = false;
+        let fresh = lay(&mut again);
         assert_eq!(settled.items, fresh.items);
         assert_eq!(settled.height, fresh.height);
+    }
+
+    /// A new long page's first layout goes only down to a screenful below its
+    /// view, so its first frame comes sooner; the next pass, which that one
+    /// asks for, lays it out whole. A short page is laid out whole at once,
+    /// and pictures arriving later don't cut the page short again (#1045).
+    #[test]
+    fn a_new_long_page_shows_its_first_screen_then_the_rest_next_frame() {
+        let rows: String =
+            (0..300).map(|i| format!("<tr><td>Story {i}</td><td>Some words about it.</td></tr>")).collect();
+        let long = serde_json::to_value(simplehtml::normalize(&format!(
+            "<body style='margin:0'><table width='100%'>{rows}</table></body>"
+        )))
+        .unwrap();
+        let short = serde_json::to_value(simplehtml::normalize("<p>A short note.</p>")).unwrap();
+        let mut scene = Scene::new();
+        for o in [
+            json!({"op": "create", "id": 1, "type": "scroll", "props": {"w": 500, "h": 300}}),
+            json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            json!({"op": "create", "id": 4, "type": "scroll", "props": {"w": 500, "h": 300}}),
+            json!({"op": "insert", "parent": 0, "child": 4, "index": 1}),
+        ] {
+            scene.apply(op(o));
+        }
+        // The views are laid out before a page comes, as a reading pane is.
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        layout.run(&mut scene);
+        for o in [
+            json!({"op": "create", "id": 2, "type": "html", "props": {"doc": long}}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+            json!({"op": "create", "id": 3, "type": "html", "props": {"doc": short}}),
+            json!({"op": "insert", "parent": 4, "child": 3, "index": 0}),
+        ] {
+            scene.apply(op(o));
+        }
+        layout.run(&mut scene);
+        let first = scene.html_laid(2).expect("laid out").clone();
+        assert!(first.partial, "only the first screen");
+        assert!(!scene.html_laid(3).expect("laid out").partial, "a short page is whole at once");
+        layout.finish(&mut scene);
+        assert!(scene.needs_layout(), "the rest is asked for");
+        layout.run(&mut scene);
+        let whole = scene.html_laid(2).expect("laid out").clone();
+        assert!(!whole.partial);
+        assert!(first.items.len() * 3 < whole.items.len(), "{} of {}", first.items.len(), whole.items.len());
+        assert!(first.height < whole.height);
+        layout.finish(&mut scene);
+        assert!(!scene.needs_layout(), "nothing more to finish");
+
+        // A picture's size arriving: laid out again, whole.
+        scene.apply(op(json!({"op": "set", "id": 2, "props": {"_sizes": {"a": [10, 10]}}})));
+        layout.run(&mut scene);
+        assert!(!scene.html_laid(2).expect("laid out").partial);
     }
 
     /// A tree that makes layout panic (a child that isn't there: no app can
@@ -1636,8 +1830,17 @@ mod tests {
         let mut layout = Layout::new(crate::fonts::ui_only());
         layout.run(&mut scene);
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
-                .expect("something to show")
+            html_laid(
+                &mut layout.fonts,
+                &mut layout.html_cache,
+                Some(&mut layout.word_pool),
+                &mut layout.html,
+                &scene,
+                1,
+                Some(w),
+                false,
+            )
+            .expect("something to show")
         };
         let texts = |l: &crate::html::Laid| -> Vec<String> {
             l.items
@@ -1932,13 +2135,19 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 3, "index": 0},
             {"op": "insert", "parent": 2, "child": 4, "index": 1},
             {"op": "insert", "parent": 2, "child": 5, "index": 2},
-            {"op": "insert", "parent": 2, "child": 6, "index": 3}
+            {"op": "insert", "parent": 2, "child": 6, "index": 3},
+            photo(7, json!({"max_w": 360, "max_h": 360, "turn": 1})),
+            {"op": "insert", "parent": 2, "child": 7, "index": 4},
+            photo(8, json!({"max_w": 360, "max_h": 360, "turn": -2})),
+            {"op": "insert", "parent": 2, "child": 8, "index": 5}
         ]));
         let size = |id| (rect(&s, id).w, rect(&s, id).h);
         assert_eq!(size(3), (360.0, 270.0), "the wider side meets its limit");
         assert_eq!(size(4), (200.0, 150.0), "a height limit keeps the shape too");
         assert_eq!(size(5), (500.0, 375.0), "no limit: as wide as the room");
         assert_eq!(size(6), (300.0, 200.0), "a small image isn't made bigger");
+        assert_eq!(size(7), (270.0, 360.0), "turned a quarter, it's taller than wide");
+        assert_eq!(size(8), (360.0, 270.0), "turned half way round, it isn't");
     }
 
     #[test]
@@ -2270,6 +2479,33 @@ mod tests {
         assert_eq!(rect(&s, 11).w, 102.0);
         assert_eq!(rect(&s, 12).x, 102.0 + DIVIDER);
         assert_eq!(rect(&s, 21).w, 50.0);
+    }
+
+    #[test]
+    fn a_grids_columns_are_equal_whatever_is_in_them() {
+        // A day of a month view with a long event title: its column keeps
+        // its share, and the button inside is cut to fit (its label ends in "…").
+        let s = laid_out(json!([
+            {"op": "create", "id": 2, "type": "grid", "props": {"w": 300, "columns": 3, "gap": 0}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "button", "props": {"label": "A very long event title that is far wider than a third"}},
+            {"op": "create", "id": 5, "type": "vstack", "props": {}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {}},
+            {"op": "create", "id": 7, "type": "label", "props": {"text": "Another long line of text in the middle", "truncate": true}},
+            {"op": "create", "id": 8, "type": "rect", "props": {"h": 20}},
+            {"op": "insert", "parent": 0, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 2, "child": 5, "index": 1},
+            {"op": "insert", "parent": 5, "child": 6, "index": 0},
+            {"op": "insert", "parent": 6, "child": 7, "index": 0},
+            {"op": "insert", "parent": 2, "child": 8, "index": 2}
+        ]));
+        for (id, x) in [(3, 0.0), (5, 100.0), (8, 200.0)] {
+            assert_eq!((rect(&s, id).x, rect(&s, id).w), (x, 100.0), "cell {id}");
+        }
+        assert!(rect(&s, 4).w <= 100.0, "the button fits its day: {:?}", rect(&s, 4));
+        assert!(rect(&s, 7).w <= 100.0, "the label fits its day: {:?}", rect(&s, 7));
     }
 
     #[test]

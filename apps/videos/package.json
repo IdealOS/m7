@@ -12,6 +12,7 @@
       { "type": "Video", "access": ["read"] },
       { "type": "JellyfinServer", "access": ["read"] },
       { "type": "JellyfinItem", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.videos.library"] } } },
       { "capability": "service:video" },
       { "capability": "service:session" },
       { "capability": "service:jellyfin" }

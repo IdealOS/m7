@@ -125,13 +125,12 @@ test("keys map to actions; others, and Alt, do nothing", () => {
   assert.deepEqual(keyAction(key(" ")), { type: "press" });
   assert.deepEqual(keyAction(key("Enter")), { type: "press" });
   assert.deepEqual(keyAction(key("Escape")), { type: "deselect" });
-  assert.deepEqual(keyAction(key("d")), { type: "deal" });
-  assert.deepEqual(keyAction(key("z", { logo: true })), { type: "undo" });
-  assert.deepEqual(keyAction(key("Z", { logo: true, shift: true })), { type: "redo" });
-  assert.deepEqual(keyAction(key("z", { ctrl: true })), { type: "undo" });
-  assert.equal(keyAction(key("d", { alt: true })), null);
+  assert.equal(keyAction(key("d")), null, "Deal is an action (keymap.json)");
+  for (const mods of [{ logo: true }, { ctrl: true }]) {
+    assert.equal(keyAction(key("Enter", mods)), null, "a chord is the keymap's");
+  }
+  assert.equal(keyAction(key("Enter", { alt: true })), null);
   assert.equal(keyAction(key("q")), null);
-  assert.equal(keyAction(key("z")), null, "Z alone isn't undo");
 });
 
 test("an undo that turns the cursor's card back over puts the cursor on the pile's top card", () => {

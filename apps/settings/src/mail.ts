@@ -114,3 +114,30 @@ export function storedLine(data: Record<string, unknown> | undefined): string {
   }
   return parts.join(" · ");
 }
+
+// --- Signing in ------------------------------------------------------------------
+
+/** The sign-in button's label: to sign in, to start a sign-in still waiting
+ * over (the Web window was closed, say), or to sign in again (a sign-in Google
+ * no longer takes). */
+export function signInLabel(waiting: boolean, signedIn: boolean): string {
+  if (waiting) return "Start over";
+  return signedIn ? "Sign in again" : "Sign in to Gmail";
+}
+
+/** What to say when maild's `login` failed with `code` and `message`; "" for
+ * one ended by a newer sign-in, which says how it went itself. */
+export function signInProblem(code: string, message: string): string {
+  switch (code) {
+    case "abandoned":
+      return message.includes("another sign-in") ? "" : "Nobody signed in within 10 minutes. Try again.";
+    case "rejected":
+      return `Google didn't sign you in: ${message}`;
+    case "unreachable":
+      return `Couldn't reach Google: ${message}`;
+    case "no_client":
+      return "This device has no Google sign-in set up. Run osctl mail login on a computer with a browser once.";
+    default:
+      return `Couldn't sign in: ${message}`;
+  }
+}

@@ -262,6 +262,20 @@ fn an_apps_late_echo_of_a_selection_leaves_it_but_a_new_one_replaces_it() {
 }
 
 #[test]
+fn an_app_can_choose_a_row_the_user_had_selected_before() {
+    // As when sorting moves what's selected to a row clicked a while ago.
+    let mut d = desk();
+    let (w, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    click(&mut d, row_at(r, 1));
+    click(&mut d, row_at(r, 3));
+    d.apps.age_reports(std::time::Duration::from_secs(2));
+    let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"selected": [[1, 1]]}}]});
+    d.call(request(9, "commit", ops, false));
+    assert_eq!(prop(&d, list, "_selected"), json!([[1, 1]]));
+}
+
+#[test]
 fn a_selection_the_app_chooses_is_scrolled_into_view() {
     let mut d = desk();
     let (w, list) = song_table(&mut d);
@@ -712,7 +726,7 @@ fn holding_a_dragged_row_near_the_lists_edge_scrolls_it() {
         assert!(d.tick(t));
         out.extend(d.drain());
     }
-    let scrolled = prop(&d, list, "_scroll").as_f64().unwrap();
+    let scrolled = prop(&d, list, "_scroll").as_f64().unwrap() as f32;
     assert!(scrolled > 50.0, "it scrolled: {scrolled}");
     assert!(events(&out).iter().any(|(_, e, _)| e == "range"), "the app makes the rows coming into view");
     assert!(reorders(&out).is_empty());
@@ -852,4 +866,86 @@ fn an_apps_own_sheet_restyles_its_list_rows_at_once() {
     assert_eq!(text(&mut d, 2), plain);
     d.call(request(51, "set_style", json!({"window": w}), false));
     assert_eq!(text(&mut d, 3), plain, "and back");
+}
+
+#[test]
+fn in_a_selected_row_the_themes_text_colours_give_way_to_the_rows() {
+    let mut d = desk();
+    let (w, list) = song_table(&mut d);
+    // As a tree table's cells do: each names a theme colour of its own.
+    for (id, color) in [(101, "$muted"), (201, "$text"), (301, "$accent"), (202, "$text"), (302, "#123456")] {
+        let cell = global(&d, w, id);
+        d.set(cell, json!({"color": color}));
+    }
+    let ink = |d: &mut Desktop, id: u64| {
+        let node = global(d, w, id);
+        d.draw_list().layers.iter().flat_map(|l| l.texts.clone()).find(|t| t.node == node).unwrap().color
+    };
+    let s = d.scene.style(list);
+    let (text, muted, accent, on_accent) =
+        (s.var("text"), s.var("muted"), s.var("accent"), s.var("accent-text"));
+    assert_eq!([101, 201, 301].map(|c| ink(&mut d, c)), [muted, text, accent], "not selected");
+    let r = list_rect(&mut d, list);
+    click(&mut d, row_at(r, 1));
+    assert_eq!([101, 201, 301].map(|c| ink(&mut d, c)), [on_accent; 3], "selected");
+    assert_eq!(ink(&mut d, 202), text, "the next row keeps its own");
+    // A colour of the app's own stays, selected or not.
+    click(&mut d, row_at(r, 2));
+    assert_eq!(ink(&mut d, 302), crate::css_color::parse("#123456").unwrap());
+    // A sheet's theme colour gives way too (a tree row's chevron), but not on a
+    // background of its own (the chevron's button while it's hovered).
+    let cell = global(&d, w, 102);
+    d.set(cell, json!({"class": "disclosure"}));
+    assert_eq!(ink(&mut d, 102), on_accent);
+    d.set(cell, json!({"class": "disclosure", "force_state": "hover"}));
+    assert_eq!(ink(&mut d, 102), muted);
+    // Without the focus the row is grey, and its text as it was.
+    d.set_focus(None);
+    assert_eq!(ink(&mut d, 202), text);
+}
+
+#[test]
+fn a_tables_row_under_the_pointer_is_tinted_until_it_leaves() {
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    let tint = d.scene.style(list).var("row-hover");
+    let header = d.scene.table_metrics(list).header;
+    // Where the tint is painted: the rows' tops, from the first row's.
+    let tinted = |d: &mut Desktop| -> Vec<f32> {
+        let quads = d.draw_list().layers.iter().flat_map(|l| l.quads.clone()).collect::<Vec<_>>();
+        quads.iter().filter(|q| q.color == tint).map(|q| q.rect.y - r.y - header).collect()
+    };
+    assert!(tinted(&mut d).is_empty());
+    move_to(&mut d, row_at(r, 2));
+    assert_eq!(tinted(&mut d), [40.0]);
+    move_to(&mut d, row_at(r, 3));
+    assert_eq!(tinted(&mut d), [60.0], "it follows the pointer");
+    assert_eq!(prop(&d, list, "_selected"), Value::Null, "and selects nothing");
+    // Scrolled a row under a still pointer: the row there now.
+    d.input(Input::Scroll { dx: 0.0, dy: 20.0 });
+    let scrolled = prop(&d, list, "_scroll").as_f64().unwrap() as f32;
+    assert!(scrolled > 0.0);
+    let under = ((70.0 + table::HEADER - header + scrolled) / 20.0).floor() as u64;
+    assert_eq!(prop(&d, list, "_hover_row"), json!(under));
+    // The header isn't a row, nor is anywhere off the table.
+    move_to(&mut d, (r.x + 100.0, r.y + 5.0));
+    assert!(tinted(&mut d).is_empty());
+    move_to(&mut d, row_at(r, 1));
+    assert_eq!(tinted(&mut d).len(), 1);
+    move_to(&mut d, (r.x + 100.0, r.y - 5.0));
+    assert!(tinted(&mut d).is_empty());
+}
+
+#[test]
+fn a_table_whose_rows_cant_be_selected_and_a_plain_list_have_no_hover() {
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    d.set(list, json!({"selectable": null}));
+    move_to(&mut d, row_at(r, 2));
+    assert_eq!(prop(&d, list, "_hover_row"), Value::Null);
+    d.set(list, json!({"selectable": "single", "columns": null}));
+    move_to(&mut d, row_at(r, 3));
+    assert_eq!(prop(&d, list, "_hover_row"), Value::Null);
 }

@@ -268,6 +268,56 @@ fn a_frame_uploads_only_a_few_new_images() {
     assert_eq!(shown, [4, 8, 12, 16, 18], "four a frame");
 }
 
+#[test]
+fn big_pictures_wait_until_uploaded_a_strip_at_a_time() {
+    let mut d = desk();
+    // 256x256 is 256 KB: bigger than 200 KB goes up in strips first.
+    d.set_strip_uploads(Some(200 * 1024));
+    let (_, hashes) = image_grid(&mut d, 30, 2);
+    let me = Some("org.example.test".to_owned());
+    for hash in &hashes {
+        d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(256, 256)) });
+    }
+    decode_all(&mut d);
+    d.tick(Instant::now());
+    assert_eq!(images_shown(&mut d), 0, "decoded, held until uploaded");
+    let held: Vec<String> = d.held_uploads().into_iter().map(|(h, _)| h).collect();
+    assert_eq!(held.len(), 2);
+    assert!(d.decoding_images(), "frames keep coming meanwhile");
+    d.uploaded(&held[..1]);
+    assert_eq!(images_shown(&mut d), 1);
+    assert_eq!(d.held_uploads().len(), 1);
+    d.uploaded(&held[1..]);
+    assert_eq!(images_shown(&mut d), 2);
+    assert!(!d.decoding_images());
+
+    // Small pictures show as soon as they're decoded.
+    let mut d = desk();
+    d.set_strip_uploads(Some(300 * 1024));
+    let (_, hashes) = image_grid(&mut d, 30, 2);
+    for hash in &hashes {
+        d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(256, 256)) });
+    }
+    decode_all(&mut d);
+    d.tick(Instant::now());
+    assert_eq!(images_shown(&mut d), 2);
+    assert!(d.held_uploads().is_empty());
+}
+
+#[test]
+fn turning_strip_uploads_off_shows_what_was_held() {
+    let mut d = desk();
+    d.set_strip_uploads(Some(1024));
+    let (_, hashes) = image_grid(&mut d, 30, 1);
+    let me = Some("org.example.test".to_owned());
+    d.call(Call::Blob { hash: hashes[0].clone(), app: me, result: Ok(grey_png(256, 256)) });
+    decode_all(&mut d);
+    d.tick(Instant::now());
+    assert_eq!(images_shown(&mut d), 0);
+    d.set_strip_uploads(None);
+    assert_eq!(images_shown(&mut d), 1);
+}
+
 /// A 32x16 JPEG, red on the left and blue on the right.
 const COLOR_JPEG: &[u8] = include_bytes!("../../../testdata/color.jpg");
 
@@ -375,6 +425,27 @@ fn cover_crops_to_the_box_and_contain_fits_inside_it() {
     let list = d.draw_list();
     let item = list.layers.iter().flat_map(|l| &l.images).next().unwrap().clone();
     assert_eq!((item.rect.w, item.rect.h), (10.0, 5.0), "all of it, inside the box");
+    assert_eq!(item.uv, crate::scene::Rect::UNIT);
+}
+
+#[test]
+fn a_turned_image_is_laid_out_drawn_and_decoded_turned() {
+    let mut d = desk();
+    // The 32x16 picture in an 8x16 box: upright, it fits 8x4 in it.
+    let (w, hash) = same_blob_at(&mut d, &[(8, 16)], "contain");
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((8, 4)));
+    // Turned a quarter, it's 16x32: it fills the box, and needs 16x8 upright.
+    let ops = json!([{"op": "set", "id": 10, "props": {"turn": 1}}]);
+    let out = d.call(request(41, "commit", json!({"window": w, "ops": ops}), false));
+    let me = Some("org.example.test".to_owned());
+    assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: me.clone() }), "{out:?}");
+    d.call(Call::Blob { hash: hash.clone(), app: me, result: Ok(COLOR_JPEG.to_vec()) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((16, 8)), "decoded upright");
+    let list = d.draw_list();
+    let item = list.layers.iter().flat_map(|l| &l.images).next().unwrap().clone();
+    assert_eq!((item.rect.w, item.rect.h, item.turn), (8.0, 16.0, 1), "drawn turned, filling the box");
     assert_eq!(item.uv, crate::scene::Rect::UNIT);
 }
 

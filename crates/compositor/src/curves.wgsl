@@ -52,7 +52,7 @@ struct Instance {
     @location(2) bbox: vec4<f32>,   // the outline's box in em units: min x, min y, max x, max y (y up)
     @location(3) color: vec4<f32>,  // linear, straight alpha
     @location(4) clip: vec4<f32>,   // x, y, w, h (physical px)
-    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd)
+    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd), its paint plus one (0 none; paint.wgsl)
 };
 
 struct VOut {
@@ -305,6 +305,11 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         discard;
     }
     var color = in.color;
+    // Gradient text: its paint under its colour, where the pixel is before any
+    // transform, as the paint's box is.
+    if (in.glyph.w != 0u) {
+        color = painted(color, in.glyph.w - 1u, in.world);
+    }
     if ((in.glyph.z & 1u) != 0u) {
         // The renderer overlay: curve text in orange.
         color = vec4<f32>(mix(color.rgb, vec3<f32>(1.0, 0.25, 0.0), 0.75), color.a);

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/demo-content", "crates/pdf", "crates/simplehtml", "crates/fetch", "crates/httpfile",
+members = ["crates/protocol", "crates/synthd", "crates/schedd", "crates/remoted", "crates/computersd", "crates/computer-link", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/passwordsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/demo-content", "crates/pdf", "crates/drawing", "crates/print", "crates/fetch", "crates/httpfile", "crates/keyframes",
     "crates/mdns", "crates/webimage",
-    "crates/feedd", "crates/weatherd", "crates/speechd", "crates/sociald", "crates/pdfd", "crates/videod", "crates/maild", "crates/chatd-dummy", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
+    "crates/feedd", "crates/weatherd", "crates/zimd", "crates/weblited", "crates/speechd", "crates/modeld", "crates/sociald", "crates/pdfd", "crates/printd", "crates/osfonts", "crates/pages", "crates/videod", "crates/maild", "crates/chatd-dummy", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "crates/hevc", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
 # These build on their own: Servo is hundreds of crates only they need.
 exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon"]
 
@@ -10,20 +10,29 @@ exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.90"
+rust-version = "1.95"
 
 [workspace.dependencies]
 rustc-hash = "2"
 protocol = { path = "crates/protocol" }
 bus-client = { path = "crates/bus-client" }
 v4l2 = { path = "crates/v4l2" }
+hevc = { path = "crates/hevc" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 wgpu = "30"
 winit = "0.30"
 # glyphon 0.12 patched to upload a frame's new glyphs in one write (see
 # third_party/glyphon/M7.md).
 glyphon = { path = "third_party/glyphon" }
+# Shaping text without drawing it: glyphon's version.
+cosmic-text = "0.19"
+osfonts = { path = "crates/osfonts" }
+# The HTML renderer, its fonts and its CPU painter, from their own repository
+# (IdealOS/simplehtml), pinned to a commit: move the rev to take changes.
+simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "7ca180f6caa0d86067b11fe425a97bf49871e206" }
+simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "7ca180f6caa0d86067b11fe425a97bf49871e206" }
+simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "7ca180f6caa0d86067b11fe425a97bf49871e206" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to
@@ -48,8 +57,9 @@ loro = "1.18"
 rusqlite = { version = "0.43", features = ["bundled"] }
 # Snapshot pages: lz4 and xxh3, both already used by loro.
 lz4_flex = "0.11"
-xxhash-rust = { version = "0.8", features = ["xxh3"] }
 rquickjs = "0.14"
+# WebAssembly: apps (app-host) and the Heart voice (speechd). 48 is a long-term support release.
+wasmtime = { version = "48.0.12", default-features = false, features = ["runtime", "std", "component-model", "backtrace", "demangle", "cranelift", "parallel-compilation"] }
 uuid = { version = "1.29", features = ["v7"] }
 # HTTPS for maild (Gmail) and osctl (signing in): rustls with Mozilla's roots built in.
 ureq = { version = "3.5", default-features = false, features = ["rustls"] }

@@ -4,9 +4,11 @@
 // node, so the app only lays the pages out. The document is read as the app,
 // so it opens only one the app may read.
 
-import { stream } from "./bus.ts";
+import { request, stream } from "./bus.ts";
 import type { RequestError } from "./bus.ts";
-import type { DocEvent, PageSizes } from "./protocol.ts";
+import type { DocEvent, PageSizes, TextLine, TextResult } from "./protocol.ts";
+
+export type { TextLine, TextResult };
 
 /** A page's size in points (1/72 inch). */
 export interface PageSize {
@@ -22,12 +24,19 @@ export interface PdfDocument {
   readonly sizes: readonly PageSize[];
   /** Resolves when the document closes: closed by the app, or the worker gave up (with why). */
   readonly closed: Promise<string | undefined>;
+  /** Page `page`'s (from 1) text and where each line and character is, in
+   * points from the page's top left: to select text on the page. A turned
+   * page has none yet (`turned`). */
+  text(page: number): Promise<TextResult>;
   close(): void;
 }
 
 export interface DocumentListener {
   /** Page `page` (from 1) couldn't be drawn; the others still can. */
   onFailed?: (page: number, reason: string) => void;
+  /** Page `page` (from 1), on screen, is taking a while to draw (`slow`), or isn't
+   * waited for any more: it's been drawn, it failed, or it's off the screen. */
+  onSlow?: (page: number, slow: boolean) => void;
 }
 
 /** The surface id of page `page` (from 1) of the document opened as `id`. */
@@ -70,13 +79,19 @@ export function open(doc: string, listener: DocumentListener = {}): Promise<PdfD
               pages: event.pages,
               sizes: expandSizes(event.sizes, event.pages),
               closed,
+              text: (page) => request<TextResult | null>("pdf", "text", { id: event.id, page }).then((r) => r ?? { lines: [] }),
               close: () => {
                 cancel();
                 done();
               },
             });
             break;
+          case "slow":
+          case "drawn":
+            listener.onSlow?.(event.page, event.event === "slow");
+            break;
           case "failed":
+            listener.onSlow?.(event.page, false);
             listener.onFailed?.(event.page, event.reason);
             break;
           case "crashed":

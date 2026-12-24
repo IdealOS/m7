@@ -14,6 +14,12 @@
   --control-height: 26px;
   --control-pad-y: 3px;
   --control-pad-x: 7px;
+  /* How tall a window's title bar is. */
+  --titlebar-height: 28px;
+  /* Icons, by their Lucide names: what opens a tree's row or a section, and
+     what closes it again (`.disclosure`). */
+  --disclosure-icon: chevron-right;
+  --disclosure-icon-open: chevron-down;
   /* The desktop is a gradient from --desktop (top) to --desktop-end. */
   --desktop: #dee2e6;
   --desktop-end: #ced4da;
@@ -34,6 +40,9 @@
   --control-border: #555555;
   --focus: #ffa733;
   --selection: #ffd399;
+  /* Find in page: every match, and the current one. */
+  --found: #fff08a;
+  --found-current: #ff9f40;
   --danger: #e03131;
   --backdrop: #21252959;
   --bar: #ececece6;
@@ -41,6 +50,11 @@
   --scrollbar: #55555580;
   --scrollbar-hover: #555555b0;
   --scrollbar-active: #333333e0;
+  /* The shadows windows and menus cast (`.window`, `.menu-surface`): the
+     active window's (`.window:focus`) may differ. */
+  --window-shadow: #00000038;
+  --window-shadow-focus: #00000038;
+  --menu-shadow: #00000038;
   --titlebar: #e0e0e0;
   --titlebar-active: #ececec;
   --titlebar-hover: #f4f4f4;
@@ -68,6 +82,8 @@
   /* Every other row of a table, and selected rows in a list that doesn't have
      the focus (one that does shows --selection). */
   --row-alt: #ececec;
+  /* A table's row under the pointer. */
+  --row-hover: #ffedd6;
   /* A table's header (`.table-header`). */
   --header: #aaaaaa;
   --row-inactive: #d8d8d8;
@@ -111,7 +127,8 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .primary:hover { background: var(--accent-hover); border-color: var(--track-hover); }
 .primary:pressed { background: var(--accent-pressed); border-color: var(--track-hover); }
 
-/* A tree row's open-and-close button (the SDK's treeTable): just its chevron. */
+/* The button that opens and closes a tree's row (the SDK's treeTable) or a
+   section (its details): just its chevron. */
 .disclosure { background: transparent; border-color: transparent; color: var(--muted); }
 .disclosure:hover { background: var(--control-hover); border-color: transparent; }
 .disclosure:pressed { background: var(--control-pressed); border-color: transparent; }
@@ -146,6 +163,12 @@ progress { background: var(--track); border-radius: var(--radius); height: 6px; 
 .segment-last { border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0; }
 .segment-only { border-radius: calc(var(--radius) - 1px); }
 .segment-divider { background: var(--control-border); }
+
+/* A stack that's one control (the SDK's `pressable`): a card or tile to click,
+   lit as a button is under the pointer and pressed. */
+.pressable { border-radius: var(--radius); }
+.pressable:hover { background: var(--control-hover); }
+.pressable:pressed { background: var(--control-pressed); }
 
 /* The track of a toggle that's off, and of a slider beyond its value. */
 toggle, slider { background: var(--track); }
@@ -202,44 +225,53 @@ toolbar { background: var(--surface-alt); }
 
 /* Window title bars: the active window's (:focus) stands out; hover and pressed
    (while dragging) show it can be moved. */
-/* A window's frame, and its title bar's rounded top, 1px inside it. */
-.window { border-width: 1px; border-radius: var(--radius); }
+/* A window's frame, and its title bar's rounded top, 1px inside it. Its
+   outer box-shadows are cast under the whole window, and fade as it becomes
+   the active one (:focus) or stops being it; none while it's maximized, or
+   while Settings turns window shadows off. Only this sheet (and edits to it)
+   styles them: apps' sheets style only what's inside their windows. */
+.window { border-width: 1px; border-radius: var(--radius); box-shadow: 0 8px 48px var(--window-shadow); }
+.window:focus { box-shadow: 0 8px 48px var(--window-shadow-focus); }
+/* A menu's surface, its shadow tighter and nearer, as it sits just above the
+   window it opened over. It fades in with the menu. */
+.menu-surface { box-shadow: 0 3px 20px var(--menu-shadow); }
 /* A table's grid lines are its `.table-grid` part: none until a sheet gives it
    a border-width (border-bottom for lines between rows alone, border-right for
    lines between columns), in its border-color. CSS Test's tables have none. */
 
 /* A list's rows are `.list-row`, `:odd` by their index, and `:selected` while
    selected in a list with the focus. The compositor paints those two
-   backgrounds under the rows, made or not; what's in a row takes its colour. */
+   backgrounds under the rows, made or not; what's in a row takes its colour,
+   and in a selected one so does text that asks for $text, $muted or $accent.
+   `:hover` is a selectable table's row under the pointer: its background only. */
+.list-row:hover { background: var(--row-hover); }
 .list-row:selected { background: var(--accent); color: var(--accent-text); }
 
 /* `height` sets how tall title bars are (without one, the title's font does),
    never shorter than the title; the buttons are two thirds of it. */
-.titlebar { background: var(--titlebar); border-radius: 2px; height: 28px; }
+.titlebar { background: var(--titlebar); border-radius: 2px; height: var(--titlebar-height); }
 .titlebar:focus { background: var(--titlebar-active); }
 .titlebar:hover { background: var(--titlebar-hover); }
 .titlebar:pressed { background: var(--titlebar-pressed); }
 /* With the `appearance.candy_cane_title_bars` setting on, title bars are also
    `.candy-titlebar`, which comes later so it wins: candy-cane stripes, 10px each
-   with a 1px blend so their edges aren't jagged. The bar is two rects (its
-   rounded top and a filler squaring its bottom), which share their bottom left
-   corner; an angle between 0 and 90deg starts the stripes there in both, so they
-   line up. Over the stripes, a second layer shades them so the bar looks round;
-   its stops are px from the bottom (`to top`), so both rects shade alike. */
+   with a 1px blend so their edges aren't jagged. Over the stripes, a second
+   layer shades them so the bar looks round: a shadow along its bottom, and a
+   shine over its top third, however tall it is. */
 .candy-titlebar {
-  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 67%, var(--candy-shine) 100%),
     repeating-linear-gradient(45deg, var(--candy-stripe) 0px 9px, var(--candy) 10px 19px, var(--candy-stripe) 20px);
 }
 .candy-titlebar:focus {
-  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 67%, var(--candy-shine) 100%),
     repeating-linear-gradient(45deg, var(--candy-stripe-active) 0px 9px, var(--candy-active) 10px 19px, var(--candy-stripe-active) 20px);
 }
 .candy-titlebar:hover {
-  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 67%, var(--candy-shine) 100%),
     repeating-linear-gradient(45deg, var(--candy-stripe-hover) 0px 9px, var(--candy-hover) 10px 19px, var(--candy-stripe-hover) 20px);
 }
 .candy-titlebar:pressed {
-  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 67%, var(--candy-shine) 100%),
     repeating-linear-gradient(45deg, var(--candy-stripe-pressed) 0px 9px, var(--candy-pressed) 10px 19px, var(--candy-stripe-pressed) 20px);
 }
 /* A backing behind the title on a candy-cane title bar, so it reads over the
@@ -292,6 +324,8 @@ terminal {
     --control-border: #777777;
     --focus: #ffa733;
     --selection: #7a4a00;
+    --found: #5c5200;
+    --found-current: #a85400;
     --danger: #ff6b6b;
     --backdrop: #00000080;
     --bar: #232323e6;
@@ -299,6 +333,10 @@ terminal {
     --scrollbar: #aaaaaa80;
     --scrollbar-hover: #aaaaaab0;
     --scrollbar-active: #d8d8d8e0;
+    /* Darker, or they wouldn't show against dark windows. */
+    --window-shadow: #00000080;
+    --window-shadow-focus: #00000080;
+    --menu-shadow: #00000080;
     --titlebar: #262626;
     --titlebar-active: #333333;
     --titlebar-hover: #3a3a3a;
@@ -318,6 +356,7 @@ terminal {
     --divider-hover: #777777;
     --terminal: #161616;
     --row-alt: #303030;
+    --row-hover: #4a3a24;
     --header: #3e3e3e;
     --row-inactive: #3a3a3a;
     --syntax-code: #f9a8d4;

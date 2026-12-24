@@ -3,7 +3,7 @@
 // (NAME.json). Each is captured by app-host's desktop-shot example, with the
 // services standing in for a device, each app's screenshot.json documents and
 // the scene's settings, windows and clicks (see
-// crates/app-host/examples/desktop-shot.rs). The same scene gives the same
+// crates/app-host/examples/desktop-shot/main.rs). The same scene gives the same
 // picture every time: the clock, the snow and animated shaders stand still.
 //
 // A scene can ask for a video too, with `"video": {"seconds": 8, "fps": 30,

@@ -10,11 +10,11 @@
 //   README.md                 docs/sdk/README.md
 //   docs/                     the developer guide (docs/sdk/*.md), and api.md
 //   sdk/                      src/, bin/, templates/, widget-examples/, app-env.d.ts, tsconfig.json
-//   tools/build-app.ts        the bundler
+//   tools/build-app.ts        gathers an app's sources for app-host
 //   examples/                 fixtures/apps' counter and notes, and apps/todo
 //
-// Nothing in it is built: apps bundle the SDK's TypeScript with esbuild, which
-// build-app.ts fetches through npx like the repository does.
+// Nothing in it is built: app-host runs apps and the SDK straight from their
+// TypeScript, and build-app.ts only gathers the files an app imports.
 
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";

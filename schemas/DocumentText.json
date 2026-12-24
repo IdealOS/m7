@@ -8,6 +8,7 @@
   "properties": {
     "document": { "x-kind": "link", "description": "The Document this is a page of." },
     "page": { "type": "integer", "minimum": 1, "description": "From 1." },
-    "text": { "type": "string", "maxLength": 65536, "description": "The page's words in reading order, a line to a line." }
+    "text": { "type": "string", "maxLength": 65536, "description": "The page's words in reading order, a line to a line." },
+    "ocr": { "type": "boolean", "description": "The words were read from a picture of the page by modeld's OCR (the page had no text of its own), so they may have mistakes. Missing when they came from the PDF itself." }
   }
 }

@@ -1,0 +1,19 @@
+[package]
+name = "drawing"
+description = "Vector pages, written as SVG and PDF: what a canvas is exported as."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# Writes the PDF, as `pages` does: fonts subset and embedded, text that can be
+# selected.
+krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
+kurbo.workspace = true
+png.workspace = true
+
+[dev-dependencies]
+# Reading back the PDFs it writes.
+pdf = { path = "../pdf" }

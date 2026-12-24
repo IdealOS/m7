@@ -26,10 +26,11 @@ use super::state::{Located, State};
 use super::{Error, Result};
 
 /// Where a backup's documents and blobs come from: dbd's database file and blob
-/// directory.
+/// directory, and the password vault, sealed ([`passwordsd::backup::read`]).
 pub struct Source<'a> {
     pub db: &'a Path,
     pub blobs: &'a Path,
+    pub passwords: Option<&'a [u8]>,
 }
 
 /// What a backup sends: the vault key, the server, and the types to leave out.
@@ -98,6 +99,14 @@ pub fn back_up(
             Ok((r.peer()?, r.newest_change_set()?.map_or(0, |c| c.0), left, r.blobs(target.left_out)?))
         })
         .map_err(local)?;
+    let passwords = source.passwords.map(|bytes| (protocol::sha256::hex(bytes), bytes));
+    if let Some((sha, bytes)) = &passwords
+        && seen.insert(sha.clone())
+        && state.piece(sha)?.is_none()
+    {
+        let offset = spooled.add(bytes)?;
+        pending.push(Pending::Spooled { sha256: sha.clone(), offset, len: bytes.len() as u64 });
+    }
     let spooled = spooled.finish()?;
     let device = crate::set::device_name(peer);
 
@@ -120,7 +129,7 @@ pub fn back_up(
     // server cut off mid-upload.
     let vault = target.client.vault()?;
     let room = vault.quota.saturating_sub(vault.used);
-    let mut sent = Sent { done: 0, total, objects: 0, pieces: 0, bytes: 0, room };
+    let mut sent = Sent::new(total, room);
     progress(0, total);
 
     let mut pack = PackBuilder::default();
@@ -194,6 +203,13 @@ pub fn back_up(
         };
         blob_entries.push(BlobEntry { hash: hash.clone(), size: *size, pieces });
     }
+    let passwords = match passwords {
+        Some((sha, bytes)) => {
+            bytes_total += bytes.len() as u64;
+            Some(locate(&sha, bytes.len() as u64)?)
+        }
+        None => None,
+    };
     let manifest = Manifest {
         format: FORMAT.into(),
         version: VERSION,
@@ -204,11 +220,13 @@ pub fn back_up(
         packs,
         docs: entries,
         blobs: blob_entries,
+        passwords,
     };
     let name = manifest_name(&device, taken);
     let plain = serde_json::to_vec(&manifest).expect("a manifest serializes");
     let sealed = seal(target.vault, ObjectKind::Manifest, &name, &plain)?;
     sent.put(target.client, "manifests", &name, &sealed)?;
+    check_sample(target, state, &name, &plain, &manifest)?;
 
     Ok(OffsiteBackedUp {
         name,
@@ -224,6 +242,49 @@ pub fn back_up(
     })
 }
 
+/// Objects read back after a backup.
+const SAMPLE: usize = 4;
+
+/// Read the manifest back from the server, and some of the objects it names. One that
+/// doesn't come back as it went is forgotten, to go up again with the next backup.
+fn check_sample(
+    target: &Target,
+    state: &mut State,
+    name: &str,
+    plain: &[u8],
+    manifest: &Manifest,
+) -> Result<()> {
+    let mut downloaded = 0;
+    let mut get = |kind: &str, object: ObjectKind, name: &str| {
+        super::restore::fetch(target.vault, target.client, kind, object, name, &mut downloaded)
+    };
+    if get("manifests", ObjectKind::Manifest, name)? != plain {
+        return Err(Error::Damaged {
+            object: name.to_owned(),
+            why: "the list of what's in the backup came back different".into(),
+        });
+    }
+    let alone = manifest.blobs.iter().flat_map(|b| &b.pieces).filter_map(|p| match &p.at {
+        At::Alone { object } => Some((ObjectKind::Blob, object)),
+        At::Packed { .. } => None,
+    });
+    let objects: Vec<_> = manifest.packs.iter().map(|p| (ObjectKind::Pack, p)).chain(alone).collect();
+    let count = objects.len().min(SAMPLE);
+    for i in 0..count {
+        let (kind, object) = objects[(manifest.taken as usize + i * objects.len() / count) % objects.len()];
+        // Decrypting checks every byte, and that it's the object it should be.
+        match get("objects", kind, object) {
+            Err(Error::Damaged { object, why }) => {
+                state.add_damaged(&object)?;
+                let why = format!("reading some of the backup back failed: {why}");
+                return Err(Error::Damaged { object, why });
+            }
+            got => got.map(|_| ())?,
+        }
+    }
+    Ok(())
+}
+
 /// Forget pieces whose object the server no longer holds. Returns how many.
 pub fn verify(client: &Client, state: &mut State) -> Result<u64> {
     let objects: HashSet<String> = client.list("objects")?.into_iter().map(|o| o.name).collect();
@@ -231,7 +292,7 @@ pub fn verify(client: &Client, state: &mut State) -> Result<u64> {
 }
 
 /// What's been sent so far.
-struct Sent {
+pub(super) struct Sent {
     /// Plaintext bytes handled, of `total`, for progress.
     done: u64,
     total: u64,
@@ -244,6 +305,10 @@ struct Sent {
 }
 
 impl Sent {
+    pub(super) fn new(total: u64, room: u64) -> Sent {
+        Sent { done: 0, total, objects: 0, pieces: 0, bytes: 0, room }
+    }
+
     /// Upload an object, if the vault has room for it.
     fn put(&mut self, client: &Client, kind: &str, name: &str, sealed: &[u8]) -> Result<Put> {
         let len = sealed.len() as u64;
@@ -266,11 +331,31 @@ impl Sent {
     }
 }
 
-fn upload_pack(target: &Target, state: &mut State, pack: &mut PackBuilder, sent: &mut Sent) -> Result<()> {
+/// The name for an object whose plaintext has `digest`: the same for the same bytes, so
+/// they go up once. But the server keeps what it has under a name, so if that's damaged
+/// its replacement needs another.
+fn name_for(vault: &VaultKey, state: &State, kind: ObjectKind, mut digest: [u8; 32]) -> Result<String> {
+    loop {
+        let name = object_name(vault, kind, &digest);
+        if !state.is_damaged(&name)? {
+            return Ok(name);
+        }
+        let mut next = Sha256::default();
+        next.update(&digest);
+        digest = next.digest();
+    }
+}
+
+pub(super) fn upload_pack(
+    target: &Target,
+    state: &mut State,
+    pack: &mut PackBuilder,
+    sent: &mut Sent,
+) -> Result<()> {
     let (plain, items) = pack.finish();
     let mut hasher = Sha256::default();
     hasher.update(&plain);
-    let name = object_name(target.vault, ObjectKind::Pack, &hasher.digest());
+    let name = name_for(target.vault, state, ObjectKind::Pack, hasher.digest())?;
     let sealed = seal(target.vault, ObjectKind::Pack, &name, &plain)?;
     sent.put(target.client, "objects", &name, &sealed)?;
     sent.pieces += items.len() as u64;
@@ -283,7 +368,7 @@ fn upload_pack(target: &Target, state: &mut State, pack: &mut PackBuilder, sent:
 
 /// Upload a big blob in [`PART`]s, skipping parts already uploaded, and check it's
 /// still the blob its name says.
-fn upload_big_blob(
+pub(super) fn upload_big_blob(
     blobs: &Path,
     target: &Target,
     state: &mut State,
@@ -310,7 +395,7 @@ fn upload_big_blob(
         if state.piece(&sha)?.is_none() {
             let mut hasher = Sha256::default();
             hasher.update(part);
-            let name = object_name(target.vault, ObjectKind::Blob, &hasher.digest());
+            let name = name_for(target.vault, state, ObjectKind::Blob, hasher.digest())?;
             let sealed = seal(target.vault, ObjectKind::Blob, &name, part)?;
             sent.put(target.client, "objects", &name, &sealed)?;
             sent.pieces += 1;
@@ -330,7 +415,7 @@ fn upload_big_blob(
 }
 
 /// A small blob's bytes, checked against its name.
-fn read_blob(blobs: &Path, hash: &str, len: u64) -> Result<Vec<u8>> {
+pub(super) fn read_blob(blobs: &Path, hash: &str, len: u64) -> Result<Vec<u8>> {
     let path = crate::set::blob_path(blobs, hash);
     let bytes = std::fs::read(&path).map_err(|e| Error::Local(format!("blob {hash}: {e}")))?;
     if bytes.len() as u64 != len || protocol::sha256::hex(&bytes) != hash {

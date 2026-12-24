@@ -11,15 +11,17 @@
 // over the preview.
 //
 // The preview shows the effect, the window without it, or both split by a
-// divider (the slider under the preview moves it); Space flips between the
-// effect and the original.
+// divider (the slider under the preview moves it); Space (the `shader-lab.flip`
+// action, keymap.json) flips between the effect and the original.
 
 import style from "./style.css";
 import {
+  type AppAction,
   asset,
   button,
   each,
   effect,
+  findAction,
   group,
   hstack,
   icon,
@@ -33,6 +35,7 @@ import {
   shader,
   signal,
   slider,
+  textControl,
   textField,
   toggle,
   virtualList,
@@ -104,7 +107,10 @@ function previewScale(size: { width: number; height: number }): number {
 
 const [winSize, setWinSize] = signal(WINDOW);
 
-const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
+/** What Shader Lab does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
+
+const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, menu: [{ action: "find" }, { action: "shader-lab.flip" }], actions: () => actions() }, () => {
   const [selected, setSelected] = signal(FIRST);
   const [values, setValues] = signal<Readonly<Record<string, Readonly<Record<string, ParamValue>>>>>({});
   const [windowPic, setWindowPic] = signal("Music");
@@ -114,6 +120,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
   const [paused, setPaused] = signal(false);
   const [progress, setProgress] = signal(1);
   const [query, setQuery] = signal("");
+  const filterField = textControl();
 
   const running = () => SOURCES[selected()];
   const meta = memo(() => parseMeta(running()));
@@ -155,6 +162,10 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
       setView("Original");
     }
   };
+  actions = () => [
+    findAction(filterField, "Find Effect"),
+    { id: "shader-lab.flip", label: "Flip Effect and Original", run: flip },
+  ];
 
   // A list for each category, under its name, of the effects the filter lets
   // through: the selection is the effect running, in whichever list has it.
@@ -194,7 +205,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
 
   const effectList = vstack(
     { w: SIDEBAR_W, class: "sidebar" },
-    hstack({ padding: [10, 8, 4, 8] }, textField({ w: "fill", placeholder: "Filter effects", value: query, onChange: setQuery })),
+    hstack({ padding: [10, 8, 4, 8] }, textField({ w: "fill", placeholder: "Filter effects", control: filterField, value: query, onChange: setQuery })),
     scroll(
       { grow: 1 },
       vstack(
@@ -263,7 +274,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
   );
 
   const stage = vstack(
-    { grow: 1, padding: STAGE_PAD, gap: 0, class: "stage", onKey: (e) => e.key === " " && flip(), focusable: true },
+    { grow: 1, padding: STAGE_PAD, gap: 0, class: "stage", focusable: true },
     hstack(
       { gap: 8, align: "center", h: BAR_H, w: pw },
       label({ text: "Window", class: "muted" }),

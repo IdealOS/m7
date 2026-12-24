@@ -1,0 +1,40 @@
+# Pi 4 only.
+
+# Screen sharing (Spike I): the VideoCore's H.264 encoder and ISP as V4L2
+# memory-to-memory devices (bcm2835-codec), reached through VCHIQ/MMAL, with
+# vc-sm-cma importing dma-bufs so frames are never copied. bcm2711_defconfig
+# already builds these as modules, and their dependencies (STAGING, MEDIA_SUPPORT,
+# VIDEO_DEV); listing them here keeps a kernel update from dropping them unnoticed,
+# since tools/check-defconfigs only checks Buildroot's options. They also need the
+# full firmware (start4.elf, not the cut-down start4cd.elf), which
+# BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4 installs. VCHIQ itself is built in, as
+# bcm2711_defconfig has it (checked against the rpi4 build's .config): audio and
+# the firmware interfaces use it too.
+CONFIG_BCM2835_VCHIQ=y
+CONFIG_BCM2835_VCHIQ_MMAL=m
+CONFIG_BCM_VC_SM_CMA=m
+CONFIG_VIDEO_CODEC_BCM2835=m
+
+# Bluetooth: the on-board chip hangs off the PL011 UART, and serdev attaches
+# hci_uart's Broadcom driver to it from the device tree (no btattach). Audio
+# needs L2CAP (A2DP) and the A2DP media transport; bcm2711_defconfig builds all of
+# these already (seen on the Pi: hci0, DRIVER=hci_uart_bcm). Listed here, like
+# the codec above, so a kernel update can't drop them unnoticed.
+CONFIG_BT=m
+CONFIG_BT_BREDR=y
+CONFIG_BT_LE=y
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_BT_HCIUART=m
+CONFIG_BT_HCIUART_SERDEV=y
+CONFIG_BT_HCIUART_BCM=y
+CONFIG_BT_BCM=m
+
+# GPU super pages: since 6.13 the v3d driver backs its buffers with a private
+# shmem mount (huge=within_size), so large textures and render targets use 64 KB
+# and 1 MB GPU pages and miss the MMU's TLB far less (Igalia measured large
+# gains in GPU-heavy apps). It only does so when the kernel has THP, which
+# bcm2711_defconfig leaves off ("Transparent Hugepage support is recommended"
+# in dmesg otherwise). MADVISE keeps ordinary process memory on 4 KB pages
+# unless a program asks, so the 2 GB board doesn't lose memory to huge pages.
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y

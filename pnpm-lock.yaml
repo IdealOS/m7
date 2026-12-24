@@ -20,6 +20,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/clipboard:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/contacts:
     devDependencies:
       typescript:
@@ -56,11 +62,19 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/mahjong:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/mail:
     devDependencies:
       typescript:
         specifier: ~5.9.0
         version: 5.9.3
+
+  apps/mandelbrot: {}
 
   apps/monitor:
     devDependencies:
@@ -69,6 +83,12 @@ importers:
         version: 5.9.3
 
   apps/music:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/passwords:
     devDependencies:
       typescript:
         specifier: ~5.9.0

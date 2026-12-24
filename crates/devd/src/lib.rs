@@ -2,9 +2,11 @@
 //! computer it's developed on, which an app can't do itself. Today that's
 //! `ui_save`, writing the inspector's edits into an app's source by running
 //! `tools/ui-save.ts` from the repository devd was given, and `source_read`,
-//! showing where a node was made by running `tools/ui-source.ts`.
+//! showing where a node was made by running `tools/ui-source.ts`, and
+//! `source_files`, listing and reading the files in the app's `src`.
 //!
-//! devd takes nothing from the requester but a window id (and a node id). The app's folder comes
+//! devd takes nothing from the requester but a window id (and a node id, or the
+//! name of a file it listed itself). The app's folder comes
 //! from the window's owner, matched against each `apps/*/package.json`'s
 //! `idealos.id`, so a request can't point ui-save at any other folder.
 
@@ -18,7 +20,8 @@ use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::dev::{
-    SourceReadParams, SourceReadResult, UiSaveItem, UiSaveParams, UiSaveResult, code, method,
+    SourceFilesParams, SourceFilesResult, SourceReadParams, SourceReadResult, UiSaveItem, UiSaveParams,
+    UiSaveResult, code, method,
 };
 use protocol::scene::{self, InspectWindowsResult};
 use serde::Deserialize;
@@ -44,6 +47,7 @@ pub async fn serve(bus: Client, dev: Dev) -> Result<(), String> {
                 let answer = match method.as_str() {
                     method::UI_SAVE => ui_save(&bus, &dev, params).await.map(|r| json!(r)),
                     method::SOURCE_READ => source_read(&bus, &dev, params).await.map(|r| json!(r)),
+                    method::SOURCE_FILES => source_files(&bus, &dev, params).await.map(|r| json!(r)),
                     other => Err(error(bus_code::BAD_REQUEST, format!("dev has no method {other}"))),
                 };
                 let _ = bus.respond(id, answer).await;
@@ -56,6 +60,16 @@ pub async fn serve(bus: Client, dev: Dev) -> Result<(), String> {
 /// The folder of the app that owns window `window`, from the repository, and
 /// the window's tree, as the compositor gives it.
 async fn window_app(bus: &Client, dev: &Dev, window_id: u64) -> Result<(String, Value), BusError> {
+    let app = window_folder(bus, dev, window_id).await?;
+    let tree = bus
+        .request(scene::SERVICE, scene::method::INSPECT_TREE, json!({"window": window_id}))
+        .await
+        .map_err(compositor)?;
+    Ok((app, tree))
+}
+
+/// The folder of the app that owns window `window`, from the repository.
+async fn window_folder(bus: &Client, dev: &Dev, window_id: u64) -> Result<String, BusError> {
     let windows: InspectWindowsResult = serde_json::from_value(
         bus.request(scene::SERVICE, scene::method::INSPECT_WINDOWS, json!({})).await.map_err(compositor)?,
     )
@@ -69,14 +83,9 @@ async fn window_app(bus: &Client, dev: &Dev, window_id: u64) -> Result<(String, 
         .owner
         .as_deref()
         .ok_or_else(|| error(code::NOT_FOUND, format!("window {window_id} is a service's, not an app's")))?;
-    let app = app_dir(&dev.repo, owner).ok_or_else(|| {
+    app_dir(&dev.repo, owner).ok_or_else(|| {
         error(code::NOT_FOUND, format!("no app in {}/apps has the id {owner}", dev.repo.display()))
-    })?;
-    let tree = bus
-        .request(scene::SERVICE, scene::method::INSPECT_TREE, json!({"window": window_id}))
-        .await
-        .map_err(compositor)?;
-    Ok((app, tree))
+    })
 }
 
 /// Saves the inspector's edits in the window `params` names.
@@ -117,6 +126,56 @@ async fn source_read(bus: &Client, dev: &Dev, params: Value) -> Result<SourceRea
     parse_source(&app, &out)
 }
 
+/// The source files of the app that owns the window `params` names, and the text
+/// of the one it asks for.
+async fn source_files(bus: &Client, dev: &Dev, params: Value) -> Result<SourceFilesResult, BusError> {
+    let p: SourceFilesParams = serde_json::from_value(params)
+        .map_err(|e| error(bus_code::BAD_REQUEST, format!("bad source_files params: {e}")))?;
+    let app = window_folder(bus, dev, p.window).await?;
+    let dir = dev.repo.join(&app);
+    tokio::task::spawn_blocking(move || {
+        let files = list_sources(&dir);
+        let text = match p.file {
+            None => None,
+            // Only one of those listed, so a name can't lead anywhere else.
+            Some(file) if files.contains(&file) => Some(
+                std::fs::read_to_string(dir.join(&file))
+                    .map_err(|e| error(code::FAILED, format!("{app}/{file}: {e}")))?,
+            ),
+            Some(file) => return Err(error(code::NOT_FOUND, format!("{app} has no source file {file}"))),
+        };
+        Ok(SourceFilesResult { app, files, text })
+    })
+    .await
+    .map_err(|e| error(code::FAILED, format!("reading the source didn't finish: {e}")))?
+}
+
+/// The files an app is written in, by extension: those it can import.
+const SOURCES: [&str; 7] = ["ts", "mts", "js", "mjs", "css", "wgsl", "json"];
+
+/// The source files in app folder `dir`'s `src`, from `dir` (`src/main.ts`), in
+/// order. Hidden files and links are left out.
+pub fn list_sources(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut folders = vec!["src".to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(dir.join(&folder)).into_iter().flatten().flatten() {
+            let (Ok(name), Ok(kind)) = (entry.file_name().into_string(), entry.file_type()) else { continue };
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = format!("{folder}/{name}");
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_file() && name.rsplit_once('.').is_some_and(|(_, ext)| SOURCES.contains(&ext)) {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
 /// The node with id `id` in the tree under `n`.
 pub fn find_node(n: &Value, id: u64) -> Option<&Value> {
     if n.get("id").and_then(Value::as_u64) == Some(id) {
@@ -128,7 +187,7 @@ pub fn find_node(n: &Value, id: u64) -> Option<&Value> {
 /// The kinds of the nodes made at `node`'s `debug_src`, innermost first, ending
 /// with its own: QuickJS gives a stack the place of the last call in its
 /// arguments, so a child made there shares it. ui-source picks the node's call by
-/// them (findCall in tools/ui-save.ts). Only plain kinds (`text_field`) are kept.
+/// them (findCall in tools/source-calls.ts). Only plain kinds (`text_field`) are kept.
 pub fn chain_of(node: &Value) -> Vec<String> {
     let mut chain = Vec::new();
     let src = debug_src(node);
@@ -150,13 +209,28 @@ pub fn chain_of(node: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Where in the app's bundle the call that made `node` is, `LINE:COL`, as the
-/// SDK sends it; nothing else is passed to ui-source.
+/// Where the call that made `node` is, as the SDK sends it: `FILE:LINE:COL`, FILE
+/// the source file from the repository, or `LINE:COL` for an app run from a
+/// bundle. Only a place of that shape is passed to ui-source, which looks for
+/// FILE in the repository alone.
 pub fn debug_src(node: &Value) -> Option<String> {
     let src = node.get("props")?.get("debug_src")?.as_str()?;
-    let ok =
-        !src.is_empty() && src.split(':').count() <= 2 && src.split(':').all(|p| p.parse::<u32>().is_ok());
+    let place = match src.split_once(".ts:") {
+        Some((file, place)) if is_plain_path(file) => place,
+        Some(_) => return None,
+        None => src,
+    };
+    let ok = place.split(':').count() <= 2 && place.split(':').all(|p| p.parse::<u32>().is_ok());
     ok.then(|| src.to_string())
+}
+
+/// A relative path of plain names: `apps/notes/src/main`.
+fn is_plain_path(path: &str) -> bool {
+    path.split('/').all(|name| {
+        !name.is_empty()
+            && !name.starts_with(['.', '-'])
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    })
 }
 
 /// Reads ui-source's `--json` output, for the app in `app`.
@@ -324,11 +398,28 @@ mod tests {
             {"id": 2, "type": "label", "props": {"debug_src": "40:12"}},
             {"id": 3, "type": "label", "props": {"debug_src": "--evil"}},
             {"id": 4, "type": "label", "props": {"debug_src": "41"}},
+            {"id": 5, "type": "label", "props": {"debug_src": "apps/type-lab/src/main.ts:12:5"}},
         ]});
         assert_eq!(find_node(&tree, 2).and_then(debug_src).as_deref(), Some("40:12"));
         assert_eq!(find_node(&tree, 4).and_then(debug_src).as_deref(), Some("41"));
         assert_eq!(find_node(&tree, 3).and_then(debug_src), None, "only a place goes to ui-source");
         assert_eq!(find_node(&tree, 1).and_then(debug_src), None);
+        assert_eq!(
+            find_node(&tree, 5).and_then(debug_src).as_deref(),
+            Some("apps/type-lab/src/main.ts:12:5")
+        );
+        for bad in [
+            "",
+            "../x.ts:1:1",
+            "/etc/x.ts:1:1",
+            "--x.ts:1:1",
+            "a b.ts:1:1",
+            "a.ts:",
+            "a.ts:1:1:1",
+            "a.js:1:1",
+        ] {
+            assert_eq!(debug_src(&json!({"props": {"debug_src": bad}})), None, "{bad}");
+        }
         assert!(find_node(&tree, 9).is_none());
     }
 

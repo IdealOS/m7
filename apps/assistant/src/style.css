@@ -1,0 +1,22 @@
+/* The assistant: a search field and the results under it, in a floating
+   window with no title bar. */
+
+/* What's typed: big enough to read at a glance. */
+.query { font-size: 22px; height: 40px; }
+
+/* A group's heading (Apps, Mail, ...): small and muted. */
+.heading-text { font-size: 12px; font-weight: bold; color: var(--muted); }
+
+/* A result: a row of text, the selected one (Enter opens it) in the accent
+   colour. Its title, then where the words were found, then the app it opens in. */
+.row { border-radius: 4px; }
+.row:hover { background: var(--control-hover); }
+.picked { background: var(--accent); }
+.picked:hover { background: var(--accent-hover); }
+.title { font-size: 16px; }
+.context { font-size: 13px; color: var(--muted); }
+.opener { font-size: 12px; color: var(--muted); }
+.picked-text { color: var(--accent-text); }
+
+/* A word under the results when nothing matches, or why one didn't open. */
+.hint { color: var(--muted); }

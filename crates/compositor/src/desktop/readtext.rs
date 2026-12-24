@@ -83,7 +83,7 @@ impl Desktop {
 
     /// What a selection in `node` is measured against now: a page's width and
     /// number of items, a label's width and length.
-    fn read_shape(&self, node: NodeId) -> Option<[f64; 2]> {
+    pub(super) fn read_shape(&self, node: NodeId) -> Option<[f64; 2]> {
         if self.kind(node)? == NodeKind::Html {
             let laid = self.scene.html_laid(node)?;
             return Some([laid.width as f64, laid.items.len() as f64]);
@@ -136,7 +136,7 @@ impl Desktop {
 
     /// The rectangles of `a..b` in read-only text `node`, drawn `width` wide,
     /// from its top left.
-    fn read_rects(&mut self, node: NodeId, width: f32, a: Spot, b: Spot) -> Vec<Rect> {
+    pub(super) fn read_rects(&mut self, node: NodeId, width: f32, a: Spot, b: Spot) -> Vec<Rect> {
         if a >= b {
             return Vec::new();
         }
@@ -315,6 +315,7 @@ impl Desktop {
             _ => 1,
         };
         self.read_click = Some(ReadClick { node, at: (x, y), count, when: now });
+        self.read_goal = None;
         let unit = match count {
             2 => Unit::Word,
             3 => Unit::Paragraph,
@@ -357,13 +358,28 @@ impl Desktop {
         (x - from.0).abs().max((y - from.1).abs()) > SELECT_FROM_LINK
     }
 
+    /// The text selected in read-only text `node`.
+    pub(super) fn read_selected_text(&self, node: NodeId) -> Option<String> {
+        let (a, b) = self.read_sel(node)?.ends();
+        Some(self.read_text(node, a, b))
+    }
+
     /// Put what's selected in read-only text `node` on the clipboard.
     pub(super) fn copy_read(&mut self, node: NodeId) {
         let Some(sel) = self.read_sel(node) else { return };
         let (a, b) = sel.ends();
         let text = self.read_text(node, a, b);
         if !text.is_empty() {
-            self.clipboard = Clipboard { text, doc: None };
+            // A page's text is styled: it goes as HTML too, for a target that
+            // shows it (the Editor), with its plain text for the rest.
+            let html = match self.kind(node) {
+                Some(NodeKind::Html) => {
+                    self.scene.html_laid(node).and_then(|laid| super::richcopy::selection_html(laid, a, b))
+                }
+                _ => None,
+            };
+            let clip = Clipboard { html, ..Clipboard::text(text) };
+            self.copy(clip, self.apps.app_of(node).map(str::to_owned).as_deref());
         }
     }
 
@@ -381,18 +397,176 @@ impl Desktop {
             (Spot::default(), Spot { item: 0, at: len })
         };
         self.set_read_sel(node, ends.0, ends.1);
+        self.tell_selection(node);
     }
 
-    /// A key typed while read-only text `node` has the keyboard: Command-C
-    /// (or Ctrl-C) copies, Command-A selects it all. Whether it was one.
-    pub(super) fn read_key(&mut self, node: NodeId, key: Key, mods: Mods) -> bool {
-        let Key::Char(c) = key else { return false };
-        match c.to_ascii_lowercase() {
-            'c' if mods.logo || mods.ctrl => self.copy_read(node),
-            'a' if mods.logo => self.select_all_read(node),
-            _ => return false,
+    /// Tells the app an `html` page `node` belongs to what's selected in it
+    /// (`{"text": ...}`, or `null` for nothing), if it asked (its
+    /// `selectEvents` prop, which the SDK sets for `onSelect`), once the
+    /// selection settles:
+    /// the pointer let go, all selected, the selection moved with the keys or
+    /// dropped. Only when that's changed since it was last told.
+    pub(super) fn tell_selection(&mut self, node: NodeId) {
+        let asked = self.prop(node, "selectEvents").and_then(Value::as_bool) == Some(true);
+        if self.kind(node) != Some(NodeKind::Html) || !asked {
+            return;
+        }
+        let text = match self.read_sel(node) {
+            Some(sel) if !sel.is_empty() => {
+                let (a, b) = sel.ends();
+                self.read_text(node, a, b)
+            }
+            _ => String::new(),
+        };
+        if self.told_selection.get(&node).map_or(text.is_empty(), |t| *t == text) {
+            return;
+        }
+        let value = if text.is_empty() { Value::Null } else { json!({ "text": text }) };
+        // Few pages are ever selected in: forget those that are gone here.
+        let scene = &self.scene;
+        self.told_selection.retain(|n, _| scene.node(*n).is_some());
+        self.told_selection.insert(node, text);
+        self.event(node, "select", value);
+    }
+
+    /// A key typed while read-only text `node` has the keyboard. Whether it was used.
+    pub(super) fn read_key(&mut self, node: NodeId, key: Key, typing: Typing) -> bool {
+        let used = typing.extend
+            && matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
+            && self.extend_read(node, key, typing.word);
+        if used {
+            self.tell_selection(node);
+        }
+        used
+    }
+
+    /// Shift and an arrow key in read-only text `node`: the selection's moving
+    /// end (the caret a click leaves) goes a character left or right (a word,
+    /// with `by_word`), or a line up or down, and stays in view. With nothing
+    /// selected it starts from the top of a page. Whether it was used.
+    fn extend_read(&mut self, node: NodeId, key: Key, by_word: bool) -> bool {
+        let html = self.kind(node) == Some(NodeKind::Html);
+        let (anchor, caret) = match self.read_sel(node) {
+            Some(s) => (s.anchor, s.caret),
+            None if html => {
+                let Some(laid) = self.scene.html_laid(node) else { return false };
+                let Some(first) = laid.items.iter().position(|i| matches!(i, Item::Text { .. })) else {
+                    return false;
+                };
+                let start = Spot { item: first, at: 0 };
+                (start, start)
+            }
+            None => (Spot::default(), Spot::default()),
+        };
+        if matches!(key, Key::Left | Key::Right) {
+            self.read_goal = None;
+        }
+        let moved = if html {
+            self.moved_in_page(node, caret, key, by_word)
+        } else {
+            let p = self.scene.node(node).map(|n| &n.props);
+            let text: Vec<char> = p.map(crate::draw::label_text).unwrap_or_default().chars().collect();
+            let at = match key {
+                Key::Left if by_word => word_back(&text, caret.at),
+                Key::Right if by_word => word_on(&text, caret.at),
+                Key::Left => caret.at.saturating_sub(1),
+                Key::Right => (caret.at + 1).min(text.len()),
+                // A label's lines: up to the start, down to the end.
+                Key::Up => 0,
+                _ => text.len(),
+            };
+            Some(Spot { item: 0, at })
+        };
+        let Some(caret) = moved else { return true };
+        self.set_read_sel(node, anchor, caret);
+        if html && let Some(r) = self.caret_rect(node, caret) {
+            self.reveal_in_scroll(node, r.y, r.y + r.h, false);
         }
         true
+    }
+
+    /// Where `caret` in page `node` goes for an arrow key: along its run of
+    /// text and on to the next or last, or to the nearest place a line up or
+    /// down.
+    fn moved_in_page(&mut self, node: NodeId, caret: Spot, key: Key, by_word: bool) -> Option<Spot> {
+        let laid = self.scene.html_laid(node)?.clone();
+        let text_of = |i: usize| match &laid.items[i] {
+            Item::Text { text, .. } => Some(text.chars().collect::<Vec<char>>()),
+            _ => None,
+        };
+        let texts: Vec<usize> =
+            (0..laid.items.len()).filter(|&i| matches!(laid.items[i], Item::Text { .. })).collect();
+        let k = texts.iter().position(|&i| i == caret.item)?;
+        let chars = text_of(caret.item)?;
+        match key {
+            Key::Right if caret.at < chars.len() => {
+                let at = if by_word { word_on(&chars, caret.at) } else { caret.at + 1 };
+                Some(Spot { item: caret.item, at })
+            }
+            Key::Right => texts.get(k + 1).map(|&i| Spot { item: i, at: 0 }).or(Some(caret)),
+            Key::Left if caret.at > 0 => {
+                let at = if by_word { word_back(&chars, caret.at) } else { caret.at - 1 };
+                Some(Spot { item: caret.item, at })
+            }
+            Key::Left => match k.checked_sub(1) {
+                Some(j) => Some(Spot { item: texts[j], at: text_of(texts[j])?.len() }),
+                None => Some(caret),
+            },
+            _ => {
+                // A line up or down, at the x the caret had before it went
+                // up or down, as an editor keeps it.
+                let r = self.caret_rect(node, caret)?;
+                let x = match self.read_goal {
+                    Some((n, x)) if n == node => x,
+                    _ => r.x,
+                };
+                self.read_goal = Some((node, x));
+                let y = if key == Key::Up { r.y - r.h / 2.0 } else { r.y + r.h * 1.5 };
+                if y < 0.0 {
+                    return Some(Spot { item: texts[0], at: 0 });
+                }
+                let page = Rect { x: 0.0, y: 0.0, w: laid.width, h: 0.0 };
+                let spot = self.spot_at(node, page, x, y)?;
+                // Past the last line: the end of the page.
+                let last = *texts.last()?;
+                match (&laid.items[last], key) {
+                    (Item::Text { rect, .. }, Key::Down) if y > rect.y + rect.h => {
+                        Some(Spot { item: last, at: text_of(last)?.len() })
+                    }
+                    _ => Some(spot),
+                }
+            }
+        }
+    }
+
+    /// The caret's rectangle at `spot` in page `node`, from its top left: as
+    /// high as its run, nothing wide.
+    fn caret_rect(&mut self, node: NodeId, spot: Spot) -> Option<Rect> {
+        let laid = self.scene.html_laid(node)?;
+        let Item::Text { rect, .. } = laid.items.get(spot.item)? else { return None };
+        let r = *rect;
+        let width = laid.width;
+        if spot.at == 0 {
+            return Some(Rect { w: 0.0, ..r });
+        }
+        let before = self.read_rects(node, width, Spot { item: spot.item, at: 0 }, spot);
+        let end = before.last().map_or(r.x, |b| b.x + b.w);
+        Some(Rect { x: end, w: 0.0, ..r })
+    }
+
+    /// Whether (`x`, `y`) in `root` is over a link in a page that a click
+    /// follows: not a `<details>`'s summary or a button, which are pressed.
+    pub(super) fn over_link(&self, root: NodeId, x: f32, y: f32) -> bool {
+        use simplehtml::layout::{COMMAND, TOGGLE};
+        let Some(node) = self.scene.hit(root, x, y, |id| self.kind(id) == Some(NodeKind::Html)) else {
+            return false;
+        };
+        let Some(rect) = self.scene.screen_rects().get(&node).map(|r| r.0) else { return false };
+        let (x, y) = self.local(node, x, y);
+        let laid = self.scene.html_laid(node);
+        self.html_link_at(node, rect, x, y)
+            .and_then(|i| laid?.links.get(i))
+            .is_some_and(|l| l.link != TOGGLE && l.link != COMMAND)
     }
 
     /// Whether (`x`, `y`) in `root` is over text the pointer selects or edits
@@ -458,7 +632,7 @@ fn nearest_run(items: &[Item], x: f32, y: f32) -> Option<usize> {
 }
 
 /// What goes between items `a` and then `b` of page `laid`, both runs of text.
-fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
+pub(super) fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
     let (Some(Item::Text { rect: ra, font: fa, .. }), Some(Item::Text { rect: rb, .. })) =
         (laid.items.get(a), laid.items.get(b))
     else {
@@ -479,6 +653,32 @@ fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
     // Runs on one line with a gap between them (table cells, say).
     let end = ra.x + (ra.w - fa.size).max(0.0);
     if joined == Join::Nothing && rb.x - end > fa.size * 0.2 { Join::Space } else { joined }
+}
+
+/// Where Alt-Right goes from `at` in `text`: past the spaces, then to the end
+/// of the word.
+fn word_on(text: &[char], at: usize) -> usize {
+    let mut i = at;
+    while i < text.len() && text[i].is_whitespace() {
+        i += 1;
+    }
+    if i < text.len() {
+        i = word_around(text, i).1.max(i + 1);
+    }
+    i.min(text.len())
+}
+
+/// Where Alt-Left goes from `at` in `text`: back over the spaces, then to the
+/// start of the word.
+fn word_back(text: &[char], at: usize) -> usize {
+    let mut i = at.min(text.len());
+    while i > 0 && text[i - 1].is_whitespace() {
+        i -= 1;
+    }
+    if i > 0 {
+        i = word_around(text, i - 1).0;
+    }
+    i
 }
 
 /// The word round character `at` of `text`: letters and digits together, a

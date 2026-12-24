@@ -143,8 +143,10 @@ test("the lines round a post", () => {
   assert.equal(contextLine(b!), "Reposted by Bob");
   assert.equal(contextLine(c!), "Replying to @eve.example");
   assert.equal(contextLine(a!), "");
-  assert.equal(imagesLine(b!), "2 pictures: Snowy street");
+  assert.equal(imagesLine(b!, "en-US"), "2 pictures: Snowy street");
   assert.equal(imagesLine(a!), "");
-  assert.equal(countsLine(a!), "1 reply · 0 reposts · 2 likes");
+  assert.equal(countsLine(a!, "en-US"), "1 reply · 0 reposts · 2 likes");
+  assert.equal(countsLine({ ...a!, likes: 1234 }, "en-US"), "1 reply · 0 reposts · 1,234 likes");
+  assert.equal(countsLine({ ...a!, likes: 1234 }, "de-DE"), "1 reply · 0 reposts · 1.234 likes");
   assert.equal(who({ handle: "x.example", name: "" }), "@x.example");
 });

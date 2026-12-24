@@ -1,6 +1,17 @@
 //! Text fields and areas: editing, undo, the caret, and their keys.
 
+use super::actions::By;
 use super::*;
+use crate::syntax::Syntax;
+use protocol::keymap::Standard;
+
+/// The longest code (in bytes) looked through for a bracket's pair: past it,
+/// none is outlined, so a big file stays quick to move about in.
+const MAX_BRACKET_SCAN: usize = 512 * 1024;
+
+/// A text area's props that mark stretches of its text, and those that say where
+/// on screen they are.
+pub(super) const MARKS: [(&str, &str); 2] = [("marks", "_marks"), ("highlight", "_highlight")];
 
 impl Desktop {
     pub(super) fn text_value(&self, node: NodeId) -> String {
@@ -8,9 +19,16 @@ impl Desktop {
         p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned()
     }
 
+    /// Whether text widget `node` only shows its text (`readOnly`): it's selected,
+    /// copied and scrolled as any other, and nothing typed changes it.
+    pub(super) fn read_only(&self, node: NodeId) -> bool {
+        self.prop(node, "readOnly").and_then(Value::as_bool) == Some(true)
+    }
+
     /// Change text widget `node` with `f`. A change updates the shown text, tells
     /// the app (`change`), goes to the bound document if there is one, and moves
-    /// the caret and selection on screen.
+    /// the caret and selection on screen. In a read-only one a change is dropped,
+    /// leaving the caret and selection as they were.
     pub(super) fn edit(&mut self, node: NodeId, f: impl FnOnce(&mut Edit) -> Option<Splice>) {
         // Start from the shown text, or catch up with it if the app replaced it.
         let shown = self.text_value(node);
@@ -21,8 +39,15 @@ impl Desktop {
                 self.edits.insert(node, Edit::new(&shown));
             }
         }
+        let read_only = self.read_only(node);
         let e = self.edits.get_mut(&node).expect("inserted");
-        let splice = f(e);
+        let before = read_only.then(|| e.clone());
+        let mut splice = f(e);
+        if let Some(before) = before
+            && splice.take().is_some()
+        {
+            *e = before;
+        }
         let text = e.text().to_owned();
         if let Some(s) = splice {
             let kind = Kind::of(&s);
@@ -50,6 +75,44 @@ impl Desktop {
         self.show_caret(node);
     }
 
+    /// A press in text widget `node`, which is at `rect`: it takes the focus,
+    /// with its caret where the press was.
+    pub(super) fn press_text(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) {
+        // Where that is, before focusing: focusing a field puts its caret at the
+        // end and scrolls there, which in a long text would move what was
+        // clicked on.
+        let at = self.index_at(node, rect, x, y);
+        let mut e = Edit::new(&self.text_value(node));
+        e.move_caret(Move::To(at), false);
+        self.edits.insert(node, e);
+        self.set_focus(Some(node));
+        self.edit(node, |e| {
+            e.move_caret(Move::To(at), false);
+            None
+        });
+    }
+
+    /// Whether a press on text field `node` drags its number (see `scrub`):
+    /// while it's being typed in, it selects text as any field's does.
+    pub(super) fn scrubs(&self, node: NodeId) -> bool {
+        self.kind(node) == Some(NodeKind::TextField)
+            && self.focus != Some(node)
+            && self.scene.node(node).is_some_and(|n| scrub::scrubs(&n.props, &self.text_value(node)))
+    }
+
+    /// Put `text`, its number as dragged or stepped, in field `node`, and tell
+    /// its app.
+    pub(super) fn scrub_to(&mut self, node: NodeId, text: &str) {
+        if self.text_value(node) == text {
+            return;
+        }
+        self.edit(node, |e| {
+            e.select_all();
+            Some(e.insert(text))
+        });
+        self.event(node, "scrub", json!(text));
+    }
+
     /// Undo (or redo) bound text field `node`'s newest group of edits, through
     /// db: each change set is undone with a new one, which redo undoes in turn.
     pub(super) fn undo_text(&mut self, node: NodeId, redo: bool) {
@@ -67,6 +130,9 @@ impl Desktop {
     /// Focus moves only within the frontmost window, so an app behind can't take
     /// the keyboard.
     pub(super) fn do_asked(&mut self, node: NodeId, asked: Asked) {
+        if let Asked::Find { text, at } = asked {
+            return self.find_in_page(node, text, at);
+        }
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
         if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) && !keyed_list {
             return;
@@ -77,6 +143,7 @@ impl Desktop {
                 None
             }),
             Asked::Undoable(sets) => self.histories.entry(node).or_default().add(sets),
+            Asked::Find { .. } => {}
             Asked::Focus => {
                 let mut at = Some(node);
                 while let Some(n) = at {
@@ -101,7 +168,7 @@ impl Desktop {
         let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
         let font = self.font_of(node);
-        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let (pad_l, pad_r) = self.text_pad(node);
         let inner_w = (rect.w - pad_l - pad_r).max(1.0);
         let width = multiline.then_some(inner_w);
         let shown = self.shown_text(node, e.text());
@@ -140,6 +207,100 @@ impl Desktop {
             changes["_scroll_x"] = json!(to.min(end_x - inner_w).max(0.0));
         }
         self.set(node, changes);
+        if multiline {
+            self.show_gutter(node);
+            self.show_brackets(node);
+        }
+    }
+
+    /// Put text area `node`'s marks on screen: each of its `marks` (character
+    /// ranges, `[from, to]`, as an app's checker found mistakes) becomes
+    /// rectangles on the rows it covers, `_marks`, which are drawn under the
+    /// text; and so for its `highlight`. Ranges past the end are cut to it.
+    pub(super) fn show_marks(&mut self, node: NodeId) {
+        for (from, to) in MARKS {
+            let Some(rects) = self.mark_rects(node, from) else { return };
+            let shown = if rects.is_empty() { Value::Null } else { Value::Array(rects) };
+            if self.prop(node, to).cloned().unwrap_or(Value::Null) != shown {
+                self.set(node, json!({to: shown}));
+            }
+        }
+    }
+
+    /// Where the character ranges in text area `node`'s prop `name` are, or None
+    /// before it's laid out.
+    fn mark_rects(&mut self, node: NodeId, name: &str) -> Option<Vec<Value>> {
+        let ranges: Vec<(usize, usize)> = match self.prop(node, name) {
+            Some(Value::Array(marks)) => marks
+                .iter()
+                .filter_map(|r| {
+                    let r = r.as_array()?;
+                    Some((r.first()?.as_u64()? as usize, r.get(1)?.as_u64()? as usize))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if ranges.is_empty() {
+            return Some(Vec::new());
+        }
+        let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
+        let font = self.font_of(node);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = Some((rect.w - pad_l - pad_r).max(1.0));
+        let shown = self.shown_text(node, &self.text_value(node));
+        let end = shown.chars().count();
+        let rects = ranges
+            .into_iter()
+            .flat_map(|(a, b)| {
+                self.layout.selection_rects(node, &shown, &font, width, a.min(end), b.min(end))
+            })
+            .map(|r| json!([r.x, r.y, r.w, r.h]))
+            .collect();
+        Some(rects)
+    }
+
+    /// The room left and right of text widget `node`'s text (see `draw::text_pad`).
+    pub(super) fn text_pad(&self, node: NodeId) -> (f32, f32) {
+        let props = self.scene.node(node).map(|n| &n.props);
+        crate::draw::text_pad(&self.scene.style(node), props.unwrap_or(&Props::new()))
+    }
+
+    /// Put text area `node`'s line numbers on screen, with `lineNumbers`: how
+    /// wide they are, and the top and number of each paragraph that shows
+    /// (`_gutter`, which the text moves right for). A wrapped paragraph shows
+    /// one number, on its first row. The caret's is drawn brighter.
+    pub(super) fn show_gutter(&mut self, node: NodeId) {
+        let on = self.kind(node) == Some(NodeKind::TextArea)
+            && self.prop(node, "lineNumbers").and_then(Value::as_bool) == Some(true);
+        let gutter = if on { self.gutter(node) } else { None };
+        let gutter = gutter.unwrap_or(Value::Null);
+        if self.prop(node, "_gutter").cloned().unwrap_or(Value::Null) != gutter {
+            self.set(node, json!({"_gutter": gutter}));
+        }
+    }
+
+    /// What [`Desktop::show_gutter`] shows, or None before `node` is laid out.
+    fn gutter(&mut self, node: NodeId) -> Option<Value> {
+        let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
+        let text = self.text_value(node);
+        let font = self.font_of(node);
+        let lines = text.matches('\n').count() + 1;
+        // Room for the longest number, two digits at least, and a gap before the text.
+        let digits = lines.to_string().len().max(2) as f32;
+        let w = (digits * self.layout.cell(&font).0 + 16.0).ceil();
+        let (pad_l, pad_r) = crate::draw::field_pad(&self.scene.style(node));
+        let width = Some((rect.w - pad_l - w - pad_r).max(1.0));
+        let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll", 0.0);
+        let view = (rect.h - 8.0).max(1.0);
+        let rows: Vec<Value> = self
+            .layout
+            .paragraph_tops(node, &text, &font, width, scrolled - 2.0, scrolled + view)
+            .into_iter()
+            .map(|(i, top)| json!([top, i + 1]))
+            .collect();
+        let caret = self.edits.get(&node).map_or(0, Edit::caret);
+        let at = text.chars().take(caret).filter(|&c| c == '\n').count() + 1;
+        Some(json!({"w": w, "rows": rows, "at": at}))
     }
 
     /// The font node `node`'s text is drawn in, from its style and props.
@@ -164,7 +325,7 @@ impl Desktop {
         let font = self.font_of(node);
         let p = &self.scene.node(node).expect("exists").props;
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
-        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let (pad_l, pad_r) = self.text_pad(node);
         let inner_x = rect.x + pad_l;
         if multiline {
             let top = rect.y + 4.0 + 2.0 - num(p, "_scroll", 0.0);
@@ -176,16 +337,154 @@ impl Desktop {
         }
     }
 
-    pub(super) fn text_key(&mut self, node: NodeId, key: Key, mods: Mods) {
+    /// Undo, redo, cut, copy, paste or select all in text widget `node`.
+    pub(super) fn text_edit(&mut self, node: NodeId, cmd: EditCmd) {
+        match cmd {
+            // Bound fields: db keeps their changes.
+            EditCmd::Undo => self.undo_text(node, false),
+            EditCmd::Redo => self.undo_text(node, true),
+            EditCmd::SelectAll => self.edit(node, |e| {
+                e.select_all();
+                None
+            }),
+            // A secret field's text never goes on the clipboard.
+            // Nor is there anything to take out of, or put in, text that's only shown.
+            EditCmd::Cut | EditCmd::Paste if self.read_only(node) => {}
+            EditCmd::Copy | EditCmd::Cut
+                if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) => {}
+            EditCmd::Copy => {
+                let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
+                if !text.is_empty() {
+                    self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
+                }
+            }
+            EditCmd::Cut => {
+                let mut cut = None;
+                self.edit(node, |e| {
+                    let (text, splice) = e.cut()?;
+                    cut = Some(text);
+                    Some(splice)
+                });
+                if let Some(text) = cut {
+                    self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
+                }
+            }
+            // A picture or files go to the app, if it takes pastes here (the
+            // Editor puts a picture in the document): a text widget can't. So
+            // does styled text, to a field that asks for it (`pasteHtml`: the
+            // Editor, in Markdown).
+            EditCmd::Paste
+                if (self.clipboard.has_items()
+                    || (self.clipboard.html.is_some()
+                        && self.prop(node, "pasteHtml").and_then(Value::as_bool) == Some(true)))
+                    && self.clip_event(Some(node), cmd) => {}
+            EditCmd::Paste => {
+                let mut text = self.clipboard.text.clone();
+                if self.kind(node) != Some(NodeKind::TextArea) {
+                    text = text.replace(['\n', '\r'], " ");
+                }
+                if !text.is_empty() {
+                    self.edit(node, |e| Some(e.insert(&text)));
+                }
+            }
+            // Not the widget's: see `speaking`.
+            EditCmd::Speak => {}
+        }
+    }
+
+    /// What Tab types in text area `node`, a level of indent, if it types
+    /// indents (its `tabs`: a string, or `true` for a tab); None where Tab
+    /// moves the focus.
+    pub(super) fn tabs(&self, node: NodeId) -> Option<String> {
+        // Read-only text can't be indented, so Tab moves on from it.
+        if self.kind(node) != Some(NodeKind::TextArea) || self.read_only(node) {
+            return None;
+        }
+        match self.prop(node, "tabs")? {
+            Value::Bool(true) => Some("\t".to_owned()),
+            Value::String(s) if !s.is_empty() && s.chars().all(|c| c == ' ' || c == '\t') => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    /// The focused text area, if it's code (it types indents, with `tabs`).
+    pub(super) fn code_focus(&self) -> Option<NodeId> {
+        self.focus.filter(|&n| self.scene.node(n).is_some() && self.tabs(n).is_some())
+    }
+
+    /// Do one of code's editing actions (comments, moving and copying lines,
+    /// brackets) in the focused text area, if it's code. None elsewhere, so the
+    /// keys go on as typing: Alt-Up is still by paragraphs in other text.
+    pub(super) fn code_action(&mut self, action: Standard) -> Option<By> {
+        let node = self.code_focus()?;
+        let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
+        match action {
+            Standard::ToggleComment => {
+                let (open, close) = syntax.and_then(Syntax::comment)?;
+                self.edit(node, |e| e.toggle_comment(open, close));
+            }
+            Standard::MoveLineUp => self.edit(node, |e| e.move_lines(true)),
+            Standard::MoveLineDown => self.edit(node, |e| e.move_lines(false)),
+            Standard::DuplicateLine => self.edit(node, |e| Some(e.duplicate_lines())),
+            Standard::GoToBracket => {
+                let (_, to) = self.bracket_pair(node)?;
+                self.edit(node, |e| {
+                    e.select_range(to, to);
+                    None
+                });
+            }
+            _ => return None,
+        }
+        Some(By::Widget)
+    }
+
+    /// The bracket by the caret of code area `node` and the one that pairs with
+    /// it, past strings and comments. None in a text too long to look through.
+    fn bracket_pair(&self, node: NodeId) -> Option<(usize, usize)> {
+        let e = self.edits.get(&node)?;
+        if e.selection().is_some() || e.text().len() > MAX_BRACKET_SCAN {
+            return None;
+        }
+        let chars: Vec<char> = e.text().chars().collect();
+        let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
+        let quoted = syntax.and_then(|s| s.quoted(e.text())).unwrap_or_default();
+        let skip = |i: usize| quoted.get(i).copied().unwrap_or(false);
+        crate::textedit::bracket_pair(&chars, e.caret(), &skip)
+    }
+
+    /// Outline the bracket by code area `node`'s caret and the one it pairs
+    /// with (`_brackets`, rectangles drawn round them), or nothing.
+    fn show_brackets(&mut self, node: NodeId) {
+        let rects = match self.tabs(node).and(self.bracket_pair(node)) {
+            Some((a, b)) => self.bracket_rects(node, [a, b]),
+            None => Value::Null,
+        };
+        if self.prop(node, "_brackets").cloned().unwrap_or(Value::Null) != rects {
+            self.set(node, json!({"_brackets": rects}));
+        }
+    }
+
+    fn bracket_rects(&mut self, node: NodeId, at: [usize; 2]) -> Value {
+        let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else {
+            return Value::Null;
+        };
+        let font = self.font_of(node);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = Some((rect.w - pad_l - pad_r).max(1.0));
+        let text = self.text_value(node);
+        let rects: Vec<Value> = at
+            .into_iter()
+            .flat_map(|i| self.layout.selection_rects(node, &text, &font, width, i, i + 1))
+            .map(|r| json!([r.x, r.y, r.w, r.h]))
+            .collect();
+        Value::Array(rects)
+    }
+
+    pub(super) fn text_key(&mut self, node: NodeId, key: Key, typing: Typing) {
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
-        let extend = mods.shift;
-        // Words: Option (Alt) as on a Mac, or Ctrl as on a PC.
-        let word = mods.alt || (mods.ctrl && !mods.logo);
-        // Emacs keys, as macOS text fields take them: Ctrl and a letter, without
-        // Command. Ctrl-C, Ctrl-X and Ctrl-V stay copy, cut and paste.
-        if mods.ctrl
-            && !mods.logo
-            && !mods.alt
+        let Typing { extend, word, line, .. } = typing;
+        // Emacs keys, as macOS text fields take them.
+        if typing.emacs
             && let Key::Char(c) = key
         {
             let moved = |m: Move| {
@@ -194,15 +493,18 @@ impl Desktop {
                     None
                 }
             };
+            let arrow = Typing { extend, ..Typing::default() };
             match c.to_ascii_lowercase() {
                 'a' => return self.edit(node, moved(Move::LineStart)),
                 'e' => return self.edit(node, moved(Move::LineEnd)),
                 'f' => return self.edit(node, moved(Move::Right)),
                 'b' => return self.edit(node, moved(Move::Left)),
-                'n' => return self.text_key(node, Key::Down, Mods { shift: extend, ..Mods::default() }),
-                'p' => return self.text_key(node, Key::Up, Mods { shift: extend, ..Mods::default() }),
+                'n' => return self.text_key(node, Key::Down, arrow),
+                'p' => return self.text_key(node, Key::Up, arrow),
                 'd' => return self.edit(node, Edit::delete),
                 'h' => return self.edit(node, Edit::backspace),
+                // Nothing's cut from read-only text, so nothing's kept either.
+                'k' if self.read_only(node) => return,
                 'k' => {
                     let mut killed = None;
                     self.edit(node, |e| {
@@ -227,68 +529,40 @@ impl Desktop {
             }
         }
         match key {
-            // Command (Super on a PC keyboard) for the clipboard and select-all;
-            // Ctrl works for the clipboard too.
-            Key::Char(c)
-                if mods.logo || (mods.ctrl && matches!(c.to_ascii_lowercase(), 'c' | 'x' | 'v' | 'z')) =>
-            {
-                match c.to_ascii_lowercase() {
-                    // Command-Z undoes, Command-Shift-Z redoes (bound fields: db
-                    // keeps their changes).
-                    'z' => self.undo_text(node, mods.shift),
-                    'a' => self.edit(node, |e| {
-                        e.select_all();
-                        None
-                    }),
-                    // A secret field's text never goes on the clipboard.
-                    'c' | 'x' if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) => {}
-                    'c' => {
-                        let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
-                        if !text.is_empty() {
-                            self.clipboard = Clipboard { text, doc: None };
-                        }
-                    }
-                    'x' => {
-                        let mut cut = None;
-                        self.edit(node, |e| {
-                            let (text, splice) = e.cut()?;
-                            cut = Some(text);
-                            Some(splice)
-                        });
-                        if let Some(text) = cut {
-                            self.clipboard = Clipboard { text, doc: None };
-                        }
-                    }
-                    'v' => {
-                        let mut text = self.clipboard.text.clone();
-                        if !multiline {
-                            text = text.replace(['\n', '\r'], " ");
-                        }
-                        if !text.is_empty() {
-                            self.edit(node, |e| Some(e.insert(&text)));
-                        }
-                    }
-                    _ => {}
+            // Another letter with a command key types nothing (Option-letter types accents).
+            Key::Char(_) if typing.command => {}
+            Key::Char(c) => self.edit(node, |e| Some(e.insert(&c.to_string()))),
+            // In code (`tabs`), Enter keeps the line's indent, and Tab and
+            // Shift-Tab indent and outdent.
+            Key::Enter if multiline => match self.tabs(node) {
+                Some(unit) => {
+                    let colon = self.prop(node, "syntax").and_then(Value::as_str) == Some("python");
+                    self.edit(node, |e| Some(e.newline(&unit, colon)))
+                }
+                None => self.edit(node, |e| Some(e.insert("\n"))),
+            },
+            Key::Tab => {
+                if let Some(unit) = self.tabs(node) {
+                    self.edit(node, |e| if extend { e.outdent(&unit) } else { e.indent(&unit) });
                 }
             }
-            // Ctrl with another letter types nothing (Option-letter types accents).
-            Key::Char(_) if mods.ctrl => {}
-            Key::Char(c) => self.edit(node, |e| Some(e.insert(&c.to_string()))),
-            Key::Enter if multiline => self.edit(node, |e| Some(e.insert("\n"))),
             Key::Enter => {
                 let text = self.text_value(node);
                 self.event(node, "submit", json!(text));
             }
             // Command-Backspace deletes to the line's start; Option (or Ctrl) a word.
-            Key::Backspace if mods.logo => self.edit(node, |e| e.delete_to(Move::LineStart)),
+            Key::Backspace if line => self.edit(node, |e| e.delete_to(Move::LineStart)),
             Key::Backspace if word => self.edit(node, |e| e.delete_to(Move::WordLeft)),
-            Key::Backspace => self.edit(node, Edit::backspace),
-            Key::Delete if mods.logo => self.edit(node, |e| e.delete_to(Move::LineEnd)),
+            Key::Backspace => match self.tabs(node) {
+                Some(unit) => self.edit(node, |e| e.outdent_back(&unit).or_else(|| e.backspace())),
+                None => self.edit(node, Edit::backspace),
+            },
+            Key::Delete if line => self.edit(node, |e| e.delete_to(Move::LineEnd)),
             Key::Delete if word => self.edit(node, |e| e.delete_to(Move::WordRight)),
             Key::Delete => self.edit(node, Edit::delete),
             // Command-Left and -Right: the line's ends.
             Key::Left => self.edit(node, |e| {
-                let m = if mods.logo {
+                let m = if line {
                     Move::LineStart
                 } else if word {
                     Move::WordLeft
@@ -299,7 +573,7 @@ impl Desktop {
                 None
             }),
             Key::Right => self.edit(node, |e| {
-                let m = if mods.logo {
+                let m = if line {
                     Move::LineEnd
                 } else if word {
                     Move::WordRight
@@ -311,31 +585,40 @@ impl Desktop {
             }),
             // Home and End: the line's ends; with Ctrl or Command, the whole text's.
             Key::Home => self.edit(node, |e| {
-                e.move_caret(if mods.primary() { Move::Home } else { Move::LineStart }, extend);
+                e.move_caret(if typing.whole { Move::Home } else { Move::LineStart }, extend);
                 None
             }),
             Key::End => self.edit(node, |e| {
-                e.move_caret(if mods.primary() { Move::End } else { Move::LineEnd }, extend);
+                e.move_caret(if typing.whole { Move::End } else { Move::LineEnd }, extend);
                 None
             }),
             // Option-Up and -Down: by paragraph.
-            Key::Up if mods.alt => self.edit(node, |e| {
+            Key::Up if typing.paragraph => self.edit(node, |e| {
                 e.move_caret(Move::ParagraphUp, extend);
                 None
             }),
-            Key::Down if mods.alt => self.edit(node, |e| {
+            Key::Down if typing.paragraph => self.edit(node, |e| {
                 e.move_caret(Move::ParagraphDown, extend);
                 None
             }),
             // Command-Up and -Down: the start and end of the text.
-            Key::Up if mods.logo => self.edit(node, |e| {
+            Key::Up if line => self.edit(node, |e| {
                 e.move_caret(Move::Home, extend);
                 None
             }),
-            Key::Down if mods.logo => self.edit(node, |e| {
+            Key::Down if line => self.edit(node, |e| {
                 e.move_caret(Move::End, extend);
                 None
             }),
+            // A number field's steps.
+            Key::Up | Key::Down if !multiline => {
+                // (None here, for a field that isn't one.)
+                let by = if key == Key::Up { 1.0 } else { -1.0 } * if extend { 10.0 } else { 1.0 };
+                let props = &self.scene.node(node).expect("exists").props;
+                if let Some(to) = scrub::stepped(props, &self.text_value(node), by) {
+                    self.scrub_to(node, &to);
+                }
+            }
             Key::Up | Key::Down | Key::PageUp | Key::PageDown if multiline => {
                 let Some(e) = self.edits.get(&node).cloned() else { return };
                 // Wrapped as drawn: a text area outside a layout container has
@@ -344,7 +627,7 @@ impl Desktop {
                     return;
                 };
                 let font = self.font_of(node);
-                let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+                let (pad_l, pad_r) = self.text_pad(node);
                 let width = Some((rect.w - pad_l - pad_r).max(1.0));
                 let (cx, cy, ch) = self.layout.caret_at(node, e.text(), &font, width, e.caret());
                 // Page Up and Down go a view's height, less a row to keep in sight.

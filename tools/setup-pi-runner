@@ -12,11 +12,17 @@
 # label idealos-pi, copies the login key and known_hosts into DIR/device (so jobs
 # never touch a checkout's image/output), and installs it as a launchd service that
 # starts at login. Jobs run in DIR/_work, a clone of their own. Running it again
-# re-registers the same runner.
+# keeps the registration and refreshes the key, settings and the agent below.
+#
+# It also installs a launchd agent, org.idealos.pi-nightly, that starts
+# .github/workflows/pi-nightly.yml at 3 AM (through gh, as you), but only between
+# 2 and 6 AM: launchd runs a missed time when the Mac wakes, and the Pi is in use
+# during the day. Its log is DIR/pi-nightly-dispatch.log.
 #
 # Afterwards:
 #   - The Mac has to be awake at 3 AM: sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00
-#   - Stop it: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
+#   - Stop the nightly start: launchctl bootout gui/$(id -u)/org.idealos.pi-nightly
+#   - Stop the runner: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
 #     DIR/config.sh remove --token "$(gh api -X POST repos/IdealOS/m7/actions/runners/remove-token --jq .token)"
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,16 +49,54 @@ cp "$KEY" device/dev-key
 chmod 600 device/dev-key
 [ -f "$KNOWN_HOSTS" ] && cp "$KNOWN_HOSTS" device/known_hosts
 
-# Re-registering a running service: stop it first.
-[ -f .service ] && ./svc.sh stop >/dev/null 2>&1 || true
-TOKEN="$(gh api -X POST "repos/$GH_REPO/actions/runners/registration-token" --jq .token)"
-./config.sh --unattended --replace --url "https://github.com/$GH_REPO" --token "$TOKEN" \
-	--name "$(hostname -s)-pi" --labels idealos-pi --work _work
+# Register once: config.sh refuses a runner that's already configured here, so a
+# second run keeps the registration and only refreshes the rest.
+if [ ! -f .runner ]; then
+	TOKEN="$(gh api -X POST "repos/$GH_REPO/actions/runners/registration-token" --jq .token)"
+	./config.sh --unattended --replace --url "https://github.com/$GH_REPO" --token "$TOKEN" \
+		--name "$(hostname -s)-pi" --labels idealos-pi --work _work
+fi
 # The runner reads these into every job's environment (tools/_device.sh uses them).
 cat >.env <<ENV
 KEY=$DIR/device/dev-key
 KNOWN_HOSTS=$DIR/device/known_hosts
 ENV
 [ -f .service ] || ./svc.sh install
+# Restart, so it reads the .env above; start alone is a no-op if it's running.
+./svc.sh stop >/dev/null 2>&1 || true
 ./svc.sh start
+
+# Start the nightly run at 3 AM, from here rather than GitHub's schedule (see
+# .github/workflows/pi-nightly.yml).
+cat >dispatch-nightly <<SCRIPT
+#!/bin/sh
+# Started by launchd at 3 AM (org.idealos.pi-nightly); tools/setup-pi-runner wrote it.
+hour=\$(date +%H)
+if [ "\$hour" -lt 2 ] || [ "\$hour" -ge 6 ]; then
+	echo "\$(date): \$hour o'clock is outside 2-6 AM; not starting the Pi nightly run"
+	exit 0
+fi
+echo "\$(date): starting the Pi nightly run"
+exec "$(command -v gh)" api -X POST repos/$GH_REPO/actions/workflows/pi-nightly.yml/dispatches -f ref=main
+SCRIPT
+chmod 755 dispatch-nightly
+AGENT="$HOME/Library/LaunchAgents/org.idealos.pi-nightly.plist"
+mkdir -p "$(dirname "$AGENT")"
+cat >"$AGENT" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>org.idealos.pi-nightly</string>
+	<key>ProgramArguments</key><array><string>$DIR/dispatch-nightly</string></array>
+	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+	<key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string><key>HOME</key><string>$HOME</string></dict>
+	<key>StandardOutPath</key><string>$DIR/pi-nightly-dispatch.log</string>
+	<key>StandardErrorPath</key><string>$DIR/pi-nightly-dispatch.log</string>
+</dict>
+</plist>
+PLIST
+launchctl bootout "gui/$(id -u)/org.idealos.pi-nightly" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$AGENT"
 echo "The runner is installed in $DIR and listening for jobs labelled idealos-pi."
+echo "launchd starts the nightly run at 3 AM (org.idealos.pi-nightly)."

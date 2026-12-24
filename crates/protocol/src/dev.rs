@@ -14,10 +14,17 @@
 //! it's built again.
 //!
 //! `source_read` shows where one node was made: devd finds the node's
-//! `debug_src` (the call that made it, in the app's bundle) in the window's
-//! tree, and `tools/ui-source.ts` leads it back through the app's source map to
-//! the TypeScript file and line, and reads the file. Only files in the
+//! `debug_src` (the call that made it, in the app's source) in the window's
+//! tree, and `tools/ui-source.ts` reads that TypeScript file (for an app run
+//! from a bundle, the one its source map leads to). Only files in the
 //! repository are read.
+//!
+//! `source_files` lists the source files of a window's app, in its folder's
+//! `src`, and reads one of them.
+//!
+//! Without devd (on the device) the Inspector shows the source an app was
+//! installed with, from the compositor's `inspect_source`. devd reads the files
+//! as they are now, edited since or not.
 
 use serde::{Deserialize, Serialize};
 
@@ -30,9 +37,11 @@ pub const SERVICE: &str = "dev";
 /// |-----------|--------------------|--------|
 /// | `ui_save` | [`UiSaveParams`]   | [`UiSaveResult`] |
 /// | `source_read` | [`SourceReadParams`] | [`SourceReadResult`] |
+/// | `source_files` | [`SourceFilesParams`] | [`SourceFilesResult`] |
 pub mod method {
     pub const UI_SAVE: &str = "ui_save";
     pub const SOURCE_READ: &str = "source_read";
+    pub const SOURCE_FILES: &str = "source_files";
 }
 
 /// Error codes of devd's methods, beside the bus's own.
@@ -109,6 +118,30 @@ pub struct SourceReadResult {
     /// The file changed since the app was built, so the line may have moved.
     #[serde(default)]
     pub stale: bool,
+}
+
+/// Params of `source_files`: the app that window `window` belongs to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SourceFilesParams {
+    pub window: u64,
+    /// The file whose text to send, one of [`SourceFilesResult::files`].
+    /// Without it, only the names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+/// Result of `source_files`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SourceFilesResult {
+    /// The app's folder, from the repository: `apps/notes`.
+    pub app: String,
+    /// Its source files, from the app's folder (`src/main.ts`), in order.
+    pub files: Vec<String>,
+    /// The text of the file asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[cfg(test)]

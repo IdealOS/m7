@@ -1,0 +1,15 @@
+[package]
+name = "osfonts"
+description = "The system's built-in fonts, and which of them each CSS family means."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+cosmic-text.workspace = true
+simplehtml.workspace = true
+simplehtml-fonts.workspace = true
+# The Script type cosmic-text's font fallback takes (the version it already uses).
+unicode-script = "0.5"

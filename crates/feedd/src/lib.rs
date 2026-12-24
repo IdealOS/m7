@@ -14,6 +14,7 @@ pub mod discover;
 pub mod docs;
 pub mod engine;
 pub mod jsonfeed;
+pub mod opml;
 pub mod rss;
 pub mod state;
 pub mod worker;
@@ -27,7 +28,10 @@ use protocol::BusError;
 use protocol::activity::Activity;
 use protocol::bus::code as bus_code;
 use protocol::db;
-use protocol::feed::{LoadPictureParams, RefreshParams, SERVICE, StatusResult, method};
+use protocol::feed::{
+    ImportOpmlParams, LoadArticleParams, LoadPictureParams, MAX_OPML_BYTES, RefreshParams, SERVICE,
+    StatusResult, method,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
@@ -134,6 +138,30 @@ impl Shared {
             }
             method::STATUS => Ok(to_value(StatusResult { feeds: self.engine.status() })),
             method::LOAD_PICTURE => self.load_picture(params, None).await,
+            method::LOAD_ARTICLE => {
+                let p: LoadArticleParams = parse(params)?;
+                match self.engine.load_article(&p.item).await {
+                    Ok(()) => {
+                        // Its pictures, for the new tree, at the next look.
+                        self.wake.notify_one();
+                        Ok(json!({}))
+                    }
+                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+                }
+            }
+            method::IMPORT_OPML => {
+                let p: ImportOpmlParams = parse(params)?;
+                if p.opml.len() > MAX_OPML_BYTES {
+                    return Err(error(bus_code::BAD_REQUEST, "That subscription list is too big."));
+                }
+                match self.engine.import_opml(p.opml).await {
+                    Ok(r) => {
+                        self.wake.notify_one();
+                        Ok(to_value(r))
+                    }
+                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+                }
+            }
             other => Err(error(bus_code::BAD_REQUEST, format!("feed has no method {other:?}"))),
         }
     }
@@ -170,6 +198,12 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
     });
     let s = shared.clone();
     tokio::task::spawn_local(async move {
+        // session starts every service at once, so dbd may not be up yet:
+        // looking now would fail, and following would wait out its retry.
+        if let Err(e) = bus_client::service::wait_for_service(&s.bus, "feedd", db::SERVICE).await {
+            log::warn!("feedd: {e}");
+        }
+        tokio::task::spawn_local(follow_feeds(s.clone()));
         loop {
             s.run_refresh().await;
             tokio::select! {
@@ -178,7 +212,6 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
             }
         }
     });
-    tokio::task::spawn_local(follow_feeds(shared.clone()));
     while let Some(incoming) = requests.next().await {
         if let Incoming::Request { id, method, params, stream, .. } = incoming {
             let s = shared.clone();

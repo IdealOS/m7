@@ -27,7 +27,8 @@
 //!
 //! A layer with an [`Effect`] (a window animating) is put onto the frame faded and
 //! moved as its effect says: the whole window at once, so its overlapping parts
-//! never show through each other. Without buffers ([`Renderer`] drawing straight
+//! never show through each other. A warped one (the genie effect) is drawn as a
+//! grid of quads, bent in the vertex shader (see [`crate::winanim::genie`]). Without buffers ([`Renderer`] drawing straight
 //! onto the frame), the frame is put together here as well while any layer has an
 //! effect, with only those layers buffered (temporary textures, freed when the
 //! effects end) and every other layer drawn straight on.
@@ -36,11 +37,13 @@
 //! screen, rounded up to [`STEP`] pixels a side (about 8 MB for a 1080p-sized window),
 //! and putting the frame together reads every buffer under the damage.
 
+use crate::gpu_work;
 use std::collections::{HashMap, HashSet};
 
 use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
+use crate::night::Matrix;
 use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
 use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, PathItem, QuadItem, Rect, Rgba, TextItem};
 
@@ -58,8 +61,12 @@ struct Instance {
     rect: [f32; 4],
     /// Which part of the buffer, 0 to 1.
     uv: [f32; 4],
-    /// Opacity; the rest unused.
+    /// Opacity; for a warp, how far along it is; the rest unused.
     params: [f32; 4],
+    /// For a warp, the window's frame and the entry it pours into, physical
+    /// pixels; unused otherwise.
+    frame: [f32; 4],
+    into: [f32; 4],
 }
 
 /// A layer from frame to frame: its key, and how many layers before it had the same
@@ -93,12 +100,10 @@ impl Buffer {
 
 /// The layers' buffers, and how the frame is put together from them.
 pub(crate) struct LayerBuffers {
-    /// Copies a buffer over what's beneath, blending.
-    blended: wgpu::RenderPipeline,
-    /// Copies a buffer's opaque middle over what's beneath without reading it.
-    opaque: wgpu::RenderPipeline,
-    /// Copies a buffer drawn scaled, blending.
-    scaled: wgpu::RenderPipeline,
+    pipes: Pipes,
+    /// The same four, through the screen's colour matrix: made for the first frame
+    /// that has one.
+    tinted: Option<Tinted>,
     /// Nearest, for buffers shown pixel for pixel: the cheapest sampling, which the
     /// Pi's GPU feels in every frame.
     sampler: wgpu::Sampler,
@@ -111,6 +116,27 @@ pub(crate) struct LayerBuffers {
     /// every buffer, grown as needed (each layer's update is submitted before the
     /// next one's is recorded, so they queue up behind each other).
     scratch: Option<Scratch>,
+}
+
+/// The composite's pipelines, however they colour what they copy.
+struct Pipes {
+    /// Copies a buffer over what's beneath, blending.
+    blended: wgpu::RenderPipeline,
+    /// Copies a buffer's opaque middle over what's beneath without reading it.
+    opaque: wgpu::RenderPipeline,
+    /// Copies a buffer drawn scaled, blending.
+    scaled: wgpu::RenderPipeline,
+    /// Draws a buffer bent by the genie effect, as a grid, blending.
+    genie: wgpu::RenderPipeline,
+}
+
+/// What draws layers through a colour matrix (see [`crate::night`]).
+struct Tinted {
+    pipes: Pipes,
+    uniform: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    /// The matrix in `uniform`.
+    matrix: Option<Matrix>,
 }
 
 /// A texture a change is drawn into, then copied into a layer's buffer.
@@ -148,59 +174,78 @@ enum Plan {
     Full,
 }
 
-impl LayerBuffers {
-    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("composite"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
-        });
+impl Pipes {
+    /// `tint` is the matrix's bind group layout, for the tinted ones.
+    fn new(device: &wgpu::Device, r: &Renderer, tint: Option<&wgpu::BindGroupLayout>) -> Pipes {
+        let shader = gpu_work::shader(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("composite"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
+            },
+        );
+        let groups = [Some(r.globals_layout()), Some(r.sampler_layout()), tint];
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("composite"),
-            bind_group_layouts: &[Some(r.globals_layout()), Some(r.sampler_layout())],
+            bind_group_layouts: &groups[..if tint.is_some() { 3 } else { 2 }],
             immediate_size: 0,
         });
-        let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
-        let pipeline = |label, blend, (vs, fs): (&str, &str)| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<Instance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attributes,
-                    })],
+        let attributes = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
+        ];
+        let pipeline = |label, blend, (vs, fs): (&str, &str), topology| {
+            gpu_work::pipeline(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<Instance>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState { topology, ..Default::default() },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: r.format(),
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: r.format(),
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         };
-        let plain = ("vs_main", "fs_main");
+        let (main, smooth) =
+            if tint.is_some() { ("fs_main_tinted", "fs_scaled_tinted") } else { ("fs_main", "fs_scaled") };
+        let plain = ("vs_main", main);
         let blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        let blended = pipeline("composite", blend, plain);
-        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"));
+        let strip = wgpu::PrimitiveTopology::TriangleStrip;
+        let blended = pipeline("composite", blend, plain, strip);
+        let scaled = pipeline("composite scaled", blend, ("vs_scaled", smooth), strip);
+        let list = wgpu::PrimitiveTopology::TriangleList;
+        let genie = pipeline("composite genie", blend, ("vs_genie", smooth), list);
         // Where the buffer is opaque, blending gives the buffer's pixel exactly
         // (alpha 1 keeps none of what's beneath), so replacing gives the same.
-        let opaque = pipeline("composite opaque", None, plain);
+        let opaque = pipeline("composite opaque", None, plain, strip);
+        Pipes { blended, opaque, scaled, genie }
+    }
+}
+
+impl LayerBuffers {
+    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
+        let pipes = Pipes::new(device, r, None);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
             mag_filter: wgpu::FilterMode::Nearest,
@@ -215,9 +260,8 @@ impl LayerBuffers {
         });
         let capacity = 16;
         LayerBuffers {
-            blended,
-            opaque,
-            scaled,
+            pipes,
+            tinted: None,
             sampler,
             smooth,
             instances: instance_buffer(device, capacity),
@@ -227,9 +271,54 @@ impl LayerBuffers {
         }
     }
 
+    /// Get ready to copy layers through `matrix`.
+    fn prepare_tint(&mut self, r: &Renderer, device: &wgpu::Device, queue: &wgpu::Queue, matrix: Matrix) {
+        let t = self.tinted.get_or_insert_with(|| {
+            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("tint"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+            let uniform = gpu_work::buffer(
+                device,
+                &wgpu::BufferDescriptor {
+                    label: Some("tint"),
+                    size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                },
+            );
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("tint"),
+                layout: &layout,
+                entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }],
+            });
+            Tinted { pipes: Pipes::new(device, r, Some(&layout)), uniform, group, matrix: None }
+        });
+        if t.matrix != Some(matrix) {
+            t.matrix = Some(matrix);
+            // A vec4 a row, as WGSL lays them out.
+            let rows = matrix.map(|[r, g, b]| [r, g, b, 0.0]);
+            gpu_work::write_buffer(queue, &t.uniform, 0, bytemuck::cast_slice(&rows));
+        }
+    }
+
     /// The memory the buffers take, in bytes (four per pixel).
     pub(crate) fn bytes(&self) -> u64 {
         self.buffers.values().map(Buffer::bytes).sum()
+    }
+
+    /// The bytes of the texture parts of buffers are redrawn through.
+    pub(crate) fn scratch_bytes(&self) -> u64 {
+        self.scratch.as_ref().map_or(0, |s| crate::render::rgba_bytes(s.size))
     }
 
     /// [`Self::bytes`] by the root child each layer was drawn from (a window's
@@ -266,7 +355,12 @@ impl LayerBuffers {
         let screen = Rect { x: 0.0, y: 0.0, w: size.0 as f32 / scale, h: size.1 as f32 / scale };
         let mut stats = FrameStats { layers: list.layers.len(), ..FrameStats::default() };
         let background = crate::render::backdrop(list, size, scale).is_some();
-        let direct = r.buffering().direct.clone();
+        // The tint goes on as the frame is put together, never into a layer's buffer
+        // (so it can change without drawing them again), and every layer goes through
+        // one, as only copying a buffer tints.
+        let tint = r.take_tint();
+        let effects_only = effects_only && tint.is_none();
+        let direct = if tint.is_some() { Vec::new() } else { r.buffering().direct.clone() };
         let mut repeats: HashMap<(NodeId, u32), usize> = HashMap::new();
         let mut shown: Vec<Shown> = Vec::with_capacity(list.layers.len());
         let mut live: HashSet<LayerId> = HashSet::new();
@@ -318,6 +412,10 @@ impl LayerBuffers {
             shown.push(Shown::Buffer(id, layer.effect));
         }
         self.buffers.retain(|id, _| live.contains(id));
+        r.set_tint(tint);
+        if let Some(m) = tint {
+            self.prepare_tint(r, device, queue, m);
+        }
         let drawn = match target {
             Target::Whole(view) => self
                 .composite(r, device, queue, encoder, view, None, size, scale, list, clear, damage, &shown),
@@ -480,7 +578,7 @@ impl LayerBuffers {
         b.layer = list.layers.into_iter().next().unwrap_or_default();
         // Submitted now: the renderer fills its buffers through the queue, which takes
         // effect at the next submit, so the next layer's draw would overwrite them.
-        let index = queue.submit(Some(encoder.finish()));
+        let index = gpu_work::submit(queue, Some(encoder));
         if r.buffering().time_layers {
             let started = std::time::Instant::now();
             let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
@@ -490,18 +588,21 @@ impl LayerBuffers {
     }
 
     fn make(&self, r: &Renderer, device: &wgpu::Device, capacity: (u32, u32), scale: f32) -> Buffer {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("layer"),
-            size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: r.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("layer"),
+                size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: r.format(),
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let group = |sampler| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -589,12 +690,18 @@ impl LayerBuffers {
                 split(b.size, middle)
                     .into_iter()
                     .map(|(part, opaque)| {
-                        instances.push(instance(b, part, effect.as_ref(), scale));
-                        Piece {
-                            at: instances.len() as u32 - 1,
-                            opaque,
-                            rect: instances.last().expect("pushed").rect,
-                        }
+                        let i = instance(b, part, effect.as_ref(), scale);
+                        // A warp is drawn bent away from its instance's rectangle.
+                        let rect = match effect {
+                            Some(e) if e.warp.is_some() => {
+                                let [x, y, w, h] = i.rect.map(|v| v / scale);
+                                let r = e.map(Rect { x, y, w, h });
+                                [r.x * scale, r.y * scale, r.w * scale, r.h * scale]
+                            }
+                            _ => i.rect,
+                        };
+                        instances.push(i);
+                        Piece { at: instances.len() as u32 - 1, opaque, rect }
                     })
                     .collect()
             })
@@ -604,11 +711,15 @@ impl LayerBuffers {
             self.instances = instance_buffer(device, self.capacity);
         }
         if !instances.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
+            gpu_work::write_buffer(queue, &self.instances, 0, bytemuck::cast_slice(&instances));
         }
         let partial = scissors.is_some();
         let scissors = scissors.unwrap_or_else(|| vec![[0, 0, size.0, size.1]]);
-        let [cr, cg, cb, ca] = clear.to_linear();
+        let tint = r.tint();
+        let [cr, cg, cb, ca] = match &tint {
+            Some(m) => crate::night::apply(m, clear.to_linear()),
+            None => clear.to_linear(),
+        };
         // The first pass clears a whole frame or an alias; every pass after loads
         // what's there.
         let mut load = if partial && alias.is_none() {
@@ -662,7 +773,7 @@ impl LayerBuffers {
             drawn.shaded += stats.shaded;
             drawn.flakes += stats.flakes;
             drawn.add_pipes(&stats);
-            queue.submit(own.take().map(wgpu::CommandEncoder::finish));
+            gpu_work::submit(queue, own.take());
             from = k + 1;
         }
         // The rest, above the last layer drawn straight on (or all of them).
@@ -723,17 +834,20 @@ impl LayerBuffers {
             pass.set_viewport(-(ox as f32), -(oy as f32), size.0 as f32, size.1 as f32, 0.0, 1.0);
         }
         let globals = r.globals_at(origin, size);
+        let tinted = self.tinted.as_ref().filter(|_| r.tint().is_some());
+        let pipes = tinted.map_or(&self.pipes, |t| &t.pipes);
         for &[sx, sy, sw, sh] in scissors {
             pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
             if let Some(count) = backdrop {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
                 r.draw_particles_at(&mut pass, origin, size, [sx, sy, sw, sh]);
             }
-            let mut bound: Option<(bool, bool)> = None;
+            let mut bound: Option<Pipe> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
                 let Shown::Buffer(id, effect) = s else { continue };
                 let b = &self.buffers[id];
-                let scaled = effect.is_some_and(|e| e.to != e.from);
+                let scaled = effect.is_some_and(|e| e.resamples());
+                let warped = effect.is_some_and(|e| e.warp.is_some());
                 let group = if scaled { &b.smooth_group } else { &b.bind_group };
                 let mut grouped = false;
                 for p in pieces {
@@ -747,14 +861,23 @@ impl LayerBuffers {
                         continue;
                     }
                     // A buffer drawn scaled has no opaque part (see `pieces`).
-                    let kind = (scaled, p.opaque && !scaled);
+                    let kind = match (warped, scaled, p.opaque) {
+                        (true, _, _) => Pipe::Genie,
+                        (false, true, _) => Pipe::Scaled,
+                        (false, false, true) => Pipe::Opaque,
+                        (false, false, false) => Pipe::Blended,
+                    };
                     if bound != Some(kind) {
                         pass.set_pipeline(match kind {
-                            (true, _) => &self.scaled,
-                            (false, true) => &self.opaque,
-                            (false, false) => &self.blended,
+                            Pipe::Genie => &pipes.genie,
+                            Pipe::Scaled => &pipes.scaled,
+                            Pipe::Opaque => &pipes.opaque,
+                            Pipe::Blended => &pipes.blended,
                         });
                         pass.set_bind_group(0, globals, &[]);
+                        if let Some(t) = tinted {
+                            pass.set_bind_group(2, &t.group, &[]);
+                        }
                         pass.set_vertex_buffer(0, self.instances.slice(..));
                         bound = Some(kind);
                         grouped = false;
@@ -763,15 +886,28 @@ impl LayerBuffers {
                         pass.set_bind_group(1, group, &[]);
                         grouped = true;
                     }
-                    pass.draw(0..4, p.at..p.at + 1);
+                    let vertices = if kind == Pipe::Genie { GENIE_VERTICES } else { 4 };
+                    pass.draw(0..vertices, p.at..p.at + 1);
                 }
             }
         }
     }
 }
 
+/// Which of the composite's pipelines draws a piece.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pipe {
+    Opaque,
+    Blended,
+    Scaled,
+    Genie,
+}
+
+/// The vertices of the genie's grid: two triangles a quad (see `vs_genie`).
+const GENIE_VERTICES: u32 = crate::winanim::GENIE_GRID * crate::winanim::GENIE_GRID * 6;
+
 /// Part of a buffer to copy: its instance, whether it's opaque, and where on the
-/// frame (physical pixels).
+/// frame (physical pixels): for a warp, the box it's bent within.
 struct Piece {
     at: u32,
     opaque: bool,
@@ -785,13 +921,22 @@ fn instance(b: &Buffer, [x0, y0, x1, y1]: [u32; 4], effect: Option<&Effect>, sca
     let (cw, ch) = (b.capacity.0 as f32, b.capacity.1 as f32);
     let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let mut rect = [(b.origin.0 + x0) as f32, (b.origin.1 + y0) as f32, w, h];
-    let mut opacity = 1.0;
-    if let Some(e) = effect {
-        let r = e.map(Rect { x: rect[0] / scale, y: rect[1] / scale, w: w / scale, h: h / scale });
-        rect = [r.x * scale, r.y * scale, r.w * scale, r.h * scale];
-        opacity = e.opacity;
+    let mut params = [1.0, 0.0, 0.0, 0.0];
+    let (mut frame, mut into) = ([0.0; 4], [0.0; 4]);
+    let px = |r: Rect| [r.x * scale, r.y * scale, r.w * scale, r.h * scale];
+    match effect {
+        // The vertex shader bends the grid over the part where it is.
+        Some(e @ Effect { warp: Some(g), .. }) => {
+            (params, frame, into) = ([e.opacity, g.t, 0.0, 0.0], px(e.from), px(g.into));
+        }
+        Some(e) => {
+            rect = px(e.map(Rect { x: rect[0] / scale, y: rect[1] / scale, w: w / scale, h: h / scale }));
+            params[0] = e.opacity;
+        }
+        None => {}
     }
-    Instance { rect, uv: [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch], params: [opacity, 0.0, 0.0, 0.0] }
+    let uv = [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch];
+    Instance { rect, uv, params, frame, into }
 }
 
 /// A buffer showing `size` as the parts to copy (x0, y0, x1, y1, and whether it's
@@ -839,12 +984,15 @@ fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
 }
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("composite instances"),
-        size: (capacity * std::mem::size_of::<Instance>()) as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+    gpu_work::buffer(
+        device,
+        &wgpu::BufferDescriptor {
+            label: Some("composite instances"),
+            size: (capacity * std::mem::size_of::<Instance>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        },
+    )
 }
 
 /// `bounds` (logical) in whole physical pixels, rounded outwards: the top left, and
@@ -906,6 +1054,9 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
 /// its effect, which is how the buffer is shown.
 pub(crate) fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     let mut out = Layer { effect: None, ..layer.clone() };
+    if let Some(c) = &mut out.canvas {
+        c.shown = shift(c.shown, dx, dy);
+    }
     // A transformed layer's items stay put inside its transform, which moves.
     if let Some(t) = &mut out.transform {
         *t = t.then(&crate::transform::Affine::translate(dx, dy));
@@ -942,7 +1093,12 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 /// so a new one can't be missed; images by what they show, not their pixels.
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     // The effect is how the buffer is shown, not what it holds.
-    let Layer { key: _, quads, texts, images, paths, effect: _, transform } = local;
+    // Which canvas it draws for changes nothing drawn.
+    let Layer { key: _, quads, texts, images, paths, effect: _, transform, canvas: _, zooming, scroll: _ } =
+        local;
+    if *zooming != screen.zooming {
+        return false;
+    }
     // A transformed layer moves by its transform; its items stay put.
     let (dx, dy) = match (transform, &screen.transform) {
         (None, None) => (dx, dy),
@@ -978,6 +1134,9 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 blur,
                 border_gradient,
                 square,
+                inset,
+                corners,
+                dash,
             } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
@@ -989,6 +1148,9 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *blur == b.blur
                 && *border_gradient == b.border_gradient
                 && *square == b.square
+                && *inset == b.inset
+                && *corners == b.corners
+                && *dash == b.dash
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem {
@@ -1004,6 +1166,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 runs,
                 stroke,
                 effects,
+                fill,
                 rect,
                 clip,
             } = a;
@@ -1020,22 +1183,29 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *runs == b.runs
                 && *stroke == b.stroke
                 && *effects == b.effects
+                // A gradient fill moves with its text.
+                && match (fill, &b.fill) {
+                    (Some(f), Some(g)) => f.gradient == g.gradient && near(f.rect, g.rect, dx, dy),
+                    (f, g) => f.is_none() && g.is_none(),
+                }
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, shader } = a;
+            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader, group } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
                 && *blob == b.blob
                 && *radius == b.radius
                 && *uv == b.uv
+                && *turn == b.turn
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader
+                && *group == b.group
         })
         && paths.iter().zip(&screen.paths).all(|(a, b)| {
-            let PathItem { node, geometry, origin, scale, color, paint, rect, clip } = a;
+            let PathItem { node, geometry, origin, scale, color, gradient, paint, rect, clip } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && (origin.0 + dx - b.origin.0).abs() < NEAR
@@ -1044,6 +1214,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && geometry.key == b.geometry.key
                 && *scale == b.scale
                 && *color == b.color
+                && *gradient == b.gradient
                 && *paint == b.paint
         })
 }
@@ -1071,16 +1242,19 @@ fn scratch_for<'a>(
         let side =
             |n: u32, had: u32| n.max(had).div_ceil(SCRATCH_STEP).saturating_mul(SCRATCH_STEP).min(limit);
         let size = (side(need.0, old.0), side(need.1, old.1));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("layer scratch"),
-            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = gpu_work::texture(
+            device,
+            &wgpu::TextureDescriptor {
+                label: Some("layer scratch"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            },
+        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         *slot = Some(Scratch { texture, view, size });
     }
@@ -1113,6 +1287,9 @@ mod tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     fn window(x: f32, y: f32) -> Layer {
@@ -1368,6 +1545,90 @@ mod tests {
         );
     }
 
+    /// `pixels` through `m`, worked out here.
+    fn through(m: &Matrix, pixels: &[u8]) -> Vec<u8> {
+        let encode = |v: f32| {
+            let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            (v * 255.0).round() as u8
+        };
+        let (pixels, _) = pixels.as_chunks::<4>();
+        pixels
+            .iter()
+            .flat_map(|p| {
+                let c = crate::night::apply(m, Rgba([p[0], p[1], p[2], p[3]]).to_linear());
+                [encode(c[0]), encode(c[1]), encode(c[2]), p[3]]
+            })
+            .collect()
+    }
+
+    /// A matrix with something off the diagonal, as a monitor's correction has, and
+    /// no row over 1.
+    const MIXING: Matrix = [[0.8, 0.15, 0.05], [0.1, 0.7, 0.0], [0.0, 0.05, 0.4]];
+
+    #[test]
+    fn a_tinted_frame_is_the_plain_one_through_the_matrix_buffered_or_not() {
+        let (w, h) = (800, 600);
+        let Some(mut t) = target(w, h) else { return };
+        let scene = demo(w as f32, h as f32);
+        let mut lists = vec![scene.draw_list()];
+        // A window faded and scaled, over a plain backdrop with snow falling on it.
+        for effect in [None, Some(genie_at(0.4))] {
+            let mut list = faded(effect);
+            list.particles = Some(crate::background::Particles { time: 3.0, per_megapixel: 200.0 });
+            lists.push(list);
+        }
+        for buffered in [false, true] {
+            t.set_buffered(buffered);
+            for (i, list) in lists.iter().enumerate() {
+                for m in [crate::night::warm(2700.0), MIXING] {
+                    t.set_tint(None);
+                    let plain = shot(&mut t, list, None);
+                    t.set_tint(Some(m));
+                    let tinted = shot(&mut t, list, None);
+                    let (off, most) = compare(&tinted, &through(&m, &plain));
+                    // Rounded to 8 bits before the matrix or after it: a few levels, in
+                    // the darkest colours.
+                    assert!(most <= 6, "list {i}, buffered {buffered}: {off} differ, by up to {most}");
+                    // Redrawn by damage, it's the same again.
+                    let part = shot(&mut t, list, Some(&[rect(100.0, 80.0, 300.0, 200.0)]));
+                    assert_eq!(compare(&part, &tinted).1, 0, "list {i}, buffered {buffered}: by damage");
+                }
+            }
+            t.set_tint(None);
+            let plain = shot(&mut t, &lists[0], None);
+            assert_ne!(plain, through(&MIXING, &plain));
+            t.set_tint(Some(MIXING));
+            shot(&mut t, &lists[0], None);
+            t.set_tint(None);
+            assert_eq!(shot(&mut t, &lists[0], None), plain, "as before once it's off");
+        }
+    }
+
+    #[test]
+    fn an_opaque_layer_filling_its_buffer_is_tinted_once() {
+        // Its buffer's own size, so its quad would pass for a background there.
+        let (w, h) = (4 * STEP, 2 * STEP);
+        let Some(mut t) = target(w, h) else { return };
+        let mut filled = window(0.0, 0.0);
+        // A gradient, which as a background is a mesh of tinted corners.
+        use crate::scene::{ColorStop, GradientShape};
+        let stops = [[255, 128, 0, 255], [64, 192, 255, 255]].map(|c| ColorStop::new(Rgba(c), None));
+        filled.quads = vec![QuadItem {
+            radius: 0.0,
+            gradient: Gradient::from_stops(&stops, GradientShape::Linear { angle: 90.0 }),
+            ..quad(rect(0.0, 0.0, w as f32, h as f32))
+        }];
+        let behind = Layer { quads: filled.quads.clone(), ..Layer::default() };
+        let list = DrawList { layers: vec![behind, filled], ..DrawList::default() };
+        // On a target of its own, whose buffers weren't drawn while there was a tint.
+        let Some(mut untinted) = target(w, h) else { return };
+        let plain = shot(&mut untinted, &list, None);
+        t.set_tint(Some(MIXING));
+        let tinted = shot(&mut t, &list, None);
+        let (_, most) = compare(&tinted, &through(&MIXING, &plain));
+        assert!(most <= 3, "off by {most}");
+    }
+
     #[test]
     fn copying_opaque_parts_unblended_gives_the_same_picture() {
         let opaque = Buffering { opaque: true, ..Buffering::default() };
@@ -1492,6 +1753,24 @@ mod tests {
     }
 
     #[test]
+    fn the_renderers_memory_is_counted_by_kind_and_once() {
+        let mut scene = demo(1200.0, 800.0);
+        let Some(mut t) = target(1200, 800) else { return };
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        let m = t.gpu_memory();
+        assert!(m.windows >= t.buffer_bytes() && t.buffer_bytes() > 0);
+        assert!(m.text >= 256 * 256 * 5, "both glyph atlases, at their smallest: {m:?}");
+        // What frames are drawn into, and as much again to read them back.
+        assert!(m.display >= 2 * 1200 * 800 * 4 && m.display < 3 * 1200 * 800 * 4, "{m:?}");
+        assert_eq!((m.images, m.surfaces, m.aliases), (0, 0, 0));
+        scene.apply(SceneOp::Destroy { id: front(&scene) });
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        assert!(t.gpu_memory().windows < m.windows, "a closed window's goes");
+        t.set_buffered(false);
+        assert_eq!(t.gpu_memory().windows, 0);
+    }
+
+    #[test]
     fn a_closed_window_takes_its_buffer_with_it() {
         let mut scene = demo(1200.0, 800.0);
         let Some(mut t) = target(1200, 800) else { return };
@@ -1533,6 +1812,7 @@ mod tests {
         opacity: 0.5,
         from: Rect { x: 100.0, y: 100.0, w: 200.0, h: 100.0 },
         to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 },
+        warp: None,
     };
 
     fn px(pixels: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
@@ -1585,6 +1865,71 @@ mod tests {
         assert_eq!(direct.effect_bytes(), 0, "freed when the effect ends");
         assert_eq!(px(&plain, 400, 200, 150), [255, 0, 0, 255]);
         assert_eq!(buffered.effect_bytes(), 0, "buffered, the window's own buffer serves");
+    }
+
+    /// [`faded`]'s window halfway into an entry in a top bar, by the genie.
+    fn genie_at(t: f32) -> Effect {
+        let into = Rect { x: 300.0, y: 5.0, w: 60.0, h: 12.0 };
+        Effect { opacity: 1.0, to: HALF.from, warp: Some(crate::scene::Genie { into, t }), ..HALF }
+    }
+
+    #[test]
+    fn a_window_bent_by_the_genie_is_drawn_where_its_sums_say_in_both_modes() {
+        let Some(mut buffered) = target(400, 300) else { return };
+        let mut direct = target(400, 300).unwrap();
+        direct.set_buffered(false);
+        let e = genie_at(0.5);
+        let list = faded(Some(e));
+        let b = shot(&mut buffered, &list, None);
+        let d = shot(&mut direct, &list, None);
+        assert_close(&b, &d, "buffered and direct");
+        let g = e.warp.unwrap();
+        // Points on the grid's corners land exactly where `genie` puts them.
+        for (what, p, want) in [
+            ("the red box's middle", (200.0, 150.0), [255, 0, 0]),
+            ("the body, low on the left", (112.5, 187.5), [0, 0, 255]),
+            ("the body, high on the right", (287.5, 106.25), [0, 0, 255]),
+        ] {
+            let (x, y) = crate::winanim::genie(e.from, g, p);
+            for (pixels, mode) in [(&b, "buffered"), (&d, "direct")] {
+                about(px(pixels, 400, x as u32, y as u32), want, &format!("{mode}: {what} at {x},{y}"));
+            }
+        }
+        // Outside its bounds, only the desktop: the top's corners have pulled in.
+        let corner = crate::winanim::genie(e.from, g, (100.0, 100.0));
+        assert!(corner.0 > 150.0 && corner.1 < 100.0, "narrowed, and on its way up: {corner:?}");
+        for (pixels, mode) in [(&b, "buffered"), (&d, "direct")] {
+            about(px(pixels, 400, 102, 102), [255, 255, 255], &format!("{mode}: the old top left corner"));
+            about(px(pixels, 400, 395, 295), [255, 255, 255], &format!("{mode}: far away"));
+        }
+    }
+
+    #[test]
+    fn frames_of_a_genie_drawn_by_damage_match_whole_ones() {
+        for buffered in [true, false] {
+            let Some(mut t) = target(400, 300) else { return };
+            t.set_buffered(buffered);
+            let mut tracker = DamageTracker::new(1);
+            let lists = [0.1, 0.35, 0.6, 0.85, 1.0]
+                .into_iter()
+                .map(|k| faded(Some(genie_at(k))))
+                .chain([DrawList { layers: faded(None).layers[..1].to_vec(), ..DrawList::default() }]);
+            for (n, list) in lists.enumerate() {
+                tracker.next_frame(&list, (400.0, 300.0));
+                let region = tracker.region_for(0, (400.0, 300.0));
+                let pixels = shot(&mut t, &list, region.as_deref());
+                tracker.drew(0);
+                let whole = render_as(&list, 400, 300, 1.0, false).unwrap();
+                assert_close(&pixels, &whole.pixels, &format!("genie, buffered {buffered}, frame {n}"));
+            }
+        }
+    }
+
+    #[test]
+    fn the_shaders_genie_grid_is_the_one_its_bounds_count() {
+        let wgsl = include_str!("composite.wgsl");
+        let line = format!("const GRID: u32 = {}u;", crate::winanim::GENIE_GRID);
+        assert!(wgsl.contains(&line), "composite.wgsl has {line}");
     }
 
     #[test]

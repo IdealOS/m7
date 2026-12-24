@@ -1,51 +1,36 @@
-//! Running an app's bundle: QuickJS, timers and the bus, on one thread.
+//! Running an app: its engine, timers and the bus, on one thread.
 //!
-//! The bundle is an ES module (esbuild's output), evaluated after the prelude that
-//! sets up `console`, timers and `__idealos`. The native side, `__host`, takes and
-//! gives numbers and JSON strings only: JavaScript keeps its own callback table and
-//! is called back through `__dispatch(id, kind, data)`, so Rust never holds a JS
-//! value between turns of the loop.
+//! An [`Engine`] runs the app's code: QuickJS for JavaScript ([`crate::js`]),
+//! Wasmtime for WebAssembly ([`crate::wasm`]). What the app starts, it starts on its
+//! [`Host`], and hears back about as events.
 //!
-//! The loop runs QuickJS's pending jobs (promise reactions), then waits for the
-//! next bus answer or timer, delivers it, and repeats. It ends when the app calls
-//! `__idealos.exit`, or when nothing is left to wait for: no timers, requests or
-//! streams. An app with an open window has a stream, so it runs until the window
-//! closes.
+//! The loop lets the engine finish what it's doing (promise reactions, in
+//! JavaScript), then waits for the next bus answer or timer, delivers it, and
+//! repeats. It ends when the app calls `__idealos.exit`, or when nothing is left to
+//! wait for: no timers, requests or streams. An app with an open window has a
+//! stream, so it runs until the window closes.
 
-use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bus_client::Client;
-use rquickjs::function::Opt;
-use rquickjs::{CatchResultExt, Context, Function, Module, Object, Runtime, promise::PromiseState};
-use serde_json::Value;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
-const PRELUDE: &str = include_str!("prelude.js");
+use crate::host::{Event, Host};
+use crate::js::{Code, JsEngine};
+use crate::modules::App;
+use crate::wasm::{self, WasmEngine};
 
-/// Most memory an app's QuickJS heap may use.
+/// Most memory an app may use: its QuickJS heap, or its WebAssembly memory.
 pub const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 
-/// Something for JavaScript: `__dispatch(id, kind, data)`.
-struct Dispatch {
-    id: u64,
-    kind: &'static str,
-    data: String,
-}
+/// What runs an app's code, once it has started.
+pub(crate) trait Engine {
+    /// Finish everything the last events started, before the loop waits. An error
+    /// is why the app can't go on, such as a module that threw while loading.
+    fn settle(&mut self) -> Result<(), Exit>;
 
-/// The native side's state, shared by the `__host` functions and the loop.
-struct Host {
-    bus: Client,
-    events: mpsc::UnboundedSender<Dispatch>,
-    /// Due time and id of each pending timer.
-    timers: BTreeSet<(Instant, u64)>,
-    timer_due: HashMap<u64, Instant>,
-    /// Requests and streams in flight, by JavaScript's id.
-    tasks: HashMap<u64, JoinHandle<()>>,
-    exit: Option<i32>,
+    /// Hand the app `events`, in order. Its mistakes in handling one are logged.
+    fn dispatch(&mut self, events: Vec<Event>);
 }
 
 /// How a run ended.
@@ -55,8 +40,34 @@ pub enum Exit {
     Code(i32),
     /// Nothing left to wait for.
     Idle,
-    /// The bundle threw while loading.
+    /// It didn't load: why. A bundle threw while loading, say.
     Failed(String),
+    /// It stopped at a mistake it can't go on after: a WebAssembly trap, and the stack.
+    Crashed(String),
+}
+
+/// What to run.
+pub enum Program {
+    /// One ES module, named `name`: a bundle of the app.
+    Bundle { name: String, source: String },
+    /// The app's sources, a module each.
+    Sources(App),
+    /// A WebAssembly component (see `sdk/wit/app.wit`).
+    Wasm(Vec<u8>),
+}
+
+/// How loading went: the time from a fresh runtime to the app's modules all
+/// evaluated (their top level run, not anything it started), and the QuickJS heap
+/// then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadStats {
+    pub load: Duration,
+    /// Of `load`, the time spent stripping types.
+    pub strip: Duration,
+    /// Modules loaded: 1 for a bundle.
+    pub modules: usize,
+    /// Bytes QuickJS has allocated.
+    pub heap: i64,
 }
 
 /// Run `source` (an ES module named `name`) against `bus` until it ends. Must be
@@ -69,74 +80,95 @@ pub async fn run(bus: Client, name: &str, source: &str) -> Result<Exit, String> 
 /// on when it opens a window, which matters only where the broker gave the
 /// connection no app identity (an app run by hand on a Mac, with no session).
 pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -> Result<Exit, String> {
-    let js = |e: rquickjs::Error| e.to_string();
-    let runtime = Runtime::new().map_err(js)?;
-    runtime.set_memory_limit(MEMORY_LIMIT);
-    runtime.set_max_stack_size(1024 * 1024);
-    runtime.set_host_promise_rejection_tracker(Some(Box::new(|ctx, _promise, reason, handled| {
-        if !handled {
-            log::error!("unhandled promise rejection: {}", describe(&ctx, reason));
-        }
-    })));
-    let context = Context::full(&runtime).map_err(js)?;
-    let (events, mut queue) = mpsc::unbounded_channel();
-    let host = Rc::new(RefCell::new(Host {
-        bus,
-        events,
-        timers: BTreeSet::new(),
-        timer_due: HashMap::new(),
-        tasks: HashMap::new(),
-        exit: None,
-    }));
+    let program = Program::Bundle { name: name.to_owned(), source: source.to_owned() };
+    run_program(bus, program, app).await
+}
 
-    let loaded = context.with(|ctx| -> Result<Result<(), String>, String> {
-        install_host(&ctx, &host).map_err(js)?;
-        ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(|e| format!("prelude: {e}"))?;
-        if let Some(app) = app {
-            let api: rquickjs::Object = ctx.globals().get("__idealos").map_err(js)?;
-            api.set("app", app).map_err(js)?;
-        }
-        Ok(match Module::evaluate(ctx.clone(), name, source).catch(&ctx) {
-            Ok(promise) => {
-                ctx.globals().set("__loaded", promise).map_err(js)?;
-                Ok(())
-            }
-            Err(e) => Err(caught(&ctx, e)),
-        })
-    })?;
-    if let Err(e) = loaded {
-        return Ok(Exit::Failed(e));
+impl Program {
+    /// The app in file `path`: a WebAssembly component, packed sources (a
+    /// `sources.json`), or else a bundle.
+    pub fn read(path: &std::path::Path) -> Result<Program, String> {
+        let code = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let sources = path.file_name().and_then(|n| n.to_str()) == Some(crate::install::SOURCES_FILE);
+        Program::of(path.display().to_string(), code, sources)
     }
 
+    /// The app called `name` whose code is `code`: WebAssembly if it starts as that
+    /// does, else packed `sources`, or a bundle.
+    pub(crate) fn of(name: String, code: Vec<u8>, sources: bool) -> Result<Program, String> {
+        if code.starts_with(wasm::MAGIC) {
+            return Ok(Program::Wasm(code));
+        }
+        let text = String::from_utf8(code).map_err(|e| format!("{name}: {e}"))?;
+        if !sources {
+            return Ok(Program::Bundle { name, source: text });
+        }
+        let sources = crate::modules::Sources::parse(&text).map_err(|e| format!("{name}: {e}"))?;
+        Ok(Program::Sources(App::packed(sources)))
+    }
+}
+
+/// Run `program` against `bus` until it ends, as [`run_app`] does.
+pub async fn run_program(bus: Client, program: Program, app: Option<&str>) -> Result<Exit, String> {
+    run_program_with(bus, program, app, None).await
+}
+
+/// [`run_program`], running script `preamble` before the app (after the
+/// prelude): the picture-taking examples stop the clock with one. A WebAssembly
+/// app has no use for it.
+pub async fn run_program_with(
+    bus: Client,
+    program: Program,
+    app: Option<&str>,
+    preamble: Option<&str>,
+) -> Result<Exit, String> {
+    let (host, queue) = Host::new(bus);
+    Ok(match program.code() {
+        Ok(js) => match JsEngine::start(&host, js, app, preamble)? {
+            Err(e) => Exit::Failed(e),
+            Ok(mut engine) => run_engine(&mut engine, host, queue).await,
+        },
+        Err(wasm) => match WasmEngine::start(&host, &wasm, app)? {
+            Err(e) => Exit::Failed(e),
+            Ok(mut engine) => run_engine(&mut engine, host, queue).await,
+        },
+    })
+}
+
+/// Load `program` and stop once its modules have been evaluated, saying how long
+/// that took and how much memory it used (`examples/load-bench.rs`).
+pub fn load(bus: Client, program: Program) -> Result<Result<LoadStats, String>, String> {
+    let started = Instant::now();
+    let (host, _queue) = Host::new(bus);
+    let Ok(js) = program.code() else { return Err("only JavaScript apps can be timed loading".into()) };
+    Ok(JsEngine::start(&host, js, None, None)?.and_then(|engine| engine.load_only(started)))
+}
+
+impl Program {
+    /// Its JavaScript, or else its WebAssembly.
+    fn code(self) -> Result<Code, Vec<u8>> {
+        match self {
+            Program::Bundle { name, source } => Ok(Code::Bundle { name, source }),
+            Program::Sources(app) => Ok(Code::Sources(app)),
+            Program::Wasm(code) => Err(code),
+        }
+    }
+}
+
+/// The loop: run `engine`'s app until it ends.
+async fn run_engine(engine: &mut impl Engine, host: Host, mut queue: mpsc::UnboundedReceiver<Event>) -> Exit {
     loop {
-        // Promise reactions first, so everything a turn started has happened.
-        loop {
-            match runtime.execute_pending_job() {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(e) => {
-                    let message = e.0.with(|ctx| {
-                        let caught = ctx.catch();
-                        describe(&ctx, caught)
-                    });
-                    log::error!("uncaught exception: {message}");
-                }
-            }
+        // First, so everything a turn started has happened.
+        if let Err(ended) = engine.settle() {
+            return ended;
         }
-        // A module whose top level threw (or rejected) failed to load.
-        if let Some(failure) = context.with(|ctx| load_failure(&ctx)) {
-            return Ok(Exit::Failed(failure));
+        if let Some(code) = host.exit_code() {
+            return Exit::Code(code);
         }
-        if let Some(code) = host.borrow().exit {
-            return Ok(Exit::Code(code));
+        if host.is_idle() && queue.is_empty() {
+            return Exit::Idle;
         }
-        let next_timer = {
-            let h = host.borrow();
-            if h.timers.is_empty() && h.tasks.is_empty() && queue.is_empty() {
-                return Ok(Exit::Idle);
-            }
-            h.timers.first().map(|(t, _)| *t)
-        };
+        let next_timer = host.next_timer();
         let due = async {
             match next_timer {
                 Some(t) => tokio::time::sleep_until(t.into()).await,
@@ -152,265 +184,7 @@ pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -
         while let Ok(event) = queue.try_recv() {
             ready.push(event);
         }
-        {
-            let mut h = host.borrow_mut();
-            let now = Instant::now();
-            while let Some(&(t, id)) = h.timers.first()
-                && t <= now
-            {
-                h.timers.remove(&(t, id));
-                h.timer_due.remove(&id);
-                ready.push(Dispatch { id, kind: "timer", data: String::new() });
-            }
-            for event in &ready {
-                if matches!(event.kind, "ok" | "err" | "end") {
-                    h.tasks.remove(&event.id);
-                }
-            }
-        }
-        context.with(|ctx| {
-            let Ok(dispatch) = ctx.globals().get::<_, Function>("__dispatch") else { return };
-            for event in ready {
-                if let Err(e) = dispatch.call::<_, ()>((event.id, event.kind, event.data)).catch(&ctx) {
-                    log::error!("uncaught exception: {e}");
-                }
-            }
-        });
+        host.settle(&mut ready);
+        engine.dispatch(ready);
     }
-}
-
-/// The error a module failed to load with, once its evaluation promise rejected.
-fn load_failure(ctx: &rquickjs::Ctx) -> Option<String> {
-    let promise: rquickjs::Promise = ctx.globals().get("__loaded").ok()?;
-    match promise.state() {
-        PromiseState::Rejected => {
-            // Reading the result raises the rejection as the pending exception.
-            let _ = promise.result::<Value2>();
-            let reason = ctx.catch();
-            let _ = ctx.globals().remove("__loaded");
-            Some(describe(ctx, reason))
-        }
-        PromiseState::Resolved => {
-            let _ = ctx.globals().remove("__loaded");
-            None
-        }
-        PromiseState::Pending => None,
-    }
-}
-
-type Value2<'js> = rquickjs::Value<'js>;
-
-/// A caught error as text, with the thrown value described.
-fn caught<'js>(ctx: &rquickjs::Ctx<'js>, e: rquickjs::CaughtError<'js>) -> String {
-    match e {
-        rquickjs::CaughtError::Exception(ex) => describe(ctx, ex.into_value()),
-        rquickjs::CaughtError::Value(v) => describe(ctx, v),
-        rquickjs::CaughtError::Error(e) => e.to_string(),
-    }
-}
-
-/// A thrown value as text: an Error's message and stack, or its JSON.
-fn describe<'js>(ctx: &rquickjs::Ctx<'js>, v: rquickjs::Value<'js>) -> String {
-    if let Some(e) = v.as_exception() {
-        let name: String = e.get("name").unwrap_or_else(|_| "Error".into());
-        let stack = e.stack().unwrap_or_default();
-        return format!("{name}: {}\n{}", e.message().unwrap_or_default(), stack.trim_end());
-    }
-    ctx.json_stringify(v)
-        .ok()
-        .flatten()
-        .and_then(|s| s.to_string().ok())
-        .unwrap_or_else(|| "a value that isn't an Error".into())
-}
-
-/// Define `__host`, the functions the prelude builds on.
-fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rquickjs::Result<()> {
-    let obj = Object::new(ctx.clone())?;
-
-    obj.set(
-        "log",
-        Function::new(ctx.clone(), |level: String, message: String| match level.as_str() {
-            "error" => log::error!("{message}"),
-            "warn" => log::warn!("{message}"),
-            "debug" => log::debug!("{message}"),
-            _ => log::info!("{message}"),
-        })?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "setTimer",
-        Function::new(ctx.clone(), move |id: u64, ms: f64| {
-            let mut h = h.borrow_mut();
-            let due = Instant::now() + Duration::from_secs_f64(ms.clamp(0.0, 1e9) / 1000.0);
-            if let Some(old) = h.timer_due.insert(id, due) {
-                h.timers.remove(&(old, id));
-            }
-            h.timers.insert((due, id));
-        })?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "clearTimer",
-        Function::new(ctx.clone(), move |id: u64| {
-            let mut h = h.borrow_mut();
-            if let Some(due) = h.timer_due.remove(&id) {
-                h.timers.remove(&(due, id));
-            }
-        })?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "request",
-        // An optional timeout in milliseconds overrides the broker's default (a
-        // permission request waits for the user).
-        Function::new(
-            ctx.clone(),
-            move |id: u64, to: String, method: String, params: String, timeout: Opt<f64>| {
-                let (bus, events) = {
-                    let h = h.borrow();
-                    (h.bus.clone(), h.events.clone())
-                };
-                let timeout = timeout
-                    .0
-                    .filter(|ms| ms.is_finite() && *ms > 0.0)
-                    .map(|ms| Duration::from_millis(ms as u64));
-                let task = tokio::task::spawn_local(async move {
-                    let params: Value = serde_json::from_str(&params).unwrap_or(Value::Null);
-                    let answer = match timeout {
-                        Some(t) => bus.request_timeout(&to, &method, params, t).await,
-                        None => bus.request(&to, &method, params).await,
-                    };
-                    let event = match answer {
-                        Ok(v) => Dispatch { id, kind: "ok", data: v.to_string() },
-                        Err(e) => Dispatch { id, kind: "err", data: error_json(&e) },
-                    };
-                    let _ = events.send(event);
-                });
-                h.borrow_mut().tasks.insert(id, task);
-            },
-        )?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "stream",
-        Function::new(ctx.clone(), move |id: u64, to: String, method: String, params: String| {
-            let (bus, events) = {
-                let h = h.borrow();
-                (h.bus.clone(), h.events.clone())
-            };
-            let task = tokio::task::spawn_local(async move {
-                let params: Value = serde_json::from_str(&params).unwrap_or(Value::Null);
-                let mut stream = match bus.request_stream(&to, &method, params).await {
-                    Ok(s) => s,
-                    Err(e) => {
-                        let _ = events.send(Dispatch { id, kind: "err", data: error_json(&e) });
-                        return;
-                    }
-                };
-                loop {
-                    let event = match stream.next().await {
-                        Some(Ok(part)) => Dispatch { id, kind: "part", data: part.to_string() },
-                        Some(Err(e)) => Dispatch { id, kind: "err", data: error_json(&e) },
-                        // The service's answer goes with the end.
-                        None => Dispatch {
-                            id,
-                            kind: "end",
-                            data: stream.result().map(|r| r.to_string()).unwrap_or_default(),
-                        },
-                    };
-                    let last = event.kind != "part";
-                    let _ = events.send(event);
-                    if last {
-                        break;
-                    }
-                }
-            });
-            h.borrow_mut().tasks.insert(id, task);
-        })?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "htmlPage",
-        // Blob `hash` (an HTML file of the app's, such as a help page), read as
-        // the app and normalized into a simple HTML tree for an `html` node.
-        Function::new(ctx.clone(), move |id: u64, hash: String| {
-            let (bus, events) = {
-                let h = h.borrow();
-                (h.bus.clone(), h.events.clone())
-            };
-            let task = tokio::task::spawn_local(async move {
-                let event = match html_page(&bus, &hash).await {
-                    Ok(tree) => Dispatch { id, kind: "ok", data: tree },
-                    Err(e) => Dispatch { id, kind: "err", data: e },
-                };
-                let _ = events.send(event);
-            });
-            h.borrow_mut().tasks.insert(id, task);
-        })?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "cancel",
-        Function::new(ctx.clone(), move |id: u64| {
-            // Aborting drops the request or stream, which tells the broker.
-            if let Some(task) = h.borrow_mut().tasks.remove(&id) {
-                task.abort();
-            }
-        })?,
-    )?;
-
-    // Intl's native side and classes, built when the prelude's `Intl` getter is
-    // first touched (see crate::intl).
-    obj.set("intl", Function::new(ctx.clone(), |ctx: rquickjs::Ctx<'js>| crate::intl::create(&ctx))?)?;
-    obj.set(
-        "temporal",
-        Function::new(ctx.clone(), |ctx: rquickjs::Ctx<'js>| crate::temporal::create(&ctx))?,
-    )?;
-
-    let h = host.clone();
-    obj.set(
-        "exit",
-        Function::new(ctx.clone(), move |code: i32| {
-            h.borrow_mut().exit = Some(code);
-        })?,
-    )?;
-
-    ctx.globals().set("__host", obj)
-}
-
-/// The most of an HTML file `htmlPage` reads.
-const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
-
-/// Blob `hash` as a simple HTML tree's JSON, or an error's.
-async fn html_page(bus: &Client, hash: &str) -> Result<String, String> {
-    let reply = bus
-        .request_with("db", "get_blob", serde_json::json!({"hash": hash}), Vec::new(), None)
-        .await
-        .map_err(|e| error_json(&e))?;
-    let failed = |message: String| serde_json::json!({"code": "internal", "message": message}).to_string();
-    let fd = reply.fds.into_iter().next().ok_or_else(|| failed("get_blob sent no descriptor".into()))?;
-    tokio::task::spawn_blocking(move || {
-        use std::io::Read;
-        let mut html = Vec::new();
-        std::fs::File::from(fd).take(MAX_PAGE_BYTES).read_to_end(&mut html).map_err(|e| e.to_string())?;
-        let doc = simplehtml::normalize(&String::from_utf8_lossy(&html));
-        serde_json::to_string(&doc).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| failed(e.to_string()))?
-    .map_err(failed)
-}
-
-fn error_json(e: &bus_client::CallError) -> String {
-    let message = match e {
-        bus_client::CallError::Bus(b) => b.message.clone(),
-        other => other.to_string(),
-    };
-    serde_json::json!({"code": e.code(), "message": message}).to_string()
 }

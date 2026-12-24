@@ -9,8 +9,8 @@
 //! of it.
 //! Run with `make html-bench`, or on the Pi with `tools/pi-html-bench`.
 //!
-//! The pages are simplehtml's corpus (small real-world shapes of email and a
-//! help page) and the HTML email perf corpus (crates/simplehtml/tests/perf,
+//! The pages are simplehtml's corpus (fixtures/html/corpus: small real-world shapes of email and a
+//! help page) and the HTML email perf corpus (fixtures/html/perf,
 //! from a builder's nested marketing tables to stories-400, about 180 KB);
 //! `--email NAME` (repeatable) times only those. `--dir DIR` (repeatable)
 //! times every .html in DIR instead (with `--email`, as well): emails of one's
@@ -23,6 +23,25 @@
 //! with a fixed-width stand-in for fonts, so it's the same on any machine.
 //! `--trace` adds a third: the time in each traced step (the `tracing` spans in
 //! simplehtml and the html node) of one normalize and cold layout of each page.
+//! `--threads N` adds the prototypes from the threading research (#480), each
+//! timed against the single-threaded step it would replace: a cold layout
+//! with the page's words measured first on N threads (each with its own
+//! `FontSystem`), the live resize layout run on a worker thread (the time
+//! until the main thread has it back), and the pages normalized as a batch
+//! on N threads, as Feeds could.
+//!
+//! Last, with a GPU, the stress pages (fixtures/html/stress: rounded boxes,
+//! rounded pictures, shadows, gradients, dotted and dashed borders, and all
+//! of them together, as first-party pages) scrolled two screens in
+//! [`STRESS_FRAMES`] frames, each frame's draw list built and drawn: the
+//! median frame, its CPU encoding and its GPU time, and the 90th percentile
+//! frame (the slowest are text met for the first time, shaped and uploaded).
+//! Their pictures get pixels as the desktop gives them once loaded. With
+//! `HTML_BENCH_SHOTS=DIR`, each page's last frame is saved there as a PNG.
+//!
+//! `--shaders` only makes the renderer, which compiles its shaders, and stops:
+//! with `QUAD_SHADER_NAMES=1` and, on the Pi, `V3D_DEBUG=shaderdb`, what each
+//! quad shader compiled to, threads included (see tools/pi-html-bench).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -42,14 +61,27 @@ use protocol::{NodeKind, SceneOp};
 use serde_json::{Value, json};
 
 const CORPUS: &[(&str, &str)] = &[
-    ("newsletter", include_str!("../../../simplehtml/tests/corpus/mail/newsletter.html")),
-    ("receipt", include_str!("../../../simplehtml/tests/corpus/mail/receipt.html")),
-    ("hybrid", include_str!("../../../simplehtml/tests/corpus/mail/hybrid.html")),
-    ("thread", include_str!("../../../simplehtml/tests/corpus/mail/thread.html")),
-    ("reply", include_str!("../../../simplehtml/tests/corpus/mail/reply.html")),
-    ("rtl", include_str!("../../../simplehtml/tests/corpus/mail/rtl.html")),
-    ("help", include_str!("../../../simplehtml/tests/corpus/help/sample.html")),
+    ("newsletter", include_str!("../../../../fixtures/html/corpus/mail/newsletter.html")),
+    ("receipt", include_str!("../../../../fixtures/html/corpus/mail/receipt.html")),
+    ("hybrid", include_str!("../../../../fixtures/html/corpus/mail/hybrid.html")),
+    ("thread", include_str!("../../../../fixtures/html/corpus/mail/thread.html")),
+    ("reply", include_str!("../../../../fixtures/html/corpus/mail/reply.html")),
+    ("rtl", include_str!("../../../../fixtures/html/corpus/mail/rtl.html")),
+    ("help", include_str!("../../../../fixtures/html/corpus/help/sample.html")),
 ];
+
+/// The stress pages: what each of the compositor's newer drawing features
+/// costs in bulk.
+const STRESS: &[(&str, &str)] = &[
+    ("corners", include_str!("../../../../fixtures/html/stress/corners.html")),
+    ("pictures", include_str!("../../../../fixtures/html/stress/pictures.html")),
+    ("shadows", include_str!("../../../../fixtures/html/stress/shadows.html")),
+    ("gradients", include_str!("../../../../fixtures/html/stress/gradients.html")),
+    ("borders", include_str!("../../../../fixtures/html/stress/borders.html")),
+    ("mixed", include_str!("../../../../fixtures/html/stress/mixed.html")),
+];
+/// Frames a stress page is scrolled in, two screens down.
+const STRESS_FRAMES: usize = 40;
 
 /// The view a page is laid out and drawn in: Mail's reading pane.
 const WIDTH: f32 = 600.0;
@@ -131,6 +163,8 @@ where
 fn main() {
     let mut runs = 7;
     let mut trace = false;
+    let mut threads = 0;
+    let mut shaders = false;
     let mut only: Vec<String> = Vec::new();
     let mut dirs: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -140,9 +174,13 @@ fn main() {
             "--email" => only.push(args.next().expect("--email NAME")),
             "--dir" => dirs.push(args.next().expect("--dir DIR")),
             "--trace" => trace = true,
+            "--shaders" => shaders = true,
+            "--threads" => {
+                threads = args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0).expect("--threads N")
+            }
             other => {
                 eprintln!(
-                    "usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... [--trace] (not {other})"
+                    "usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... [--trace] [--threads N] [--shaders] (not {other})"
                 );
                 std::process::exit(2);
             }
@@ -158,6 +196,9 @@ fn main() {
             None
         }
     };
+    if shaders {
+        return;
+    }
     // Emails of one's own (`--dir`, every .html in it): kept out of the repo.
     let mut own: Vec<(String, String)> = Vec::new();
     for dir in &dirs {
@@ -187,9 +228,9 @@ fn main() {
 
     println!("median of {runs} runs, in ms; layout at {WIDTH} px wide unless it says {NARROW}\n");
     println!(
-        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | resized | live | a11y | draw |"
+        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | first screen | layout warm | layout {NARROW} | resized | live | a11y | draw |"
     );
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
     let mut work = Vec::new();
     for &(name, src) in &pages {
@@ -212,6 +253,25 @@ fn main() {
         let cold = median(runs, || {
             let mut cache = html::Cache::default();
             drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut Default::default()));
+        });
+        // First screen: cold too, but laid out only down to a screenful below
+        // the view, as a page's first layout is (#1045); the rest follows a
+        // frame later.
+        let first = median(runs, || {
+            let mut cache = html::Cache::default();
+            let mut kept = Default::default();
+            let at = html::fitting_width(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut kept);
+            let until = 2.0 * LIVE_VIEW * at / WIDTH;
+            drop(html::lay_out_until(
+                &parsed,
+                at,
+                WIDTH,
+                until,
+                &|_| None,
+                &mut fonts,
+                &mut cache,
+                &mut kept,
+            ));
         });
         let mut cache = html::Cache::default();
         let fresh = || simplehtml::layout::Intrinsics::default();
@@ -263,13 +323,14 @@ fn main() {
             })
         });
         println!(
-            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             src.len() as f64 / 1024.0,
             json.len() as f64 / 1024.0,
             normalize.map_or("-".into(), ms),
             ms(to_json),
             ms(parse),
             ms(cold),
+            ms(first),
             ms(warm),
             ms(narrow),
             ms(resized),
@@ -299,11 +360,132 @@ fn main() {
             used as f64 * 100.0 / budget as f64
         );
     }
+    if threads > 0 {
+        threaded::run(&pages, runs, threads, &mut fonts);
+    }
     if trace {
         trace_steps(&pages, &mut fonts);
     }
+    if let Some(gpu) = gpu.as_mut() {
+        stress(gpu);
+    }
     if let Some(mb) = peak_mb() {
         println!("\npeak memory: {mb:.0} MB");
+    }
+}
+
+/// Times each [`STRESS`] page scrolled two screens, a frame at a time, as a
+/// scroll view in a window redraws it, and prints a table of them.
+fn stress(gpu: &mut Offscreen) {
+    use compositor::image::Image;
+
+    const VIEW: u64 = 2;
+    /// A frame's time, its encoding and GPU times, items, and pixels if kept.
+    type Frame = (Duration, Duration, Duration, usize, Vec<u8>);
+    let shots = std::env::var("HTML_BENCH_SHOTS").ok();
+    if let Some(dir) = &shots {
+        std::fs::create_dir_all(dir).expect("HTML_BENCH_SHOTS is a folder");
+    }
+    let props = |v: Value| v.as_object().unwrap().clone();
+    // A picture's pixels: a 300 x 200 gradient, like a photo's worth of texels.
+    let picture = Arc::new(Image {
+        width: 300,
+        height: 200,
+        rgba: (0..200u32)
+            .flat_map(|y| {
+                (0..300u32).flat_map(move |x| [(x * 255 / 300) as u8, (y * 255 / 200) as u8, 160, 255])
+            })
+            .collect(),
+    });
+    println!(
+        "\nstress pages, first-party, scrolled two screens in {STRESS_FRAMES} frames {WIDTH} x {SCREEN_H}: \
+         medians in ms, and the 90th percentile frame\n"
+    );
+    println!("| stress page | items | frame | encode | gpu | p90 |");
+    println!("|---|---:|---:|---:|---:|---:|");
+    for &(name, html) in STRESS {
+        let limits = simplehtml::Limits {
+            link_schemes: &protocol::HTML_LINK_SCHEMES,
+            image_schemes: &protocol::HTML_IMAGE_SCHEMES,
+            ..simplehtml::Limits::of(simplehtml::Profile::FirstParty)
+        };
+        let doc = simplehtml::normalize_profile_with(html, simplehtml::Profile::FirstParty, &limits);
+        // Each picture by its name (as `html::image_cid` gives it), loaded.
+        let (mut images, mut sizes) = (serde_json::Map::new(), serde_json::Map::new());
+        for n in &doc.nodes {
+            if let simplehtml::Kind::Image(simplehtml::Image {
+                src:
+                    simplehtml::ImageSrc::Cid(c)
+                    | simplehtml::ImageSrc::Relative(c)
+                    | simplehtml::ImageSrc::Remote(c),
+                ..
+            }) = &n.kind
+            {
+                let cid = c.to_ascii_lowercase();
+                let hash = cid.trim_start_matches("blob:").to_string();
+                images.insert(cid.clone(), json!(hash));
+                sizes.insert(cid, json!([picture.width, picture.height]));
+            }
+        }
+        let doc = serde_json::to_value(doc).unwrap();
+        let mut scene = Scene::new();
+        scene.apply_all([
+            SceneOp::Create {
+                id: 1,
+                kind: NodeKind::Vstack,
+                props: props(json!({"x": 0, "y": 0, "w": WIDTH, "h": SCREEN_H})),
+            },
+            SceneOp::Insert { parent: ROOT, child: 1, index: usize::MAX },
+            SceneOp::Create { id: VIEW, kind: NodeKind::Scroll, props: props(json!({"grow": 1})) },
+            SceneOp::Insert { parent: 1, child: VIEW, index: usize::MAX },
+            SceneOp::Create {
+                id: 3,
+                kind: NodeKind::Html,
+                props: props(json!({"doc": doc, "firstParty": true, "images": images, "_sizes": sizes})),
+            },
+            SceneOp::Insert { parent: VIEW, child: 3, index: usize::MAX },
+        ]);
+        let mut layout = Layout::new(compositor::fonts::ui_only());
+        let mut frame = |y: f32, scene: &mut Scene, layout: &mut Layout| {
+            scene.apply(SceneOp::Set { id: VIEW, props: props(json!({ "_scroll": y })) });
+            let t = Instant::now();
+            layout.run(scene);
+            let mut list = scene.draw_list();
+            let mut items = 0;
+            for layer in &mut list.layers {
+                items += layer.items();
+                for i in &mut layer.images {
+                    i.pixels = Some(picture.clone());
+                }
+            }
+            let mut rows = Vec::new();
+            gpu.render(&list, 1.0, Rgba([255, 255, 255, 255]), None, |row| {
+                if shots.is_some() {
+                    rows.extend_from_slice(row)
+                }
+            })
+            .expect("renders");
+            (t.elapsed(), gpu.timing.encode, gpu.timing.gpu, items, rows)
+        };
+        // Once, so the fonts' glyphs and the pictures are on the GPU, as in a
+        // window that's been showing the page.
+        frame(0.0, &mut scene, &mut layout);
+        let mut times: Vec<Frame> = (1..=STRESS_FRAMES)
+            .map(|f| frame(2.0 * SCREEN_H as f32 * f as f32 / STRESS_FRAMES as f32, &mut scene, &mut layout))
+            .collect();
+        if let (Some(dir), Some(last)) = (&shots, times.last()) {
+            let shot =
+                compositor::headless::Image { width: WIDTH as u32, height: SCREEN_H, pixels: last.4.clone() };
+            shot.save_png(&std::path::Path::new(dir).join(format!("{name}.png"))).expect("saves the frame");
+        }
+        let items = times.iter().map(|t| t.3).max().unwrap_or(0);
+        let mut at = |k: fn(&Frame) -> Duration, q: f32| {
+            times.sort_by_key(k);
+            k(&times[((times.len() - 1) as f32 * q).round() as usize])
+        };
+        let (total, p90) = (at(|t| t.0, 0.5), at(|t| t.0, 0.9));
+        let (encode, on_gpu) = (at(|t| t.1, 0.5), at(|t| t.2, 0.5));
+        println!("| {name} | {items} | {} | {} | {} | {} |", ms(total), ms(encode), ms(on_gpu), ms(p90));
     }
 }
 
@@ -343,5 +525,250 @@ fn trace_steps(pages: &[(&str, &str)], fonts: &mut glyphon::FontSystem) {
             .map(|n| t.get(n).map_or("-".into(), |(calls, d)| format!("{} ({calls})", ms(*d))))
             .collect();
         println!("| {name} | {} |", cells.join(" | "));
+    }
+}
+
+/// The threading research's prototypes (#480): not how the compositor works
+/// today, but what each would save on this machine.
+mod threaded {
+    use std::collections::HashSet;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    use compositor::html;
+    use simplehtml::layout::{self as hl, Measure};
+
+    use super::{LIVE_VIEW, WIDTH, median, ms, peak_mb};
+
+    /// Records the words layout asks to measure, giving them the fixed
+    /// stand-in's widths.
+    #[derive(Default)]
+    struct Recorder {
+        seen: HashSet<(String, u8, u32, u16, bool)>,
+        words: Vec<(String, hl::Font)>,
+    }
+
+    impl Measure for Recorder {
+        fn width(&mut self, text: &str, font: &hl::Font) -> f32 {
+            let key = (text.to_owned(), font.family as u8, font.size.to_bits(), font.weight, font.italic);
+            if self.seen.insert(key) {
+                self.words.push((text.to_owned(), *font));
+            }
+            hl::FixedMeasure.width(text, font)
+        }
+    }
+
+    /// The words a layout of `doc` at `WIDTH` measures.
+    fn words_of(doc: &simplehtml::Doc) -> Vec<(String, hl::Font)> {
+        let mut r = Recorder::default();
+        drop(hl::layout(doc, WIDTH, &mut r, &|_| None));
+        r.words
+    }
+
+    /// Measures `words` on as many threads as there are `fonts`, each in a
+    /// cache of its own, and gives one cache with them all.
+    fn measure_parallel(fonts: &mut [glyphon::FontSystem], words: &[(String, hl::Font)]) -> html::Cache {
+        let n = fonts.len();
+        let chunk = words.len().div_ceil(n).max(1);
+        let caches: Vec<html::Cache> = std::thread::scope(|s| {
+            let handles: Vec<_> = fonts
+                .iter_mut()
+                .zip(words.chunks(chunk))
+                .map(|(fonts, part)| {
+                    s.spawn(move || {
+                        let mut cache = html::Cache::default();
+                        cache.measure_all(fonts, part);
+                        cache
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let mut all = html::Cache::default();
+        for c in caches {
+            all.merge(c);
+        }
+        all
+    }
+
+    /// A layout thread with fonts and a word cache of its own: it lays a
+    /// page out live (down to a screenful below the view), as the compositor
+    /// would while a window is resized, and sends it back.
+    struct Worker {
+        to: mpsc::Sender<(Arc<simplehtml::Doc>, f32)>,
+        back: mpsc::Receiver<html::Laid>,
+    }
+
+    impl Worker {
+        fn new() -> Worker {
+            let (to, from_main) = mpsc::channel::<(Arc<simplehtml::Doc>, f32)>();
+            let (to_main, back) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut fonts = compositor::fonts::ui_only();
+                let mut cache = html::Cache::default();
+                let mut kept = (None::<Arc<simplehtml::Doc>>, hl::Intrinsics::default());
+                for (doc, w) in from_main {
+                    if !kept.0.as_ref().is_some_and(|d| Arc::ptr_eq(d, &doc)) {
+                        kept = (Some(doc.clone()), Default::default());
+                    }
+                    let at = html::fitting_width(&doc, w, &|_| None, &mut fonts, &mut cache, &mut kept.1);
+                    let until = 2.0 * LIVE_VIEW * at / w;
+                    let laid = html::lay_out_until(
+                        &doc,
+                        at,
+                        w,
+                        until,
+                        &|_| None,
+                        &mut fonts,
+                        &mut cache,
+                        &mut kept.1,
+                    )
+                    .fitted(w);
+                    if to_main.send(laid).is_err() {
+                        break;
+                    }
+                }
+            });
+            Worker { to, back }
+        }
+
+        /// Sends `doc` to be laid out `w` wide and waits for it.
+        fn lay_out(&self, doc: &Arc<simplehtml::Doc>, w: f32) -> html::Laid {
+            self.to.send((doc.clone(), w)).unwrap();
+            self.back.recv().unwrap()
+        }
+    }
+
+    pub fn run(pages: &[(&str, &str)], runs: usize, threads: usize, fonts: &mut glyphon::FontSystem) {
+        let before = peak_mb();
+        let made = Instant::now();
+        let mut pool: Vec<glyphon::FontSystem> = (0..threads).map(|_| compositor::fonts::ui_only()).collect();
+        let made = made.elapsed();
+        println!(
+            "\nthreading prototypes (#480), {threads} threads; median of {runs} runs, in ms\n\n\
+             {threads} more FontSystems took {} ms to make{}.\n",
+            ms(made),
+            match (before, peak_mb()) {
+                (Some(a), Some(b)) => format!(", peak memory {a:.0} -> {b:.0} MB"),
+                _ => String::new(),
+            }
+        );
+        println!(
+            "| page | words | layout cold | find words | measure on {threads} | layout after | cold on {threads} | cold, shipped | live | live on worker |"
+        );
+        println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+        // What the compositor does now (#1038): its pool, made once and kept.
+        let mut shipped_pool = None;
+        let worker = Worker::new();
+        let docs: Vec<Arc<simplehtml::Doc>> = pages
+            .iter()
+            .map(|(_, src)| {
+                Arc::new(if src.trim_start().starts_with('{') {
+                    serde_json::from_str(src).expect("a simplehtml tree")
+                } else {
+                    simplehtml::normalize(src)
+                })
+            })
+            .collect();
+        for ((name, _), doc) in pages.iter().zip(&docs) {
+            let cold = median(runs, || {
+                let mut cache = html::Cache::default();
+                drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut cache, &mut Default::default()));
+            });
+            let words = words_of(doc);
+            let find = median(runs, || drop(words_of(doc)));
+            // Measured on the threads, each run in fresh caches (but the
+            // threads' fonts kept, as a pool's would be).
+            let measure = median(runs, || drop(measure_parallel(&mut pool, &words)));
+            let mut cache = measure_parallel(&mut pool, &words);
+            let after = {
+                // Each run in a copy of the measured cache: measure again,
+                // then time only the layout.
+                let mut times: Vec<Duration> = (0..runs)
+                    .map(|_| {
+                        let mut c = measure_parallel(&mut pool, &words);
+                        let t = Instant::now();
+                        drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut c, &mut Default::default()));
+                        t.elapsed()
+                    })
+                    .collect();
+                times.sort();
+                times[times.len() / 2]
+            };
+            drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut cache, &mut Default::default()));
+            let total = median(runs, || {
+                let ws = words_of(doc);
+                let mut c = measure_parallel(&mut pool, &ws);
+                drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut c, &mut Default::default()));
+            });
+            // As the compositor lays out a new page: words listed by
+            // `layout::words` and measured ahead if there are enough.
+            let shipped = median(runs, || {
+                let mut c = html::Cache::default();
+                c.measure_ahead(&mut shipped_pool, fonts, doc, WIDTH);
+                drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut c, &mut Default::default()));
+            });
+            // Live, inline (as today) and on the worker, the worker warmed
+            // first as a page already open would be.
+            let mut kept = hl::Intrinsics::default();
+            drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut cache, &mut kept));
+            let mut step = 0;
+            let live = median(runs, || {
+                step += 1;
+                let w = WIDTH - (step % 2) as f32 * 7.0;
+                let at = html::fitting_width(doc, w, &|_| None, fonts, &mut cache, &mut kept);
+                let until = 2.0 * LIVE_VIEW * at / w;
+                drop(
+                    html::lay_out_until(doc, at, w, until, &|_| None, fonts, &mut cache, &mut kept).fitted(w),
+                );
+            });
+            drop(worker.lay_out(doc, WIDTH));
+            let mut step = 0;
+            let on_worker = median(runs, || {
+                step += 1;
+                drop(worker.lay_out(doc, WIDTH - (step % 2) as f32 * 7.0));
+            });
+            println!(
+                "| {name} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                words.len(),
+                ms(cold),
+                ms(find),
+                ms(measure),
+                ms(after),
+                ms(total),
+                ms(shipped),
+                ms(live),
+                ms(on_worker)
+            );
+        }
+        // Normalizing the pages as one batch: in turn, and on the threads.
+        let sources: Vec<&str> =
+            pages.iter().map(|(_, s)| *s).filter(|s| !s.trim_start().starts_with('{')).collect();
+        let one = median(runs, || {
+            for s in &sources {
+                drop(simplehtml::normalize(s));
+            }
+        });
+        let many = median(runs, || {
+            let next = AtomicUsize::new(0);
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(|| {
+                        while let Some(s) = sources.get(next.fetch_add(1, Ordering::Relaxed)) {
+                            drop(simplehtml::normalize(s));
+                        }
+                    });
+                }
+            });
+        });
+        println!(
+            "\nnormalizing all {} pages as a batch: {} ms in turn, {} ms on {threads} threads ({:.2}x)",
+            sources.len(),
+            ms(one),
+            ms(many),
+            one.as_secs_f64() / many.as_secs_f64()
+        );
     }
 }

@@ -146,40 +146,86 @@ fn erfApprox(x: f32) -> f32 {
   return s * y;
 }
 
-// ---- blur (single-pass golden-angle disk, 64 taps: too slow for a Pi at window size) --
+// ---- blur -----------------------------------------------------------------
+// A Gaussian (sigma about 0.41 of the radius) over the source or the backdrop.
+// When an effect blurs with one `P.` param as the radius, as every built-in one
+// does, the runner blurs the picture ahead of the effect at reduced size and keeps
+// it (blur.wgsl), and blurSrc and blurBg read it once: `FAST_BLUR_SRC` and
+// `FAST_BLUR_BG`, which the runner puts before the prelude. Otherwise they take the
+// 64-tap golden-angle disk below, 64 reads a pixel: too slow for a Pi at window size.
+@group(3) @binding(2) var blur_src: texture_2d<f32>;
+@group(3) @binding(3) var blur_bg: texture_2d<f32>;
+// Target uv to each blurred picture's uv: (uv - xy) * zw.
+struct BlurMap { src: vec4f, bg: vec4f };
+@group(3) @binding(4) var<uniform> blurMap: BlurMap;
+
+// The disk's taps, worked out once: x, y in units of the radius, and the weight
+// (exp(-2 r^2), normalized). shader.rs's tests check them against the formula.
+const DISK = array<vec3f, 64>(
+  vec3f(0.032030, 0.082381, 0.0355823), vec3f(-0.137291, -0.067739, 0.0344876),
+  vec3f(0.189765, -0.055242, 0.0334265), vec3f(-0.121412, 0.199867, 0.0323981),
+  vec3f(-0.051573, -0.260101, 0.0314013), vec3f(0.236281, 0.173519, 0.0304352),
+  vec3f(-0.316825, 0.034416, 0.0294988), vec3f(0.225973, -0.257145, 0.0285912),
+  vec3f(0.007530, 0.364357, 0.0277115), vec3f(-0.266065, -0.278652, 0.0268589),
+  vec3f(0.404141, 0.027066, 0.0260326), vec3f(-0.331003, 0.264811, 0.0252316),
+  vec3f(0.067969, -0.436684, 0.0244553), vec3f(0.254463, 0.382343, 0.0237029),
+  vec3f(-0.462122, -0.114043, 0.0229737), vec3f(0.431956, -0.235800, 0.0222668),
+  vec3f(-0.164286, 0.480440, 0.0215818), vec3f(-0.209466, -0.479126, 0.0209178),
+  vec3f(0.491569, 0.217768, 0.0202742), vec3f(-0.523158, 0.176048, 0.0196504),
+  vec3f(0.273598, -0.495436, 0.0190458), vec3f(0.136122, 0.563390, 0.0184599),
+  vec3f(-0.491994, -0.330914, 0.0178919), vec3f(0.599198, -0.090273, 0.0173414),
+  vec3f(-0.388870, 0.481241, 0.0168079), vec3f(-0.039107, -0.630006, 0.0162908),
+  vec3f(0.463224, 0.446639, 0.0157896), vec3f(-0.655292, -0.016742, 0.0153038),
+  vec3f(0.503411, -0.438052, 0.0148329), vec3f(-0.076610, 0.674588, 0.0143766),
+  vec3f(-0.405897, -0.558399, 0.0139342), vec3f(0.687490, 0.139804, 0.0135055),
+  vec3f(-0.610841, 0.366996, 0.0130900), vec3f(0.205604, -0.693660, 0.0126873),
+  vec3f(0.321650, 0.660003, 0.0122969), vec3f(-0.692828, -0.273270, 0.0119186),
+  vec3f(0.705189, -0.270225, 0.0115519), vec3f(-0.342041, 0.684796, 0.0111965),
+  vec3f(-0.213149, -0.745741, 0.0108520), vec3f(0.669439, 0.411144, 0.0105181),
+  vec3f(-0.781050, 0.150909, 0.0101945), vec3f(0.479800, -0.646707, 0.0098808),
+  vec3f(0.084049, 0.810554, 0.0095768), vec3f(-0.616626, -0.547230, 0.0092822),
+  vec3f(0.833750, -0.013163, 0.0089966), vec3f(-0.612660, 0.579297, 0.0087198),
+  vec3f(0.061107, -0.850193, 0.0084515), vec3f(0.534899, 0.675330, 0.0081915),
+  vec3f(-0.859504, -0.138079, 0.0079395), vec3f(0.734499, -0.483682, 0.0076952),
+  vec3f(-0.217034, 0.861370, 0.0074585), vec3f(-0.425969, -0.789454, 0.0072290),
+  vec3f(0.855552, 0.297225, 0.0070066), vec3f(-0.839513, 0.362153, 0.0067910),
+  vec3f(0.377883, -0.841883, 0.0065821), vec3f(0.292694, 0.884035, 0.0063796),
+  vec3f(-0.820272, -0.458221, 0.0061833), vec3f(0.922423, -0.218112, 0.0059930),
+  vec3f(-0.537447, 0.790704, 0.0058087), vec3f(-0.138989, -0.954133, 0.0056299),
+  vec3f(0.753245, 0.614764, 0.0054567), vec3f(-0.978676, 0.055959, 0.0052888),
+  vec3f(0.689383, -0.708035, 0.0051261), vec3f(-0.030298, 0.995625, 0.0049684)
+);
 fn blurTex(t: texture_2d<f32>, uv: vec2f, r: vec2f) -> vec4f {
   if (max(r.x, r.y) <= 0.0) { return premul(textureSampleLevel(t, samp, uv, 0.0)); }
   var acc = vec4f(0.0);
-  var wsum = 0.0;
   for (var i = 0u; i < 64u; i++) {
-    let fi = f32(i) + 0.5;
-    let rr = sqrt(fi / 64.0);
-    let a = fi * 2.39996323;
-    let o = vec2f(cos(a), sin(a)) * rr;
-    let w = exp(-rr * rr * 2.0);
-    acc += premul(textureSampleLevel(t, samp, uv + o * r, 0.0)) * w;
-    wsum += w;
+    let k = DISK[i];
+    acc += premul(textureSampleLevel(t, samp, uv + k.xy * r, 0.0)) * k.z;
   }
-  return acc / wsum;
+  return acc;
 }
 // The same disk over the source, through src, so the padding blurs in clear.
-fn blurSrc(uv: vec2f, radiusCss: f32) -> vec4f {
-  let r = cssToUV(vec2f(radiusCss));
-  if (radiusCss <= 0.0) { return src(uv); }
+fn blurSrcDisk(uv: vec2f, r: vec2f) -> vec4f {
   var acc = vec4f(0.0);
-  var wsum = 0.0;
   for (var i = 0u; i < 64u; i++) {
-    let fi = f32(i) + 0.5;
-    let rr = sqrt(fi / 64.0);
-    let a = fi * 2.39996323;
-    let o = vec2f(cos(a), sin(a)) * rr;
-    let w = exp(-rr * rr * 2.0);
-    acc += src(uv + o * r) * w;
-    wsum += w;
+    let k = DISK[i];
+    acc += src(uv + k.xy * r) * k.z;
   }
-  return acc / wsum;
+  return acc;
 }
-fn blurBg(suv: vec2f, radiusCss: f32) -> vec4f { return blurTex(backdrop, suv, vec2f(radiusCss) * displayScale() / screenRes()); }
+fn blurSrc(uv: vec2f, radiusCss: f32) -> vec4f {
+  if (radiusCss <= 0.0) { return src(uv); }
+  if (FAST_BLUR_SRC) { return textureSampleLevel(blur_src, backdrop_samp, (uv - blurMap.src.xy) * blurMap.src.zw, 0.0); }
+  return blurSrcDisk(uv, cssToUV(vec2f(radiusCss)));
+}
+fn blurBg(suv: vec2f, radiusCss: f32) -> vec4f {
+  // (Each path returns without the disk, so an effect made ahead has no loop.)
+  if (FAST_BLUR_BG) {
+    if (radiusCss <= 0.0) { return bgScreen(suv); }
+    return textureSampleLevel(blur_bg, backdrop_samp, (suv - blurMap.bg.xy) * blurMap.bg.zw, 0.0);
+  }
+  return blurTex(backdrop, suv, vec2f(radiusCss) * displayScale() / screenRes());
+}
 
 // The image pipeline draws the result, and it takes straight alpha.
 @fragment

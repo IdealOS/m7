@@ -1,0 +1,133 @@
+# Ideal OS Companion
+
+The to-dos, notes, photos, PDFs, music and videos of an IdealOS device, on a Mac,
+synced through the vault's backup server. `docs/companion-app.md` has what comes next, and
+`docs/todo-sync-proposal.md` how sync came about. A Tauri app: the window is
+React, and the Rust side is IdealOS's own code.
+
+It used to be IdealOS To-Do. It keeps that app's identifier (`org.idealos.todo`),
+database and Keychain item, so it's still joined to the vault. It installs beside
+the old app rather than over it: quit and delete `IdealOS To-Do.app`, so the two
+never use the database at once.
+
+- **The database** is `db::Store` (SQLite and Loro), the code the device runs,
+  in `~/Library/Application Support/org.idealos.todo/todo.db`.
+- **Sync** is backupd's round (`offsite::sync::sync_once`): this Mac is one more
+  device in the vault. It syncs `Todo`, `Project`, `Area`, `TextDocument`
+  (note), `SentFile` and the library's documents every minute, and two seconds after a change
+  made here.
+  `sync.json`, beside the database, has how far through the vault it is and the
+  types it was syncing: when one is added, it reads the vault again from the start.
+- **Joining** takes the backup server's address, an invite from the server's
+  owner (`backup-server invite VAULT --name mac`) and the recovery code the
+  device showed when it set up off-site backup. The vault's keys go in the login
+  Keychain (`org.idealos.todo`).
+- **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the IdealOS
+  Todo app's own, `apps/todo/src/todo.ts`, imported from the repo.
+- **Notes** are the Editor's documents. Typing goes to the database as small
+  splices (`src/noteStore.ts`), so edits made on two devices merge. Each says what
+  text it was made to, and the core refuses it if sync has changed that text; the
+  window then merges the two (`src/merge.ts`) and works it out again. The caret
+  stays by the text it was next to. They need the device's Sync notes switch on
+  (Settings). Files the Editor opened from a server are left out: the device writes an
+  edit to one back to the server.
+- **A note's text** is a CodeMirror editor (`src/NoteBody.tsx`). Markdown and code are
+  monospaced, and styled as they're typed, as the Editor styles them
+  (`src/noteStyle.ts`). A change that syncs in isn't part of its undo history, so undo
+  takes back only what was typed here.
+- **Tags** are changed from what the note has in the database at that moment
+  (`src/noteStore.ts`), and the database merges tags changed on two devices. A tag added
+  on both is there twice, so it's shown once (`apps/editor/src/tags.ts`).
+- **The library** is the device's `Document` (PDF), `Image`, `Album`, `Video`, `Sound`,
+  `Track` and `Playlist` documents, to look at but not change. Sync brings them without
+  their files, and `files.db` keeps where the vault has each. A file is downloaded when
+  it's asked for, into `~/Library/Caches/org.idealos.todo/library`: up to 2 GB, the least
+  recently used going first (`src-tauri/src/cache.rs`). Pictures reach the window through
+  the `library:` scheme, which serves only pictures, by hash. A file opens in its Mac app
+  as a read-only copy, and only if its bytes are a kind the app knows (`media.rs`).
+- **Queries** are SQL over views of the documents (`crates/db/src/sql.rs`), and can read
+  nothing else. They stop after five seconds.
+- **Devices** lends this Mac's mouse and keyboard to a device of the same vault, straight
+  over the home network (`src-tauri/src/control`, `docs/companion-app.md` section 5). What
+  was chosen is in `control.json`, and the key this Mac is known by is in the Keychain, as
+  the account `computer`. macOS asks for the Accessibility permission, and in the bundled
+  app for the local network.
+- **Sending files** (`src-tauri/src/send.rs`): one dropped on the window or the Dock icon,
+  or picked, is copied to `outbox/` beside the database, and a `SentFile` document says
+  it's on its way. It goes to the backup server like any synced file; the device imports
+  it and deletes the document, or says in it why it couldn't. Only the Rust side sees where
+  files are: the window can't name one to send. The device takes them in with
+  Import files sent from my other computers on (Settings › Backup).
+- **Completed to-dos** stay ticked in their lists until the day ends, then move
+  to the Logbook. That's one of the shared rules.
+
+## Building
+
+It builds on its own, outside the repo's Cargo workspace and pnpm workspace, so
+Tauri and WebKit stay out of IdealOS's builds.
+
+```sh
+npm install
+npm run tauri build     # src-tauri/target/release/bundle/macos/Ideal OS Companion.app
+npm run tauri dev       # the app, reloading the window as it changes
+npm run dev             # the window alone in a browser, with samples in memory
+```
+
+## Checks
+
+```sh
+npm run typecheck && npm run lint && npm test
+(cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings)
+```
+
+`src-tauri/tests/sync.rs` runs a real backup server: a device sets up a vault,
+this app's core joins it with the recovery code, and to-dos and notes go both ways.
+`tests/library.rs` does the same for the library and its files, and `tests/send.rs` for
+files sent to the device. To time the first sync
+of 3,000 documents:
+
+```sh
+(cd src-tauri && cargo test --release --test library first_sync -- --ignored --nocapture)
+```
+
+The Rust crate stays on Tauri 2.12 (the newest for the repo's Rust 1.90), so the
+npm packages are pinned to 2.12 to match.
+
+## On an iPhone (an experiment)
+
+The iPhone build has to-dos only (`TYPES` in `src-tauri/src/core.rs`), and keeps the
+name IdealOS To-Do (`tauri.ios.conf.json`), until notes have been tried on the Mac.
+
+The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
+`tauri ios init` (change `project.yml`, not the `.xcodeproj` it generates). It
+needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
+(`aarch64-apple-ios` for a real iPhone).
+
+A window under 640 pixels wide, narrower than the Mac's can be, gets the phone's
+layout: one screen at a time, the lists, a list, or a to-do. `npm run dev` shows it
+in a narrow browser window.
+
+```sh
+npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simulator
+```
+
+To try it without a real vault, run a throwaway one. It prints what the join form
+asks for, shows the pretend device's to-dos and notes, and makes a to-do of each line
+you type (a line starting with `note ` goes at the top of its note instead). It has a
+few made-up photos, a PDF and a sound too, and a pretend device to lend the mouse and
+keyboard to, which says what it's given:
+
+```sh
+(cd src-tauri && cargo run --example test-vault -- /tmp/test-vault)
+```
+
+That server speaks plain http, which the app refuses. Only a debug build started
+with `IDEALOS_TODO_ALLOW_HTTP=1` allows it; in the simulator, that's
+`SIMCTL_CHILD_IDEALOS_TODO_ALLOW_HTTP=1 xcrun simctl launch booted org.idealos.todo`.
+On your own Mac, also set `IDEALOS_TODO_DIR` to a throwaway folder: without it, a debug
+build shares the installed app's database and Keychain item. With it, the database
+goes there and the vault's keys stay in memory, so it asks to join each time.
+
+```sh
+IDEALOS_TODO_DIR=/tmp/test-app IDEALOS_TODO_ALLOW_HTTP=1 npm run tauri dev
+```

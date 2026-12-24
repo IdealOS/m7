@@ -7,14 +7,22 @@
 .day-out { background: var(--surface-alt); }
 .day-chosen { background: var(--selection); }
 .day-num { background: transparent; border-width: 0; border-radius: 999px; }
+.day-num:hover { background: var(--control-hover); }
+.day-num:pressed { background: var(--control-pressed); }
 .day-today { background: var(--accent); color: #ffffff; }
+.day-today:hover { background: var(--accent-hover); }
+.day-today:pressed { background: var(--accent-pressed); }
 .event-chip { border-width: 0; border-radius: 4px; }
 .err { color: var(--danger); }
 .timeline { border-top: 1px solid var(--control-border); }
 .col { border-left: 1px solid var(--control-border); }
 .col-today { background: var(--surface-alt); }
 .slot { background: transparent; border-width: 0; border-top: 1px solid var(--control-border); border-radius: 0; }
+.slot:hover { background: var(--control-hover); }
+.slot:pressed { background: var(--control-pressed); }
 .block { border-width: 0; border-radius: 4px; }
 .block-open { border-width: 2px; border-color: var(--text); }
 .col-head { background: transparent; border-width: 0; }
+.col-head:hover { background: var(--control-hover); }
+.col-head:pressed { background: var(--control-pressed); }
 .col-head-today { color: var(--accent); font-weight: bold; }

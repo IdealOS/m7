@@ -1,21 +1,7 @@
 //! What a file is, by its name, and what can be read from its first bytes: an
 //! image's size, and whether a PDF is one.
 
-use protocol::import::Kind;
-
-/// The kind of file `name` is, by its extension.
-pub fn kind_of(name: &str) -> Kind {
-    match extension(name).as_str() {
-        "txt" | "text" | "md" | "markdown" => Kind::Text,
-        "png" | "jpg" | "jpeg" | "gif" | "heic" | "heif" | "webp" => Kind::Image,
-        "mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "aiff" | "aif" | "alac" => {
-            Kind::Audio
-        }
-        "pdf" => Kind::Pdf,
-        "mp4" | "m4v" | "mov" | "mkv" => Kind::Video,
-        _ => Kind::Other,
-    }
-}
+pub use protocol::import::kind_of;
 
 /// Whether a file starting with `head` is a PDF: `%PDF-` in its first 1,024
 /// bytes, where readers look for it (some writers put junk before it).
@@ -23,9 +9,14 @@ pub fn is_pdf(head: &[u8]) -> bool {
     head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-")
 }
 
-/// A text file's format: Markdown for `.md`, plain otherwise.
+/// A text file's format: Markdown for `.md`, XML for `.opml` (a subscription
+/// list, which Feeds offers to import), plain otherwise.
 pub fn text_format(name: &str) -> &'static str {
-    if matches!(extension(name).as_str(), "md" | "markdown") { "markdown" } else { "plain" }
+    match extension(name).as_str() {
+        "md" | "markdown" => "markdown",
+        "opml" => "xml",
+        _ => "plain",
+    }
 }
 
 /// An image's MIME type, by its extension.
@@ -110,12 +101,16 @@ pub fn image_size(head: &[u8]) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use protocol::import::Kind;
+
     use super::*;
 
     #[test]
     fn files_are_known_by_their_extension() {
         assert_eq!(kind_of("Notes.MD"), Kind::Text);
         assert_eq!(kind_of("a.txt"), Kind::Text);
+        assert_eq!(kind_of("Subscriptions.OPML"), Kind::Text);
+        assert_eq!(text_format("Subscriptions.opml"), "xml");
         assert_eq!(kind_of("IMG_0001.JPG"), Kind::Image);
         assert_eq!(kind_of("song.flac"), Kind::Audio);
         assert_eq!(kind_of("Manual.PDF"), Kind::Pdf);

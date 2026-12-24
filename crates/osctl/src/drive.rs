@@ -1,4 +1,4 @@
-//! `osctl inspect click|type|key|scroll|drag|move`: drive the desktop as a
+//! `osctl inspect click|type|key|action|scroll|drag|move`: drive the desktop as a
 //! person would, through the compositor's `inspect_input` (only a compositor
 //! started with `--inject` takes it: hosted, or on a device whose dev
 //! `/data/session.conf` adds it).
@@ -7,14 +7,19 @@
 //! from that window's top-left corner (its frame's, title bar included). A click
 //! can also aim at a node: `--node N` (as `inspect tree` numbers them) or
 //! `--text T`, the node whose text, label or title is T (or, failing that,
-//! contains it), clicked in the middle of what's visible of it. Each command
+//! contains it), clicked in the middle of what's visible of it.
+//!
+//! `action ID` asks for an action (`undo`, `close-window`, `mail.archive`) whatever
+//! its keys are, so a script keeps working when they change. It says who did it, and
+//! for closing and quitting what the app answered; that nothing did it is an error.
+//! Each command
 //! waits `--settle MS` (150 unless told) after the compositor's answer, so an app
 //! has drawn what the input changed before a following `osctl screenshot`.
 
 use bus_client::Client;
 use protocol::scene::{
-    InputButton, InputEvent, InputMods, InspectInputParams, InspectInputResult, InspectNode, InspectRect,
-    InspectTreeParams, InspectTreeResult, SERVICE, method,
+    ActionBy, ActionDone, CloseOutcome, InputButton, InputEvent, InputMods, InspectInputParams,
+    InspectInputResult, InspectNode, InspectRect, InspectTreeParams, InspectTreeResult, SERVICE, method,
 };
 use serde_json::Value;
 
@@ -52,13 +57,14 @@ pub enum Action {
     Move { target: Target },
     Type { text: String },
     Key { key: String, mods: Option<InputMods> },
+    Do { action: String },
     Scroll { dx: f32, dy: f32, at: Option<Target> },
     Drag { from: Target, to: Target, steps: u32 },
 }
 
 /// Whether `sub` is one of these commands.
 pub fn handles(sub: &str) -> bool {
-    matches!(sub, "click" | "move" | "type" | "key" | "scroll" | "drag")
+    matches!(sub, "click" | "move" | "type" | "key" | "action" | "scroll" | "drag")
 }
 
 pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Result<Drive, String> {
@@ -123,6 +129,13 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
                 return Err("inspect key takes one key: enter, tab, a, ...".into());
             };
             Action::Key { key: key.clone(), mods: flag("mods").map(mods).transpose()? }
+        }
+        "action" => {
+            allowed(&["window", "app", "settle"])?;
+            let [action] = positional else {
+                return Err("inspect action takes one action: undo, close-window, mail.archive, ...".into());
+            };
+            Action::Do { action: action.clone() }
         }
         "scroll" => {
             allowed(&["window", "app", "node", "text", "settle"])?;
@@ -191,7 +204,7 @@ pub async fn run(bus: &Client, d: Drive) -> Result<String, String> {
     } else {
         None
     };
-    let (events, said) = events(&d.action, tree.as_ref().filter(|_| picked), tree.as_ref())?;
+    let (events, mut said) = events(&d.action, tree.as_ref().filter(|_| picked), tree.as_ref())?;
     for (n, batch) in batches(events, d.pace_ms).into_iter().enumerate() {
         if n > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(d.pace_ms)).await;
@@ -204,13 +217,34 @@ pub async fn run(bus: &Client, d: Drive) -> Result<String, String> {
             )
             .await
             .map_err(|e| e.to_string())?;
-        let _: InspectInputResult =
+        let r: InspectInputResult =
             serde_json::from_value(v).map_err(|e| format!("the compositor answered oddly: {e}"))?;
+        for done in &r.actions {
+            said = did(done)?;
+        }
     }
     if d.settle_ms > 0 {
         tokio::time::sleep(std::time::Duration::from_millis(d.settle_ms)).await;
     }
     Ok(said)
+}
+
+/// What became of an action, in words.
+fn did(done: &ActionDone) -> Result<String, String> {
+    let name = &done.action;
+    let by = match done.by {
+        ActionBy::Widget => "the focused widget",
+        ActionBy::App => "the app",
+        ActionBy::System => "the system",
+        ActionBy::None => return Err(format!("nothing did {name}")),
+    };
+    Ok(match done.close {
+        None => format!("{name}: {by} did it"),
+        Some(CloseOutcome::Done) => format!("{name}: done"),
+        Some(CloseOutcome::Timeout) => format!("{name}: timeout, so the system closed it"),
+        Some(CloseOutcome::Holding) => format!("{name}: holding"),
+        Some(CloseOutcome::Refuse) => format!("{name}: refuse"),
+    })
 }
 
 /// The events `action` stands for, with points made absolute (from `window`'s
@@ -259,8 +293,12 @@ pub fn events(
         Action::Key { key, mods } => {
             (vec![InputEvent::Key { key: key.clone(), mods: *mods }], format!("pressed {key}"))
         }
+        Action::Do { action } => {
+            let window = window.map(|w| w.window.window);
+            (vec![InputEvent::Action { action: action.clone(), window }], action.clone())
+        }
         Action::Scroll { dx, dy, at: target } => {
-            let p = target.as_ref().map(&at).transpose()?;
+            let p = target.as_ref().map(at).transpose()?;
             let e = InputEvent::Scroll { x: p.map(|p| p.0), y: p.map(|p| p.1), dx: *dx, dy: *dy };
             (vec![e], format!("scrolled {dx}, {dy}"))
         }
@@ -388,6 +426,21 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn an_action_goes_to_the_picked_window_and_says_what_came_of_it() {
+        let d = parse("action", &args("mail.archive"), &flags(&[("app", "org.x")])).unwrap();
+        let t = tree();
+        let action = |window| InputEvent::Action { action: "mail.archive".into(), window };
+        assert_eq!(events(&d.action, Some(&t), Some(&t)).unwrap().0, [action(Some(9))]);
+        assert_eq!(events(&d.action, None, None).unwrap().0, [action(None)]);
+        assert!(parse("action", &[], &[]).is_err());
+        assert!(parse("action", &args("undo"), &flags(&[("mods", "cmd")])).is_err());
+        let done = |by, close| did(&ActionDone { action: "close-window".into(), by, close });
+        assert_eq!(done(ActionBy::System, Some(CloseOutcome::Holding)).unwrap(), "close-window: holding");
+        assert_eq!(done(ActionBy::App, None).unwrap(), "close-window: the app did it");
+        assert!(done(ActionBy::None, None).is_err());
     }
 
     #[test]

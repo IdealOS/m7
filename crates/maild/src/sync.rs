@@ -36,11 +36,14 @@ pub const EMAIL: &str = "Email";
 pub const THREAD: &str = "Thread";
 pub const LABEL: &str = "Label";
 pub const ACCOUNT: &str = "MailAccount";
+/// An email's field naming the document each attachment was opened as, by
+/// its index: `{"0": "<Document id>"}`. maild's own, kept across syncs.
+pub const ATTACHMENT_DOCS: &str = "attachmentDocs";
 
 /// An email's fields for knowing what's stored and merging labels: what bulk
 /// queries ask for, since whole emails (up to 512 KB of text and HTML each) would
 /// overflow a bus message (4 MiB).
-const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "date", "labels", "gmailLabels", "pending"];
+const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "date", "subject", "labels", "gmailLabels", "pending"];
 /// An email's fields a `Thread` is summed up from.
 const THREAD_FIELDS: &[&str] = &["threadId", "subject", "snippet", "from", "date", "labels", "attachments"];
 
@@ -58,6 +61,9 @@ pub const STORED_EVERY_MS: i64 = 15 * 60 * 1000;
 /// How many messages a full sync fetches between showing them: summing up
 /// their threads and noting its progress.
 const SHOW_EVERY: usize = 20;
+
+/// The most emails [`Engine::read_old_invites`] looks at.
+const OLD_INVITES: u32 = 500;
 
 /// The most bytes of one inline picture kept, and of all of a message's.
 const INLINE_BYTES: usize = 4 << 20;
@@ -97,7 +103,7 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn query(doc_type: &str, filter: Value) -> Query {
+pub(crate) fn query(doc_type: &str, filter: Value) -> Query {
     Query { filter: filter.as_object().cloned().unwrap_or_default(), ..Query::all(doc_type) }
 }
 
@@ -656,10 +662,17 @@ impl<D: Docs> Engine<D> {
             log::warn!("maild: message {id} couldn't be read");
             return Ok(None);
         };
+        if !data.contains_key("invite")
+            && let Some(invite) = self.fetched_invite(id, &msg).await?
+        {
+            data.insert("invite".into(), invite);
+        }
         // Its HTML as a tree, made by the sandboxed worker, off this thread.
+        let mut features = None;
         if let Some(html) = message::html_body(&msg) {
             let wanted = cids(&html);
             if let Ok(Some(tree)) = tokio::task::spawn_blocking(move || crate::html::to_doc(&html)).await {
+                features = Some(crate::tally::features(&tree.dropped));
                 data.insert("htmlTree".into(), tree.doc);
                 let images = self.inline_images(id, &msg, &wanted, tree.pictures).await?;
                 if !images.is_empty() {
@@ -671,7 +684,52 @@ impl<D: Docs> Engine<D> {
         let date = data.get("date").and_then(Value::as_i64).unwrap_or(0);
         let existing = self.one(EMAIL, json!({"gmailId": id})).await?;
         self.write_email(existing.as_ref(), data).await?;
+        // Counted once, when it's first stored (not when it's fetched
+        // again); a tally that can't be kept doesn't stop the mail.
+        if let (None, Some(features)) = (&existing, &features)
+            && let Err(e) = crate::tally::count(&self.docs, features).await
+        {
+            log::warn!("maild: the CSS tally: {e}");
+        }
         Ok(Some((thread, date)))
+    }
+
+    /// The invite in message `id`'s calendar part, when Gmail left its bytes out
+    /// of `msg`. One Gmail won't give is left out; no answer from Gmail is an
+    /// error, so the message is fetched again later.
+    async fn fetched_invite(&self, id: &str, msg: &Value) -> Result<Option<Value>> {
+        let Some((part, kind)) = message::calendar_part(msg) else { return Ok(None) };
+        let mid = id.to_owned();
+        match self.call(move |g| g.attachment(&mid, &part)).await {
+            Ok(bytes) => Ok(message::invite_from(&bytes, &kind)),
+            Err(e @ Error::Gmail(gmail::Error::Unreachable(_))) => Err(e),
+            Err(e) => {
+                log::warn!("maild: the invite in message {id}: {e}");
+                Ok(None)
+            }
+        }
+    }
+
+    /// Once for an account: fetch again the emails with an invite stored before
+    /// maild fetched those (as `invite.ics`, with no `invite`), as far back as
+    /// events are kept, so Mail can show and answer them.
+    pub async fn read_old_invites(&self) -> Result<()> {
+        let Some(account) = self.account().await? else { return Ok(()) };
+        if account.data.get("invitesRead") == Some(&Value::Bool(true)) {
+            return Ok(());
+        }
+        // Gmail finds them: here it would mean reading every email kept.
+        let since = (self.clock)() / 1000 - crate::calendar::PAST_DAYS * 86_400;
+        let found = self.list_ids(Some(&format!("filename:ics after:{since}")), OLD_INVITES).await?;
+        for id in found {
+            let stored = self.all_of(EMAIL, json!({"gmailId": id}), &["invite"]).await?;
+            if stored.first().is_some_and(|d| !d.data.contains_key("invite")) {
+                self.store(&id).await?;
+            }
+        }
+        let patch = json!({"invitesRead": true}).as_object().cloned().expect("an object");
+        self.docs.update(&account.id, patch).await?;
+        Ok(())
     }
 
     /// The pictures message `id`'s HTML shows by `cid:` (those in `wanted`), and
@@ -741,9 +799,10 @@ impl<D: Docs> Engine<D> {
         }
         match existing {
             Some(d) => {
-                // The user's choice to see its pictures from the web, and
-                // those fetched, are the app's and maild's own, not Gmail's.
-                for k in ["showWebImages", "webImages"] {
+                // The user's choice to see its pictures from the web, those
+                // fetched, and the documents its attachments were opened as,
+                // are the app's and maild's own, not Gmail's.
+                for k in ["showWebImages", "webImages", ATTACHMENT_DOCS] {
                     if let Some(v) = d.data.get(k) {
                         data.entry(k).or_insert_with(|| v.clone());
                     }
@@ -982,6 +1041,7 @@ impl<D: Docs> Engine<D> {
     pub async fn push(&self) -> Result<()> {
         let pending = self.all_of(EMAIL, json!({"pending": true}), LABEL_FIELDS).await?;
         let outbox = self.all(EMAIL, json!({"outbox": true, "sendError": {"$exists": false}})).await?;
+        self.show_held().await?;
         if pending.is_empty() && outbox.is_empty() {
             return Ok(());
         }
@@ -1024,6 +1084,10 @@ impl<D: Docs> Engine<D> {
                 }
                 Err(e) => {
                     log::warn!("maild: Gmail refused a change ({e}); putting the labels back");
+                    // Mail shows it: the thread comes back to its list.
+                    let subject = text(&emails[0], "subject").unwrap_or_default();
+                    let why = json!({"at": (self.clock)(), "subject": subject, "why": e.to_string()});
+                    self.note(json!({"refused": why})).await?;
                     for e in &emails {
                         let base = gmail_labels_of(e);
                         let patch = changes(e, label_fields(&base, &base, false));
@@ -1036,6 +1100,21 @@ impl<D: Docs> Engine<D> {
             self.send_outbox(e).await?;
         }
         self.refresh_threads(threads).await
+    }
+
+    /// Emails that won't go until asked are shown in their threads, which one brought
+    /// back from a backup doesn't have yet: backups leave threads out.
+    async fn show_held(&self) -> Result<()> {
+        let held = json!({"outbox": true, "sendError": {"$exists": true}});
+        let mut missing = BTreeSet::new();
+        for e in self.all_of(EMAIL, held, &["threadId"]).await? {
+            if let Some(t) = text(&e, "threadId")
+                && self.one(THREAD, json!({"threadId": t})).await?.is_none()
+            {
+                missing.insert(t.to_owned());
+            }
+        }
+        self.refresh_threads(missing).await
     }
 
     /// Add and remove labels on messages `ids` in Gmail. Trash has methods of its own.
@@ -1081,10 +1160,28 @@ impl<D: Docs> Engine<D> {
                 json!({"sendError": why, "sendStarted": null}).as_object().cloned().expect("an object");
             self.docs.update(&doc.id, patch).await.map(|_| ()).map_err(Error::Docs)
         };
-        let outgoing = match Outgoing::from_email(&doc.data) {
+        let mut outgoing = match Outgoing::from_email(&doc.data) {
             Ok(o) => o,
             Err(why) => return fail(why).await,
         };
+        // Its files, read from db: all of them, or it isn't sent.
+        let mut left = message::MAX_OUT_BYTES;
+        for a in &mut outgoing.attachments {
+            match self.docs.get_blob(&a.blob, left).await {
+                Ok(bytes) => {
+                    left -= bytes.len();
+                    a.bytes = bytes;
+                }
+                Err(e) if e == crate::docs::TOO_BIG => {
+                    let mb = message::MAX_OUT_BYTES / 1_000_000;
+                    return fail(format!("Its files are over {mb} MB, more than Gmail sends")).await;
+                }
+                Err(e) if e.contains("not_found") => {
+                    return fail(format!("{} isn't there any more", a.name)).await;
+                }
+                Err(e) => return Err(Error::Docs(e)),
+            }
+        }
         let replying = doc.data.get("replyTo").and_then(|r| r.get("$link")).and_then(Value::as_str);
         let original = match replying {
             Some(id) => self.one(EMAIL, json!({"$id": id, "gmailId": {"$exists": true}})).await?,
@@ -1141,6 +1238,56 @@ impl<D: Docs> Engine<D> {
         self.docs.update(&doc.id, patch).await?;
         let old_thread = text(doc, "threadId").map(str::to_owned);
         self.refresh_threads(old_thread.into_iter().chain(new_thread)).await
+    }
+
+    /// The document attachment `index` of email `id` was opened as before, if
+    /// it was (see [`Engine::note_opened`]).
+    pub async fn opened_as(&self, id: &str, index: usize) -> Result<Option<String>> {
+        let email = self.email(id).await?;
+        Ok(email
+            .data
+            .get(ATTACHMENT_DOCS)
+            .and_then(|d| d.get(index.to_string()))
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    }
+
+    /// Attachment `index` of email `id`: its name, type and bytes, fetched from
+    /// Gmail (the message again, since an attachment's id there may change).
+    pub async fn attachment(&self, id: &str, index: usize) -> Result<(String, String, Vec<u8>)> {
+        let email = self.email(id).await?;
+        let gid = text(&email, "gmailId").ok_or_else(|| Error::NotFound(id.to_owned()))?.to_owned();
+        let msg = {
+            let gid = gid.clone();
+            self.call(move |g| g.message(&gid, true)).await?
+        };
+        let found = message::attachments(&msg)
+            .into_iter()
+            .nth(index)
+            .ok_or_else(|| Error::NotFound(format!("{id}'s attachment {index}")))?;
+        let field = |k: &str| found.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let (name, mime, part) = (field("name"), field("type"), field("part"));
+        if part.is_empty() {
+            return Err(Error::NotFound(format!("{id}'s attachment {index}")));
+        }
+        let bytes = self.call(move |g| g.attachment(&gid, &part)).await?;
+        Ok((name, mime, bytes))
+    }
+
+    /// Attachment `index` of email `id` is document `doc` now: opening it again
+    /// opens that, and fetches nothing.
+    pub async fn note_opened(&self, id: &str, index: usize, doc: &str) -> Result<()> {
+        let mut docs = Map::new();
+        docs.insert(index.to_string(), doc.into());
+        let mut patch = Map::new();
+        patch.insert(ATTACHMENT_DOCS.into(), Value::Object(docs));
+        self.docs.update(id, patch).await?;
+        Ok(())
+    }
+
+    /// Email `id`.
+    async fn email(&self, id: &str) -> Result<Doc> {
+        self.one(EMAIL, json!({"$id": id})).await?.ok_or_else(|| Error::NotFound(id.to_owned()))
     }
 
     /// Threads newest first (for tests and tools).
@@ -1214,6 +1361,52 @@ mod tests {
         let before = versions(&e).await;
         e.sync(&quiet).await.unwrap();
         assert_eq!(versions(&e).await, before);
+    }
+
+    #[tokio::test]
+    async fn an_invites_calendar_is_fetched_and_older_mails_once() {
+        let fake = Arc::new(Fake::sample());
+        fake.deliver_sample_invite();
+        let e = engine(&fake);
+        e.sync(&|_| {}).await.unwrap();
+        let invited = async || {
+            e.one(EMAIL, json!({"subject": "Invitation: Design review: Calendar"})).await.unwrap().unwrap()
+        };
+        let mail = invited().await;
+        assert_eq!(mail.data["invite"]["uid"], "review@google.com");
+        assert_eq!(mail.data["invite"]["method"], "REQUEST");
+
+        // One stored before invites were fetched gets its own, once.
+        let forget = json!({"invite": null}).as_object().cloned().unwrap();
+        e.docs.update(&mail.id, forget.clone()).await.unwrap();
+        e.read_old_invites().await.unwrap();
+        assert_eq!(invited().await.data["invite"]["uid"], "review@google.com");
+        e.docs.update(&mail.id, forget).await.unwrap();
+        e.read_old_invites().await.unwrap();
+        assert!(invited().await.data.get("invite").is_none(), "not looked for again");
+    }
+
+    #[tokio::test]
+    async fn an_attachment_is_fetched_to_open_and_the_document_it_became_is_kept() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let hike = e.one(EMAIL, json!({"subject": "Photos from the hike"})).await.unwrap().unwrap();
+        assert_eq!(hike.data["attachments"][1]["name"], "trail-map.pdf");
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap(), None, "not opened yet");
+
+        let (name, mime, bytes) = e.attachment(&hike.id, 1).await.unwrap();
+        assert_eq!((name.as_str(), mime.as_str()), ("trail-map.pdf", "application/pdf"));
+        assert!(bytes.starts_with(b"%PDF-"), "the fake's PDFs are PDFs");
+        assert!(matches!(e.attachment(&hike.id, 5).await, Err(Error::NotFound(_))));
+        assert!(matches!(e.attachment("nobody", 0).await, Err(Error::NotFound(_))));
+
+        // Opened as a document: the email remembers it, through a full sync too.
+        e.note_opened(&hike.id, 1, "doc-1").await.unwrap();
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap().as_deref(), Some("doc-1"));
+        assert_eq!(e.opened_as(&hike.id, 0).await.unwrap(), None);
+        e.full_sync(&quiet).await.unwrap();
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap().as_deref(), Some("doc-1"));
     }
 
     #[tokio::test]
@@ -1405,6 +1598,59 @@ mod tests {
             (email.data["labels"].clone(), email.data.get("pending")),
             (json!(["INBOX", "IMPORTANT", "STARRED"]), None)
         );
+        // The thread is as it was too, and Mail can say why.
+        let t = e.one(THREAD, json!({"$id": photos.id})).await.unwrap().unwrap();
+        assert!(!t.data["labels"].as_array().unwrap().contains(&json!("Label_99")));
+        let refused = &e.account().await.unwrap().unwrap().data["refused"];
+        assert_eq!(refused["subject"], "Photos from the hike");
+        assert!(refused["at"].is_i64() && refused["why"].is_string(), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn an_outbox_emails_files_are_sent_with_it() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let picture = e.docs.put_blob(vec![7; 3000]).await.unwrap();
+        let id = app_send(&e, json!({
+            "to": [{"address": "rosa@example.com"}], "subject": "Paris", "text": "Look!", "threadId": "outbox-1",
+            "attachments": [{"name": "Paris.jpg", "type": "image/jpeg", "blob": {"$blob": picture}}]
+        }))
+        .await;
+        e.push().await.unwrap();
+        let sent = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert!(sent.data.get("outbox").is_none(), "{:?}", sent.data);
+        assert_eq!(sent.data["text"], "Look!");
+        // Gmail's copy lists it (without the blob, which db may now let go).
+        assert_eq!(sent.data["attachments"][0]["name"], "Paris.jpg");
+        assert_eq!(sent.data["attachments"][0]["size"], 3000);
+        assert!(sent.data["attachments"][0].get("blob").is_none());
+
+        // One whose file is gone isn't sent, and says why.
+        let gone = e.docs.put_blob(vec![9; 10]).await.unwrap();
+        e.docs.1.borrow_mut().remove(&gone);
+        let id = app_send(
+            &e,
+            json!({
+                "to": [{"address": "rosa@example.com"}], "text": "x", "threadId": "outbox-2",
+                "attachments": [{"name": "Gone.pdf", "type": "application/pdf", "blob": {"$blob": gone}}]
+            }),
+        )
+        .await;
+        e.push().await.unwrap();
+        let held = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert_eq!(held.data["sendError"], "Gone.pdf isn't there any more");
+
+        // Nor one with more than Gmail takes.
+        let big = e.docs.put_blob(vec![1; message::MAX_OUT_BYTES / 2 + 1]).await.unwrap();
+        let file = json!({"name": "Big.bin", "blob": {"$blob": big}});
+        let id = app_send(&e, json!({
+            "to": [{"address": "rosa@example.com"}], "text": "x", "threadId": "outbox-3", "attachments": [file, file]
+        }))
+        .await;
+        e.push().await.unwrap();
+        let held = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert_eq!(held.data["sendError"], "Its files are over 25 MB, more than Gmail sends");
     }
 
     #[tokio::test]
@@ -1473,6 +1719,44 @@ mod tests {
         assert_eq!(fake.messages().len(), before + 1, "sent once");
         let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
         assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+    }
+
+    #[tokio::test]
+    async fn an_unsent_email_from_a_backup_waits_and_isnt_sent_twice() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let restored = |thread: &str| {
+            json!({"to": [{"address": "rosa@example.com"}], "subject": "Hi", "text": "Hello", "threadId": thread,
+                   "sendError": protocol::mail::RESTORED, "sendStarted": true})
+        };
+        let gone = app_send(&e, restored("outbox-1")).await;
+        let raw = message::compose(
+            "you@example.com",
+            &Outgoing::default(),
+            None,
+            "d",
+            &format!("<{gone}@idealos>"),
+        );
+        fake.send(&raw, None).unwrap();
+        let waiting = app_send(&e, restored("outbox-2")).await;
+        let before = fake.messages().len();
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before, "nothing goes by itself");
+        for t in ["outbox-1", "outbox-2"] {
+            assert!(e.one(THREAD, json!({"threadId": t})).await.unwrap().is_some(), "{t} is shown");
+        }
+        // "Try again" on both: only the one Gmail doesn't have goes.
+        for id in [&gone, &waiting] {
+            let again = json!({"sendError": null}).as_object().cloned().unwrap();
+            e.docs.update(id, again).await.unwrap();
+        }
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before + 1);
+        for id in [&gone, &waiting] {
+            let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+            assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+        }
     }
 
     #[tokio::test]

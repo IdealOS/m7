@@ -22,10 +22,13 @@ pub mod gcal;
 pub mod gmail;
 pub mod google;
 pub mod html;
+pub mod ics;
+pub mod login;
 pub mod message;
 pub mod people;
 pub mod pictures;
 pub mod sync;
+pub mod tally;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -37,11 +40,12 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::mail::{
-    BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, PicturesParams, code, method,
+    BackfillParams, ConnectParams, LOGIN_TIMEOUT_SECS, LoginParams, MailState, MailStatus,
+    OpenAttachmentParams, POLL_SECS, PicturesParams, code, method,
 };
-use protocol::{db, secrets};
+use protocol::{db, import, secrets, session};
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, watch};
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::calendar::Calendar;
 use crate::contacts::Contacts;
@@ -56,6 +60,11 @@ use bus_client::service::{error, parse};
 /// isn't serving yet, and how long between asks.
 const TOKENS_WAIT: Duration = Duration::from_secs(30);
 const TOKENS_RETRY: Duration = Duration::from_millis(250);
+
+/// Whether a bus error means the service isn't there (yet), or went.
+fn not_there(e: &bus_client::CallError) -> bool {
+    matches!(e.code(), bus_code::NO_SUCH_SERVICE | bus_code::TIMEOUT | bus_code::SERVICE_GONE)
+}
 
 /// What secretsd's answer to getting the tokens means.
 #[derive(Debug)]
@@ -95,11 +104,7 @@ fn read_tokens(answer: Result<Value, bus_client::CallError>) -> Tokens {
         Ok(v) => {
             Tokens::Got(v.get("value").and_then(Value::as_str).and_then(|t| serde_json::from_str(t).ok()))
         }
-        Err(e)
-            if matches!(e.code(), bus_code::NO_SUCH_SERVICE | bus_code::TIMEOUT | bus_code::SERVICE_GONE) =>
-        {
-            Tokens::NotYet(e.to_string())
-        }
+        Err(e) if not_there(&e) => Tokens::NotYet(e.to_string()),
         // `not_found`, and anything else secretsd itself says: no tokens.
         Err(e) => {
             if e.code() != "not_found" {
@@ -108,6 +113,14 @@ fn read_tokens(answer: Result<Value, bus_client::CallError>) -> Tokens {
             Tokens::Got(None)
         }
     }
+}
+
+/// How a sync ended (see [`Shared::run_sync`]).
+#[derive(PartialEq)]
+enum Synced {
+    Done,
+    /// It couldn't reach dbd, which isn't up.
+    DbDown,
 }
 
 /// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
@@ -155,6 +168,11 @@ struct Shared {
     /// How each email's pictures are coming, while they're fetched (or asked
     /// after with `pictures`): by Email id.
     pictures: RefCell<HashMap<String, pictures::Told>>,
+    /// The OAuth client `login` signs in with when it's given none (`maild
+    /// --client FILE`): its id and secret.
+    client: Option<(String, String)>,
+    /// Ends the `login` still waiting, if one is.
+    login: RefCell<Option<oneshot::Sender<()>>>,
 }
 
 fn signed_out() -> MailStatus {
@@ -273,8 +291,83 @@ impl Shared {
         }
     }
 
+    /// Keep the tokens `p` in secretsd and sign in with them.
+    async fn keep(&self, p: ConnectParams) -> Result<(), BusError> {
+        let value = serde_json::to_string(&p).expect("serializes");
+        self.secret(secrets::method::PUT, json!({"name": TOKENS_SECRET, "value": value}))
+            .await
+            .map_err(|e| error(bus_code::SERVICE_GONE, format!("couldn't keep the sign-in: {e}")))?;
+        self.use_gmail(self.source.gmail(Some(&p))).await;
+        Ok(())
+    }
+
+    /// `login`: sign in to Google in the Web app (see [`login`]), with the
+    /// client in `p`, or maild's own, or the one kept from the last sign-in.
+    async fn login(&self, p: LoginParams) -> Result<(), BusError> {
+        if matches!(self.source, Source::Fake(_)) {
+            return Ok(()); // a pretend account is always signed in
+        }
+        let kept = || async {
+            match self.tokens().await {
+                Tokens::Got(Some(t)) => Some((t.client_id, t.client_secret)),
+                _ => None,
+            }
+        };
+        let client = match (p.client_id, p.client_secret) {
+            (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some((id, secret)),
+            _ => match self.client.clone() {
+                Some(c) => Some(c),
+                None => kept().await,
+            },
+        };
+        let Some((id, secret)) = client else {
+            return Err(error(
+                code::NO_CLIENT,
+                "no Google OAuth client to sign in with: start maild with --client FILE, or connect once with osctl mail login",
+            ));
+        };
+        let (stop, cancel) = oneshot::channel();
+        if let Some(earlier) = self.login.borrow_mut().replace(stop) {
+            let _ = earlier.send(());
+        }
+        let bus = self.bus.clone();
+        let open = |url: String| async move {
+            let params = json!({ "url": url });
+            bus.request(protocol::session::SERVICE, protocol::session::method::OPEN_URL, params)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        };
+        let wait = Duration::from_secs(LOGIN_TIMEOUT_SECS);
+        let signed_in = login::sign_in(id, secret, google::TOKEN_URL, wait, open, cancel).await;
+        let tokens = signed_in.map_err(|e| {
+            log::info!("maild: signing in didn't work: {e}");
+            let c = match e {
+                login::Failed::Rejected(_) => code::REJECTED,
+                login::Failed::Unreachable(_) => code::UNREACHABLE,
+                login::Failed::Abandoned(_) => code::ABANDONED,
+            };
+            error(c, e.to_string())
+        })?;
+        log::info!("maild: signed in on this device");
+        self.keep(tokens).await
+    }
+
     async fn secret(&self, method: &str, params: Value) -> Result<Value, String> {
         self.bus.request(secrets::SERVICE, method, params).await.map_err(|e| e.to_string())
+    }
+
+    /// Whether dbd is on the bus. If the bus itself won't say, as if it is:
+    /// the sync's own error stands then.
+    async fn db_up(&self) -> bool {
+        bus_client::service::is_up(&self.bus, db::SERVICE).await.unwrap_or(true)
+    }
+
+    /// Wait until dbd is on the bus: maild has nothing to do without it.
+    async fn wait_for_db(&self) {
+        if let Err(e) = bus_client::service::wait_for_service(&self.bus, "maild", db::SERVICE).await {
+            log::warn!("maild: {e}");
+        }
     }
 
     /// Ask secretsd for the tokens kept there.
@@ -284,33 +377,25 @@ impl Shared {
         )
     }
 
-    /// Tell Gmail what apps changed, then bring the documents up to date.
+    /// Tell Gmail what apps changed, then bring the documents up to date: the
+    /// contacts and calendars first, which are quick, so a new account's show
+    /// in a minute rather than after its first mail (2,000 emails, about 20
+    /// minutes of Gmail's quota).
+    /// [`Self::sync_once`], again each time it couldn't for want of dbd, once
+    /// dbd is back.
     async fn run_sync(&self) {
-        let Some(engine) = self.engine() else { return };
+        while self.sync_once().await == Synced::DbDown {
+            self.wait_for_db().await;
+        }
+    }
+
+    async fn sync_once(&self) -> Synced {
+        let Some(engine) = self.engine() else { return Synced::Done };
         let _busy = self.busy.lock().await;
         self.status.send_modify(|s| s.state = MailState::Syncing);
-        let progress = |p| self.status.send_modify(|s| s.progress = Some(p));
-        let result = match engine.push().await {
-            Ok(()) => engine.sync(&progress).await,
-            Err(e) => Err(e),
-        };
-        if self.engine().is_none() {
-            return; // signed out meanwhile
-        }
-        // Then a step back through older mail, and how much is stored now.
-        if result.is_ok() {
-            if let Err(e) = engine.backfill().await {
-                log::info!("maild: older mail waits: {e}");
-            }
-            if let Err(e) = engine.prune().await {
-                log::info!("maild: removing old mail waits: {e}");
-            }
-            let _ = engine.note_stored().await;
-        }
-        // And the contacts: their own errors go in MailAccount.contacts.
-        if result.is_ok()
-            && let Some(contacts) = self.contacts()
-        {
+        let pushed = engine.push().await;
+        // The contacts: their own errors go in MailAccount.contacts.
+        if let Some(contacts) = self.contacts() {
             let synced = match contacts.push().await {
                 Ok(()) => contacts.sync().await,
                 Err(e) => Err(e),
@@ -320,9 +405,7 @@ impl Shared {
             }
         }
         // And the calendars, whose errors go in MailAccount.calendar.
-        if result.is_ok()
-            && let Some(calendar) = self.calendar()
-        {
+        if let Some(calendar) = self.calendar() {
             let synced = match calendar.push().await {
                 Ok(()) => calendar.sync().await.map(|_| ()),
                 Err(e) => Err(e),
@@ -330,6 +413,37 @@ impl Shared {
             if let Err(e) = synced {
                 log::info!("maild: calendar sync failed: {e}");
             }
+        }
+        if self.engine().is_none() {
+            return Synced::Done; // signed out meanwhile
+        }
+        let progress = |p| self.status.send_modify(|s| s.progress = Some(p));
+        let result = match pushed {
+            Ok(()) => engine.sync(&progress).await,
+            Err(e) => Err(e),
+        };
+        if self.engine().is_none() {
+            return Synced::Done; // signed out meanwhile
+        }
+        // dbd not up yet (maild started first) isn't a failed sync: it's
+        // tried again once dbd answers, still syncing meanwhile.
+        if result.is_err() && !self.db_up().await {
+            log::info!("maild: db isn't up; syncing once it is");
+            self.status.send_modify(|s| s.progress = None);
+            return Synced::DbDown;
+        }
+        // Then a step back through older mail, and how much is stored now.
+        if result.is_ok() {
+            if let Err(e) = engine.backfill().await {
+                log::info!("maild: older mail waits: {e}");
+            }
+            if let Err(e) = engine.prune().await {
+                log::info!("maild: removing old mail waits: {e}");
+            }
+            if let Err(e) = engine.read_old_invites().await {
+                log::info!("maild: reading older invites waits: {e}");
+            }
+            let _ = engine.note_stored().await;
         }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
@@ -352,6 +466,7 @@ impl Shared {
                 }
             }
         });
+        Synced::Done
     }
 
     /// Tell Google what apps changed. With no network it waits for the next sync.
@@ -388,11 +503,12 @@ impl Shared {
                         "a client id, a client secret and a refresh token",
                     ));
                 }
-                let value = serde_json::to_string(&p).expect("serializes");
-                self.secret(secrets::method::PUT, json!({"name": TOKENS_SECRET, "value": value}))
-                    .await
-                    .map_err(|e| error(bus_code::SERVICE_GONE, format!("couldn't keep the sign-in: {e}")))?;
-                self.use_gmail(self.source.gmail(Some(&p))).await;
+                self.keep(p).await?;
+                Ok(status(self))
+            }
+            method::LOGIN => {
+                let p: LoginParams = parse(params)?;
+                self.login(p).await?;
                 Ok(status(self))
             }
             method::DISCONNECT => {
@@ -433,9 +549,68 @@ impl Shared {
                 self.wake.notify_one();
                 Ok(Value::Null)
             }
+            method::OPEN_ATTACHMENT => {
+                let p: OpenAttachmentParams = parse(params)?;
+                self.open_attachment(p).await.map(|r| serde_json::to_value(r).expect("serializes"))
+            }
             other => Err(error(bus_code::BAD_REQUEST, format!("mail has no method {other:?}"))),
         }
     }
+
+    /// `open_attachment`: the document it was opened as before, opened again;
+    /// or else fetched, and imported and opened by importd.
+    async fn open_attachment(&self, p: OpenAttachmentParams) -> Result<import::OpenResult, BusError> {
+        let Some(engine) = self.engine() else {
+            return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
+        };
+        let failed = |e: sync::Error| match e {
+            sync::Error::NotFound(what) => error(code::NOT_FOUND, format!("no {what}")),
+            e => error(code::UNREACHABLE, e.to_string()),
+        };
+        if let Some(doc) = engine.opened_as(&p.email, p.index).await.map_err(failed)? {
+            let open = json!({"doc": doc});
+            match self.bus.request(session::SERVICE, session::method::OPEN, open).await {
+                Ok(_) => return Ok(import::OpenResult { doc }),
+                // Gone since (deleted, say): imported anew.
+                Err(e) => log::info!(
+                    "maild: attachment {} of {} was {doc}, which didn't open: {e}",
+                    p.index,
+                    p.email
+                ),
+            }
+        }
+        let (name, mime, bytes) = engine.attachment(&p.email, p.index).await.map_err(failed)?;
+        let fd =
+            bus_client::service::memory_file(&bytes).map_err(|e| error(code::UNREACHABLE, e.to_string()))?;
+        let params = json!(import::OpenFileParams { name: named(&name, &mime), from: "Mail".into() });
+        let reply = self
+            .bus
+            .request_with(import::SERVICE, import::method::OPEN_FILE, params, vec![fd], Some(OPEN_TIMEOUT))
+            .await
+            .map_err(|e| match e {
+                bus_client::CallError::Bus(e) => e,
+                e => error(code::UNREACHABLE, e.to_string()),
+            })?;
+        let opened: import::OpenResult = serde_json::from_value(reply.result)
+            .map_err(|e| error(code::UNREACHABLE, format!("import answered oddly: {e}")))?;
+        if let Err(e) = engine.note_opened(&p.email, p.index, &opened.doc).await {
+            log::warn!("maild: noting attachment {} of {} as {}: {e}", p.index, p.email, opened.doc);
+        }
+        Ok(opened)
+    }
+}
+
+/// How long importd may take to import and open an attachment.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+/// An attachment's name, with the extension that says its kind if it lacks
+/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf".
+fn named(name: &str, mime: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    if mime.eq_ignore_ascii_case("application/pdf") && !lower.ends_with(".pdf") {
+        return format!("{name}.pdf");
+    }
+    name.to_owned()
 }
 
 /// Follow the emails apps have changed and not yet had told to Gmail, waking
@@ -520,6 +695,12 @@ async fn follow(s: Rc<Shared>, q: Value, what: &str) {
 /// Serve on `bus`, which must already have claimed `mail`, until it closes.
 /// Call it inside a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
+    serve_with(bus, source, None).await
+}
+
+/// [`serve`], with the OAuth client (id, secret) `login` signs in with when
+/// it's given none.
+pub async fn serve_with(bus: Client, source: Source, client: Option<(String, String)>) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (status, _) = watch::channel(signed_out());
     let shared = Rc::new(Shared {
@@ -534,6 +715,8 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         push: Notify::new(),
         watchers: RefCell::new(Vec::new()),
         pictures: RefCell::new(HashMap::new()),
+        client,
+        login: RefCell::new(None),
     });
     // session starts every service at once, so at boot (or after a deploy)
     // secretsd may not be serving yet. Start without the tokens then, and keep
@@ -551,6 +734,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
     // Sync now, then every POLL_SECS or when asked; push when apps change mail.
     let s = shared.clone();
     tokio::task::spawn_local(async move {
+        s.wait_for_db().await;
         s.run_sync().await;
         loop {
             tokio::select! {

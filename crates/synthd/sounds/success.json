@@ -1,0 +1,14 @@
+{
+  "melody": {
+    "voice": [
+      {"node": "oscillator", "type": "triangle", "frequency": 440},
+      {"node": "gain", "gain": 0.35, "envelope": {"attack": 0.005, "decay": 0.08, "sustain": 0.5, "release": 0.12}}
+    ],
+    "notes": [
+      {"note": "C5", "start": 0, "length": 0.07},
+      {"note": "E5", "start": 0.08, "length": 0.07},
+      {"note": "G5", "start": 0.16, "length": 0.07},
+      {"note": "C6", "start": 0.24, "length": 0.2}
+    ]
+  }
+}

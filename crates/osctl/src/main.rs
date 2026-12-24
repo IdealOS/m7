@@ -1,6 +1,8 @@
 //! `osctl`: command-line tool for a running idealos system.
 //!
 //! ```text
+//! osctl boot status                                  this Pi's root slot and tryboot state
+//! osctl boot tryboot                                 make the next boot (only) boot tryboot.txt
 //! osctl [--socket PATH] bus list                      services and connection count
 //! osctl [--socket PATH] bus hello                     this connection's number and identity
 //! osctl [--socket PATH] bus call TO METHOD [JSON] [--timeout MS]
@@ -15,7 +17,8 @@
 //! osctl [--socket PATH] db update ID JSON             apply a JSON merge patch
 //! osctl [--socket PATH] db delete ID
 //! osctl [--socket PATH] db query JSON                 e.g. '{"type": "Note", "where": {"done": false}}'
-//! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N]
+//! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N] [--fields F,G]
+//! osctl [--socket PATH] db find TEXT... [--types A,B] [--limit N] [--fields F,G]
 //! osctl [--socket PATH] db history ID                 every change to a document
 //! osctl [--socket PATH] db at ID CHANGE_SET           a document as it was then
 //! osctl [--socket PATH] db changes [--limit N]        recent change sets
@@ -25,14 +28,15 @@
 //! osctl [--socket PATH] db link ID FIELD TARGET        set FIELD of ID to a link to TARGET
 //! osctl [--socket PATH] db links ID                    links out of and into a document
 //! osctl [--socket PATH] db schemas                     the system types' JSON Schemas
-//! osctl [--socket PATH] db snapshot                    take a snapshot now
-//! osctl [--socket PATH] db snapshots                   list snapshots, newest first
-//! osctl [--socket PATH] db restore NAME                replace the database with a snapshot (saving the current state)
+//! osctl [--socket PATH] db restore-points              list restore points (all documents but mail), newest first
+//! osctl [--socket PATH] db take-restore-point          take one now, if anything changed (dbd does hourly)
+//! osctl [--socket PATH] db go-back TAKEN [ID...]       put everything, or those documents, back as it was in one
 //! osctl [--socket PATH] db pin ID CHANGE_SET          keep a version through history compaction
 //! osctl [--socket PATH] db unpin ID CHANGE_SET
 //! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
 //! osctl [--socket PATH] db trim TYPE [WHERE] [--unset F,G] [--batch N]   drop matching documents' history (and fields F, G) for good
 //! osctl [--socket PATH] db vacuum                      shrink the database file to what's in use (stops dbd meanwhile)
+//! osctl [--socket PATH] db bodies [apart | together]    say where emails' text is kept, or move it: compressed on its own, or back
 //! osctl [--socket PATH] db put-blob FILE               store a file as a blob; prints its hash
 //! osctl [--socket PATH] db get-blob HASH [OUT]         write a blob to OUT (default: standard output)
 //! osctl [--socket PATH] db blob-info HASH
@@ -43,7 +47,7 @@
 //! osctl [--socket PATH] app open DOC                  show a document in the app that opens its type (a PDF in Reader)
 //! osctl [--socket PATH] app logs ID [--follow yes]    what an app printed, kept by session; --follow waits for more
 //! osctl [--socket PATH] perm list [APP]              grants: every app's, or one app's
-//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'
+//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'; lasts until the app is next installed (at each start, for the image's apps)
 //! osctl [--socket PATH] perm revoke ID...            remove grants by id
 //! osctl [--socket PATH] perm revoke --app APP        remove every grant of an app
 //! osctl [--socket PATH] perm audit [--limit N]       the audit log, newest first
@@ -59,8 +63,14 @@
 //! osctl [--socket PATH] import status
 //! osctl [--socket PATH] import refresh               fill in thumbnails and dates for pictures imported before
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back
-//! osctl [--socket PATH] pdf render DOC PAGE           have pdfd draw a page of a Document, written as page-N.png
-//!                       [--width W] [--height H] [--out FILE.png]   (1200 wide and as tall as the page, unless asked)
+//! osctl [--socket PATH] pdf render DOC PAGES          have pdfd draw pages (3, 1-14 or 1,5) of a Document, written as page-N.png
+//!                       [--width W[,W2...]] [--height H] [--out FILE.png] [--hold SECS] [--pause MS]   (1200 wide and as tall as the page, unless asked;
+//!                       further widths resize each page as zooming does; --hold keeps them all attached that long,
+//!                       and --pause waits after each page, as someone reading does)
+//! osctl [--socket PATH] print DOC [--printer NAME|URI]   print a Document (on the default printer), following it to the end
+//! osctl [--socket PATH] print jobs | cancel JOB      what's printing; cancel a job
+//! osctl [--socket PATH] print default [NAME|none]    which printer is the default, or make it one
+//! osctl printers                                      the printers on the network, and what they can do (needs no bus)
 //! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
 //! osctl [--socket PATH] audio status                  what's playing, and the queue
 //! osctl [--socket PATH] audio watch                   a line for each change
@@ -72,25 +82,35 @@
 //! osctl [--socket PATH] bluetooth scan [--seconds N]  look for devices nearby (10 s)
 //! osctl [--socket PATH] bluetooth pair|connect|disconnect|forget DEVICE   by address or name
 //! osctl [--socket PATH] bluetooth power on|off
+//! osctl [--socket PATH] backup forget-drives          no more reminders to back up to a USB drive
 //! osctl [--socket PATH] backup status                 drives, and any backup or restore in progress
 //! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
 //! osctl [--socket PATH] backup list DRIVE             the backups on it, newest first
-//! osctl [--socket PATH] backup restore DRIVE NAME     restore one (saving the current state as a snapshot)
+//! osctl [--socket PATH] backup restore DRIVE NAME     restore one (undoable, with db undo)
 //! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
 //! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
+//! osctl [--socket PATH] backup offsite test [keep]    restore the newest offsite backup into a scratch directory and compare it with the live data
+//! osctl [--socket PATH] backup offsite check-code     check the recovery code (typed, not shown), so it can also reset the password vault's passphrase
 //! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
 //! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
 //! osctl [--socket PATH] jellyfin status               the Jellyfin server signed in to, and how syncing goes
 //! osctl [--socket PATH] jellyfin login ADDRESS USER   sign in (the password read from standard input)
 //! osctl [--socket PATH] jellyfin sync                 sync the library now
 //! osctl [--socket PATH] jellyfin logout               sign out, deleting the library's documents
+//! osctl [--socket PATH] passwords status              whether the password vault is set up and unlocked
+//! osctl [--socket PATH] passwords setup               give the vault its passphrase (read from standard input)
+//! osctl [--socket PATH] passwords unlock | lock       unlock the vault (the passphrase read from standard input), or lock it
+//! osctl [--socket PATH] passwords passphrase          change the vault's passphrase
+//! osctl [--socket PATH] passwords reset               set a new passphrase with the backup recovery code
+//! osctl [--socket PATH] passwords list                every login's title, username and sites; never a password
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
-//! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
+//! osctl [--socket PATH] mail login [--client FILE [--print yes]]   sign in to Gmail: on the device in Web, or with --client in this computer's browser (see mail.rs)
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD | --days N]   fetch older mail (back to a date, or the last N days), or stop
+//! osctl [--socket PATH] mail css                    how many emails use each CSS feature the renderer leaves out (counts only)
 //! osctl [--socket PATH] inspect windows               app windows, frontmost first
 //! osctl [--socket PATH] inspect background            the desktop background and what animating it costs
 //! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
@@ -111,6 +131,7 @@ mod apps;
 mod audio;
 mod bench;
 mod bluetooth;
+mod boot;
 mod commands;
 mod drive;
 mod import;
@@ -118,7 +139,10 @@ mod inspect;
 mod jellyfin;
 mod lint;
 mod mail;
+mod passwords;
 mod pdf;
+mod print;
+mod printers;
 mod style;
 
 use std::io::Write;
@@ -132,32 +156,61 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | sub PATTERN | tap | echo NAME | bench [--seconds N] [--size BYTES])
        osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
-| watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas | snapshot | snapshots \
-| restore NAME | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
-| vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
+| watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas \
+| restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
+| vacuum | bodies [apart|together] | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
-       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
-       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | mail leave-out|include | limit BYTES)
+       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
+       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | check-code | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
-       osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
+       osctl [--socket PATH] pdf render DOC PAGES [--width W[,W2...]] [--height H] [--out FILE.png] [--hold SECS] [--pause MS]
+       osctl [--socket PATH] print DOC [--printer NAME|ID|ipp://HOST/ipp/print] [--pages N[-M]] [--copies N] [--media NAME] \
+[--sides one|long|short] [--color yes|no] [--dpi N] [--out FILE.pwg]
+       osctl [--socket PATH] print (jobs | cancel JOB | default [NAME|none])
+       osctl printers
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
 | pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
-       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
+       osctl [--socket PATH] passwords (status | setup | unlock | lock | passphrase | reset | list)
+       osctl [--socket PATH] mail (status | sync | login [--client FILE [--print yes]] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD | --days N])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
 | set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
        osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
-| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | scroll DX DY [X Y | --node N | --text T] \
+| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | action ID | scroll DX DY [X Y | --node N | --text T] \
 | drag X1 Y1 X2 Y2 [--steps N] [--pace MS]) [--window N | --app ID] [--settle MS]
-       osctl [--socket PATH] screenshot OUT.png [--app ID]";
+       osctl [--socket PATH] screenshot OUT.png [--app ID] [--drawn]
+       osctl boot (status | tryboot)";
 
 fn main() {
-    let (socket, command) = match parse(std::env::args().skip(1).collect()) {
+    // The Pi's boot slots need no bus: tools/update-pi uses them around reboots.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("boot") {
+        let mut out = std::io::stdout().lock();
+        let result = match args.get(1).map(String::as_str) {
+            Some("status") if args.len() == 2 => boot::status(&mut out),
+            Some("tryboot") if args.len() == 2 => boot::tryboot(&mut out),
+            _ => Err("boot takes status or tryboot".into()),
+        };
+        if let Err(e) = result {
+            eprintln!("osctl: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // Nor does finding printers, which asks the network.
+    if args == ["printers"] {
+        if let Err(e) = printers::run(&mut std::io::stdout().lock()) {
+            eprintln!("osctl: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let (socket, command) = match parse(args) {
         Ok(parsed) => parsed,
         Err(e) => {
             eprintln!("osctl: {e}\n{USAGE}");
@@ -202,9 +255,10 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if args.peek().map(String::as_str) == Some("screenshot") {
         args.next();
-        let (mut out, mut app) = (None, None);
+        let (mut out, mut app, mut drawn) = (None, None, false);
         while let Some(arg) = args.next() {
             match arg.as_str() {
+                "--drawn" => drawn = true,
                 "--app" => app = Some(args.next().ok_or("--app needs an app id")?),
                 a if a.starts_with("--") => return Err(format!("unknown flag {a}")),
                 _ if out.is_some() => return Err("screenshot takes one file".into()),
@@ -213,8 +267,12 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
         }
         return Ok((
             socket,
-            Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app },
+            Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app, drawn },
         ));
+    }
+    if args.peek().map(String::as_str) == Some("print") {
+        args.next();
+        return Ok((socket, Command::Print(print::parse(args)?)));
     }
     let group = match args.next() {
         Some(g)
@@ -231,6 +289,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
                 "bluetooth",
                 "mail",
                 "jellyfin",
+                "passwords",
                 "inspect",
             ]
             .contains(&g.as_str()) =>
@@ -367,6 +426,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     if group == "mail" {
         return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
     }
+    if group == "passwords" {
+        return Ok((socket, Command::Passwords(passwords::parse(&sub, &positional, &flags)?)));
+    }
     if group == "jellyfin" {
         return Ok((socket, Command::Jellyfin(jellyfin::parse(&sub, &positional, &flags)?)));
     }
@@ -494,6 +556,10 @@ fn backup_command(
             };
             (m, json!({"drive": positional[0]}), if sub == "now" { long } else { None })
         }
+        "forget-drives" => {
+            arity(0, 0)?;
+            (method::FORGET_DRIVES, json!({}), None)
+        }
         "restore" => {
             arity(2, 2)?;
             (method::RESTORE, json!({"drive": positional[0], "name": positional[1]}), long)
@@ -525,6 +591,19 @@ fn backup_command(
                     none(0)?;
                     // The first backup sends every blob: hours at a home connection's rate.
                     (method::OFFSITE_BACK_UP, json!({}), Some(Duration::from_secs(24 * 60 * 60)))
+                }
+                "test" => {
+                    let keep = match rest {
+                        [] => false,
+                        [k] if k == "keep" => true,
+                        _ => return Err("usage: backup offsite test [keep]".into()),
+                    };
+                    // Downloads the whole backup.
+                    (method::OFFSITE_TEST, json!({"keep": keep}), Some(Duration::from_secs(24 * 60 * 60)))
+                }
+                "check-code" => {
+                    none(0)?;
+                    return Ok(Command::Passwords(passwords::Passwords::CheckCode));
                 }
                 "mail" => {
                     none(1)?;
@@ -612,7 +691,7 @@ fn perm_command(
     Ok(Command::Call { to: protocol::perm::SERVICE.into(), method: method.into(), params, timeout: None })
 }
 
-/// How long `db vacuum` waits for dbd.
+/// How long `db vacuum` and `db compact` wait for dbd.
 const VACUUM_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 fn db_command(
@@ -657,7 +736,7 @@ fn db_command(
             if positional.is_empty() {
                 return Err("db search needs words to look for".into());
             }
-            allowed(&["type", "limit"])?;
+            allowed(&["type", "limit", "fields"])?;
             let mut params = json!({"text": positional.join(" ")});
             for (flag, value) in flags {
                 params[flag.as_str()] = match flag.as_str() {
@@ -666,10 +745,30 @@ fn db_command(
                             .parse::<u32>()
                             .map_err(|_| format!("--limit must be a whole number, not {value}"))?
                     ),
+                    "fields" => json!(value.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>()),
                     _ => json!(value),
                 };
             }
             (method::SEARCH, params)
+        }
+        "find" => {
+            if positional.is_empty() {
+                return Err("db find needs text to look for".into());
+            }
+            allowed(&["types", "limit", "fields"])?;
+            // Joined as typed, so a trailing space (a finished word) survives quoting.
+            let mut params = json!({"text": positional.join(" ")});
+            for (flag, value) in flags {
+                params[flag.as_str()] = match flag.as_str() {
+                    "limit" => json!(
+                        value
+                            .parse::<u32>()
+                            .map_err(|_| format!("--limit must be a whole number, not {value}"))?
+                    ),
+                    _ => json!(value.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>()),
+                };
+            }
+            (method::FIND, params)
         }
         "history" => {
             arity(1, 1)?;
@@ -720,14 +819,24 @@ fn db_command(
                 _ => (method::BLOB_INFO, json!({"hash": positional[0]})),
             }
         }
-        "schemas" | "snapshot" | "snapshots" | "compact" => {
+        "compact" => {
+            arity(0, 0)?;
+            allowed(&[])?;
+            // The first one after a lot of mail was deleted erases it all: minutes.
+            return Ok(Command::Call {
+                to: protocol::db::SERVICE.into(),
+                method: method::COMPACT.into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT),
+            });
+        }
+        "schemas" | "restore-points" | "take-restore-point" => {
             arity(0, 0)?;
             allowed(&[])?;
             let m = match sub {
                 "schemas" => method::SCHEMAS,
-                "snapshot" => method::SNAPSHOT,
-                "compact" => method::COMPACT,
-                _ => method::SNAPSHOTS,
+                "restore-points" => method::RESTORE_POINTS,
+                _ => method::TAKE_RESTORE_POINT,
             };
             (m, json!({}))
         }
@@ -737,10 +846,19 @@ fn db_command(
             let set = change_set(&positional[1])?;
             (method::PIN, json!({"id": positional[0], "change_set": set, "pinned": sub == "pin"}))
         }
-        "restore" => {
-            arity(1, 1)?;
+        "go-back" => {
+            if positional.is_empty() {
+                return Err("go-back takes a restore point, and documents' ids for only those".into());
+            }
             allowed(&[])?;
-            (method::RESTORE, json!({"name": positional[0]}))
+            let taken: i64 = positional[0]
+                .parse()
+                .map_err(|_| format!("not a restore point (its `taken`): {}", positional[0]))?;
+            let mut params = json!({"taken": taken});
+            if positional.len() > 1 {
+                params["docs"] = json!(positional[1..]);
+            }
+            (method::GO_BACK, params)
         }
         "trim" => {
             arity(1, 2)?;
@@ -758,6 +876,17 @@ fn db_command(
                 }
             }
             return Ok(Command::DbTrim { params });
+        }
+        "bodies" => {
+            arity(0, 1)?;
+            allowed(&[])?;
+            let params = match positional.first().map(|s| s.as_str()) {
+                None => json!({}),
+                Some("apart") => json!({"apart": true}),
+                Some("together") => json!({"apart": false}),
+                Some(other) => return Err(format!("bodies are kept apart or together, not {other}")),
+            };
+            (method::BODIES, params)
         }
         "vacuum" => {
             arity(0, 0)?;
@@ -832,8 +961,23 @@ mod tests {
         );
         assert_eq!(parse_str("db diff a 0 7").unwrap().1, db("diff", json!({"id": "a", "from": 0, "to": 7})));
         assert_eq!(parse_str("db links a").unwrap().1, db("links", json!({"id": "a"})));
-        assert_eq!(parse_str("db snapshots").unwrap().1, db("snapshots", json!({})));
-        assert_eq!(parse_str("db compact").unwrap().1, db("compact", json!({})));
+        assert_eq!(parse_str("db restore-points").unwrap().1, db("restore_points", json!({})));
+        assert_eq!(parse_str("db restore-points").unwrap().1, db("restore_points", json!({})));
+        assert_eq!(parse_str("db go-back 12").unwrap().1, db("go_back", json!({"taken": 12})));
+        assert_eq!(
+            parse_str("db go-back 12 a b").unwrap().1,
+            db("go_back", json!({"taken": 12, "docs": ["a", "b"]}))
+        );
+        assert!(parse_str("db go-back").is_err() && parse_str("db go-back yesterday").is_err());
+        assert_eq!(
+            parse_str("db compact").unwrap().1,
+            Command::Call {
+                to: "db".into(),
+                method: "compact".into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT)
+            }
+        );
         assert_eq!(
             parse_str("db trim Email").unwrap().1,
             Command::DbTrim { params: json!({"type": "Email", "where": {}}) }
@@ -847,6 +991,15 @@ mod tests {
         assert!(parse_str("db trim").is_err());
         assert!(parse_str("db trim Email --batch lots").is_err());
         assert!(parse_str("db trim Email --limit 5").is_err());
+        for (line, params) in [
+            ("db bodies", json!({})),
+            ("db bodies apart", json!({"apart": true})),
+            ("db bodies together", json!({"apart": false})),
+        ] {
+            let (to, method) = ("db".into(), "bodies".into());
+            assert_eq!(parse_str(line).unwrap().1, Command::Call { to, method, params, timeout: None });
+        }
+        assert!(parse_str("db bodies elsewhere").is_err());
         assert_eq!(
             parse_str("db vacuum").unwrap().1,
             Command::Call {
@@ -860,18 +1013,14 @@ mod tests {
             parse_str("db unpin abc 12").unwrap().1,
             db("pin", json!({"id": "abc", "change_set": 12, "pinned": false}))
         );
-        assert_eq!(
-            parse_str("db restore snapshot-1-2.db").unwrap().1,
-            db("restore", json!({"name": "snapshot-1-2.db"}))
-        );
         assert_eq!(parse_str("db put-blob /tmp/x").unwrap().1, Command::PutBlob { file: "/tmp/x".into() });
         assert_eq!(
             parse_str("screenshot s.png --app org.idealos.editor").unwrap().1,
-            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()) }
+            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()), drawn: false }
         );
         assert_eq!(
-            parse_str("screenshot s.png").unwrap().1,
-            Command::Screenshot { out: "s.png".into(), app: None }
+            parse_str("screenshot s.png --drawn").unwrap().1,
+            Command::Screenshot { out: "s.png".into(), app: None, drawn: true }
         );
         assert!(parse_str("screenshot").is_err());
         assert!(parse_str("screenshot a.png b.png").is_err());
@@ -922,6 +1071,17 @@ mod tests {
             parse_str("db search quarterly report --type Email --limit 5").unwrap().1,
             db("search", json!({"text": "quarterly report", "type": "Email", "limit": 5}))
         );
+        assert_eq!(
+            parse_str("db search report --fields from,date").unwrap().1,
+            db("search", json!({"text": "report", "fields": ["from", "date"]}))
+        );
+        assert_eq!(
+            parse_str("db find dinner wi --types Email,Event --fields from --limit 5").unwrap().1,
+            db(
+                "find",
+                json!({"text": "dinner wi", "types": ["Email", "Event"], "fields": ["from"], "limit": 5})
+            )
+        );
         for bad in [
             "db",
             "db get",
@@ -929,6 +1089,8 @@ mod tests {
             "db create Note [1]",
             "db search",
             "db search x --limit y",
+            "db find",
+            "db find x --type Email",
             "db drop x",
             "db watch",
             "app install",
@@ -939,7 +1101,7 @@ mod tests {
             "db diff a b c",
             "db put-blob",
             "db get-blob",
-            "db snapshot now",
+            "db restore-points now",
             "db watch [1]",
             "db watch {} --count x",
             "db watch {} --limit 1",
@@ -1001,10 +1163,17 @@ mod tests {
                 Some(Duration::from_secs(120))
             )
         );
+        assert_eq!(parse_str("backup forget-drives").unwrap().1, backup("forget_drives", json!({}), None));
         assert_eq!(
             parse_str("backup offsite now").unwrap().1,
             backup("offsite_back_up", json!({}), Some(Duration::from_secs(86400)))
         );
+        for (text, keep) in [("backup offsite test", false), ("backup offsite test keep", true)] {
+            assert_eq!(
+                parse_str(text).unwrap().1,
+                backup("offsite_test", json!({"keep": keep}), Some(Duration::from_secs(86400)))
+            );
+        }
         assert_eq!(
             parse_str("backup offsite mail include").unwrap().1,
             backup("offsite_settings", json!({"leave_out_mail": false}), None)
@@ -1023,6 +1192,7 @@ mod tests {
             "backup offsite mail maybe",
             "backup offsite limit fast",
             "backup offsite now please",
+            "backup offsite test twice",
             "backup offsite prune",
         ] {
             assert!(parse_str(bad).is_err(), "{bad}");

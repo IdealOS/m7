@@ -11,16 +11,26 @@ on:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    # A hung test otherwise holds the runner for GitHub's 6 hour default.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # kms-probe turns on the compositor's KMS backend, which links libinput,
       # libudev and libxkbcommon (the same packages tools/lima/idealos-build.yaml installs);
-      # audiod plays through cpal, which links ALSA (libasound).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev libasound2-dev
+      # audiod plays through cpal, which links ALSA (libasound). import-reader
+      # opens libheif at run time for HEICs; with it here (and the HEVC plugin
+      # Debian splits out), IDEALOS_REQUIRE_HEIF makes its tests decode for real.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev libasound2-dev libheif1 libheif-plugin-libde265
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Only main saves its cache, and every branch starts from it. GitHub keeps
+      # about 10 GB of caches for a repository and drops the least recently used,
+      # and a run's three Rust jobs save about 4 GB: with every branch saving its
+      # own, main's were pushed out, and runs built everything again.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       # The crates outside the workspace keep their own Cargo.lock, and nothing
       # else here builds them: fail when one is stale (as when a workspace crate
@@ -28,7 +38,7 @@ jobs:
       # Only the index is fetched; nothing is built.
       - name: Secondary lockfiles are current
         run: |
-          for dir in crates/browser-host spikes/servo-offscreen crates/simplehtml/fuzz crates/simplehtml/bench; do
+          for dir in crates/browser-host spikes/servo-offscreen crates/compositor/bench; do
             (cd "$dir" && cargo update --workspace --locked) || { echo "::error::$dir/Cargo.lock is stale: run cargo update --workspace in $dir"; exit 1; }
           done
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -36,9 +46,12 @@ jobs:
       - run: cargo check -p compositor --no-default-features --features kms
       # The GPU readback test skips itself when the runner has no adapter.
       - run: cargo test --workspace
+        env:
+          IDEALOS_REQUIRE_HEIF: "1"
 
   typescript:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -64,6 +77,7 @@ jobs:
   # used locally.
   shell:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -80,12 +94,17 @@ jobs:
   # "screenshots" artifact, and the videos scenes ask for as "desktop-videos".
   screenshots:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
-    # A newer push's run replaces an older one still going.
+    # A newer push's run replaces an older one still going, except on main. A
+    # job saves its Rust cache as it ends, and a new branch can use only
+    # main's: with main's runs cancelled there was none, and every run built
+    # everything again (13 of its 30 minutes). On main the run going finishes,
+    # and only the newest one waiting follows it.
     concurrency:
       group: screenshots-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       # The runner has no GPU: wgpu renders on Mesa's software Vulkan (lavapipe).
@@ -94,6 +113,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libasound2-dev ffmpeg
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # as in the rust job
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -141,11 +162,23 @@ jobs:
           else
             echo "::notice::main has newer code; its own run records the screenshots"
           fi
-      # Pixel snapshots of HTML pages (crates/compositor/tests/html_snapshots.rs),
-      # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
-      # are lavapipe's. Last, so a difference doesn't hold up the screenshots.
-      # On a mismatch the expected, actual and difference pictures are kept as
-      # the "html-snapshots" artifact.
+
+  # Pixel snapshots of HTML pages (crates/compositor/tests/html_snapshots.rs),
+  # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
+  # are lavapipe's, so it renders as the screenshots job does. On a mismatch the
+  # expected, actual and difference pictures are kept as the "html-snapshots"
+  # artifact. stress/cjk needs a font with Chinese and Japanese, which the runner
+  # lacks; it's installed only here, so the apps' screenshots don't depend on it.
+  html-snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers fonts-noto-cjk
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # as in the rust job
       - name: HTML pixel snapshots
         run: cargo test -p compositor --test html_snapshots
         env:
@@ -156,61 +189,26 @@ jobs:
           name: html-snapshots
           path: target/html-snapshots/
 
-  # Each of simplehtml's fuzz targets for a minute, from the test corpus and
-  # the regressions (crates/simplehtml/fuzz). Unlike the jobs above it isn't
-  # the same every run, but a crash it finds is real: its input is in the
-  # fuzz-crashes artifact, for fuzz/regress.sh. The hour-long runs with a
-  # growing corpus are in nightly.yml.
-  fuzz:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates/simplehtml/fuzz
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-fuzz
-      - run: ./fuzz.sh build
-        working-directory: crates/simplehtml/fuzz
-      - name: Fuzz each target for 60 seconds
-        run: |
-          status=0
-          for target in normalize css layout_doc email resize; do
-            echo "::group::$target"
-            crates/simplehtml/fuzz/run.sh "$target" 60 || { echo "::error::fuzz target $target crashed"; status=1; }
-            echo "::endgroup::"
-          done
-          exit $status
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: fuzz-crashes
-          path: crates/simplehtml/fuzz/artifacts/
-
-  # Instruction counts (Valgrind's Callgrind, through gungraun) of the HTML
-  # renderer: each corpus page normalized, laid out and resized, a feed batch,
-  # and scrolling (crates/simplehtml/bench). They repeat between runs where
+  # Instruction counts (Valgrind's Callgrind, through gungraun) of the
+  # compositor scrolling HTML pages (crates/compositor/bench); simplehtml's own
+  # counts are gated in its repository. They repeat between runs where
   # wall-clock times vary by 10 to 20%, so unlike the nightly benchmarks they
   # can gate: a pull request fails when any count is more than 3% above
-  # main's, and the job summary shows the counts that changed. main's counts
-  # are kept in the Actions cache by main's own runs, by commit and rustc
-  # version: a new compiler changes every count, so it starts a new baseline
-  # rather than failing.
+  # main's, and the job summary shows the counts that changed.
   bench:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
-        working-directory: crates/simplehtml/bench
+        working-directory: crates/compositor/bench
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: crates/simplehtml/bench
+          workspaces: crates/compositor/bench
       - uses: taiki-e/install-action@v2
         with:
           tool: gungraun-runner@0.20.1
@@ -227,11 +225,15 @@ jobs:
       - name: Count main's instructions
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          CARGO_TARGET_DIR: ${{ github.workspace }}/crates/simplehtml/bench/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/crates/compositor/bench/target
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
-          cd "$RUNNER_TEMP/base/crates/simplehtml/bench"
+          # A base from before the bench was here gets this branch's copy of it,
+          # so it counts main's compositor all the same.
+          [ -d "$RUNNER_TEMP/base/crates/compositor/bench" ] || { mkdir "$RUNNER_TEMP/base/crates/compositor/bench"; cp -R Cargo.toml Cargo.lock build.rs benches "$RUNNER_TEMP/base/crates/compositor/bench/"; }
+          [ -d "$RUNNER_TEMP/base/fixtures/html" ] || { mkdir -p "$RUNNER_TEMP/base/fixtures"; cp -R ../../../fixtures/html "$RUNNER_TEMP/base/fixtures/html"; }
+          cd "$RUNNER_TEMP/base/crates/compositor/bench"
           cargo bench -- --parallel --save-baseline=main > /dev/null
       - name: Count instructions, against main's
         run: cargo bench -- --parallel --baseline=main --callgrind-limits='ir=3%' --output-format=json > target/bench.jsonl
@@ -245,7 +247,7 @@ jobs:
         with:
           name: gungraun
           path: |
-            crates/simplehtml/bench/target/gungraun/**/*.out
-            crates/simplehtml/bench/target/gungraun/**/*.out.base@main
-            crates/simplehtml/bench/target/bench.jsonl
+            crates/compositor/bench/target/gungraun/**/*.out
+            crates/compositor/bench/target/gungraun/**/*.out.base@main
+            crates/compositor/bench/target/bench.jsonl
           retention-days: 7

@@ -12,7 +12,9 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
+use super::files::Shared;
 use super::{Error, Result};
 
 const SCHEMA: &str = "
@@ -26,13 +28,18 @@ CREATE TABLE IF NOT EXISTS pieces (
 CREATE INDEX IF NOT EXISTS pieces_object ON pieces (object);
 -- Big blobs uploaded in parts: their parts' SHA-256s, in order (JSON).
 CREATE TABLE IF NOT EXISTS big_blobs (hash TEXT PRIMARY KEY, parts TEXT NOT NULL) STRICT;
+-- Objects that came back from the server damaged: their names aren't used again.
+CREATE TABLE IF NOT EXISTS damaged (object TEXT PRIMARY KEY) STRICT;
+-- Where the files of synced documents are, as the vault's devices told (JSON:
+-- [`super::files::Shared`]).
+CREATE TABLE IF NOT EXISTS files (hash TEXT PRIMARY KEY, shared TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value ANY) STRICT;
 -- Each finished backup's report (JSON), newest kept.
 CREATE TABLE IF NOT EXISTS runs (taken INTEGER PRIMARY KEY, report TEXT NOT NULL) STRICT;
 ";
 
 /// Where a piece is on the server.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Located {
     pub object: String,
     pub offset: u64,
@@ -121,9 +128,41 @@ impl State {
         Ok(())
     }
 
+    /// Where blob `hash` of a synced document is, if a device has told.
+    pub fn file(&self, hash: &str) -> Result<Option<Shared>> {
+        let shared: Option<String> = self
+            .conn
+            .prepare_cached("SELECT shared FROM files WHERE hash = ?1")
+            .map_err(db)?
+            .query_row([hash], |r| r.get(0))
+            .optional()
+            .map_err(db)?;
+        shared
+            .map(|s| serde_json::from_str(&s).map_err(|e| Error::Local(format!("file {hash}: {e}"))))
+            .transpose()
+    }
+
+    /// Keep where `files` are; what was told later is what counts.
+    pub fn add_files(&mut self, files: &[Shared]) -> Result<()> {
+        let tx = self.conn.transaction().map_err(db)?;
+        for f in files {
+            let shared = serde_json::to_string(f).expect("files serialize");
+            tx.prepare_cached("INSERT OR REPLACE INTO files (hash, shared) VALUES (?1, ?2)")
+                .and_then(|mut s| s.execute(params![f.hash, shared]))
+                .map_err(db)?;
+        }
+        tx.commit().map_err(db)
+    }
+
     /// Forget every piece whose object isn't among `objects` (the server's), and the
     /// big blobs with such a part. Returns how many pieces went.
     pub fn keep_only(&mut self, objects: &HashSet<String>) -> Result<u64> {
+        self.forget(|object| !objects.contains(object))
+    }
+
+    /// Forget every piece whose object `is_gone`, and the big blobs with such a part, to
+    /// go up again. Returns how many pieces went.
+    pub fn forget(&mut self, is_gone: impl Fn(&str) -> bool) -> Result<u64> {
         let tx = self.conn.transaction().map_err(db)?;
         let gone: Vec<(String, String)> = {
             let mut stmt = tx.prepare("SELECT sha256, object FROM pieces").map_err(db)?;
@@ -132,7 +171,7 @@ impl State {
                 .collect::<rusqlite::Result<Vec<(String, String)>>>()
                 .map_err(db)?
                 .into_iter()
-                .filter(|(_, object)| !objects.contains(object))
+                .filter(|(_, object)| is_gone(object))
                 .collect()
         };
         let gone_shas: HashSet<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
@@ -152,13 +191,47 @@ impl State {
                 tx.execute("DELETE FROM big_blobs WHERE hash = ?1", [&hash]).map_err(db)?;
             }
         }
+        // A device that has one of these files tells the vault where it is again.
+        let files: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT hash, shared FROM files").map_err(db)?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db)?
+        };
+        for (hash, shared) in files {
+            let there = serde_json::from_str::<Shared>(&shared)
+                .is_ok_and(|s| !s.parts.iter().any(|p| is_gone(&p.at.object)));
+            if !there {
+                tx.execute("DELETE FROM files WHERE hash = ?1", [&hash]).map_err(db)?;
+            }
+        }
         tx.commit().map_err(db)?;
         Ok(gone.len() as u64)
     }
 
+    /// `object` came back from the server damaged, or not at all: what it held goes up
+    /// again, in another.
+    pub fn add_damaged(&mut self, object: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO damaged (object) VALUES (?1)", [object]).map_err(db)?;
+        self.forget(|o| o == object)?;
+        Ok(())
+    }
+
+    pub fn is_damaged(&self, object: &str) -> Result<bool> {
+        self.conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM damaged WHERE object = ?1)", [object], |r| r.get(0))
+            .map_err(db)
+    }
+
     /// Forget everything uploaded (settings stay): for a new vault.
     pub fn forget_uploads(&mut self) -> Result<()> {
-        self.conn.execute_batch("DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM runs;").map_err(db)
+        self.conn
+            .execute_batch(
+                "DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM damaged; DELETE FROM files;
+                 DELETE FROM runs;",
+            )
+            .map_err(db)
     }
 
     pub fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {

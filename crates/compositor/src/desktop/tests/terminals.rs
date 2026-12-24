@@ -272,3 +272,100 @@ fn the_shell_writing_over_a_selection_drops_it() {
     d.call(Call::Screen { node, frame: json!({"cols": 40, "rows": 2, "lines": [[0, [{"text": "new"}]]]}) });
     assert_eq!(d.scene.node(node).unwrap().props["_sel"], Value::Null);
 }
+
+/// Ctrl and a letter is the shell's even where Ctrl is Mod; Ctrl-Shift-C and -V
+/// are the clipboard's whichever Mod is, and the system keeps its chords.
+#[test]
+fn the_shell_keeps_ctrl_letters_when_ctrl_is_mod() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "terminal", "props": {"pty": "s1", "cols": 20, "rows": 5}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let term = global(&d, w, 2);
+    d.call(Call::Keymaps { chosen: Some("PC-style".into()), doc: None, profiles: vec![] });
+    d.set_focus(Some(term));
+    let written = |out: &[Out]| {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::Request { method, params, .. } if method == "write" => {
+                    params["data"].as_str().map(str::to_owned)
+                }
+                _ => None,
+            })
+            .collect::<String>()
+    };
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let mut press = |key, mods| written(&d.input(Input::Key { key, mods }).1);
+    assert_eq!(press(Key::Char('c'), ctrl), "\u{3}");
+    assert_eq!(press(Key::Char('w'), ctrl), "\u{17}");
+    assert_eq!(press(Key::Tab, Mods::default()), "\t");
+    assert_eq!(press(Key::Escape, Mods::default()), "\u{1b}");
+    d.clipboard = protocol::Clipboard::text("ls".into());
+    let out = d.input(Input::Key { key: Key::Char('V'), mods: Mods { shift: true, ..ctrl } }).1;
+    assert!(written(&out).contains("ls"), "{out:?}");
+    let ctrl_super_left = Input::Key { key: Key::Left, mods: Mods { logo: true, ..ctrl } };
+    assert_eq!(written(&d.input(ctrl_super_left).1), "");
+    assert_eq!(d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap().x, 0.0, "tiled");
+}
+
+#[test]
+fn a_screenshot_is_what_the_display_showed_where_the_backend_reads_it_back() {
+    let mut d = desk();
+    let path = std::env::temp_dir().join(format!("shot-{}.png", std::process::id()));
+    let ask = |d: &mut Desktop, id, params| {
+        let fd = Some(std::fs::File::create(&path).unwrap().into());
+        d.call(Call::Screenshot { id, from: Some(Sender::Conn(4)), params, fd })
+    };
+    d.set_captures(true);
+    assert!(ask(&mut d, 1, json!({})).is_empty(), "answered once it's read back");
+    let mut shots = d.take_shots();
+    assert_eq!(shots.len(), 1);
+    assert!(d.take_shots().is_empty(), "each is taken once");
+    // A display of two by one pixels, one of them red.
+    let shown = crate::headless::Image { width: 2, height: 1, pixels: vec![255, 0, 0, 255, 0, 0, 0, 255] };
+    d.finish_shot(shots.remove(0), Some(shown));
+    let out = d.take_outs();
+    let Ok([Out::Screenshot { id: 1, job }]) = <[Out; 1]>::try_from(out) else { panic!("written elsewhere") };
+    assert!(std::fs::read(&path).unwrap().is_empty(), "not on this thread");
+    assert_eq!(job.run().unwrap(), json!({"width": 2, "height": 1, "captured": true}));
+    assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
+    // Asked for drawn, it needs no backend.
+    ask(&mut d, 2, json!({"drawn": true}));
+    assert!(d.take_shots().is_empty());
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn only_so_many_screenshots_are_in_hand_at_once() {
+    let mut d = desk();
+    d.set_captures(true);
+    let ask = |d: &mut Desktop, id| {
+        let fd = Some(std::fs::File::options().write(true).open("/dev/null").unwrap().into());
+        let out = d.call(Call::Screenshot { id, from: Some(Sender::Conn(4)), params: json!({}), fd });
+        match &out[..] {
+            [] => None,
+            [Out::Respond { result: Err(e), .. }] => Some(e.code.clone()),
+            other => panic!("{other:?}"),
+        }
+    };
+    for id in 1..=4 {
+        assert_eq!(ask(&mut d, id), None);
+    }
+    assert_eq!(ask(&mut d, 5).as_deref(), Some("limit_exceeded"));
+    // Still being written, they count as much as waiting.
+    let mut jobs = Vec::new();
+    for shot in d.take_shots() {
+        let shown = crate::headless::Image { width: 1, height: 1, pixels: vec![255; 4] };
+        d.finish_shot(shot, Some(shown));
+        jobs.extend(d.take_outs());
+    }
+    assert_eq!(ask(&mut d, 6).as_deref(), Some("limit_exceeded"));
+    let Some(Out::Screenshot { id: 4, job }) = jobs.pop() else { panic!("in the order asked") };
+    job.run().unwrap();
+    assert_eq!(ask(&mut d, 7), None, "one was written");
+}

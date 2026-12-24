@@ -1,0 +1,22 @@
+{
+  "name": "@idealos/app-ask",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.ask",
+    "name": "Ask",
+    "autostart": false,
+    "permissions": [
+      { "type": "AskConversation", "access": ["read", "write", "create"] },
+      { "capability": "service:model" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

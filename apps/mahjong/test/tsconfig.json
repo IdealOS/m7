@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [".", "../src/board.ts", "../src/layouts.ts", "../src/tiles.ts", "../src/session.ts", "../src/cursor.ts", "../src/save.ts", "../src/stats.ts", "../src/table.ts", "../tools"]
+}

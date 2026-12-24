@@ -4,14 +4,14 @@
 //!
 //!     html-compare [--width 600] [--out DIR] [--only PREFIX] [DIR...]
 //!
-//! Every `.html` under each DIR (by default `crates/simplehtml/tests/corpus`,
+//! Every `.html` under each DIR (by default `fixtures/html/corpus`,
 //! subdirectories included) is drawn `--width` pixels wide by both, and
 //! `DIR/index.html` (by default `target/html-compare/index.html`) shows the two
 //! pictures and where they differ. Cases are ordered by how different they
 //! look: the mean difference in brightness of 4 by 4 pixel blocks, so a font's
 //! shapes count for less than a box in the wrong place. Chrome is told it can't
 //! reach any host, so neither side shows remote pictures. Where a directory has
-//! an `expectations.txt` (as `crates/simplehtml/tests/ahem` does), the cases it
+//! an `expectations.txt` (as simplehtml's `simplehtml/tests/ahem` does), the cases it
 //! marks `fail: REASON` come first, with their reason.
 //!
 //! CHROME names the browser if it isn't in the usual place.
@@ -219,7 +219,7 @@ fn main() {
         }
     }
     if dirs.is_empty() {
-        dirs.push(repo.join("crates/simplehtml/tests/corpus"));
+        dirs.push(repo.join("fixtures/html/corpus"));
     }
     let mut all = Vec::new();
     for dir in &dirs {
@@ -240,7 +240,17 @@ fn main() {
     let mut ours = Vec::new();
     for c in &all {
         let html = std::fs::read_to_string(&c.html).unwrap_or_else(|e| panic!("{}: {e}", c.html.display()));
-        let doc = serde_json::to_value(simplehtml::normalize(&html)).expect("a tree");
+        // Help pages and store listings as their embedders normalize them.
+        let first_party = ["help/", "store/", "editor/"].iter().any(|e| c.name.starts_with(e));
+        let profile =
+            if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
+        let limits = simplehtml::Limits {
+            link_schemes: &protocol::HTML_LINK_SCHEMES,
+            image_schemes: &protocol::HTML_IMAGE_SCHEMES,
+            ..simplehtml::Limits::of(profile)
+        };
+        let doc = serde_json::to_value(simplehtml::normalize_profile_with(&html, profile, &limits))
+            .expect("a tree");
         let img = headless::html_page(&doc, width, headless::PAGE_MAX_HEIGHT);
         if let Ok(img) = &img {
             img.save_png(&out.join("simplehtml").join(file_of(&c.name))).expect("writes");

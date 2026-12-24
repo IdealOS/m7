@@ -213,6 +213,12 @@ impl Shared {
         Ok(GpuBuffers { fds, stride, layout })
     }
 
+    /// Buffer `i`'s dma-buf, again: polled for reading, it's ready once the GPU
+    /// has finished every draw into it that has been flushed.
+    pub fn fence(&self, i: usize) -> Option<OwnedFd> {
+        self.targets.get(i)?.fd.try_clone().ok()
+    }
+
     /// Buffer `i`'s framebuffer, to draw into.
     pub fn framebuffer(&self, i: usize) -> Option<u32> {
         self.targets.get(i).map(|t| t.framebuffer)

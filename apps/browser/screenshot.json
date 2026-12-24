@@ -1,6 +1,60 @@
 {
   "docs": [
     {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ridge Loop Trail Guide",
+        "author": "Parks Department",
+        "summary": "A day hike with three viewpoints.",
+        "pages": 2,
+        "tags": [
+          "travel",
+          "hiking"
+        ]
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Lisbon Tram Map",
+        "pages": 1,
+        "tags": [
+          "travel",
+          "lisbon"
+        ]
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Invoice 2026-0142",
+        "author": "Tile and Lime Studio",
+        "pages": 1,
+        "tags": [
+          "bills",
+          "2026"
+        ]
+      }
+    },
+    {
       "type": "TextDocument",
       "data": {
         "title": "Groceries",

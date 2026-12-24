@@ -437,6 +437,26 @@ impl Server {
         response
     }
 
+    /// Reads and drops a request body of at most `length` bytes, each read
+    /// within the body timeout: says whether it all came.
+    async fn drain(&self, mut body: Incoming, length: u64) -> bool {
+        let mut received = 0u64;
+        loop {
+            match tokio::time::timeout(self.config.body_timeout, body.frame()).await {
+                Ok(None) => return true,
+                Ok(Some(Ok(frame))) => {
+                    if let Ok(data) = frame.into_data() {
+                        received += data.len() as u64;
+                        if received > length {
+                            return false;
+                        }
+                    }
+                }
+                Err(_) | Ok(Some(Err(_))) => return false,
+            }
+        }
+    }
+
     async fn put(
         &self,
         caller: &Caller,
@@ -447,7 +467,7 @@ impl Server {
         let vault = &caller.credential.vault;
         let declared_hash = caller.content_sha256.clone();
         if declared_hash.is_empty() {
-            return error(StatusCode::BAD_REQUEST, "an upload's signature must include its SHA-256");
+            return closing(error(StatusCode::BAD_REQUEST, "an upload's signature must include its SHA-256"));
         }
         let Some(length) = request
             .headers()
@@ -455,14 +475,17 @@ impl Server {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok())
         else {
-            return error(StatusCode::LENGTH_REQUIRED, "Content-Length is required");
+            return closing(error(StatusCode::LENGTH_REQUIRED, "Content-Length is required"));
         };
         let max = match kind {
             Kind::Object => self.config.max_object,
             Kind::Manifest => self.config.max_manifest,
         };
         if length > max {
-            return error(StatusCode::PAYLOAD_TOO_LARGE, &format!("{} limit is {max} bytes", kind.as_str()));
+            return closing(error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                &format!("{} limit is {max} bytes", kind.as_str()),
+            ));
         }
         let audit = |outcome: &str, extra: Value| {
             let mut event = json!({"action": "put", "kind": kind.as_str(), "key": caller.key, "vault": vault,
@@ -475,31 +498,38 @@ impl Server {
         match self.store.size(vault, kind, name) {
             Ok(Some(_)) => {
                 audit("exists", json!({}));
-                return json_response(StatusCode::OK, json!({"stored": false}));
+                // Read the body we don't need, up to the size limit just checked,
+                // so the client can send its next request on this connection.
+                let response = json_response(StatusCode::OK, json!({"stored": false}));
+                return if self.drain(request.into_body(), length).await {
+                    response
+                } else {
+                    closing(response)
+                };
             }
             Ok(None) => {}
-            Err(e) => return internal(&e),
+            Err(e) => return closing(internal(&e)),
         }
         let quota = match self.sync.bytes(vault) {
             Ok(synced) => caller.quota.saturating_sub(synced),
-            Err(e) => return internal(&e),
+            Err(e) => return closing(internal(&e)),
         };
         let reservation = match self.store.reserve(vault, kind, length, quota) {
             Ok(reservation) => reservation,
             Err(usage) => {
                 audit("over-quota", json!({}));
-                return error_with(
+                return closing(error_with(
                     StatusCode::INSUFFICIENT_STORAGE,
                     "quota exceeded",
                     json!({"quota": caller.quota, "used": usage.bytes + usage.reserved}),
-                );
+                ));
             }
         };
 
         let tmp = self.store.tmp_file();
         let mut file = match tokio::fs::File::create(tmp.path()).await {
             Ok(file) => file,
-            Err(e) => return internal(&e),
+            Err(e) => return closing(internal(&e)),
         };
         let mut body = request.into_body();
         let mut hasher = protocol::sha256::Sha256::default();
@@ -766,6 +796,15 @@ fn json_response(status: StatusCode, value: Value) -> Response<Body> {
         Response::new(Full::new(Bytes::from(value.to_string())).map_err(|never| match never {}).boxed());
     *response.status_mut() = status;
     response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response
+}
+
+/// `response`, saying the connection closes after it: for a reply sent before
+/// the request's body was read. hyper closes such a connection once the reply
+/// is out, unless the body happened to have arrived already; without the
+/// header a client may send its next request down the closed connection.
+fn closing(mut response: Response<Body>) -> Response<Body> {
+    response.headers_mut().insert(hyper::header::CONNECTION, HeaderValue::from_static("close"));
     response
 }
 

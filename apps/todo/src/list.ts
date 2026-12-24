@@ -22,9 +22,12 @@ import {
   virtualList,
   vstack,
   setClipboard,
+  type AppAction,
+  type MenuItem,
   type UiNode,
 } from "@idealos/sdk";
 import type { Store } from "./store.ts";
+import { eventTimeText, type DayEvent } from "./events.ts";
 import {
   checklistText,
   dayText,
@@ -48,25 +51,48 @@ import {
 } from "./todo.ts";
 
 const ROW = 46;
-const COMPLETE = "Complete";
-const REOPEN = "Reopen";
-const MOVE_UP = "Move up";
-const MOVE_DOWN = "Move down";
-const DELETE = "Delete";
-const WHEN_MENU = ["Today", "Tomorrow", "Someday", "Move to Inbox"];
+/** The actions done to the chosen rows, and their names in the rows' menu. */
+const COMPLETE = "todo.complete";
+const REOPEN = "todo.reopen";
+const MOVE_UP = "todo.move-up";
+const MOVE_DOWN = "todo.move-down";
+const DELETE = "delete";
+const WHEN: Record<string, View> = {
+  "todo.today": { kind: "today" },
+  "todo.tomorrow": { kind: "upcoming" },
+  "todo.someday": { kind: "someday" },
+  "todo.inbox": { kind: "inbox" },
+};
+const NAMES: Record<string, string> = {
+  [COMPLETE]: "Complete",
+  [REOPEN]: "Reopen",
+  "todo.today": "Today",
+  "todo.tomorrow": "Tomorrow",
+  "todo.someday": "Someday",
+  "todo.inbox": "Move to Inbox",
+  [MOVE_UP]: "Move Up",
+  [MOVE_DOWN]: "Move Down",
+  [DELETE]: "Delete",
+};
 
 export interface ListProps {
   /** Give the open to-do's title the focus (Enter on a row). */
   editTitle: () => void;
 }
 
-export function listPane(s: Store, props: ListProps): UiNode {
+export interface ListPane {
+  node: UiNode;
+  /** What can be done to the chosen rows. */
+  actions(): AppAction[];
+}
+
+export function listPane(s: Store, props: ListProps): ListPane {
   const searching = () => s.search().trim() !== "";
   const projectTitle = (id: string | null) => (id === null ? "" : (s.projects().find((p) => p.id === id)?.title ?? ""));
   const rows = memo((): Row[] =>
     searching()
       ? search(s.todos(), s.search(), projectTitle).map((todo) => ({ kind: "todo", todo }))
-      : rowsFor(s.view(), s.todos(), s.projects(), s.today(), s.keep()),
+      : rowsFor(s.view(), s.todos(), s.projects(), s.today(), s.events()),
   );
   const idOf = (r: Row | undefined) => (r?.kind === "todo" ? r.todo.id : r?.kind === "project" ? r.project.id : undefined);
   const selectedRows = () => {
@@ -75,7 +101,8 @@ export function listPane(s: Store, props: ListProps): UiNode {
   };
   const canDrag = () => !searching() && reorderable(s.view());
 
-  const items = () => [COMPLETE, REOPEN, ...WHEN_MENU, ...(canDrag() ? [MOVE_UP, MOVE_DOWN] : []), DELETE];
+  const items = (): MenuItem[] =>
+    [COMPLETE, REOPEN, ...Object.keys(WHEN), ...(canDrag() ? [MOVE_UP, MOVE_DOWN] : []), DELETE].map((action) => ({ action }));
   const act = (item: string) => {
     const chosen = selectedRows();
     const todos = chosen.flatMap((i) => {
@@ -90,10 +117,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
     if (item === COMPLETE || item === REOPEN) {
       todos.forEach((t) => s.complete(t, item === COMPLETE));
       projects.forEach((p) => s.completeProject(p, item === COMPLETE));
-    } else if (item === "Today") s.move(ids, { kind: "today" });
-    else if (item === "Tomorrow") s.move(ids, { kind: "upcoming" });
-    else if (item === "Someday") s.move(ids, { kind: "someday" });
-    else if (item === "Move to Inbox") s.move(ids, { kind: "inbox" });
+    } else if (WHEN[item]) s.move(ids, WHEN[item]);
     else if (item === DELETE) {
       if (ids.length > 0) s.removeTodos(ids);
       else if (projects.length === 1) s.removeProject(projects[0]);
@@ -101,6 +125,14 @@ export function listPane(s: Store, props: ListProps): UiNode {
       const i = chosen[0];
       s.updateAll(rowMove(rows(), i, item === MOVE_UP ? i - 1 : i + 1));
     }
+  };
+
+  const actions = () => {
+    const any = selectedRows().length > 0;
+    return Object.entries(NAMES).map(([id, label]): AppAction => {
+      const moves = id === MOVE_UP || id === MOVE_DOWN;
+      return { id, label, enabled: any && (!moves || (canDrag() && selectedRows().length === 1)), run: () => act(id) };
+    });
   };
 
   // Command-C copies the selected to-dos as lines of text, Command-X does
@@ -145,7 +177,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
       case "today":
         return "Nothing for today.";
       case "upcoming":
-        return "Nothing planned. Give a to-do a day to see it here.";
+        return "Nothing planned. Give a to-do a day, or add an event in Calendar, to see it here.";
       case "logbook":
         return "Completed to-dos show here.";
       default:
@@ -153,7 +185,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
     }
   };
 
-  return vstack(
+  const node = vstack(
     { grow: 1, gap: 8, padding: [14, 16, 8, 16] },
     each(
       () => [searching() ? "search" : viewKey(s.view())],
@@ -185,7 +217,6 @@ export function listPane(s: Store, props: ListProps): UiNode {
         reorderable: canDrag,
         dragOut: true,
         contextMenu: items,
-        onContextMenu: act,
         onCopy: copy,
         onCut: cut,
         onPaste: (e) => paste(e.text),
@@ -193,6 +224,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
       (i) => rowView(s, () => rows()[i]),
     ),
   );
+  return { node, actions };
 }
 
 const viewKey = (v: View) => (v.kind === "project" || v.kind === "area" ? `${v.kind}:${v.id}` : v.kind);
@@ -302,6 +334,10 @@ function rowView(s: Store, row: () => Row | undefined): UiNode {
     const r = row();
     return r?.kind === "heading" ? r.text : "";
   };
+  const event = () => {
+    const r = row();
+    return r?.kind === "event" ? r : undefined;
+  };
   return vstack(
     { grow: 1, hidden: () => row() === undefined },
     // A day in Upcoming.
@@ -310,7 +346,24 @@ function rowView(s: Store, row: () => Row | undefined): UiNode {
       label({ text: heading, size: 15, weight: "bold" }),
     ),
     projectRow(s, project),
+    eventRow(s, event),
     todoRow(s, todo),
+  );
+}
+
+/** A calendar event on a day of Upcoming: its calendar's colour, its time and
+ * title. Read-only; the Calendar app changes it. */
+function eventRow(s: Store, r: () => { event: DayEvent; day: string } | undefined): UiNode {
+  const time = () => {
+    const x = r();
+    return x ? eventTimeText(x.event, x.day, s.timeZone) : "";
+  };
+  return hstack(
+    { gap: 10, align: "center", padding: [0, 10], h: ROW, hidden: () => r() === undefined },
+    rect({ w: 4, h: 26, radius: 2, color: () => r()?.event.color ?? "$muted" }),
+    label({ text: time, size: 12, color: "$muted", w: 132, truncate: true }),
+    label({ text: () => r()?.event.title ?? "", truncate: true, grow: 1 }),
+    icon({ name: "calendar", size: 14, color: "$muted" }),
   );
 }
 

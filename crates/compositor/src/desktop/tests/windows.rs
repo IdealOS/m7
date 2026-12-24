@@ -109,7 +109,7 @@ fn split_dividers_drag_and_windows_resize_maximize_and_change_workspace() {
 
     // Ctrl+Alt+Up maximizes the top window.
     let out = d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } }).1;
-    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1280));
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1278));
 
     // Workspaces: moving the window to 2 hides it; switching shows it.
     let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
@@ -299,6 +299,44 @@ fn maximizing_and_putting_back_zoom_crossfading_from_how_the_window_looked() {
 }
 
 #[test]
+fn with_the_genie_setting_a_window_pours_into_its_entry_and_back_out() {
+    let mut d = desk();
+    d.call(Call::MinimizeEffect { how: crate::winanim::MinimizeEffect::Genie });
+    let a = open(&mut d, 7, json!([]));
+    let fa = d.apps.frame_of(a).unwrap();
+    let t0 = Instant::now();
+    d.tick(t0);
+    d.tick(t0 + Duration::from_millis(300)); // opened
+    d.minimize(fa);
+    let entry = shell::minimized_rect(&d.scene, fa).expect("its entry");
+    d.tick(t0 + Duration::from_millis(316));
+    d.tick(t0 + Duration::from_millis(516));
+    let e = layer_effect(&mut d, fa).expect("its ghost").expect("pouring");
+    let g = e.warp.expect("bent, not scaled");
+    assert_eq!((e.to, g.into), (e.from, entry));
+    assert!(g.t > 0.0 && g.t < 1.0 && e.opacity == 1.0, "halfway, still whole: {e:?}");
+    d.tick(t0 + Duration::from_millis(760));
+    assert_eq!(layer_effect(&mut d, fa), None, "in after 400 ms");
+    // Restoring plays it backwards, from the entry.
+    d.restore(fa);
+    d.tick(t0 + Duration::from_millis(776));
+    d.tick(t0 + Duration::from_millis(800));
+    let early = layer_effect(&mut d, fa).unwrap().expect("pouring out").warp.expect("bent");
+    d.tick(t0 + Duration::from_millis(1000));
+    let later = layer_effect(&mut d, fa).unwrap().expect("pouring out").warp.expect("bent");
+    assert!(later.t < early.t, "back toward the window: {early:?} then {later:?}");
+    d.tick(t0 + Duration::from_millis(1200));
+    assert_eq!(layer_effect(&mut d, fa), Some(None), "drawn as it is");
+    // With reduce motion, still a fade in place.
+    d.call(Call::ReduceMotion { on: true });
+    d.minimize(fa);
+    d.tick(t0 + Duration::from_millis(1216));
+    d.tick(t0 + Duration::from_millis(1280));
+    let e = layer_effect(&mut d, fa).expect("its ghost").expect("fading");
+    assert!(e.warp.is_none() && e.to == e.from && e.opacity < 1.0, "{e:?}");
+}
+
+#[test]
 fn with_reduce_motion_windows_open_close_and_minimize_by_fading_in_place() {
     let mut d = desk();
     d.call(Call::ReduceMotion { on: true });
@@ -378,4 +416,245 @@ fn a_dialogs_backdrop_fades_in() {
     assert_eq!(start, Some(0), "invisible as it appears");
     d.tick(t0 + crate::anim::STATE_FADE);
     assert_eq!(backdrop(&mut d).0, Some(full));
+}
+
+#[test]
+fn a_split_with_a_hidden_pane_has_no_divider() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.5}},
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 4, "type": "vstack", "props": {}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let (split, first, second) = (global(&d, w, 2), global(&d, w, 3), global(&d, w, 4));
+    d.relayout();
+    assert!(prop(&d, split, "_divider").is_number());
+    d.scene.apply(SceneOp::Set { id: first, props: json!({"hidden": true}).as_object().unwrap().clone() });
+    d.relayout();
+    assert_eq!(prop(&d, split, "_divider"), Value::Null);
+    let (all, pane) = (d.scene.screen_rects()[&split].0, d.scene.screen_rects()[&second].0);
+    assert_eq!((pane.x, pane.w), (all.x, all.w), "the other pane takes it all");
+    d.scene.apply(SceneOp::Set { id: first, props: json!({"hidden": false}).as_object().unwrap().clone() });
+    d.relayout();
+    assert!(prop(&d, split, "_divider").is_number());
+}
+
+fn press(d: &mut Desktop, key: Key, mods: Mods) -> Vec<Out> {
+    d.input(Input::Key { key, mods }).1
+}
+
+/// Alt-Tab goes to the next window and Alt-Shift-Tab back, whichever keys Mod
+/// and Sys are, and the shown one after a minimized window comes back.
+#[test]
+fn alt_shift_tab_goes_back_a_window() {
+    let mut d = desk();
+    let frames: Vec<NodeId> = [7, 20, 30]
+        .into_iter()
+        .map(|id| {
+            let w = open(&mut d, id, json!([]));
+            d.apps.frame_of(w).unwrap()
+        })
+        .collect();
+    let alt = Mods { alt: true, ..Mods::default() };
+    let back = Mods { shift: true, ..alt };
+    press(&mut d, Key::Tab, alt);
+    assert_eq!(d.top_window(), Some(frames[0]));
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[2]), "as it was");
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[1]));
+    d.minimize(frames[2]);
+    press(&mut d, Key::Tab, Mods { logo: true, shift: true, ..Mods::default() });
+    assert_eq!(d.top_window(), Some(frames[0]));
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[2]), "back from the top bar");
+}
+
+#[test]
+fn windows_tile_to_halves_and_center_at_their_own_size() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    let frame = d.apps.frame_of(w).unwrap();
+    let rect = |d: &Desktop| d.scene.local_rect(frame).unwrap();
+    let before = rect(&d);
+    let mod_sys = Mods { ctrl: true, logo: true, ..Mods::default() };
+    let out = press(&mut d, Key::Left, mod_sys);
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 638), "{out:?}");
+    let left = rect(&d);
+    assert_eq!((left.x, left.w), (0.0, 640.0));
+    // The other half, by the chord macOS leaves alone.
+    press(&mut d, Key::Right, Mods { ctrl: true, alt: true, shift: true, ..Mods::default() });
+    let right = rect(&d);
+    assert_eq!((right.x, right.y, right.w, right.h), (640.0, left.y, 640.0, left.h));
+    assert!(!d.apps.is_maximized(w));
+    press(&mut d, Key::Char('c'), mod_sys);
+    let center = rect(&d);
+    assert_eq!((center.w, center.h), (before.w, before.h));
+    assert_eq!(center.x, (1280.0 - before.w) / 2.0);
+    // From maximized too.
+    press(&mut d, Key::Char('f'), mod_sys);
+    assert!(d.apps.is_maximized(w));
+    press(&mut d, Key::Char('c'), mod_sys);
+    assert!(!d.apps.is_maximized(w));
+    assert_eq!(rect(&d).w, before.w);
+}
+
+/// Which window would go on a display plane now, as the KMS backend asks (#380).
+fn on_plane(d: &mut Desktop) -> Option<NodeId> {
+    let mut list = d.draw_list();
+    let may = |id| d.scene.animates_on_plane(id);
+    crate::overlay::take_window(&mut list, d.wm.dragged(), may, 1.0).map(|l| l.window)
+}
+
+#[test]
+fn windows_open_and_close_on_a_display_plane_and_minimize_restore_and_zoom_off_it() {
+    use crate::winanim::MinimizeEffect;
+    for (how, reduce) in
+        [(MinimizeEffect::Scale, false), (MinimizeEffect::Genie, false), (MinimizeEffect::Scale, true)]
+    {
+        let mut d = desk();
+        d.call(Call::MinimizeEffect { how });
+        d.call(Call::ReduceMotion { on: reduce });
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        let t0 = Instant::now();
+        // The helper ends the animation: open it again.
+        d.scene.animate_window(fa, crate::winanim::open(reduce));
+        // Ticks the start, then the middle of the animation just begun.
+        let mut at = t0;
+        let mut midway = |d: &mut Desktop| {
+            at += Duration::from_secs(2);
+            d.tick(at);
+            at += Duration::from_millis(40);
+            d.tick(at);
+            assert!(d.scene.windows_animating());
+        };
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), Some(fa), "opening, {how:?} {reduce}");
+        d.scene.end_window_animation(fa);
+        assert_eq!(on_plane(&mut d), None, "open");
+
+        d.minimize(fa);
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "minimizing, {how:?} {reduce}");
+        d.restore(fa);
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "restoring, {how:?} {reduce}");
+        d.scene.end_window_animation(fa);
+        d.maximize_top();
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), None, "zooming, {how:?} {reduce}");
+        d.maximize_top();
+        d.scene.end_window_animation(fa);
+        d.scene.end_window_animation(crate::scene::snapshot_id(fa));
+
+        d.call(Call::Cancel { id: 7 });
+        midway(&mut d);
+        assert_eq!(on_plane(&mut d), Some(fa), "closing, {how:?} {reduce}");
+    }
+}
+
+/// One 60 Hz refresh.
+const FRAME: Duration = Duration::from_micros(16_667);
+
+/// Which window the KMS backend would draw ahead now, with nothing on the plane (#380).
+fn ahead(d: &mut Desktop) -> Option<NodeId> {
+    let mut list = d.draw_list();
+    crate::overlay::take_ahead(&mut list, |id| d.scene.about_to_open(id), 1.0).map(|l| l.window)
+}
+
+/// How opaque a window is `t` into opening, if that started `late`.
+fn opening(t: Duration, late: Duration) -> f32 {
+    let d = crate::anim::WINDOW_OPEN - late;
+    crate::anim::Ease::Out.at((t - late).as_secs_f32() / d.as_secs_f32())
+}
+
+#[test]
+fn a_window_drawn_ahead_opens_from_there_and_one_that_isnt_opens_as_ever() {
+    // (Whether the plane took it, how long that frame took, how late it starts.)
+    let none = Duration::ZERO;
+    let cases = [
+        (true, FRAME, none),
+        (true, FRAME + FRAME / 2, FRAME / 2),
+        (true, FRAME * 4, FRAME), // a frame at most
+        (false, FRAME, none),     // refused, or no plane
+        (false, FRAME * 4, none),
+    ];
+    for (taken, took, late) in cases {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        d.scene.animate_window(fa, crate::winanim::open(false));
+        assert_eq!(ahead(&mut d), None, "its first frame isn't yet");
+        let t0 = Instant::now() + Duration::from_secs(5);
+        d.tick(t0);
+        assert_eq!(ahead(&mut d), Some(fa));
+        assert_eq!(on_plane(&mut d), None, "nothing to show yet");
+        if taken {
+            d.scene.drawn_ahead(fa, FRAME, FRAME);
+        }
+        d.tick(t0 + took);
+        let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
+        assert!((e.opacity - opening(took, late)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        assert_eq!((ahead(&mut d), on_plane(&mut d)), (None, Some(fa)));
+        // Only the first frame can be put off, and it ends when it would have.
+        d.scene.drawn_ahead(fa, FRAME, FRAME);
+        d.tick(t0 + took + FRAME);
+        let e = layer_effect(&mut d, fa).expect("drawn").expect("opening");
+        assert!((e.opacity - opening(took + FRAME, late)).abs() < 1e-3, "{taken} {took:?}: {e:?}");
+        d.tick(t0 + crate::anim::WINDOW_OPEN - FRAME / 4);
+        assert!(layer_effect(&mut d, fa).expect("drawn").is_some(), "still opening");
+        d.tick(t0 + crate::anim::WINDOW_OPEN);
+        assert_eq!(layer_effect(&mut d, fa), Some(None), "open, and shown");
+    }
+}
+
+#[test]
+fn of_several_windows_opening_at_once_the_top_one_is_drawn_ahead() {
+    let mut d = desk();
+    let apps = [open(&mut d, 7, json!([])), open(&mut d, 20, json!([]))];
+    let [fa, fb] = apps.map(|a| d.apps.frame_of(a).unwrap());
+    for f in [fa, fb] {
+        d.scene.animate_window(f, crate::winanim::open(false));
+    }
+    let t0 = Instant::now() + Duration::from_secs(5);
+    d.tick(t0);
+    assert_eq!(ahead(&mut d), Some(fb), "the top one");
+    d.scene.drawn_ahead(fb, FRAME, FRAME);
+    d.tick(t0 + FRAME * 3);
+    let e = |d: &mut Desktop, f| layer_effect(d, f).expect("drawn").expect("opening").opacity;
+    assert!((e(&mut d, fb) - opening(FRAME * 3, FRAME)).abs() < 1e-3);
+    assert!((e(&mut d, fa) - opening(FRAME * 3, Duration::ZERO)).abs() < 1e-3, "the other as ever");
+    assert_eq!((on_plane(&mut d), ahead(&mut d)), (Some(fb), None));
+}
+
+#[test]
+fn only_a_window_growing_in_is_drawn_ahead() {
+    for reduce in [false, true] {
+        let mut d = desk();
+        d.call(Call::ReduceMotion { on: reduce });
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        d.scene.end_window_animation(fa);
+        let mut at = Instant::now() + Duration::from_secs(5);
+        let mut first = |d: &mut Desktop| {
+            at += Duration::from_secs(2);
+            d.tick(at);
+            ahead(d)
+        };
+        d.scene.animate_window(fa, crate::winanim::open(reduce));
+        assert_eq!(first(&mut d), (!reduce).then_some(fa), "opening, reduce motion {reduce}");
+        d.scene.end_window_animation(fa);
+        d.minimize(fa);
+        assert_eq!(first(&mut d), None, "minimizing");
+        d.restore(fa);
+        assert_eq!(first(&mut d), None, "restoring");
+        d.scene.end_window_animation(fa);
+        d.call(Call::Cancel { id: 7 });
+        assert_eq!(first(&mut d), None, "closing");
+    }
 }

@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::client::Client;
+use super::files::{self, Shared};
 use super::{Error, Result};
 
 /// Documents sent per request round trip with the store.
@@ -85,6 +86,10 @@ pub struct DbReplica {
     runtime: tokio::runtime::Handle,
 }
 
+/// How long a round waits for dbd to answer one call: an import of a full batch
+/// on the Pi takes seconds, not minutes.
+pub const DB_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
 impl DbReplica {
     /// Call from a blocking thread (`spawn_blocking`) of `runtime`.
     pub fn new(bus: Bus, runtime: tokio::runtime::Handle) -> DbReplica {
@@ -92,9 +97,11 @@ impl DbReplica {
     }
 
     fn call<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        // A call that never answers would hold the round (and sync's lock) forever.
         let answer = self
             .runtime
-            .block_on(self.bus.request(wire::SERVICE, method, params))
+            .block_on(tokio::time::timeout(DB_CALL_TIMEOUT, self.bus.request(wire::SERVICE, method, params)))
+            .map_err(|_| Error::Local(format!("db {method}: no answer in {} s", DB_CALL_TIMEOUT.as_secs())))?
             .map_err(|e| Error::Local(format!("db {method}: {e}")))?;
         serde_json::from_value(answer).map_err(|e| Error::Local(format!("db {method} answered oddly: {e}")))
     }
@@ -112,7 +119,13 @@ impl Replica for DbReplica {
             .map(|r| {
                 let bytes = hex::decode(&r.bytes)
                     .map_err(|_| Error::Local(format!("db sent bad bytes for {}", r.id)))?;
-                Ok(Record { id: r.id.clone(), doc_type: r.doc_type.clone(), created: r.created, bytes })
+                Ok(Record {
+                    id: r.id.clone(),
+                    doc_type: r.doc_type.clone(),
+                    created: r.created,
+                    updated: r.updated,
+                    bytes,
+                })
             })
             .collect::<Result<Vec<_>>>()?;
         Ok((records, out))
@@ -131,6 +144,7 @@ impl Replica for DbReplica {
                 id: r.id,
                 doc_type: r.doc_type,
                 created: r.created,
+                updated: r.updated,
                 bytes: hex::encode(r.bytes),
             })
             .collect();
@@ -139,7 +153,7 @@ impl Replica for DbReplica {
 }
 
 /// What one round did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Synced {
     /// Documents whose changes went up.
     pub sent: usize,
@@ -150,6 +164,16 @@ pub struct Synced {
     pub skipped: usize,
     /// The last record taken in: the next round's cursor.
     pub cursor: u64,
+    /// Where files of synced documents are, for the caller to keep
+    /// ([`super::state::State::add_files`]) before the cursor.
+    pub files: Vec<Shared>,
+}
+
+/// Where to read the vault's records from: `cursor`, which was reached syncing
+/// the types `then`, unless a type in `now` wasn't one of them. Its records were
+/// passed over, so everything is read again; what's here already changes nothing.
+pub fn cursor_for(cursor: u64, then: &[String], now: &[String]) -> u64 {
+    if now.iter().all(|t| then.contains(t)) { cursor } else { 0 }
 }
 
 /// One round: send what changed here, then take in what came since `cursor`.
@@ -171,6 +195,7 @@ pub fn sync_once<R: Replica>(
                 id: record.id.clone(),
                 doc_type: record.doc_type.clone(),
                 created: record.created,
+                updated: record.updated,
                 bytes: record.bytes.clone(),
             });
             client.sync_append(&log, &sealed)?;
@@ -186,9 +211,22 @@ pub fn sync_once<R: Replica>(
         let (mut batch, mut bytes) = (Vec::new(), 0u64);
         for entry in entries {
             match keys.open(&entry.log, &entry.record) {
+                Ok(p) if p.doc_type == files::TYPE => match files::read(&p.bytes) {
+                    Ok(told) => done.files.extend(told),
+                    Err(e) => {
+                        log::warn!("sync record {}: {e}", entry.seq);
+                        done.skipped += 1;
+                    }
+                },
                 Ok(p) => {
                     bytes += p.bytes.len() as u64;
-                    batch.push(Record { id: p.id, doc_type: p.doc_type, created: p.created, bytes: p.bytes });
+                    batch.push(Record {
+                        id: p.id,
+                        doc_type: p.doc_type,
+                        created: p.created,
+                        updated: p.updated,
+                        bytes: p.bytes,
+                    });
                 }
                 // Not this vault's key, or damaged: skipped rather than holding up
                 // every later record.

@@ -1,17 +1,52 @@
 //! `inspect_input`'s events as the inputs a backend would have sent for them:
 //! a click is a move then a press and a release, held modifiers are reported
-//! before what they change and let go after, and typed text is a key a
-//! character.
+//! before what they change and let go after, a key is pressed and let go, and
+//! typed text is a key a character.
 
+use protocol::keymap::Action;
 use protocol::scene::{InputButton, InputEvent, InputMods};
 
 use crate::input::{Input, Key, Mods};
 
-/// The inputs `events` stand for, in order, or why one can't be read.
-pub fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
+/// What an event comes to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Input(Input),
+    /// An action, in window `window` if it names one.
+    Action {
+        action: Action,
+        window: Option<u64>,
+    },
+    /// A button of the macro pad with this id.
+    PadButton {
+        device: String,
+        button: u32,
+    },
+}
+
+/// What `events` stand for, in order, or why one can't be read.
+pub fn steps(events: &[InputEvent]) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    for e in events {
+        match e {
+            InputEvent::Action { action, window } => {
+                steps.push(Step::Action { action: action.parse()?, window: *window })
+            }
+            InputEvent::PadButton { device, button } => {
+                steps.push(Step::PadButton { device: device.clone(), button: *button })
+            }
+            e => steps.extend(inputs(std::slice::from_ref(e))?.into_iter().map(Step::Input)),
+        }
+    }
+    Ok(steps)
+}
+
+/// The inputs `events` stand for: none for an action or a pad's button, which aren't.
+fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
     let mut out = Vec::new();
     for e in events {
         match e {
+            InputEvent::Action { .. } | InputEvent::PadButton { .. } => {}
             InputEvent::Move { x, y } => out.push(Input::MotionTo { x: *x, y: *y }),
             InputEvent::Down { button } => out.push(press(*button, true)),
             InputEvent::Up { button } => out.push(press(*button, false)),
@@ -27,10 +62,14 @@ pub fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
             InputEvent::Key { key, mods } => {
                 let key = named(key)?;
                 let m = mods_of(*mods);
-                held(&mut out, *mods, |out| out.push(Input::Key { key, mods: m }));
+                held(&mut out, *mods, |out| out.extend([Input::Key { key, mods: m }, Input::KeyUp { key }]));
             }
             InputEvent::Text { text } => {
-                out.extend(text.chars().map(|c| Input::Key { key: Key::Char(c), mods: Mods::default() }));
+                out.extend(
+                    text.chars()
+                        .map(Key::Char)
+                        .flat_map(|key| [Input::Key { key, mods: Mods::default() }, Input::KeyUp { key }]),
+                );
             }
             InputEvent::Scroll { x, y, dx, dy } => {
                 match (x, y) {
@@ -45,14 +84,14 @@ pub fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
     Ok(out)
 }
 
-fn press(button: InputButton, pressed: bool) -> Input {
+pub(crate) fn press(button: InputButton, pressed: bool) -> Input {
     match button {
         InputButton::Primary => Input::Button { pressed },
         InputButton::Secondary => Input::Secondary { pressed },
     }
 }
 
-fn mods_of(m: Option<InputMods>) -> Mods {
+pub(crate) fn mods_of(m: Option<InputMods>) -> Mods {
     let m = m.unwrap_or_default();
     Mods { ctrl: m.ctrl, alt: m.alt, shift: m.shift, logo: m.logo }
 }
@@ -71,7 +110,7 @@ fn held(out: &mut Vec<Input>, mods: Option<InputMods>, body: impl FnOnce(&mut Ve
 }
 
 /// A key by name (`enter`, `left`), or a single character.
-fn named(name: &str) -> Result<Key, String> {
+pub(crate) fn named(name: &str) -> Result<Key, String> {
     let mut chars = name.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
         return Ok(Key::Char(c));
@@ -123,6 +162,7 @@ mod tests {
             vec![
                 Input::Modifiers(m),
                 Input::Key { key: Key::Char('a'), mods: m },
+                Input::KeyUp { key: Key::Char('a') },
                 Input::Modifiers(Mods::default())
             ]
         );
@@ -133,9 +173,10 @@ mod tests {
         let got = inputs(&[InputEvent::Text { text: "Hi!".into() }]).unwrap();
         let keys: Vec<_> = got
             .iter()
-            .map(|i| match i {
-                Input::Key { key: Key::Char(c), .. } => *c,
-                _ => '?',
+            .filter_map(|i| match i {
+                Input::Key { key: Key::Char(c), .. } => Some(*c),
+                Input::KeyUp { .. } => None,
+                _ => Some('?'),
             })
             .collect();
         assert_eq!(keys, vec!['H', 'i', '!']);

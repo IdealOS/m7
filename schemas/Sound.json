@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Sound",
+  "title": "Sound",
+  "description": "A saved synthesized sound that apps play by name through synthd: a sound (oscillator, filters, gains with envelopes) or a melody (a voice and its notes). See the synth section of docs/api.md.",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "What apps play it by, such as alarm-gentle; the one changed last wins." },
+    "sound": { "type": "object", "description": "{nodes, length}: synthd checks it as it plays." },
+    "melody": { "type": "object", "description": "{voice, notes}: synthd checks it as it plays." }
+  },
+  "x-indexes": ["name"]
+}

@@ -23,7 +23,9 @@
 //! `--no-plain` draws single-colour quads with the gradient pipeline, and
 //! `--no-shadows` draws windows without their soft shadows (the
 //! `display.window_shadows` setting off), and `--no-solid` draws the insides of
-//! plain quads through the whole quad shader rather than its fill-only path. The `shade`
+//! plain quads through the whole quad shader rather than its fill-only path.
+//! `--no-backdrop-cache` draws a still gradient background from its mesh every
+//! frame rather than once into a texture. The `shade`
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
@@ -53,7 +55,7 @@
 //! `--desktop mail` is a Mail window (1180x760, `--window WxH` for another size)
 //! with an HTML email open: mailboxes, a list of threads and the message in the
 //! splits Mail uses, so a resize lays the email out again at each width. The
-//! email is one from the HTML email perf corpus (crates/simplehtml/tests/perf):
+//! email is one from the HTML email perf corpus (fixtures/html/perf):
 //! `--email NAME`, stories-40 (40 stories in a 600px table, shown smaller to
 //! fit a narrower pane, as Mail does) unless given; or `--html FILE`.
 //!
@@ -64,12 +66,33 @@
 //! animating window is drawn into a temporary texture first; the peak size of those is
 //! reported.
 //!
+//! `--genie` minimizes and restores with the genie effect (the
+//! `appearance.minimize_effect` setting) instead of scaling, for `--animate`,
+//! whose rows are then `genie-minimize` and `genie-restore`.
+//! `--minimize-shot FILE.png` saves frames a quarter, half and three quarters of
+//! the way through minimizing the front window (FILE-25.png...), to see it.
+//!
+//! `--desktop grain|linear|shadows|shadow1|conic|gtext|ptext` is one big window
+//! (80% of the screen) of style effects, set by the system sheet
+//! ([`EFFECTS_CSS`]): a gradient background with grain behind text, or the
+//! same without grain; 40 cards each with two outer and two inset shadows, or
+//! one outer shadow; 32 tiles of a 16-stop conic gradient; or 30 labels of
+//! gradient text (`background-clip: text`), or the same in a solid colour.
+//! A commit without one of these effects drops its rule, and draws the rest.
+//!
 //! `--edit` types one character a frame into the front window's text (the style
 //! editor's sheet with `--desktop real`) instead, as someone typing does. With
 //! `--buffered` it times the layer updates (the window's buffer redrawn where the
 //! text changed) and the composite apart: each layer update is waited for as it's
 //! submitted, which a real frame doesn't do. `--caret` moves the caret a character
 //! a frame instead (the right arrow): a change a few pixels big in a big window.
+//!
+//! `--busy` puts a label at the top of the dragged window whose text the app sets
+//! again every frame of the drag, as Activity Monitor's numbers change, with a commit
+//! timed in the frame's `desktop` part: the window's kept items and buffer are then
+//! stale each frame. `--busy-behind` does the same in a window of its own behind the
+//! dragged one, at the left of the screen, where no drag covers it. With either, or
+//! both, the rows are `busy-move` and `busy-resize`.
 //!
 //! `--background KIND` (or a JSON value of the `desktop.background` setting) puts
 //! that background on the desktop: `snow`, `drift`, `color`... For an animated one,
@@ -79,6 +102,10 @@
 //! `--radial` makes the desktop's gradient ellipses round the middle of the
 //! screen through the same colours, to compare a full-screen radial gradient
 //! (the backdrop's rings) with a linear one (its bands).
+//!
+//! `--tint KELVIN` draws the frames through Night Shift's colour matrix (see
+//! `compositor::night`), which puts them together from layers' buffers whether or
+//! not `--buffered` is given.
 //!
 //! `--each` prints every frame's parts as well, with the CPU's text work split
 //! into shaping and preparing glyphs (rasterizing those new to the atlas), to
@@ -101,7 +128,7 @@ use compositor::stats::percentile;
 
 #[path = "common/emails.rs"]
 mod emails;
-use protocol::{NodeKind, Sender};
+use protocol::{NodeId, NodeKind, Sender};
 use serde_json::{Value, json};
 
 struct Args {
@@ -114,6 +141,8 @@ struct Args {
     opaque: bool,
     direct_resize: bool,
     real: bool,
+    /// `--desktop grain|shadows|...`: the effects window ([`effects_window`]).
+    effects: Option<String>,
     /// The front window built as Mail builds it, an HTML email open (`--desktop
     /// mail`), from `--html FILE` or the perf corpus.
     mail: bool,
@@ -133,10 +162,16 @@ struct Args {
     no_shadows: bool,
     /// Draw plain quads' insides through the whole quad shader too.
     no_solid: bool,
+    /// Draw a still gradient backdrop's mesh every frame, not from its cache.
+    no_backdrop_cache: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
     /// Time window animations rather than drags, this many rounds.
     animate: Option<usize>,
+    /// Minimize with the genie effect.
+    genie: bool,
+    /// Save frames of the front window minimizing, as this path with -25, -50...
+    minimize_shot: Option<String>,
     /// The `desktop.background` setting's value.
     background: Option<Value>,
     /// Keep an animated background going during drags.
@@ -146,6 +181,8 @@ struct Args {
     no_budget: bool,
     /// Make the desktop's gradient radial.
     radial: bool,
+    /// Still grain over the background, 0 to 1 (the `desktop.grain` setting).
+    grain: f32,
     /// Candy-cane title bars, so gradients are on screen (a stock desktop draws
     /// none): `--candy-cane`. With `--candy-border` they have a solid border too,
     /// which sends them through the border pipeline instead of the gradient one.
@@ -162,9 +199,15 @@ struct Args {
     /// Type into the front window's text instead of dragging it.
     edit: bool,
     caret: bool,
+    /// A label in the dragged window changes every frame of a drag (`--busy`).
+    busy: bool,
+    /// One in a window behind it does (`--busy-behind`).
+    busy_behind: bool,
     /// Buffered: redraw a change in a window's buffer in place, over the whole
     /// buffer, as before the scratch texture (`Buffering::load_partial`).
     load_partial: bool,
+    /// Night Shift's temperature (`--tint`).
+    tint: Option<f32>,
     /// Draw partial frames through aliases, as the KMS backend does (`--aliases`).
     aliases: bool,
     /// Kinds of item left out of what's drawn (`--strip`).
@@ -174,7 +217,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--busy] [--busy-behind] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--tint KELVIN] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -190,6 +233,7 @@ fn args() -> Args {
         opaque: false,
         direct_resize: false,
         real: false,
+        effects: None,
         mail: false,
         html: None,
         email: "stories-40".into(),
@@ -199,12 +243,16 @@ fn args() -> Args {
         no_plain: false,
         no_shadows: false,
         no_solid: false,
+        no_backdrop_cache: false,
         shot: None,
         animate: None,
+        genie: false,
+        minimize_shot: None,
         background: None,
         keep_animating: false,
         no_budget: false,
         radial: false,
+        grain: 0.0,
         candy_cane: false,
         candy_border: false,
         budget: None,
@@ -215,7 +263,10 @@ fn args() -> Args {
         snowfall: None,
         edit: false,
         caret: false,
+        busy: false,
+        busy_behind: false,
         load_partial: false,
+        tint: None,
         aliases: false,
         strip: Strip::default(),
     };
@@ -241,12 +292,18 @@ fn args() -> Args {
             "--no-plain" => a.no_plain = true,
             "--no-shadows" => a.no_shadows = true,
             "--no-solid" => a.no_solid = true,
+            "--no-backdrop-cache" => a.no_backdrop_cache = true,
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
+            "--genie" => a.genie = true,
+            "--minimize-shot" => a.minimize_shot = Some(value()),
             "--edit" => a.edit = true,
             "--caret" => a.caret = true,
+            "--busy" => a.busy = true,
+            "--busy-behind" => a.busy_behind = true,
             "--load-partial" => a.load_partial = true,
             "--aliases" => a.aliases = true,
+            "--tint" => a.tint = Some(value().parse().unwrap_or_else(|_| usage("bad --tint"))),
             "--strip" => a.strip = Strip::parse(&value()),
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
@@ -261,6 +318,7 @@ fn args() -> Args {
             "--no-budget" => a.no_budget = true,
             "--each" => EACH.store(true, std::sync::atomic::Ordering::Relaxed),
             "--radial" => a.radial = true,
+            "--grain" => a.grain = value().parse().unwrap_or_else(|_| usage("bad --grain")),
             "--candy-cane" => a.candy_cane = true,
             "--candy-border" => (a.candy_cane, a.candy_border) = (true, true),
             "--landing" => a.landing = true,
@@ -272,11 +330,18 @@ fn args() -> Args {
             "--caps" => a.caps = true,
             "--burst" => (a.caps, a.burst) = (true, true),
             "--desktop" => {
-                (a.real, a.mail) = match value().as_str() {
+                let v = value();
+                (a.real, a.mail) = match v.as_str() {
                     "real" => (true, false),
                     "mail" => (false, true),
                     "demo" => (false, false),
-                    _ => usage("--desktop is demo, real or mail"),
+                    "grain" | "linear" | "shadows" | "shadow1" | "conic" | "gtext" | "ptext" => {
+                        a.effects = Some(v.clone());
+                        (false, false)
+                    }
+                    _ => usage(
+                        "--desktop is demo, real, mail, grain, linear, shadows, shadow1, conic, gtext or ptext",
+                    ),
                 }
             }
             "--html" => a.html = Some(value()),
@@ -302,6 +367,9 @@ fn args() -> Args {
     if a.edit && a.animate.is_some() {
         usage("--edit and --animate are different scenarios");
     }
+    if (a.busy || a.busy_behind) && (a.edit || a.animate.is_some() || a.landing || a.fill) {
+        usage("--busy and --busy-behind are for drags, not --edit, --animate, --landing or --fill");
+    }
     if (a.opaque || a.direct_resize) && !a.buffered {
         usage("--opaque and --direct-resize choose how --buffered draws");
     }
@@ -310,7 +378,7 @@ fn args() -> Args {
     }
     a.animate = a.animate.map(|_| cycles);
     // The real desktop has no demo windows unless asked for.
-    a.windows = windows.unwrap_or(if a.real || a.mail { 0 } else { 12 });
+    a.windows = windows.unwrap_or(if a.real || a.mail || a.effects.is_some() { 0 } else { 12 });
     a
 }
 
@@ -497,8 +565,14 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.set_buffered_opaque(a.opaque);
     d.set_buffered_direct_resize(a.direct_resize);
     d.scene.set_shadows(!a.no_shadows);
+    if a.genie {
+        d.call(Call::MinimizeEffect { how: compositor::winanim::MinimizeEffect::Genie });
+    }
     if let Some(value) = &a.background {
         d.call(Call::Background { value: Some(value.clone()) });
+    }
+    if a.grain > 0.0 {
+        d.call(Call::BackgroundGrain { grain: a.grain });
     }
     if a.radial {
         let props = json!({"gradient_shape": "ellipse"}).as_object().cloned().unwrap_or_default();
@@ -507,9 +581,15 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     if a.candy_cane {
         d.call(Call::CandyCaneTitleBars { on: true });
     }
+    let mut system = String::new();
     if a.candy_border {
-        let css = ".candy-titlebar { border-width: 2px; border-color: #a00000; }";
-        d.call(Call::StyleSheets { sheets: vec![("system".into(), css.into())] });
+        system.push_str(".candy-titlebar { border-width: 2px; border-color: #a00000; }\n");
+    }
+    if a.effects.is_some() {
+        system.push_str(EFFECTS_CSS);
+    }
+    if !system.is_empty() {
+        d.call(Call::StyleSheets { sheets: vec![("system".into(), system)] });
     }
     d.set_background_drag_pause(!a.keep_animating);
     d.set_animation_budget(a.budget);
@@ -535,6 +615,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     }
     if let Some(dir) = &a.photos {
         photos(&mut d, dir);
+    }
+    if a.busy_behind {
+        busy_window(&mut d, a);
     }
     let window = front_window(&mut d, a);
     d.relayout();
@@ -602,7 +685,18 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
             ]}
         ]});
         let at = (1499.0 * sx, 104.0 * sy);
-        open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
+        open(
+            d,
+            FRONT,
+            "Style Editor",
+            ((1148.0 * sx) as u32, (1007.0 * sy) as u32),
+            at,
+            busy_content(a, editor),
+        )
+    } else if let Some(kind) = &a.effects {
+        let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
+        let size = ((2752.0 * sx) as u32, (1152.0 * sy) as u32);
+        open(d, FRONT, "Effects", size, (344.0 * sx, 144.0 * sy), busy_content(a, effects_window(kind)))
     } else if a.mail {
         let html = match &a.html {
             Some(path) => std::fs::read_to_string(path).unwrap_or_else(|e| usage(&format!("--html: {e}"))),
@@ -653,15 +747,102 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
                 ]}
             ]}
         ]});
-        open(d, FRONT, "Mail", a.window, (f32::NAN, f32::NAN), content)
+        open(d, FRONT, "Mail", a.window, (f32::NAN, f32::NAN), busy_content(a, content))
     } else {
         // A stack at the top of a window fills it (see `layout`), and the text area
         // fills the stack, as an app's window is built.
         let content = json!({"type": "vstack", "props": {"padding": 8}, "children": [
             {"type": "text_area", "props": {"value": prose(6_000), "w": "fill", "grow": 1}}
         ]});
-        open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
+        open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), busy_content(a, content))
     }
+}
+
+/// The front window's content: with `--busy`, under the label that changes.
+fn busy_content(a: &Args, mut content: Value) -> Value {
+    if !a.busy {
+        return content;
+    }
+    // It filled the window as its top stack; now it fills what the label leaves.
+    content["props"]["grow"] = json!(1);
+    json!({"type": "vstack", "props": {}, "children": [busy_label("front"), content]})
+}
+
+/// Open `--busy-behind`'s window: a list under the label that changes, at the
+/// screen's left edge, which the dragged window never covers.
+fn busy_window(d: &mut Desktop, a: &Args) {
+    let mut rows = vec![busy_label("behind")];
+    rows.extend((0..8).map(|i| json!({"type": "label", "props": {"text": format!("Process {i}")}})));
+    let (w, h) = (600, 300);
+    let at = (8.0, (a.h - h as f32 - 8.0).max(40.0));
+    open(d, BEHIND, "Activity", (w, h), at, vstack(rows));
+}
+
+/// The label that changes, saying which window it's in.
+fn busy_label(name: &str) -> Value {
+    json!({"type": "label", "props": {"text": busy_text(name, 0)}})
+}
+
+/// What it says after `n` changes: as many characters each time.
+fn busy_text(name: &str, n: usize) -> String {
+    format!("{name} {n:06}")
+}
+
+/// The effects scenes' styles, added to the system sheet. Each declaration a
+/// commit doesn't know is dropped with its rule's others kept.
+const EFFECTS_CSS: &str = "
+.bench-grain { background: linear-gradient(135deg, #1e3a8a, #9333ea, #db2777); background-grain: 0.5; }
+.bench-linear { background: linear-gradient(135deg, #1e3a8a, #9333ea, #db2777); }
+.bench-light { color: #ffffff; }
+.bench-card1 { background: #f8fafc; border-radius: 10px; box-shadow: 0 4px 10px #0004; }
+.bench-card { background: #f8fafc; border-radius: 10px;
+              box-shadow: 0 4px 10px #0004, 0 1px 2px #0006, inset 0 1px 0 #ffffff99, inset 0 -3px 0 #0003; }
+.bench-conic { border-radius: 16px; background: conic-gradient(#ef4444, #f97316, #f59e0b, #eab308, #84cc16,
+               #22c55e, #10b981, #14b8a6, #06b6d4, #0ea5e9, #3b82f6, #6366f1, #8b5cf6, #a855f7, #d946ef, #ef4444); }
+.bench-gtext { background: linear-gradient(90deg, #f97316, #db2777, #7c3aed); background-clip: text;
+               color: transparent; font-size: 22px; }
+.bench-gtext-big { background: linear-gradient(90deg, #f97316, #db2777, #7c3aed); background-clip: text;
+                   color: transparent; font-size: 56px; font-weight: bold; }
+.bench-ptext { color: #db2777; font-size: 22px; }
+.bench-ptext-big { color: #db2777; font-size: 56px; font-weight: bold; }
+";
+
+/// The content of the effects window for `--desktop KIND`: a text area across
+/// the top (which the resize scenario watches narrow), then the effect.
+fn effects_window(kind: &str) -> Value {
+    let grid = |class: &str, w: u32, h: u32, rows: usize| -> Vec<Value> {
+        (0..rows)
+            .map(|_| {
+                let cells: Vec<Value> = (0..8)
+                    .map(|_| json!({"type": "rect", "props": {"class": class, "w": w, "h": h}}))
+                    .collect();
+                json!({"type": "hstack", "props": {"gap": 24}, "children": cells})
+            })
+            .collect()
+    };
+    let lines = |class: &str, big: &str| -> Vec<Value> {
+        (0..30)
+            .map(|i| {
+                let class = if i % 6 == 0 { big } else { class };
+                let text = format!("Line {i}: the light falls on the far hills as the river turns west");
+                json!({"type": "label", "props": {"text": text, "class": class}})
+            })
+            .collect()
+    };
+    let (class, children) = match kind {
+        "grain" => ("bench-grain", lines("bench-light", "bench-light")),
+        "linear" => ("bench-linear", lines("bench-light", "bench-light")),
+        "shadows" => ("", grid("bench-card", 220, 120, 5)),
+        "shadow1" => ("", grid("bench-card1", 220, 120, 5)),
+        "conic" => ("", grid("bench-conic", 220, 180, 4)),
+        "gtext" => ("", lines("bench-gtext", "bench-gtext-big")),
+        _ => ("", lines("bench-ptext", "bench-ptext-big")),
+    };
+    let body = json!({"type": "vstack", "props": {"gap": 24, "padding": 24, "grow": 1, "class": class}, "children": children});
+    json!({"type": "vstack", "props": {"padding": 8, "gap": 8}, "children": [
+        {"type": "text_area", "props": {"value": prose(600), "w": "fill", "h": 80}},
+        body
+    ]})
 }
 
 /// Open a window of thumbnails, one for each JPEG in `dir`, and load them.
@@ -698,6 +879,18 @@ fn photos(d: &mut Desktop, dir: &str) {
 /// The app number of the front window (its `open_window` request is `FRONT * 10`).
 const FRONT: u64 = 3;
 
+/// The app number of `--busy-behind`'s window.
+const BEHIND: u64 = 5;
+
+/// The busy label's node in its app: `open` numbers nodes from 2 as it goes down the
+/// tree, and the label is the first child of the window's top stack.
+const BUSY_LABEL: u64 = 3;
+
+/// App number `n`, as the bus says who a request is from.
+fn bench_app(n: u64) -> Option<Sender> {
+    Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n })
+}
+
 /// A vertical stack of `children`, padded, as an app's window content.
 fn vstack(children: Vec<Value>) -> Value {
     json!({"type": "vstack", "props": {"padding": 12, "gap": 8}, "children": children})
@@ -707,7 +900,7 @@ fn vstack(children: Vec<Value>) -> Value {
 /// opened), and fill it with `content`: a tree of `{type, props, children}`. Returns
 /// the window.
 fn open(d: &mut Desktop, n: u64, title: &str, size: (u32, u32), at: (f32, f32), content: Value) -> u64 {
-    let app = Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n });
+    let app = bench_app(n);
     let out = d.call(Call::Request {
         id: n * 10,
         from: app.clone(),
@@ -1037,6 +1230,53 @@ fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
 /// The format the bench draws in.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
+/// A window whose label changes every measured frame.
+struct Busy {
+    /// Its app's number, and the window.
+    app: u64,
+    window: u64,
+    name: &'static str,
+    /// The label in the scene.
+    label: NodeId,
+}
+
+impl Busy {
+    fn new(d: &Desktop, app: u64, name: &'static str) -> Busy {
+        let frame = d.apps.frame_of_request(app * 10).expect("the busy window's frame");
+        let text = busy_text(name, 0);
+        let label = d.scene.ids().find(|&id| label_text(d, id) == Some(&text)).expect("the busy label");
+        Busy { app, window: d.apps.window_of(frame).expect("the busy window"), name, label }
+    }
+
+    /// Set the label's text for the `n`th time, as its app would.
+    fn change(&self, d: &mut Desktop, n: usize) {
+        let set = json!({"op": "set", "id": BUSY_LABEL, "props": {"text": busy_text(self.name, n)}});
+        d.call(Call::Request {
+            id: self.app * 10 + 1,
+            from: bench_app(self.app),
+            method: "commit".into(),
+            params: json!({"window": self.window, "ops": [set]}),
+            stream: false,
+        });
+    }
+
+    /// Whether the label says so, with some of it showing: not all under the front window.
+    fn shows(&self, d: &Desktop, n: usize) -> bool {
+        let r = d.scene.screen_rects()[&self.label].0;
+        let front = d.apps.frame_of_request(FRONT * 10).and_then(|f| d.scene.local_rect(f));
+        let covered = self.app != FRONT
+            && front.is_some_and(|f| {
+                f.x <= r.x && f.y <= r.y && f.x + f.w >= r.x + r.w && f.y + f.h >= r.y + r.h
+            });
+        label_text(d, self.label) == Some(&busy_text(self.name, n)) && !covered
+    }
+}
+
+/// What label `id` says, if it is one.
+fn label_text(d: &Desktop, id: NodeId) -> Option<&str> {
+    d.scene.node(id).filter(|n| n.kind == NodeKind::Label)?.props.get("text")?.as_str()
+}
+
 /// A desktop being dragged on, with the KMS backend's damage tracking and buffers.
 struct Run<'a> {
     d: Desktop,
@@ -1053,10 +1293,22 @@ struct Run<'a> {
     /// `--aliases`: where partial frames are drawn.
     aliases: Option<AliasTarget>,
     strip: Strip,
+    /// The windows that change in measured frames (`--busy`, `--busy-behind`).
+    busy: Vec<Busy>,
+    /// Measured frames so far, and whether this is one.
+    measured: usize,
+    measuring: bool,
 }
 
 impl<'a> Run<'a> {
     fn new(d: Desktop, gpu: &'a mut Option<Offscreen>, a: &Args) -> Run<'a> {
+        let mut busy = Vec::new();
+        if a.busy {
+            busy.push(Busy::new(&d, FRONT, "front"));
+        }
+        if a.busy_behind {
+            busy.push(Busy::new(&d, BEHIND, "behind"));
+        }
         let mut run = Run {
             d,
             gpu,
@@ -1069,6 +1321,9 @@ impl<'a> Run<'a> {
             pipes: None,
             aliases: a.aliases.then(|| AliasTarget::new((a.w as u32, a.h as u32))),
             strip: a.strip,
+            busy,
+            measured: 0,
+            measuring: false,
         };
         // Fill every buffer, so measured frames are partial ones.
         for i in 0..a.buffers {
@@ -1091,6 +1346,24 @@ impl<'a> Run<'a> {
         run
     }
 
+    /// A drag's reported frame: [`Run::frame`], with the busy windows changing in it.
+    fn measured_frame(&mut self, input: Input) -> Frame {
+        self.measured += 1;
+        self.measuring = true;
+        let f = self.frame(Some(input));
+        self.measuring = false;
+        // Or the bench would time a desktop that isn't busy.
+        for b in &self.busy {
+            assert!(
+                b.shows(&self.d, self.measured) && !f.skipped,
+                "the {} window's busy label changed, on screen, in measured frame {}",
+                b.name,
+                self.measured
+            );
+        }
+        f
+    }
+
     /// Apply `input` (if any) and draw the frame, as the KMS loop does.
     fn frame(&mut self, input: Option<Input>) -> Frame {
         self.frame_at(input, Instant::now())
@@ -1100,6 +1373,11 @@ impl<'a> Run<'a> {
     fn frame_at(&mut self, input: Option<Input>, now: Instant) -> Frame {
         let mut f = Frame::default();
         let started = Instant::now();
+        if self.measuring {
+            for b in &self.busy {
+                b.change(&mut self.d, self.measured);
+            }
+        }
         if let Some(input) = input {
             self.d.input(input);
         }
@@ -1211,8 +1489,10 @@ fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) 
     let effects = |run: &Run| run.gpu.as_ref().map_or(0, Offscreen::effect_bytes);
     let mut frames = vec![run.frame(input)];
     let mut peak = effects(run);
+    let started = Instant::now();
     while run.d.scene.window_animating(frame) || run.d.scene.has_ghost(frame) {
-        assert!(frames.len() < 1000, "window {frame}'s animation never ends");
+        // By time, not frames: a fast GPU draws over a thousand in the genie's 400 ms.
+        assert!(started.elapsed() < Duration::from_secs(10), "window {frame}'s animation never ends");
         frames.push(run.frame(None));
         peak = peak.max(effects(run));
     }
@@ -1224,7 +1504,12 @@ fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) 
 fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     let (d, mut window) = desktop(a);
     let mut run = Run::new(d, gpu, a);
-    let names = ["minimize", "restore", "close", "open"];
+    // Genie's rows go by names of their own, so one report can hold both effects.
+    let names = if a.genie {
+        ["genie-minimize", "genie-restore", "close", "open"]
+    } else {
+        ["minimize", "restore", "close", "open"]
+    };
     let mut frames: [Vec<Frame>; 4] = Default::default();
     let mut peak = 0;
     let take = |frames: &mut [Vec<Frame>; 4], peak: &mut u64, i: usize, (f, p): (Vec<Frame>, u64)| {
@@ -1273,6 +1558,33 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     }
     if !a.buffered {
         println!("temporary textures for animating windows: at most {:.1} MB", peak as f64 / 1e6);
+    }
+}
+
+/// `--minimize-shot`: the front window minimizing, a quarter, half and three
+/// quarters of the way, each saved as `path` with -25, -50 or -75 before its
+/// extension.
+fn minimize_shots(a: &Args, path: &str) {
+    let (mut d, window) = desktop(a);
+    let frame = d.apps.frame_of(window).expect("the window's frame");
+    let t0 = Instant::now() + Duration::from_secs(1);
+    d.tick(t0);
+    d.input(Input::Key { key: Key::Char('m'), mods: Mods { logo: true, ..Mods::default() } });
+    assert!(d.wm.is_minimized(frame), "Command-M minimized the front window");
+    let length = match d.minimize_effect {
+        compositor::winanim::MinimizeEffect::Genie => compositor::anim::WINDOW_GENIE,
+        compositor::winanim::MinimizeEffect::Scale => compositor::anim::WINDOW_MINIMIZE,
+    };
+    d.tick(t0);
+    let path = std::path::Path::new(path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("minimize");
+    for pct in [25u32, 50, 75] {
+        d.tick(t0 + length.mul_f32(pct as f32 / 100.0));
+        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
+            .expect("renders");
+        let out = path.with_file_name(format!("{stem}-{pct}.png"));
+        img.save_png(&out).expect("saves");
+        println!("saved {pct}% of the way to {}", out.display());
     }
 }
 
@@ -1351,9 +1663,11 @@ fn main() {
                 a.budget = compositor::background::budget_for(&o.adapter.name);
             }
             o.set_buffered(a.buffered);
+            o.set_tint(a.tint.map(compositor::night::warm));
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
             o.set_solid_insides(!a.no_solid);
+            o.set_backdrop_cache(!a.no_backdrop_cache);
             Some(o)
         }
         Err(e) => {
@@ -1369,6 +1683,8 @@ fn main() {
             "real"
         } else if a.mail {
             "mail"
+        } else if let Some(kind) = &a.effects {
+            kind
         } else {
             "demo"
         },
@@ -1396,6 +1712,12 @@ fn main() {
         },
         a.strip.drawn()
     );
+    match (a.busy, a.busy_behind) {
+        (true, true) => println!("changing every frame: the dragged window and one behind it"),
+        (true, false) => println!("changing every frame: the dragged window"),
+        (false, true) => println!("changing every frame: a window behind the dragged one"),
+        (false, false) => {}
+    }
     println!(
         "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6} {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
         "drag",
@@ -1434,6 +1756,11 @@ fn main() {
         return;
     }
 
+    if let Some(path) = &a.minimize_shot {
+        minimize_shots(&a, path);
+        return;
+    }
+
     if let Some(path) = &a.shot {
         let (mut d, _) = desktop(&a);
         if a.burst {
@@ -1444,8 +1771,9 @@ fn main() {
                 d.tick(t0 + Duration::from_millis(16 * i));
             }
         }
-        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
-            .expect("renders");
+        let (list, w, h) = (d.draw_list(), a.w as u32, a.h as u32);
+        let tint = a.tint.map(compositor::night::warm);
+        let img = compositor::headless::render_tinted(&list, w, h, 1.0, a.buffered, tint).expect("renders");
         img.save_png(std::path::Path::new(path)).expect("saves");
         println!("saved the desktop to {path}");
     }
@@ -1497,6 +1825,10 @@ fn main() {
         println!("burst: {flying} clumps and sparkles, gone after {} frames", frames.len());
     }
 
+    // Busy drags have row names of their own: their times don't compare with the others'.
+    let (move_row, resize_row) =
+        if a.busy || a.busy_behind { ("busy-move", "busy-resize") } else { ("move", "resize") };
+
     // Move: grab the title bar, bring the window to the middle, then trace a figure
     // eight around it.
     let (d, window) = desktop(&a);
@@ -1517,16 +1849,16 @@ fn main() {
     let frames: Vec<Frame> = (1..=a.frames)
         .map(|i| {
             let t = i as f32 / a.frames as f32 * TAU;
-            run.frame(Some(Input::MotionTo {
+            run.measured_frame(Input::MotionTo {
                 x: centre.0 + rx * t.sin(),
                 y: centre.1 + ry * (2.0 * t).sin(),
-            }))
+            })
         })
         .collect();
     let moved = run.d.scene.local_rect(frame).expect("on screen");
     assert!((moved.x - (centre.0 - 120.0)).abs() < 1.0, "the window followed the pointer to {moved:?}");
     run.frame(Some(Input::Button { pressed: false }));
-    report("move", &frames);
+    report(move_row, &frames);
 
     // Resize: hold the bottom right corner and swing it out and back, twice.
     let (d, window) = desktop(&a);
@@ -1549,7 +1881,7 @@ fn main() {
     let frames: Vec<Frame> = (1..=a.frames)
         .map(|i| {
             let s = (i as f32 / a.frames as f32 * 2.0 * TAU).sin();
-            let f = run.frame(Some(Input::MotionTo { x: corner.0 - 300.0 * s, y: corner.1 - 200.0 * s }));
+            let f = run.measured_frame(Input::MotionTo { x: corner.0 - 300.0 * s, y: corner.1 - 200.0 * s });
             narrowest = narrowest.min(text_width(&run.d));
             f
         })
@@ -1573,7 +1905,7 @@ fn main() {
         "two whole swings end at the start: {end:?}"
     );
     run.frame(Some(Input::Button { pressed: false }));
-    report("resize", &frames);
+    report(resize_row, &frames);
     if let Some(g) = gpu.as_ref().filter(|g| g.buffered()) {
         println!("window buffers: {:.1} MB", g.buffer_bytes() as f64 / 1e6);
     }

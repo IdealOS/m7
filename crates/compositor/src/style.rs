@@ -11,14 +11,15 @@
 //! A selector is a widget kind (`button`), a class (`.primary`, from a node's
 //! `class` prop, which may hold several separated by spaces), or both, each with at
 //! most one state: `:hover`, `:pressed` (or `:active`, as on the web), `:focus`,
-//! `:disabled` or `:checked`. A rule with a state sets colours, gradients and
-//! borders only, so a state never changes a widget's size (a border is drawn
+//! `:disabled` or `:checked`. A rule with a state sets colours, gradients,
+//! borders and transitions only, so a state never changes a widget's size (a border is drawn
 //! inside it).
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
 //! by commas share a rule. `@dark { ... }` holds rules that apply only in the dark
-//! theme; `@media (prefers-color-scheme: dark) { ... }` is the same thing, spelled
-//! as on the web.
+//! theme, and `@light { ... }` rules for the light theme only;
+//! `@media (prefers-color-scheme: dark) { ... }` (or `light`) is the same thing,
+//! spelled as on the web.
 //!
 //! Properties: `color`, `background`, `background-color`, `background-image`, `border-color`,
 //! `accent-color`, `caret-color`, `selection-color`, `placeholder-color`;
@@ -27,21 +28,32 @@
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
 //! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
 //! `border-radius` (one size, or two to four for the corners as CSS orders
-//! them, and `border-top-left-radius` and the like: a corner of 0 is square,
-//! and the others share the largest radius), and the `border` shorthand, which as in CSS sets what it
+//! them, and `border-top-left-radius` and the like; an inset shadow, and a box
+//! with a gradient border, round every corner that isn't 0 by the largest),
+//! and the `border` shorthand, which as in CSS sets what it
 //! leaves out to `medium`, `none` and `currentcolor`; one side's border,
 //! `border-top` (and `-right`, `-bottom`, `-left`, each with a `-width` too),
 //! drawn as a straight rule in the border's one colour; `outline` (width,
 //! style and colour), `outline-width`, `outline-offset` (px, may be negative)
 //! and `outline-color`, a ring outside the border that replaces the focus ring
-//! (`outline: none` in a `:focus` rule hides it); `box-shadow` (one,
-//! not inset: x and y offsets, blur, spread in px, and a colour), drawn soft
-//! under the node's background; `padding` (one to four
+//! (`outline: none` in a `:focus` rule hides it); `box-shadow` (up to four,
+//! comma-separated, the first on top, each x and y offsets, blur, spread in
+//! px, a colour and maybe `inset`): outer ones drawn soft under the node's
+//! background, inset ones over it inside the border; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
 //! header (`.table-header`); and `gap` (px), the space between a button's icon
-//! and its label (not inherited).
+//! and its label (not inherited); and `background-grain` (0 to 1, or `none`),
+//! still film-like noise over the background, which a rule with a state may set
+//! too (not inherited); `text-shadow` (up to four, as CSS writes them, with our
+//! own optional spread as a fourth size) and our own `text-outline` (`<width>
+//! <colour>`, up to four, innermost first), a label's shadows and outlines
+//! behind its glyphs, which inherit and a rule with a state may set.
+//!
+//! `transition` (and `transition-property`, `-duration`, `-timing-function`)
+//! says how a node's colours fade when its state changes, as CSS writes it;
+//! see [`crate::css_transition`]. A rule with a state may set it too.
 //!
 //! Parts the compositor draws itself, with no node of their own, are styled as
 //! if they were a rect of a class inside their node: a table's header is
@@ -54,9 +66,11 @@
 //! instead (`--pad: 0.25rem`): a length anywhere is px, `rem` (16px) or a
 //! `calc()` of them (`+ - * /`, brackets), and `var(--name)` of a length
 //! variable is its length. As with colours, whichever sheet sets one last
-//! holds everywhere: an app's `:root { --control-pad-x: 6px }` tightens the
+//! holds everywhere, above where it's set too, and one set in `@dark` or
+//! `@light` only in that theme: an app's `:root { --control-pad-x: 6px }` tightens the
 //! system's buttons in its windows, and an app's rules can use the system's
-//! lengths without setting them.
+//! lengths without setting them. The variables in [`ICON_VARIABLES`] hold an
+//! icon's Lucide name instead, for a button's `icon: "$disclosure-icon"`.
 //! `background` and `background-image`
 //! take `linear-gradient()` and `radial-gradient()` as CSS writes them
 //! ([`crate::css_gradient`]), their stops colours like any other; a
@@ -96,9 +110,11 @@
 //! as in CSS.
 //!
 //! The cascade: the system sheet ([`SYSTEM`]), then the app's own sheet for nodes
-//! in its windows. A rule's specificity is 1 for a kind and 10 for a class or a
-//! state; the more specific rule wins, then the app's over the system's, then the
-//! later one. A node's own colour props (`color`, `text_color`, ...) beat both.
+//! in its windows. As on the web, the app's rules beat the system's, however
+//! specific: an app that sets a button's background sets its hover and pressed
+//! ones too. Within a sheet, the more specific rule wins (1 for a kind, 10 for a
+//! class or a state), then the later one. A node's own colour props (`color`,
+//! `text_color`, ...) beat both.
 //!
 //! Mistakes: as in a browser, a mistake leaves out only what it's in, and the rest
 //! of the sheet applies. A bad declaration is dropped up to its `;`, a bad selector
@@ -113,7 +129,7 @@ use protocol::NodeKind;
 use serde_json::Value;
 
 use crate::css_gradient::GradientRef;
-use crate::scene::{BorderGradient, BorderMode, ColorStop, Gradient, Length, Rgba};
+use crate::scene::{BorderGradient, BorderMode, ColorStop, Gradient, Length, Radii, Rect, Rgba};
 
 /// The system's style sheet: the light theme, and the dark one in `@dark`.
 pub const SYSTEM: &str = include_str!("system.css");
@@ -137,6 +153,22 @@ pub enum State {
     Selected,
     /// A list's row with an odd index (the second, the fourth, ...).
     Odd,
+}
+
+impl State {
+    /// The state a selector's `:name` asks for.
+    fn named(name: &str) -> Option<State> {
+        Some(match name {
+            "hover" => State::Hover,
+            "pressed" | "active" => State::Pressed,
+            "focus" => State::Focus,
+            "disabled" => State::Disabled,
+            "checked" => State::Checked,
+            "selected" => State::Selected,
+            "odd" => State::Odd,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,13 +256,24 @@ enum Decl {
     OutlineWidth(f32),
     /// `outline-offset`, in px: the gap between the outline and the border.
     OutlineOffset(f32),
-    /// `box-shadow`: offset x and y, blur, spread and colour, or `none`.
-    Shadow(Option<(f32, f32, f32, f32, ColorRef)>),
+    /// `box-shadow`: up to [`MAX_SHADOWS`] shadows, the first on top, or
+    /// `none`.
+    Shadow(Option<Vec<ShadowDecl>>),
+    /// `text-shadow`: up to [`MAX_SHADOWS`], the first on top, or `none`.
+    TextShadow(Option<Vec<ShadowDecl>>),
+    /// `text-outline`: up to [`MAX_SHADOWS`] bands, innermost first, each a
+    /// shadow whose spread is its width; or `none`.
+    TextOutline(Option<Vec<ShadowDecl>>),
     /// `border-top` and the others, `border-top-width` and the others: one side's
     /// width (top, right, bottom, left).
     BorderSide(usize, f32),
     /// `gap`, in px: between a button's icon and its label.
     Gap(f32),
+    /// `background-grain`, 0 to 1: still, film-like noise over the background.
+    Grain(f32),
+    /// `background-clip`: `text` (true) or `border-box`: every `background`
+    /// sets it back to `border-box`, as in CSS.
+    ClipText(bool),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
@@ -246,6 +289,9 @@ enum Decl {
     /// The `border-box` layer of `background: <A> padding-box, <B> border-box`,
     /// or none: every `background` sets it.
     BorderLayer(Option<GradientRef>),
+    /// `transition` or one of its longhands: what it sets of the node's
+    /// transition ([`crate::css_transition`]).
+    Transition(crate::css_transition::Set),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -254,7 +300,28 @@ struct Rule {
     decls: Vec<Decl>,
     /// `--name: value` declarations (in `:root` rules only).
     vars: Vec<(String, ColorRef)>,
-    dark: bool,
+    /// Those of them that name an icon ([`ICON_VARIABLES`]), by its character.
+    icons: Vec<(String, char)>,
+    theme: Theme,
+}
+
+/// Which theme a rule applies in: `@light` and `@dark` blocks (or their
+/// `@media (prefers-color-scheme: …)`) hold rules for one theme only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Theme {
+    Any,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    fn applies(self, dark: bool) -> bool {
+        match self {
+            Theme::Any => true,
+            Theme::Light => !dark,
+            Theme::Dark => dark,
+        }
+    }
 }
 
 /// A parsed style sheet. Two are equal when their rules are, however they
@@ -262,23 +329,28 @@ struct Rule {
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
     rules: Vec<Rule>,
-    /// What it was parsed from, a source for each sheet [`Sheet::then`] joined,
-    /// kept to parse again when a later sheet sets a length variable that an
-    /// earlier one's rules use (see [`Scope::with_app`]).
-    sources: Vec<Source>,
+    /// The length variables its `:root` rules set, in order.
+    lengths: Vec<LengthVar>,
+    /// What it was parsed from, a text for each sheet [`Sheet::then`] joined,
+    /// kept to parse again with other lengths (see [`Sheet::with_lengths`]).
+    sources: Vec<Arc<str>>,
+    /// The lengths its rules were parsed with, if they all had the same.
+    known: Option<Lengths>,
 }
 
 impl PartialEq for Sheet {
     fn eq(&self, other: &Sheet) -> bool {
-        self.rules == other.rules
+        self.rules == other.rules && self.lengths == other.lengths
     }
 }
 
-/// One sheet's text, and the length variables its `:root` sets, in px.
+/// A `:root` variable that holds a length, as written (`calc(var(--pad) * 2)`):
+/// what that comes to depends on the theme and the sheets around it.
 #[derive(Debug, Clone, PartialEq)]
-struct Source {
-    text: Arc<str>,
-    lengths: Vec<(String, f32)>,
+struct LengthVar {
+    name: String,
+    text: String,
+    theme: Theme,
 }
 
 /// Length variables by name, in px.
@@ -332,7 +404,7 @@ impl Sheet {
             let message = format!("over {MAX_SHEET_BYTES} bytes");
             return Parsed { sheet: Sheet::default(), errors: vec![ParseError { line: 1, col: 1, message }] };
         }
-        let mut parsed = Parser::new(src, builtin_lengths().clone(), Lengths::new()).sheet();
+        let mut parsed = parse_over(src, builtin_lengths());
         // An app's sheet is untrusted: its mistakes go to the log and back over the
         // bus, so a sheet of nothing but mistakes mustn't flood either.
         if parsed.errors.len() > MAX_ERRORS {
@@ -345,75 +417,89 @@ impl Sheet {
 
     /// The built-in system sheet.
     pub fn system() -> Sheet {
-        Parser::new(SYSTEM, Lengths::new(), Lengths::new())
-            .sheet()
-            .strict()
-            .expect("the system style sheet parses")
+        parse_over(SYSTEM, &[]).strict().expect("the system style sheet parses")
     }
 
     /// This sheet's rules, then `other`'s: `other` overrides this one where they
     /// match equally, as if it were written at the end. As in CSS, a length
-    /// variable `other` sets holds in this sheet's rules too.
+    /// variable `other` sets holds in this sheet's rules too, once they're in a
+    /// [`Scope`].
     pub fn then(&self, other: &Sheet) -> Sheet {
-        let sources: Vec<Source> = self.sources.iter().chain(&other.sources).cloned().collect();
-        if sources.len() < self.sources.len() + other.sources.len() || other.lengths().is_empty() {
-            // Nothing to parse again (or nothing to parse it from).
-            let mut sheet =
-                Sheet { rules: self.rules.iter().chain(&other.rules).cloned().collect(), sources };
-            if other.sources.is_empty() {
-                sheet.sources.clear();
-            }
-            return sheet;
+        Sheet {
+            rules: self.rules.iter().chain(&other.rules).cloned().collect(),
+            lengths: self.lengths.iter().chain(&other.lengths).cloned().collect(),
+            sources: self.sources.iter().chain(&other.sources).cloned().collect(),
+            known: self.known.clone().filter(|k| other.known.as_ref() == Some(k)),
         }
-        resolve_sheet(&sources, &Lengths::new(), &Lengths::new())
     }
 
-    /// The length variables this sheet sets, in px: the last of each name.
-    fn lengths(&self) -> Lengths {
-        self.sources.iter().flat_map(|s| s.lengths.iter().cloned()).collect()
-    }
-
-    /// This sheet parsed again with the length variables `before` it (which its
-    /// own replace) and `after` it (which replace its own).
-    fn resolved(&self, before: &Lengths, after: &Lengths) -> Sheet {
-        if self.sources.is_empty() {
+    /// This sheet with its rules parsed with `lengths`: again, unless they were
+    /// already. Mistakes were reported when it was first parsed, so they're
+    /// dropped here.
+    fn with_lengths(self: &Arc<Sheet>, lengths: &Lengths) -> Arc<Sheet> {
+        if self.known.as_ref() == Some(lengths) {
             return self.clone();
         }
-        resolve_sheet(&self.sources, before, after)
+        let parse = |src: &Arc<str>| Parser::new(src, lengths.clone()).sheet().sheet.rules;
+        Arc::new(Sheet {
+            rules: self.sources.iter().flat_map(parse).collect(),
+            lengths: self.lengths.clone(),
+            sources: self.sources.clone(),
+            known: Some(lengths.clone()),
+        })
     }
 }
 
-/// `sources` parsed in turn, each with the length variables set before it, and
-/// those set after it (by a later source, then `after`) in place of its own: a
-/// variable holds wherever it's used, as in CSS, whichever sheet sets it last.
-/// Mistakes were reported when each was first parsed, so they're dropped here.
-fn resolve_sheet(sources: &[Source], before: &Lengths, after: &Lengths) -> Sheet {
-    let mut seen = before.clone();
-    let mut sheet = Sheet::default();
-    for (i, source) in sources.iter().enumerate() {
-        let mut pinned: Lengths = sources[i + 1..].iter().flat_map(|s| s.lengths.iter().cloned()).collect();
-        pinned.extend(after.iter().map(|(k, v)| (k.clone(), *v)));
-        let mut known = seen.clone();
-        known.extend(pinned.iter().map(|(k, v)| (k.clone(), *v)));
-        let parsed = Parser::new(&source.text, known, pinned.clone()).sheet().sheet;
-        for s in parsed.sources {
-            for (name, px) in &s.lengths {
-                if !pinned.contains_key(name) {
-                    seen.insert(name.clone(), *px);
-                }
-            }
-            sheet.sources.push(s);
+/// `src` parsed with the length variables it sets, and `under`, those of the sheet
+/// under it. Those for one theme count in both here: this is for the mistakes,
+/// and a [`Scope`] parses again for its theme.
+fn parse_over(src: &str, under: &[LengthVar]) -> Parsed {
+    let mut parsed = Parser::new(src, settle(under)).sheet();
+    // Each pass knows the variables the one before found, so can work out those
+    // that use them.
+    for _ in 0..MAX_VAR_DEPTH {
+        let found = parsed.sheet.lengths.len();
+        if found == 0 {
+            break;
         }
-        sheet.rules.extend(parsed.rules);
+        parsed = Parser::new(src, settle(under.iter().chain(&parsed.sheet.lengths))).sheet();
+        if parsed.sheet.lengths.len() <= found {
+            break;
+        }
     }
-    sheet
+    parsed
+}
+
+/// What length variables come to, in px: the last of each name in `set`, its
+/// `var()`s looked up among the rest. One that can't be worked out (it names
+/// itself, say) is left out.
+fn settle<'a>(set: impl IntoIterator<Item = &'a LengthVar>) -> Lengths {
+    let set: Vec<&LengthVar> = set.into_iter().collect();
+    let last: HashMap<&str, usize> = set.iter().enumerate().map(|(i, v)| (v.name.as_str(), i)).collect();
+    let mut out = Lengths::new();
+    // Again while any changes, as one may use another set after it. Each is put in
+    // as px, never as text, so variables that name each other can't grow.
+    for _ in 0..=MAX_VAR_DEPTH {
+        let mut changed = false;
+        for (i, v) in set.iter().enumerate() {
+            if last[v.name.as_str()] == i
+                && let Some(px) = lengths(&v.text, &out).ok().and_then(|text| one_length(&text))
+            {
+                changed |= out.insert(v.name.clone(), px) != Some(px);
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    out
 }
 
 /// The length variables the built-in system sheet sets: an app's sheet can use
 /// them (`padding: var(--control-pad-x)`) without setting them itself.
-fn builtin_lengths() -> &'static Lengths {
-    static LENGTHS: std::sync::OnceLock<Lengths> = std::sync::OnceLock::new();
-    LENGTHS.get_or_init(|| Sheet::system().lengths())
+fn builtin_lengths() -> &'static [LengthVar] {
+    static LENGTHS: std::sync::OnceLock<Vec<LengthVar>> = std::sync::OnceLock::new();
+    LENGTHS.get_or_init(|| Sheet::system().lengths)
 }
 
 struct Parser<'a> {
@@ -421,19 +507,16 @@ struct Parser<'a> {
     pos: usize,
     /// The mistakes so far, each of which dropped what it was in.
     errors: Vec<ParseError>,
-    /// The `:root` variables that hold a length, in px, so far: a value's
-    /// `var(--name)` of one is that length (see [`lengths`]).
+    /// The length variables in force, in px: a value's `var(--name)` of one is
+    /// that length (see [`lengths`]).
     lengths: Lengths,
-    /// Length variables a later sheet sets, which this one's settings of the
-    /// same names don't replace.
-    pinned: Lengths,
     /// The length variables this sheet sets, in order.
-    defined: Vec<(String, f32)>,
+    defined: Vec<LengthVar>,
 }
 
 impl<'a> Parser<'a> {
-    fn new(src: &'a str, lengths: Lengths, pinned: Lengths) -> Parser<'a> {
-        Parser { src, pos: 0, errors: Vec::new(), lengths, pinned, defined: Vec::new() }
+    fn new(src: &'a str, lengths: Lengths) -> Parser<'a> {
+        Parser { src, pos: 0, errors: Vec::new(), lengths, defined: Vec::new() }
     }
 }
 
@@ -621,35 +704,43 @@ impl Parser<'_> {
             }
             if self.rest().starts_with('@') {
                 self.at_rule(&mut rules);
-            } else if let Some(rule) = self.rule(false) {
+            } else if let Some(rule) = self.rule(Theme::Any) {
                 rules.push(rule);
             }
         }
-        let source = Source { text: Arc::from(self.src), lengths: self.defined };
-        Parsed { sheet: Sheet { rules, sources: vec![source] }, errors: self.errors }
+        let sheet = Sheet {
+            rules,
+            lengths: self.defined,
+            sources: vec![Arc::from(self.src)],
+            known: Some(self.lengths),
+        };
+        Parsed { sheet, errors: self.errors }
     }
 
-    /// An at-rule: `@dark` (or its `@media`) and the rules it holds, added to
-    /// `rules`. Any other is a mistake, skipped.
+    /// An at-rule: `@dark` or `@light` (or its `@media`) and the rules it holds,
+    /// added to `rules`. Any other is a mistake, skipped.
     fn at_rule(&mut self, rules: &mut Vec<Rule>) {
-        if let Err(e) = self.dark_at_rule() {
-            self.errors.push(e);
-            return self.skip_at_rule(false);
-        }
+        let theme = match self.theme_at_rule() {
+            Ok(theme) => theme,
+            Err(e) => {
+                self.errors.push(e);
+                return self.skip_at_rule(false);
+            }
+        };
         if !self.skip_or_end() || !self.eat_now('{') {
             self.note("expected `{`");
             return self.skip_at_rule(false);
         }
         loop {
             if !self.skip_or_end() {
-                self.note("@dark never closes with `}`");
+                self.note("@dark or @light never closes with `}`");
                 return;
             }
             if self.eat_now('}') {
                 return;
             }
             if self.rest().starts_with('@') {
-                self.note("@dark (or its @media) can't hold another at-rule");
+                self.note("@dark or @light (or its @media) can't hold another at-rule");
                 self.skip_at_rule(true);
                 continue;
             }
@@ -658,19 +749,21 @@ impl Parser<'_> {
                 self.pos = self.src.len();
                 return;
             }
-            if let Some(rule) = self.rule(true) {
+            if let Some(rule) = self.rule(theme) {
                 rules.push(rule);
             }
         }
     }
 
-    /// After the `@`: `dark`, or the web's `media (prefers-color-scheme: dark)`.
-    fn dark_at_rule(&mut self) -> Result<(), ParseError> {
-        const ONLY: &str = "only @dark or @media (prefers-color-scheme: dark)";
+    /// After the `@`: `dark` or `light`, or the web's
+    /// `media (prefers-color-scheme: dark)` (or `light`).
+    fn theme_at_rule(&mut self) -> Result<Theme, ParseError> {
+        const ONLY: &str = "only @dark, @light or @media (prefers-color-scheme: dark or light)";
         let start = self.pos;
         self.pos += 1;
         match self.ident()? {
-            "dark" => return Ok(()),
+            "dark" => return Ok(Theme::Dark),
+            "light" => return Ok(Theme::Light),
             "media" => {}
             at => {
                 let at = at.to_owned();
@@ -679,29 +772,35 @@ impl Parser<'_> {
             }
         }
         let query = self.pos;
-        let ok = self.eat('(')?
-            && self.ident()? == "prefers-color-scheme"
-            && self.eat(':')?
-            && self.ident()? == "dark"
-            && self.eat(')')?;
-        if !ok {
-            self.pos = query;
-            self.skip()?;
-            return self.error(format!("unsupported media query: {ONLY}"));
+        let mut theme = None;
+        if self.eat('(')? && self.ident()? == "prefers-color-scheme" && self.eat(':')? {
+            theme = match self.ident()? {
+                "dark" => Some(Theme::Dark),
+                "light" => Some(Theme::Light),
+                _ => None,
+            };
         }
-        Ok(())
+        match theme {
+            Some(theme) if self.eat(')')? => Ok(theme),
+            _ => {
+                self.pos = query;
+                self.skip()?;
+                self.error(format!("unsupported media query: {ONLY}"))
+            }
+        }
     }
 
-    /// A rule, or `None` when a mistake in its selectors drops it (`dark`: inside
-    /// `@dark`). A mistake in a declaration drops only that declaration. A rule
-    /// that never closes keeps what it has, as in CSS.
-    fn rule(&mut self, dark: bool) -> Option<Rule> {
+    /// A rule, or `None` when a mistake in its selectors drops it (`theme`: the
+    /// `@dark` or `@light` it's inside, if any). A mistake in a declaration drops
+    /// only that declaration. A rule that never closes keeps what it has, as in CSS.
+    fn rule(&mut self, theme: Theme) -> Option<Rule> {
+        let nested = theme != Theme::Any;
         let start = self.pos;
         let selectors = match self.selectors() {
             Ok(s) => s,
             Err(e) => {
                 self.errors.push(e);
-                self.skip_rule(dark);
+                self.skip_rule(nested);
                 return None;
             }
         };
@@ -714,7 +813,7 @@ impl Parser<'_> {
             return None;
         }
         let stateful = selectors.iter().any(|s| s.state.is_some());
-        let (mut decls, mut vars) = (Vec::new(), Vec::new());
+        let (mut decls, mut vars, mut icons) = (Vec::new(), Vec::new(), Vec::new());
         loop {
             if !self.skip_or_end() {
                 self.note("a rule that never closes with `}`");
@@ -727,12 +826,12 @@ impl Parser<'_> {
             if self.eat_now(';') {
                 continue;
             }
-            if let Err(e) = self.declaration(root, stateful, &mut decls, &mut vars) {
+            if let Err(e) = self.declaration(theme, root, stateful, &mut decls, &mut vars, &mut icons) {
                 self.errors.push(e);
                 self.skip_declaration();
             }
         }
-        Some(Rule { selectors, decls, vars, dark })
+        Some(Rule { selectors, decls, vars, icons, theme })
     }
 
     /// A rule's selectors, separated by commas, and the `{` after them.
@@ -749,10 +848,12 @@ impl Parser<'_> {
     /// a variable to `vars`) only if all of it is right.
     fn declaration(
         &mut self,
+        theme: Theme,
         root: bool,
         stateful: bool,
         decls: &mut Vec<Decl>,
         vars: &mut Vec<(String, ColorRef)>,
+        icons: &mut Vec<(String, char)>,
     ) -> Result<(), ParseError> {
         if self.rest().starts_with("--") {
             self.pos += 2;
@@ -761,14 +862,19 @@ impl Parser<'_> {
                 return self.error(format!("--{name}: variables are set in :root only"));
             }
             self.expect(':')?;
+            if ICON_VARIABLES.contains(&name.as_str()) {
+                icons.push((name, self.icon()?));
+                if self.skip_or_end() {
+                    self.eat_now(';');
+                }
+                return Ok(());
+            }
             // A length (`--pad: 0.25rem`), for later values' lengths, or a colour.
             let start = self.pos;
             let text = self.value_text()?;
-            if let Some(px) = one_length(&text) {
-                self.defined.push((name.clone(), px));
-                if !self.pinned.contains_key(&name) {
-                    self.lengths.insert(name, px);
-                }
+            if one_length(&text).is_some() {
+                let text = self.src[start..self.pos].trim().to_owned();
+                self.defined.push(LengthVar { name, text, theme });
             } else {
                 self.pos = start;
                 vars.push((name, self.color(false)?));
@@ -791,17 +897,23 @@ impl Parser<'_> {
                         | Decl::OutlineWidth(_)
                         | Decl::OutlineOffset(_)
                         | Decl::Shadow(_)
+                        | Decl::TextShadow(_)
+                        | Decl::TextOutline(_)
                         | Decl::Corners(_)
                         | Decl::Corner(..)
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
+                        | Decl::Grain(_)
+                        | Decl::ClipText(_)
+                        | Decl::Transition(_)
                 )
             };
             if stateful && !parsed.iter().all(sizeless) {
                 self.pos = at;
-                return self
-                    .error(format!("{name}: a rule with a :state sets colours, gradients and borders only"));
+                return self.error(format!(
+                    "{name}: a rule with a :state sets colours, gradients, borders and transitions only"
+                ));
             }
             decls.extend(parsed);
         }
@@ -834,16 +946,10 @@ impl Parser<'_> {
         if self.rest().starts_with(':') {
             self.pos += 1;
             let state = self.ident()?.to_owned();
-            s.state = Some(match state.as_str() {
-                "hover" => State::Hover,
-                "pressed" | "active" => State::Pressed,
-                "focus" => State::Focus,
-                "disabled" => State::Disabled,
-                "checked" => State::Checked,
-                "selected" => State::Selected,
-                "odd" => State::Odd,
-                other => return self.error(format!("no state :{other}")),
-            });
+            let Some(named) = State::named(&state) else {
+                return self.error(format!("no state :{state}"));
+            };
+            s.state = Some(named);
         }
         if s.kind.is_none() && s.class.is_none() {
             return self.error("expected a widget kind, a .class or :root");
@@ -854,6 +960,23 @@ impl Parser<'_> {
             return self.error("selectors are a kind, a .class and a :state, with nothing between");
         }
         Ok(s)
+    }
+
+    /// An icon's name, as its character in the icon font.
+    fn icon(&mut self) -> Result<char, ParseError> {
+        self.skip()?;
+        let rest = self.rest();
+        let len = rest.find([';', '}']).unwrap_or(rest.len());
+        // (A comment may come after it.)
+        let len = rest[..len].find("/*").unwrap_or(len);
+        let name = rest[..len].trim();
+        match crate::fonts::icon(name) {
+            Some(icon) => {
+                self.pos += len;
+                Ok(icon)
+            }
+            None => self.error(format!("no icon {name:?} (they're Lucide's: see lucide.dev)")),
+        }
     }
 
     /// The raw text of a value, up to `;` or `}`.
@@ -949,35 +1072,37 @@ impl Parser<'_> {
                 if t.trim() == "none" {
                     return Ok(vec![Decl::Shadow(None)]);
                 }
-                if t.contains(',') && parse_color_ref(t.trim(), true).is_none() {
-                    return Err(format!("{t:?}: one shadow only"));
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} shadows"));
                 }
-                let (mut lengths, mut color) = (Vec::new(), None);
-                for word in words(t) {
-                    if word == "inset" {
-                        return Err(format!("{t:?}: inset shadows aren't drawn yet"));
-                    }
-                    let n = word.strip_suffix("px").unwrap_or(word);
-                    if let Ok(n) = n.parse::<f32>()
-                        && n.is_finite()
-                    {
-                        lengths.push(n.clamp(-MAX_SHADOW, MAX_SHADOW));
-                    } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
-                        color = Some(c);
-                    } else {
-                        return Err(format!("{word:?} isn't a size in px or a colour"));
-                    }
+                let list = items.into_iter().map(shadow).collect::<Result<Vec<_>, String>>()?;
+                Ok(vec![Decl::Shadow(Some(list))])
+            }),
+            "text-shadow" => self.value_with(|t| {
+                if t.trim() == "none" {
+                    return Ok(vec![Decl::TextShadow(None)]);
                 }
-                let (dx, dy, blur, spread) = match lengths[..] {
-                    [dx, dy] => (dx, dy, 0.0, 0.0),
-                    [dx, dy, b] => (dx, dy, b, 0.0),
-                    [dx, dy, b, s] => (dx, dy, b, s),
-                    _ => return Err(format!("{t:?}: two to four sizes (x, y, blur, spread) and a colour")),
-                };
-                if blur < 0.0 {
-                    return Err(format!("{t:?}: the blur can't be negative"));
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} shadows"));
                 }
-                Ok(vec![Decl::Shadow(Some((dx, dy, blur, spread, color.unwrap_or(ColorRef::Current))))])
+                let list = items.into_iter().map(shadow).collect::<Result<Vec<_>, String>>()?;
+                if list.iter().any(|s| s.inset) {
+                    return Err(format!("{t:?}: a text shadow can't be inset"));
+                }
+                Ok(vec![Decl::TextShadow(Some(list))])
+            }),
+            "text-outline" => self.value_with(|t| {
+                if t.trim() == "none" {
+                    return Ok(vec![Decl::TextOutline(None)]);
+                }
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} outlines"));
+                }
+                let list = items.into_iter().map(outline).collect::<Result<Vec<_>, String>>()?;
+                Ok(vec![Decl::TextOutline(Some(list))])
             }),
             "border-top" | "border-right" | "border-bottom" | "border-left" => {
                 self.border_side(side_of(name.trim_start_matches("border-")))
@@ -1016,6 +1141,33 @@ impl Parser<'_> {
                 let n =
                     self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
                 Ok(vec![Decl::Padding(side, n.min(MAX_PADDING))])
+            }
+            "transition" => Ok(vec![Decl::Transition(self.value_with(crate::css_transition::shorthand)?)]),
+            "transition-property" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::properties)?)])
+            }
+            "transition-duration" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::durations)?)])
+            }
+            "transition-timing-function" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::eases)?)])
+            }
+            "transition-delay" => {
+                self.value_with(crate::css_transition::delays)?;
+                Ok(Vec::new())
+            }
+            "background-grain" => {
+                let n = self.value_with(|t| {
+                    let t = t.trim();
+                    if t == "none" {
+                        return Ok(0.0);
+                    }
+                    match t.parse::<f32>() {
+                        Ok(n) if n.is_finite() => Ok(n.clamp(0.0, 1.0)),
+                        _ => Err(format!("{t:?}: a number from 0 (none) to 1 (the most), or none")),
+                    }
+                })?;
+                Ok(vec![Decl::Grain(n)])
             }
             "gap" => {
                 let n =
@@ -1056,7 +1208,18 @@ impl Parser<'_> {
                 self.skip()?;
                 self.error(format!("{name} isn't supported: a border image fills the border's width"))
             }
-            "background-clip" | "background-origin" => {
+            "background-clip" | "-webkit-background-clip" => {
+                let text = self.value_with(|t| match t.trim().to_ascii_lowercase().as_str() {
+                    "text" => Ok(true),
+                    "border-box" => Ok(false),
+                    _ => Err(format!(
+                        "{t:?}: background-clip is `text` or `border-box`; padding-box only as the \
+                         gradient-border idiom, `background: <gradient> padding-box, <gradient> border-box`"
+                    )),
+                })?;
+                Ok(vec![Decl::ClipText(text)])
+            }
+            "background-origin" => {
                 self.pos = at;
                 self.skip()?;
                 self.error(format!(
@@ -1078,6 +1241,7 @@ impl Parser<'_> {
             Decl::Image(b.image),
             Decl::TopImage(b.top),
             Decl::BorderLayer(b.border_box),
+            Decl::ClipText(false),
         ])
     }
 
@@ -1166,7 +1330,7 @@ impl Parser<'_> {
             other => {
                 self.pos = at;
                 return self.error(format!(
-                    "no property {other:?} (styles set colours, fonts, borders, outlines, shadows, padding, height and gap only)"
+                    "no property {other:?} (styles set colours, fonts, borders, outlines, shadows, padding, height, gap and transitions only)"
                 ));
             }
         };
@@ -1551,6 +1715,15 @@ pub const MAX_RADIUS: f32 = 256.0;
 /// Variables, by name without the `--`.
 pub type Vars = HashMap<String, Rgba>;
 
+/// The variables that hold an icon's Lucide name rather than a colour or a
+/// length, without the `--`: what opens a tree's row or a section, and what
+/// closes it. Only these, so a mistyped colour elsewhere is still a mistake.
+pub const ICON_VARIABLES: &[&str] = &["disclosure-icon", "disclosure-icon-open"];
+
+/// The icon variables in force, by name without the `--`: each one's character
+/// in the icon font.
+pub type Icons = HashMap<String, char>;
+
 /// A font, as text is shaped with it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Font {
@@ -1563,6 +1736,8 @@ pub struct Font {
     /// sets `gap` on the widget (a button's); otherwise a space character's.
     /// Not inherited: set on the font a widget's label is drawn and measured in.
     pub icon_gap: Option<f32>,
+    /// Space added after each letter, in px (an html node's `letter-spacing`).
+    pub letter_spacing: f32,
 }
 
 impl Default for Font {
@@ -1573,11 +1748,13 @@ impl Default for Font {
             weight: 400,
             italic: false,
             icon_gap: None,
+            letter_spacing: 0.0,
         }
     }
 }
 
-/// A `box-shadow`: offset, blur and spread in px, and its colour.
+/// A `box-shadow`: offset, blur and spread in px, its colour, and whether it's
+/// `inset` (drawn inside the padding box) or outside, under the background.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoxShadow {
     pub dx: f32,
@@ -1585,16 +1762,189 @@ pub struct BoxShadow {
     pub blur: f32,
     pub spread: f32,
     pub color: Rgba,
+    pub inset: bool,
+}
+
+impl Default for BoxShadow {
+    fn default() -> BoxShadow {
+        BoxShadow { dx: 0.0, dy: 0.0, blur: 0.0, spread: 0.0, color: Rgba::TRANSPARENT, inset: false }
+    }
+}
+
+impl BoxShadow {
+    /// The same, clear: what it fades in from or out to.
+    pub fn clear(self) -> BoxShadow {
+        let [r, g, b, _] = self.color.0;
+        BoxShadow { color: Rgba([r, g, b, 0]), ..self }
+    }
+}
+
+/// The most shadows one `box-shadow` may list.
+pub const MAX_SHADOWS: usize = 4;
+
+/// A node's `box-shadow` list, as CSS orders it: the first on top. Never
+/// empty in a [`Style`] (`none` is no list).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Shadows {
+    list: [BoxShadow; MAX_SHADOWS],
+    len: usize,
+}
+
+impl Shadows {
+    /// The first [`MAX_SHADOWS`] of `list`.
+    pub fn new(list: &[BoxShadow]) -> Shadows {
+        let len = list.len().min(MAX_SHADOWS);
+        let mut out = Shadows { list: [BoxShadow::default(); MAX_SHADOWS], len };
+        out.list[..len].copy_from_slice(&list[..len]);
+        out
+    }
+
+    pub fn as_slice(&self) -> &[BoxShadow] {
+        &self.list[..self.len]
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Its inset shadows alone.
+    pub fn inset_only(&self) -> Shadows {
+        let list: Vec<BoxShadow> = self.as_slice().iter().filter(|s| s.inset).copied().collect();
+        Shadows::new(&list)
+    }
+}
+
+/// One shadow of a `box-shadow` declaration, its colour unresolved.
+#[derive(Debug, Clone, PartialEq)]
+struct ShadowDecl {
+    inset: bool,
+    dx: f32,
+    dy: f32,
+    blur: f32,
+    spread: f32,
+    color: ColorRef,
+}
+
+/// `text`'s items separated by commas outside brackets (a colour's
+/// `rgb(0, 0, 0)` keeps its own).
+fn top_level_items(text: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0usize, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(text[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[start..].trim());
+    out
+}
+
+/// One shadow of a `box-shadow` list: two to four sizes in px (x, y, blur,
+/// spread), a colour (`currentcolor` without one) and `inset`, in any order as
+/// CSS has it, the sizes together.
+fn shadow(t: &str) -> Result<ShadowDecl, String> {
+    if t.is_empty() {
+        return Err("an empty shadow in the list".to_owned());
+    }
+    let (mut lengths, mut color, mut inset) = (Vec::new(), None, false);
+    for word in words(t) {
+        if word.eq_ignore_ascii_case("inset") && !inset {
+            inset = true;
+            continue;
+        }
+        let n = word.strip_suffix("px").unwrap_or(word);
+        if let Ok(n) = n.parse::<f32>()
+            && n.is_finite()
+        {
+            lengths.push(n.clamp(-MAX_SHADOW, MAX_SHADOW));
+        } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
+            color = Some(c);
+        } else {
+            return Err(format!("{word:?} isn't a size in px, a colour or inset"));
+        }
+    }
+    let (dx, dy, blur, spread) = match lengths[..] {
+        [dx, dy] => (dx, dy, 0.0, 0.0),
+        [dx, dy, b] => (dx, dy, b, 0.0),
+        [dx, dy, b, s] => (dx, dy, b, s),
+        _ => return Err(format!("{t:?}: two to four sizes (x, y, blur, spread) and a colour")),
+    };
+    if blur < 0.0 {
+        return Err(format!("{t:?}: the blur can't be negative"));
+    }
+    Ok(ShadowDecl { inset, dx, dy, blur, spread, color: color.unwrap_or(ColorRef::Current) })
+}
+
+/// One band of a `text-outline` list: a width in px, more than 0, and a
+/// colour (`currentcolor` without one), in either order. Kept as a shadow
+/// spread by its width, so it fades as a shadow does.
+fn outline(t: &str) -> Result<ShadowDecl, String> {
+    let (mut width, mut color) = (None, None);
+    for word in words(t) {
+        let n = word.strip_suffix("px").unwrap_or(word);
+        if let Ok(n) = n.parse::<f32>()
+            && n.is_finite()
+            && width.is_none()
+        {
+            width = Some(n);
+        } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
+            color = Some(c);
+        } else {
+            return Err(format!("{word:?} isn't a width in px or a colour"));
+        }
+    }
+    match width {
+        Some(w) if w > 0.0 => Ok(ShadowDecl {
+            inset: false,
+            dx: 0.0,
+            dy: 0.0,
+            blur: 0.0,
+            spread: w.min(MAX_SHADOW),
+            color: color.unwrap_or(ColorRef::Current),
+        }),
+        _ => Err(format!("{t:?}: an outline is a width in px, more than 0, and a colour")),
+    }
 }
 
 /// The most a shadow may be offset, blurred or spread, in px.
-pub const MAX_SHADOW: f32 = 32.0;
+pub const MAX_SHADOW: f32 = 64.0;
+
+/// A shadow list with its colours resolved against `vars`, `currentcolor`
+/// being `current`; `None` if any colour doesn't resolve.
+fn resolve_shadows(list: &[ShadowDecl], vars: &Vars, current: Rgba) -> Option<Shadows> {
+    let resolved: Option<Vec<BoxShadow>> = list
+        .iter()
+        .map(|d| {
+            let color = match resolve(&d.color, vars)? {
+                Paint::Value(c) => c,
+                Paint::Current => current,
+            };
+            Some(BoxShadow { dx: d.dx, dy: d.dy, blur: d.blur, spread: d.spread, color, inset: d.inset })
+        })
+        .collect();
+    resolved.map(|l| Shadows::new(&l))
+}
+
+/// The theme's variables for text on a surface, which give way in a selected
+/// row to the row's own colour (see [`Style::ink`]).
+const SURFACE_INKS: [&str; 3] = ["text", "muted", "accent"];
 
 /// A node's computed style.
 #[derive(Debug, Clone)]
 pub struct Style {
     /// The variables in force: the system's, and the app's inside its windows.
     pub vars: Arc<Vars>,
+    /// The icon variables in force, for an `icon: "$name"` prop.
+    pub icons: Arc<Icons>,
     pub color: Rgba,
     pub accent: Rgba,
     pub font: Font,
@@ -1621,9 +1971,7 @@ pub struct Style {
     pub radius: Option<f32>,
     /// Each corner's own radius where a rule gives one (`border-radius` with
     /// several sizes, `border-top-left-radius`), from the top left clockwise;
-    /// the others are `radius`. The quad shader draws one radius, so a corner
-    /// is either square (0) or rounded by the largest: see [`Style::round`].
-    /// Not inherited.
+    /// the others are `radius`. See [`Style::rounding`]. Not inherited.
     pub corners: [Option<f32>; 4],
     /// `padding` (top, right, bottom, left) and `height`, in px, when a rule
     /// sets them: the room round a control's content, and its height. Not
@@ -1636,30 +1984,71 @@ pub struct Style {
     pub outline_width: Option<f32>,
     pub outline_offset: Option<f32>,
     pub outline_color: Option<Rgba>,
-    /// `box-shadow`: one soft shadow under it, drawn with its background. Not
-    /// inherited.
-    pub shadow: Option<BoxShadow>,
+    /// `box-shadow`: up to [`MAX_SHADOWS`] soft shadows, the first on top:
+    /// outer ones under its background, inset ones inside its border, over
+    /// the background. Not inherited.
+    pub shadow: Option<Shadows>,
+    /// `text-shadow`: up to [`MAX_SHADOWS`] shadows behind a label's glyphs,
+    /// the first on top (its `shadow` prop beats it). Inherited, as in CSS.
+    pub text_shadow: Option<Shadows>,
+    /// `text-outline`: up to [`MAX_SHADOWS`] bands round a label's glyphs,
+    /// innermost first, each a shadow whose spread is its width (its
+    /// `outlines` prop beats it). Inherited.
+    pub text_outline: Option<Shadows>,
+    /// Whether it's in a list's selected row whose `:selected` rule sets the
+    /// text's colour (see [`Style::ink`]). Inherited, up to something with a
+    /// background of its own.
+    pub on_selection: bool,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
+    /// `background-grain`: how much still, film-like noise goes over its
+    /// background, 0 to 1 (see [`Gradient::grain`]). Not inherited.
+    pub background_grain: Option<f32>,
+    /// `background-clip: text`: its background image fills its text's glyphs
+    /// instead of its box (a label's only). Not inherited.
+    pub background_clip_text: Option<bool>,
+    /// `transition`: how its colours fade when its state changes, where a
+    /// rule says; `None` fades them as the compositor always has. Not
+    /// inherited.
+    pub transition: Option<Arc<crate::css_transition::Transition>>,
+}
+
+/// How a quad's corners are rounded, as [`crate::scene::QuadItem`]'s fields of
+/// the same names: see [`Style::rounding`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rounding {
+    pub radius: f32,
+    pub square: u8,
+    pub corners: Option<Radii>,
 }
 
 impl Style {
-    /// The radius to draw a box with whose radius is `r` otherwise: the
-    /// largest of it and its corners' own.
-    pub fn round(&self, r: f32) -> f32 {
-        self.corners.iter().flatten().fold(r, |a, b| a.max(*b))
-    }
-
-    /// Its square corners, as [`crate::scene::QuadItem::square`] bits: those
-    /// whose own radius is 0.
-    pub fn square_corners(&self) -> u8 {
-        self.corners.iter().enumerate().filter(|(_, c)| **c == Some(0.0)).fold(0, |m, (i, _)| m | 1 << i)
+    /// How to round the corners of `rect`, a box in this style whose radius is
+    /// `r` where no corner has its own, or a shape `by` out from that box all
+    /// round (its shadow's spread, its outline), or in if it's negative (what's
+    /// inside its border). A square corner of its own stays square.
+    pub fn rounding(&self, r: f32, by: f32, rect: &Rect) -> Rounding {
+        if self.corners == [None; 4] {
+            return Rounding { radius: (r + by).max(0.0), square: 0, corners: None };
+        }
+        let each =
+            self.corners.map(|c| c.unwrap_or(r)).map(|c| if c > 0.0 { (c + by).max(0.0) } else { 0.0 });
+        let radius = each.into_iter().fold(0.0, f32::max);
+        let square = each.iter().enumerate().filter(|(_, c)| **c == 0.0).fold(0, |m, (i, _)| m | 1 << i);
+        // One radius and the square corners say it, unless two round corners
+        // differ. Each is then a circle that fits in its quarter of the box, as
+        // the shader keeps one radius.
+        let half = (rect.w.min(rect.h) * 0.5).max(0.0);
+        let differ = each.iter().any(|&c| c > 0.0 && c != radius);
+        let corners = differ.then(|| Radii::new(each.map(|c| [c.min(half); 2])));
+        Rounding { radius, square, corners }
     }
 
     /// Whether the two are the same style: what they'd draw, and pass on to
     /// children, is the same.
     pub fn same(&self, o: &Style) -> bool {
         (Arc::ptr_eq(&self.vars, &o.vars) || self.vars == o.vars)
+            && (Arc::ptr_eq(&self.icons, &o.icons) || self.icons == o.icons)
             && self.color == o.color
             && self.accent == o.accent
             && self.font == o.font
@@ -1681,7 +2070,30 @@ impl Style {
             && self.outline_offset == o.outline_offset
             && self.outline_color == o.outline_color
             && self.shadow == o.shadow
+            && self.text_shadow == o.text_shadow
+            && self.text_outline == o.text_outline
+            && self.on_selection == o.on_selection
             && self.gap == o.gap
+            && self.background_grain == o.background_grain
+            && self.background_clip_text == o.background_clip_text
+            && self.transition == o.transition
+    }
+
+    /// The colour text or an icon is drawn in, given its `color` prop: that, or
+    /// `color` without one. In a selected row the theme's text colours give way
+    /// to the row's: they're chosen to read on a surface, not on the accent (and
+    /// `$accent` itself would vanish there). Any other colour stays. A sheet's
+    /// `color: var(--muted)` gives way the same, as the style is computed.
+    pub fn ink(&self, prop: Option<&str>) -> Rgba {
+        match prop {
+            Some(c)
+                if self.on_selection && c.strip_prefix('$').is_some_and(|c| SURFACE_INKS.contains(&c)) =>
+            {
+                self.color
+            }
+            Some(c) => self.resolve(c).unwrap_or(self.color),
+            None => self.color,
+        }
     }
 
     /// Its padding on `side` (0 top, 1 right, 2 bottom, 3 left), or `default`
@@ -1714,6 +2126,14 @@ impl Style {
             Paint::Current => Some(self.color),
         }
     }
+
+    /// A path's `fill` or `stroke` that is a gradient, as a sheet writes one:
+    /// `None` for a colour, one that can't be read, or one naming a variable
+    /// that isn't set.
+    pub fn resolve_gradient(&self, text: &str) -> Option<Gradient> {
+        let read = crate::css_gradient::prop(text).ok()??;
+        gradient(&read, &self.vars, self.color)
+    }
 }
 
 /// What the cascade needs to know about a node.
@@ -1735,16 +2155,21 @@ const STATE_PROPS: [(&str, State); 6] = [
     ("checked", State::Checked),
 ];
 
+/// The prop by which an app has a node drawn as if in a state (`"hover"`), to
+/// show what its style is there. It's styled so and nothing more: it isn't
+/// hovered, pressed or focused, and gets no focus ring.
+pub const FORCE_STATE: &str = "force_state";
+
 /// Whether setting prop `key` can change a node's computed style: only what
 /// [`NodeInfo::of`] reads can. Everything else a node's style depends on is its
 /// kind, which never changes, its parent's style, and the sheets.
 pub fn styles_with(key: &str) -> bool {
-    key == "class" || STATE_PROPS.iter().any(|(k, _)| *k == key)
+    key == "class" || key == FORCE_STATE || STATE_PROPS.iter().any(|(k, _)| *k == key)
 }
 
 impl<'a> NodeInfo<'a> {
     /// From a node's kind and props: its `class` prop, and the states the
-    /// compositor keeps in props ([`STATE_PROPS`]).
+    /// compositor keeps in props ([`STATE_PROPS`]) or the app forces ([`FORCE_STATE`]).
     pub fn of(kind: NodeKind, props: &'a protocol::Props) -> NodeInfo<'a> {
         let flag = |k: &str| props.get(k).and_then(Value::as_bool) == Some(true);
         let classes = props
@@ -1758,6 +2183,8 @@ impl<'a> NodeInfo<'a> {
                 states.push(state);
             }
         }
+        let forced = props.get(FORCE_STATE).and_then(Value::as_str).and_then(State::named);
+        states.extend(forced.filter(|s| !states.contains(s)));
         NodeInfo { kind, classes, states }
     }
 }
@@ -1769,6 +2196,7 @@ pub struct Scope {
     sheets: Vec<Arc<Sheet>>,
     dark: bool,
     pub vars: Arc<Vars>,
+    icons: Arc<Icons>,
     /// The sizes its sheets give scrollbars ([`Scope::scrollbar`]), worked out
     /// the first time they're asked for: a scope is made again when its
     /// sheets or theme change.
@@ -1804,25 +2232,25 @@ impl Scope {
 
     /// The system sheet alone, light or dark.
     pub fn system(sheet: Arc<Sheet>, dark: bool) -> Scope {
-        let vars = Arc::new(collect_vars(std::slice::from_ref(&sheet), dark));
-        Scope { sheets: vec![sheet], dark, vars, scrollbar: Default::default() }
+        Scope::of(&[sheet], dark)
     }
 
     /// This scope with an app's sheet added, for the inside of its windows.
     pub fn with_app(&self, app: Arc<Sheet>) -> Scope {
+        let mut sheets = self.sheets.clone();
+        sheets.push(app);
+        Scope::of(&sheets, self.dark)
+    }
+
+    fn of(sheets: &[Arc<Sheet>], dark: bool) -> Scope {
         // Length variables hold across sheets, as in CSS: the system sheet's
         // in the app's rules, and the app's (a tighter `--control-pad-x`, say)
-        // in the system sheet's, so both are parsed again with the other's.
-        let set = app.lengths();
-        let mut sheets: Vec<Arc<Sheet>> = if set.is_empty() {
-            self.sheets.clone()
-        } else {
-            self.sheets.iter().map(|s| Arc::new(s.resolved(&Lengths::new(), &set))).collect()
-        };
-        let before: Lengths = self.sheets.iter().flat_map(|s| s.lengths()).collect();
-        sheets.push(Arc::new(app.resolved(&before, &Lengths::new())));
-        let vars = Arc::new(collect_vars(&sheets, self.dark));
-        Scope { sheets, dark: self.dark, vars, scrollbar: Default::default() }
+        // in the system sheet's. So each is parsed with those of them all.
+        let lengths = collect_lengths(sheets, dark);
+        let sheets: Vec<Arc<Sheet>> = sheets.iter().map(|s| s.with_lengths(&lengths)).collect();
+        let vars = Arc::new(collect_vars(&sheets, dark));
+        let icons = Arc::new(collect_icons(&sheets, dark));
+        Scope { sheets, dark, vars, icons, scrollbar: Default::default() }
     }
 
     fn rules(&self) -> impl Iterator<Item = (usize, usize, &Rule)> {
@@ -1830,7 +2258,7 @@ impl Scope {
             s.rules
                 .iter()
                 .enumerate()
-                .filter(move |(_, r)| !r.dark || self.dark)
+                .filter(move |(_, r)| r.theme.applies(self.dark))
                 .map(move |(i, r)| (origin, i, r))
         })
     }
@@ -1839,9 +2267,10 @@ impl Scope {
     /// the `:root` rules' colour and font applied.
     pub fn root(&self, parent: Option<&Style>) -> Style {
         let mut style = match parent {
-            Some(p) => Style { vars: self.vars.clone(), ..inherit(p) },
+            Some(p) => Style { vars: self.vars.clone(), icons: self.icons.clone(), ..inherit(p) },
             None => Style {
                 vars: self.vars.clone(),
+                icons: self.icons.clone(),
                 color: Rgba::BLACK,
                 accent: self.vars.get("accent").copied().unwrap_or(Rgba::BLACK),
                 font: Font::default(),
@@ -1863,7 +2292,13 @@ impl Scope {
                 outline_offset: None,
                 outline_color: None,
                 shadow: None,
+                text_shadow: None,
+                text_outline: None,
+                on_selection: false,
                 gap: None,
+                background_grain: None,
+                background_clip_text: None,
+                transition: None,
             },
         };
         // Every sheet's :root, with this scope's variables: at the top of an app's
@@ -1889,13 +2324,38 @@ impl Scope {
                 matched.push((spec, origin, order, rule));
             }
         }
-        matched.sort_by_key(|&(spec, origin, order, _)| (spec, origin, order));
+        // As on the web: the app's sheet over the system's whatever their
+        // specificity, then the more specific rule, then the later one.
+        matched.sort_by_key(|&(spec, origin, order, _)| (origin, spec, order));
         let mut style = inherit(parent);
+        // Whether its `color` is one of the theme's, and from a `:selected` rule.
+        let (mut themed, mut selected) = (false, false);
         let mut late = Late::default();
         for (_, _, _, rule) in matched {
             apply(&mut style, &rule.decls, &self.vars, &mut late);
+            for decl in rule.decls.iter() {
+                if let Decl::Color(Prop::Color, c) = decl {
+                    themed = matches!(c, ColorRef::Var(name, _) if SURFACE_INKS.contains(&name.as_str()));
+                    selected |=
+                        rule.selectors.iter().any(|s| s.state == Some(State::Selected) && s.matches(node));
+                }
+            }
+            // A press fades only where a `:pressed` rule asks for a transition.
+            if rule.decls.iter().any(|d| matches!(d, Decl::Transition(_)))
+                && let Some(t) = style.transition.as_mut()
+            {
+                let pressed =
+                    rule.selectors.iter().any(|s| s.state == Some(State::Pressed) && s.matches(node));
+                Arc::make_mut(t).on_press = pressed;
+            }
         }
         late.finish(&mut style);
+        // What has a background of its own isn't on the selection's.
+        let covered = style.background.is_some_and(|b| b.0[3] > 0) || style.background_image.is_some();
+        style.on_selection = selected || (parent.on_selection && !covered);
+        if themed && !selected && style.on_selection {
+            style.color = parent.color;
+        }
         // The gap goes with the font the widget's label is shaped in, and like
         // `gap` itself isn't inherited.
         style.font.icon_gap = style.gap;
@@ -1907,6 +2367,7 @@ impl Scope {
 fn inherit(parent: &Style) -> Style {
     Style {
         vars: parent.vars.clone(),
+        icons: parent.icons.clone(),
         color: parent.color,
         accent: parent.accent,
         font: parent.font.clone(),
@@ -1928,7 +2389,13 @@ fn inherit(parent: &Style) -> Style {
         outline_offset: None,
         outline_color: None,
         shadow: None,
+        text_shadow: parent.text_shadow,
+        text_outline: parent.text_outline,
+        on_selection: parent.on_selection,
         gap: None,
+        background_grain: None,
+        background_clip_text: None,
+        transition: None,
     }
 }
 
@@ -2003,10 +2470,10 @@ fn gradient(g: &GradientRef, vars: &Vars, current: Rgba) -> Option<Gradient> {
                 Paint::Value(c) => c,
                 Paint::Current => current,
             };
-            Some(ColorStop { color, at: s.at })
+            Some(ColorStop { color, at: s.at, hint: s.hint })
         })
         .collect();
-    Gradient::from_stops(&stops?, g.shape).map(|r| r.with_repeating(g.repeating))
+    Gradient::from_stops(&stops?, g.shape).map(|r| r.with_repeating(g.repeating).with_space(g.space))
 }
 
 fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
@@ -2064,22 +2531,38 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::OutlineWidth(w) => style.outline_width = Some(*w),
             Decl::OutlineOffset(o) => style.outline_offset = Some(*o),
             Decl::Shadow(None) => style.shadow = None,
-            Decl::Shadow(Some((dx, dy, blur, spread, c))) => {
-                // Its colour as it is here; `currentcolor` the colour so far.
-                let color = match resolve(c, vars) {
-                    Some(Paint::Value(c)) => c,
-                    Some(Paint::Current) => style.color,
-                    None => continue,
-                };
-                style.shadow = Some(BoxShadow { dx: *dx, dy: *dy, blur: *blur, spread: *spread, color });
+            // Each colour as it is here; `currentcolor` the colour so far. A
+            // colour that doesn't resolve drops the whole declaration.
+            Decl::Shadow(Some(list)) => {
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.shadow = Some(l);
+                }
+            }
+            Decl::TextShadow(None) => style.text_shadow = None,
+            Decl::TextShadow(Some(list)) => {
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.text_shadow = Some(l);
+                }
+            }
+            Decl::TextOutline(None) => style.text_outline = None,
+            Decl::TextOutline(Some(list)) => {
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.text_outline = Some(l);
+                }
             }
             Decl::Gap(g) => style.gap = Some(*g),
+            Decl::Grain(g) => style.background_grain = Some(*g),
+            Decl::ClipText(on) => style.background_clip_text = Some(*on),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
             Decl::TopImage(top) => late.top = Some(top.clone()),
             Decl::BorderSource(g) => late.border_source = Some(g.clone()),
             Decl::BorderSlice(s) => late.border_slice = Some(*s),
             Decl::BorderLayer(g) => late.border_layer = Some(g.clone()),
+            Decl::Transition(set) => {
+                let t = style.transition.get_or_insert_with(Default::default);
+                set.apply(Arc::make_mut(t));
+            }
         }
     }
 }
@@ -2113,23 +2596,43 @@ fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> O
     }
 }
 
-/// Every variable the sheets set, later sheets (and `@dark`, when dark) winning,
+/// What of `items(sheet)` holds in a theme, the ones that win last: each
+/// sheet's, then those of its blocks for the theme.
+fn themed<'a, T: 'a>(
+    sheets: &'a [Arc<Sheet>],
+    dark: bool,
+    items: fn(&Sheet) -> &[T],
+    theme: fn(&T) -> Theme,
+) -> impl Iterator<Item = &'a T> {
+    sheets.iter().flat_map(move |sheet| {
+        [false, true].into_iter().flat_map(move |only| {
+            items(sheet).iter().filter(move |t| (theme(t) != Theme::Any) == only && theme(t).applies(dark))
+        })
+    })
+}
+
+/// The rules whose variables hold in a theme, the ones that win last.
+fn var_rules(sheets: &[Arc<Sheet>], dark: bool) -> impl Iterator<Item = &Rule> {
+    themed(sheets, dark, |s| &s.rules, |r| r.theme)
+}
+
+/// The length variables `sheets` set, in px, the winning one of each name.
+fn collect_lengths(sheets: &[Arc<Sheet>], dark: bool) -> Lengths {
+    settle(themed(sheets, dark, |s| &s.lengths, |l| l.theme))
+}
+
+/// The icon variables `sheets` set, the last of each name.
+fn collect_icons(sheets: &[Arc<Sheet>], dark: bool) -> Icons {
+    var_rules(sheets, dark).flat_map(|r| r.icons.iter().cloned()).collect()
+}
+
+/// Every variable the sheets set, later sheets (and `@dark` or `@light`, in its
+/// theme) winning,
 /// with variables that name other variables followed (up to a few steps), and
 /// their fallbacks where those aren't set.
 fn collect_vars(sheets: &[Arc<Sheet>], dark: bool) -> Vars {
-    let mut raw: HashMap<String, ColorRef> = HashMap::new();
-    for sheet in sheets {
-        for pass_dark in [false, true] {
-            if pass_dark && !dark {
-                continue;
-            }
-            for rule in sheet.rules.iter().filter(|r| r.dark == pass_dark) {
-                for (name, value) in &rule.vars {
-                    raw.insert(name.clone(), value.clone());
-                }
-            }
-        }
-    }
+    let raw: HashMap<String, ColorRef> =
+        var_rules(sheets, dark).flat_map(|r| r.vars.iter().cloned()).collect();
     raw.iter().filter_map(|(name, value)| Some((name.clone(), resolve_raw(value, &raw, 0)?))).collect()
 }
 
@@ -2149,6 +2652,69 @@ mod tests {
 
     fn hex(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn icon_variables_name_icons_and_an_unknown_one_leaves_the_one_before() {
+        let icon = |name: &str| crate::fonts::icon(name).unwrap();
+        let system = Scope::system(Arc::new(Sheet::system()), false);
+        let shown = |scope: &Scope| {
+            let style = style_of(scope, NodeKind::Button, json!({"class": "disclosure"}));
+            let of = |name: &str| crate::draw::icon_of(&props(json!({"icon": name})), &style);
+            (of("$disclosure-icon").unwrap(), of("$disclosure-icon-open").unwrap())
+        };
+        assert_eq!(shown(&system), (icon("chevron-right"), icon("chevron-down")), "the built-in ones");
+        // An app's sheet, with one of them for the dark theme only.
+        let css = ":root { --disclosure-icon: plus /* not a chevron */; } @dark { :root { --disclosure-icon-open: minus; } }";
+        let app = Arc::new(Sheet::parse(css).strict().unwrap());
+        assert_eq!(shown(&system.with_app(app.clone())), (icon("plus"), icon("chevron-down")));
+        let dark = Scope::system(Arc::new(Sheet::system()), true);
+        assert_eq!(shown(&dark.with_app(app)), (icon("plus"), icon("minus")));
+        // No such icon (nor is a colour or a size one): a mistake, left out, so the
+        // one before it stands.
+        for bad in ["no-such-icon", "red", "4px", "var(--accent)"] {
+            let parsed = Sheet::parse(&format!(":root {{ --disclosure-icon: {bad}; --accent: #ff0000 }}"));
+            assert_eq!(parsed.errors.len(), 1, "{bad}");
+            assert!(parsed.errors[0].message.contains("no icon"), "{:?}", parsed.errors);
+            let scope = system.with_app(Arc::new(parsed.sheet));
+            assert_eq!(shown(&scope).0, icon("chevron-right"), "{bad}");
+            assert_eq!(scope.vars["accent"], hex("#ff0000"), "what's after it still applies");
+        }
+        // Other variables aren't icons, and a prop can't name just any variable.
+        assert!(Sheet::parse(":root { --other: plus }").strict().is_err());
+        let style = style_of(&system, NodeKind::Button, json!({}));
+        assert_eq!(crate::draw::icon_of(&props(json!({"icon": "$accent"})), &style), None);
+    }
+
+    #[test]
+    fn transitions_cascade_per_state_and_arent_inherited() {
+        use crate::anim::{Ease, StyleColor};
+        use std::time::Duration;
+        let css = "button { transition: background-color 400ms linear } \
+                   button:hover { transition-duration: 200ms } \
+                   .soft:pressed { transition: all 300ms ease-in } \
+                   vstack { transition: color 1s }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let fade = |p: Value, c| {
+            let t = style_of(&s, NodeKind::Button, p).transition.expect("a transition");
+            (t.fade(c), t.on_press)
+        };
+        let ms = Duration::from_millis;
+        assert_eq!(fade(json!({}), StyleColor::Background), (Some((ms(400), Ease::Linear)), false));
+        assert_eq!(fade(json!({}), StyleColor::Color), (None, false), "a colour it doesn't name snaps");
+        // The longhand changes only the duration.
+        assert_eq!(fade(json!({"_hover": true}), StyleColor::Background).0, Some((ms(200), Ease::Linear)));
+        // A press fades only where a :pressed rule set the transition.
+        assert!(!fade(json!({"_hover": true, "pressed": true}), StyleColor::Background).1);
+        let soft = fade(json!({"class": "soft", "pressed": true}), StyleColor::Color);
+        assert_eq!(soft, (Some((ms(300), Ease::In)), true));
+        // Not inherited: a button in a stack with one has none of its own.
+        let stack = style_of(&s, NodeKind::Vstack, json!({}));
+        let label = s.compute(&stack, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert!(stack.transition.is_some() && label.transition.is_none());
+        // Where no rule sets one, there's none: the compositor's own fade.
+        let plain = Scope::system(Arc::new(Sheet::system()), false);
+        assert!(style_of(&plain, NodeKind::Button, json!({"_hover": true})).transition.is_none());
     }
 
     #[test]
@@ -2174,6 +2740,56 @@ mod tests {
     }
 
     #[test]
+    fn text_shadow_and_text_outline_are_lists_inherited_that_a_state_may_set() {
+        let sheet = |css: &str| Sheet::parse(css).strict();
+        let s = Scope::system(
+            Arc::new(
+                sheet(
+                    ".glow { color: #112233; text-shadow: 0 0 8px 2px #ffcc00, 1px 1px; text-outline: 2px #000, #fff 3px }
+                     .glow:hover { text-shadow: none; text-outline: none }
+                     .plain { text-shadow: none }",
+                )
+                .unwrap(),
+            ),
+            false,
+        );
+        let of = |p: Value| style_of(&s, NodeKind::Label, p);
+        let glow = of(json!({"class": "glow"}));
+        let shadows = glow.text_shadow.unwrap();
+        let [first, second] = shadows.as_slice() else { panic!("{shadows:?}") };
+        assert_eq!(
+            (first.blur, first.spread, first.color),
+            (8.0, 2.0, crate::css_color::parse("#ffcc00").unwrap())
+        );
+        assert_eq!((second.dx, second.blur), (1.0, 0.0));
+        assert_eq!(second.color, crate::css_color::parse("#112233").unwrap(), "currentcolor without one");
+        // Outlines innermost first, each a shadow spread by its width, the width
+        // and colour either way round.
+        let bands: Vec<_> =
+            glow.text_outline.unwrap().as_slice().iter().map(|o| (o.spread, o.color.0[0])).collect();
+        assert_eq!(bands, [(2.0, 0), (3.0, 255)]);
+        // Inherited, as CSS's text-shadow is, and a state may set them.
+        let child = s.compute(&glow, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!((child.text_shadow, child.text_outline), (glow.text_shadow, glow.text_outline));
+        let hover = of(json!({"class": "glow", "_hover": true}));
+        assert_eq!((hover.text_shadow, hover.text_outline), (None, None));
+        assert_eq!(
+            s.compute(&glow, &NodeInfo::of(NodeKind::Label, &props(json!({"class": "plain"})))).text_shadow,
+            None
+        );
+        for bad in [
+            "a { text-shadow: inset 1px 1px red }",
+            "a { text-shadow: 1px red }",
+            "a { text-outline: red }",
+            "a { text-outline: 0 red }",
+            "a { text-outline: 2px 3px red }",
+            "a { text-outline: 1px red, 1px red, 1px red, 1px red, 1px red }",
+        ] {
+            assert!(sheet(&bad.replace("a {", "label {")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn box_shadow_parses_its_offset_blur_spread_and_colour() {
         let sheet = |css: &str| Sheet::parse(css).strict();
         let s = Scope::system(
@@ -2184,22 +2800,43 @@ mod tests {
             false,
         );
         let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
-        let plain = of("").shadow.unwrap();
-        assert_eq!((plain.dx, plain.dy, plain.blur, plain.spread), (1.0, 2.0, 0.0, 0.0));
+        let first = |class: &str| of(class).shadow.unwrap().as_slice()[0];
+        let plain = first("");
+        assert_eq!((plain.dx, plain.dy, plain.blur, plain.spread, plain.inset), (1.0, 2.0, 0.0, 0.0, false));
         assert_eq!(plain.color, crate::css_color::parse("#112233").unwrap(), "currentcolor without one");
-        let soft = of("soft").shadow.unwrap();
+        let soft = first("soft");
         assert_eq!((soft.dy, soft.blur, soft.spread, soft.color.0[3]), (4.0, 12.0, -2.0, 128));
         assert_eq!(of("off").shadow, None);
         let child = s.compute(&of("soft"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.shadow, None, "not inherited");
         for bad in [
             "a { box-shadow: 1px }",
-            "a { box-shadow: inset 1px 1px red }",
             "a { box-shadow: 1px 1px -3px red }",
-            "a { box-shadow: 1px 1px red, 2px 2px blue }",
+            "a { box-shadow: 1px 1px red, }",
+            "a { box-shadow: inset inset 1px 1px red }",
+            "a { box-shadow: 1px 1px red, 1px 1px red, 1px 1px red, 1px 1px red, 1px 1px red }",
         ] {
             assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn box_shadow_lists_up_to_four_inset_anywhere_first_on_top() {
+        let css = ".two { box-shadow: 0 0 0 2px #3b82f6, 0 0 12px 4px rgba(59, 130, 246, 0.5) }
+                   .pressed { box-shadow: inset 0 2px 4px #0004 }
+                   .mixed { box-shadow: 0 1px 2px #0003, 0 2px 3px red inset, inset 1px 1px blue, 4px 4px 0 green }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class})).shadow.unwrap();
+        let two = of("two");
+        let [ring, glow] = two.as_slice() else { panic!("{two:?}") };
+        assert_eq!((ring.spread, ring.blur, glow.spread, glow.blur), (2.0, 0.0, 4.0, 12.0));
+        assert_eq!(glow.color.0[3], 128, "rgba()'s commas aren't the list's");
+        let pressed = of("pressed").as_slice()[0];
+        assert!(pressed.inset);
+        assert_eq!((pressed.dx, pressed.dy, pressed.blur, pressed.color.0[3]), (0.0, 2.0, 4.0, 0x44));
+        let mixed = of("mixed");
+        let insets: Vec<bool> = mixed.as_slice().iter().map(|s| s.inset).collect();
+        assert_eq!(insets, [false, true, true, false]);
     }
 
     #[test]
@@ -2229,6 +2866,90 @@ mod tests {
             .then(&Sheet::parse(":root { --radius: 8px }").strict().unwrap());
         let s = Scope::system(Arc::new(edited), false);
         assert_eq!(style_of(&s, NodeKind::Button, json!({})).radius, Some(8.0));
+    }
+
+    /// A button's height, and the space beside its label, in the light theme and
+    /// in the dark one, with `system` as the system's sheet and `app` as an app's.
+    fn button_sizes(system: &str, app: Option<&str>) -> [[Option<f32>; 2]; 2] {
+        let parse = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        [false, true].map(|dark| {
+            let scope = Scope::system(parse(system), dark);
+            let scope = app.map_or(scope.clone(), |app| scope.with_app(parse(app)));
+            let b = style_of(&scope, NodeKind::Button, json!({}));
+            [b.height, b.padding[3]]
+        })
+    }
+
+    #[test]
+    fn a_length_set_for_one_theme_holds_only_in_it() {
+        let system = |block: &str, h: u32| {
+            format!(
+                ":root {{ --h: 26px; --pad: calc(var(--h) / 2) }}
+                 button {{ height: var(--h); padding-left: var(--pad) }}
+                 {block} {{ :root {{ --h: {h}px }} }}"
+            )
+        };
+        let both = |l: f32, d: f32| [l, d].map(|h| [Some(h), Some(h / 2.0)]);
+        // Above where it's set too, and in variables worked out from it.
+        for block in ["@dark", "@media (prefers-color-scheme: dark)"] {
+            assert_eq!(button_sizes(&system(block, 40), None), both(26.0, 40.0), "{block}");
+        }
+        for block in ["@light", "@media (prefers-color-scheme: light)"] {
+            assert_eq!(button_sizes(&system(block, 40), None), both(40.0, 26.0), "{block}");
+        }
+        // Wherever the blocks are, as with colours.
+        let first = "@dark { :root { --h: 40px } } :root { --h: 26px } button { height: var(--h); padding-left: 1px }";
+        assert_eq!(button_sizes(first, None).map(|s| s[0]), [Some(26.0), Some(40.0)]);
+        // Set for one theme only: in the other, what uses it is left out.
+        let alone = "button { height: 20px; height: var(--only); padding-left: var(--only, 3px) } @dark { :root { --only: 40px } }";
+        assert_eq!(button_sizes(alone, None), [[Some(20.0), Some(3.0)], [Some(40.0), Some(40.0)]]);
+    }
+
+    #[test]
+    fn an_apps_lengths_follow_the_theme_in_the_system_sheets_rules() {
+        let system = ":root { --h: 26px } button { height: var(--h); padding-left: 1px } @dark { :root { --h: 30px } }";
+        let heights = |app: &str| button_sizes(system, Some(app)).map(|s| s[0].unwrap());
+        assert_eq!(heights("label { color: red }"), [26.0, 30.0], "the system's own");
+        assert_eq!(heights("@dark { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(heights("@media (prefers-color-scheme: dark) { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(heights(":root { --h: 50px }"), [50.0, 50.0], "an app's beats the system's for the theme");
+        // Edits are part of the system's sheet, so its @dark still beats them.
+        let edited = |css: &str| {
+            let parse = |css: &str| Sheet::parse(css).strict().unwrap();
+            let sheet = Arc::new(parse(system).then(&parse(css)));
+            [false, true].map(|dark| {
+                style_of(&Scope::system(sheet.clone(), dark), NodeKind::Button, json!({})).height.unwrap()
+            })
+        };
+        assert_eq!(edited("@dark { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(edited(":root { --h: 50px }"), [50.0, 30.0]);
+    }
+
+    #[test]
+    fn a_length_may_be_used_above_where_its_set_but_not_in_itself() {
+        let css = "button { height: var(--b); padding-left: var(--a) } :root { --b: calc(var(--a) * 2); --a: 1px; --a: 4px }";
+        assert_eq!(button_sizes(css, None)[0], [Some(8.0), Some(4.0)], "and the last one wins");
+        // One that names itself is a mistake, so the system's stands.
+        let parsed = Sheet::parse(":root { --control-height: calc(var(--control-height) * 2) }");
+        assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
+        let app = Scope::system(Arc::new(Sheet::system()), false).with_app(Arc::new(parsed.sheet));
+        assert_eq!(style_of(&app, NodeKind::Button, json!({})).height, Some(26.0));
+        // Variables that name each other many times over don't grow.
+        let many = |n: usize| vec![format!("var(--v{n})"); 200].join(" + ");
+        let vars: String = (0..8).map(|n| format!("--v{n}: calc({}); ", many(n + 1))).collect();
+        Sheet::parse(&format!(":root {{ {vars} --v8: 1px }}"));
+    }
+
+    /// A scope parses its sheets again only for lengths they weren't parsed with.
+    #[test]
+    fn a_sheet_is_parsed_again_only_for_other_lengths() {
+        let system = Arc::new(Sheet::system());
+        let scope = Scope::system(system.clone(), true);
+        assert!(Arc::ptr_eq(&scope.sheets[0], &system));
+        let app = scope.with_app(Arc::new(Sheet::parse(".a { color: red }").sheet));
+        assert!(Arc::ptr_eq(&app.sheets[0], &system));
+        let roomy = scope.with_app(Arc::new(Sheet::parse(":root { --control-height: 34px }").sheet));
+        assert!(!Arc::ptr_eq(&roomy.sheets[0], &system));
     }
 
     #[test]
@@ -2276,17 +2997,30 @@ mod tests {
     fn border_radius_takes_a_size_for_each_corner() {
         let css = "button { border-radius: 4px 0 } .first { border-radius: 3px 0 0 3px }
             .last { border-radius: 3px; border-top-left-radius: 0; border-bottom-left-radius: 0 }
-            .three { border-radius: 1px 2px 3px }";
+            .three { border-radius: 1px 2px 3px } .one { border-radius: 0; border-top-left-radius: 5px }
+            .pill { border-radius: 999px 4px 0 999px }";
         let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
         let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
         let two = of("");
-        assert_eq!(
-            (two.corners, two.square_corners(), two.round(0.0)),
-            ([Some(4.0), Some(0.0), Some(4.0), Some(0.0)], 0b1010, 4.0)
-        );
-        assert_eq!((of("first").square_corners(), of("first").round(0.0)), (0b0110, 3.0));
-        assert_eq!((of("last").square_corners(), of("last").radius), (0b1001, Some(3.0)));
-        assert_eq!(of("three").corners, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)]);
+        assert_eq!(two.corners, [Some(4.0), Some(0.0), Some(4.0), Some(0.0)]);
+        // Round corners that match are one radius and the square ones.
+        let rect = Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 };
+        let one = |radius, square| Rounding { radius, square, corners: None };
+        assert_eq!(two.rounding(0.0, 0.0, &rect), one(4.0, 0b1010));
+        assert_eq!(of("first").rounding(0.0, 0.0, &rect), one(3.0, 0b0110));
+        assert_eq!(of("last").radius, Some(3.0));
+        assert_eq!(of("last").rounding(3.0, 0.0, &rect), one(3.0, 0b1001));
+        assert_eq!(of("one").rounding(0.0, 0.0, &rect), one(5.0, 0b1110), "the rest have the box's 0");
+        // Ones that differ are each their own, a square one square however far
+        // out the shape is, and none past half the box.
+        let three = of("three");
+        assert_eq!(three.corners, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)]);
+        let each = |c: [f32; 4]| Some(Radii::new(c.map(|r| [r; 2])));
+        let r = three.rounding(0.0, 0.0, &rect);
+        assert_eq!((r.radius, r.corners), (3.0, each([1.0, 2.0, 3.0, 2.0])));
+        assert_eq!(three.rounding(0.0, -2.0, &rect), one(1.0, 0b1011), "inside a 2px border");
+        let pill = of("pill").rounding(0.0, 1.0, &rect);
+        assert_eq!((pill.square, pill.corners), (0b0100, each([12.0, 5.0, 0.0, 12.0])));
         let child = s.compute(&of("first"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.corners, [None; 4], "not inherited");
         for bad in
@@ -2393,6 +3127,8 @@ mod tests {
             "control",
             "focus",
             "selection",
+            "found",
+            "found-current",
         ] {
             assert!(light.vars.contains_key(name) && dark.vars.contains_key(name), "--{name}");
         }
@@ -2423,7 +3159,7 @@ mod tests {
     }
 
     #[test]
-    fn specificity_then_origin_then_order_decide() {
+    fn origin_then_specificity_then_order_decide() {
         let system = Arc::new(
             Sheet::parse(
                 ":root { --a: #111111; --b: #222222 }
@@ -2444,8 +3180,8 @@ mod tests {
             hex("#444444"),
             "a class beats a kind"
         );
-        // An app's rule beats the system's at the same specificity, and its
-        // variables replace the system's inside its windows.
+        // An app's rule beats the system's, and its variables replace the
+        // system's inside its windows.
         let app =
             Arc::new(Sheet::parse(":root { --a: #aaaaaa } button { color: #bbbbbb }").strict().unwrap());
         let a = s.with_app(app);
@@ -2459,10 +3195,15 @@ mod tests {
         let top = Scope::system(system, false);
         let inside = top.with_app(app).root(Some(&top.root(None)));
         assert_eq!((top.root(None).accent, inside.accent), (hex("#0000ff"), hex("#ff8800")));
-        // ...but not a more specific system rule.
+        // ...even a more specific system rule, as on the web: an app that sets a
+        // button's background sets its pressed one too, or it stays the same.
         let app = Arc::new(Sheet::parse("button { background: #cccccc }").strict().unwrap());
         let pressed = style_of(&s.with_app(app), NodeKind::Button, json!({"pressed": true}));
-        assert_eq!(pressed.background, Some(hex("#333333")));
+        assert_eq!(pressed.background, Some(hex("#cccccc")));
+        // What the app doesn't set still comes from the system's rules.
+        let app = Arc::new(Sheet::parse("button { color: #cccccc }").strict().unwrap());
+        let pressed = style_of(&s.with_app(app), NodeKind::Button, json!({"pressed": true}));
+        assert_eq!((pressed.background, pressed.color), (Some(hex("#333333")), hex("#cccccc")));
     }
 
     #[test]
@@ -2501,6 +3242,37 @@ mod tests {
         let dark = Scope::system(sheet, true);
         assert_eq!(dark.root(None).color, hex("#ffffff"));
         assert_eq!(style_of(&dark, NodeKind::Label, json!({})).color, hex("#ff0000"));
+    }
+
+    /// Light and dark side by side, as some web sheets write them: each block's
+    /// rules and variables apply in its own theme only, and win over the plain
+    /// ones wherever they sit in the sheet.
+    #[test]
+    fn light_rules_apply_only_in_the_light_theme() {
+        for src in [
+            "@light { :root { --t: #111111 } label { color: #ff0000 } }
+             @dark { :root { --t: #eeeeee } }
+             :root { --t: #888888; color: var(--t) }",
+            "@media (prefers-color-scheme: light) { :root { --t: #111111 } label { color: #ff0000 } }
+             @media (prefers-color-scheme: dark) { :root { --t: #eeeeee } }
+             :root { --t: #888888; color: var(--t) }",
+        ] {
+            let sheet = Arc::new(Sheet::parse(src).strict().unwrap());
+            let light = Scope::system(sheet.clone(), false);
+            assert_eq!(light.root(None).color, hex("#111111"), "{src}");
+            assert_eq!(style_of(&light, NodeKind::Label, json!({})).color, hex("#ff0000"));
+            let dark = Scope::system(sheet, true);
+            assert_eq!(dark.root(None).color, hex("#eeeeee"));
+            assert_eq!(style_of(&dark, NodeKind::Label, json!({})).color, hex("#eeeeee"));
+        }
+        // An app's @light block over the system sheet, in each theme.
+        let system = Arc::new(Sheet::parse(":root { --t: #000000; color: var(--t) }").strict().unwrap());
+        let app = Arc::new(Sheet::parse("@light { :root { --t: #222222 } }").strict().unwrap());
+        assert_eq!(
+            Scope::system(system.clone(), false).with_app(app.clone()).root(None).color,
+            hex("#222222")
+        );
+        assert_eq!(Scope::system(system, true).with_app(app).root(None).color, hex("#000000"));
     }
 
     #[test]
@@ -2581,19 +3353,19 @@ mod tests {
         assert!(err("vstack > button { color: #fff }").message.contains("nothing between"));
         assert!(err("button { color: reddish }").message.contains("isn't a colour"));
         assert!(err("button { --x: #fff }").message.contains(":root only"));
-        assert!(
-            err("button { margin: 4px }")
-                .message
-                .contains("colours, fonts, borders, outlines, shadows, padding, height and gap only")
-        );
+        assert!(err("button { margin: 4px }").message.contains(
+            "colours, fonts, borders, outlines, shadows, padding, height, gap and transitions only"
+        ));
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
-        assert!(err("@media (prefers-color-scheme: light) { }").message.contains("unsupported media query"));
+        assert!(err("@media (prefers-color-scheme: sepia) { }").message.contains("unsupported media query"));
         assert!(err("@supports (color: red) { }").message.contains("only @dark"));
         assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
         assert!(err("button { color: var(--a, reddish) }").message.contains("isn't a colour"));
         assert!(
-            err("button:hover { font-weight: bold }").message.contains("colours, gradients and borders only")
+            err("button:hover { font-weight: bold }")
+                .message
+                .contains("colours, gradients, borders and transitions only")
         );
         assert!(
             Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").strict().is_ok(),
@@ -2813,6 +3585,29 @@ mod tests {
     }
 
     #[test]
+    fn background_clip_text_is_read_and_background_sets_it_back() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let s = Scope::system(
+            sheet(
+                ".a { background: linear-gradient(red, blue); background-clip: text; color: transparent }
+                 .b { -webkit-background-clip: TEXT }
+                 .c { background-clip: text; background: red }
+                 .d { background-clip: text } .d:hover { background-clip: border-box }",
+            ),
+            false,
+        );
+        let of = |p: Value| style_of(&s, NodeKind::Label, p).background_clip_text;
+        assert_eq!(of(json!({"class": "a"})), Some(true));
+        assert_eq!(of(json!({"class": "b"})), Some(true), "the -webkit- spelling, as most CSS writes it");
+        assert_eq!(of(json!({"class": "c"})), Some(false), "the background shorthand sets it back");
+        assert_eq!(of(json!({"class": "d", "_hover": true})), Some(false), "a state may change it");
+        assert_eq!(of(json!({})), None);
+        // Not inherited.
+        let parent = style_of(&s, NodeKind::Label, json!({"class": "a"}));
+        assert_eq!(inherit(&parent).background_clip_text, None);
+    }
+
+    #[test]
     fn backgrounds_take_gradients_through_the_cascade() {
         use crate::scene::{GradientShape, Stop};
         let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
@@ -2872,7 +3667,7 @@ mod tests {
         // Stops keep their positions.
         let placed =
             Scope::system(sheet("label { background: linear-gradient(#000000 10px, #ffffff 50%) }"), false);
-        let g = *style_of(&placed, NodeKind::Label, json!({})).background_image.unwrap();
+        let g = (*style_of(&placed, NodeKind::Label, json!({})).background_image.unwrap()).clone();
         assert_eq!(
             g.stops(100.0),
             vec![Stop { color: hex("#000000"), at: 0.1 }, Stop { color: hex("#ffffff"), at: 0.5 }]
@@ -2883,12 +3678,12 @@ mod tests {
     #[test]
     fn a_bad_gradient_is_dropped_and_said_where() {
         let (at, l, _) = forgiving(
-            "label {\n  background: #111111;\n  background: conic-gradient(red, blue);\n  background-image: url(x.png) }",
+            "label {\n  background: #111111;\n  background: conic-gradient(red, blue 1px);\n  background-image: url(x.png) }",
         );
         assert_eq!(at, [(3, 15), (4, 21)]);
         assert_eq!((l.background, l.background_image), (Some(hex("#111111")), None));
-        let errors = Sheet::parse("label { background: linear-gradient(red, 30%, blue) }").errors;
-        assert!(errors[0].message.contains("colour hints"), "{errors:?}");
+        let errors = Sheet::parse("label { background: linear-gradient(red, 30%, 40%, blue) }").errors;
+        assert!(errors[0].message.contains("colour hint"), "{errors:?}");
         let errors = Sheet::parse("label { background-image: #ff0000 }").errors;
         assert!(errors[0].message.contains("a gradient"), "{errors:?}");
     }
@@ -2957,7 +3752,8 @@ mod tests {
             ("button { border-image-repeat: space }", "other than stretch"),
             ("button { border-image-width: 2px }", "border-image-width isn't supported"),
             ("button { border-image-outset: 2px }", "border-image-outset isn't supported"),
-            ("button { background-clip: padding-box }", "background-clip isn't supported"),
+            ("button { background-clip: padding-box }", "background-clip is `text` or `border-box`"),
+            ("button { background-origin: padding-box }", "background-origin isn't supported"),
             ("button { background-origin: border-box }", "background-origin isn't supported"),
             ("button { background: red padding-box, linear-gradient(red, blue) border-box }", "a colour"),
         ] {

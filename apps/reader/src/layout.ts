@@ -35,6 +35,9 @@ export interface Layout {
   rowHeight: number;
   /** Each page's size on screen, in logical pixels: `pages[0]` is page 1's. */
   pages: Size[];
+  /** How wide the rows need to be to show the widest page whole, with its
+   * gaps: wider than the view, the list scrolls sideways. */
+  width: number;
 }
 
 /** The pages of sizes `sizes` drawn at `zoom` in a view `view` (logical pixels). */
@@ -55,8 +58,16 @@ export function layout(zoom: Zoom, view: Size, sizes: readonly Size[]): Layout {
   return {
     scale,
     rowHeight: Math.round(tallest * scale) + GAP,
+    width: Math.round(widest * scale) + 2 * GAP + SCROLL_BAR,
     pages: sizes.map((s) => ({ width: Math.max(1, Math.round(s.width * scale)), height: Math.max(1, Math.round(s.height * scale)) })),
   };
+}
+
+/** The page the toolbar names, from 1, for the list's visible rows (from 0):
+ * the first shown, but the last once it's scrolled to its end, where the page
+ * before the last may still start higher up. */
+export function pageShown(first: number, last: number, atEnd: boolean): number {
+  return (atEnd ? last : first) + 1;
 }
 
 /** A scale as the percentage the toolbar shows. */

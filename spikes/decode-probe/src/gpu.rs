@@ -36,7 +36,6 @@ pub fn check(
         height,
         stride: pitch,
         offset: 0,
-        modifier: 0,
         // What x264 marks its streams with unless told otherwise; the probe doesn't
         // read the stream's VUI.
         format: SharedFormat::Nv12 { chroma_offset, colour: Colour::default() },
@@ -75,7 +74,7 @@ pub fn check(
 }
 
 /// `texture`'s pixels, rows packed.
-fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Result<Vec<u8>, String> {
+pub fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Result<Vec<u8>, String> {
     let (w, h) = (texture.width(), texture.height());
     let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {

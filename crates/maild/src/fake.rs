@@ -38,6 +38,8 @@ pub struct Msg {
     pub attachments: Vec<(String, String, u64)>,
     /// Pictures the HTML shows by `cid:`: Content-ID, MIME type and bytes.
     pub inline: Vec<(String, String, Vec<u8>)>,
+    /// A meeting invite: its text/calendar part (iCalendar).
+    pub calendar: Option<String>,
 }
 
 struct State {
@@ -102,6 +104,10 @@ struct FakeCalendar {
     page: usize,
     /// The queries `events` was asked, in order.
     queries: Vec<EventsQuery>,
+    /// Invitations answered: calendar, event, attendee and answer, in order.
+    responses: Vec<[String; 4]>,
+    /// Events Google hides: invitations from senders the account doesn't know.
+    hidden: Vec<String>,
     /// The sample calendars wait to be made until first asked for, so their
     /// days are around the clock as it is set by then.
     sample: bool,
@@ -179,7 +185,10 @@ impl Fake {
             &["INBOX", "UNREAD", "IMPORTANT"],
             None,
         );
-        fake.set_attachments_of_last(vec![("ridge.jpg".into(), "image/jpeg".into(), 2_480_133)]);
+        fake.set_attachments_of_last(vec![
+            ("ridge.jpg".into(), "image/jpeg".into(), 2_480_133),
+            ("trail-map.pdf".into(), "application/pdf".into(), 1_204),
+        ]);
         fake.deliver_html_at(
             "Lisbon Tram Co <news@example.net>",
             "Winter timetable",
@@ -343,6 +352,7 @@ impl Fake {
             html: None,
             attachments: Vec::new(),
             inline: Vec::new(),
+            calendar: None,
         })
     }
 
@@ -352,7 +362,7 @@ impl Fake {
         self.deliver_at(from, subject, text, newest + 60_000, &["INBOX", "UNREAD"], None)
     }
 
-    fn deliver_html_at(&self, from: &str, subject: &str, html: &str, date: i64, labels: &[&str]) -> Msg {
+    pub fn deliver_html_at(&self, from: &str, subject: &str, html: &str, date: i64, labels: &[&str]) -> Msg {
         let m = self.deliver_at(from, subject, "", date, labels, None);
         let mut s = self.state.lock().unwrap();
         let stored = s.messages.iter_mut().find(|x| x.id == m.id).expect("just added");
@@ -366,6 +376,39 @@ impl Fake {
         let id = format!("m{:04}", s.next_id - 1);
         if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
             m.inline = inline;
+        }
+    }
+
+    /// Deliver an invitation to the sample calendar's design review (see
+    /// seed_calendars), unread in the inbox: for app-shot's Mail picture, as the
+    /// sample mailbox's tests count its mail. Its event is on the day after
+    /// NEWEST's at 15:00 UTC, as the sample calendar has it when the clock is on
+    /// NEWEST's day.
+    pub fn deliver_sample_invite(&self) {
+        self.deliver_at(
+            "Sam Okafor <sam@example.com>",
+            "Invitation: Design review: Calendar",
+            "Sam Okafor has invited you to Design review: Calendar.\n\nAgenda:\n1. Month view\n2. Agenda list\n3. What's next",
+            NEWEST - HOUR,
+            &["INBOX", "UNREAD"],
+            None,
+        );
+        let at =
+            |h: i64| gcal::utc_text(gcal::day_start(NEWEST) + 24 * HOUR + h * HOUR).replace(['-', ':'], "");
+        self.set_calendar_of_last(format!(
+            "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n\
+             BEGIN:VEVENT\r\nDTSTART:{}\r\nDTEND:{}\r\nORGANIZER;CN=Sam Okafor:mailto:sam@example.com\r\n\
+             UID:review@google.com\r\nSUMMARY:Design review: Calendar\r\nLOCATION:Meeting room 2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            at(15),
+            at(16)
+        ));
+    }
+
+    fn set_calendar_of_last(&self, ics: String) {
+        let mut s = self.state.lock().unwrap();
+        let id = format!("m{:04}", s.next_id - 1);
+        if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
+            m.calendar = Some(ics);
         }
     }
 
@@ -461,6 +504,12 @@ impl Fake {
         }
         if let Some(h) = &m.html {
             parts.push(body("text/html", h));
+        }
+        if let Some(c) = &m.calendar {
+            // Named, as Google Calendar's own are, so Gmail leaves its bytes out.
+            parts.push(json!({"mimeType": "text/calendar", "filename": "invite.ics",
+                "headers": [{"name": "Content-Type", "value": "text/calendar; charset=\"UTF-8\"; method=REQUEST"}],
+                "body": {"attachmentId": format!("{}-ics", m.id), "size": c.len()}}));
         }
         let mut content = if parts.len() == 1 {
             parts.remove(0)
@@ -663,6 +712,8 @@ impl Fake {
             {"email": "priya@example.org", "displayName": "Priya Natarajan", "responseStatus": "tentative"}
         ]);
         review["hangoutLink"] = "https://meet.google.com/xyz-abcd-efg".into();
+        // The invitation in the sample mail is to it.
+        review["iCalUID"] = "review@google.com".into();
         self.put_event(me, review);
         self.put_event(me, timed("dentist", "Dentist", at(2, 10, 0), 45));
         self.put_event(me, timed("planning", "Quarter planning", at(-2, 14, 0), 90));
@@ -830,6 +881,7 @@ impl Calendars for Fake {
             .iter()
             .filter(|(cal, e, changed, cancelled)| {
                 cal == id
+                    && !c.hidden.iter().any(|h| e["id"] == h.as_str())
                     && match since {
                         Some(n) => *changed > n,
                         None => {
@@ -904,6 +956,74 @@ impl Calendars for Fake {
         self.cancel_event(cal, id);
         Ok(())
     }
+
+    fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        // The event, or for a repeating one (which the fake keeps only as its
+        // times) every time of it.
+        let times: Vec<Value> = {
+            let c = self.calendar.lock().unwrap();
+            c.events
+                .iter()
+                .filter(|e| e.0 == cal && !e.3 && (e.1["id"] == id || e.1["recurringEventId"] == id))
+                .map(|e| e.1.clone())
+                .collect()
+        };
+        if times.is_empty() {
+            return Err(Error::NotFound);
+        }
+        for mut event in times.clone() {
+            let attendees = event["attendees"].as_array().cloned().unwrap_or_default();
+            let mut found = false;
+            let mut list: Vec<Value> = attendees
+                .into_iter()
+                .map(|mut a| {
+                    if a["email"] == email {
+                        a["responseStatus"] = response.into();
+                        found = true;
+                    }
+                    a
+                })
+                .collect();
+            if !found {
+                list.push(json!({"email": email, "self": true, "responseStatus": response}));
+            }
+            event["attendees"] = list.into();
+            self.put_event(cal, event);
+        }
+        {
+            let mut c = self.calendar.lock().unwrap();
+            c.responses.push([cal.into(), id.into(), email.into(), response.into()]);
+            c.hidden.retain(|h| h != id);
+        }
+        let first = times[0]["id"].as_str().unwrap_or(id).to_owned();
+        self.event(cal, &first).ok_or(Error::NotFound)
+    }
+
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        let c = self.calendar.lock().unwrap();
+        Ok(c.events
+            .iter()
+            .filter(|e| e.0 == cal && !e.3 && e.1["iCalUID"] == uid)
+            .map(|e| e.1.clone())
+            .collect())
+    }
+}
+
+impl Fake {
+    /// Hide event `id`, as Google does an invitation from a sender the account
+    /// doesn't know, until it's answered.
+    pub fn hide_event(&self, id: &str) {
+        self.calendar.lock().unwrap().hidden.push(id.into());
+    }
+
+    /// The invitations answered so far: calendar, event, attendee and answer.
+    pub fn responses(&self) -> Vec<[String; 4]> {
+        self.calendar.lock().unwrap().responses.clone()
+    }
 }
 
 impl Fake {
@@ -941,11 +1061,12 @@ impl Gmail for Fake {
         let s = self.state.lock().unwrap();
         s.check()?;
         let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
-        // The searches maild makes: a message by its Message-ID, the inbox, and
-        // by date (`before:` and `after:` in seconds since the epoch, as Gmail
+        // The searches maild makes: a message by its Message-ID, the inbox,
+        // those with an invite, and by date (`before:` and `after:` in seconds since the epoch, as Gmail
         // takes them).
         let mut msgid = None;
         let mut inbox = false;
+        let mut ics = false;
         let (mut before, mut after) = (i64::MAX, i64::MIN);
         for term in query.unwrap_or("").split_whitespace() {
             let secs = |v: &str| v.parse::<i64>().map(|s| s * 1000).ok();
@@ -953,6 +1074,8 @@ impl Gmail for Fake {
                 msgid = Some(v);
             } else if term == "in:inbox" {
                 inbox = true;
+            } else if term == "filename:ics" {
+                ics = true;
             } else if let Some(t) = term.strip_prefix("before:").and_then(secs) {
                 before = t;
             } else if let Some(t) = term.strip_prefix("after:").and_then(secs) {
@@ -968,6 +1091,7 @@ impl Gmail for Fake {
                 None => {
                     !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM")
                         && (!inbox || m.labels.iter().any(|l| l == "INBOX"))
+                        && (!ics || m.calendar.is_some())
                         && m.date < before
                         && m.date >= after
                 }
@@ -988,10 +1112,17 @@ impl Gmail for Fake {
         if let Some(i) = index("cid") {
             return m.inline.get(i).map(|x| x.2.clone()).ok_or(Error::NotFound);
         }
-        // An attachment's bytes are only its size, in zeros.
+        if part == format!("{}-ics", m.id) {
+            return m.calendar.as_ref().map(|c| c.clone().into_bytes()).ok_or(Error::NotFound);
+        }
+        // A PDF's bytes are a small PDF of one page that names it, so it can
+        // be opened; any other attachment's are only its size, in zeros.
         let i = index("att").ok_or(Error::NotFound)?;
-        let size = m.attachments.get(i).ok_or(Error::NotFound)?.2;
-        Ok(vec![0; size.min(1 << 20) as usize])
+        let (name, mime, size) = m.attachments.get(i).ok_or(Error::NotFound)?;
+        if mime == "application/pdf" {
+            return Ok(one_page_pdf(name));
+        }
+        Ok(vec![0; (*size).min(1 << 20) as usize])
     }
 
     fn message(&self, id: &str, full: bool) -> Result<Value> {
@@ -1062,9 +1193,32 @@ impl Gmail for Fake {
                 l.split_once(": ").filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned())
             })
         };
-        let body = unbase64(body.trim())
-            .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
-            .unwrap_or_default();
+        let decode = |b: &str| unbase64(&b.split_whitespace().collect::<String>()).unwrap_or_default();
+        let as_text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
+        // With files, a multipart/mixed message: its text, then each file.
+        let mut attachments = Vec::new();
+        let boundary = field("Content-Type")
+            .and_then(|t| t.split_once("boundary=\"").map(|(_, b)| b.trim_end_matches('"').to_owned()));
+        let body = match boundary {
+            None => as_text(&decode(body)),
+            Some(b) => {
+                let mut text = String::new();
+                for part in body.split(&format!("--{b}")).skip(1) {
+                    let Some((head, bytes)) = part.split_once("\r\n\r\n") else { continue };
+                    let kind = head.lines().find_map(|l| l.strip_prefix("Content-Type: ")).unwrap_or("");
+                    let name = head.split("filename=\"").nth(1).and_then(|n| n.split('"').next());
+                    match name {
+                        Some(n) => attachments.push((
+                            n.to_owned(),
+                            kind.split(';').next().unwrap_or("").to_owned(),
+                            decode(bytes).len() as u64,
+                        )),
+                        None => text = as_text(&decode(bytes)),
+                    }
+                }
+                text
+            }
+        };
         let to = field("To").unwrap_or_default();
         let mut labels = vec!["SENT".to_string()];
         if to.contains(&me) {
@@ -1083,11 +1237,46 @@ impl Gmail for Fake {
             in_reply_to: field("In-Reply-To"),
             text: Some(body),
             html: None,
-            attachments: Vec::new(),
+            attachments,
             inline: Vec::new(),
+            calendar: None,
         });
         Ok(State::brief(&m))
     }
+}
+
+/// A PDF of one US Letter page with `title` on it, written out by hand (its
+/// cross-reference table needs each object's offset).
+fn one_page_pdf(title: &str) -> Vec<u8> {
+    let text: String = title
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .filter(|c| !"()\\".contains(*c))
+        .collect();
+    let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
+    for at in offsets {
+        out.extend(format!("{at:010} 00000 n \n").bytes());
+    }
+    out.extend(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).bytes(),
+    );
+    out
 }
 
 #[cfg(test)]

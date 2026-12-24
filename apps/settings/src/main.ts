@@ -3,7 +3,7 @@
 // permd), the display and the desktop's
 // background (through the compositor), sound (through audiod), how far back
 // mail is kept (through maild), storage (the
-// database and its snapshots), the mouse and keyboard (through the compositor),
+// database and its cached pictures), the mouse and keyboard (through the compositor),
 // backups to a USB drive and to a backup server
 // (through backupd) and about.
 //
@@ -13,6 +13,7 @@
 import {
   byteText,
   countText,
+  AUDIO_ALARMS_AT_ZERO_KEY,
   AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
@@ -21,6 +22,8 @@ import {
   button,
   datePicker,
   db,
+  findAction,
+  MAIL_LOGIN_TIMEOUT_SECS,
   MAIL_SERVICE,
   dialog,
   each,
@@ -41,6 +44,7 @@ import {
   slider,
   split,
   stream,
+  textControl,
   textField,
   toggle,
   vstack,
@@ -49,6 +53,7 @@ import {
   nextSort,
   virtualList,
   type AboutResult,
+  type AppAction,
   type Column,
   type Sort,
   type AudioStatus,
@@ -72,23 +77,42 @@ import {
   type NetworksResult,
   type OutputDevice,
   type OutputsResult,
+  type RestorePointInfo,
+  type RestorePointsResult,
+  type TakeRestorePointResult,
+  type WentBack,
+  dateTimeText,
   type Place as FoundPlace,
   type PlaceSearchResult,
   type Weather,
   WEATHER_SERVICE,
+  opens,
   type ScreenInfo,
   type ShareStatus,
-  type SnapshotInfo,
   type CacheUsageResult,
   type Space,
   type StatsResult,
+  type UsageResult,
   type UiNode,
+  type WifiBand,
   type WifiNetwork,
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
+import { NIGHT_KEY } from "./night.ts";
+import { nightShift } from "./night-part.ts";
+import { rowTotal, usageRows } from "./storage.ts";
 import {
   CANDY_CANE_KEY,
+  COLOR_CORRECTION_KEY,
+  correctionNote,
+  GPU_OVERLAP_KEY,
+  gpuOverlapOn,
+  BACKGROUND_PLANE_KEY,
+  backgroundPlaneOn,
+  MINIMIZE_CHOICES,
+  MINIMIZE_EFFECT_KEY,
+  minimizeEffect,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -98,11 +122,43 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
-import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
-import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
+import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
+import {
+  delayLabel,
+  pointerAccelerates,
+  pointerAcceleration,
+  pointerSpeed,
+  pointerSpeedLabel,
+  POINTER_SPEED_MAX,
+  POINTER_SPEED_MIN,
+  rateLabel,
+  repeatDelay,
+  repeatRate,
+  REPEAT_DELAY_MAX,
+  REPEAT_DELAY_MIN,
+  REPEAT_RATE_MAX,
+  REPEAT_RATE_MIN,
+  scrollSpeed,
+  SCROLL_SPEED_MAX,
+  SCROLL_SPEED_MIN,
+  speedLabel,
+} from "./input.ts";
 import { latestOnly } from "./latest.ts";
-import { choiceParams, dayFromIso, dayIso, keepFrom, keepLabel, keepOptions, storedLine } from "./mail.ts";
+import { printersSection } from "./printers.ts";
+import { serversSection } from "./servers.ts";
+import {
+  choiceParams,
+  dayFromIso,
+  dayIso,
+  keepFrom,
+  keepLabel,
+  keepOptions,
+  signInLabel,
+  signInProblem,
+  storedLine,
+} from "./mail.ts";
 import {
   cityOf,
   detailsLine,
@@ -123,43 +179,32 @@ import {
   weatherLine,
   zoneNamed,
 } from "./datetime.ts";
+import { computersPart } from "./computers-part.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
+import { keymapPart, shortcutSearch } from "./keyboard.ts";
+import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
-const SECTIONS = [
-  "Network",
-  "Bluetooth",
-  "Permissions",
-  "Display",
-  "Desktop",
-  "Sound",
-  "Input",
-  "Date & Time",
-  "Language",
-  "Location",
-  "Mail",
-  "Storage",
-  "Backup",
-  "About",
-] as const;
-type Section = (typeof SECTIONS)[number];
 
 /** Each section's icon in the sidebar (Lucide's names). */
 const SECTION_ICONS: Record<Section, string> = {
   Network: "wifi",
   Bluetooth: "bluetooth",
+  Printers: "printer",
   Permissions: "shield-check",
   Display: "monitor",
   Desktop: "image",
   Sound: "volume-2",
-  Input: "keyboard",
+  Mouse: "mouse",
+  Keyboard: "keyboard",
   "Date & Time": "clock",
   Language: "languages",
   Location: "map-pin",
   Mail: "mail",
   Storage: "hard-drive",
   Backup: "archive",
+  Servers: "server",
   About: "info",
 };
 /** A sidebar row's height, in logical pixels. */
@@ -224,10 +269,6 @@ function spaceLine(what: string, s: Space): string {
   return `${what}: ${bytes(s.total)}${s.free > 0 ? `, ${bytes(s.free)} free` : ""}`;
 }
 
-function since(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 16);
-}
-
 /** A grant, in words (as permd describes rules). */
 function describe(g: Grant): string {
   if ("capability" in g) {
@@ -243,6 +284,9 @@ function describe(g: Grant): string {
     if (c === "share") return "share your screen with other computers";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
+    if (c === "printers") return "see and cancel what every app prints";
+    if (c === "wakeups") return "see when every app has asked to be woken";
+    if (c === "service:print") return "print, when you press Print";
     if (c === "service:bluetooth") return "pair and connect Bluetooth devices";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;
   }
@@ -265,11 +309,11 @@ function network(): UiNode {
   const [password, setPassword] = signal("");
   stream<NetStatus>("net", "watch", null, setStatus, (e) => e && setMessage(`netd: ${e.message}`));
 
-  const scan = async (rescan: boolean) => {
-    setMessage(rescan ? "Scanning…" : "");
+  const scan = async (rescan: boolean, keepMessage = false) => {
+    if (!keepMessage) setMessage(rescan ? "Scanning…" : "");
     try {
       setNetworks((await request<NetworksResult>("net", "networks", { rescan })).networks);
-      setMessage("");
+      if (!keepMessage) setMessage("");
     } catch (e) {
       setMessage(errorText(e));
     }
@@ -277,12 +321,25 @@ function network(): UiNode {
   const join = async (ssid: string, pass?: string) => {
     setMessage(`Joining ${ssid}…`);
     try {
-      await request("net", "connect", pass === undefined ? { ssid } : { ssid, password: pass }, { timeoutMs: 45_000 });
+      await request("net", "connect", pass === undefined ? { ssid } : { ssid, password: pass }, { timeoutMs: 75_000 });
       setMessage(`Joined ${ssid}.`);
     } catch (e) {
       setMessage(errorText(e));
     }
     void scan(false);
+  };
+  const chooseBand = async (n: WifiNetwork, band: WifiBand | null) => {
+    setMessage(n.active ? `Joining ${n.ssid} again…` : "");
+    // Shown as chosen meanwhile; the list read afterwards says how it went.
+    setNetworks((all) => all.map((x) => (x.ssid === n.ssid ? { ...x, band } : x)));
+    try {
+      // Long enough to fail to join and then go back.
+      await request("net", "set_band", { ssid: n.ssid, band }, { timeoutMs: 150_000 });
+      setMessage("");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+    await scan(false, true);
   };
   const act = async (method: string, params: unknown) => {
     try {
@@ -320,22 +377,35 @@ function network(): UiNode {
       networks,
       (n) => n.ssid,
       (n) =>
-        hstack(
-          { gap: 10, align: "center" },
-          label({ text: () => n().ssid, w: 180 }),
-          muted(() => `${n().strength}%${n().secure ? " · secured" : ""}${n().active ? " · connected" : n().known ? " · saved" : ""}`),
-          button({
-            label: () => (n().active ? "Disconnect" : "Join"),
-            onClick: () => {
-              const it = n();
-              if (it.active) void act("disconnect", null);
-              else if (it.secure && !it.known) {
-                setPassword("");
-                setJoining(it.ssid);
-              } else void join(it.ssid);
-            },
-          }),
-          button({ label: "Forget", hidden: () => !n().known, onClick: () => void act("forget", { ssid: n().ssid }) }),
+        vstack(
+          { gap: 6 },
+          hstack(
+            { gap: 10, align: "center" },
+            label({ text: () => n().ssid, w: 180 }),
+            muted(() => `${n().strength}%${n().secure ? " · secured" : ""}${n().active ? " · connected" : n().known ? " · saved" : ""}`),
+            button({
+              label: () => (n().active ? "Disconnect" : "Join"),
+              onClick: () => {
+                const it = n();
+                if (it.active) void act("disconnect", null);
+                else if (it.secure && !it.known) {
+                  setPassword("");
+                  setJoining(it.ssid);
+                } else void join(it.ssid);
+              },
+            }),
+            button({ label: "Forget", hidden: () => !n().known, onClick: () => void act("forget", { ssid: n().ssid }) }),
+          ),
+          // One name on both bands: which to use.
+          hstack(
+            { gap: 10, align: "center", hidden: () => bandOptions(n()).length === 0 },
+            label({ text: "Band", w: 180, color: "$muted" }),
+            select({
+              options: () => bandOptions(n()),
+              value: () => bandName(n().band),
+              onChange: (option) => void chooseBand(n(), bandOf(option)),
+            }),
+          ),
         ),
       { gap: 6 },
     ),
@@ -532,7 +602,7 @@ function permissionsSection(shown: () => boolean): UiNode {
     each(
       audit,
       (a) => String(a.id),
-      (a) => muted(() => `${since(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
+      (a) => muted(() => `${momentText(a().at)}  ${a().action} ${name(a().app)}: ${describe(a().rule as Grant)} (by ${a().by})`),
       { gap: 2 },
     ),
   );
@@ -542,7 +612,7 @@ function permissionsSection(shown: () => boolean): UiNode {
 
 /** The settings the compositor follows: the light or dark theme, reduce motion,
  * window shadows (`WINDOW_SHADOWS_KEY`), candy-cane title bars (`CANDY_CANE_KEY`), how long
- * before the display sleeps by itself (`SLEEP_AFTER_KEY`), and whether windows are drawn
+ * before the display sleeps by itself (`SLEEP_AFTER_KEY`), Night Shift (`NIGHT_KEY`), and whether windows are drawn
  * into buffers of their own. */
 const THEME_KEY = "appearance.theme";
 const MOTION_KEY = "appearance.reduce_motion";
@@ -563,12 +633,17 @@ function displaySection(shown: () => boolean): UiNode {
         $in: [
           THEME_KEY,
           MOTION_KEY,
+          MINIMIZE_EFFECT_KEY,
           WINDOW_SHADOWS_KEY,
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
+          NIGHT_KEY,
+          COLOR_CORRECTION_KEY,
           BUFFERED_KEY,
           OPAQUE_KEY,
           DIRECT_RESIZE_KEY,
+          GPU_OVERLAP_KEY,
+          BACKGROUND_PLANE_KEY,
         ],
       },
     },
@@ -590,6 +665,23 @@ function displaySection(shown: () => boolean): UiNode {
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     errorFor(MOTION_KEY),
     muted("Things change at once instead of sliding and fading."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Minimize with", w: 90 }),
+      select({
+        options: MINIMIZE_CHOICES.map(([, l]) => l),
+        value: () => {
+          const how = minimizeEffect(setting(MINIMIZE_EFFECT_KEY)?.data.value);
+          return MINIMIZE_CHOICES.find(([v]) => v === how)![1];
+        },
+        onChange: (l) => {
+          const choice = MINIMIZE_CHOICES.find(([, label]) => label === l);
+          if (choice) void save(MINIMIZE_EFFECT_KEY, choice[0]);
+        },
+      }),
+    ),
+    errorFor(MINIMIZE_EFFECT_KEY),
+    muted("How a window goes into its entry in the top bar: shrinking, or pouring in. With reduce motion on, it fades either way."),
     toggle({
       label: "Window shadows",
       checked: () => shadowsOn(setting(WINDOW_SHADOWS_KEY)),
@@ -604,6 +696,19 @@ function displaySection(shown: () => boolean): UiNode {
     }),
     errorFor(CANDY_CANE_KEY),
     muted("Red and white stripes across every window's title bar."),
+    nightShift(() => setting(NIGHT_KEY)?.data.value, save, errorFor(NIGHT_KEY)),
+    // Only where the compositor drives the monitor itself, and could read what it is.
+    toggle({
+      label: "Correct colours for the monitor",
+      checked: on(COLOR_CORRECTION_KEY),
+      onChange: (v) => void save(COLOR_CORRECTION_KEY, v),
+      hidden: () => !screen()?.monitor?.correctable,
+    }),
+    errorFor(COLOR_CORRECTION_KEY),
+    muted(() => {
+      const m = screen()?.monitor;
+      return m ? correctionNote(m.name, m.correctable) : "";
+    }),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Sleep after", w: 90 }),
@@ -645,6 +750,20 @@ function displaySection(shown: () => boolean): UiNode {
       size: 13,
       hidden: () => !buffered(),
     }),
+    toggle({
+      label: "Overlap drawing with the graphics chip",
+      checked: () => gpuOverlapOn(setting(GPU_OVERLAP_KEY)),
+      onChange: (v) => void save(GPU_OVERLAP_KEY, v),
+    }),
+    errorFor(GPU_OVERLAP_KEY),
+    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Turn it off if you see flicker or half-drawn frames. It pauses while someone watches your shared screen."),
+    toggle({
+      label: "Show the background on a display layer of its own",
+      checked: () => backgroundPlaneOn(setting(BACKGROUND_PLANE_KEY)),
+      onChange: (v) => void save(BACKGROUND_PLANE_KEY, v),
+    }),
+    errorFor(BACKGROUND_PLANE_KEY),
+    muted("The display shows the background under the windows, so the graphics chip doesn't draw it every frame. Window edges and shadows may look a little darker. Screen sharing still draws it the usual way."),
   );
 }
 
@@ -773,7 +892,7 @@ function soundSection(shown: () => boolean): UiNode {
   onCleanup(stop);
   const settings = db.live({
     type: "Setting",
-    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY] } },
+    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY, AUDIO_ALARMS_AT_ZERO_KEY] } },
   });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const chosen = () => chosenOutput(setting(AUDIO_OUTPUT_KEY)?.data.value);
@@ -833,6 +952,17 @@ function soundSection(shown: () => boolean): UiNode {
     errorFor(AUDIO_AUTO_SWITCH_KEY),
     muted("Bluetooth headphones play as they connect, and music pauses as they leave. The output above stays as it is, and is where sound goes back to."),
     hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      toggle({
+        label: "Play alarms when the volume is zero",
+        // Off unless switched on.
+        checked: () => setting(AUDIO_ALARMS_AT_ZERO_KEY)?.data.value === true,
+        onChange: (on) => void save(AUDIO_ALARMS_AT_ZERO_KEY, on),
+      }),
+    ),
+    errorFor(AUDIO_ALARMS_AT_ZERO_KEY),
+    muted("Alarms are heard over music, which quiets while they play. With this on, they're heard at half volume even with the volume all the way down."),
+    hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0], hidden: () => volume() === null },
       label({ text: "Volume", w: 90 }),
       slider({
@@ -868,25 +998,58 @@ function soundSection(shown: () => boolean): UiNode {
 }
 
 /** The settings the compositor follows for the mouse and keyboard: the scroll
- * wheel turned around, how far it scrolls (a multiple of its usual step), and
- * Caps Lock as another Control key. */
+ * wheel turned around, how far it scrolls (a multiple of its usual step), how a
+ * mouse moves the pointer (on a device; macOS moves the hosted window's),
+ * Caps Lock as another Control key, and how a held key repeats. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 const SCROLL_SPEED_KEY = "input.scroll_speed";
+const POINTER_SPEED_KEY = "input.pointer_speed";
+const POINTER_ACCELERATION_KEY = "input.pointer_acceleration";
 const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
+const REPEAT_DELAY_KEY = "input.key_repeat_delay";
+const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
-/** The mouse and keyboard. */
-function inputSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY] } } });
+function mouseSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
   const [dragged, setDragged] = signal<number | null>(null);
   const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
   const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
+  const [draggedPointer, setDraggedPointer] = signal<number | null>(null);
+  const savePointer = latestOnly((v: number) => save(POINTER_SPEED_KEY, v));
+  const pointer = () => draggedPointer() ?? pointerSpeed(setting(POINTER_SPEED_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
-    heading("Input"),
-    label({ text: "Mouse", weight: "bold", size: 14 }),
+    heading("Mouse"),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Pointer speed", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: POINTER_SPEED_MIN,
+        max: POINTER_SPEED_MAX,
+        step: 0.1,
+        w: 200,
+        value: pointer,
+        onChange: (v) => {
+          setDraggedPointer(v);
+          savePointer(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => pointerSpeedLabel(pointer())),
+    ),
+    errorFor(POINTER_SPEED_KEY),
+    muted("How far moving the mouse moves the pointer."),
+    toggle({
+      label: "Pointer acceleration",
+      checked: () => pointerAccelerates(setting(POINTER_ACCELERATION_KEY)?.data.value),
+      onChange: (on) => void save(POINTER_ACCELERATION_KEY, pointerAcceleration(on)),
+    }),
+    errorFor(POINTER_ACCELERATION_KEY),
+    muted("Moving the mouse faster moves the pointer further. With this off, the pointer goes as far as the mouse does, however fast it's moved."),
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,
@@ -914,7 +1077,25 @@ function inputSection(shown: () => boolean): UiNode {
     ),
     errorFor(SCROLL_SPEED_KEY),
     muted("How far each turn of the scroll wheel moves what's shown."),
-    vstack({ padding: [8, 0, 0, 0] }, label({ text: "Keyboard", weight: "bold", size: 14 })),
+    computersPart(),
+  );
+}
+
+/** The keyboard: Caps Lock, key repeat, which keys do what, and the modifiers for
+ * dragging and clicking. `window` is the window's id. */
+function keyboardSection(shown: () => boolean, window: () => number): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
+  const { save, errorFor } = settingSaver(setting);
+  const [draggedDelay, setDraggedDelay] = signal<number | null>(null);
+  const saveDelay = latestOnly((v: number) => save(REPEAT_DELAY_KEY, v));
+  const delay = () => draggedDelay() ?? repeatDelay(setting(REPEAT_DELAY_KEY)?.data.value);
+  const [draggedRate, setDraggedRate] = signal<number | null>(null);
+  const saveRate = latestOnly((v: number) => save(REPEAT_RATE_KEY, v));
+  const rate = () => draggedRate() ?? repeatRate(setting(REPEAT_RATE_KEY)?.data.value);
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Keyboard"),
     toggle({
       label: "Use Caps Lock as Control",
       checked: () => setting(CAPS_LOCK_CTRL_KEY)?.data.value === true,
@@ -922,6 +1103,46 @@ function inputSection(shown: () => boolean): UiNode {
     }),
     errorFor(CAPS_LOCK_CTRL_KEY),
     muted("Caps Lock becomes another Control key, for shortcuts such as Ctrl+C, and no longer turns capitals on."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Delay until repeat", w: 120 }),
+      muted("Short"),
+      slider({
+        min: REPEAT_DELAY_MIN,
+        max: REPEAT_DELAY_MAX,
+        step: 50,
+        w: 200,
+        value: delay,
+        onChange: (v) => {
+          setDraggedDelay(v);
+          saveDelay(v);
+        },
+      }),
+      muted("Long"),
+      muted(() => delayLabel(delay())),
+    ),
+    errorFor(REPEAT_DELAY_KEY),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Key repeat rate", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: REPEAT_RATE_MIN,
+        max: REPEAT_RATE_MAX,
+        step: 1,
+        w: 200,
+        value: rate,
+        onChange: (v) => {
+          setDraggedRate(v);
+          saveRate(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => rateLabel(rate())),
+    ),
+    errorFor(REPEAT_RATE_KEY),
+    muted("Holding a key types it again and again: after this long, this many times a second."),
+    vstack({ padding: [8, 0, 0, 0] }, keymapPart(shown, window)),
   );
 }
 
@@ -975,6 +1196,9 @@ function zoneList(
   );
 }
 
+/** The field that searches the time zones, to focus from code. */
+const zoneSearch = textControl();
+
 /** The time zone the clock and apps show. */
 function dateTimeSection(shown: () => boolean): UiNode {
   const settings = db.live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
@@ -990,7 +1214,7 @@ function dateTimeSection(shown: () => boolean): UiNode {
     heading("Date & Time"),
     hstack({ gap: 10, align: "center" }, label({ text: "Time zone", w: 120 }), label({ text: () => zoneLine(zone()), grow: 1, truncate: true })),
     errorFor(TIME_ZONE_KEY),
-    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    textField({ control: zoneSearch, placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
     zoneList(shown, found, zone, (z) => void save(TIME_ZONE_KEY, z)),
     note(() => (found().length === 0 ? `No time zone matches “${query()}”.` : "")),
     hstack(
@@ -1240,11 +1464,36 @@ function mailSection(shown: () => boolean): UiNode {
     });
   };
   const signedIn = () => account() !== undefined && account()!.data.signedOut !== true;
+  // Signing in on this device: maild opens Google's page in Web and answers
+  // once the user has signed in there (or gives up after 10 minutes). Pressed
+  // again meanwhile, it starts over, and the older call's answer is ignored.
+  const [waiting, setWaiting] = signal(false);
+  let attempt = 0;
+  const signIn = async () => {
+    const mine = ++attempt;
+    setWaiting(true);
+    setMessage("");
+    try {
+      await request(MAIL_SERVICE, "login", {}, { timeoutMs: (MAIL_LOGIN_TIMEOUT_SECS + 30) * 1000 });
+    } catch (e) {
+      if (mine === attempt) {
+        const code = typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : "";
+        setMessage(signInProblem(code, errorText(e)));
+      }
+    } finally {
+      if (mine === attempt) setWaiting(false);
+    }
+  };
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Mail"),
     label({ text: () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "No mail account is signed in.") }),
     note(() => storedLine(account()?.data)),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: () => signInLabel(waiting(), signedIn()), onClick: () => void signIn() }),
+    ),
+    vstack({ hidden: () => !waiting() }, muted("Sign in with Google in the Web window. This waits up to 10 minutes.")),
     vstack(
       { gap: 6, hidden: () => !signedIn() },
       hstack(
@@ -1261,17 +1510,33 @@ function mailSection(shown: () => boolean): UiNode {
 
 // --- Storage ---------------------------------------------------------------------
 
+/** The Storage section's table of document types. */
+const USAGE_COLUMNS: Column[] = [
+  { key: "type", title: "Type", width: 140, grow: 1, sortable: true },
+  { key: "docs", title: "Documents", width: 90, align: "right", sortable: true },
+  { key: "data", title: "Data", width: 80, align: "right", sortable: true },
+  { key: "files", title: "Files", width: 80, align: "right", sortable: true },
+  { key: "total", title: "Total", width: 80, align: "right", sortable: true },
+];
+
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
+  // Counting every type's bytes reads all the documents: seconds on a big database,
+  // so it comes after the totals, which are quick.
+  const [usage, setUsage] = signal<UsageResult | null>(null);
+  const [usageSort, setUsageSort] = signal<Sort | undefined>({ key: "total", dir: "desc" });
+  const rows = () => {
+    const u = usage();
+    return u ? usageRows(u, stats()?.blob_bytes ?? 0, usageSort()) : [];
+  };
   const [cache, setCache] = signal<CacheUsageResult | null>(null);
-  const [snapshots, setSnapshots] = signal<SnapshotInfo[]>([]);
   const [message, setMessage] = signal("");
   const [cacheMessage, setCacheMessage] = signal("");
   const refresh = async () => {
     try {
       setStats(await request<StatsResult>("db", "stats", null));
       setCache(await request<CacheUsageResult>("db", "cache_usage", null));
-      setSnapshots((await request<{ snapshots: SnapshotInfo[] }>("db", "snapshots", null)).snapshots);
+      setUsage(await request<UsageResult>("db", "usage", {}, { timeoutMs: 120_000 }));
     } catch (e) {
       setMessage(errorText(e));
     }
@@ -1279,8 +1544,8 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Database, the database browser. session starts it if it isn't running,
-  // and leaves it as it is if it is (it won't start an app again for an app).
+  // Database, the database browser. session starts it if it isn't running, and
+  // has its window brought forward if it is (it never restarts an app for an app).
   const openDatabase = async () => {
     try {
       await request("session", "launch", { app: DATABASE_APP });
@@ -1294,7 +1559,35 @@ function storageSection(shown: () => boolean): UiNode {
     heading("Storage"),
     label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
     muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
-    muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
+    subheading("By type"),
+    muted("What each type of document takes: its data, and the files (pictures, music, attachments) it uses. The database file also holds history and indexes, so it is bigger than the data alone."),
+    label({ text: "Counting…", color: "$muted", hidden: () => usage() !== null }),
+    table(
+      {
+        count: () => rows().length,
+        rowHeight: 24,
+        // Its rows and header, up to ten rows; it scrolls past that.
+        h: () => 26 + 24 * Math.min(10, Math.max(1, rows().length)),
+        striped: true,
+        hidden: () => usage() === null,
+        columns: USAGE_COLUMNS,
+        sort: usageSort,
+        onSort: (key) => setUsageSort(nextSort(untrack(usageSort), key)),
+      },
+      (n) => {
+        const r = () => rows()[n];
+        const cell = (text: () => string) =>
+          label({ text, size: 13, color: "$muted", align: "right", truncate: true });
+        return hstack(
+          { align: "center" },
+          label({ text: () => (r() ? (r()!.type ?? "Files no document uses now") : ""), size: 13, truncate: true }),
+          cell(() => (r()?.type ? count(r()!.docs) : "")),
+          cell(() => (r()?.type ? bytes(r()!.data) : "")),
+          cell(() => (r() ? bytes(r()!.files) : "")),
+          cell(() => (r() ? bytes(rowTotal(r()!)) : "")),
+        );
+      },
+    ),
     hstack(
       { gap: 10, align: "center" },
       button({ icon: "database", label: "Browse the database", onClick: () => void openDatabase() }),
@@ -1319,26 +1612,7 @@ function storageSection(shown: () => boolean): UiNode {
     ),
     muted("Pictures from the web in Feeds, and in emails whose pictures you chose to show, are kept for 30 days."),
     muted(cacheMessage),
-    button({
-      label: "Take a snapshot now",
-      onClick: async () => {
-        setMessage("Taking a snapshot…");
-        try {
-          await request("db", "snapshot", null, { timeoutMs: 120_000 });
-          setMessage("Done.");
-        } catch (e) {
-          setMessage(errorText(e));
-        }
-        void refresh();
-      },
-    }),
     muted(message),
-    each(
-      snapshots,
-      (sn) => sn.name,
-      (sn) => muted(() => `${since(sn().taken)}  ${bytes(sn().bytes)}  (change ${count(sn().change_set)})`),
-      { gap: 2 },
-    ),
   );
 }
 
@@ -1374,9 +1648,10 @@ function backupSection(shown: () => boolean): UiNode {
     });
   const restore = (drive: string, b: BackupInfo) =>
     act("Restoring…", async () => {
-      await request("backup", "restore", { drive, name: b.name }, { timeoutMs: hour });
+      const w = await request<WentBack>("backup", "restore", { drive, name: b.name }, { timeoutMs: hour });
       setListed(null);
-      return `Restored the backup from ${since(b.taken)}. What was here before is kept as a snapshot (Storage).`;
+      const undo = w.changed + w.brought_back + w.deleted > 0 ? " You can undo it under Restore points." : "";
+      return `${wentBackLine(w, dateTimeText(w.taken))}${undo}`;
     });
   const progress = () => {
     const b = status()?.busy;
@@ -1388,15 +1663,44 @@ function backupSection(shown: () => boolean): UiNode {
     () => status()?.offsite ?? null,
     () => status()?.sync ?? null,
   );
+  const points = restorePointsPart(shown, () => status()?.went_back ?? null);
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
-    return `${d.id} · ${size} · ${d.last ? `last backup ${since(d.last.taken)}` : "no backup of this device yet"}`;
+    return `${d.id} · ${size} · ${d.last ? `last backup ${dateTimeText(d.last.taken)}` : "no backup of this device yet"}`;
   };
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Backup"),
-    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
+    vstack(
+      { gap: 6, hidden: () => (status()?.places ?? []).length === 0 },
+      subheading("Last good backups"),
+      each(
+        () => status()?.places ?? [],
+        (p) => p.place,
+        (p) =>
+          vstack(
+            { gap: 4 },
+            label({ text: () => backupPlaceLine(p(), dateTimeText) }),
+            label({ text: () => p().problem ?? "", color: "$danger", size: 13, hidden: () => !p().problem }),
+            hstack(
+              { hidden: () => p().place !== "drive" || !p().problem },
+              button({
+                label: "Stop using a USB drive",
+                onClick: () => void act("", async () => {
+                  await request("backup", "forget_drives", null);
+                  return "No more reminders, until you back up to a drive again.";
+                }),
+              }),
+            ),
+          ),
+        { gap: 8 },
+      ),
+      muted("Some of each backup is read back to check it. The newest one on the server is restored weekly as a test."),
+    ),
+    points.part,
+    subheading("Backup drives"),
+    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Saved passwords go too, locked with their passphrase; everything else in a drive's backups can be read by anyone who has it. Mail and Wi-Fi passwords aren't included."),
     label({ text: () => (status() ? (status()!.drives.length ? "" : "Plug in a USB drive formatted as exFAT.") : "Asking backupd…"), hidden: () => (status()?.drives.length ?? 0) > 0 }),
     each(
       () => status()?.drives ?? [],
@@ -1440,20 +1744,22 @@ function backupSection(shown: () => boolean): UiNode {
       (b) =>
         hstack(
           { gap: 10, align: "center" },
-          label({ text: () => since(b().taken), w: 140 }),
+          label({ text: () => dateTimeText(b().taken), w: 200 }),
           muted(() => `${bytes(b().bytes)} · ${b().this_device ? "this device" : `device ${b().device.slice(0, 6)}`}`),
           button({ label: "Restore…", onClick: () => setConfirm({ drive: listed()!.drive, backup: b() }) }),
         ),
       { gap: 4 },
     ),
     dialog(
-      { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16 },
+      { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16, w: 440 },
       label({ text: "Restore this backup?", size: 16, weight: "bold" }),
       muted(() => {
         const c = confirm();
         if (!c) return "";
-        const other = c.backup.this_device ? "" : " It's of another device, which this one becomes.";
-        return `Everything on this device is replaced with the backup from ${since(c.backup.taken)}.${other} What's here now is kept as a snapshot, so you can go back.`;
+        const from = `the backup from ${dateTimeText(c.backup.taken)}`;
+        return c.backup.this_device
+          ? `Documents you've changed or deleted go back to how they were in ${from}. Anything you've made since stays, and mail isn't touched. You can undo this.`
+          : `It's of another device. Every document here, other than mail, is replaced with ${from}. You can undo this. Its saved passwords come too, unless this device has some already.`;
       }),
       hstack(
         { gap: 8 },
@@ -1469,8 +1775,113 @@ function backupSection(shown: () => boolean): UiNode {
       ),
     ),
     // Last: a dialog is drawn in order, over what comes before it.
+    points.dialog,
     offsite.codeDialog,
   );
+}
+
+// Restore points: every document but mail as it was, which dbd takes hourly. Going
+// back is one undoable change, done through backupd (dbd takes it only from system
+// services).
+/** The part, and the dialog that asks first, to put at the section's top level. */
+function restorePointsPart(shown: () => boolean, wentBack: () => WentBack | null): { part: UiNode; dialog: UiNode } {
+  const [list, setList] = signal<RestorePointsResult | null>(null);
+  const [all, setAll] = signal(false);
+  const [message, setMessage] = signal("");
+  const [working, setWorking] = signal(false);
+  const [confirm, setConfirm] = signal<RestorePointInfo | null>(null);
+  const timeoutMs = 10 * 60_000;
+  const refresh = async () => {
+    try {
+      setList(await request<RestorePointsResult>("db", "restore_points", null));
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  const act = async (doing: string, f: () => Promise<string>) => {
+    if (working()) return;
+    setWorking(true);
+    setMessage(doing);
+    try {
+      setMessage(await f());
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+    setWorking(false);
+    void refresh();
+  };
+  const takeNow = () =>
+    act("Taking a restore point…", async () => {
+      const r = await request<TakeRestorePointResult>("db", "take_restore_point", null, { timeoutMs });
+      return r.taken ? "" : "Nothing has changed since the newest one.";
+    });
+  const goBack = (p: RestorePointInfo) =>
+    act("Going back…", async () => {
+      const w = await request<WentBack>("backup", "go_back", { taken: p.taken }, { timeoutMs });
+      // The status says what it did, beside Undo, unless it did nothing.
+      return w.changed + w.brought_back + w.deleted > 0 ? "" : wentBackLine(w, dateTimeText(w.taken));
+    });
+  const undo = () =>
+    act("Undoing…", async () => {
+      await request("backup", "undo_go_back", null, { timeoutMs });
+      return "Undone. Everything is as it was before you went back.";
+    });
+  const rows = () => {
+    const points = list()?.points ?? [];
+    return all() ? points : points.slice(0, FIRST_POINTS);
+  };
+  whenShown(shown, refresh);
+  const part = vstack(
+    { gap: 8 },
+    subheading("Restore points"),
+    muted("Your documents as they were, kept on this device. One is taken every hour when something has changed. Mail isn't included. They're lost if the device is, so keep a backup too."),
+    label({ text: "None yet.", color: "$muted", size: 13, hidden: () => list()?.points.length !== 0 }),
+    each(
+      rows,
+      (p) => String(p.taken),
+      (p) =>
+        hstack(
+          { gap: 10, align: "center" },
+          label({ text: () => dateTimeText(p().taken), w: 200 }),
+          muted(() => countText(p().docs, "document", "documents")),
+          button({ label: "Go back…", onClick: () => setConfirm(p()) }),
+        ),
+      { gap: 4 },
+    ),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Take one now", onClick: () => void takeNow() }),
+      button({
+        label: () => (all() ? "Show fewer" : `Show all ${list()?.points.length ?? 0}`),
+        hidden: () => (list()?.points.length ?? 0) <= FIRST_POINTS,
+        onClick: () => setAll(!all()),
+      }),
+    ),
+    hstack(
+      { gap: 10, align: "center", hidden: () => wentBack() === null },
+      label({ text: () => (wentBack() ? wentBackLine(wentBack()!, dateTimeText(wentBack()!.taken)) : "") }),
+      button({ label: "Undo", onClick: () => void undo() }),
+    ),
+    label({ text: message, color: "$muted", size: 13, hidden: () => message() === "" }),
+  );
+  const ask = dialog(
+    { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16, w: 440 },
+    label({ text: () => (confirm() ? `Go back to ${dateTimeText(confirm()!.taken)}?` : ""), size: 16, weight: "bold" }),
+    muted("Documents you've changed or deleted since go back to how they were then. Anything you've made since stays, and mail isn't touched. You can undo this."),
+    hstack(
+      { gap: 8 },
+      button({ label: "Cancel", onClick: () => setConfirm(null) }),
+      button({
+        label: "Go back",
+        onClick: () => {
+          const p = confirm();
+          setConfirm(null);
+          if (p) void goBack(p);
+        },
+      }),
+    ),
+  );
+  return { part, dialog: ask };
 }
 
 // The backup server: set up with an invite, then a backup daily and on demand,
@@ -1487,6 +1898,8 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
   const [message, setMessage] = signal("");
   const [setUp, setSetUp] = signal<OffsiteSetUp | null>(null);
   const [typed, setTyped] = signal("");
+  const [checking, setChecking] = signal(false);
+  const [check, setCheck] = signal("");
   const hour = 60 * 60 * 1000;
   const o = () => offsite();
   const isSetUp = () => o()?.set_up ?? false;
@@ -1514,12 +1927,19 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       setSetUp(r);
       return "";
     });
-  const syncSettings = (on: boolean) =>
-    void request("backup", "sync_settings", { on, types: SYNC_TYPES }).catch((e: unknown) => setMessage(errorText(e)));
+  const syncSettings = (kind: (typeof SYNC_KINDS)[number], on: boolean) =>
+    void request("backup", "sync_settings", syncChange(sync(), kind, on)).catch((e: unknown) => setMessage(errorText(e)));
   const syncNow = () =>
     act("Syncing…", async () => {
       const r = await request<SyncRun>("backup", "sync_now", null, { timeoutMs: 10 * 60_000 });
       return `Synced: ${r.sent} sent, ${r.received} received.`;
+    });
+  const checkCode = () =>
+    act("Checking your recovery code…", async () => {
+      await request("backup", "offsite_check_code", { recovery_code: check().trim() }, { timeoutMs: 120_000 });
+      setCheck("");
+      setChecking(false);
+      return "That's the right recovery code.";
     });
   const backUpNow = () =>
     act("Backing up to the server…", async () => {
@@ -1549,7 +1969,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       label({ text: () => `Backing up to ${o()?.server ?? "…"}` }),
       note(() => {
         const last = o()?.last;
-        return last ? lastLine(last, (ms) => `on ${since(ms)}`, bytes) : "No backup on the server yet.";
+        return last ? lastLine(last, (ms) => `on ${dateTimeText(ms)}`, bytes) : "No backup on the server yet.";
       }),
       label({ text: () => (o()?.busy ? progressLine(o()!.busy!, bytes) : ""), color: "$muted", size: 13, hidden: () => !o()?.busy }),
       progressBar({ value: () => o()?.busy ?? null, text: false, max_w: 360, hidden: () => !o()?.busy }),
@@ -1569,16 +1989,28 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       ),
       toggle({ label: "Include mail", checked: () => !(o()?.leave_out_mail ?? true), onChange: (on) => settings({ leave_out_mail: !on }) }),
       muted("Mail can be fetched again from its server, so it's left out unless you include it."),
-      label({ text: "Sync", size: 15, weight: "bold" }),
-      muted("To-dos sync every minute with the other devices in this vault, encrypted like backups."),
+      label({ text: "Recovery code", size: 15, weight: "bold" }),
+      muted(() => recoveryCodeText(o()?.resets_passwords ?? false)),
+      hstack({ hidden: checking }, button({ label: "Check My Code…", onClick: () => setChecking(true) })),
       hstack(
-        { gap: 8, align: "center" },
-        toggle({ label: "Sync to-dos", checked: () => sync()?.on ?? false, onChange: syncSettings }),
-        button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() }),
+        { gap: 8, align: "center", hidden: () => !checking() },
+        textField({ placeholder: "The twelve words", value: check, onChange: setCheck, onSubmit: () => void checkCode(), w: 360 }),
+        button({ label: "Check", onClick: () => void checkCode() }),
+        button({
+          label: "Cancel",
+          onClick: () => {
+            setCheck("");
+            setChecking(false);
+          },
+        }),
       ),
+      label({ text: "Sync", size: 15, weight: "bold" }),
+      muted("What's on here syncs every minute with the other devices in this vault, encrypted like backups. They download a photo, song or document when it's opened."),
+      ...SYNC_KINDS.map((kind) => toggle({ label: kind.label, checked: () => kindSyncs(sync(), kind), onChange: (on) => syncSettings(kind, on) })),
+      hstack({ gap: 8 }, button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() })),
       note(() => {
         const s = sync();
-        return s ? syncLine(s, (ms) => since(ms)) : "";
+        return s ? syncLine(s, (ms) => dateTimeText(ms)) : "";
       }),
     ),
     note(message),
@@ -1611,7 +2043,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
 const PROGRAM_COLUMNS: Column[] = [
   { key: "name", title: "Program", width: 110, sortable: true },
   { key: "from", title: "Built from", width: 140, grow: 1, sortable: true },
-  { key: "built", title: "Built", width: 135, sortable: true },
+  { key: "built", title: "Built", width: 165, sortable: true },
   { key: "size", title: "Size", width: 70, align: "right", sortable: true },
   { key: "deployed", title: "", width: 70 },
 ];
@@ -1669,7 +2101,7 @@ function aboutSection(shown: () => boolean): UiNode {
           { align: "center" },
           label({ text: () => b()?.name ?? "", size: 13, truncate: true }),
           label({ text: () => (b() ? builtFrom(b()!.build) : ""), size: 13, truncate: true }),
-          label({ text: () => (b()?.modified ? since(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
+          label({ text: () => (b()?.modified ? momentText(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
           label({ text: () => (b() ? bytes(b()!.bytes ?? 0) : ""), size: 13, color: "$muted", align: "right", truncate: true }),
           label({ text: () => (b()?.deployed ? "Deployed" : ""), size: 13, color: "$muted", truncate: true }),
         );
@@ -1697,8 +2129,27 @@ function aboutSection(shown: () => boolean): UiNode {
   );
 }
 
-await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
+/** The window's id, once it's open. */
+let windowId = 0;
+/** What the window does by name, set once it's built: a function, so it
+ * follows the section shown. */
+let actions = (): AppAction[] => [];
+const opened = await openWindow({ title: "Settings", width: 760, height: 520, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [section, setSection] = signal<Section>("Network");
+  // Two sections have a search.
+  actions = () =>
+    section() === "Date & Time"
+      ? [findAction(zoneSearch, "Find Time Zone")]
+      : [findAction(shortcutSearch, "Find Shortcut", { enabled: section() === "Keyboard" })];
+  // Links to a section (a help page's `settings:bluetooth`) open it here.
+  opens.onOpen(
+    () => {},
+    undefined,
+    (url) => {
+      const s = sectionFor(url);
+      if (s) setSection(s);
+    },
+  );
   // The sections as a list, each with its icon, the one shown selected.
   const nav = vstack(
     { padding: [10, 6] },
@@ -1727,18 +2178,22 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     { padding: 16, grow: 1 },
     vstack({ hidden: () => section() !== "Network" }, network()),
     bluetoothSection(pane("Bluetooth")),
+    printersSection(pane("Printers")),
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),
     soundSection(pane("Sound")),
-    inputSection(pane("Input")),
+    mouseSection(pane("Mouse")),
+    keyboardSection(pane("Keyboard"), () => windowId),
     dateTimeSection(pane("Date & Time")),
     languageSection(pane("Language")),
     locationSection(pane("Location")),
     mailSection(pane("Mail")),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
+    serversSection(pane("Servers")),
     aboutSection(pane("About")),
   );
   return split({ ratio: 0.22, grow: 1 }, nav, content);
 });
+windowId = opened.id;

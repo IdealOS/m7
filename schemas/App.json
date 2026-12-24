@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/App",
   "title": "App",
-  "description": "An installed app: its manifest and code bundle.",
+  "description": "An installed app: its manifest and code.",
   "type": "object",
   "required": ["id", "name"],
   "properties": {
     "id": { "type": "string", "description": "Reverse-DNS app id, such as org.idealos.mail." },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
-    "entry": { "type": "string", "description": "The bundle's entry module." },
-    "bundle": { "x-kind": "blob", "description": "The code bundle." },
+    "entry": { "type": "string", "description": "What kind of code `bundle` is: sources.json, the app's TypeScript sources packed in one file; app.wasm, a WebAssembly component; or app.js, one JavaScript module." },
+    "bundle": { "x-kind": "blob", "description": "The app's code, of the kind `entry` says." },
     "icon": { "x-kind": "blob" },
     "assets": {
       "type": "object",
@@ -29,10 +29,25 @@
     },
     "schemes": {
       "type": "array",
-      "description": "The URL schemes it shows (https, http): session's open_url shows an address with one of these in it.",
-      "items": { "enum": ["https", "http"] }
+      "description": "The URL schemes it shows (https, http; settings for Settings alone, which app-host checks): session's open_url shows an address with one of these in it.",
+      "items": { "enum": ["https", "http", "settings"] }
     },
     "category": { "type": "string", "minLength": 1, "maxLength": 32, "description": "The Apps menu's submenu it's listed in, such as Games; at the top level without one." },
+    "widgets": {
+      "type": "array",
+      "description": "The desktop widgets it offers, listed in the Apps menu's Widgets submenu: each id is the kind of the Widget documents placed.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "keymap": {
+      "type": "object",
+      "description": "The keys its actions have to begin with (its package's keymap.json): chords such as Mod+Shift+A, and an action's id. Only the compositor uses them.",
+      "additionalProperties": { "type": "string" }
+    },
+    "style": { "type": "string", "description": "The style sheet the app came with: the style.css beside its entry module, as written. The Style Editor shows it; the app's windows send their own." },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
   },
   "x-indexes": ["id"]

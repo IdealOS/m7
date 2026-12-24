@@ -26,6 +26,34 @@ fn apps_can_ask_about_the_screen() {
 }
 
 #[test]
+fn tools_can_ask_what_gpu_memory_the_compositor_holds() {
+    use protocol::scene::CompositorGpuMemory;
+    let mut d = desk();
+    let held = CompositorGpuMemory {
+        windows: 100,
+        images: 20,
+        text: 3,
+        effects: 4000,
+        surfaces: 50000,
+        display: 600000,
+        aliases: 12,
+        aliases_claim: 9_000_000,
+        ..Default::default()
+    };
+    d.set_gpu_memory(held);
+    let out = d.call(request(1, "gpu_memory", Value::Null, false));
+    let [Out::Respond { result: Ok(v), .. }] = &out[..] else { panic!("{out:?}") };
+    let got: CompositorGpuMemory = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(got.total, 654_123, "every kind, and not what the aliases count for");
+    assert_eq!(got, CompositorGpuMemory { total: 654_123, ..held });
+    // Asking, once a minute from sysmond, mustn't wake a still screen.
+    d.scene.clear_dirty();
+    d.set_gpu_memory(held);
+    d.call(request(2, "gpu_memory", Value::Null, false));
+    assert!(!d.scene.is_dirty(), "asking draws nothing");
+}
+
+#[test]
 fn reading_the_clipboard_takes_a_grant() {
     let mut d = desk();
     d.call(request(1, "set_clipboard", json!({"text": "secret"}), false));
@@ -298,6 +326,21 @@ fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
     d.call(request(1, "set_clipboard", json!({"text": "copied", "doc": "d9"}), false));
     let out = d.call(request(2, "get_clipboard", Value::Null, false));
     assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({"text": "copied", "doc": "d9"})) }]);
+    // Styled text and a picture (by its blob) go along with the text.
+    let image = json!({"blob": "0f".repeat(32), "mime": "image/jpeg", "width": 640, "height": 480});
+    let item = json!({"text": "A cat", "html": "<p>A <b>cat</b></p>", "image": image});
+    d.call(request(7, "set_clipboard", item.clone(), false));
+    let out = d.call(request(8, "get_clipboard", Value::Null, false));
+    assert_eq!(out, [Out::Respond { id: 8, result: Ok(item) }]);
+    // A picture that isn't a blob's hash is refused, and the clipboard kept.
+    let bad =
+        json!({"text": "", "image": {"blob": "../etc/passwd", "mime": "image/png", "width": 1, "height": 1}});
+    let out = d.call(request(9, "set_clipboard", bad, false));
+    assert!(
+        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.message.contains("SHA-256")),
+        "{out:?}"
+    );
+    assert_eq!(d.clipboard.text, "A cat");
     let err = |out: Vec<Out>| match &out[..] {
         [Out::Respond { result: Err(e), .. }] => e.message.clone(),
         other => panic!("{other:?}"),
@@ -315,4 +358,59 @@ fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
         }))
         .contains("sender")
     );
+}
+
+#[test]
+fn night_shift_tints_the_screen_and_redraws_it_until_it_settles() {
+    use crate::night::Setting;
+    let mut d = desk();
+    let start = Instant::now();
+    d.tick(start);
+    assert_eq!(d.tint(), None, "off without a setting");
+    let on = Setting::from_value(Some(&json!({"schedule": "always", "kelvin": 3400})));
+    d.call(Call::NightShift { setting: on });
+    d.scene.clear_dirty();
+    d.tick(start);
+    assert_eq!(d.tint(), Some(crate::night::warm(3400.0)));
+    assert!(d.scene.is_dirty(), "the whole screen is drawn again");
+    // Off again fades: it wakes for each step, and draws nothing once it's done.
+    d.call(Call::NightShift { setting: Setting::default() });
+    d.tick(start);
+    assert!(d.next_wake(start) <= start + Duration::from_millis(50));
+    d.tick(start + Duration::from_secs(2));
+    assert_eq!(d.tint(), None);
+    d.scene.clear_dirty();
+    d.tick(start + Duration::from_secs(3));
+    assert!(!d.scene.is_dirty());
+}
+
+#[test]
+fn the_monitors_correction_is_off_until_asked_for_and_joins_night_shift() {
+    use crate::monitor::{Monitor, Primaries, SRGB, then};
+    let mut d = desk();
+    let wide = Primaries { red: [0.68, 0.32], green: [0.265, 0.69], ..SRGB };
+    let monitor = Monitor {
+        maker: "GSM".into(),
+        product: 1,
+        serial: 0,
+        name: Some("Wide".into()),
+        primaries: Some(wide),
+        gamma: None,
+        bt2020: false,
+        hdr: None,
+    };
+    let correction = monitor.correction().unwrap();
+    d.set_monitor(Some(monitor));
+    let out = d.call(request(1, "screen", Value::Null, false));
+    let [Out::Respond { result: Ok(info), .. }] = &out[..] else { panic!("{out:?}") };
+    assert_eq!(info["monitor"], json!({"name": "Wide", "correctable": true}));
+    assert_eq!(d.tint(), None);
+    d.scene.clear_dirty();
+    d.call(Call::ColorCorrection { on: true });
+    assert_eq!(d.tint(), Some(correction));
+    assert!(d.scene.is_dirty());
+    let warm = crate::night::Setting::from_value(Some(&json!({"schedule": "always", "kelvin": 3000})));
+    d.call(Call::NightShift { setting: warm });
+    d.tick(Instant::now());
+    assert_eq!(d.tint(), Some(then(&crate::night::warm(3000.0), &correction)));
 }

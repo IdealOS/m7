@@ -55,13 +55,15 @@ else
 fi
 
 # tools/build-image puts the public half of image/output/dev-key here, so
-# tools/deploy-to-pi can log in as root. It is not in git.
-if [ -f "$BOARD_COMMON/dev-key.pub" ]; then
-	install -d -m 0700 "$TARGET_DIR/root/.ssh"
-	install -m 0600 "$BOARD_COMMON/dev-key.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
-else
-	rm -f "$TARGET_DIR/root/.ssh/authorized_keys"
+# tools/deploy-to-pi can log in as root. It is not in git. Every image is a dev
+# image, so one without it can't be reached once it boots: refuse to make one.
+# (It went missing when another checkout synced ~/idealos mid-build: #732.)
+if [ ! -f "$BOARD_COMMON/dev-key.pub" ]; then
+	echo "post-build: no $BOARD_COMMON/dev-key.pub (tools/build-image copies it in): the image would refuse SSH" >&2
+	exit 1
 fi
+install -d -m 0700 "$TARGET_DIR/root/.ssh"
+install -m 0600 "$BOARD_COMMON/dev-key.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
 
 # Demo images (DEMO=1 tools/build-image, which writes the demo library here with
 # crates/demo-content; it is not in git): bake the library in, and start in demo

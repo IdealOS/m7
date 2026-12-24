@@ -62,11 +62,13 @@ pub mod capability {
     pub const CLIPBOARD: &str = "clipboard";
     /// Managing other apps' grants: Settings.
     pub const PERMISSIONS: &str = "permissions";
-    /// Seeing how much the database holds, and listing and taking snapshots:
+    /// Seeing how much the database holds, and listing and taking restore
+    /// points:
     /// Settings.
     pub const STORAGE: &str = "storage";
     /// Seeing what's in every app's windows, and changing how it looks while it
-    /// runs, with the compositor's `inspect_*` methods: the Inspector.
+    /// runs, and reading the source it was installed with, with the compositor's
+    /// `inspect_*` methods: the Inspector.
     pub const INSPECT: &str = "inspect";
     /// Reading what other apps print (session's `logs`): the Inspector. Apps
     /// print whatever they like, tokens included, so it's kept apart from
@@ -84,6 +86,11 @@ pub mod capability {
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
     pub const SHARE: &str = "share";
+    /// Seeing and cancelling every app's print jobs: Settings.
+    pub const PRINTERS: &str = "printers";
+    /// Seeing every app's wakeups (schedd's `list` with `all`): the Activity
+    /// Monitor. It sees each one's key, app and time, not its note.
+    pub const WAKEUPS: &str = "wakeups";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -139,6 +146,14 @@ pub struct CapabilityRule {
     pub capability: String,
 }
 
+impl DataRule {
+    /// The document's id, if the filter is just one `$id`: what session grants
+    /// for a document opened in an app.
+    pub fn one_document(&self) -> Option<&str> {
+        if self.filter.len() == 1 { self.filter.get("$id")?.as_str() } else { None }
+    }
+}
+
 impl Rule {
     pub fn data(doc_type: &str, access: &[Access]) -> Rule {
         Rule::Data(DataRule { doc_type: doc_type.into(), access: access.to_vec(), filter: Map::new() })
@@ -168,6 +183,8 @@ impl Rule {
                     capability::INSPECT_DATA,
                     capability::INSPECT_BUS,
                     capability::SHARE,
+                    capability::PRINTERS,
+                    capability::WAKEUPS,
                 ];
                 let service = c
                     .capability
@@ -188,16 +205,26 @@ impl Rule {
                 capability::CLIPBOARD => "read what you copy".into(),
                 capability::PERMISSIONS => "change what other apps may do".into(),
                 capability::STORAGE => "see how much is stored, and make backups".into(),
-                capability::INSPECT => "see and change what's in every app's windows".into(),
+                capability::INSPECT => {
+                    "see and change what's in every app's windows, and read its code".into()
+                }
                 capability::INSPECT_LOGS => "read what every app prints to its logs".into(),
                 capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
                 capability::INSPECT_BUS => "see the messages every app sends and gets".into(),
                 capability::SHARE => "share your screen with other computers".into(),
+                capability::PRINTERS => "see and cancel what every app prints".into(),
+                capability::WAKEUPS => "see when every app has asked to be woken".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),
                     Some("net") => "change your network connections".into(),
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
+                    Some("print") => "see your printers, and ask to print on them".into(),
+                    Some("remote") => "open and change files on servers you've added, over SSH".into(),
+                    Some("computers") => {
+                        "choose which computers may control this one with their mouse and keyboard".into()
+                    }
+                    Some("sched") => "wake itself up at times it sets, even when it isn't open".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
                 },
@@ -241,7 +268,8 @@ pub struct Grant {
     pub app: String,
     #[serde(flatten)]
     pub rule: Rule,
-    /// When, in milliseconds since the Unix epoch.
+    /// When, in milliseconds since the Unix epoch. For a document opened in the
+    /// app, when it was last opened.
     pub granted: i64,
     /// Who granted it: `user` (a prompt), or the service, tool or app that called
     /// `grant`.
@@ -293,6 +321,12 @@ pub struct RequestResult {
 pub struct GrantParams {
     pub app: String,
     pub rules: Vec<Rule>,
+    /// Also take away what tools granted the app before and `rules` (which may
+    /// then be empty) doesn't list: installing an app passes this, so an update
+    /// replaces the permissions of the version before. What the user allowed, and
+    /// the documents session opened in the app, stay.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
 }
 
 /// Params of `revoke`: the grants with these ids, and every grant of `app`.

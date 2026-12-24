@@ -13,11 +13,17 @@ serde_json.workspace = true
 tokio.workspace = true
 app-host = { path = "../app-host" }
 libc = "0.2"
+# Printing a Document (print): pdf-worker draws it, sandboxed.
+pdfd = { path = "../pdfd" }
+printd = { path = "../printd" }
+print = { path = "../print" }
 # Writing pages pdfd draws (pdf render).
 png.workspace = true
 # Signing in to Gmail (mail login).
 ureq.workspace = true
 
 [dev-dependencies]
+pdf = { path = "../pdf" }
+ipp = { version = "8", default-features = false }
 busd = { path = "../busd" }
 libc = "0.2"

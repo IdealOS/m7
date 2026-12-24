@@ -11,23 +11,46 @@
 //
 // Each change is passed on as it's made, so what it colours follows along;
 // Cancel puts the colour it was opened with back.
+//
+// `named` adds a tab of colours to choose by name, such as a theme's.
 
 import { COLOR_MODELS, channelTrack, parseHex, toHex, type Rgb } from "./color.ts";
 import { signal, untrack } from "./signals.ts";
-import { button, dialog, each, hstack, label, rect, select, slider, textField, vstack, type UiNode } from "./ui.ts";
+import { button, buttonGroup, dialog, each, hstack, label, rect, select, slider, textField, vstack, type UiNode, virtualList } from "./ui.ts";
+
+/** A colour to choose by name. */
+export interface NamedColor {
+  /** What it's called. */
+  name: string;
+  /** The colour, as CSS writes it, to show beside its name. */
+  color: string;
+  /** What choosing it gives `onChange` (`var(--accent)`). */
+  value: string;
+}
 
 export interface ColorPickerOptions {
   /** Colours to offer as swatches under the sliders. */
   swatches?: readonly string[];
   /** The dialog's title (default "Choose a colour"). */
   title?: string;
+  /** Colours to choose by name, in a tab of their own with this title. */
+  named?: { title: string; colors: () => readonly NamedColor[] };
+}
+
+/** What the picker is opened on, besides a colour. */
+export interface ColorPickerStart {
+  /** The named colour it is now, by its `value`: it opens on that tab. */
+  value?: string;
+  /** Called when a changed colour is cancelled, in place of `onChange` with the first one. */
+  onCancel?: () => void;
 }
 
 export interface ColorPicker {
   /** The dialog: put it last in the view. */
   node: UiNode;
-  /** Show it with `color` (`#rrggbb`), calling `onChange` with each colour chosen. */
-  open(color: string, onChange: (color: string) => void): void;
+  /** Show it with `color` (`#rrggbb`), calling `onChange` with each colour chosen
+   * (`#rrggbb`, or a named one's `value`). */
+  open(color: string, onChange: (color: string) => void, start?: ColorPickerStart): void;
   /** Close it, keeping the colour. */
   close(): void;
 }
@@ -43,13 +66,30 @@ export function colorPicker(options: ColorPickerOptions = {}): ColorPicker {
   const [hexText, setHexText] = signal("#000000");
   let started = "#000000";
   let onChange: (color: string) => void = () => {};
+  let from: ColorPickerStart = {};
+  let changed = false;
+  const named = options.named;
+  const names = () => named?.colors() ?? [];
+  const [byName, setByName] = signal(false);
+  // The named colour chosen, by its value.
+  const [chosen, setChosen] = signal<string | undefined>(undefined);
 
   const m = () => COLOR_MODELS[model()] ?? COLOR_MODELS[0]!;
   const hex = () => toHex(m().to(values()));
   const tell = () => {
     const h = hex();
     setHexText(h);
+    custom(h);
+  };
+  const custom = (h: string) => {
+    setChosen(undefined);
+    changed = true;
     onChange(h);
+  };
+  const choose = (c: NamedColor) => {
+    setChosen(c.value);
+    changed = true;
+    onChange(c.value);
   };
   const setColor = (rgb: Rgb) => {
     setValues(m().from(rgb));
@@ -94,8 +134,37 @@ export function colorPicker(options: ColorPickerOptions = {}): ColorPicker {
   const node = dialog(
     { hidden: () => !open(), onCancel: () => cancel(), gap: 12, padding: 16, w: 400 },
     label({ text: options.title ?? "Choose a colour", size: 16, weight: "bold" }),
+    ...(named
+      ? [
+          buttonGroup(
+            {},
+            { label: named.title, class: () => (byName() ? "primary" : ""), onClick: () => setByName(true) },
+            { label: "Custom", class: () => (byName() ? "" : "primary"), onClick: () => setByName(false) },
+          ),
+          virtualList(
+            {
+              count: () => names().length,
+              rowHeight: 30,
+              h: 260,
+              hidden: () => !byName(),
+              selectable: "single",
+              selected: () => [names().findIndex((c) => c.value === chosen())].filter((i) => i >= 0),
+              onSelectionChange: ([i]) => {
+                const c = i === undefined ? undefined : names()[i];
+                if (c && c.value !== chosen()) choose(c);
+              },
+            },
+            (i) =>
+              hstack(
+                { gap: 8, align: "center", padding: [0, 8] },
+                rect({ w: 20, h: 20, radius: 4, color: () => names()[i]?.color ?? "transparent", border_color: "$border", border_width: 1 }),
+                label({ text: () => names()[i]?.name ?? "", truncate: true }),
+              ),
+          ),
+        ]
+      : []),
     hstack(
-      { gap: 12, align: "center" },
+      { gap: 12, align: "center", hidden: byName },
       rect({ w: 56, h: 56, radius: 8, color: hex, border_color: "$border", border_width: 1 }),
       vstack(
         { gap: 6 },
@@ -119,20 +188,20 @@ export function colorPicker(options: ColorPickerOptions = {}): ColorPicker {
             const rgb = parseHex(s);
             if (rgb) {
               setValues(m().from(rgb));
-              onChange(toHex(rgb));
+              custom(toHex(rgb));
             }
           },
         }),
       ),
     ),
     each(
-      () => m().channels.map((_, i) => i),
+      () => (byName() ? [] : m().channels.map((_, i) => i)),
       (i) => `${m().name}-${i}`,
       (i) => channel(i()),
       { gap: 8 },
     ),
     hstack(
-      { gap: 4, hidden: swatches.length === 0 },
+      { gap: 4, hidden: () => byName() || swatches.length === 0 },
       ...swatches.map((c) => button({ label: "", color: c, w: 22, h: 22, onClick: () => setColor(parseHex(c) ?? BLACK) })),
     ),
     hstack(
@@ -143,16 +212,23 @@ export function colorPicker(options: ColorPickerOptions = {}): ColorPicker {
   );
 
   function cancel() {
-    if (untrack(hex) !== started) onChange(started);
+    if (changed) {
+      if (from.onCancel) from.onCancel();
+      else onChange(from.value ?? started);
+    }
     setOpen(false);
   }
 
   return {
     node,
-    open(color, f) {
+    open(color, f, start = {}) {
       const rgb = parseHex(color) ?? BLACK;
       started = toHex(rgb);
       onChange = f;
+      from = start;
+      changed = false;
+      setChosen(start.value);
+      setByName(named !== undefined && start.value !== undefined);
       setValues(m().from(rgb));
       setHexText(started);
       setOpen(true);

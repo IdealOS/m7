@@ -13,7 +13,10 @@ import {
   hstack,
   image,
   label,
+  menu,
+  printing,
   progressBar,
+  setClipboard,
   signal,
   slider,
   textField,
@@ -22,8 +25,9 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
+import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { setAsBackground, type Library } from "./library.ts";
-import { positionText, sizeText, takenText, type Photo } from "./photos.ts";
+import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } from "./photos.ts";
 
 /** The toolbar's height, which the photo leaves room for. */
 const BAR = 48;
@@ -48,18 +52,18 @@ type Shown = "loading" | "shown" | "failed";
  * until the photo itself is drawn; `onState` hears when it is (the toolbar
  * says it's loading meanwhile).
  */
-function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) => void): UiNode {
+function stage(p: Photo, w: () => number, h: () => number, turn: () => number, onState: (s: Shown) => void): UiNode {
   const [state, setState] = signal<Shown>("loading");
   onState("loading");
-  const thumb = p.thumb !== undefined && p.thumb !== p.blob ? p.thumb : null;
-  const box = { x: 0, y: 0, w, h, fit: "contain" as const };
+  const thumb = p.thumb !== undefined && p.thumb !== shownBlob(p) ? p.thumb : null;
+  const box = { x: 0, y: 0, w, h, fit: "contain" as const, turn };
   const told = (s: Shown) => {
     setState(s);
     onState(s);
   };
   return group(
     { w, h },
-    image({ ...box, blob: p.blob, onState: told }),
+    image({ ...box, blob: shownBlob(p), onState: told }),
     ...(thumb ? [image({ ...box, blob: thumb, hidden: () => state() === "shown" })] : []),
   );
 }
@@ -69,10 +73,32 @@ export function viewer(lib: Library, size: () => { width: number; height: number
   const [shown, setShown] = signal<Shown>("loading");
   // Which photo was last made the background, to say so on its button.
   const [background, setBackground] = signal<string | null>(null);
+  // How many print jobs are shown over the photo.
+  const [printRows, setPrintRows] = signal(0);
   const photo = () => lib.current();
   const count = () => lib.photos().length;
   const shownW = () => Math.max(1, size().width - (info() ? INFO : 0));
-  const shownH = () => Math.max(1, size().height - BAR);
+  const shownH = () => Math.max(1, size().height - BAR - printRows() * printing.STATUS_ROW);
+  // The photo shown, on the clipboard: from Copy, Command-C or the Edit menu.
+  const copy = () => {
+    const p = photo();
+    const item = p && clipItem(p);
+    if (item) setClipboard(item).catch((e: unknown) => console.error(`copy: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const turn = (by: number) => {
+    const p = photo();
+    if (p) lib.turn(p, by);
+  };
+  const [printError, setPrintError] = signal("");
+  const print = () => {
+    const p = photo();
+    if (!p) return;
+    setPrintError("");
+    printing.print(p.id).catch((e: Error & { code?: string }) => {
+      // Its dialog is already showing: nothing's wrong.
+      if (e.code !== "limit_exceeded") setPrintError(`This photo couldn’t be printed: ${e.message}`);
+    });
+  };
   return dialog(
     {
       hidden: () => lib.viewing() < 0,
@@ -82,6 +108,8 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       gap: 0,
       class: "viewer",
       onCancel: () => lib.close(),
+      onCopy: copy,
+      actions: [{ id: "print", run: print }],
     },
     toolbar(
       { h: BAR, align: "center" },
@@ -105,7 +133,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         progressBar({ value: () => (shown() === "loading" ? { done: 0 } : null), text: false, thickness: 4 }),
         label({ text: () => (shown() === "failed" ? "Couldn’t show it" : "Loading full size…"), size: 11, color: "$muted" }),
       ),
-      // A delete here is undone here: the library's own Undo is behind the viewer.
+      // A change here is undone here: the library's own Undo is behind the viewer.
       button({ icon: "undo-2", label: "Undo", hidden: () => lib.undoable() === null, onClick: () => lib.undo() }),
       toggle({
         label: "Favourite",
@@ -115,15 +143,45 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           if (p) lib.setFavorite(p, on);
         },
       }),
+      // Turned as it's drawn; its file stays as it is.
+      button({ icon: "rotate-ccw", class: "flat", onClick: () => turn(-1) }),
+      button({ icon: "rotate-cw", class: "flat", onClick: () => turn(1) }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
+      // Into an album (a new one is named "New album", to rename from the grid),
+      // or out of the one shown.
+      menu({
+        icon: "folder-plus",
+        label: "Add to album",
+        options: () => addOptions(lib.albums().filter((a) => a.id !== lib.album()?.id)),
+        onChoose: (name) => {
+          const p = photo();
+          if (!p) return;
+          const a = lib.albums().find((x) => x.name === name);
+          if (name === NEW_ALBUM) void lib.createAlbum("New album", [p.id]);
+          else if (a) lib.addTo(a, [p.id]);
+        },
+      }),
+      button({
+        icon: "minus",
+        label: "Take out",
+        hidden: () => lib.album() === undefined,
+        onClick: () => {
+          const a = lib.album();
+          const p = photo();
+          if (a && p) lib.removeFrom(a, [p.id]);
+        },
+      }),
+      button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
+      label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
+      button({ icon: "printer", label: "Print", onClick: print }),
       button({
         icon: "image",
-        label: () => (photo() !== undefined && photo()?.blob === background() ? "Background set" : "Set as background"),
+        label: () => (photo() !== undefined && shownBlob(photo()!) === background() ? "Background set" : "Set as background"),
         onClick: () => {
           const p = photo();
           if (!p) return;
-          setAsBackground(p.blob).then(
-            () => setBackground(p.blob),
+          setAsBackground(shownBlob(p)).then(
+            () => setBackground(shownBlob(p)),
             (e: unknown) => console.error(`set as background: ${e instanceof Error ? e.message : String(e)}`),
           );
         },
@@ -138,6 +196,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       }),
       button({ icon: "x", label: "Close", onClick: () => lib.close() }),
     ),
+    printing.status(setPrintRows),
     hstack(
       { grow: 1, gap: 0 },
       // A new image node for each photo, decoded no bigger than it's shown.
@@ -147,7 +206,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           return p ? [p] : [];
         },
         (p) => p.blob,
-        (p) => stage(p(), shownW, shownH, setShown),
+        (p) => stage(p(), shownW, shownH, () => photo()?.turn ?? 0, setShown),
         { w: shownW, h: shownH, class: "stage" },
       ),
       vstack(

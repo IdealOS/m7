@@ -9,8 +9,9 @@
 // What `osctl inspect set` or the Inspector app changed lives in the compositor
 // and is lost when the app restarts. This reads the window's tree (from osctl, or
 // a saved `inspect tree --json yes`), and for each changed prop finds the call
-// that made the node (the SDK sends it as `debug_src`, a line and column in the
-// bundle, which dist/app.js.map leads back to the source) and writes the new value
+// that made the node (the SDK sends it as `debug_src`: the source file, line and
+// column, as app-host runs apps from their sources; or, for a bundle, a line and
+// column that dist/app.js.map leads back to the source) and writes the new value
 // into that call's props: `label({ text: "Count" })` becomes `label({ text:
 // "Total" })`; a prop it didn't have is added, and one removed is taken out.
 //
@@ -24,8 +25,10 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { chainOf, closing, closingAngle, findCall, lineOf, offsetOf, skipSpace, skipToken } from "./source-calls.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -88,68 +91,45 @@ export function lookup(map: { sources: string[]; mappings: string }, line: numbe
   return found;
 }
 
+// --- Where a node was made ------------------------------------------------------------
+
+/** A node's `debug_src` as a place in a source file, or why it can't be. */
+export type Located =
+  | { file: string; line: number; col: number; /** When the app was built (ms), if known. */ built?: number }
+  | { error: string };
+
+/**
+ * Where `src` (a node's `debug_src`) is, for the app in `appDir`. An app run from
+ * its sources gives `FILE:LINE:COL`, FILE its path from the repository, and
+ * that's the place itself (app-host strips types without moving anything). A
+ * bundle gives `LINE:COL` in the bundle, which `dist/app.js.map` leads back to
+ * the source. A source file named outright must be in the repository.
+ */
+export function locate(appDir: string, src: string, repo = REPO): Located {
+  const named = /^(.+\.m?ts):(\d+)(?::(\d+))?$/.exec(src);
+  if (named) {
+    // An app kept outside the repository is named as if it were in apps/ (tools/build-app.ts).
+    const own = `apps/${basename(resolve(appDir))}/`;
+    const away = relative(repo, resolve(appDir)).split("/")[0] === ".." && named[1].startsWith(own);
+    const file = away ? resolve(appDir, named[1].slice(own.length)) : resolve(repo, named[1]);
+    if (away && relative(resolve(appDir), file).split("/")[0] === "..") return { error: `${named[1]} is outside the app's folder` };
+    if (!away && (relative(repo, file).split("/")[0] === ".." || named[1].startsWith("/"))) return { error: `${named[1]} is outside the repository` };
+    if (!existsSync(file)) return { error: `${named[1]} is gone` };
+    const packed = join(appDir, "dist", "sources.json");
+    return { file, line: Number(named[2]), col: Number(named[3] ?? 1), built: existsSync(packed) ? statSync(packed).mtimeMs : undefined };
+  }
+  const [line, col] = src.split(":").map(Number);
+  if (!Number.isFinite(line) || line < 1) return { error: `${JSON.stringify(src)} isn't a place in the app` };
+  const mapPath = join(appDir, "dist", "app.js.map");
+  if (!existsSync(mapPath)) return { error: `${relative(repo, mapPath)} is missing: a place in a bundle needs its source map` };
+  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
+  const place = lookup(map, line, col || 1);
+  if (!place) return { error: `the source map has nothing at ${src}; is the app running the build in dist/?` };
+  const file = resolve(appDir, "dist", place.source);
+  return { file, line: place.line, col: place.col, built: statSync(mapPath).mtimeMs };
+}
+
 // --- Reading just enough TypeScript ------------------------------------------------
-
-/** The index just past the string, template or comment starting at `i`, or `i` if none does. */
-function skipToken(t: string, i: number): number {
-  const c = t[i];
-  if (c === '"' || c === "'") {
-    for (let j = i + 1; j < t.length; j++) {
-      if (t[j] === "\\") j++;
-      else if (t[j] === c) return j + 1;
-      else if (t[j] === "\n") break;
-    }
-    throw new Error("a string doesn't end");
-  }
-  if (c === "`") {
-    for (let j = i + 1; j < t.length; j++) {
-      if (t[j] === "\\") j++;
-      else if (t[j] === "`") return j + 1;
-      else if (t[j] === "$" && t[j + 1] === "{") j = closing(t, j + 1);
-    }
-    throw new Error("a template doesn't end");
-  }
-  if (c === "/" && t[i + 1] === "/") {
-    const end = t.indexOf("\n", i);
-    return end < 0 ? t.length : end;
-  }
-  if (c === "/" && t[i + 1] === "*") {
-    const end = t.indexOf("*/", i + 2);
-    if (end < 0) throw new Error("a comment doesn't end");
-    return end + 2;
-  }
-  return i;
-}
-
-/** The index of the bracket that closes the one at `open`. */
-function closing(t: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < t.length; ) {
-    const past = skipToken(t, i);
-    if (past !== i) {
-      i = past;
-      continue;
-    }
-    const c = t[i];
-    if (c === "(" || c === "[" || c === "{") depth++;
-    else if (c === ")" || c === "]" || c === "}") {
-      depth--;
-      if (depth === 0) return i;
-    }
-    i++;
-  }
-  throw new Error("a bracket isn't closed");
-}
-
-/** Past whitespace and comments from `i`. */
-function skipSpace(t: string, i: number): number {
-  for (;;) {
-    while (i < t.length && /\s/.test(t[i])) i++;
-    const past = t[i] === "/" ? skipToken(t, i) : i;
-    if (past === i) return i;
-    i = past;
-  }
-}
 
 /** One entry of an object literal: `key: value`, or something else (`...rest`, `key`, a method). */
 interface Entry {
@@ -226,116 +206,6 @@ export function literal(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** The offset of 1-based line `line`, column `col` in `t`. */
-function offsetOf(t: string, line: number, col: number): number {
-  let at = 0;
-  for (let l = 1; l < line; l++) {
-    const nl = t.indexOf("\n", at);
-    if (nl < 0) throw new Error(`there's no line ${line}`);
-    at = nl + 1;
-  }
-  return at + col - 1;
-}
-
-/** 1-based line of offset `i` in `t`. */
-function lineOf(t: string, i: number): number {
-  let n = 1;
-  for (let j = t.indexOf("\n"); j >= 0 && j < i; j = t.indexOf("\n", j + 1)) n++;
-  return n;
-}
-
-// --- Which call made a node --------------------------------------------------------
-//
-// QuickJS doesn't say where a call starts: a frame's column is the last place it
-// marked before the call, which for `hstack({ gap: 4 }, label(...), button(...))`
-// is the last argument, `button(`. So a stack and the last thing made in its
-// arguments come with the same `debug_src`, and the call there is the innermost
-// one. Which call made a node is told by its type: from that place, out through
-// the calls around it, the first `hstack(` (the node's kind, as `textField` is
-// `text_field`). Stacks inside stacks share it too, so each is looked for past
-// the call of the one in it: `chain` lists the kinds from the innermost out.
-
-/** Node kinds whose SDK function isn't named for them. */
-const BUILDERS: Record<string, string[]> = { vlist: ["virtualList", "table"] };
-
-/** Whether a call to `name` makes a node of kind `kind`. */
-function makes(name: string, kind: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/_/g, "");
-  return norm(name) === norm(kind) || (BUILDERS[kind]?.includes(name) ?? false);
-}
-
-/** A call in the source: where its callee starts, its name (the last part of `ui.hstack`), and its `(`. */
-interface Call {
-  start: number;
-  name: string;
-  open: number;
-}
-
-/** The call whose callee starts at `i`, if one does. */
-function callAt(t: string, i: number): Call | undefined {
-  const callee = /^[A-Za-z_$][\w$.]*/.exec(t.slice(i, i + 200));
-  if (!callee) return undefined;
-  let open = skipSpace(t, i + callee[0].length);
-  if (t[open] === "<") open = skipSpace(t, closingAngle(t, open) + 1);
-  if (t[open] !== "(") return undefined;
-  return { start: i, name: callee[0].slice(callee[0].lastIndexOf(".") + 1), open };
-}
-
-/** The calls whose parentheses are open at `at`, innermost first. */
-function callsAround(t: string, at: number): Call[] {
-  const open: (Call | null)[] = [];
-  for (let i = 0; i < at; ) {
-    const past = skipToken(t, i);
-    if (past !== i) {
-      i = past;
-      continue;
-    }
-    const c = t[i];
-    if (c === "(") open.push(calleeBefore(t, i));
-    else if (c === "[" || c === "{") open.push(null);
-    else if (c === ")" || c === "]" || c === "}") open.pop();
-    i++;
-  }
-  return open.filter((c): c is Call => c !== null).reverse();
-}
-
-/** The call whose `(` is at `paren`, by the name before it; null for a `(` that isn't a call's. */
-function calleeBefore(t: string, paren: number): Call | null {
-  let j = paren - 1;
-  while (j >= 0 && /\s/.test(t[j])) j--;
-  if (t[j] === ">") {
-    // Type arguments: back to their `<`.
-    for (let depth = 0; j >= 0; j--) {
-      if (t[j] === ">") depth++;
-      else if (t[j] === "<" && --depth === 0) break;
-    }
-    j--;
-    while (j >= 0 && /\s/.test(t[j])) j--;
-  }
-  const end = j + 1;
-  while (j >= 0 && /[\w$.?]/.test(t[j])) j--;
-  const callee = t.slice(j + 1, end).replace(/^[.?]+/, "");
-  if (!/^[A-Za-z_$]/.test(callee)) return null;
-  return { start: end - callee.length, name: callee.slice(callee.lastIndexOf(".") + 1), open: paren };
-}
-
-/**
- * The offset of the call that made a node, from the place its `debug_src` leads
- * to (`at`) and the kinds of the nodes there, innermost first, ending with its
- * own. A kind with no call to match (the SDK's `listStatus` makes an hstack) is
- * passed over, leaving the call found so far.
- */
-export function findCall(t: string, at: number, chain: string[]): number {
-  const around = callsAround(t, at);
-  const here = callAt(t, at);
-  let found: Call | undefined;
-  for (const kind of chain) {
-    const candidates = found === undefined ? [...(here ? [here] : []), ...around] : around.filter((c) => c.open < found!.start);
-    found = candidates.find((c) => makes(c.name, kind)) ?? found;
-  }
-  return found?.start ?? at;
-}
-
 export type Patched = { text: string; line: number } | { error: string; line?: number };
 
 /**
@@ -396,16 +266,6 @@ export function patchCall(t: string, line: number, col: number, prop: string, va
   return { text: t.slice(0, last.end) + insert + t.slice(last.end), line: lineOf(t, last.end) + (multiline ? 1 : 0) };
 }
 
-/** The `>` closing the type arguments whose `<` is at `open`. */
-function closingAngle(t: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < t.length; i++) {
-    if (t[i] === "<") depth++;
-    else if (t[i] === ">" && --depth === 0) return i;
-  }
-  return open;
-}
-
 function short(code: string): string {
   const one = code.replace(/\s+/g, " ");
   return one.length > 60 ? `${one.slice(0, 59)}…` : one;
@@ -432,16 +292,6 @@ export interface Edit {
   node: string;
   /** The kinds of the nodes made at `src`, innermost first, ending with this one's (see `findCall`). */
   chain?: string[];
-}
-
-/**
- * The kinds of the nodes whose calls share `n`'s place, innermost first, ending
- * with `n`'s own: a child made at the same place was made in `n`'s arguments.
- */
-export function chainOf(n: TreeNode): string[] {
-  const src = n.props.debug_src;
-  const inner = src === undefined ? undefined : n.children?.find((c) => c.props.debug_src === src);
-  return inner ? [...chainOf(inner), n.type] : [n.type];
 }
 
 /** Longest string inspect_tree gives whole; past it, the text is cut with "…". */
@@ -495,28 +345,25 @@ export interface Outcome {
 }
 
 /**
- * Apply `edits` to the app in `appDir`, through `dist/app.js.map`. Returns the new
+ * Apply `edits` to the app in `appDir` (see [`locate`]). Returns the new
  * text of each file changed (written unless `dryRun`) and what became of each edit.
  */
 export function save(appDir: string, edits: Edit[], dryRun: boolean): { outcomes: Outcome[]; files: Map<string, string> } {
-  const mapPath = join(appDir, "dist", "app.js.map");
-  if (!existsSync(mapPath)) throw new Error(`${mapPath} is missing: build the app with tools/build-app.ts first`);
-  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
-  const built = statSync(mapPath).mtimeMs;
   const outcomes: Outcome[] = [];
   const located: { edit: Edit; file: string; line: number; col: number }[] = [];
   for (const edit of edits) {
-    const [line, col] = edit.src.split(":").map(Number);
-    const place = Number.isFinite(line) ? lookup(map, line, col || 1) : undefined;
-    if (!place) {
-      outcomes.push({ edit, error: `the source map has nothing at ${edit.src}; is the app running the build in dist/?` });
+    const place = locate(appDir, edit.src);
+    if ("error" in place) {
+      outcomes.push({ edit, error: place.error });
       continue;
     }
-    const file = resolve(appDir, "dist", place.source);
+    const file = place.file;
     const where = `${relative(appDir, file)}:${place.line}`;
     if (relative(join(REPO, "sdk"), file).split("/")[0] !== "..") {
       outcomes.push({ edit, where, error: "the SDK made this node itself; change the call to it in the app" });
-    } else if (statSync(file).mtimeMs > built) {
+    } else if (!existsSync(file)) {
+      outcomes.push({ edit, where, error: "the file is gone since the app was built" });
+    } else if (place.built !== undefined && statSync(file).mtimeMs > place.built) {
       outcomes.push({ edit, where, error: "the file changed since the app was built: rebuild it, run it, and edit again" });
     } else {
       located.push({ edit, file, line: place.line, col: place.col });

@@ -29,6 +29,10 @@ provision:
       # C++ parts, and it links fontconfig and loads EGL and GLES.
       DEBIAN_FRONTEND=noninteractive apt-get install -y \
         clang cmake libfontconfig-dev libegl-dev libgles-dev
+      # importd opens libheif at run time for HEICs, and its tests need the HEVC
+      # plugin to decode them (as in CI).
+      DEBIAN_FRONTEND=noninteractive apt-get install -y \
+        libheif1 libheif-plugin-libde265
   - mode: user
     script: |
       #!/bin/bash

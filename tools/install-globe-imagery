@@ -1,0 +1,119 @@
+#!/bin/sh
+# Store the globe background's two whole-world maps (#111) in a device's database,
+# or with --local in the one `make mac` runs, and name them in the
+# `desktop.globe_maps` setting, which Settings reads to offer Globe as a
+# background. With --use the desktop shows the globe at once.
+#
+# The maps are NASA Earth Observatory's (credit "NASA Earth Observatory"):
+#   - day:   Blue Marble: Next Generation, January 2004, with topography and
+#            bathymetry (5400x2700, 2.6 MB);
+#   - night: Black Marble 2016, city lights (3600x1800, 0.8 MB).
+# They aren't in the image. They're fetched from NASA, checked against the
+# SHA-256 sums below, and kept in target/globe so they're fetched once. On a Mac
+# (sips) the day map is scaled to 4096x2048, the most the compositor shows (a
+# 5400-wide JPEG would decode at half size, 2700).
+#
+# On a device it needs this checkout's exclusive lease (tools/pi-claim). The
+# settings refer to the blobs ({"$blob": hash}), which keeps them: a bare hash
+# doesn't, and the database would prune them within days.
+#
+# Usage: tools/install-globe-imagery [--use] HOST [PORT]
+#        tools/install-globe-imagery [--use] --local
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE="usage: tools/install-globe-imagery [--use] HOST [PORT] | [--use] --local"
+USE=false
+if [ "${1:-}" = --use ]; then
+	USE=true
+	shift
+fi
+HOST="${1:?$USAGE}"
+PORT="${2:-22}"
+
+NASA=https://assets.science.nasa.gov/content/dam/science/esd/eo/images
+DAY_URL=$NASA/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg
+DAY_SHA=1684c4f8f51970dcb4a7451302bf3be17bed657aed9fece6f80d7b191e8afa3d
+NIGHT_URL=$NASA/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg
+NIGHT_SHA=d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1
+if [ "$HOST" != --local ]; then
+	. "$REPO/tools/_device.sh"
+	require_lease exclusive
+fi
+
+CACHE="$REPO/target/globe"
+mkdir -p "$CACHE"
+
+# fetch NAME URL SHA: download into the cache unless it's there with the right sum.
+fetch() {
+	if [ -f "$CACHE/$1" ] && [ "$(shasum -a 256 "$CACHE/$1" | cut -d' ' -f1)" = "$3" ]; then
+		return
+	fi
+	echo "Fetching $1"
+	curl -fL --retry 4 -o "$CACHE/$1.part" "$2"
+	got="$(shasum -a 256 "$CACHE/$1.part" | cut -d' ' -f1)"
+	if [ "$got" != "$3" ]; then
+		rm -f "$CACHE/$1.part"
+		echo "install-globe-imagery: $1 has SHA-256 $got, not $3"
+		exit 1
+	fi
+	mv "$CACHE/$1.part" "$CACHE/$1"
+}
+fetch day-5400.jpg "$DAY_URL" "$DAY_SHA"
+fetch night.jpg "$NIGHT_URL" "$NIGHT_SHA"
+
+DAY="$CACHE/day-5400.jpg"
+if command -v sips >/dev/null 2>&1; then
+	[ -f "$CACHE/day.jpg" ] || sips -z 2048 4096 -s formatOptions 92 "$DAY" --out "$CACHE/day.jpg" >/dev/null
+	DAY="$CACHE/day.jpg"
+fi
+
+# osctl ARGS..., here or on the device.
+run_osctl() {
+	if [ "$HOST" = --local ]; then
+		"$OSCTL" "$@"
+	else
+		args=""
+		for a in "$@"; do args="$args $(sh_quote "$a")"; done
+		remote "osctl$args"
+	fi
+}
+
+# Store FILE (here or on the device) as a blob, giving its hash.
+put_blob() {
+	hash="$(run_osctl db put-blob "$1" | grep -oE '[0-9a-f]{64}' | head -1)"
+	[ -n "$hash" ] || { echo "install-globe-imagery: storing $1 gave no hash"; exit 1; }
+	echo "$hash"
+}
+
+# The setting KEY set to the JSON VALUE, made if it isn't there.
+set_setting() {
+	q="{\"type\":\"Setting\",\"where\":{\"key\":\"$1\"}}"
+	id="$(run_osctl db query "$q" | grep -o '"id": *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
+	if [ -n "$id" ]; then
+		run_osctl db update "$id" "{\"value\":$2}" >/dev/null
+	else
+		run_osctl db create Setting "{\"key\":\"$1\",\"value\":$2}" >/dev/null
+	fi
+}
+
+if [ "$HOST" = --local ]; then
+	OSCTL="$REPO/target/debug/osctl"
+	[ -x "$OSCTL" ] || { echo "No $OSCTL: cargo build -p osctl, and run make mac"; exit 1; }
+	day="$(put_blob "$DAY")"
+	night="$(put_blob "$CACHE/night.jpg")"
+else
+	# Through /tmp, stored, then gone.
+	remote 'mkdir -p /tmp/globe && cat >/tmp/globe/day.jpg' <"$DAY"
+	remote 'cat >/tmp/globe/night.jpg' <"$CACHE/night.jpg"
+	day="$(put_blob /tmp/globe/day.jpg)"
+	night="$(put_blob /tmp/globe/night.jpg)"
+	remote 'rm -rf /tmp/globe'
+fi
+maps="\"day\":{\"\$blob\":\"$day\"},\"night\":{\"\$blob\":\"$night\"}"
+set_setting desktop.globe_maps "{$maps}"
+if $USE; then
+	set_setting desktop.background "{\"kind\":\"globe\",$maps}"
+fi
+echo "Globe maps stored: day $day, night $night"
+$USE && echo "The desktop shows the globe."
+exit 0

@@ -8,13 +8,25 @@
 //! A commit is checked whole before any of it is applied, and only the connection
 //! that opened a window may commit to it.
 //!
+//! The frame's border is its background's, under everything else in it, so the
+//! title bar and the content area sit [`FRAME_BORDER`] inside it: whatever an app
+//! paints, its border shows. An app's sizes are its content area's; the frame is
+//! that much bigger ([`frame_size`]).
+//!
 //! The title bar is as tall as the system sheet's `.titlebar` `height`, or
 //! without one, as its title's font size says ([`title_bar_height`], from
 //! `.window-title`), so a style sheet sets it.
 //!
 //! The app menu lists `About` and then the app's own items: the content area's
-//! `app_menu` prop, a list of labels, the one prop an app may set on node 1. A
-//! chosen item is a `menu` event on node 1 with its label.
+//! `app_menu` prop, a list of labels and of `{"action": id}`. A chosen label is a
+//! `menu` event on node 1.
+//!
+//! An app says what actions it does in `actions`, a prop of its content area or of
+//! a dialog (while that's open, only the dialog's count). Whatever asks for one (a
+//! key, a menu), the app hears an `action` event there with its id.
+//!
+//! Setting `title` on the content area retitles the window. These three are the
+//! only props an app may set on node 1.
 //!
 //! Pointer presses on nodes an app listens to (and on the frame's buttons)
 //! become [`WindowEvent`]s for that app; widgets the desktop drives send
@@ -30,9 +42,12 @@
 //! [`Apps::take_asked`].
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
-use protocol::scene::{CONTENT, MAX_WINDOW_NODES};
+use protocol::keymap::Action;
+use protocol::scene::{CONTENT, MAX_NODE_STYLES, MAX_WINDOW_NODES, NodeStyleErrors};
 use protocol::{Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender, WindowEvent};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::scene::{ROOT, Scene};
@@ -45,6 +60,9 @@ const DEFAULT_SIZE: (u32, u32) = (360, 240);
 /// Space around and between placed windows.
 const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
+/// How wide the border round a window is (`.window`'s `border-width`): the title
+/// bar and the content area are this far inside the frame.
+pub const FRAME_BORDER: f32 = 1.0;
 /// How far the title bar's buttons sit in from the frame's sides.
 const EDGE: f32 = 10.0;
 /// Between the close, maximize and minimize buttons.
@@ -55,6 +73,68 @@ const TITLE_GAP: f32 = 12.0;
 const BAR_PER_FONT: f32 = 2.75;
 /// The app menu's prop on the content area: its items' labels.
 pub const APP_MENU: &str = "app_menu";
+/// The prop on the content area, or on a dialog, that says what actions the app
+/// does there (see [`AppAction`]).
+pub const ACTIONS: &str = "actions";
+/// The prop on the content area that retitles the window.
+const TITLE: &str = "title";
+/// The most actions, and the most menu items, one node lists.
+const MAX_ACTIONS: usize = 128;
+const MAX_MENU_ITEMS: usize = 64;
+
+/// An action an app says it does: one of a node's `actions`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppAction {
+    pub id: Action,
+    /// What menus call it: a standard action's own name without one.
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Done for as long as its keys are down: the app hears it begin and end. Only
+    /// keys ask for one. Only an action of the app's own may be.
+    #[serde(default)]
+    pub held: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl AppAction {
+    pub fn label(&self) -> &str {
+        match (&self.label, &self.id) {
+            (Some(label), _) => label,
+            (None, Action::Standard(a)) => a.label(),
+            (None, action) => action.id(),
+        }
+    }
+}
+
+/// An item of an app menu or a context menu.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum MenuItem {
+    /// The app hears this label when it's chosen.
+    Label(String),
+    /// One of the app's actions, shown as it's declared and with its keys.
+    Action { action: Action },
+}
+
+/// The items listed in a node's menu prop. What isn't an item is left out.
+pub fn menu_prop(v: Option<&Value>) -> Vec<MenuItem> {
+    let items = v.and_then(Value::as_array).into_iter().flatten();
+    items
+        .filter_map(|v| MenuItem::deserialize(v).ok())
+        .filter(|i| match i {
+            // The desktop's own items' values start with this.
+            MenuItem::Label(l) => !l.starts_with('\0'),
+            MenuItem::Action { action } => action.kind().is_apps(),
+        })
+        .take(MAX_MENU_ITEMS)
+        .collect()
+}
 /// How far a candy-cane title bar's backing (behind the title, so it reads over
 /// the stripes) reaches past the title's text on each side, and above and below.
 const BACK_PAD: (f32, f32) = (8.0, 4.0);
@@ -69,6 +149,8 @@ pub enum Asked {
     /// Change sets the app made to a bound field's document, to undo with the
     /// field's own edits (Command-Z), as one step.
     Undoable(Vec<i64>),
+    /// Find `text` in an html page (none if empty), match `at` the current one.
+    Find { text: String, at: usize },
 }
 
 /// A window event for the app whose request opened the window.
@@ -99,17 +181,57 @@ struct Window {
     size: (u32, u32),
     /// Where and how big it was before it was maximized.
     restore: Option<(f32, f32, u32, u32)>,
+    /// While tiled: the size it had before.
+    untiled: Option<(u32, u32)>,
     /// The app's node ids to scene ids.
     ids: HashMap<NodeId, NodeId>,
+    /// A floating window (`OpenWindowParams::floating`): no title bar, shown and
+    /// hidden by the desktop rather than minimized.
+    floating: bool,
+    /// A desktop widget (`OpenWindowParams::widget`): no title bar or edges,
+    /// under every other window, on every workspace, dragged by its body.
+    widget: bool,
+    /// What the app keeps with it, for after a restart (`keep_window`).
+    kept: Option<String>,
+}
+
+impl Window {
+    /// Whether it's drawn without a title bar: floating windows and widgets.
+    fn chromeless(&self) -> bool {
+        self.floating || self.widget
+    }
+
+    /// How big its frame is.
+    fn frame_size(&self) -> (f32, f32) {
+        frame_size(self.bar, (self.size.0 as f32, self.size.1 as f32))
+    }
+}
+
+/// How far down a frame its content area starts, with a title bar `bar` tall
+/// (which covers the top border), or none.
+fn content_top(bar: f32) -> f32 {
+    bar.max(FRAME_BORDER)
+}
+
+/// How big the frame round a content area `size` big is: its title bar, `bar` tall
+/// (0 without one), and its border.
+fn frame_size(bar: f32, size: (f32, f32)) -> (f32, f32) {
+    (size.0 + 2.0 * FRAME_BORDER, size.1 + content_top(bar) + FRAME_BORDER)
+}
+
+/// The content area's size in a frame `w` by `h` with a title bar `bar` tall: the
+/// other way round from [`frame_size`].
+fn content_size(bar: f32, (w, h): (f32, f32)) -> (u32, u32) {
+    let (w, h) = (w - 2.0 * FRAME_BORDER, h - content_top(bar) - FRAME_BORDER);
+    (w.max(0.0) as u32, h.max(60.0) as u32)
 }
 
 /// The scene nodes a window's frame is drawn with.
 #[derive(Debug, Clone, Copy)]
 struct Parts {
     bg: NodeId,
-    /// The title bar's rounded top, and a filler squaring its bottom corners.
+    /// The title bar.
     bar: NodeId,
-    fill: NodeId,
     /// The line under the title bar.
     line: NodeId,
     title: NodeId,
@@ -209,19 +331,27 @@ pub struct Apps {
     pub workspace: u32,
     /// What each widget reported to its app that the app hasn't sent back yet,
     /// oldest first: a text widget's text (`change` events), a list's selection
-    /// (`selection` events). See [`Apps::reported`].
-    reported: HashMap<NodeId, std::collections::VecDeque<Value>>,
+    /// (`selection` events), each with when. See [`Apps::reported`].
+    reported: HashMap<NodeId, std::collections::VecDeque<(Instant, Value)>>,
     /// Text widgets whose app listens for `select`.
     selects: HashSet<NodeId>,
     /// Nodes whose apps listen for their `key` events (see `Desktop::key_to_listener`).
     keys: HashSet<NodeId>,
     /// Image nodes whose apps listen for their `state` events (shown, failed).
     states: HashSet<NodeId>,
+    /// Nodes that listen for `track`: a press on one, and where it's dragged.
+    tracks: HashSet<NodeId>,
+    /// Nodes that listen for `secondary`: a secondary click, and where.
+    secondaries: HashSet<NodeId>,
+    /// Nodes whose apps listen for `hover`.
+    hovers: HashSet<NodeId>,
     /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
     /// listens for (see `Desktop::clip_key`).
     clips: HashMap<NodeId, Vec<String>>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
+    /// A window whose close button was clicked, for the desktop to ask its app.
+    close: Option<u64>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
     minimize: Option<u64>,
     /// A window whose maximize button was clicked, for the desktop to maximize
@@ -232,6 +362,8 @@ pub struct Apps {
     pub candy_cane: bool,
     /// A window whose app menu button was clicked, for the desktop to open the menu.
     app_menu: Option<u64>,
+    /// A window was retitled, so lists of windows by title are out of date.
+    retitled: bool,
     /// How tall title bars are (see [`Apps::set_title_bar`]).
     title_bar: f32,
     /// How tall a line of a title is.
@@ -246,14 +378,34 @@ fn back_width(title: f32, room: f32) -> f32 {
     if shown > 0.0 { shown + 2.0 * BACK_PAD.0 } else { 0.0 }
 }
 
-/// The class of a window's title bar (its rounded top and the filler under it):
-/// `.titlebar`, and `.candy-titlebar` too while title bars are candy canes.
+/// The class of a window's title bar: `.titlebar`, and `.candy-titlebar` too
+/// while title bars are candy canes.
 pub fn titlebar_class(candy_cane: bool) -> &'static str {
     if candy_cane { "titlebar candy-titlebar" } else { "titlebar" }
 }
 
 /// How many unanswered reports a text widget remembers.
 const MAX_REPORTED: usize = 64;
+/// How long after a list told its app of a selection the app choosing the same
+/// one is taken as an echo.
+const SELECTION_ECHO: Duration = Duration::from_secs(1);
+
+/// Where [`Apps::tile`] puts a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Left,
+    Right,
+    Center,
+}
+
+/// `sender` as [`Apps::owner_of`] names it.
+pub fn owner_name(sender: &Sender) -> Option<String> {
+    match sender {
+        Sender::App { app, .. } => Some(app.clone()),
+        Sender::Conn(n) => Some(format!("conn:{n}")),
+        Sender::Service(_) => None,
+    }
+}
 
 impl Apps {
     pub fn new() -> Apps {
@@ -284,6 +436,47 @@ impl Apps {
         self.windows.get(&window).map(|w| w.frame)
     }
 
+    /// The frame of app `app`'s floating window (its newest, if it has several).
+    pub fn floating_frame_of_app(&self, app: &str) -> Option<NodeId> {
+        self.windows
+            .iter()
+            .filter(|(_, w)| w.floating && matches!(&w.owner, Sender::App { app: a, .. } if a == app))
+            .max_by_key(|(id, _)| **id)
+            .map(|(_, w)| w.frame)
+    }
+
+    /// Whether `frame` is a desktop widget's.
+    pub fn is_widget(&self, frame: NodeId) -> bool {
+        self.windows.values().any(|w| w.widget && w.frame == frame)
+    }
+
+    /// Desktop widget `frame` was dragged: tell its app where it is now.
+    pub fn widget_moved(&self, scene: &Scene, frame: NodeId) -> Option<Reply> {
+        let w = self.windows.values().find(|w| w.widget && w.frame == frame)?;
+        let r = scene.local_rect(frame)?;
+        Some(Reply {
+            request: w.request,
+            event: WindowEvent::Moved { x: r.x.round() as i32, y: r.y.round() as i32 },
+        })
+    }
+
+    /// Every floating window's frame.
+    pub fn floating_frames(&self) -> Vec<NodeId> {
+        self.windows.values().filter(|w| w.floating).map(|w| w.frame).collect()
+    }
+
+    /// Whether `frame` is a floating window's.
+    pub fn is_floating(&self, frame: NodeId) -> bool {
+        self.windows.values().any(|w| w.floating && w.frame == frame)
+    }
+
+    /// Where floating window `frame` goes on a screen this size: centred, a
+    /// fifth of the way down. None if it isn't one.
+    pub fn floating_spot(&self, frame: NodeId, screen: (f32, f32)) -> Option<(f32, f32)> {
+        let w = self.windows.values().find(|w| w.floating && w.frame == frame)?;
+        Some(floating_spot(w.frame_size().0, screen))
+    }
+
     /// The frame of a window of app `app` (its newest, if it has several).
     pub fn frame_of_app(&self, app: &str) -> Option<NodeId> {
         self.windows
@@ -303,11 +496,7 @@ impl Apps {
 
     /// Who opened window `window`, named as [`Apps::owner_of`] names them.
     pub fn window_owner(&self, window: u64) -> Option<String> {
-        match &self.windows.get(&window)?.owner {
-            Sender::App { app, .. } => Some(app.clone()),
-            Sender::Conn(n) => Some(format!("conn:{n}")),
-            Sender::Service(_) => None,
-        }
+        owner_name(&self.windows.get(&window)?.owner)
     }
 
     /// The app that owns scene node `node` (by its window), if an app does: who the
@@ -344,14 +533,32 @@ impl Apps {
         if q.len() == MAX_REPORTED {
             q.pop_front();
         }
-        q.push_back(value);
+        q.push_back((Instant::now(), value));
+    }
+
+    /// Forget the selections list `node` told its app of more than a moment
+    /// ago. The SDK doesn't send back a selection it was told, so they'd stay
+    /// here, and an app that later chose one of those rows (what was selected
+    /// moved there when the list was sorted) would be ignored.
+    fn forget_old_selections(&mut self, node: NodeId) {
+        if let Some(q) = self.reported.get_mut(&node) {
+            q.retain(|(at, _)| at.elapsed() < SELECTION_ECHO);
+        }
+    }
+
+    /// Make every report older by `by`, as if that long had passed.
+    #[cfg(test)]
+    pub fn age_reports(&mut self, by: Duration) {
+        for (at, _) in self.reported.values_mut().flatten() {
+            *at -= by;
+        }
     }
 
     /// Whether the app setting widget `node` to `value` is an echo of something
     /// it was told (forgetting that report and older ones), rather than new.
     fn is_echo(&mut self, node: NodeId, value: &Value) -> bool {
         let Some(q) = self.reported.get_mut(&node) else { return false };
-        match q.iter().position(|r| r == value) {
+        match q.iter().position(|(_, r)| r == value) {
             Some(i) => {
                 q.drain(..=i);
                 true
@@ -372,6 +579,7 @@ impl Apps {
             return None;
         }
         win.size = (w, h);
+        win.untiled = None;
         scene.apply_all(frame_ops(win));
         Some(Reply { request: win.request, event: WindowEvent::Resized { width: w, height: h } })
     }
@@ -386,7 +594,8 @@ impl Apps {
                 let at = scene.local_rect(frame)?;
                 win.restore = Some((at.x, at.y, win.size.0, win.size.1));
                 let (wx, wy, ww, wh) = self.work;
-                (wx, wy, ww as u32, (wh - win.bar).max(60.0) as u32)
+                let (w, h) = content_size(win.bar, (ww, wh));
+                (wx, wy, w, h)
             }
         };
         // The scene draws no shadow under a maximized window (see
@@ -394,6 +603,40 @@ impl Apps {
         let maximized = win.restore.is_some();
         scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": maximized})));
         self.resize(scene, window, w, h)
+    }
+
+    /// Put window `window` in a half of the work area, or in its middle at the
+    /// size it had before it was tiled or maximized.
+    pub fn tile(&mut self, scene: &mut Scene, window: u64, place: Place) -> Option<Reply> {
+        let (wx, wy, ww, wh) = self.work;
+        let win = self.windows.get_mut(&window)?;
+        let (frame, bar) = (win.frame, win.bar);
+        let before = win.restore.take().map(|(.., w, h)| (w, h)).or(win.untiled).unwrap_or(win.size);
+        let half = (ww / 2.0).floor();
+        let (x, y, (w, h)) = match place {
+            Place::Left => (wx, wy, content_size(bar, (half, wh))),
+            Place::Right => (wx + half, wy, content_size(bar, (ww - half, wh))),
+            Place::Center => {
+                let (fw, fh) = frame_size(bar, (before.0 as f32, before.1 as f32));
+                let x = wx + ((ww - fw) / 2.0).max(0.0);
+                let y = wy + ((wh - fh) / 2.0).max(0.0);
+                (x.round(), y.round(), before)
+            }
+        };
+        scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": false})));
+        let reply = self.resize(scene, window, w, h);
+        self.windows.get_mut(&window)?.untiled = (place != Place::Center).then_some(before);
+        reply
+    }
+
+    /// Where window `window`'s frame is and how big its content is: for a maximized
+    /// window, what it goes back to.
+    pub fn unmaximized(&self, scene: &Scene, window: u64) -> Option<(f32, f32, u32, u32)> {
+        let win = self.windows.get(&window)?;
+        win.restore.or_else(|| {
+            let at = scene.local_rect(win.frame)?;
+            Some((at.x, at.y, win.size.0, win.size.1))
+        })
     }
 
     /// Whether window `window` is maximized.
@@ -417,7 +660,7 @@ impl Apps {
     pub fn set_title_width(&mut self, scene: &mut Scene, window: u64, width: f32) {
         let Some(win) = self.windows.get_mut(&window) else { return };
         win.title_width = Some(width.max(0.0));
-        let room = BarLayout::new(win.bar, win.line, win.size.0 as f32).title.2;
+        let room = BarLayout::new(win.bar, win.line, win.frame_size().0).title.2;
         scene.apply_all([set(win.parts.back, json!({"w": back_width(width.max(0.0), room)}))]);
     }
 
@@ -436,10 +679,14 @@ impl Apps {
         let ids: Vec<u64> = self.windows.keys().copied().collect();
         for id in ids {
             let win = self.windows.get_mut(&id).expect("listed");
+            // A window without a title bar keeps having none.
+            if win.chromeless() {
+                continue;
+            }
             win.bar = height;
             win.line = line;
             if win.restore.is_some() {
-                let (w, h) = (win.size.0, (work_h - height).max(60.0) as u32);
+                let (w, h) = (win.size.0, content_size(height, (0.0, work_h)).1);
                 if let Some(r) = self.resize(scene, id, w, h) {
                     replies.push(r);
                     continue;
@@ -462,9 +709,15 @@ impl Apps {
     }
 
     /// Window `window`'s title bar parts, which take its hover, pressed and active
-    /// states: the bar, its filler and the title.
-    pub fn title_parts(&self, window: u64) -> Option<[NodeId; 3]> {
-        self.windows.get(&window).map(|w| [w.parts.bar, w.parts.fill, w.parts.title])
+    /// states: the bar and the title.
+    pub fn title_parts(&self, window: u64) -> Option<[NodeId; 2]> {
+        self.windows.get(&window).map(|w| [w.parts.bar, w.parts.title])
+    }
+
+    /// Window `window`'s surface: its frame's background (`.window`), whose
+    /// `box-shadow` the frame casts, `:focus` while it's the active window.
+    pub fn surface(&self, window: u64) -> Option<NodeId> {
+        self.windows.get(&window).map(|w| w.parts.bg)
     }
 
     /// Window `window`'s app menu button.
@@ -483,22 +736,35 @@ impl Apps {
 
     /// The items window `window`'s app put in its app menu (its content area's
     /// `app_menu`).
-    pub fn menu_items(&self, scene: &Scene, window: u64) -> Vec<String> {
+    pub fn menu_items(&self, scene: &Scene, window: u64) -> Vec<MenuItem> {
         let Some(w) = self.windows.get(&window) else { return Vec::new() };
-        scene
-            .node(w.content)
-            .and_then(|n| n.props.get(APP_MENU))
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default()
+        menu_prop(scene.node(w.content).and_then(|n| n.props.get(APP_MENU)))
     }
 
     /// The event telling window `window`'s app that `item` was chosen from its
     /// app menu.
     pub fn menu_chosen(&self, window: u64, item: &str) -> Option<Reply> {
+        self.content_event(window, "menu", json!(item))
+    }
+
+    /// An event on window `window`'s content area.
+    fn content_event(&self, window: u64, event: &str, value: Value) -> Option<Reply> {
         let w = self.windows.get(&window)?;
-        let event = WindowEvent::Event { node: CONTENT, event: "menu".into(), value: Some(json!(item)) };
+        let event = WindowEvent::Event { node: CONTENT, event: event.into(), value: Some(value) };
         Some(Reply { request: w.request, event })
+    }
+
+    /// The event telling an app to do `action`, which `node` (a content area, or
+    /// a dialog) declares; for a held one, that it's to `begin` or `end` (`phase`).
+    pub fn action_event(&self, node: NodeId, action: &Action, phase: Option<&str>) -> Option<Reply> {
+        let mut value = json!({"id": action});
+        if let Some(phase) = phase {
+            value["phase"] = json!(phase);
+        }
+        match self.windows.iter().find(|(_, w)| w.content == node) {
+            Some((&window, _)) => self.content_event(window, "action", value),
+            None => self.event(node, "action", Some(value)),
+        }
     }
 
     /// The window whose app menu button was just clicked, for the desktop to open
@@ -583,45 +849,97 @@ impl Apps {
         self.next_window += 1;
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
-        let (bar, title_line) = (self.title_bar, self.title_line);
-        let (x, y) = self.place(w as f32, h as f32 + bar, screen);
-        let [frame, bg, bar_top, fill, line, title, close, max, min, menu, content, back] =
+        let widget = params.widget && !params.floating;
+        // Neither has a title bar; the parts are made, hidden, all the same.
+        let floating = params.floating || widget;
+        let (bar, title_line) =
+            if floating { (0.0, self.title_line) } else { (self.title_bar, self.title_line) };
+        // Where it goes is for its whole frame.
+        let size = frame_size(bar, (w as f32, h as f32));
+        let (x, y) = if widget {
+            match (params.x, params.y) {
+                (None, None) => {
+                    // New ones step down and left from the last, so none hides another.
+                    let n = 24 * (self.windows.values().filter(|w| w.widget).count() % 8) as i32;
+                    let (x, y) = widget_spot(None, None, size, screen, self.work.1);
+                    widget_spot(Some(x as i32 - n), Some(y as i32 + n), size, screen, self.work.1)
+                }
+                (x, y) => widget_spot(x, y, size, screen, self.work.1),
+            }
+        } else if floating {
+            floating_spot(size.0, screen)
+        } else {
+            self.place(size.0, size.1, screen)
+        };
+        let [frame, bg, title_bar, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
-        let parts = Parts { bg, bar: bar_top, fill, line, title, close, max, min, menu, back };
+        let parts = Parts { bg, bar: title_bar, line, title, close, max, min, menu, back };
         let titlebar = titlebar_class(self.candy_cane);
         // Where each part goes and how big it is comes after, from `frame_ops`.
         let ops = [
             create(
                 frame,
                 NodeKind::Group,
-                json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace}),
+                json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace,
+                       "floating": (floating && !widget).then_some(true), "desktop_widget": widget.then_some(true)}),
             ),
-            // The frame's border and corners come from the system sheet (`.window`).
+            // The frame's border, corners and shadows come from the system sheet
+            // (`.window`, and `.window:focus` while it's the active window).
             create(
                 bg,
                 NodeKind::Rect,
                 json!({"color": "$surface", "border_color": "$border", "class": "window"}),
             ),
             // The title bar, styled by the system sheet (`.titlebar`, with :hover,
-            // :pressed, and :focus while it's the active window): a rounded top,
-            // a filler squaring its bottom corners, and a line under it.
-            create(bar_top, NodeKind::Rect, json!({"x": 1, "y": 1, "class": titlebar})),
-            create(fill, NodeKind::Rect, json!({"x": 1, "radius": 0, "class": titlebar})),
-            create(line, NodeKind::Rect, json!({"x": 1, "h": 1, "class": "titlebar-line"})),
+            // :pressed, and :focus while it's the active window), whose radius
+            // rounds its top corners only, and a line under it.
+            create(
+                title_bar,
+                NodeKind::Rect,
+                json!({"x": FRAME_BORDER, "y": FRAME_BORDER, "class": titlebar, "_square_bottom": true, "hidden": floating}),
+            ),
+            create(
+                line,
+                NodeKind::Rect,
+                json!({"x": FRAME_BORDER, "h": 1, "class": "titlebar-line", "hidden": floating}),
+            ),
             // Behind the title: a backing that keeps it readable over candy-cane
             // stripes, hidden otherwise, and sized to the title once it's measured.
-            create(back, NodeKind::Rect, json!({"class": "candy-title-back", "hidden": !self.candy_cane})),
+            create(
+                back,
+                NodeKind::Rect,
+                json!({"class": "candy-title-back", "hidden": floating || !self.candy_cane}),
+            ),
             // Its font, and so the title bar's height, from the sheet (`.window-title`).
-            create(title, NodeKind::Text, json!({"text": params.title, "class": "window-title"})),
+            create(
+                title,
+                NodeKind::Text,
+                json!({"text": params.title, "class": "window-title", "hidden": floating}),
+            ),
             // Its buttons: all `.titlebar-button`, and each its own class as well.
-            create(close, NodeKind::Button, json!({"icon": "x", "class": "titlebar-button close-button"})),
-            create(max, NodeKind::Button, json!({"icon": "square", "class": "titlebar-button max-button"})),
-            create(min, NodeKind::Button, json!({"icon": "minus", "class": "titlebar-button min-button"})),
-            create(menu, NodeKind::Button, json!({"icon": "menu", "class": "titlebar-button menu-button"})),
+            create(
+                close,
+                NodeKind::Button,
+                json!({"icon": "x", "class": "titlebar-button close-button", "hidden": floating}),
+            ),
+            create(
+                max,
+                NodeKind::Button,
+                json!({"icon": "square", "class": "titlebar-button max-button", "hidden": floating}),
+            ),
+            create(
+                min,
+                NodeKind::Button,
+                json!({"icon": "minus", "class": "titlebar-button min-button", "hidden": floating}),
+            ),
+            create(
+                menu,
+                NodeKind::Button,
+                json!({"icon": "menu", "class": "titlebar-button menu-button", "hidden": floating}),
+            ),
             create(content, NodeKind::Group, json!({"clip": true})),
             insert(frame, bg),
-            insert(frame, bar_top),
-            insert(frame, fill),
+            insert(frame, title_bar),
             insert(frame, line),
             insert(frame, back),
             insert(frame, title),
@@ -649,7 +967,11 @@ impl Apps {
             title_width: None,
             size: (w, h),
             restore: None,
+            untiled: None,
             ids: HashMap::new(),
+            floating: floating && !widget,
+            widget,
+            kept: None,
         };
         scene.apply_all(frame_ops(&win));
         self.windows.insert(window, win);
@@ -662,27 +984,37 @@ impl Apps {
 
     /// Apply `commit` from `from`. Nothing is applied unless every op is valid.
     /// Returns the scene ids of the nodes to load: those it created, and images
-    /// given another blob (a card turned face up), whose new picture is fetched.
+    /// given another blob (a card turned face up), whose new picture is fetched;
+    /// and the mistakes in the sheets it gave nodes, each left out as in a browser.
     pub fn commit(
         &mut self,
         scene: &mut Scene,
         from: &Sender,
         commit: Commit,
-    ) -> Result<Vec<NodeId>, String> {
+    ) -> Result<(Vec<NodeId>, Vec<NodeStyleErrors>), String> {
         let Some(w) = self.windows.get(&commit.window) else {
             return Err(format!("no window {}", commit.window));
         };
         if &w.owner != from {
             return Err(format!("window {} belongs to another connection", commit.window));
         }
+        let content = w.content;
+        let mut title = None;
         let mut ops = Vec::with_capacity(commit.ops.len());
         let mut listens = Vec::new();
         let mut asked = Vec::new();
         let mut result = Ok(());
         let mut created = Vec::new();
+        let mut styled: Vec<(NodeId, Option<String>)> = Vec::new();
         for op in commit.ops {
             match self.translate(commit.window, op) {
                 Ok(Translated::Op(mut op)) => {
+                    // The window's title is its frame's, not the content area's.
+                    if let SceneOp::Set { id, props } = &mut op
+                        && *id == content
+                    {
+                        title = props.remove(TITLE).or(title);
+                    }
                     // Path data is parsed now, so bad data is refused with why.
                     let path_data = match &op {
                         SceneOp::Create { kind: NodeKind::Path, props, .. } => props.get("d"),
@@ -703,8 +1035,60 @@ impl Apps {
                             break;
                         }
                     }
+                    // And a gradient it's filled or stroked with.
+                    let paints = match &op {
+                        SceneOp::Create { kind: NodeKind::Path, props, .. } => Some(props),
+                        SceneOp::Set { id, props }
+                            if scene.node(*id).map(|n| n.kind) == Some(NodeKind::Path) =>
+                        {
+                            Some(props)
+                        }
+                        _ => None,
+                    };
+                    let bad = ["fill", "stroke"].into_iter().find_map(|k| {
+                        let e = crate::css_gradient::prop(paints?.get(k)?.as_str()?).err()?;
+                        Some(format!("path: {k}: {e}"))
+                    });
+                    if let Some(e) = bad {
+                        result = Err(e);
+                        break;
+                    }
+                    // And a group's effects.
+                    let effects = match &op {
+                        SceneOp::Create { kind: NodeKind::Group, props, .. } => Some(props),
+                        SceneOp::Set { id, props }
+                            if scene.node(*id).map(|n| n.kind) == Some(NodeKind::Group) =>
+                        {
+                            Some(props)
+                        }
+                        _ => None,
+                    };
+                    if let Some(Err(e)) = effects.map(crate::groups::check) {
+                        result = Err(e);
+                        break;
+                    }
+                    // A node's own sheet is kept with the scene's, not in its props.
+                    if let SceneOp::Create { id, props, .. } | SceneOp::Set { id, props } = &mut op
+                        && let Some(v) = props.remove("style")
+                    {
+                        match v {
+                            Value::String(css) => styled.push((*id, Some(css))),
+                            Value::Null => styled.push((*id, None)),
+                            _ => {
+                                result = Err("a node's style is a style sheet's text".to_owned());
+                                break;
+                            }
+                        }
+                    }
                     match &mut op {
-                        SceneOp::Create { id, .. } => created.push(*id),
+                        SceneOp::Create { id, kind, props } => {
+                            created.push(*id);
+                            if *kind == NodeKind::Html
+                                && let Some(v) = props.remove("find")
+                            {
+                                asked.push((*id, find_asked(&v)));
+                            }
+                        }
                         SceneOp::Set { id, props } => {
                             let kind = scene.node(*id).map(|n| n.kind);
                             let fetches = match kind {
@@ -718,7 +1102,10 @@ impl Apps {
                             if fetches && !created.contains(id) {
                                 created.push(*id);
                             }
-                            for held in ["_value", "_selected", "_view"] {
+                            if props.contains_key("_selected") {
+                                self.forget_old_selections(*id);
+                            }
+                            for held in ["_value", "_selected", "_view", "_points"] {
                                 if let Some(v) = props.get(held).cloned()
                                     && self.is_echo(*id, &v)
                                 {
@@ -750,6 +1137,11 @@ impl Apps {
                                     }
                                 }
                             }
+                            if kind == Some(NodeKind::Html)
+                                && let Some(v) = props.remove("find")
+                            {
+                                asked.push((*id, find_asked(&v)));
+                            }
                             if props.remove("focus") == Some(Value::Bool(true)) {
                                 asked.push((*id, Asked::Focus));
                             }
@@ -776,8 +1168,16 @@ impl Apps {
                 }
             }
         }
+        if result.is_ok() && styled.iter().any(|(_, css)| css.is_some()) {
+            result = self.room_for_styles(scene, commit.window, &styled);
+        }
+        let mut mistakes = Vec::new();
         if result.is_ok() {
             scene.apply_all(ops);
+            if let Some(title) = title {
+                self.retitle(scene, commit.window, title);
+            }
+            mistakes = self.style_nodes(scene, commit.window, styled);
             let w = &self.windows[&commit.window];
             for (&app_id, &global) in &w.ids {
                 self.owners.insert(global, (commit.window, app_id));
@@ -803,6 +1203,21 @@ impl Apps {
                 } else {
                     self.states.remove(&global);
                 }
+                if events.iter().any(|e| e == "track") {
+                    self.tracks.insert(global);
+                } else {
+                    self.tracks.remove(&global);
+                }
+                if events.iter().any(|e| e == "secondary") {
+                    self.secondaries.insert(global);
+                } else {
+                    self.secondaries.remove(&global);
+                }
+                if events.iter().any(|e| e == "hover") {
+                    self.hovers.insert(global);
+                } else {
+                    self.hovers.remove(&global);
+                }
                 let clips: Vec<String> =
                     events.iter().filter(|e| CLIP_EVENTS.contains(&e.as_str())).cloned().collect();
                 if clips.is_empty() {
@@ -816,7 +1231,77 @@ impl Apps {
         // Forget ids whose nodes are gone: destroyed, or allocated by a commit that
         // was refused.
         self.prune(scene, commit.window);
-        result.map(|()| created)
+        result.map(|()| (created, mistakes))
+    }
+
+    /// Call window `window` `title` from now on: in its title bar, and wherever
+    /// windows are listed.
+    fn retitle(&mut self, scene: &mut Scene, window: u64, title: Value) {
+        let Some(win) = self.windows.get_mut(&window) else { return };
+        // Measured again when it's next drawn, for its backing.
+        win.title_width = None;
+        self.retitled = true;
+        scene.apply_all([
+            set(win.frame, json!({ "title": title })),
+            set(win.parts.title, json!({ "text": title })),
+        ]);
+    }
+
+    /// Whether a window was retitled since this was last asked.
+    pub fn take_retitled(&mut self) -> bool {
+        std::mem::take(&mut self.retitled)
+    }
+
+    /// Refuse a commit giving nodes sheets if that would leave window `window` with
+    /// more than [`MAX_NODE_STYLES`].
+    fn room_for_styles(
+        &self,
+        scene: &Scene,
+        window: u64,
+        styled: &[(NodeId, Option<String>)],
+    ) -> Result<(), String> {
+        let mut with: HashSet<NodeId> =
+            self.windows[&window].ids.values().copied().filter(|&id| scene.has_node_style(id)).collect();
+        for (id, css) in styled {
+            match css {
+                Some(_) => with.insert(*id),
+                None => with.remove(id),
+            };
+        }
+        if with.len() > MAX_NODE_STYLES {
+            return Err(format!("a window holds at most {MAX_NODE_STYLES} nodes with a style of their own"));
+        }
+        Ok(())
+    }
+
+    /// Give nodes of window `window` their own sheets (or take them away), and
+    /// return the mistakes in each, by the app's id for the node.
+    fn style_nodes(
+        &self,
+        scene: &mut Scene,
+        window: u64,
+        styled: Vec<(NodeId, Option<String>)>,
+    ) -> Vec<NodeStyleErrors> {
+        let mut out = Vec::new();
+        for (id, css) in styled {
+            // Destroyed by a later op of the same commit.
+            if scene.node(id).is_none() {
+                continue;
+            }
+            let Some(css) = css else {
+                scene.set_node_style(id, None);
+                continue;
+            };
+            let parsed = crate::style::Sheet::parse(&css);
+            let app_id = self.windows[&window].ids.iter().find(|(_, g)| **g == id).map(|(a, _)| *a);
+            if let Some(node) = app_id
+                && !parsed.errors.is_empty()
+            {
+                out.push(NodeStyleErrors { node, errors: parsed.errors.iter().map(Into::into).collect() });
+            }
+            scene.set_node_style(id, Some(std::sync::Arc::new(parsed.sheet)));
+        }
+        out
     }
 
     fn translate(&mut self, window: u64, op: SceneOp) -> Result<Translated, String> {
@@ -829,7 +1314,7 @@ impl Apps {
             }
         };
         // Only `insert` and `remove` may name the content area, as the parent, and
-        // `set` its app menu (see `content_props`).
+        // `set` its title, app menu and actions (see `content_props`).
         let own = |w: &Window, id: NodeId| -> Result<NodeId, String> {
             if id <= CONTENT {
                 return Err(format!("node {id} is the window's; use ids above {CONTENT}"));
@@ -853,23 +1338,29 @@ impl Apps {
                         g
                     }
                 };
+                check_actions(&props)?;
                 SceneOp::Create { id: global, kind, props: app_props(props) }
             }
             SceneOp::Set { id: CONTENT, props } => {
                 SceneOp::Set { id: w.content, props: content_props(props)? }
             }
             SceneOp::Set { id, props } => {
+                check_actions(&props)?;
                 // An app setting a widget's value replaces what the user typed there.
                 let mut p = app_props(props);
                 if let Some(v) = p.get("value").cloned() {
                     p.insert("_value".into(), v);
                 }
-                // So does setting a list's selected rows replace the user's
-                // selection, and new columns any widths dragged since.
+                // So does setting a list's selected rows, or a canvas's selected
+                // objects, replace the user's selection, and new columns any widths dragged since.
                 if let Some(v) = p.get("selected").cloned() {
                     p.insert("_selected".into(), v);
                 }
-                // And a canvas's view the pan and zoom since.
+                // And what a canvas shows the points of.
+                if let Some(v) = p.get("points").cloned() {
+                    p.insert("_points".into(), v);
+                }
+                // And its view the pan and zoom since.
                 if let Some(v) = p.get("view").cloned() {
                     p.insert("_view".into(), v);
                 }
@@ -908,12 +1399,20 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
+        self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
     }
 
     /// Whether `node`'s app listens for its `key` events.
     pub fn listens_for_key(&self, node: NodeId) -> bool {
         self.keys.contains(&node)
+    }
+
+    /// Whether `node`'s app listens for its clicks.
+    pub fn listens_for_click(&self, node: NodeId) -> bool {
+        matches!(self.targets.get(&node), Some(Target::Node(..)))
     }
 
     /// Whether `node`'s app listens for its `select` events.
@@ -932,6 +1431,16 @@ impl Apps {
         self.states.contains(&node)
     }
 
+    /// Whether `node`'s app listens for its `secondary` events.
+    pub fn listens_for_secondary(&self, node: NodeId) -> bool {
+        self.secondaries.contains(&node)
+    }
+
+    /// Whether `node`'s app listens for its `hover` events.
+    pub fn listens_for_hover(&self, node: NodeId) -> bool {
+        self.hovers.contains(&node)
+    }
+
     /// What apps asked of their widgets since this was last called, in order.
     pub fn take_asked(&mut self) -> Vec<(NodeId, Asked)> {
         std::mem::take(&mut self.asked)
@@ -948,6 +1457,9 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.tracks.retain(|g| scene.node(*g).is_some());
+        self.secondaries.retain(|g| scene.node(*g).is_some());
+        self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;
@@ -980,6 +1492,23 @@ impl Apps {
         true
     }
 
+    /// The node that hears a press at (`x`, `y`) in `window` as a `track`: the
+    /// topmost that listens for those, unless one that clicks is over it.
+    pub fn track_at(
+        &self,
+        scene: &Scene,
+        window: NodeId,
+        x: f32,
+        y: f32,
+        allow: impl Fn(NodeId) -> bool,
+    ) -> Option<NodeId> {
+        scene
+            .hit(window, x, y, |id| {
+                (self.tracks.contains(&id) || self.targets.contains_key(&id)) && allow(id)
+            })
+            .filter(|n| self.tracks.contains(n))
+    }
+
     /// Whether scene node `node` is one of an app's own.
     pub fn owns(&self, node: NodeId) -> bool {
         self.owners.contains_key(&node)
@@ -1005,6 +1534,54 @@ impl Apps {
     /// The frame of the window app request `request` opened, if it's open.
     pub fn frame_of_request(&self, request: u64) -> Option<NodeId> {
         self.by_request.get(&request).and_then(|w| self.windows.get(w)).map(|w| w.frame)
+    }
+
+    /// The window whose close button was just clicked, for the desktop to ask its app.
+    pub fn take_close(&mut self) -> Option<u64> {
+        self.close.take()
+    }
+
+    /// Ask window `window`'s app to close it, or to quit.
+    pub fn close_event(&self, window: u64, quit: bool) -> Option<Reply> {
+        let w = self.windows.get(&window)?;
+        Some(Reply { request: w.request, event: WindowEvent::Close { quit } })
+    }
+
+    /// The request that opened window `window`.
+    pub fn request_of(&self, window: u64) -> Option<u64> {
+        self.windows.get(&window).map(|w| w.request)
+    }
+
+    /// Whether `from` opened window `window`.
+    pub fn owned_by(&self, window: u64, from: &Sender) -> bool {
+        self.windows.get(&window).is_some_and(|w| &w.owner == from)
+    }
+
+    /// What window `window` keeps.
+    pub fn kept(&self, window: u64) -> Option<String> {
+        self.windows.get(&window)?.kept.clone()
+    }
+
+    /// Keep `state` with `window`, for after a restart.
+    pub fn keep(&mut self, window: u64, state: Option<String>) {
+        if let Some(w) = self.windows.get_mut(&window) {
+            w.kept = state;
+        }
+    }
+
+    /// The app session runs that opened window `window`: None for a tool's, or
+    /// an app's run by hand, whatever it says it is.
+    pub fn session_app(&self, window: u64) -> Option<String> {
+        match &self.windows.get(&window)?.owner {
+            Sender::App { app, .. } => Some(app.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every window of the app that opened `window`, that one included.
+    pub fn windows_with(&self, window: u64) -> Vec<u64> {
+        let Some(of) = self.windows.get(&window).map(|w| &w.owner) else { return Vec::new() };
+        self.windows.iter().filter(|(_, w)| &w.owner == of).map(|(id, _)| *id).collect()
     }
 
     /// Tell window `window`'s app it's hidden (minimized) or shown again.
@@ -1054,8 +1631,11 @@ impl Apps {
     }
 
     /// The pointer came up at (`x`, `y`). If it's still over the node it went down
-    /// on, that's a click: returns the event for the app.
-    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32) -> Option<Reply> {
+    /// on, that's a click: returns the event for the app. The event's value says
+    /// which of `held` were (`{mod: true}`), so a click can do more (open a
+    /// document in a new window): `mod` is Mod or Sys, and the others are
+    /// [`protocol::keymap::PointerMods`].
+    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, held: &[&str]) -> Option<Reply> {
         let node = self.pressed.take()?;
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
@@ -1067,9 +1647,14 @@ impl Apps {
         scene.hit(w.frame, x, y, |id| id == node)?;
         let event = match target {
             Target::Node(_, app_id) => {
-                WindowEvent::Event { node: app_id, event: "click".into(), value: None }
+                let held = held.iter().map(|&name| (name.to_owned(), Value::Bool(true)));
+                let value = Some(held.collect::<Props>()).filter(|v| !v.is_empty()).map(Value::Object);
+                WindowEvent::Event { node: app_id, event: "click".into(), value }
             }
-            Target::Close(_) => WindowEvent::Close,
+            Target::Close(window) => {
+                self.close = Some(window);
+                return None;
+            }
             Target::Max(window) => {
                 self.maximize = Some(window);
                 return None;
@@ -1084,6 +1669,16 @@ impl Apps {
             }
         };
         Some(Reply { request: w.request, event })
+    }
+
+    /// A new scene node for a picture of node `of`, seen as the same app's (so it
+    /// may show what that one does). The app never hears of it.
+    pub fn stand_in(&mut self, of: NodeId) -> NodeId {
+        let id = self.alloc();
+        if let Some(&owner) = self.owners.get(&of) {
+            self.owners.insert(id, owner);
+        }
+        id
     }
 
     fn alloc(&mut self) -> NodeId {
@@ -1109,9 +1704,18 @@ fn app_props(mut p: Props) -> Props {
 /// The ops that put window `win`'s frame parts where its size and title bar
 /// height say, and size its frame and content area.
 fn frame_ops(win: &Window) -> Vec<SceneOp> {
-    let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
+    let (w, h) = (win.size.0 as f32, win.size.1 as f32);
+    let (fw, fh) = win.frame_size();
     let bar = win.bar;
-    let fh = h + bar;
+    let content = json!({"x": FRAME_BORDER, "y": content_top(bar), "w": w, "h": h});
+    if win.chromeless() {
+        // No title bar: the frame is its border around the content.
+        return vec![
+            set(win.frame, json!({"w": fw, "h": fh, "title_height": 0})),
+            set(win.parts.bg, json!({"w": fw, "h": fh})),
+            set(win.content, content),
+        ];
+    }
     let l = BarLayout::new(bar, win.line, fw);
     let p = &win.parts;
     let (tx, ty, tw, th) = l.title;
@@ -1121,9 +1725,8 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     vec![
         set(win.frame, json!({"w": fw, "h": fh, "title_height": bar})),
         set(p.bg, json!({"w": fw, "h": fh})),
-        set(p.bar, json!({"w": fw - 2.0, "h": bar - 1.0})),
-        set(p.fill, json!({"y": bar / 2.0, "w": fw - 2.0, "h": bar / 2.0})),
-        set(p.line, json!({"y": bar - 1.0, "w": fw - 2.0})),
+        set(p.bar, json!({"w": w, "h": bar - FRAME_BORDER})),
+        set(p.line, json!({"y": bar - 1.0, "w": w})),
         set(
             p.back,
             json!({"x": tx - BACK_PAD.0, "y": ty - BACK_PAD.1, "w": back_width(win.title_width.unwrap_or(0.0), tw),
@@ -1134,23 +1737,67 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
         set(p.max, button(l.max_x, 11.0)),
         set(p.min, button(l.min_x, 13.0)),
         set(p.menu, button(l.menu_x, 13.0)),
-        set(win.content, json!({"y": bar, "w": fw, "h": h})),
+        set(win.content, content),
     ]
 }
 
 /// The props an app sets on its content area: only its app menu, a list of
-/// labels (or null for none).
+/// labels and actions, and the actions it does (or null for none).
 fn content_props(p: Props) -> Result<Props, String> {
     for (k, v) in &p {
-        if k != APP_MENU {
-            return Err(format!("node {CONTENT} is the window's; only {APP_MENU} can be set on it"));
-        }
-        let labels = v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(Value::is_string));
-        if !(v.is_null() || labels) {
-            return Err(format!("{APP_MENU} is a list of at most 64 labels"));
+        match k.as_str() {
+            ACTIONS => {}
+            TITLE if v.is_string() => {}
+            TITLE => return Err(format!("{TITLE} is a string")),
+            APP_MENU => {
+                let items = v.as_array().is_some_and(|a| {
+                    a.len() <= MAX_MENU_ITEMS && a.iter().all(|i| MenuItem::deserialize(i).is_ok())
+                });
+                if !(v.is_null() || items) {
+                    return Err(format!(
+                        "{APP_MENU} is a list of at most {MAX_MENU_ITEMS} labels and {{\"action\": id}} items"
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "node {CONTENT} is the window's; only {TITLE}, {APP_MENU} and {ACTIONS} can be set on it"
+                ));
+            }
         }
     }
+    check_actions(&p)?;
     Ok(p)
+}
+
+/// Whether a node's `actions`, if it has any, are ones an app may do.
+fn check_actions(p: &Props) -> Result<(), String> {
+    let Some(v) = p.get(ACTIONS).filter(|v| !v.is_null()) else { return Ok(()) };
+    let actions = Vec::<AppAction>::deserialize(v).map_err(|e| format!("{ACTIONS}: {e}"))?;
+    if actions.len() > MAX_ACTIONS {
+        return Err(format!("{ACTIONS} is a list of at most {MAX_ACTIONS}"));
+    }
+    if let Some(a) = actions.iter().find(|a| a.held && !matches!(a.id, Action::App(_))) {
+        return Err(format!("{ACTIONS}: {} can't be held: only an app's own actions can", a.id));
+    }
+    match actions.iter().find(|a| !a.id.kind().is_apps()) {
+        Some(a) => Err(format!("{ACTIONS}: {} is the system's, not an app's to do", a.id)),
+        None => Ok(()),
+    }
+}
+
+/// Where a desktop widget `size` big goes: at (`x`, `y`) if given, kept on a
+/// `screen`-sized desktop below `top` (the top bar), so one placed on a larger
+/// display comes back where it can be seen; or else near the top right.
+fn widget_spot(x: Option<i32>, y: Option<i32>, size: (f32, f32), screen: (f32, f32), top: f32) -> (f32, f32) {
+    let x = x.map_or(screen.0 - size.0 - MARGIN, |x| x as f32);
+    let y = y.map_or(top + MARGIN / 2.0, |y| y as f32);
+    (x.min(screen.0 - size.0).max(0.0).round(), y.min(screen.1 - size.1).max(top).round())
+}
+
+/// A floating window `w` wide: centred across the screen, a fifth of the way down.
+fn floating_spot(w: f32, screen: (f32, f32)) -> (f32, f32) {
+    (((screen.0 - w) / 2.0).max(0.0).round(), (screen.1 / 5.0).round())
 }
 
 fn set(id: NodeId, v: Value) -> SceneOp {
@@ -1169,6 +1816,15 @@ fn insert(parent: NodeId, child: NodeId) -> SceneOp {
     SceneOp::Insert { parent, child, index: usize::MAX }
 }
 
+/// What an html node's `find` asks: `{"text": ..., "at": n}`, or `null` to stop.
+fn find_asked(v: &Value) -> Asked {
+    let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+    // Long enough for any phrase; past that it's not a search.
+    let text: String = text.chars().take(200).collect();
+    let at = v.get("at").and_then(Value::as_u64).unwrap_or(0) as usize;
+    Asked::Find { text, at }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1184,6 +1840,10 @@ mod tests {
             height: Some(200),
             style: None,
             app: None,
+            floating: false,
+            widget: false,
+            x: None,
+            y: None,
         };
         match apps.open(scene, owner, request, &params, (1280.0, 800.0)).event {
             WindowEvent::Opened { window, width, height, .. } => {
@@ -1244,7 +1904,7 @@ mod tests {
         assert!(apps.press(&mut scene, frame, bx, by));
         let pressed = apps.windows[&w].ids[&4];
         assert_eq!(scene.node(pressed).unwrap().props["pressed"], true);
-        let reply = apps.release(&mut scene, bx, by).unwrap();
+        let reply = apps.release(&mut scene, bx, by, &[]).unwrap();
         assert_eq!(
             reply,
             Reply { request: 77, event: WindowEvent::Event { node: 4, event: "click".into(), value: None } }
@@ -1258,7 +1918,7 @@ mod tests {
 
         // A press dragged off the button before release is no click.
         assert!(apps.press(&mut scene, frame, bx, by));
-        assert_eq!(apps.release(&mut scene, 1.0, 1.0), None);
+        assert_eq!(apps.release(&mut scene, 1.0, 1.0, &[]), None);
         // Pressing the label (which doesn't listen) is no press at all.
         let label = apps.windows[&w].ids[&3];
         let list = scene.draw_list();
@@ -1278,13 +1938,14 @@ mod tests {
         // The close button is at the title bar's left end.
         let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
-        assert_eq!(apps.release(&mut scene, cx, cy), Some(Reply { request: 9, event: WindowEvent::Close }));
+        assert_eq!(apps.release(&mut scene, cx, cy, &[]), None);
+        assert!(apps.take_close().is_some());
         assert!(scene.node(frame).is_some(), "the app decides");
 
         let before = scene.len();
         assert!(apps.close_request(&mut scene, 9));
         assert!(scene.node(frame).is_none());
-        assert_eq!(before - scene.len(), 12 + 3, "the frame's twelve nodes and the app's three");
+        assert_eq!(before - scene.len(), 11 + 3, "the frame's eleven nodes and the app's three");
         assert!(apps.is_empty() && apps.targets.is_empty() && apps.owners.is_empty());
         assert!(!apps.close_request(&mut scene, 9));
     }
@@ -1366,6 +2027,10 @@ mod tests {
                 height: Some(200),
                 style: None,
                 app: None,
+                floating: false,
+                widget: false,
+                x: None,
+                y: None,
             };
             apps.open(scene, app(n), n, &p, (1000.0, 700.0));
             let w = apps.windows.values().max_by_key(|w| w.frame).unwrap();
@@ -1373,12 +2038,12 @@ mod tests {
             (r.x, r.y)
         };
         assert_eq!(spot(&mut apps, &mut scene, 1), (60.0, 60.0));
-        assert_eq!(spot(&mut apps, &mut scene, 2), (384.0, 60.0), "beside the first");
-        assert_eq!(spot(&mut apps, &mut scene, 3), (60.0, 320.0), "a new row: 60 + 236 tall + 24");
-        assert_eq!(spot(&mut apps, &mut scene, 4), (384.0, 320.0));
+        assert_eq!(spot(&mut apps, &mut scene, 2), (386.0, 60.0), "beside the first, its border too");
+        assert_eq!(spot(&mut apps, &mut scene, 3), (60.0, 321.0), "a new row: 60 + 237 tall + 24");
+        assert_eq!(spot(&mut apps, &mut scene, 4), (386.0, 321.0));
         let (x, y) = spot(&mut apps, &mut scene, 5);
         assert!(
-            x >= 0.0 && y >= 0.0 && x + 300.0 <= 1000.0 && y + 236.0 <= 700.0,
+            x >= 0.0 && y >= 0.0 && x + 302.0 <= 1000.0 && y + 237.0 <= 700.0,
             "full: cascaded on screen ({x}, {y})"
         );
     }
@@ -1393,7 +2058,7 @@ mod tests {
         assert_eq!(reply, Reply { request: 3, event: WindowEvent::Resized { width: 500, height: 320 } });
         assert!(apps.resize(&mut scene, w, 500, 320).is_none(), "no change, no event");
         let frame = apps.windows[&w].frame;
-        assert_eq!(scene.local_rect(frame).unwrap().w, 500.0);
+        assert_eq!(scene.local_rect(frame).unwrap().w, 502.0, "and its border each side");
         // The content reflows: the app's stack fills the new size.
         lay(&mut scene);
         let stack = apps.windows[&w].ids[&2];
@@ -1402,7 +2067,7 @@ mod tests {
         apps.set_work_area(0.0, 30.0, 1280.0, 770.0);
         let before = scene.local_rect(frame).unwrap();
         let max = apps.toggle_maximize(&mut scene, w).unwrap();
-        assert_eq!(max.event, WindowEvent::Resized { width: 1280, height: 770 - 36 });
+        assert_eq!(max.event, WindowEvent::Resized { width: 1278, height: 770 - 36 - 1 });
         assert_eq!((scene.local_rect(frame).unwrap().x, scene.local_rect(frame).unwrap().y), (0.0, 30.0));
         apps.toggle_maximize(&mut scene, w).unwrap();
         assert_eq!(scene.local_rect(frame).unwrap(), before, "put back where it was");
@@ -1413,7 +2078,7 @@ mod tests {
         let mut scene = Scene::new();
         let mut apps = Apps::new();
         let w = open(&mut apps, &mut scene, app(5), 8);
-        let created = apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
+        let (created, _) = apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
         assert_eq!(created.len(), 3);
         let label = apps.windows[&w].ids[&3];
         let reply = apps.event(label, "change", Some(json!(true))).unwrap();

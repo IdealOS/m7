@@ -1,0 +1,7 @@
+{
+  "docs": [
+    { "type": "Widget", "data": { "app": "org.idealos.widgets", "kind": "tasks", "x": 40, "y": 60 } },
+    { "type": "Todo", "data": { "title": "Water the plants", "when": "2026-01-01" } },
+    { "type": "Todo", "data": { "title": "Call the dentist", "when": "2026-01-01" } }
+  ]
+}

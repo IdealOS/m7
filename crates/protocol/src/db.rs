@@ -59,8 +59,10 @@ pub const SERVICE: &str = "db";
 /// | `get`    | [`IdParams`]     | [`Doc`]        |
 /// | `update` | [`UpdateParams`] | [`Doc`]        |
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
+/// | `erase`  | [`EraseParams`]  | [`EraseResult`]: documents gone for good, with their files |
 /// | `query`  | [`Query`]        | [`DocsResult`] |
-/// | `search` | [`SearchParams`] | [`DocsResult`] |
+/// | `search` | [`SearchParams`] | [`SearchResult`] |
+/// | `find`   | [`FindParams`]   | [`FindResult`]: type-ahead hits, small enough for every keystroke |
 /// | `history` | [`IdParams`]    | [`HistoryResult`] |
 /// | `at`     | [`AtParams`]     | [`AtResult`]   |
 /// | `changes` | [`ChangesParams`] | [`ChangesResult`] |
@@ -72,9 +74,9 @@ pub const SERVICE: &str = "db";
 /// | `types`   | none            | [`TypesResult`] |
 /// | `stats`   | none            | [`StatsResult`] |
 /// | `usage`   | [`UsageParams`] | [`UsageResult`]: how many documents of each type, and their bytes |
-/// | `snapshot` | none           | [`SnapshotInfo`] |
-/// | `snapshots` | none          | [`SnapshotsResult`] |
-/// | `restore` | [`RestoreParams`] | [`RestoreResult`] |
+/// | `restore_points` | none     | [`RestorePointsResult`] |
+/// | `take_restore_point` | none | [`TakeRestorePointResult`] |
+/// | `go_back` | [`GoBackParams`] | [`GoBackResult`] |
 /// | `put_blob` | one descriptor | [`BlobInfo`] |
 /// | `get_blob` | [`HashParams`] | [`BlobInfo`] and one descriptor |
 /// | `blob_info` | [`HashParams`] | [`BlobInfo`] |
@@ -83,6 +85,7 @@ pub const SERVICE: &str = "db";
 /// | `compact` | none            | [`CompactResult`] |
 /// | `trim`    | [`TrimParams`]  | [`TrimResult`] |
 /// | `vacuum`  | none            | [`VacuumResult`] |
+/// | `bodies`  | [`BodiesParams`] | [`BodiesResult`] (system services) |
 /// | `cache_blob` | [`CacheBlobParams`] | null |
 /// | `cache_usage` | none        | [`CacheUsageResult`] |
 /// | `clear_cache` | none        | [`CacheUsageResult`]: what was let go |
@@ -104,16 +107,34 @@ pub const SERVICE: &str = "db";
 /// for. `missing_blobs` says which of some hashes aren't stored any more, so an
 /// app can tell a picture was let go and ask for it again.
 ///
+/// `delete` keeps a document's history, so it can be undone, and with it the
+/// blobs it uses. `erase` can't be undone: the documents go, live or already
+/// deleted, with every version, their copies in this device's restore points, and
+/// the blobs nothing else needs. An app may erase what it may delete; of deleted
+/// documents, those it made or whose type it may change all of. A type this device
+/// syncs is refused, since other devices would never hear of it.
+///
 /// `compact`, `trim` and `vacuum` are for system services and tools only; an app
 /// may `pin` versions of documents it may change. dbd compacts history once a day
-/// by itself; `compact` runs it now.
+/// by itself; `compact` runs it now. Before that, either way, it erases the mail
+/// documents ([`crate::mail::TYPES`]) deleted over a week ago, which can't be undone.
 ///
 /// Neither frees the space documents take: Loro keeps every value a document
 /// ever held, and a deleted document keeps its state. `trim` does, for the
 /// documents it matches: it drops their history (and any fields it's told to),
 /// keeping only their current state, a batch at a time. Then `vacuum` gives the
 /// freed space back to the file system by rewriting the database file, which
-/// stops every other request until it's done (minutes, for gigabytes).
+/// stops every other request until it's done (minutes, for gigabytes). It fails,
+/// changing nothing, without room for the copy or if the copy isn't right. A file
+/// it has rewritten shrinks by itself later: after the daily compaction dbd gives
+/// back pages freed since, a few at a time.
+///
+/// `bodies` says whether documents' large fields (`x-bodies` in a type's schema: an
+/// email's text and page tree) are kept in the JSON copy that queries read or
+/// compressed in a table of their own, and changes which. dbd then moves the ones
+/// there are in the background, over minutes, going on after a restart. No answer
+/// changes either way. An older system can't open a database with bodies apart
+/// until they've been moved back.
 ///
 /// `put_blob` stores the contents of a regular file (or memfd) passed with the
 /// request, and `get_blob` answers with a read-only descriptor for the blob.
@@ -127,8 +148,10 @@ pub mod method {
     pub const GET: &str = "get";
     pub const UPDATE: &str = "update";
     pub const DELETE: &str = "delete";
+    pub const ERASE: &str = "erase";
     pub const QUERY: &str = "query";
     pub const SEARCH: &str = "search";
+    pub const FIND: &str = "find";
     pub const HISTORY: &str = "history";
     pub const AT: &str = "at";
     pub const CHANGES: &str = "changes";
@@ -140,9 +163,9 @@ pub mod method {
     pub const TYPES: &str = "types";
     pub const STATS: &str = "stats";
     pub const USAGE: &str = "usage";
-    pub const SNAPSHOT: &str = "snapshot";
-    pub const SNAPSHOTS: &str = "snapshots";
-    pub const RESTORE: &str = "restore";
+    pub const RESTORE_POINTS: &str = "restore_points";
+    pub const TAKE_RESTORE_POINT: &str = "take_restore_point";
+    pub const GO_BACK: &str = "go_back";
     pub const PUT_BLOB: &str = "put_blob";
     pub const GET_BLOB: &str = "get_blob";
     pub const BLOB_INFO: &str = "blob_info";
@@ -151,10 +174,16 @@ pub mod method {
     pub const COMPACT: &str = "compact";
     pub const TRIM: &str = "trim";
     pub const VACUUM: &str = "vacuum";
+    pub const BODIES: &str = "bodies";
     pub const CACHE_BLOB: &str = "cache_blob";
     pub const CACHE_USAGE: &str = "cache_usage";
     pub const CLEAR_CACHE: &str = "clear_cache";
     pub const MISSING_BLOBS: &str = "missing_blobs";
+    /// Params [`super::SqlParams`]. [`super::SqlResult`]: a read-only SQLite
+    /// query over the views `emails`, `contacts` and `tracks` (the tables the
+    /// on-device model writes SQL for; see `crates/db/src/sql.rs`). An app may
+    /// read a view only if it may read every document of its type.
+    pub const SQL: &str = "sql";
     pub const SYNC_TYPES: &str = "sync_types";
     pub const SET_SYNC_TYPES: &str = "set_sync_types";
     pub const SYNC_OUTGOING: &str = "sync_outgoing";
@@ -168,6 +197,7 @@ pub const VIEW_AS_METHODS: &[&str] = &[
     method::QUERY,
     method::GET,
     method::SEARCH,
+    method::FIND,
     method::HISTORY,
     method::AT,
     method::DIFF,
@@ -201,11 +231,64 @@ pub struct CreateParams {
     pub change_set: Option<i64>,
 }
 
+/// The most rows [`method::SQL`] answers, and how many unless asked.
+pub const MAX_SQL_ROWS: u32 = 1000;
+pub const DEFAULT_SQL_ROWS: u32 = 200;
+
+/// Params of `sql`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SqlParams {
+    pub sql: String,
+    /// At most this many rows ([`DEFAULT_SQL_ROWS`], at most [`MAX_SQL_ROWS`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// What `sql` found: its columns, and a row of values for each match.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SqlResult {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Value>>,
+    /// There were more rows than the limit.
+    pub truncated: bool,
+}
+
 /// Params of `get` and `delete`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IdParams {
     pub id: String,
+}
+
+/// The most documents one `erase` takes.
+pub const MAX_ERASE: usize = 1000;
+
+/// Params of `erase`: documents to remove for good, live or already deleted, at
+/// most [`MAX_ERASE`]. All of them go, or none if one can't.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct EraseParams {
+    pub ids: Vec<String>,
+    /// Change nothing, and answer with what erasing them now would free.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dry_run: bool,
+}
+
+/// Result of `erase`: what went, or would.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct EraseResult {
+    pub docs: u64,
+    /// Bytes freed inside the database and restore points, for other documents to
+    /// use: the files keep their size.
+    pub bytes: u64,
+    /// Blob files deleted, and their bytes, free on the disk.
+    pub blobs: u64,
+    pub blob_bytes: u64,
 }
 
 /// Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set
@@ -233,9 +316,90 @@ pub struct SearchParams {
     /// At most this many (default 100, at most 10,000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// The top-level fields of each document to return in the hit's `data` (none
+    /// when empty: a title and a snippet are enough to list it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
 }
 
-/// Result of `query` and `search`.
+/// Params of `find`: search as the user types. The last word is a prefix unless
+/// `text` ends in a space, so "din" finds "dinner". Documents whose title (the
+/// first of `title`, `name`, `subject` or `key` that is a non-empty string)
+/// matches come first, best first; then documents with the words anywhere, once
+/// the prefix has at least [`FIND_BODY_MIN_CHARS`] letters or digits (or, with no
+/// prefix, the whole text has).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindParams {
+    pub text: String,
+    /// Only documents of these types (all when empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<String>,
+    /// At most this many hits (default 20, at most 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Top-level fields of each hit's data to send along (none when empty), such
+    /// as `from` for an Email, to show beside its title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
+}
+
+/// The shortest prefix, in letters and digits, `find` looks for in whole
+/// documents rather than only titles: shorter ones match too many words to
+/// answer quickly (`a*` took a second over 28,000 emails on a Mac).
+pub const FIND_BODY_MIN_CHARS: usize = 3;
+
+/// Most hits `find` returns.
+pub const MAX_FIND_LIMIT: u32 = 200;
+
+/// Where a `find` hit matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Matched {
+    /// In its title.
+    Title,
+    /// Somewhere else in it.
+    Body,
+}
+
+/// One document `find` or `search` found: enough to list it, not the whole document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Hit {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// When it last changed, in milliseconds since the Unix epoch.
+    pub updated: i64,
+    pub matched: Matched,
+    /// Its title, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// For a body hit, a short piece of the text around the first match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
+    /// The fields asked for (`fields`) that it has.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub data: Map<String, Value>,
+}
+
+/// Result of `find`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindResult {
+    pub hits: Vec<Hit>,
+}
+
+/// Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+/// doesn't look at titles apart).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SearchResult {
+    pub docs: Vec<Hit>,
+}
+
+/// Result of `query`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DocsResult {
@@ -249,7 +413,7 @@ pub struct DocsResult {
 /// list to match it.
 ///
 /// A result or change too big for one bus message comes as several parts, each
-/// but the last with `more` set ([`WatchEvent::split`]). Applying them one by one
+/// but the last with `more` set. Applying them one by one
 /// gives the same list as applying the whole, so a caller may ignore `more`; it
 /// tells one that waits for the full result (to show a list only once it's all
 /// there) to wait for the part without it.
@@ -291,90 +455,6 @@ pub enum WatchEvent {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         more: bool,
     },
-}
-
-impl WatchEvent {
-    /// This part as parts whose documents add up to about `budget` bytes of JSON
-    /// each (a document bigger than that goes alone), each but the last marked
-    /// `more`. Applied in order, they give the same list as `self`.
-    ///
-    /// An `Initial` becomes an `Initial` of the first documents and `Diff`s adding
-    /// the rest. A `Diff` becomes `Diff`s of its changed, then added, documents:
-    /// the first also drops the `removed` ids, and only the last carries `order`,
-    /// so the list is sorted once everything is in it. Ids aren't counted: a full
-    /// `order` of 10,000 ids is about 400 KB.
-    pub fn split(self, budget: usize) -> Vec<WatchEvent> {
-        match self {
-            WatchEvent::Initial { docs, as_of, more } => {
-                let mut chunks = chunks(docs, budget).into_iter();
-                let first = chunks.next().unwrap_or_default();
-                let rest: Vec<Vec<Doc>> = chunks.collect();
-                let last = rest.len();
-                let mut parts = vec![WatchEvent::Initial { docs: first, as_of, more: more || last > 0 }];
-                parts.extend(rest.into_iter().enumerate().map(|(i, added)| WatchEvent::Diff {
-                    as_of,
-                    added,
-                    changed: Vec::new(),
-                    removed: Vec::new(),
-                    order: None,
-                    more: more || i + 1 < last,
-                }));
-                parts
-            }
-            WatchEvent::Diff { as_of, added, changed, removed, order, more } => {
-                let n_changed = changed.len();
-                let items: Vec<Doc> = changed.into_iter().chain(added).collect();
-                let chunks = chunks_marked(items, n_changed, budget);
-                let last = chunks.len() - 1;
-                let (mut removed, mut order) = (Some(removed), order);
-                chunks
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (changed, added))| WatchEvent::Diff {
-                        as_of,
-                        added,
-                        changed,
-                        removed: removed.take().unwrap_or_default(),
-                        order: if i == last { order.take() } else { None },
-                        more: more || i < last,
-                    })
-                    .collect()
-            }
-        }
-    }
-}
-
-/// The size of `doc` as JSON, in bytes.
-fn json_len(doc: &Doc) -> usize {
-    serde_json::to_vec(doc).map_or(0, |v| v.len())
-}
-
-/// `docs` in order, in runs of about `budget` bytes of JSON; always at least one
-/// run, which is empty when `docs` is.
-fn chunks(docs: Vec<Doc>, budget: usize) -> Vec<Vec<Doc>> {
-    chunks_marked(docs, 0, budget).into_iter().map(|(_, d)| d).collect()
-}
-
-/// [`chunks`] for documents of which the first `n_first` are of one kind and the
-/// rest another: each run as (those of the first kind, the rest).
-fn chunks_marked(docs: Vec<Doc>, n_first: usize, budget: usize) -> Vec<(Vec<Doc>, Vec<Doc>)> {
-    let mut runs: Vec<(Vec<Doc>, Vec<Doc>)> = vec![(Vec::new(), Vec::new())];
-    let mut used = 0;
-    for (i, doc) in docs.into_iter().enumerate() {
-        let len = json_len(&doc);
-        if used > 0 && used + len > budget {
-            runs.push((Vec::new(), Vec::new()));
-            used = 0;
-        }
-        let run = runs.last_mut().expect("never empty");
-        if i < n_first {
-            run.0.push(doc)
-        } else {
-            run.1.push(doc)
-        }
-        used += len;
-    }
-    runs
 }
 
 /// What a change set did to a document.
@@ -609,50 +689,78 @@ pub struct StatsResult {
     pub change_sets: u64,
     pub blobs: u64,
     pub blob_bytes: u64,
-    /// The snapshots directory.
-    pub snapshot_bytes: u64,
     /// This device, as backups name it: its database's peer id, in hex.
     #[serde(default)]
     pub device: String,
 }
 
-/// A snapshot of the database.
+/// A restore point: every document but mail as it was then, kept on the device.
+/// dbd takes one an hour when anything changed, and keeps them all for a day, the
+/// last of each day for a month and the last of each week for a year.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct SnapshotInfo {
-    /// Its name, which `restore` takes.
-    pub name: String,
-    /// When it was taken, in milliseconds since the Unix epoch.
+pub struct RestorePointInfo {
+    /// When it was taken, in ms since the epoch: what names it.
     pub taken: i64,
     /// The newest change set it holds.
     pub change_set: i64,
+    /// How many documents it holds.
+    pub docs: u64,
+}
+
+/// Result of `restore_points`: newest first, and what they take on disk together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RestorePointsResult {
+    pub points: Vec<RestorePointInfo>,
     pub bytes: u64,
 }
 
-/// Result of `snapshots`, newest first.
+/// Result of `take_restore_point`: the new one, or none if nothing has changed
+/// since the newest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct SnapshotsResult {
-    pub snapshots: Vec<SnapshotInfo>,
+pub struct TakeRestorePointResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<RestorePointInfo>,
 }
 
-/// Params of `restore`: replace the database with snapshot `name`.
+/// Params of `go_back`: put documents back as they were in a restore point. For
+/// system services and tools only. Documents made since stay, and so does mail.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct RestoreParams {
-    pub name: String,
-    /// Take a snapshot of another device's database too, and become that device.
-    /// backupd sets it to restore a backup onto a new device.
+pub struct GoBackParams {
+    /// The restore point's `taken`.
+    pub taken: i64,
+    /// Only these documents, by id; all of the point's if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<Vec<String>>,
+    /// The point is a backup's, in the file of this name in dbd's `points` directory,
+    /// and the blobs it needs are in dbd's blob directory: backupd puts them there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Delete the documents it doesn't hold, other than mail: for a backup of another
+    /// device, whose settings and apps would otherwise be there twice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub adopt: bool,
+    pub replace: bool,
 }
 
-/// Result of `restore`: the snapshot of the state it replaced, so restoring that
-/// one undoes the restore.
+/// Result of `go_back`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct RestoreResult {
-    pub saved: SnapshotInfo,
+pub struct GoBackResult {
+    /// The change set that did it, which `undo` takes; none if everything was as it
+    /// had been.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_set: Option<i64>,
+    /// Documents whose data was put back.
+    pub changed: u64,
+    /// Deleted documents brought back, and ones this device never had.
+    pub brought_back: u64,
+    /// Documents deleted by `replace`.
+    pub deleted: u64,
+    /// Documents that were the same already.
+    pub same: u64,
 }
 
 /// Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version
@@ -736,6 +844,27 @@ pub struct VacuumResult {
     pub bytes_after: u64,
 }
 
+/// Params of `bodies`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BodiesParams {
+    /// Keep them apart (true) or in the JSON copy (false) from now on. Left out, it
+    /// only says how it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apart: Option<bool>,
+}
+
+/// Result of `bodies`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BodiesResult {
+    /// Whether bodies are, or are being, kept apart from the JSON copy.
+    pub apart: bool,
+    /// While documents are being moved there: how many are still to be looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+
 /// Params of `cache_blob`: keep blob `hash`, already stored, as a cached copy
 /// for document `doc` until `expires` (ms since the epoch).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -790,6 +919,9 @@ pub struct SyncRecord {
     pub doc_type: String,
     /// When the document was made (ms).
     pub created: i64,
+    /// When it was last changed (ms), if the device it's from said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<i64>,
     /// Loro updates (or a snapshot), hex.
     pub bytes: String,
 }
@@ -919,7 +1051,8 @@ pub struct Query {
     pub filter: Map<String, Value>,
     /// Sort keys, most significant first: field paths, or `$updated` and
     /// `$created` for when a document last changed and when it was made. Ties
-    /// keep creation order.
+    /// go by when they were created, in the last key's direction: newest first
+    /// after a `desc` key, and oldest first after an `asc` one or with no keys.
     #[serde(default, rename = "orderBy", skip_serializing_if = "Vec::is_empty")]
     pub order_by: Vec<OrderBy>,
     /// At most this many documents (default 100, at most 10,000).
@@ -976,121 +1109,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// A document of about `bytes` bytes of JSON.
-    fn sized(id: &str, bytes: usize) -> Doc {
-        let mut data = Map::new();
-        data.insert("text".into(), Value::String("x".repeat(bytes)));
-        Doc { id: id.into(), doc_type: "Note".into(), created: 1, updated: 1, data }
-    }
-
-    /// Apply `part` to `list` as [`WatchEvent`]'s docs say to.
-    fn apply(list: &mut Vec<Doc>, part: WatchEvent) {
-        match part {
-            WatchEvent::Initial { docs, .. } => *list = docs,
-            WatchEvent::Diff { added, changed, removed, order, .. } => {
-                list.retain(|d| !removed.contains(&d.id));
-                for d in changed {
-                    let slot = list.iter_mut().find(|x| x.id == d.id).expect("changed is in the list");
-                    *slot = d;
-                }
-                list.extend(added);
-                if let Some(order) = order {
-                    list.sort_by_key(|d| order.iter().position(|id| *id == d.id).expect("ordered"));
-                }
-            }
-        }
-    }
-
-    fn more(part: &WatchEvent) -> bool {
-        match part {
-            WatchEvent::Initial { more, .. } | WatchEvent::Diff { more, .. } => *more,
-        }
-    }
-
-    #[test]
-    fn a_small_part_is_not_split() {
-        let part =
-            WatchEvent::Initial { docs: vec![sized("a", 10), sized("b", 10)], as_of: Some(3), more: false };
-        assert_eq!(part.clone().split(1000), vec![part]);
-        let empty = WatchEvent::Initial { docs: vec![], as_of: None, more: false };
-        assert_eq!(empty.clone().split(1000), vec![empty]);
-    }
-
-    #[test]
-    fn a_big_initial_result_becomes_an_initial_and_diffs_that_add_the_rest() {
-        let docs: Vec<Doc> = (0..10).map(|i| sized(&format!("d{i}"), 300)).collect();
-        let parts = WatchEvent::Initial { docs: docs.clone(), as_of: Some(7), more: false }.split(1000);
-        assert!(parts.len() > 1, "{parts:?}");
-        assert!(matches!(parts[0], WatchEvent::Initial { as_of: Some(7), more: true, .. }));
-        for p in &parts[1..] {
-            let WatchEvent::Diff { as_of, changed, removed, order, .. } = p else { panic!("{p:?}") };
-            assert_eq!((*as_of, changed.len(), removed.len(), order), (Some(7), 0, 0, &None));
-        }
-        // Only the last says there's no more; each part stays within the budget.
-        let flags: Vec<bool> = parts.iter().map(more).collect();
-        assert_eq!(flags.iter().filter(|m| !**m).count(), 1);
-        assert!(!flags.last().unwrap());
-        for p in &parts {
-            assert!(
-                serde_json::to_vec(p).unwrap().len() < 1200,
-                "{} bytes",
-                serde_json::to_vec(p).unwrap().len()
-            );
-        }
-        let mut list = vec![sized("old", 5)];
-        for p in parts {
-            apply(&mut list, p);
-        }
-        assert_eq!(list, docs);
-    }
-
-    #[test]
-    fn a_document_bigger_than_the_budget_goes_alone() {
-        let docs = vec![sized("a", 50), sized("big", 5000), sized("c", 50)];
-        let parts = WatchEvent::Initial { docs: docs.clone(), as_of: None, more: false }.split(1000);
-        let sizes: Vec<usize> = parts
-            .iter()
-            .map(|p| match p {
-                WatchEvent::Initial { docs, .. } => docs.len(),
-                WatchEvent::Diff { added, .. } => added.len(),
-            })
-            .collect();
-        assert_eq!(sizes, vec![1, 1, 1]);
-    }
-
-    #[test]
-    fn a_big_diff_drops_first_and_sorts_last() {
-        let before: Vec<Doc> = (0..6).map(|i| sized(&format!("d{i}"), 300)).collect();
-        let changed: Vec<Doc> = ["d1", "d3"].iter().map(|id| sized(id, 400)).collect();
-        let added: Vec<Doc> = (0..5).map(|i| sized(&format!("n{i}"), 300)).collect();
-        let order: Vec<String> =
-            ["n4", "d3", "n0", "d1", "n1", "d5", "n2", "n3", "d4"].iter().map(|s| s.to_string()).collect();
-        let diff = WatchEvent::Diff {
-            as_of: Some(9),
-            added,
-            changed,
-            removed: vec!["d0".into(), "d2".into()],
-            order: Some(order.clone()),
-            more: false,
-        };
-        let mut whole = before.clone();
-        apply(&mut whole, diff.clone());
-        let parts = diff.split(1000);
-        assert!(parts.len() > 2, "{parts:?}");
-        for (i, p) in parts.iter().enumerate() {
-            let WatchEvent::Diff { removed, order, more, .. } = p else { panic!() };
-            assert_eq!(!removed.is_empty(), i == 0);
-            assert_eq!(order.is_some(), i == parts.len() - 1);
-            assert_eq!(*more, i < parts.len() - 1);
-        }
-        let mut list = before;
-        for p in parts {
-            apply(&mut list, p);
-        }
-        assert_eq!(list, whole);
-        assert_eq!(list.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), order);
-    }
-
     #[test]
     fn more_is_left_out_of_the_json_when_false() {
         let part = WatchEvent::Initial { docs: vec![], as_of: None, more: false };
@@ -1098,7 +1116,7 @@ mod tests {
         let old: WatchEvent =
             serde_json::from_value(json!({"kind": "diff", "added": [], "changed": [], "removed": []}))
                 .unwrap();
-        assert!(!more(&old));
+        assert!(matches!(old, WatchEvent::Diff { more: false, .. }));
     }
 
     #[test]

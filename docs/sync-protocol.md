@@ -52,7 +52,10 @@ signing key and the server's address. Sealing and the wire format are
   key from the vault key, so the server can't tell documents apart by name.
   Each record is `nonce (24 random bytes) | XChaCha20-Poly1305(sync key, nonce,
   AAD = "idealos-sync-v1" | log name, payload)`, and the payload is a small
-  JSON header (id, type, created) and the Loro bytes. A record can't be moved
+  JSON header (id, type, created, updated) and the Loro bytes. `updated` is when
+  the sending device last changed the document, so it has the same date
+  everywhere; after edits made apart, the later time stays. Records from before
+  it was sent count as changed when they arrive. A record can't be moved
   to another log; a replayed one changes nothing, since Loro ignores changes
   it has.
 - **Upload:** `POST /v1/sync/logs/{log}` with a record (up to 4 MB); the reply
@@ -71,9 +74,38 @@ signing key and the server's address. Sealing and the wire format are
 - **Devices:** the first device sets offsite backup up as before; each other
   device joins the same vault with an invite of its own and the first device's
   recovery code (`offsite_setup` with `recovery_code`, or Settings), which opens
-  the vault key from the vault's key file. Then Settings' Sync to-dos switch
-  (`sync_settings`) turns sync on; backupd runs a round every minute, and on
+  the vault key from the vault's key file. Then Settings' Sync to-dos and
+  Sync notes switches (`sync_settings`) turn sync on; backupd runs a round every minute, and on
   `sync_now`, against dbd's system-only sync methods.
+- **A type added later:** a device passes over records of types it doesn't sync,
+  so when one is added it reads the vault's records again from 0.
+- **Text:** a TextDocument's title and body (the fields its schema lists in
+  `x-text`), and the titles and notes of to-dos, projects and areas, are Loro text
+  from the moment a document is made. Older ones are converted as their type starts
+  to sync, or, if other devices have them already, by the first edit. Devices that
+  convert the same string apart must end up with one text, not one each, or one
+  device's edits would be lost. So the string is typed in by a change that every
+  device makes the same, down to its author's id, which Loro then takes only once
+  (`first_text` in `crates/db/src/loro_json.rs`; it can never change). If the
+  devices had different strings, the text holds both. Setting such a field whole
+  edits the text rather than replacing it, so that merges too.
+- **Trimming:** `osctl db trim` refuses a type that syncs. A change made on another
+  device can't be merged once the history it was made to is gone.
+- **Lists of plain values** (tags): setting one edits the list that's there, with
+  the fewest items put in and taken out, so tags added and removed on two devices
+  while apart all end up added and removed. Two devices that add the same tag leave
+  it there twice, so whatever shows tags shows each once. A list that holds objects
+  (a to-do's checklist) is still replaced whole, and so is any list where the field
+  was missing on both sides: then one side's wins.
+- **Pictures and files** (#151): a synced document arrives without the blobs it
+  refers to, and the reference is kept until a blob does. The server has them
+  already, or gets them now, as offsite backup keeps them: small ones in packs, big
+  ones in parts, sealed under the vault key. So nothing is stored twice. After each
+  round a device tells the vault where the files of its synced documents are, up to
+  1000 in a record of type `$files`, all in one log. The others keep that, and
+  download a file when they want it (`crates/backupd/src/offsite/files.rs`). If the
+  weekly check finds one gone from the server, a device that has the file sends it
+  and says where it is again.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.
@@ -92,13 +124,12 @@ signing key and the server's address. Sealing and the wire format are
 
 ## What this means for the next step (#149)
 
-- **Lists are replaced, not merged.** dbd turns a JSON merge patch's array into
-  a new Loro list (`crates/db/src/loro_json.rs`, `set`), so when both sides
-  edit a to-do's `tags` or `checklist` while apart, one side's whole list
-  wins. The check above merged two tag edits only because the browser pushed
-  into the existing list. #149 should either give dbd list operations
-  (insert, delete, move, as `splice` does for text) and have Todo use them,
-  or accept last-writer-wins for those fields.
+- **Lists were replaced, not merged.** dbd turned a JSON merge patch's array
+  into a new Loro list, so when both sides edited a to-do's `tags` or
+  `checklist` while apart, one side's whole list won. The check above merged two
+  tag edits only because the browser pushed into the existing list. Lists of plain
+  values, `tags` among them, are now edited in place (`relist` in
+  `crates/db/src/loro_json.rs`). `checklist`, a list of objects, is still replaced.
 - **Deletes need tombstones** so a removal reaches devices that were offline.
 - **Peer ids:** each browser install needs its own random 64-bit peer id,
   kept with its data, never shared between tabs writing at once.

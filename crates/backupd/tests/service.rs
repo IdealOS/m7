@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use backupd::drives::Drives;
 use bus_client::{CallError, Client};
-use protocol::backup::{BackedUp, BackupStatus, BackupsResult, code};
+use protocol::backup::{BackedUp, BackupStatus, BackupsResult, Place, code};
 use protocol::db::Doc;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -41,10 +41,17 @@ impl Device {
             drives: Drives::Dir(drive.to_owned()),
             automatic: false,
             state_dir: dir.join("backup"),
+            passwords_dir: dir.join("passwords"),
             kdf: backup_crypto::KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 },
             allow_http: true,
         };
         tokio::spawn(backupd::serve(backup_bus, config));
+        let vault_dir = dir.join("passwords");
+        std::fs::create_dir_all(&vault_dir).unwrap();
+        let vault = passwordsd::Vault::open(&vault_dir.join("vault.db"), passwordsd::Kdf::TEST).unwrap();
+        let bus = Client::connect(&socket).await.unwrap();
+        bus.claim(protocol::passwords::SERVICE).await.unwrap();
+        tokio::spawn(passwordsd::serve(bus, passwordsd::Service::new(vault).in_dir(&vault_dir)));
         Device { socket, db_dir }
     }
 
@@ -55,6 +62,10 @@ impl Device {
 
 async fn call(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
     c.request(protocol::backup::SERVICE, method, params).await
+}
+
+async fn passwords(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
+    c.request(protocol::passwords::SERVICE, method, params).await
 }
 
 async fn db(c: &Client, method: &str, params: Value) -> Value {
@@ -71,6 +82,18 @@ async fn found_drive(c: &Client) -> BackupStatus {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     panic!("backupd never found the drive");
+}
+
+/// The same, for a drive that comes back: backupd looks every 5 s.
+async fn found_drive_slowly(c: &Client) {
+    for _ in 0..300 {
+        let s: BackupStatus = serde_json::from_value(call(c, "status", Value::Null).await.unwrap()).unwrap();
+        if !s.drives.is_empty() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("backupd never found the drive again");
 }
 
 struct TempDir(PathBuf);
@@ -113,10 +136,13 @@ async fn back_up_then_restore_onto_a_new_device() {
     assert_eq!(first.blobs_copied, 1);
     assert!(first.bytes_copied > photo.len() as u64);
     assert!(drive.join("idealos-backup/blobs").join(&hash[..2]).join(&hash[2..]).exists());
-    // Nothing changed: the same backup, nothing copied.
+    // Nothing changed but mail: the same backup, nothing copied.
+    db(&c, "create", json!({"type": "Thread", "data": {"threadId": "1", "date": 1}})).await;
     let again: BackedUp =
         serde_json::from_value(call(&c, "back_up", json!({"drive": "dir"})).await.unwrap()).unwrap();
     assert_eq!((again.backup.name.as_str(), again.bytes_copied), (first.backup.name.as_str(), 0));
+    // Saved passwords go too.
+    passwords(&c, "setup", json!({"passphrase": "correct horse"})).await.unwrap();
     // A change: a new backup, but the photo isn't copied again.
     db(&c, "create", json!({"type": "Note", "data": {"title": "Later"}})).await;
     let second: BackedUp =
@@ -126,11 +152,41 @@ async fn back_up_then_restore_onto_a_new_device() {
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert_eq!(status.drives[0].last.as_ref().unwrap().name, second.backup.name);
+    let good = |s: &BackupStatus| s.places.iter().map(|p| (p.place, p.good)).collect::<Vec<_>>();
+    assert_eq!(good(&status), [(Place::Drive, Some(second.backup.taken))]);
+    // Unplugged, it's still known when the last one was; told to, it's forgotten.
+    let aside = tmp.0.join("aside");
+    std::fs::rename(&drive, &aside).unwrap();
+    for wait in 0.. {
+        let s: BackupStatus = serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+        assert_eq!(good(&s), [(Place::Drive, Some(second.backup.taken))]);
+        if s.drives.is_empty() {
+            break;
+        }
+        assert!(wait < 600, "never noticed the drive go");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    call(&c, "forget_drives", Value::Null).await.unwrap();
+    let s: BackupStatus = serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert!(s.places.is_empty(), "{:?}", s.places);
+    std::fs::rename(&aside, &drive).unwrap();
+    found_drive_slowly(&c).await;
     assert_eq!(status.error, None);
 
-    // The SD card dies. A new device, with an empty database and no blobs.
+    // Back on the same device: what changed goes back, and what's new since stays.
+    let holiday = db(&c, "query", json!({"type": "Note", "where": {"title": "Holiday"}})).await;
+    db(&c, "delete", json!({"id": holiday["docs"][0]["id"]})).await;
+    db(&c, "create", json!({"type": "Note", "data": {"title": "Newest"}})).await;
+    let went = call(&c, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    assert_eq!(
+        (&went["changed"], &went["brought_back"], &went["deleted"]),
+        (&json!(0), &json!(1), &json!(0))
+    );
+
+    // The SD card dies. A new device, with a document of its own and no blobs.
     let new = Device::start(&tmp.0.join("new"), &drive, |_, _| {}).await;
     let n = new.client().await;
+    db(&n, "create", json!({"type": "Note", "data": {"title": "Its own"}})).await;
     found_drive(&n).await;
     let list: BackupsResult =
         serde_json::from_value(call(&n, "backups", json!({"drive": "dir"})).await.unwrap()).unwrap();
@@ -139,7 +195,15 @@ async fn back_up_then_restore_onto_a_new_device() {
     assert!(!list.backups[0].this_device, "the backups are of the old device");
     let bad = call(&n, "restore", json!({"drive": "dir", "name": "../../etc/passwd"})).await.unwrap_err();
     assert_eq!(bad.code(), code::NOT_FOUND);
-    call(&n, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    let went = call(&n, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    // The vault is here too, locked, and opens with the old device's passphrase.
+    assert_eq!(went["passwords"], json!({"brought_back": 0}));
+    let vault = passwords(&n, "status", Value::Null).await.unwrap();
+    assert_eq!(vault, json!({"set_up": true, "locked": true, "can_reset": false}));
+    assert!(passwords(&n, "unlock", json!({"passphrase": "wrong horse"})).await.is_err());
+    passwords(&n, "unlock", json!({"passphrase": "correct horse"})).await.unwrap();
+    let left = std::fs::read_dir(tmp.0.join("new/passwords")).unwrap().count();
+    assert_eq!(left, 1, "only the vault");
 
     let docs = db(&n, "query", json!({"type": "Note", "order_by": [["title", "asc"]]})).await;
     let docs: Vec<Doc> = serde_json::from_value(docs["docs"].clone()).unwrap();
@@ -148,8 +212,47 @@ async fn back_up_then_restore_onto_a_new_device() {
     let blob = new.db_dir.join("blobs").join(&hash[..2]).join(&hash[2..]);
     assert_eq!(std::fs::read(&blob).unwrap(), photo);
     assert_eq!(db(&n, "blob_info", json!({"hash": hash})).await["refs"], 1);
-    // The new device is now the old one: its backups are this device's.
-    let list: BackupsResult =
-        serde_json::from_value(call(&n, "backups", json!({"drive": "dir"})).await.unwrap()).unwrap();
-    assert!(list.backups.iter().all(|b| b.this_device));
+    assert!(
+        std::fs::read_dir(new.db_dir.join("points"))
+            .unwrap()
+            .flatten()
+            .all(|f| { f.file_name().to_string_lossy().starts_with("points.db") })
+    );
+    // All of it can be undone.
+    call(&n, "undo_go_back", Value::Null).await.unwrap();
+    let docs = db(&n, "query", json!({"type": "Note"})).await;
+    assert_eq!(docs["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(docs["docs"][0]["data"]["title"], "Its own");
+}
+
+#[tokio::test]
+async fn going_back_to_a_restore_point_and_undoing_it() {
+    let dir = std::env::temp_dir().join(format!("backupd-go-back-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = TempDir(dir);
+    let drive = tmp.0.join("drive");
+    std::fs::create_dir_all(&drive).unwrap();
+    let d = Device::start(&tmp.0.join("device"), &drive, |_, _| {}).await;
+    let c = d.client().await;
+    let n = async || db(&c, "query", json!({"type": "Note"})).await["docs"][0]["data"]["n"].clone();
+    let status = async || -> BackupStatus {
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap()
+    };
+
+    assert_eq!(call(&c, "undo_go_back", Value::Null).await.unwrap_err().code(), code::NOT_FOUND);
+    let note = db(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await;
+    let taken = db(&c, "take_restore_point", Value::Null).await["taken"]["taken"].clone();
+    db(&c, "update", json!({"id": note["id"], "patch": {"n": 2}})).await;
+
+    let went = call(&c, "go_back", json!({"taken": taken})).await.unwrap();
+    assert_eq!(went, json!({"taken": taken, "changed": 1, "brought_back": 0, "deleted": 0}));
+    assert_eq!(n().await, 1);
+    // Going back again changes nothing, and leaves the first to undo.
+    assert_eq!(call(&c, "go_back", json!({"taken": taken})).await.unwrap()["changed"], 0);
+    assert_eq!(status().await.went_back.unwrap().changed, 1);
+
+    call(&c, "undo_go_back", Value::Null).await.unwrap();
+    assert_eq!(n().await, 2);
+    assert_eq!(status().await.went_back, None);
+    assert!(call(&c, "undo_go_back", Value::Null).await.is_err(), "once");
 }

@@ -1,6 +1,6 @@
 [package]
 name = "mdns"
-description = "Looks up .local names (Bonjour / multicast DNS) for the services that reach servers on the home network, since the device's own resolver doesn't."
+description = "Looks up .local names (Bonjour / multicast DNS) for the services that reach servers on the home network, since the device's own resolver doesn't, and finds what's offered there."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,4 +9,6 @@ publish = false
 
 [dependencies]
 ureq.workspace = true
+# To listen on the mDNS port beside whatever else does.
+socket2 = "0.6"
 log.workspace = true

@@ -9,15 +9,21 @@ use dpi::PhysicalSize;
 use euclid::Scale;
 use protocol::BusError;
 use protocol::bus::code;
-use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams, SurfaceInput};
-use protocol::web::{self, Load, NavigateParams, OpenParams, PageEvent, PageParams};
+use protocol::passwords::{self as pw, SavedLogin, SavedLoginsResult};
+use protocol::surface::{
+    self as wire, AttachParams, EditAction, InputParams, ReleaseParams, SurfaceInput, VisibleParams,
+};
+use protocol::web::{
+    self, FillParams, Filled, Load, LoginChoice, LoginsParams, NavigateParams, OpenParams, PageEvent,
+    PageLogins, PageParams,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use servo::{
-    Code, DeviceIntRect, DevicePoint, InputEvent, Key, KeyState, KeyboardEvent, LoadStatus, Location,
-    Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, RenderingContext,
-    Servo, ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent,
-    WheelMode,
+    ClipboardAction, ClipboardDelegate, Code, DeviceIntRect, DevicePoint, InputEvent, JSValue, Key, KeyState,
+    KeyboardEvent, LoadStatus, Location, Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent,
+    MouseMoveEvent, NamedKey, RenderingContext, Servo, ServoBuilder, StringRequest, WebView, WebViewBuilder,
+    WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
 };
 use url::Url;
 
@@ -34,6 +40,28 @@ struct Delegate {
     events: RefCell<Vec<PageEvent>>,
     frame: Cell<bool>,
     crashed: RefCell<Option<String>>,
+}
+
+/// A page's clipboard. Servo's own reaches for the desktop's; ours is the
+/// compositor's, by way of the surface: what the page copies goes out as a
+/// `clipboard` part, and a paste reads only the text the compositor sent with
+/// the person's Paste. Page script never reads the clipboard (and Servo's
+/// async clipboard API is off), so it needs no grant.
+#[derive(Default)]
+struct Clip {
+    /// The text of the paste being done, until the page asks for it.
+    paste: RefCell<Option<String>>,
+    /// What the page copied or cut, to pass on.
+    copied: RefCell<Option<String>>,
+}
+
+impl ClipboardDelegate for Clip {
+    fn get_text(&self, _: WebView, request: StringRequest) {
+        request.success(self.paste.borrow_mut().take().unwrap_or_default());
+    }
+    fn set_text(&self, _: WebView, text: String) {
+        *self.copied.borrow_mut() = Some(text);
+    }
 }
 
 impl WebViewDelegate for Delegate {
@@ -73,9 +101,13 @@ struct Page {
     view: WebView,
     rc: Rc<GpuContext>,
     delegate: Rc<Delegate>,
+    clip: Rc<Clip>,
     surface: Option<Surface>,
     /// What its frames cost lately, for the log.
     stats: FrameStats,
+    /// Its window is minimized or on another workspace: Servo doesn't draw it,
+    /// and neither do we until it can be seen again.
+    hidden: bool,
 }
 
 /// How long after a page closes its memory is given back.
@@ -123,14 +155,45 @@ impl FrameStats {
     }
 }
 
+/// A call of ours to another service, waiting for its answer, and what the
+/// answer is for: request `req` from `caller`, about page `page` at `origin`.
+struct Pending {
+    req: u64,
+    caller: String,
+    page: String,
+    origin: String,
+    step: Step,
+}
+
+enum Step {
+    /// The compositor is asking for the vault's passphrase; then `matches`.
+    Unlock,
+    /// The vault is saying which logins are for the origin.
+    Matches,
+    /// The vault is giving the login to fill.
+    Fill,
+}
+
+/// How long the person has to type the vault's passphrase.
+const PASSPHRASE_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long the vault has to answer anything else.
+const VAULT_WAIT: Duration = Duration::from_secs(10);
+
 pub struct Host {
     servo: Servo,
     pages: HashMap<String, Page>,
     next: u64,
+    /// Our calls to other services, by tag.
+    calls: HashMap<u64, Pending>,
+    next_call: u64,
     out: tokio::sync::mpsc::UnboundedSender<Out>,
     /// When to give the memory of closed pages back (Servo takes a page down on
     /// its own threads, shortly after it's closed).
     trim_at: Option<Instant>,
+    budget: crate::budget::Budget,
+    runaway: crate::runaway::Watch,
+    /// The modifier keys Servo takes to be held: one state for all its pages.
+    held: Modifiers,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -144,7 +207,20 @@ impl Host {
             servo::Preferences::default()
         });
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
-        Host { servo, pages: HashMap::new(), next: 1, out, trim_at: None }
+        let budget = crate::budget::Budget::from_env();
+        log::info!("browser-host: memory budget {} MB", budget.limit >> 20);
+        Host {
+            servo,
+            pages: HashMap::new(),
+            next: 1,
+            calls: HashMap::new(),
+            next_call: 1,
+            out,
+            trim_at: None,
+            budget,
+            runaway: Default::default(),
+            held: Modifiers::empty(),
+        }
     }
 
     fn send(&self, id: u64, data: impl serde::Serialize) {
@@ -169,6 +245,26 @@ impl Host {
                 Err(e) => Err(e),
             },
             wire::method::RESIZE => self.resize(caller, params),
+            wire::method::VISIBLE => parse::<VisibleParams>(params).and_then(|p| {
+                let page = self.page(caller, &p.id)?;
+                if page.hidden == !p.visible {
+                    return Ok(Value::Null);
+                }
+                page.hidden = !p.visible;
+                log::info!("browser-host: page {} {}", p.id, if p.visible { "shown" } else { "hidden" });
+                if p.visible {
+                    page.view.show();
+                    // Whatever changed while hidden, drawn now.
+                    if let Some(s) = &mut page.surface {
+                        s.want_frame = true;
+                    }
+                } else {
+                    page.view.hide();
+                    // What Servo lets go of on hiding goes back to the system.
+                    self.trim_at = Some(Instant::now() + TRIM_AFTER);
+                }
+                Ok(Value::Null)
+            }),
             wire::method::RELEASE => parse::<ReleaseParams>(params).and_then(|p| {
                 let page = self.page(caller, &p.id)?;
                 if let Some(s) = &mut page.surface {
@@ -177,13 +273,28 @@ impl Host {
                 Ok(Value::Null)
             }),
             wire::method::INPUT => parse::<InputParams>(params).and_then(|p| {
+                let mut held = self.held;
                 let page = self.page(caller, &p.id)?;
                 match input(p.event) {
                     Steer::Event(e) => {
+                        if let InputEvent::Keyboard(k) = &e {
+                            held = held_after(k);
+                        }
                         page.view.notify_input_event(e);
                     }
+                    Steer::Wheel(wheel, mods) => {
+                        for e in wheel_with_modifiers(wheel, mods, held) {
+                            page.view.notify_input_event(e);
+                        }
+                        held = Modifiers::empty();
+                    }
                     Steer::Focus(on) => page.view.set_focused(on),
+                    Steer::Paste(text) => {
+                        *page.clip.paste.borrow_mut() = Some(text);
+                        page.view.notify_input_event(InputEvent::EditingAction(ClipboardAction::Paste));
+                    }
                 }
+                self.held = held;
                 Ok(Value::Null)
             }),
             web::method::NAVIGATE => parse::<NavigateParams>(params).and_then(|p| {
@@ -203,9 +314,150 @@ impl Host {
                     }
                     Ok(Value::Null)
                 }),
+            web::method::LOGINS => match self.logins(id, caller, params) {
+                // Answered once the vault has.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            web::method::FILL => match self.fill(id, caller, params) {
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
             other => Err(error(code::BAD_REQUEST, format!("web has no method {other:?}"))),
         };
         self.respond(id, result);
+    }
+
+    /// Send a request of our own, answered in [`Host::answer`].
+    fn call(&mut self, to: &'static str, method: &'static str, params: Value, timeout: Duration, p: Pending) {
+        let tag = self.next_call;
+        self.next_call += 1;
+        self.calls.insert(tag, p);
+        let _ = self.out.send(Out::Call { tag, to, method, params, timeout });
+    }
+
+    /// `logins`: what the vault has for the page's origin, which is ours to say.
+    fn logins(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
+        let p: LoginsParams = parse(params)?;
+        let page = self.page(caller, &p.id)?;
+        let Some(origin) = page.view.url().as_ref().and_then(crate::fill::origin_of) else {
+            self.respond(req, Ok(json!(PageLogins::default())));
+            return Ok(());
+        };
+        let pending = Pending { req, caller: caller.to_owned(), page: p.id, origin, step: Step::Unlock };
+        if p.unlock {
+            let ask = json!({ "setup": false });
+            self.call(
+                protocol::scene::SERVICE,
+                protocol::scene::method::ASK_PASSPHRASE,
+                ask,
+                PASSPHRASE_WAIT,
+                pending,
+            );
+        } else {
+            self.matches(pending);
+        }
+        Ok(())
+    }
+
+    fn matches(&mut self, mut p: Pending) {
+        let params = json!({ "origin": p.origin });
+        p.step = Step::Matches;
+        self.call(pw::SERVICE, pw::method::MATCHES, params, VAULT_WAIT, p);
+    }
+
+    /// `fill`: the login from the vault, for the page's origin, into its form.
+    fn fill(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
+        let p: FillParams = parse(params)?;
+        let page = self.page(caller, &p.id)?;
+        let origin = page
+            .view
+            .url()
+            .as_ref()
+            .and_then(crate::fill::origin_of)
+            .ok_or_else(|| error(code::BAD_REQUEST, "this page can't be signed in to"))?;
+        let params = json!({ "id": p.login, "origin": origin, "related": p.related });
+        let pending = Pending { req, caller: caller.to_owned(), page: p.id, origin, step: Step::Fill };
+        self.call(pw::SERVICE, pw::method::GET, params, VAULT_WAIT, pending);
+        Ok(())
+    }
+
+    /// The answer to call `tag`.
+    pub fn answer(&mut self, tag: u64, result: Result<Value, BusError>) {
+        let Some(p) = self.calls.remove(&tag) else { return };
+        if let Step::Unlock = p.step {
+            // Unlocked or not (the prompt may have been cancelled), ask the vault.
+            if let Err(e) = &result {
+                log::info!("browser-host: no passphrase for page {}: {}", p.page, e.message);
+            }
+            return self.matches(p);
+        }
+        // The page went somewhere else meanwhile: what the vault said isn't for it.
+        let here = self
+            .page(&p.caller, &p.page)
+            .map(|page| page.view.url().as_ref().and_then(crate::fill::origin_of));
+        match here {
+            Err(e) => return self.respond(p.req, Err(e)),
+            Ok(o) if o.as_deref() != Some(p.origin.as_str()) => {
+                return self.respond(p.req, Err(error(code::BAD_REQUEST, "the page moved to another site")));
+            }
+            Ok(_) => {}
+        }
+        let out = self.out.clone();
+        let view = self.pages[&p.page].view.clone();
+        let req = p.req;
+        let respond = move |result: Result<Value, BusError>| drop(out.send(Out::Respond { id: req, result }));
+        match p.step {
+            Step::Unlock => unreachable!("handled above"),
+            Step::Matches => {
+                let mut found = PageLogins { origin: Some(p.origin), ..Default::default() };
+                match result {
+                    Ok(v) => match serde_json::from_value::<SavedLoginsResult>(v) {
+                        Ok(r) => {
+                            let exact = r.entries.into_iter().map(|e| (e, false));
+                            let related = r.related.into_iter().map(|e| (e, true));
+                            found.logins = exact
+                                .chain(related)
+                                .map(|(e, elsewhere)| LoginChoice {
+                                    id: e.id,
+                                    title: e.title,
+                                    username: e.username,
+                                    site: e.origins.into_iter().next().filter(|_| elsewhere),
+                                })
+                                .collect()
+                        }
+                        Err(e) => return respond(Err(error("unavailable", format!("the vault said: {e}")))),
+                    },
+                    Err(e) if e.code == pw::code::LOCKED => found.locked = true,
+                    // No vault yet: nothing saved.
+                    Err(e) if e.code == pw::code::NOT_SET_UP => {}
+                    Err(e) => return respond(Err(e)),
+                }
+                view.evaluate_javascript(crate::fill::detect_script(), move |r| {
+                    found.form = matches!(r, Ok(JSValue::Boolean(true)));
+                    respond(Ok(json!(found)));
+                });
+            }
+            Step::Fill => {
+                let login = match result.and_then(|v| {
+                    serde_json::from_value::<SavedLogin>(v)
+                        .map_err(|e| error("unavailable", format!("the vault said: {e}")))
+                }) {
+                    Ok(l) => l,
+                    Err(e) => return respond(Err(e)),
+                };
+                view.evaluate_javascript(
+                    crate::fill::fill_script(&login.username, &login.password),
+                    move |r| {
+                        respond(match r {
+                            Ok(JSValue::Number(n)) => Ok(json!(Filled { fields: n.clamp(0.0, 2.0) as u32 })),
+                            Ok(_) => Ok(json!(Filled { fields: 0 })),
+                            Err(e) => Err(error("unavailable", format!("the page wouldn't take it: {e:?}"))),
+                        })
+                    },
+                );
+            }
+        }
     }
 
     /// The page `id`, if it's `caller`'s.
@@ -227,6 +479,10 @@ impl Host {
         if self.pages.len() >= web::MAX_PAGES {
             return Err(error(code::LIMIT_EXCEEDED, format!("{} pages are open already", web::MAX_PAGES)));
         }
+        if let Err(e) = self.budget.room() {
+            log::warn!("browser-host: no new page for {caller}: {e}");
+            return Err(error(code::LIMIT_EXCEEDED, format!("not enough memory for another page: {e}")));
+        }
         let url = match p.url.as_deref() {
             Some(typed) => {
                 web::fix_address(typed).ok_or_else(|| error(code::BAD_REQUEST, "not an address"))?
@@ -239,7 +495,12 @@ impl Host {
         let rc = Rc::new(rc);
         let _ = rc.make_current();
         let delegate = Rc::new(Delegate::default());
-        let view = WebViewBuilder::new(&self.servo, rc.clone()).url(url).delegate(delegate.clone()).build();
+        let clip = Rc::new(Clip::default());
+        let view = WebViewBuilder::new(&self.servo, rc.clone())
+            .url(url)
+            .delegate(delegate.clone())
+            .clipboard_delegate(clip.clone())
+            .build();
         let id = self.next.to_string();
         self.next += 1;
         log::info!("browser-host: page {id} opened for {caller}");
@@ -251,8 +512,10 @@ impl Host {
                 view,
                 rc,
                 delegate,
+                clip,
                 surface: None,
                 stats: FrameStats::new(),
+                hidden: false,
             },
         );
         self.send(req, PageEvent::Opened { id });
@@ -309,6 +572,16 @@ impl Host {
         }
     }
 
+    /// Whether closed pages are still running, with no page open ([`crate::runaway`]).
+    pub fn ran_away(&mut self) -> bool {
+        if self.pages.is_empty() {
+            self.runaway.no_pages(Instant::now(), crate::runaway::cpu_time())
+        } else {
+            self.runaway.pages_open();
+            false
+        }
+    }
+
     /// Let Servo run, then pass on what the pages said and send new frames.
     pub fn run(&mut self) {
         self.servo.spin_event_loop();
@@ -316,11 +589,36 @@ impl Host {
             self.trim_at = None;
             crate::malloc::trim();
         }
+        if !self.pages.is_empty()
+            && let Some(held) = self.budget.check()
+        {
+            let pages: Vec<String> = self
+                .pages
+                .iter()
+                .map(|(pid, p)| {
+                    let url = p.view.url().map(|u| u.to_string()).unwrap_or_default();
+                    format!("{pid} {url}{}", if p.hidden { " (hidden)" } else { "" })
+                })
+                .collect();
+            log::warn!(
+                "browser-host: {} MB in use, over the {} MB budget; no new pages until it's back under. Open: {}",
+                held >> 20,
+                self.budget.limit >> 20,
+                pages.join(", ")
+            );
+        }
         let mut crashed = Vec::new();
         let mut parts = Vec::new();
         for (pid, page) in &mut self.pages {
             for event in page.delegate.events.borrow_mut().drain(..) {
                 parts.push((page.open, serde_json::to_value(event).expect("serializes")));
+            }
+            // A copy goes to the compositor showing the page: it keeps the clipboard.
+            if let Some(text) = page.clip.copied.borrow_mut().take()
+                && let Some(s) = &page.surface
+            {
+                let part = wire::SurfacePart::Clipboard { text };
+                parts.push((s.req, serde_json::to_value(part).expect("serializes")));
             }
             if let Some(reason) = page.delegate.crashed.borrow_mut().take() {
                 log::warn!("browser-host: page {pid} crashed: {reason}");
@@ -333,10 +631,11 @@ impl Host {
             {
                 s.want_frame = true;
             }
-            if page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
+            if !page.hidden
+                && page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
                 && let Some(frame) = paint(page)
             {
-                let _ = self.out.send(Out::Part { id: frame.0, data: frame.1, fds: Vec::new() });
+                let _ = self.out.send(Out::Frame { id: frame.req, data: frame.part, fence: frame.fence });
             }
             let on_gpu = page.surface.as_ref().is_some_and(|s| s.on_gpu);
             if let Some(line) = page.stats.report(on_gpu) {
@@ -380,9 +679,16 @@ fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<(Value, Vec<std::
     surface.resize(w, h, scale).map_err(|e| error("unavailable", format!("no shared memory: {e}")))
 }
 
-/// Draw `page`'s latest frame into a free buffer of its surface: the attachment
-/// to tell, and the part saying which buffer.
-fn paint(page: &mut Page) -> Option<(u64, Value)> {
+/// A frame drawn: the attachment to tell, the part saying which buffer, and the
+/// dma-buf to wait on before telling (None when it's been copied out already).
+struct Painted {
+    req: u64,
+    part: Value,
+    fence: Option<std::os::fd::OwnedFd>,
+}
+
+/// Draw `page`'s latest frame into a free buffer of its surface.
+fn paint(page: &mut Page) -> Option<Painted> {
     let surface = page.surface.as_mut()?;
     page.rc.make_current().ok()?;
     if surface.on_gpu {
@@ -392,11 +698,13 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
         let started = Instant::now();
         page.view.paint();
         let painted = Instant::now();
-        page.rc.finish();
+        // Not waiting for the GPU here: the frame goes out once it's done
+        // ([`Out::Frame`]), and Servo carries on meanwhile.
+        page.rc.flush();
         page.rc.present();
         page.stats.paint.push(painted - started);
         page.stats.out.push(painted.elapsed());
-        return Some((surface.req, surface.drawn(buffer)));
+        return Some(Painted { req: surface.req, part: surface.drawn(buffer), fence: page.rc.fence(buffer) });
     }
     page.rc.draw_into(None);
     let started = Instant::now();
@@ -407,7 +715,7 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
     page.rc.present();
     let image = image?;
     let part = match surface.put(image.width(), image.height(), image.as_raw()) {
-        Ok(part) => Some((surface.req, part?)),
+        Ok(part) => Some(Painted { req: surface.req, part: part?, fence: None }),
         Err(e) => {
             log::warn!("browser-host: couldn't write a frame: {e}");
             None
@@ -421,7 +729,81 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
 /// What a surface's input does to its page.
 enum Steer {
     Event(InputEvent),
+    /// Scroll with these modifier keys held (see [`wheel_with_modifiers`]).
+    Wheel(WheelEvent, Modifiers),
     Focus(bool),
+    /// Paste this text where the page's caret is.
+    Paste(String),
+}
+
+/// The modifier the page's own shortcuts take for Command: Servo reads Command
+/// on a Mac and Ctrl elsewhere.
+const SHORTCUT: Modifiers = if cfg!(target_os = "macos") { Modifiers::META } else { Modifiers::CONTROL };
+
+fn modifiers(mods: wire::Mods) -> Modifiers {
+    let mut m = Modifiers::empty();
+    m.set(Modifiers::SHIFT, mods.shift);
+    m.set(Modifiers::CONTROL, mods.ctrl);
+    m.set(Modifiers::ALT, mods.alt);
+    m.set(Modifiers::META, mods.logo);
+    m
+}
+
+/// The modifier keys, as Servo names them.
+const MODIFIER_KEYS: [(Modifiers, NamedKey, Code); 4] = [
+    (Modifiers::SHIFT, NamedKey::Shift, Code::ShiftLeft),
+    (Modifiers::CONTROL, NamedKey::Control, Code::ControlLeft),
+    (Modifiers::ALT, NamedKey::Alt, Code::AltLeft),
+    (Modifiers::META, NamedKey::Meta, Code::MetaLeft),
+];
+
+/// The modifier keys Servo takes to be held once it has had key event `k`: those
+/// the event says are held, then the key itself if it's one of them (as Servo's
+/// `Constellation::update_active_keybord_modifiers`).
+fn held_after(k: &KeyboardEvent) -> Modifiers {
+    let mut held = k.event.modifiers;
+    if let Some((m, ..)) = MODIFIER_KEYS.iter().find(|(_, name, _)| k.event.key == Key::Named(*name)) {
+        held.set(*m, k.event.state == KeyState::Down);
+    }
+    held
+}
+
+/// The key events that take Servo from holding `held` to holding `want`.
+fn modifier_keys(mut held: Modifiers, want: Modifiers) -> Vec<InputEvent> {
+    let mut events = Vec::new();
+    for (m, name, code) in MODIFIER_KEYS {
+        if held.contains(m) == want.contains(m) {
+            continue;
+        }
+        held.toggle(m);
+        let state = if want.contains(m) { KeyState::Down } else { KeyState::Up };
+        events.push(InputEvent::Keyboard(KeyboardEvent::new_without_event(
+            state,
+            Key::Named(name),
+            code,
+            Location::Left,
+            held,
+            false,
+            false,
+        )));
+    }
+    events
+}
+
+/// What to send Servo to scroll by `wheel` with `mods` held, when it takes `held`
+/// to be: the page's wheel event says which modifiers are held, but Servo knows
+/// that only from key events, and a [`WheelEvent`] can't say.
+///
+/// So we press and release the modifier keys ourselves: the compositor doesn't
+/// tell surfaces when one goes down or up, only what's held with a key or the
+/// wheel. For the same reason they're released again straight after, or a later
+/// click would look like a Ctrl+click. Once surfaces get real key releases
+/// (issue #124), this should send those on instead.
+fn wheel_with_modifiers(wheel: WheelEvent, mods: Modifiers, held: Modifiers) -> Vec<InputEvent> {
+    let mut events = modifier_keys(held, mods);
+    events.push(InputEvent::Wheel(wheel));
+    events.extend(modifier_keys(mods, Modifiers::empty()));
+    events
 }
 
 fn input(event: SurfaceInput) -> Steer {
@@ -439,10 +821,12 @@ fn input(event: SurfaceInput) -> Steer {
         }
         // Servo's positive deltas reveal what's above and to the left: the other
         // way to the web's.
-        SurfaceInput::Wheel { x, y, dx, dy } => {
+        SurfaceInput::Wheel { x, y, dx, dy, mods } => {
             let delta =
                 WheelDelta { x: -f64::from(dx), y: -f64::from(dy), z: 0.0, mode: WheelMode::DeltaPixel };
-            InputEvent::Wheel(WheelEvent::new(delta, at(x, y), Modifiers::empty()))
+            let mods = modifiers(mods);
+            // With Shift, this turns a wheel's up and down into left and right.
+            return Steer::Wheel(WheelEvent::new(delta, at(x, y), mods), mods);
         }
         SurfaceInput::Key { key, pressed, mods } => {
             let state = if pressed { KeyState::Down } else { KeyState::Up };
@@ -451,22 +835,32 @@ fn input(event: SurfaceInput) -> Steer {
             } else {
                 Key::Named(key.parse::<NamedKey>().unwrap_or(NamedKey::Unidentified))
             };
-            let mut m = Modifiers::empty();
-            m.set(Modifiers::SHIFT, mods.shift);
-            m.set(Modifiers::CONTROL, mods.ctrl);
-            m.set(Modifiers::ALT, mods.alt);
-            m.set(Modifiers::META, mods.logo);
             InputEvent::Keyboard(KeyboardEvent::new_without_event(
                 state,
                 key,
                 Code::Unidentified,
                 Location::Standard,
-                m,
+                modifiers(mods),
                 false,
                 false,
             ))
         }
         SurfaceInput::Focus { on } => return Steer::Focus(on),
+        SurfaceInput::Edit { action, text } => match action {
+            EditAction::Copy => InputEvent::EditingAction(ClipboardAction::Copy),
+            EditAction::Cut => InputEvent::EditingAction(ClipboardAction::Cut),
+            EditAction::Paste => return Steer::Paste(text.unwrap_or_default()),
+            // Servo takes select-all only as its shortcut.
+            EditAction::SelectAll => InputEvent::Keyboard(KeyboardEvent::new_without_event(
+                KeyState::Down,
+                Key::Character("a".into()),
+                Code::KeyA,
+                Location::Standard,
+                SHORTCUT,
+                false,
+                false,
+            )),
+        },
     })
 }
 
@@ -476,12 +870,13 @@ mod tests {
 
     #[test]
     fn surface_input_becomes_servo_input() {
-        let Steer::Event(InputEvent::Wheel(w)) =
-            input(SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0 })
-        else {
-            panic!()
-        };
-        assert_eq!(w.delta.y, -30.0, "down the page is Servo's negative y");
+        let (w, m) = wheel(wire::Mods::default());
+        assert_eq!((w.delta.x, w.delta.y), (0.0, -30.0), "down the page is Servo's negative y");
+        assert_eq!(m, Modifiers::empty());
+        let (w, m) = wheel(wire::Mods { ctrl: true, ..wire::Mods::default() });
+        assert_eq!((w.delta.x, w.delta.y, m), (0.0, -30.0, Modifiers::CONTROL));
+        let (w, m) = wheel(wire::Mods { shift: true, ..wire::Mods::default() });
+        assert_eq!((w.delta.x, w.delta.y, m), (-30.0, 0.0, Modifiers::SHIFT), "Shift scrolls sideways");
         let Steer::Event(InputEvent::Keyboard(k)) = input(SurfaceInput::Key {
             key: "ArrowLeft".into(),
             pressed: true,
@@ -498,5 +893,131 @@ mod tests {
         };
         assert_eq!((k.event.key, k.event.state), (Key::Character("é".into()), KeyState::Up));
         assert!(matches!(input(SurfaceInput::Focus { on: true }), Steer::Focus(true)));
+    }
+
+    /// The wheel turned down the page with `mods` held.
+    fn wheel(mods: wire::Mods) -> (WheelEvent, Modifiers) {
+        match input(SurfaceInput::Wheel { x: 1.0, y: 2.0, dx: 0.0, dy: 30.0, mods }) {
+            Steer::Wheel(w, m) => (w, m),
+            _ => panic!(),
+        }
+    }
+
+    /// What Servo gets for a wheel turn with `mods` held, when it takes `held` to
+    /// be: each event's name, and the modifiers the page sees with it.
+    fn scrolled(mods: wire::Mods, held: Modifiers) -> Vec<(String, Modifiers)> {
+        let (w, m) = wheel(mods);
+        let mut now = held;
+        let sent = wheel_with_modifiers(w, m, held)
+            .iter()
+            .map(|e| match e {
+                InputEvent::Keyboard(k) => {
+                    now = held_after(k);
+                    assert_eq!(k.event.modifiers, now, "a key event says what's held once it's done");
+                    let Key::Named(name) = k.event.key else { panic!() };
+                    (format!("{name} {}", if k.event.state == KeyState::Down { "down" } else { "up" }), now)
+                }
+                InputEvent::Wheel(_) => ("wheel".to_owned(), now),
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(now, Modifiers::empty(), "nothing is left held");
+        sent
+    }
+
+    #[test]
+    fn a_wheel_event_reaches_servo_with_its_modifiers_held() {
+        let none = Modifiers::empty();
+        let sent = |events: &[(&str, Modifiers)]| -> Vec<(String, Modifiers)> {
+            events.iter().map(|(e, m)| ((*e).to_owned(), *m)).collect()
+        };
+        let ctrl = wire::Mods { ctrl: true, ..wire::Mods::default() };
+        let shift = wire::Mods { shift: true, ..wire::Mods::default() };
+        // A plain wheel is only that.
+        assert_eq!(scrolled(wire::Mods::default(), none), sent(&[("wheel", none)]));
+        assert_eq!(
+            scrolled(ctrl, none),
+            sent(&[
+                ("Control down", Modifiers::CONTROL),
+                ("wheel", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+        assert_eq!(
+            scrolled(shift, none),
+            sent(&[("Shift down", Modifiers::SHIFT), ("wheel", Modifiers::SHIFT), ("Shift up", none)])
+        );
+        // Several at once go down and up one at a time.
+        let both = Modifiers::SHIFT | Modifiers::CONTROL;
+        assert_eq!(
+            scrolled(wire::Mods { shift: true, ..ctrl }, none),
+            sent(&[
+                ("Shift down", Modifiers::SHIFT),
+                ("Control down", both),
+                ("wheel", both),
+                ("Shift up", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+        // One held already isn't pressed again; one that shouldn't be is let go.
+        assert_eq!(
+            scrolled(ctrl, Modifiers::CONTROL),
+            sent(&[("wheel", Modifiers::CONTROL), ("Control up", none)])
+        );
+        assert_eq!(
+            scrolled(ctrl, Modifiers::SHIFT),
+            sent(&[
+                ("Shift up", none),
+                ("Control down", Modifiers::CONTROL),
+                ("wheel", Modifiers::CONTROL),
+                ("Control up", none)
+            ])
+        );
+    }
+
+    #[test]
+    fn a_plain_wheel_after_a_shortcut_or_a_capital_is_plain() {
+        // Servo goes on taking what a key event said was held to be, as no event
+        // says it was released.
+        let last_key = |event| match input(event) {
+            Steer::Event(InputEvent::Keyboard(k)) => held_after(&k),
+            _ => panic!(),
+        };
+        let shift = wire::Mods { shift: true, ..wire::Mods::default() };
+        let held = last_key(SurfaceInput::Key { key: "A".into(), pressed: false, mods: shift });
+        assert_eq!(held, Modifiers::SHIFT);
+        let sent = scrolled(wire::Mods::default(), held);
+        assert_eq!(
+            sent,
+            [("Shift up".to_owned(), Modifiers::empty()), ("wheel".to_owned(), Modifiers::empty())]
+        );
+        let held = last_key(SurfaceInput::Edit { action: EditAction::SelectAll, text: None });
+        assert_eq!(held, SHORTCUT);
+        let sent = scrolled(wire::Mods::default(), held);
+        assert_eq!((sent.len(), &sent[1]), (2, &("wheel".to_owned(), Modifiers::empty())));
+        // A modifier key itself, should one be sent.
+        let key = |pressed| SurfaceInput::Key { key: "Shift".into(), pressed, mods: wire::Mods::default() };
+        assert_eq!(last_key(key(true)), Modifiers::SHIFT);
+        assert_eq!(last_key(key(false)), Modifiers::empty());
+    }
+
+    #[test]
+    fn edit_commands_become_servos_clipboard_actions() {
+        let edit =
+            |action, text: Option<&str>| input(SurfaceInput::Edit { action, text: text.map(str::to_owned) });
+        assert!(matches!(
+            edit(EditAction::Copy, None),
+            Steer::Event(InputEvent::EditingAction(ClipboardAction::Copy))
+        ));
+        assert!(matches!(
+            edit(EditAction::Cut, None),
+            Steer::Event(InputEvent::EditingAction(ClipboardAction::Cut))
+        ));
+        // A paste brings its text; with none (an old compositor), an empty one.
+        assert!(matches!(edit(EditAction::Paste, Some("hi")), Steer::Paste(t) if t == "hi"));
+        assert!(matches!(edit(EditAction::Paste, None), Steer::Paste(t) if t.is_empty()));
+        // Select all as the page's own shortcut, Command on a Mac and Ctrl elsewhere.
+        let Steer::Event(InputEvent::Keyboard(k)) = edit(EditAction::SelectAll, None) else { panic!() };
+        assert_eq!((k.event.key, k.event.modifiers), (Key::Character("a".into()), SHORTCUT));
     }
 }

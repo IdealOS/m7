@@ -19,13 +19,13 @@ idealos-sdk-0.1.1/
   docs/                the guide, and the full API reference (api.md)
   sdk/src/             the @idealos/sdk library, as TypeScript source
   sdk/templates/       what `idealos create` starts an app from
-  tools/build-app.ts   the bundler the command line runs
+  tools/build-app.ts   gathers an app's sources, for the command line
   examples/            Counter, Notes and Tasks, ready to build
 ```
 
 You need [Node.js](https://nodejs.org) 22.18 or later, which runs the command
-line and the tests, and an internet connection the first time you build or
-check, when `npx` fetches esbuild and TypeScript into its cache. Nothing is
+line and the tests, and an internet connection the first time you check an app,
+when `npx` fetches TypeScript into its cache. Nothing is
 installed into your app's folder: there's no `node_modules`.
 
 ## The guide
@@ -36,12 +36,15 @@ installed into your app's folder: there's no `node_modules`.
    its data in the database, step by step.
 3. **[How an app runs](concepts.md)**: the sandbox, the bus, documents, and why
    widgets live in the compositor. **[JavaScript in IdealOS](javascript.md)**:
-   which standard objects apps have, and which they don't (no `Intl` yet).
+   which standard objects apps have, and which they don't. `Intl` is
+   there, and the SDK's date, number and size helpers use it.
 4. **[An app's files and manifest](app-structure.md)**: the folder layout,
    every manifest field, assets and help pages.
 5. **[Windows and widgets](ui.md)**: layout, the widgets, lists and tables,
    menus, dialogs, keys, drag and drop. **[Widget reference](widgets.md)**:
    every widget with a picture, example code and its props.
+   **[Desktop widgets](desktop-widgets.md)**: small windows that live on the
+   desktop, such as a clock.
 6. **[Data](data.md)**: documents, queries and live queries, writing, undo,
    links, blobs and settings.
 7. **[Styling](styling.md)**: style sheets, the system's colour variables, and

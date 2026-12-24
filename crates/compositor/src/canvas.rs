@@ -117,6 +117,10 @@ pub fn child_clip(p: &Props, rect: Rect, clip: Rect, xf: &Affine) -> Rect {
     }
 }
 
+/// Canvases with at least this many nodes under them may go on a display plane
+/// of their own (see [`crate::canvas_plane`]); with fewer, drawing them is as quick.
+pub const PLANE_MIN: usize = INDEX_MIN;
+
 /// Canvases with at least this many children find those in view through an
 /// [`Index`]; with fewer, visiting them all is as quick.
 pub const INDEX_MIN: usize = 64;

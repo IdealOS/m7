@@ -3,6 +3,7 @@
 // people expect, and searched.
 
 import type { Doc } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
 
 export const TYPE = "Track";
 /** What a track without an album, or an album without an artist, shows. */
@@ -347,4 +348,38 @@ export function queueFrom(ids: string[], index: number, max: number): { tracks: 
   if (ids.length <= max) return { tracks: ids, start: index };
   const tracks = Array.from({ length: max }, (_, i) => ids[(index + i) % ids.length]);
   return { tracks, start: 0 };
+}
+
+/** Where in `queue` any of `ids` are, last first, so each can be taken out
+ * without moving the ones still to go. */
+export function queuePlaces(queue: readonly string[], ids: readonly string[]): number[] {
+  const gone = new Set(ids);
+  return queue.flatMap((id, i) => (gone.has(id) ? [i] : [])).reverse();
+}
+
+/** What to search for to find `a`'s cover: its title, without what's in brackets
+ * (a disc, an edition) if that leaves anything, and its artist, if it has one. */
+export function coverSearch(a: Pick<Album, "title" | "artist">): string {
+  const bare = a.title.replace(/[([][^)\]]*[)\]]/g, " ").replace(/\s+/g, " ").trim();
+  const title = bare || a.title.trim();
+  const nobody = a.artist === VARIOUS || a.artist === UNKNOWN_ARTIST;
+  const artist = nobody || fold(title).includes(fold(a.artist)) ? "" : a.artist.trim();
+  return Array.from(`${title} ${artist}`.trim()).slice(0, 200).join("");
+}
+
+/** `found` with `cover` added after those as likely to be `a`'s: first the
+ * albums with its title and artist, then those with its title, then the rest. */
+export function withCover<T extends { title: string; artist: string }>(found: readonly T[], cover: T, a: Pick<Album, "title" | "artist">): T[] {
+  const letters = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const rank = (c: T) => (letters(c.title) !== letters(a.title) ? 2 : letters(c.artist) !== letters(a.artist) ? 1 : 0);
+  const at = found.filter((c) => rank(c) <= rank(cover)).length;
+  return [...found.slice(0, at), cover, ...found.slice(at)];
+}
+
+/** What the dialog that deletes songs for good says: what goes, and what it frees once that's known. */
+export function eraseText(songs: number, bytes: number | null): string {
+  const what = songs === 1 ? "The song and its file are" : "The songs and their files are";
+  const frees =
+    bytes === null ? "" : bytes === 0 ? " It frees no space: something else uses the files too." : ` It frees ${byteText(bytes)}.`;
+  return `${what} deleted from this device and its restore points. This can’t be undone.${frees}`;
 }

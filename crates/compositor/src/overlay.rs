@@ -2,8 +2,8 @@
 //! to an overlay plane above the desktop, scanned out and scaled by the display
 //! hardware, and the GPU draws nothing for it (#229).
 //!
-//! [`take`] looks through a frame's draw list for an NV12 frame (a video surface,
-//! [`crate::surface::SharedFormat::Nv12`]) that is drawn square, whole, unmoved and
+//! [`take`] looks through a frame's draw list for a video frame (a surface's, in
+//! [`crate::surface::SharedFormat::Nv12`] or `Columns`) that is drawn square, whole, unmoved and
 //! with nothing over it, and takes it out of the list: the backend shows it on the
 //! plane instead. Anything drawn over it (a later layer, a menu, a shadow, text in
 //! its own layer) leaves it in the list, so the GPU draws it as before, in the same
@@ -13,18 +13,19 @@
 //! the Pi's memory bandwidth for scanning out more is another question.
 //!
 //! A window on a plane (#167): [`take_window`] lifts out the window being dragged,
-//! or one fading or scaling in an open, close or minimize animation, while nothing
-//! is drawn over it. The backend draws it once into a buffer the display can scan
-//! out, and moves, scales and fades the plane instead of compositing it on the GPU
-//! every frame; the desktop under it is drawn without it, and only when that
-//! changes. It's on by default; `--overlay-windows off` turns it off.
+//! or one opening or closing, while nothing is drawn over it. The backend draws it
+//! once into a buffer the display can scan out, and moves, scales and fades the plane
+//! instead of compositing it on the GPU every frame; the desktop under it is drawn
+//! without it, and only when that changes. It's on by default; `--overlay-windows
+//! off` turns it off. Windows minimizing, restoring and zooming stay on the GPU
+//! (#380, see [`crate::winanim`]).
 
 use std::sync::Arc;
 
 use protocol::NodeId;
 
 use crate::scene::{DrawList, ImageItem, Layer, Rect};
-use crate::surface::{SharedBuffer, SharedFormat};
+use crate::surface::SharedBuffer;
 
 /// A video frame to show on the plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,7 +62,7 @@ pub fn take(
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
     let buffer = item.shared.as_ref()?;
-    if !matches!(buffer.format, SharedFormat::Nv12 { .. }) || layer.effect.is_some() || item.radius > 0.0 {
+    if buffer.format.colour().is_none() || layer.effect.is_some() || item.radius > 0.0 || item.turn != 0 {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -137,20 +138,68 @@ impl Lifted {
     pub fn restore(self, list: &mut DrawList) {
         list.layers.splice(self.at..self.at, self.taken);
     }
+
+    /// Whether a surface's frame (video, a web page) is in it, drawn from the service's
+    /// own buffer.
+    pub fn shows_surface(&self) -> bool {
+        let shared = |i: &ImageItem| i.shared.is_some();
+        self.layers
+            .iter()
+            .flat_map(|l| &l.images)
+            .any(|i| shared(i) || i.group.as_ref().is_some_and(|g| g.any_image(&shared)))
+    }
 }
 
 /// Take a window out of `list` to show on a plane: the one being `dragged`, or one
-/// animating (its layers have an effect), whose layers nothing drawn after them
-/// overlaps. Its layers must be one run in the list, with no transform (a rotated
-/// group needs the GPU) and one effect between them. `scale` physical pixels to a
-/// logical one. `None` (and `list` untouched) if there is no such window.
-pub fn take_window(list: &mut DrawList, dragged: Option<NodeId>, scale: f32) -> Option<Lifted> {
+/// animating (its layers have an effect) in a way that `on_plane` says may be on one
+/// ([`crate::scene::Scene::animates_on_plane`]), whose layers nothing drawn after
+/// them overlaps. A dragged one still in another animation waits for that to end.
+/// Its layers must be one run in the list, with no transform (a rotated
+/// group needs the GPU) and one effect between them, which doesn't bend it (the
+/// genie does). `scale` physical pixels to a logical one. `None` (and `list`
+/// untouched) if there is no such window.
+pub fn take_window(
+    list: &mut DrawList,
+    dragged: Option<NodeId>,
+    on_plane: impl Fn(NodeId) -> bool,
+    scale: f32,
+) -> Option<Lifted> {
     let mut candidates: Vec<NodeId> = dragged.into_iter().collect();
+    candidates.extend(animating(list).into_iter().filter(|w| Some(*w) != dragged));
+    lift(list, candidates, on_plane, scale, false)
+}
+
+/// Take a window that's about to fade in, still invisible, out of `list`, to be drawn
+/// into the plane's buffer ahead of the first frame that shows it: the topmost one
+/// `about_to_open` says yes to ([`crate::scene::Scene::about_to_open`]) that
+/// [`take_window`] would take once it shows. For when nothing visible is on the
+/// plane: there's one plane, so of several windows opening at once only this one is
+/// drawn ahead, and the others open as they would without it.
+pub fn take_ahead(list: &mut DrawList, about_to_open: impl Fn(NodeId) -> bool, scale: f32) -> Option<Lifted> {
+    let candidates = animating(list);
+    lift(list, candidates, about_to_open, scale, true)
+}
+
+/// The windows in `list` with an effect, topmost first.
+fn animating(list: &DrawList) -> Vec<NodeId> {
+    let mut found: Vec<NodeId> = Vec::new();
     for l in list.layers.iter().rev() {
-        if l.effect.is_some() && !candidates.contains(&l.key.0) {
-            candidates.push(l.key.0);
+        if l.effect.is_some() && !found.contains(&l.key.0) {
+            found.push(l.key.0);
         }
     }
+    found
+}
+
+/// Take the first of `candidates` a plane can show out of `list` (see
+/// [`take_window`]): one that's invisible if `ahead`, one that isn't if not.
+fn lift(
+    list: &mut DrawList,
+    candidates: Vec<NodeId>,
+    on_plane: impl Fn(NodeId) -> bool,
+    scale: f32,
+    ahead: bool,
+) -> Option<Lifted> {
     let (window, at, end, bounds, dest, opacity) = candidates.into_iter().find_map(|window| {
         let at = list.layers.iter().position(|l| l.key.0 == window)?;
         let end = at + list.layers[at..].iter().take_while(|l| l.key.0 == window).count();
@@ -162,13 +211,21 @@ pub fn take_window(list: &mut DrawList, dragged: Option<NodeId>, scale: f32) -> 
         if run.iter().any(|l| l.transform.is_some() || l.effect != effect) {
             return None;
         }
+        if effect.is_some() && !on_plane(window) {
+            return None;
+        }
+        // Bent by the genie: a plane shows only a rectangle, and `Effect::map` of a
+        // warp is just the box around the bent shape.
+        if effect.is_some_and(|e| e.warp.is_some()) {
+            return None;
+        }
         let bounds = run.iter().filter_map(crate::render::layer_bounds).reduce(|a, b| a.union(&b))?;
         let bounds = rounded_out(bounds, scale);
         let (dest, opacity) = match effect {
             Some(e) => (e.map(bounds), e.opacity),
             None => (bounds, 1.0),
         };
-        if dest.w < 1.0 || dest.h < 1.0 || opacity <= 0.0 {
+        if dest.w < 1.0 || dest.h < 1.0 || ahead != (opacity <= 0.0) {
             return None;
         }
         if list.layers[end..].iter().any(|l| drawn_over(l, dest)) {
@@ -198,7 +255,7 @@ fn rounded_out(r: Rect, scale: f32) -> Rect {
 
 /// Whether anything of layer `l` shows over `rect`, where it's drawn this frame and,
 /// moving, where it was.
-fn drawn_over(l: &Layer, rect: Rect) -> bool {
+pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
     let over = |r: Rect, clip: Rect| !r.intersect(&clip).intersect(&rect).is_empty();
     let shows = |r: Rect, clip: Rect| match &l.effect {
         Some(e) => over(e.map(r), Rect::INFINITE) || over(r, clip),
@@ -218,6 +275,7 @@ fn drawn_over(l: &Layer, rect: Rect) -> bool {
 mod tests {
     use super::*;
     use crate::scene::{Effect, QuadItem, Rgba, TextItem};
+    use crate::surface::SharedFormat;
     use protocol::surface::Colour;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -229,17 +287,7 @@ mod tests {
         static ID: AtomicU64 = AtomicU64::new(1);
         let id = ID.fetch_add(1, Ordering::Relaxed);
         let fd = std::fs::File::open("/dev/null").unwrap().into();
-        Arc::new(SharedBuffer {
-            id,
-            set: id,
-            fd,
-            width: 1920,
-            height: 1080,
-            stride: 1920,
-            offset: 0,
-            modifier: 0,
-            format,
-        })
+        Arc::new(SharedBuffer { id, set: id, fd, width: 1920, height: 1080, stride: 1920, offset: 0, format })
     }
 
     fn nv12() -> SharedFormat {
@@ -256,7 +304,9 @@ mod tests {
             clip: Rect::INFINITE,
             radius: 0.0,
             uv: Rect::UNIT,
+            turn: 0,
             shader: None,
+            group: None,
         }
     }
 
@@ -272,6 +322,9 @@ mod tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 
@@ -289,6 +342,7 @@ mod tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect: r,
             clip: Rect::INFINITE,
         }
@@ -306,8 +360,29 @@ mod tests {
             paths: Vec::new(),
             effect: None,
             transform: None,
+            canvas: None,
+            scroll: None,
+            zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
+    }
+
+    #[test]
+    fn a_window_says_whether_a_surface_is_in_it() {
+        let lifted = |images| Lifted {
+            window: 1,
+            layers: vec![Layer::default(), Layer { images, ..Layer::default() }],
+            bounds: Rect::UNIT,
+            dest: Rect::UNIT,
+            opacity: 1.0,
+            at: 0,
+            taken: Vec::new(),
+        };
+        let r = rect(0.0, 0.0, 10.0, 10.0);
+        let picture = || ImageItem { shared: None, ..video(r) };
+        assert!(!lifted(vec![]).shows_surface());
+        assert!(!lifted(vec![picture()]).shows_surface());
+        assert!(lifted(vec![picture(), video(r)]).shows_surface());
     }
 
     #[test]
@@ -351,7 +426,8 @@ mod tests {
                 let mut l = desktop();
                 let mut m = menu(rect(2000.0, 900.0, 300.0, 300.0));
                 let at = rect(2000.0, 900.0, 300.0, 300.0);
-                m.effect = Some(Effect { opacity: 0.5, from: at, to: rect(400.0, 300.0, 300.0, 300.0) });
+                m.effect =
+                    Some(Effect { opacity: 0.5, from: at, to: rect(400.0, 300.0, 300.0, 300.0), warp: None });
                 l.layers.push(m);
                 l
             }),
@@ -395,7 +471,7 @@ mod tests {
         check("partly off screen", &|l| l.layers[1].images[0].rect.x = 3000.0);
         check("fading in", &|l| {
             let r = rect(40.0, 40.0, 1000.0, 640.0);
-            l.layers[1].effect = Some(Effect { opacity: 0.5, from: r, to: r });
+            l.layers[1].effect = Some(Effect { opacity: 0.5, from: r, to: r, warp: None });
         });
         check("not video", &|l| l.layers[1].images[0].shared = Some(buffer(SharedFormat::Rgba)));
         check("a picture", &|l| l.layers[1].images[0].shared = None);
@@ -444,7 +520,7 @@ mod tests {
     #[test]
     fn a_dragged_window_nothing_covers_goes_to_a_plane_and_out_of_the_list() {
         let mut list = windows();
-        let lifted = take_window(&mut list, Some(2), 1.0).expect("on a plane");
+        let lifted = take_window(&mut list, Some(2), |_| true, 1.0).expect("on a plane");
         assert_eq!(list.layers.len(), 2, "the desktop and the bar are left");
         // Its bounds take in the quads' 2 px of antialiasing.
         assert_eq!(lifted.bounds, rect(98.0, 98.0, 404.0, 304.0));
@@ -459,16 +535,16 @@ mod tests {
     fn a_window_under_something_or_not_moving_stays_drawn() {
         // Not dragged and not animating.
         let mut list = windows();
-        assert_eq!(take_window(&mut list, None, 1.0), None);
+        assert_eq!(take_window(&mut list, None, |_| true, 1.0), None);
         // Dragged up under the top bar.
         let mut list = windows();
         list.layers[1].quads[0].rect.y = 20.0;
-        assert_eq!(take_window(&mut list, Some(2), 1.0), None);
+        assert_eq!(take_window(&mut list, Some(2), |_| true, 1.0), None);
         assert_eq!(list.layers.len(), 3);
         // Rotated.
         let mut list = windows();
         list.layers[1].transform = Some(crate::transform::Affine::rotate(10.0));
-        assert_eq!(take_window(&mut list, Some(2), 1.0), None);
+        assert_eq!(take_window(&mut list, Some(2), |_| true, 1.0), None);
     }
 
     #[test]
@@ -476,10 +552,79 @@ mod tests {
         let mut list = windows();
         let from = rect(100.0, 100.0, 400.0, 300.0);
         let to = rect(120.0, 115.0, 360.0, 270.0);
-        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to });
-        let lifted = take_window(&mut list, None, 1.0).expect("on a plane");
+        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to, warp: None });
+        let lifted = take_window(&mut list, None, |_| true, 1.0).expect("on a plane");
         assert_eq!(lifted.opacity, 0.4);
-        assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to }.map(lifted.bounds));
+        assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to, warp: None }.map(lifted.bounds));
         assert!(lifted.layers[0].effect.is_none(), "drawn into the buffer unfaded");
+    }
+
+    /// Minimizing, say (#380): neither for its own sake nor as the one dragged. It
+    /// doesn't keep another window off the plane.
+    #[test]
+    fn a_window_in_an_animation_not_for_planes_stays_drawn() {
+        let mut list = windows();
+        let from = rect(100.0, 100.0, 400.0, 300.0);
+        let to = rect(120.0, 115.0, 360.0, 270.0);
+        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to, warp: None });
+        let before = list.clone();
+        for dragged in [None, Some(2)] {
+            assert_eq!(take_window(&mut list, dragged, |_| false, 1.0), None, "dragged {dragged:?}");
+            assert_eq!(list, before, "left as it was");
+        }
+        let at = rect(1000.0, 100.0, 400.0, 300.0);
+        let effect = Some(Effect { opacity: 0.4, from: at, to: at, warp: None });
+        list.layers.insert(1, Layer { key: (4, 0), quads: vec![quad(at)], effect, ..Default::default() });
+        let lifted = take_window(&mut list, None, |id| id == 4, 1.0).expect("on a plane");
+        assert_eq!(lifted.window, 4);
+    }
+
+    /// A window about to fade in (#380): `take_window` leaves it, `take_ahead` takes it
+    /// as the next frame will show it, and nothing else.
+    #[test]
+    fn a_window_about_to_fade_in_is_lifted_to_be_drawn_ahead() {
+        let from = rect(100.0, 100.0, 400.0, 300.0);
+        let effect = |opacity, by: f32| {
+            let to = rect(100.0 + by, 100.0 + by, 400.0 - 2.0 * by, 300.0 - 2.0 * by);
+            Some(Effect { opacity, from, to, warp: None })
+        };
+        let mut list = windows();
+        list.layers[1].effect = effect(0.0, 10.0);
+        let before = list.clone();
+        assert_eq!(take_window(&mut list, None, |_| true, 1.0), None);
+        assert_eq!(take_ahead(&mut list, |_| false, 1.0), None, "not opening");
+        assert_eq!(list, before, "left as it was");
+        let ahead = take_ahead(&mut list, |id| id == 2, 1.0).expect("drawn ahead");
+        assert_eq!((ahead.window, ahead.opacity, list.layers.len()), (2, 0.0, 2));
+        let mut refused = list.clone();
+        ahead.clone().restore(&mut refused);
+        assert_eq!(refused, before, "put back if the plane refuses it");
+        // The next frame shows just what was drawn.
+        let mut next = windows();
+        next.layers[1].effect = effect(0.3, 7.0);
+        assert_eq!(take_ahead(&mut next, |_| true, 1.0), None, "no longer invisible");
+        let shown = take_window(&mut next, None, |_| true, 1.0).expect("on the plane");
+        assert_eq!((shown.layers, shown.bounds), (ahead.layers, ahead.bounds));
+        // Covered where it opens, it's left for the GPU.
+        let mut list = windows();
+        list.layers[1].quads[0].rect.y = 20.0;
+        list.layers[1].effect = effect(0.0, 0.0);
+        assert_eq!(take_ahead(&mut list, |_| true, 1.0), None);
+    }
+
+    /// A plane shows a rectangle: a window the genie bends would be a plain
+    /// shrinking box on one (#380).
+    #[test]
+    fn a_window_poured_by_the_genie_stays_drawn() {
+        let mut list = windows();
+        let frame = rect(100.0, 100.0, 400.0, 300.0);
+        let into = rect(600.0, 3.0, 120.0, 24.0);
+        for t in [0.0, 0.3, 0.9] {
+            let warp = Some(crate::scene::Genie { into, t });
+            list.layers[1].effect = Some(Effect { opacity: 1.0, from: frame, to: frame, warp });
+            let before = list.clone();
+            assert_eq!(take_window(&mut list, None, |_| true, 1.0), None, "t {t}");
+            assert_eq!(list, before, "left as it was");
+        }
     }
 }

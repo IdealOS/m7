@@ -5,17 +5,26 @@
 //! Every file is written under a temporary name, synced, then renamed into place,
 //! so a drive pulled out mid-copy leaves no half-written backup or blob, only a
 //! `.incoming-*` file the next backup clears away. A blob is checked against its
-//! name (its SHA-256) as it's copied, both ways, and a database copy is checked
-//! (SQLite's `quick_check`) before it's kept.
+//! name (its SHA-256) as it's copied, both ways, and a backup's documents are all
+//! read back before it's kept.
+//!
+//! A backup is a restore point in a file of its own ([`db::Points::write_file`]).
+//! Saved passwords go beside it, in a file of the same name ending `.passwords`: the
+//! vault, sealed ([`passwordsd::backup`]).
+//! Backups used to be copies of the whole database (`.db`): those are still listed,
+//! thinned out and restored, without their mail.
 
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use db::Snapshots;
+use db::Points;
+use db::export::Reader;
+use db::points::to_prune;
 use db::sha256::Sha256;
-use db::snapshot::{self, SnapshotFacts};
 use protocol::backup::{BackupInfo, FOLDER};
+
+use crate::offsite::run::Source;
 
 /// Why a backup-folder operation failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,8 +82,8 @@ impl BackupSet {
         std::fs::create_dir_all(root.join("blobs")).map_err(|e| io(&root, e))?;
         let readme = root.join("README.txt");
         if !readme.exists() {
-            let text = "idealos backups. Each folder named in hex is one device's: database \
-                        snapshots, newest last. blobs/ holds the files they refer to, named by \
+            let text = "idealos backups. Each folder named in hex is one device's: its \
+                        documents, newest last. blobs/ holds the files they refer to, named by \
                         their SHA-256. Restore from Settings > Backup on any idealos device.\n";
             std::fs::write(&readme, text).map_err(|e| io(&readme, e))?;
         }
@@ -93,7 +102,7 @@ impl BackupSet {
             for file in std::fs::read_dir(entry.path()).map_err(|e| io(&entry.path(), e))? {
                 let file = file.map_err(|e| io(&entry.path(), e))?;
                 let name = file.file_name().to_string_lossy().into_owned();
-                let Some((taken, change_set)) = parse_backup(&name) else { continue };
+                let Some((taken, change_set, _)) = parse_backup(&name) else { continue };
                 let bytes = file.metadata().map_err(|e| io(&file.path(), e))?.len();
                 out.push(BackupInfo {
                     name: format!("{device}/{name}"),
@@ -109,86 +118,127 @@ impl BackupSet {
         Ok(out)
     }
 
-    /// Back up snapshot `snapshot` of this device (`device`, as [`device_name`]
-    /// gives it), written out of dbd's snapshot directory `snapshots`, and the
-    /// blobs it records, read from the device's blob directory `blobs`. Blobs
-    /// already on the drive aren't copied; a snapshot already backed up isn't
-    /// written again. The database goes first, under a temporary name, since what
-    /// it holds says which blobs to copy, and is renamed into place last.
+    /// Back up `source`, leaving out the document types `left_out`, as of `now`, with the
+    /// blobs its documents refer to. Blobs already on the drive aren't copied, and a
+    /// backup like the last one isn't written if that's younger than `again`. The
+    /// documents go first, under a temporary name, and are renamed into place last, once
+    /// their blobs are there.
     pub fn back_up(
         &self,
-        snapshots: &Snapshots,
-        snapshot: &str,
-        device: &str,
-        blobs: &Path,
+        source: &Source,
+        left_out: &[String],
+        now: i64,
+        again: i64,
         progress: Progress,
     ) -> Result<Written> {
-        let (taken, change_set) = snapshot::parse_name(snapshot)
-            .ok_or_else(|| Error::Failed(format!("not a snapshot: {snapshot}")))?;
-        if !valid_device(device) {
-            return Err(Error::Failed(format!("not a device name: {device:?}")));
-        }
-        let dir = self.root.join(device);
-        let name = backup_name(taken, change_set);
-        let target = dir.join(&name);
-        let info = |bytes| BackupInfo {
-            name: format!("{device}/{name}"),
-            device: device.to_owned(),
-            this_device: true,
-            taken,
-            change_set,
-            bytes,
-        };
-        if let Ok(meta) = std::fs::metadata(&target) {
-            return Ok(Written { backup: info(meta.len()), blobs_copied: 0, bytes_copied: 0 });
-        }
-        std::fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
-        let db_bytes = snapshots.len(snapshot).map_err(failed)?;
-        let tmp = dir.join(format!(".incoming-{}", uuid::Uuid::now_v7()));
+        let &Source { db, blobs, passwords } = source;
+        let scratch = format!(".incoming-{}", uuid::Uuid::now_v7());
+        let tmp = self.root.join(&scratch);
         let result = (|| {
-            let bytes = write_db(snapshots, snapshot, &tmp, &mut |n| progress(n, db_bytes))?;
-            let facts = snapshot::describe(&tmp)
+            let (device, taken) = Reader::open(db)
+                .and_then(|mut r| {
+                    r.read(|live| {
+                        Ok((device_name(live.peer()?), Points::write_file(&tmp, live, left_out, now)?))
+                    })
+                })
+                .map_err(failed)?;
+            sync(&tmp)?;
+            forget_cached(&tmp);
+            let (points, _) = Points::open_file(&tmp).map_err(failed)?;
+            points
+                .read(now, None)
                 .map_err(|e| Error::Failed(format!("the copy on the drive is damaged: {e}")))?;
-            if device_name(facts.peer) != device {
-                return Err(Error::Failed(format!("snapshot {snapshot} isn't of device {device}")));
+            let last = self.list(&device)?.into_iter().find(|b| b.this_device);
+            if let Some(last) = last.filter(|b| (0..again).contains(&(now - b.taken)))
+                && self.same(&points, now, &last)
+                && self.passwords(&last.name)?.as_deref() == passwords
+            {
+                return Ok(Written { backup: last, blobs_copied: 0, bytes_copied: 0 });
             }
-            let drive_blobs = self.root.join("blobs");
-            let missing: Vec<&(String, u64)> =
-                facts.blobs.iter().filter(|(h, _)| !blob_path(&drive_blobs, h).exists()).collect();
-            let total = bytes + missing.iter().map(|(_, n)| n).sum::<u64>();
-            let mut done = bytes;
-            for (hash, _) in &missing {
-                let to = blob_path(&drive_blobs, hash);
-                done += copy(&blob_path(blobs, hash), &to, &drive_blobs, Some(hash), &mut |n| {
-                    progress(done + n, total)
-                })?;
+            let dir = self.root.join(&device);
+            std::fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
+            let bytes = std::fs::metadata(&tmp).map_err(|e| io(&tmp, e))?.len();
+            let needed = points.blobs(now).map_err(failed)?;
+            drop(points);
+            let copied = copy_blobs(&needed, blobs, &self.root.join("blobs"), bytes, progress, |_| Ok(()))?;
+            check_sample(&needed, blobs, &self.root.join("blobs"), now as usize)?;
+            let name = backup_name(now, taken.change_set);
+            let target = dir.join(&name);
+            if let Some(passwords) = passwords {
+                write_checked(&passwords_path(&target), &self.root, passwords)?;
             }
             std::fs::rename(&tmp, &target).map_err(|e| io(&target, e))?;
-            Ok(Written { backup: info(bytes), blobs_copied: missing.len() as u64, bytes_copied: done })
+            let backup = BackupInfo {
+                name: format!("{device}/{name}"),
+                device,
+                this_device: true,
+                taken: now,
+                change_set: taken.change_set,
+                bytes,
+            };
+            Ok(Written { backup, blobs_copied: copied.0, bytes_copied: bytes + copied.1 })
         })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
+        // Renamed away if it was kept.
+        let _ = std::fs::remove_file(&tmp);
         result
     }
 
-    /// Keep `device`'s newest `keep` backups and delete the rest, then delete the
-    /// blobs no remaining backup (of any device) records. Returns how many backups
-    /// went. Stray `.incoming-*` files from an interrupted copy go too.
-    pub fn prune(&self, device: &str, keep: usize) -> Result<u64> {
+    /// The sealed password vault in backup `name`, if it has one.
+    pub fn passwords(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        let path = passwords_path(&self.backup_path(name)?);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(io(&path, e)),
+        }
+    }
+
+    /// Whether backup `b` holds just what point `taken` of `points` does.
+    fn same(&self, points: &Points, taken: i64, b: &BackupInfo) -> bool {
+        Points::open_file(&self.root.join(&b.name))
+            .and_then(|(old, info)| points.same(taken, &old, info.taken))
+            .unwrap_or(false)
+    }
+
+    /// Thin out `device`'s backups as of `now`, as restore points are ([`to_prune`]),
+    /// then delete the blobs no remaining backup (of any device) needs. Returns how many
+    /// backups went. Stray `.incoming-*` files from an interrupted copy go too.
+    pub fn prune(&self, device: &str, left_out: &[String], now: i64) -> Result<u64> {
         let mut pruned = 0;
-        for old in self.list(device)?.into_iter().filter(|b| b.device == device).skip(keep) {
+        let own: Vec<BackupInfo> = self.list(device)?.into_iter().filter(|b| b.this_device).collect();
+        let old = to_prune(&own.iter().map(|b| b.taken).collect::<Vec<_>>(), now);
+        for old in own.iter().filter(|b| old.contains(&b.taken)) {
             let path = self.root.join(&old.name);
             std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
+            let passwords = passwords_path(&path);
+            if passwords.exists() {
+                std::fs::remove_file(&passwords).map_err(|e| io(&passwords, e))?;
+            }
             pruned += 1;
+        }
+        // A vault written just before its backup was cut short has none.
+        for entry in std::fs::read_dir(self.root.join(device)).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "passwords")
+                && !path.with_extension("docs").exists()
+                && !path.with_extension("db").exists()
+            {
+                std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
+            }
         }
         let mut needed = std::collections::HashSet::new();
         for b in self.list(device)? {
             // A backup that can't be read keeps every blob: better too many than one
             // its database needs.
-            let blobs = snapshot::blobs_of(&self.root.join(&b.name))
-                .map_err(|e| Error::Failed(format!("{}: {e}", b.name)))?;
-            needed.extend(blobs.into_iter().map(|(h, _)| h));
+            let path = self.root.join(&b.name);
+            let blobs = if whole_database(&b.name) {
+                Reader::open(&path)
+                    .and_then(|mut r| r.read(|db| db.blobs(left_out)))
+                    .map(|l| l.into_iter().map(|(h, _)| h).collect())
+            } else {
+                Points::open_file(&path).and_then(|(points, info)| points.blobs(info.taken))
+            };
+            needed.extend(blobs.map_err(|e| Error::Failed(format!("{}: {e}", b.name)))?);
         }
         let dir = self.root.join("blobs");
         for (hash, path) in blob_files(&dir)? {
@@ -202,36 +252,38 @@ impl BackupSet {
                 remove_incoming(&path)?;
             }
         }
+        remove_incoming(&self.root)?;
         Ok(pruned)
     }
 
-    /// Bring back backup `name`'s blobs into the device's blob directory `blobs`
-    /// (skipping ones it has), checking each, and return the backup's database copy
-    /// and what it holds. Restoring the database itself is dbd's job.
-    pub fn restore_blobs(
+    /// Bring backup `name` to the device: its blobs into the blob directory `blobs`
+    /// (skipping ones it has), checking each, and its documents into the file `to`.
+    /// Returns when it was taken. Putting them into the database is dbd's job.
+    pub fn fetch(
         &self,
         name: &str,
+        left_out: &[String],
         blobs: &Path,
+        to: &Path,
         progress: Progress,
-    ) -> Result<(PathBuf, SnapshotFacts)> {
+    ) -> Result<i64> {
         let path = self.backup_path(name)?;
-        let facts = snapshot::describe(&path).map_err(failed)?;
-        let drive_blobs = self.root.join("blobs");
-        let missing: Vec<&(String, u64)> =
-            facts.blobs.iter().filter(|(h, _)| !blob_path(blobs, h).exists()).collect();
-        let total = missing.iter().map(|(_, n)| n).sum::<u64>();
-        let mut done = 0;
-        for (hash, _) in missing {
-            let from = blob_path(&drive_blobs, hash);
-            if !from.exists() {
-                return Err(Error::Failed(format!("blob {hash} is missing from the drive")));
-            }
-            let to = blob_path(blobs, hash);
-            done += copy(&from, &to, blobs, Some(hash), &mut |n| progress(done + n, total))?;
-            // As dbd stores them: read-only.
-            set_read_only(&to)?;
+        let (taken, ..) = name.split_once('/').and_then(|(_, f)| parse_backup(f)).expect("checked");
+        if whole_database(name) {
+            Reader::open(&path)
+                .and_then(|mut r| r.read(|db| Points::write_file(to, db, left_out, taken)))
+                .map_err(|e| Error::Failed(format!("{name} can't be read: {e}")))?;
+        } else {
+            let dir = to.parent().expect("a file in a directory");
+            copy(&path, to, dir, None, &mut |_| {})?;
         }
-        Ok((path, facts))
+        let (points, info) = Points::open_file(to).map_err(failed)?;
+        // Every piece is checked before anything is changed.
+        points.read(info.taken, None).map_err(failed)?;
+        let needed = points.blobs(info.taken).map_err(failed)?;
+        // As dbd stores them: read-only.
+        copy_blobs(&needed, &self.root.join("blobs"), blobs, 0, progress, set_read_only)?;
+        Ok(info.taken)
     }
 
     /// The file of backup `name` (`<device>/backup-<ms>-<cs>.db`).
@@ -260,12 +312,43 @@ fn valid_device(s: &str) -> bool {
 }
 
 fn backup_name(taken: i64, change_set: i64) -> String {
-    format!("backup-{taken}-{change_set}.db")
+    format!("backup-{taken}-{change_set}.docs")
 }
 
-/// (taken, change set) from a backup's file name.
-fn parse_backup(name: &str) -> Option<(i64, i64)> {
-    snapshot::parse_name(&format!("snapshot-{}", name.strip_prefix("backup-")?))
+/// Where the password vault of the backup at `path` is.
+fn passwords_path(path: &Path) -> PathBuf {
+    path.with_extension("passwords")
+}
+
+/// Write `bytes` to `to` through a temporary file in `tmp_dir`, and read them back.
+fn write_checked(to: &Path, tmp_dir: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = tmp_dir.join(format!(".incoming-{}", uuid::Uuid::now_v7()));
+    let result = (|| {
+        std::fs::write(&tmp, bytes).map_err(|e| io(&tmp, e))?;
+        sync(&tmp)?;
+        forget_cached(&tmp);
+        if std::fs::read(&tmp).map_err(|e| io(&tmp, e))? != bytes {
+            return Err(Error::Failed("the copy of your passwords on the drive is damaged".into()));
+        }
+        std::fs::rename(&tmp, to).map_err(|e| io(to, e))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// (taken, change set, whether it's a whole database) from a backup's file name.
+fn parse_backup(name: &str) -> Option<(i64, i64, bool)> {
+    let (stem, kind) = name.strip_prefix("backup-")?.split_once('.')?;
+    let (taken, set) = stem.split_once('-')?;
+    let number = |s: &str| s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<i64>().ok())?;
+    matches!(kind, "docs" | "db").then_some((number(taken)?, number(set)?, kind == "db"))
+}
+
+/// Whether backup `name` is a copy of the whole database.
+fn whole_database(name: &str) -> bool {
+    name.ends_with(".db")
 }
 
 fn valid_hash(s: &str) -> bool {
@@ -304,6 +387,36 @@ fn remove_incoming(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Copy those of the blobs `needed` that blob directory `to` doesn't have from `from`,
+/// each then given to `done`. `progress` starts from `already` bytes. Returns how many
+/// were copied, and their bytes.
+fn copy_blobs(
+    needed: &[String],
+    from: &Path,
+    to: &Path,
+    already: u64,
+    progress: Progress,
+    done: fn(&Path) -> Result<()>,
+) -> Result<(u64, u64)> {
+    let mut missing = Vec::new();
+    let mut total = already;
+    for hash in needed.iter().filter(|h| valid_hash(h) && !blob_path(to, h).exists()) {
+        let source = blob_path(from, hash);
+        total += std::fs::metadata(&source)
+            .map_err(|_| Error::Failed(format!("blob {hash} is missing: {}", source.display())))?
+            .len();
+        missing.push((hash, source));
+    }
+    progress(already, total);
+    let mut copied = 0;
+    for (hash, source) in &missing {
+        let target = blob_path(to, hash);
+        copied += copy(source, &target, to, Some(hash), &mut |n| progress(already + copied + n, total))?;
+        done(&target)?;
+    }
+    Ok((missing.len() as u64, copied))
 }
 
 /// Copy `from` to `to` through a temporary file in `tmp_dir` (on the same file
@@ -363,29 +476,70 @@ fn copy_to(from: &Path, tmp: &Path, hash: Option<&str>, progress: &mut dyn FnMut
     Ok(n)
 }
 
-/// Write snapshot `name` out of `snapshots` to the file `to`, synced. Returns
-/// the bytes written.
-fn write_db(snapshots: &Snapshots, name: &str, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<u64> {
-    let file = File::create(to).map_err(|e| io(to, e))?;
-    let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
-    let n = snapshots.export(name, &mut out, progress).map_err(failed)?;
-    let file = out.into_inner().map_err(|e| io(to, e.into_error()))?;
-    file.sync_all().map_err(|e| io(to, e))?;
-    Ok(n)
+/// Blobs read back after a backup, and the most bytes of them.
+const SAMPLE: usize = 24;
+const SAMPLE_BYTES: u64 = 64 << 20;
+
+/// Read back some of the blobs `needed` from the drive's blob directory `on`, spread out
+/// from the `pick`th, so drives that lose data are found out. A damaged one is copied
+/// again from `from`, once; if that's no good either, the drive isn't.
+fn check_sample(needed: &[String], from: &Path, on: &Path, pick: usize) -> Result<()> {
+    let count = needed.len().min(SAMPLE);
+    let mut read = 0;
+    for i in 0..count {
+        let hash = &needed[(pick + i * needed.len() / count) % needed.len()];
+        let path = blob_path(on, hash);
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        // One at least, however big.
+        if !valid_hash(hash) || (read > 0 && read + size > SAMPLE_BYTES) {
+            continue;
+        }
+        read += size;
+        if sound(&path, hash) {
+            continue;
+        }
+        log::warn!("backupd: blob {hash} on the drive is damaged; copying it again");
+        let _ = std::fs::remove_file(&path);
+        copy(&blob_path(from, hash), &path, on, Some(hash), &mut |_| {})?;
+        if !sound(&path, hash) {
+            let _ = std::fs::remove_file(&path);
+            return Err(Error::Failed(
+                "the drive doesn't give back what's written to it; use another one".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
-/// Copy a backup's database into dbd's snapshot directory `snapshots`, named as a
-/// snapshot so dbd's `restore` takes it. Returns that name.
-pub fn place_snapshot(backup: &Path, snapshots: &Path) -> Result<String> {
-    let file = backup.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let (taken, change_set) =
-        parse_backup(file).ok_or_else(|| Error::NotFound(format!("not a backup: {file}")))?;
-    let name = snapshot::name(taken, change_set);
-    let to = snapshots.join(&name);
-    if !to.exists() {
-        copy(backup, &to, snapshots, None, &mut |_| {})?;
+/// Whether the drive holds blob `hash` whole at `path`.
+fn sound(path: &Path, hash: &str) -> bool {
+    forget_cached(path);
+    let Ok(mut file) = File::open(path) else { return false };
+    let mut hasher = Sha256::default();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => return hasher.hex() == hash,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return false,
+        }
     }
-    Ok(name)
+}
+
+/// Drop what memory holds of the file (already synced), so reading it asks the drive.
+fn forget_cached(path: &Path) {
+    #[cfg(target_os = "linux")]
+    if let Ok(file) = File::open(path) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: an advisory call on a descriptor that's open throughout.
+        unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = path;
+}
+
+fn sync(path: &Path) -> Result<()> {
+    File::options().write(true).open(path).and_then(|f| f.sync_all()).map_err(|e| io(path, e))
 }
 
 #[cfg(unix)]
@@ -417,8 +571,8 @@ mod tests {
 
     /// A device: a store with one blob per call to `add`, snapshots and blobs.
     struct Device {
+        passwords: Option<Vec<u8>>,
         store: db::Store,
-        snapshots: db::Snapshots,
         blobs: db::Blobs,
         dir: PathBuf,
     }
@@ -427,8 +581,8 @@ mod tests {
         fn new(dir: PathBuf) -> Device {
             std::fs::create_dir_all(&dir).unwrap();
             Device {
+                passwords: None,
                 store: db::Store::open(&dir.join("db")).unwrap(),
-                snapshots: db::Snapshots::new(dir.join("snapshots")).unwrap(),
                 blobs: db::Blobs::new(dir.join("blobs")).unwrap(),
                 dir,
             }
@@ -443,10 +597,11 @@ mod tests {
             h
         }
 
-        fn back_up(&self, set: &BackupSet) -> Written {
-            let snap = self.snapshots.take(&self.store).unwrap();
-            set.back_up(&self.snapshots, &snap.name, &self.name(), &self.dir.join("blobs"), &mut |_, _| {})
-                .unwrap()
+        fn back_up(&self, set: &BackupSet, now: i64) -> Result<Written> {
+            let left_out = ["Thread".to_string()];
+            let (db, blobs) = (self.dir.join("db"), self.dir.join("blobs"));
+            let source = Source { db: &db, blobs: &blobs, passwords: self.passwords.as_deref() };
+            set.back_up(&source, &left_out, now, 1000, &mut |_, _| {})
         }
 
         fn name(&self) -> String {
@@ -454,51 +609,41 @@ mod tests {
         }
     }
 
+    const DAY: i64 = db::retention::DAY_MS;
+    /// Noon, in late 2026.
+    const NOW: i64 = 20_800 * DAY + DAY / 2;
+
     #[test]
-    fn pruning_keeps_each_devices_newest_backups_and_the_blobs_they_need() {
+    fn pruning_thins_out_a_devices_backups_and_the_blobs_only_they_need() {
         let tmp = Tmp::new("prune");
         let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
         let mut a = Device::new(tmp.0.join("a"));
         let mut b = Device::new(tmp.0.join("b"));
-        // A blob a document held for an hour, long ago: in a's first backup, then
-        // gone once history compaction thins that hour out.
-        let day = db::retention::DAY_MS;
-        let then = 20500 * day;
-        let doc = a.store.create("Note", &serde_json::Map::new(), "t").unwrap().id;
-        let (first, n) =
-            a.blobs.write(&mut &b"only in a's first backup"[..], db::blobs::MAX_BLOB_BYTES).unwrap();
-        a.store.add_blob(&first, n).unwrap();
-        let date = |a: &Device, sql: &str, at: i64| a.store.connection().execute(sql, [at]).unwrap();
-        date(&a, "UPDATE blobs SET created = ?1", then);
-        let set_field = |a: &mut Device, v: serde_json::Value, at: i64| {
-            a.store.update(&doc, serde_json::json!({"file": v}).as_object().unwrap(), "t").unwrap();
-            date(a, "UPDATE change_sets SET at = ?1 WHERE id = (SELECT max(id) FROM change_sets)", at);
-        };
-        set_field(&mut a, serde_json::json!({"$blob": first}), then);
-        a.back_up(&set);
-        set_field(&mut a, serde_json::Value::Null, then + 3_600_000);
-        let done =
-            db::compact_history(&mut a.store, &a.blobs, then + 100 * day, &db::Retention::default()).unwrap();
-        assert_eq!(done.blobs, 1);
+        // In one backup only, earlier on a day that has a later one.
+        let first = a.add(b"only in a's first backup");
+        a.back_up(&set, NOW - 5 * DAY).unwrap();
+        a.store.delete(&a.store.blob_docs(&first).unwrap()[0], "t").unwrap();
         let later = a.add(b"in a's later backups");
-        for _ in 0..3 {
+        a.back_up(&set, NOW - 5 * DAY + 5000).unwrap();
+        for n in [2000, 1000, 0] {
             a.store.create("Note", &serde_json::Map::new(), "t").unwrap();
-            a.back_up(&set);
+            a.back_up(&set, NOW - n).unwrap();
         }
         let shared = b.add(b"in b's backup");
-        b.back_up(&set);
-        // A copy interrupted by unplugging the drive.
+        b.back_up(&set, NOW - 5 * DAY).unwrap();
+        // Copies interrupted by unplugging the drive.
         std::fs::write(set.root.join("blobs").join(".incoming-x"), b"half").unwrap();
+        std::fs::write(set.root.join(".incoming-y"), b"half").unwrap();
 
-        assert_eq!(set.list(&a.name()).unwrap().len(), 5);
-        assert_eq!(set.prune(&a.name(), 2).unwrap(), 2);
+        assert_eq!(set.list(&a.name()).unwrap().len(), 6);
+        assert_eq!(set.prune(&a.name(), &[], NOW).unwrap(), 1);
         let left = set.list(&a.name()).unwrap();
-        assert_eq!(left.iter().filter(|x| x.this_device).count(), 2);
+        assert_eq!(left.iter().filter(|x| x.this_device).count(), 4);
         assert_eq!(left.iter().filter(|x| !x.this_device).count(), 1, "b's backup isn't a's to prune");
         let drive_blob = |h: &str| blob_path(&set.root.join("blobs"), h).exists();
         assert!(drive_blob(&later) && drive_blob(&shared));
-        assert!(!drive_blob(&first), "no kept backup records it");
-        assert!(!set.root.join("blobs/.incoming-x").exists());
+        assert!(!drive_blob(&first), "no kept backup needs it");
+        assert!(!set.root.join("blobs/.incoming-x").exists() && !set.root.join(".incoming-y").exists());
     }
 
     #[test]
@@ -510,42 +655,107 @@ mod tests {
         let path = blob_path(&a.dir.join("blobs"), &h);
         set_writable(&path);
         std::fs::write(&path, b"rotten bytes").unwrap();
-        let snap = a.snapshots.take(&a.store).unwrap();
-        let err = set
-            .back_up(&a.snapshots, &snap.name, &a.name(), &a.dir.join("blobs"), &mut |_, _| {})
-            .unwrap_err();
+        let err = a.back_up(&set, NOW).unwrap_err();
         assert!(matches!(&err, Error::Failed(m) if m.contains("damaged")), "{err}");
         assert!(!blob_path(&set.root.join("blobs"), &h).exists());
         assert!(set.list(&a.name()).unwrap().is_empty(), "no backup without its blobs");
-        let stray = std::fs::read_dir(set.root.join("blobs")).unwrap().flatten();
-        assert!(stray.filter(|e| e.file_name().to_string_lossy().starts_with('.')).count() == 0);
+        for dir in [set.root.clone(), set.root.join("blobs")] {
+            let stray = std::fs::read_dir(dir).unwrap().flatten();
+            assert_eq!(stray.filter(|e| e.file_name().to_string_lossy().starts_with('.')).count(), 0);
+        }
     }
 
     #[test]
-    fn a_backup_is_a_database_file_of_its_own_of_the_device_named() {
+    fn a_blob_the_drive_has_damaged_is_found_and_copied_again() {
+        let tmp = Tmp::new("rot");
+        let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
+        let mut a = Device::new(tmp.0.join("a"));
+        let hashes: Vec<String> = (0..5u8).map(|n| a.add(&[n; 100])).collect();
+        a.back_up(&set, NOW).unwrap();
+        for h in &hashes {
+            let path = blob_path(&set.root.join("blobs"), h);
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, b"rotten").unwrap();
+        }
+        a.add(b"something new");
+        a.back_up(&set, NOW + DAY).unwrap();
+        for h in &hashes {
+            assert!(sound(&blob_path(&set.root.join("blobs"), h), h));
+        }
+        // The device's own copy is damaged too: there's nothing to mend it with.
+        for dir in [set.root.join("blobs"), a.dir.join("blobs")] {
+            let path = blob_path(&dir, &hashes[0]);
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, b"rotten").unwrap();
+        }
+        a.add(b"newer still");
+        assert!(a.back_up(&set, NOW + 2 * DAY).is_err());
+        assert_eq!(set.list(&a.name()).unwrap().len(), 2, "not counted as a backup");
+    }
+
+    #[test]
+    fn passwords_go_and_come_back_with_a_backup() {
+        let tmp = Tmp::new("passwords");
+        let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
+        let mut a = Device::new(tmp.0.join("a"));
+        a.add(b"a blob");
+        let bare = a.back_up(&set, NOW - 2 * DAY).unwrap().backup;
+        assert_eq!(set.passwords(&bare.name).unwrap(), None);
+        a.passwords = Some(b"sealed".to_vec());
+        let first = a.back_up(&set, NOW - 1500).unwrap().backup;
+        assert_eq!(set.passwords(&first.name).unwrap().as_deref(), Some(&b"sealed"[..]));
+        assert_eq!(a.back_up(&set, NOW - 1000).unwrap().backup, first, "nothing has changed");
+        // A saved password alone is worth a backup.
+        a.passwords = Some(b"sealed again".to_vec());
+        let second = a.back_up(&set, NOW - 900).unwrap().backup;
+        assert_ne!(second, first);
+        assert_eq!(set.passwords(&second.name).unwrap().as_deref(), Some(&b"sealed again"[..]));
+        // Thinned out with their backup.
+        let dir = set.root.join(a.name());
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        a.passwords = Some(b"and again".to_vec());
+        a.back_up(&set, NOW).unwrap();
+        // One from a backup cut short.
+        std::fs::write(dir.join("backup-5-5.passwords"), b"x").unwrap();
+        assert_eq!(files(), 8);
+        assert_eq!(set.prune(&a.name(), &[], NOW + 40 * DAY).unwrap(), 2);
+        assert!(set.passwords(&first.name).is_err());
+        assert_eq!(files(), 4, "two backups, each with its passwords");
+    }
+
+    #[test]
+    fn a_backup_leaves_mail_out_and_isnt_repeated_at_once() {
         let tmp = Tmp::new("file");
         let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
         let mut a = Device::new(tmp.0.join("a"));
-        let b = Device::new(tmp.0.join("b"));
         let h = a.add(b"a blob");
-        let w = a.back_up(&set);
-        let path = set.root.join(&w.backup.name);
-        assert_eq!(w.backup.bytes, std::fs::metadata(&path).unwrap().len());
-        // One file, not in WAL mode, holding the device's database and blob.
-        let facts = snapshot::describe(&path).unwrap();
-        assert_eq!(facts.peer, a.store.peer());
-        assert_eq!(facts.blobs.iter().map(|(h, _)| h.as_str()).collect::<Vec<_>>(), [h.as_str()]);
-        // (The header's file format versions: 1 is a rollback journal, 2 WAL.)
-        assert_eq!(&std::fs::read(&path).unwrap()[18..20], [1, 1]);
-        // A's snapshot isn't backed up as b's.
-        a.store.create("Note", &serde_json::Map::new(), "t").unwrap();
-        let snap = a.snapshots.take(&a.store).unwrap();
-        let err = set
-            .back_up(&a.snapshots, &snap.name, &b.name(), &a.dir.join("blobs"), &mut |_, _| {})
-            .unwrap_err();
-        assert!(matches!(&err, Error::Failed(m) if m.contains("isn't of device")), "{err}");
-        let left: Vec<_> = std::fs::read_dir(set.root.join(b.name())).unwrap().flatten().collect();
-        assert!(left.is_empty(), "{left:?}");
+        let thread = serde_json::json!({"threadId": "1", "date": NOW});
+        let mail = thread.as_object().unwrap();
+        a.store.create("Thread", mail, "t").unwrap();
+        let w = a.back_up(&set, NOW).unwrap();
+        assert_eq!((w.backup.device.as_str(), w.blobs_copied), (a.name().as_str(), 1));
+        // Only mail has changed.
+        a.store.create("Thread", mail, "t").unwrap();
+        let again = a.back_up(&set, NOW + 500).unwrap();
+        assert_eq!((again.backup.name, again.bytes_copied), (w.backup.name.clone(), 0));
+        assert_ne!(a.back_up(&set, NOW + 1000).unwrap().backup.name, w.backup.name, "a newer one, in time");
+
+        let b = tmp.0.join("b");
+        std::fs::create_dir_all(&b).unwrap();
+        let (to, blobs) = (b.join("restore.docs"), b.join("blobs"));
+        assert_eq!(set.fetch(&w.backup.name, &[], &blobs, &to, &mut |_, _| {}).unwrap(), NOW);
+        let (points, info) = Points::open_file(&to).unwrap();
+        assert_eq!((info.taken, info.docs), (NOW, 1));
+        assert_eq!(std::fs::read(blob_path(&blobs, &h)).unwrap(), b"a blob");
+
+        // Backups used to be whole databases: they come back the same, without mail.
+        let old = format!("{}/backup-{}-7.db", a.name(), NOW - 1);
+        let path = set.root.join(&old);
+        a.store.connection().execute("VACUUM INTO ?1", [path.to_str().unwrap()]).unwrap();
+        let (to, left_out) = (b.join("old.docs"), ["Thread".to_string()]);
+        assert_eq!(set.fetch(&old, &left_out, &blobs, &to, &mut |_, _| {}).unwrap(), NOW - 1);
+        assert!(Points::open_file(&to).unwrap().0.same(NOW - 1, &points, NOW).unwrap());
+        set.prune(&a.name(), &left_out, NOW + 1000).unwrap();
     }
 
     fn set_writable(path: &Path) {

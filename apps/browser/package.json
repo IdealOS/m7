@@ -7,7 +7,12 @@
     "id": "org.idealos.browser",
     "name": "Database",
     "autostart": false,
-    "permissions": [{ "type": "*", "access": ["read"] }]
+    "permissions": [
+      { "capability": "service:session" },
+      { "capability": "service:model" },
+      { "type": "*", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.browser.queries"] } } }
+    ]
   },
   "scripts": {
     "build": "node ../../tools/build-app.ts .",

@@ -1,0 +1,474 @@
+// What the window asks of the app: the Rust side's commands and events under
+// Tauri (src-tauri/src/lib.rs), or documents in memory for tests and for
+// running the window alone in a browser.
+
+import { spliced } from "../../../apps/editor/src/text.ts";
+import { LIBRARY_TYPES, libraryTitle } from "./library.ts";
+import type { Kind, Next, Page } from "./library.ts";
+import { charsOf, merge } from "./merge.ts";
+import type { Doc } from "./sdk-types.ts";
+
+export type Patch = Record<string, unknown>;
+
+/** Texts by field. */
+export type Texts = Record<string, string>;
+
+export interface LastSync {
+  at: number;
+  sent: number;
+  received: number;
+  changed: number;
+  skipped: number;
+  /** Files it learned the whereabouts of. */
+  files: number;
+}
+
+export interface SyncStatus {
+  joined: boolean;
+  server?: string;
+  busy: boolean;
+  last?: LastSync;
+  error?: string;
+}
+
+export interface JoinParams {
+  server: string;
+  invite: string;
+  recoveryCode: string;
+  name: string;
+}
+
+/** An edit to a note's title or body. Positions count characters (code points), not UTF-16 units. */
+export interface Splice {
+  id: string;
+  field: "title" | "body";
+  /** The text the positions are in, as the database last gave it. */
+  base: string;
+  at: number;
+  delete: number;
+  insert: string;
+}
+
+export interface Spliced {
+  /** False if the text was no longer `base`: nothing was edited. */
+  applied: boolean;
+  /** The note as it is now. */
+  doc: Doc;
+}
+
+/** A view a query can read, and its columns. */
+export interface View {
+  name: string;
+  columns: string[];
+}
+
+export interface QueryResult {
+  columns: string[];
+  rows: unknown[][];
+  /** There were more rows than it gives. */
+  truncated: boolean;
+}
+
+/** How much of a document's file has been downloaded, in bytes. */
+export interface FileProgress {
+  id: string;
+  done: number;
+  total: number;
+}
+
+/** The edge of the Mac's screen that leads to the device. */
+export type Edge = "left" | "right" | "top" | "bottom";
+
+/** A device the mouse and keyboard can be lent to. */
+export interface Device {
+  /** What tells it from any other. */
+  key: string;
+  name: string;
+}
+
+/** How far sharing the mouse and keyboard has got (src-tauri/src/control/mod.rs). */
+export type Stage =
+  | "off"
+  | "join"
+  | "permission"
+  | "looking"
+  | "choose"
+  | "connecting"
+  | "waiting"
+  | "ready"
+  | "controlling"
+  | "changed"
+  | "refused";
+
+export interface ControlStatus {
+  on: boolean;
+  edge: Edge;
+  /** The device chosen. */
+  device?: Device;
+  /** Those on the network. */
+  found: Device[];
+  stage: Stage;
+  /** What went wrong, or why the pointer came back. */
+  why?: string;
+}
+
+export interface ControlChange {
+  on?: boolean;
+  edge?: Edge;
+  /** The key of one of those found. */
+  device?: string;
+}
+
+/** A file on its way to the device. */
+export interface SendingFile {
+  id: string;
+  name: string;
+  size: number;
+  /** When it was added. */
+  at: number;
+  /** It's on the backup server: the device's turn. */
+  uploaded: boolean;
+  /** Why the device couldn't import it. */
+  error?: string;
+}
+
+export interface Outbox {
+  /** The newest first. One the device has imported is gone. */
+  files: SendingFile[];
+  /** Why files just added weren't. */
+  refused: string[];
+  /** Why the last upload failed. */
+  problem?: string;
+}
+
+/** Files are over the window, went away again, or were added (dropped or picked). */
+export type Dragged = "over" | "gone" | "added";
+
+export interface Backend {
+  /** The document types it syncs. An iPhone has no notes yet. */
+  types(): Promise<string[]>;
+  /** Every to-do, project and area. */
+  docs(): Promise<Doc[]>;
+  notes(): Promise<Doc[]>;
+  splice(edit: Splice): Promise<Spliced>;
+  create(type: string, data: Patch): Promise<Doc>;
+  /** Change a to-do, project or area, or a note's tags and format. A text in `patch` that was typed
+   * in place of the one in `base` is merged with what the field holds by now. */
+  update(id: string, patch: Patch, base?: Texts): Promise<Doc>;
+  remove(id: string): Promise<void>;
+  status(): Promise<SyncStatus>;
+  join(p: JoinParams): Promise<SyncStatus>;
+  syncNow(): Promise<void>;
+  /** The library's documents of `kind`, a page at a time; `within` an album or playlist, only what's in it. */
+  library(kind: Kind, within?: string, next?: Next): Promise<Page>;
+  searchLibrary(kind: Kind, text: string): Promise<Doc[]>;
+  /** A document of any type the window can show. */
+  libraryDoc(id: string): Promise<Doc | null>;
+  views(): Promise<View[]>;
+  /** The answer to a query that only reads. */
+  query(sql: string): Promise<QueryResult>;
+  /** Where the picture that's blob `hash` can be loaded from. It's downloaded if it isn't here. */
+  pictureUrl(hash: string): string;
+  /** Download what's shown of a photo large, so its picture loads at once. */
+  fetchPicture(id: string): Promise<void>;
+  /** Open a document's file in its Mac app, or show it in the Finder. */
+  openFile(id: string, inFinder: boolean): Promise<void>;
+  onFileProgress(f: (p: FileProgress) => void): () => void;
+  sending(): Promise<Outbox>;
+  /** Ask which files to send, and send them. */
+  pickFiles(): Promise<void>;
+  /** Stop sending a file, or put away one the device couldn't import. */
+  stopSending(id: string): Promise<void>;
+  clearRefused(): Promise<void>;
+  onSendingChanged(f: () => void): () => void;
+  /** Whether files were added since this was last asked, as when they start the app. */
+  filesAdded(): Promise<boolean>;
+  onFilesDragged(f: (d: Dragged) => void): () => void;
+  /** Calls `f` when sync brought changes in; returns a function that stops it. */
+  onDocsChanged(f: () => void): () => void;
+  onSyncStatus(f: (s: SyncStatus) => void): () => void;
+  /** Sharing the mouse and keyboard; null where there's none to share, as on an iPhone. */
+  control(): Promise<ControlStatus | null>;
+  /** How it stands afterwards comes by `onControlStatus`, in order. */
+  setControl(change: ControlChange): Promise<void>;
+  /** Show where macOS lets this app have the mouse and keyboard. */
+  askForControl(): Promise<void>;
+  onControlStatus(f: (s: ControlStatus) => void): () => void;
+}
+
+/** Under Tauri: the app's commands. */
+export async function tauriBackend(): Promise<Backend> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  const subscribe = <T>(event: string, f: (payload: T) => void) => {
+    const stop = listen<T>(event, (e) => f(e.payload));
+    return () => void stop.then((un) => un());
+  };
+  return {
+    types: () => invoke<string[]>("types"),
+    docs: () => invoke<Doc[]>("docs"),
+    notes: () => invoke<Doc[]>("notes"),
+    splice: (edit) => invoke<Spliced>("splice", { edit }),
+    create: (docType, data) => invoke<Doc>("create", { docType, data }),
+    update: (id, patch, base = {}) => invoke<Doc>("update", { id, patch, base }),
+    remove: async (id) => {
+      await invoke("delete", { id });
+    },
+    status: () => invoke<SyncStatus>("status"),
+    join: (p) => invoke<SyncStatus>("join", { ...p }),
+    syncNow: async () => {
+      await invoke("sync_now");
+    },
+    library: (kind, within, next) => invoke<Page>("library", { kind, within, next }),
+    searchLibrary: (kind, text) => invoke<Doc[]>("search_library", { kind, text }),
+    libraryDoc: (id) => invoke<Doc | null>("library_doc", { id }),
+    views: () => invoke<View[]>("views"),
+    query: (sql) => invoke<QueryResult>("query", { sql }),
+    pictureUrl: (hash) => `library://localhost/${hash}`,
+    fetchPicture: async (id) => {
+      await invoke("fetch_picture", { id });
+    },
+    openFile: async (id, inFinder) => {
+      await invoke("open_file", { id, inFinder });
+    },
+    onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
+    sending: () => invoke<Outbox>("sending"),
+    pickFiles: async () => {
+      await invoke("pick_files");
+    },
+    stopSending: async (id) => {
+      await invoke("stop_sending", { id });
+    },
+    clearRefused: async () => {
+      await invoke("clear_refused");
+    },
+    onSendingChanged: (f) => subscribe<null>("sending-changed", () => f()),
+    filesAdded: () => invoke<boolean>("files_added"),
+    onFilesDragged: (f) => subscribe<Dragged>("files-dragged", f),
+    onDocsChanged: (f) => subscribe<null>("docs-changed", () => f()),
+    onSyncStatus: (f) => subscribe<SyncStatus>("sync-status", f),
+    // Only a Mac's build has the command.
+    control: () => invoke<ControlStatus>("control_status").catch(() => null),
+    setControl: async (change) => {
+      await invoke("set_control", { change });
+    },
+    askForControl: async () => {
+      await invoke("ask_for_control");
+    },
+    onControlStatus: (f) => subscribe<ControlStatus>("control-status", f),
+  };
+}
+
+const NOTE = "TextDocument";
+/** What says a file is on its way to the device. */
+export const SENT_FILE = "SentFile";
+const TODO_TYPES = ["Todo", "Project", "Area"];
+/** A note's fields that `update` sets. */
+const NOTE_FIELDS = ["tags", "format"];
+
+/** What the library needs besides documents, when they're in memory. */
+export interface MemoryLibrary {
+  /** Pictures' addresses, by hash. */
+  pictures?: Record<string, string>;
+  views?: View[];
+  /** Answers a query, or throws saying why not. */
+  answer?: (sql: string, docs: Doc[]) => QueryResult;
+  /** Documents in a page. */
+  page?: number;
+}
+
+const OF_KIND: Record<Kind, string[]> = {
+  everything: LIBRARY_TYPES,
+  photos: ["Image"],
+  documents: ["Document"],
+  music: ["Track"],
+  videos: ["Video"],
+  albums: ["Album"],
+  playlists: ["Playlist"],
+};
+
+export interface MemoryBackend extends Backend {
+  /** A change from another device: as if sync had just brought it in. */
+  receive(id: string, patch: Patch | null): void;
+  /** Sharing the mouse and keyboard has got here. */
+  controlIs(s: Partial<ControlStatus>): void;
+  /** The files on their way are these now. */
+  setOutbox(o: Outbox): void;
+  drag(d: Dragged): void;
+}
+
+/** Documents in memory: tests, and the window alone in a browser (`npm run dev`). */
+export function memoryBackend(
+  seed: Doc[] = [],
+  now: () => number = Date.now,
+  library: MemoryLibrary = {},
+  devices: Device[] = [],
+): MemoryBackend {
+  const docs = new Map(seed.map((d) => [d.id, structuredClone(d)]));
+  let outbox: Outbox = { files: [], refused: [] };
+  const statusListeners = new Set<(s: SyncStatus) => void>();
+  const sendingListeners = new Set<() => void>();
+  const dragListeners = new Set<(d: Dragged) => void>();
+  const setOutbox = (o: Outbox) => {
+    outbox = o;
+    for (const f of sendingListeners) f();
+  };
+  let n = 0;
+  const id = () => `0193a0a0-0000-7000-8000-${String(++n).padStart(12, "0")}`;
+  const merged = (data: Patch, patch: Patch) => {
+    // null removes a field, as the database's update does.
+    const all = Object.entries({ ...data, ...patch });
+    return Object.fromEntries(all.filter(([, v]) => v !== null));
+  };
+  const every = (wanted: (d: Doc) => boolean) => [...docs.values()].filter(wanted).map((d) => structuredClone(d));
+  const change = (d: Doc, patch: Patch) => {
+    const next = { ...d, updated: now(), data: merged(d.data, patch) };
+    docs.set(d.id, next);
+    return structuredClone(next);
+  };
+  const listeners = new Set<() => void>();
+  const ofKind = (kind: Kind) => {
+    const taken = (d: Doc) => (typeof d.data.taken === "number" ? d.data.taken : 0);
+    const found = every((d) => OF_KIND[kind].includes(d.type));
+    if (kind === "photos") return found.sort((a, b) => taken(b) - taken(a));
+    const byTitle = kind === "music" || kind === "albums" || kind === "playlists";
+    return found.sort((a, b) =>
+      byTitle ? libraryTitle(a).localeCompare(libraryTitle(b)) : b.created - a.created || (a.id < b.id ? 1 : -1),
+    );
+  };
+  /** The documents an album or playlist links to. */
+  const inside = (id: string) => {
+    const { photos, tracks } = docs.get(id)?.data ?? {};
+    const links = (photos ?? tracks ?? []) as { $link: string }[];
+    return links.flatMap(({ $link }) => every((d) => d.id === $link));
+  };
+  let status: SyncStatus = { joined: false, busy: false };
+  let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
+  const watchers = new Set<(s: ControlStatus) => void>();
+  const controlIs = (s: Partial<ControlStatus>) => {
+    control = { ...control, ...s };
+    for (const f of watchers) f(control);
+  };
+  return {
+    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES, SENT_FILE],
+    sending: async () => structuredClone(outbox),
+    pickFiles: async () => {},
+    filesAdded: async () => false,
+    stopSending: async (id) => setOutbox({ ...outbox, files: outbox.files.filter((f) => f.id !== id) }),
+    clearRefused: async () => setOutbox({ ...outbox, refused: [] }),
+    onSendingChanged: (f) => {
+      sendingListeners.add(f);
+      return () => void sendingListeners.delete(f);
+    },
+    onFilesDragged: (f) => {
+      dragListeners.add(f);
+      return () => void dragListeners.delete(f);
+    },
+    setOutbox,
+    drag: (d) => {
+      for (const f of dragListeners) f(d);
+    },
+    docs: async () => every((d) => TODO_TYPES.includes(d.type)),
+    notes: async () => every((d) => d.type === NOTE && !("remote" in d.data)),
+    splice: async ({ id, field, base, at, delete: del, insert }) => {
+      const d = docs.get(id);
+      if (!d) throw new Error(`no document ${id}`);
+      if ((d.data[field] ?? "") !== base) return { applied: false, doc: structuredClone(d) };
+      return { applied: true, doc: change(d, { [field]: spliced(base, at, del, insert) }) };
+    },
+    receive: (id, patch) => {
+      const d = docs.get(id);
+      if (patch === null) docs.delete(id);
+      else if (d) change(d, patch);
+      for (const f of listeners) f();
+    },
+    create: async (type, data) => {
+      const t = now();
+      const d: Doc = { id: id(), type, created: t, updated: t, data: merged({}, data) };
+      docs.set(d.id, d);
+      return structuredClone(d);
+    },
+    update: async (docId, patch, base = {}) => {
+      const d = docs.get(docId);
+      if (!d) throw new Error(`no document ${docId}`);
+      if (d.type === NOTE) {
+        if ("remote" in d.data) throw new Error("this app doesn't change files on a server");
+        const other = Object.keys(patch).find((k) => !NOTE_FIELDS.includes(k));
+        if (other) throw new Error(`this app doesn't set a note's ${other}`);
+      } else if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
+      const texts = Object.entries(base).flatMap(([k, was]) => {
+        const [mine, theirs] = [patch[k], d.data[k]];
+        if (typeof mine !== "string" || typeof theirs !== "string") return [];
+        return [[k, merge(charsOf(was), charsOf(mine), charsOf(theirs)).chars.join("")]];
+      });
+      return change(d, { ...patch, ...Object.fromEntries(texts) });
+    },
+    remove: async (docId) => {
+      if (!docs.delete(docId)) throw new Error(`no document ${docId}`);
+    },
+    library: async (kind, within, next) => {
+      const all = within ? inside(within) : ofKind(kind);
+      const from = next?.at ?? 0;
+      const to = from + (library.page ?? 120);
+      return { docs: all.slice(from, to), next: to < all.length ? { at: to } : undefined };
+    },
+    searchLibrary: async (kind, text) => {
+      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+      const said = (d: Doc) =>
+        Object.values(d.data)
+          .filter((v) => typeof v === "string")
+          .join(" ")
+          .toLowerCase();
+      return ofKind(kind).filter((d) =>
+        words.every((w) =>
+          said(d)
+            .split(/\W+/)
+            .some((s) => s.startsWith(w)),
+        ),
+      );
+    },
+    libraryDoc: async (id) => structuredClone(docs.get(id)) ?? null,
+    views: async () => library.views ?? [],
+    query: async (sql) => {
+      if (!library.answer) throw new Error("There's nothing to query.");
+      return library.answer(
+        sql,
+        every(() => true),
+      );
+    },
+    pictureUrl: (hash) => library.pictures?.[hash] ?? `data:,${hash}`,
+    fetchPicture: async () => {},
+    openFile: async () => {
+      throw new Error("These are samples, with no files to open.");
+    },
+    onFileProgress: () => () => {},
+    status: async () => status,
+    join: async (p) => {
+      if (!p.server.startsWith("https://")) throw new Error("the backup server's address must start with https://");
+      status = { joined: true, server: p.server, busy: false };
+      for (const f of statusListeners) f(status);
+      return status;
+    },
+    syncNow: async () => {},
+    onDocsChanged: (f) => {
+      listeners.add(f);
+      return () => void listeners.delete(f);
+    },
+    onSyncStatus: (f) => {
+      statusListeners.add(f);
+      return () => void statusListeners.delete(f);
+    },
+    control: async () => control,
+    // Every device allows it at once.
+    setControl: async ({ on = control.on, edge = control.edge, device: key }) => {
+      const device = devices.find((d) => d.key === key) ?? control.device;
+      controlIs({ on, edge, device, found: devices, stage: !on ? "off" : device ? "ready" : "choose" });
+    },
+    askForControl: async () => {},
+    onControlStatus: (f) => {
+      watchers.add(f);
+      return () => void watchers.delete(f);
+    },
+    controlIs: (s) => void controlIs(s),
+  };
+}

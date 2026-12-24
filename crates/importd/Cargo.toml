@@ -17,9 +17,13 @@ log.workspace = true
 tokio.workspace = true
 libc = "0.2"
 lofty = "0.25"
+# Album covers looked up online (covers.rs).
+ureq.workspace = true
 sandbox = { path = "../sandbox" }
 pdf = { path = "../pdf" }
 drives = { path = "../drives" }
+# Computers sharing files, found on the network.
+mdns = { path = "../mdns" }
 md5 = "0.7"
 ring = "0.17"
 # Photos: EXIF, and thumbnails of JPEGs and PNGs (as Spike J measured them).
@@ -27,6 +31,13 @@ kamadak-exif = "0.6"
 jpeg-decoder.workspace = true
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 png.workspace = true
+# WebP and GIF, converted to JPEG or PNG for showing (convert.rs).
+image-webp = "0.2"
+gif = "0.14"
+
+# Mounting shares on a Mac (hosted sessions) with NetFS.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation-sys = "0.8"
 
 [dev-dependencies]
 busd = { path = "../busd" }

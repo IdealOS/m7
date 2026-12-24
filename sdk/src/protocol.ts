@@ -6,6 +6,12 @@
 //
 // Integers are 64-bit on the wire; ids and counts stay well below 2^53.
 
+/** The Setting that says whether alarms are heard at volume 0: true, or false (the default). */
+export const AUDIO_ALARMS_AT_ZERO_KEY = "audio.alarms_at_zero";
+
+/** The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on. */
+export const AUDIO_ALARM_FLOOR = 0.5;
+
 /**
  * The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the
  * default) or false.
@@ -48,8 +54,17 @@ export const CHAT_SERVICE = "chat";
 /** Longest Conversation.lastMessage.text, in characters. */
 export const CHAT_SNIPPET_CHARS = 200;
 
+/** How many items clipboard history keeps; the oldest go as new ones come. */
+export const CLIP_HISTORY = 200;
+
+/** The type of clipboard history's documents, which the compositor makes as items are copied. */
+export const CLIP_TYPE = "Clip";
+
 /** The name the compositor claims. */
 export const COMPOSITOR_SERVICE = "compositor";
+
+/** The name computersd claims. */
+export const COMPUTERS_SERVICE = "computers";
 
 /** The name the database service claims. */
 export const DB_SERVICE = "db";
@@ -59,6 +74,9 @@ export const DEFAULT_FRAME_RATE = 30;
 
 /** The `limit` a query gets when it names none. */
 export const DEFAULT_QUERY_LIMIT = 100;
+
+/** The SSH port when a server names none. */
+export const DEFAULT_SSH_PORT = 22;
 
 /**
  * How long the broker waits for a response before answering `timeout` itself, unless the request
@@ -78,8 +96,14 @@ export const IMPORT_SERVICE = "import";
 /** Props inspect_set may change on an app's node. */
 export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","wrap","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
 
+/** How long a due wakeup waits for its app to listen before it's dropped. */
+export const KEEP_DUE_MS = 86400000;
+
 /** The Setting that says where the device is, for the weather: a Place. */
 export const LOCATION_KEY = "location.place";
+
+/** How long maild's `login` waits for the user to sign in, in seconds. */
+export const MAIL_LOGIN_TIMEOUT_SECS = 600;
 
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;
@@ -89,6 +113,9 @@ export const MAIL_SERVICE = "mail";
 
 /** Largest blob `put_blob` takes. */
 export const MAX_BLOB_BYTES = 4294967296;
+
+/** Most copies of one print job. */
+export const MAX_COPIES = 99;
 
 /** Most documents pdfd keeps open at once. */
 export const MAX_DOCUMENTS = 8;
@@ -111,6 +138,9 @@ export const MAX_LOG_RECORDS = 500;
 /** Most service names one connection may claim. */
 export const MAX_NAMES = 64;
 
+/** Most nodes of one window that may have a style sheet of their own. */
+export const MAX_NODE_STYLES = 64;
+
 /** Most pages browser-host keeps open at once. */
 export const MAX_PAGES = 8;
 
@@ -132,6 +162,12 @@ export const MAX_QUERY_LIMIT = 10000;
 /** Most tracks audiod's queue holds. */
 export const MAX_QUEUE = 10000;
 
+/** The largest file remoted opens, in bytes. */
+export const MAX_REMOTE_FILE_BYTES = 10485760;
+
+/** Most servers remoted keeps. */
+export const MAX_REMOTE_SERVERS = 50;
+
 /** Most runs of page sizes an opened part lists. */
 export const MAX_SIZE_RUNS = 4096;
 
@@ -150,6 +186,21 @@ export const MAX_SUBSCRIPTIONS = 256;
 /** The largest surface, in pixels on a side. */
 export const MAX_SURFACE_SIDE = 4096;
 
+/** The longest a synth sound is held, in seconds. */
+export const MAX_SYNTH_LENGTH = 30;
+
+/** Most nodes in one synth sound. */
+export const MAX_SYNTH_NODES = 16;
+
+/** Most notes in one synth melody. */
+export const MAX_SYNTH_NOTES = 256;
+
+/** Most synth sounds playing at once. */
+export const MAX_SYNTH_PLAYING = 32;
+
+/** Most characters of one page's text pdf's text gives. */
+export const MAX_TEXT_CHARS = 60000;
+
 /** The most posts one social timeline page has. */
 export const MAX_TIMELINE_LIMIT = 100;
 
@@ -159,14 +210,32 @@ export const MAX_TIMEOUT_MS = 3600000;
 /** Most videos videod plays at once. */
 export const MAX_VIDEO_SESSIONS = 2;
 
+/** Most wakeups one app may have set at once. */
+export const MAX_WAKEUPS = 100;
+
+/** The longest wakeup key, in bytes. */
+export const MAX_WAKEUP_KEY = 128;
+
+/** The largest wakeup note, in bytes of JSON. */
+export const MAX_WAKEUP_NOTE = 2048;
+
 /** Most live queries (`watch`) the database service keeps open at once, across every caller. */
 export const MAX_WATCHES = 4096;
 
 /** Most nodes one window may hold. */
 export const MAX_WINDOW_NODES = 20000;
 
+/** The most hits zimd's search answers with. */
+export const MAX_ZIM_HITS = 50;
+
 /** The name netd claims. */
 export const NET_SERVICE = "net";
+
+/** The one app that may manage the password vault. */
+export const PASSWORDS_APP = "org.idealos.passwords";
+
+/** The name passwordsd claims. */
+export const PASSWORDS_SERVICE = "passwords";
 
 /** The name pdfd claims. */
 export const PDF_SERVICE = "pdf";
@@ -174,8 +243,23 @@ export const PDF_SERVICE = "pdf";
 /** The name permd claims. */
 export const PERM_SERVICE = "perm";
 
+/** The Setting that says which printer is the default: a DefaultPrinter. */
+export const PRINT_DEFAULT_KEY = "print.default";
+
+/** The name printd claims. */
+export const PRINT_SERVICE = "print";
+
 /** The name ptyd claims. */
 export const PTY_SERVICE = "pty";
+
+/** The name remoted claims. */
+export const REMOTE_SERVICE = "remote";
+
+/** How long after a remote document last changed remoted writes it back. */
+export const REMOTE_WRITE_AFTER_MS = 1000;
+
+/** The name schedd claims. */
+export const SCHED_SERVICE = "sched";
 
 /** The name secretsd claims. */
 export const SECRETS_SERVICE = "secrets";
@@ -188,6 +272,12 @@ export const SOCIAL_SERVICE = "social";
 
 /** The name speechd claims. */
 export const SPEECH_SERVICE = "speech";
+
+/** The name synthd claims. */
+export const SYNTH_SERVICE = "synth";
+
+/** The names of synthd's starter sounds, which play finds when no Sound document has the name. */
+export const SYNTH_STARTER_SOUNDS = ["notification","alarm","success","error","click"];
 
 /** How often sysmond's watch sends a sample. */
 export const SYSMON_INTERVAL_MS = 1000;
@@ -207,11 +297,17 @@ export const VIDEO_SERVICE = "video";
 /** The name weatherd claims. */
 export const WEATHER_SERVICE = "weather";
 
+/** The name weblited claims. */
+export const WEBLITE_SERVICE = "weblite";
+
 /** The name browser-host claims. */
 export const WEB_SERVICE = "web";
 
 /** The node id of a window's content area in that window's commits. */
 export const WINDOW_CONTENT = 1;
+
+/** The name zimd claims. */
+export const ZIM_SERVICE = "zim";
 
 /** Result of `about`. */
 export type AboutResult = {
@@ -260,6 +356,32 @@ export type AccountParams = {
 /** `accounts`' answer: every connected account, in the order they were connected. */
 export type AccountsResult = { accounts: Account[] };
 
+/** Who did an action. */
+export type ActionBy =
+  /** The focused widget. */
+  | "widget"
+  /** The app, which was sent it. */
+  | "app"
+  /** The compositor. */
+  | "system"
+  /** Nobody: nothing there does it, or not now. */
+  | "none";
+
+/** What became of an action `inspect_input` asked for. */
+export type ActionDone = {
+  action: string;
+  by: ActionBy;
+  /** For `close-window` and `quit-app`: what the app did about it. */
+  close?: CloseOutcome | null;
+};
+
+/**
+ * Params of `activate`: bring app `app` forward, its topmost window raised and
+ * focused (restored if minimized), or launch it if it has none open. Then the
+ * caller's floating window hides. Only the assistant may ask.
+ */
+export type ActivateParams = { app: string };
+
 /** One piece of background work. */
 export type Activity = {
   /** The service doing it, as it claims itself on the bus (`import`, `mail`). */
@@ -283,6 +405,16 @@ export type ActivityList = {
   activities: Activity[];
 };
 
+/** Params of `add`. */
+export type AddRemoteServerParams = {
+  host: string;
+  user: string;
+  /** The host key `probe` answered, which the user agreed to. */
+  host_key: string;
+  name?: string | null;
+  port?: number | null;
+};
+
 /** Params of the methods that act on one device. */
 export type AddressParams = { address: string };
 
@@ -301,6 +433,12 @@ export type AdoptResult = { conn: number };
 /** A system service's connection: it may claim names and tap the bus. */
 export type AdoptSystem = { trust: SystemTrust };
 
+/**
+ * Params of `answer_close`: the answer to a `Close` for window
+ * `window`, one of the asking app's own.
+ */
+export type AnswerCloseParams = { window: number; answer: CloseAnswer };
+
 /** Params of `launch` and `stop`. */
 export type AppParams = {
   /** The app id, such as `org.idealos.notes`. */
@@ -309,6 +447,87 @@ export type AppParams = {
 
 /** Result of `apps`: the apps session is running. */
 export type AppsResult = { running: string[] };
+
+/** An archive in the folder. */
+export type ArchiveInfo = {
+  /**
+   * Its file's name, such as `wikipedia_en_all_nopic_2026-09.zim`: what
+   * the other methods name it by.
+   */
+  id: string;
+  /** What it calls itself, such as `Wikipedia`; else its file's name. */
+  title: string;
+  /** How many articles it has. */
+  articles: number;
+  /** Its file's size, in bytes. */
+  bytes: number;
+  /** When it was made, such as `2026-09-01`. */
+  date?: string | null;
+  description?: string | null;
+  /** Its language, as ISO 639-3 codes, such as `eng`. */
+  language?: string | null;
+};
+
+/** `random`'s params: which archive. */
+export type ArchiveParams = { archive: string };
+
+/** `archives`' answer: those in the folder, by title. */
+export type ArchivesResult = { archives: ArchiveInfo[] };
+
+/** An article, ready to show. */
+export type Article = {
+  /**
+   * Where it is, redirects followed: what to pass `article` again, and as
+   * `from` with a link on it.
+   */
+  path: string;
+  title: string;
+  /** The article as a simple HTML tree, for an `html` node. */
+  htmlTree: unknown;
+  /** The part of the article the link named, without its `#`, if it named one. */
+  fragment?: string | null;
+};
+
+/** `article`'s params. */
+export type ArticleParams = {
+  archive: string;
+  /** The path of the article the link in `path` was on. */
+  from?: string | null;
+  /**
+   * The article: a path, or a link as an article's HTML wrote it (relative
+   * to `from`, percent-encoded, perhaps with a `#fragment`). Left out, the
+   * archive's main page.
+   */
+  path?: string | null;
+};
+
+/**
+ * Params of `ask_passphrase`: `setup` to choose the vault's first passphrase
+ * (typed twice) rather than unlock it.
+ */
+export type AskPassphraseParams = { setup?: boolean };
+
+/** Result of `ask_passphrase`: whether the vault is open now (false: cancelled). */
+export type AskPassphraseResult = { unlocked: boolean };
+
+/** `ask`'s params: one or the other. */
+export type AskToPrintParams = {
+  /** The document to print, one of `PRINTABLE`. */
+  doc?: string | null;
+  /** What to print that isn't a document with pages. */
+  page?: PrintPage | null;
+};
+
+/** `ask`'s answer. */
+export type AskToPrintResult = {
+  /**
+   * The `id` to look for in `watch`; none if the user cancelled, or saved
+   * it instead.
+   */
+  job?: number | null;
+  /** The user saved it as a PDF, which is among their documents now. */
+  saved?: boolean;
+};
 
 /** Params of `at`: document `id` as it was just after change set `change_set`. */
 export type AtParams = { id: string; change_set: number };
@@ -406,9 +625,9 @@ export type BackedUp = {
   backup: BackupInfo;
   /** Blobs copied this time; the rest were on the drive already. */
   blobs_copied: number;
-  /** Bytes copied this time, the database included. */
+  /** Bytes copied this time, the documents included. */
   bytes_copied: number;
-  /** Old backups deleted to keep `KEEP`. */
+  /** Old backups deleted, as they thin out with age. */
   pruned: number;
 };
 
@@ -441,8 +660,25 @@ export type BackupInfo = {
   taken: number;
   /** The newest change set it holds. */
   change_set: number;
-  /** The database copy's size; its blobs are shared and not counted. */
+  /** The size of its documents; its blobs are shared and not counted. */
   bytes: number;
+};
+
+/** One kind of place backups go, and how the backups there are. */
+export type BackupPlace = {
+  place: Place2;
+  /**
+   * When the newest good backup there was taken (ms since the Unix epoch). Some of
+   * each backup is read back before it counts.
+   */
+  good?: number | null;
+  /** What the person should look at: it's overdue, or a test found problems. */
+  problem?: string | null;
+  /**
+   * When one was last restored as a test, and came back whole: from the server,
+   * weekly.
+   */
+  restored?: number | null;
 };
 
 /** Everything backupd knows: the drives, and what it's doing. */
@@ -454,12 +690,34 @@ export type BackupStatus = {
   error?: string | null;
   /** Offsite backup. */
   offsite?: OffsiteStatus;
+  /** The places backups go that are in use, and how the backups there are. */
+  places?: BackupPlace[];
   /** Sync with the vault's other devices. */
   sync?: SyncStatus;
+  /**
+   * The last `go_back` or `restore`, while `undo_go_back` can undo it: until it has, or backupd
+   * restarts.
+   */
+  went_back?: WentBack | null;
 };
 
 /** Result of `backups`: every backup on the drive, newest first. */
 export type BackupsResult = { backups: BackupInfo[] };
+
+/**
+ * Params of `set_band`: join saved network `ssid` by `band` only, or by whichever
+ * the network manager picks (null). If the device is on it now, it joins again,
+ * which drops the connection for a few seconds; if that fails, the choice is
+ * put back and it joins as before.
+ */
+export type BandParams = { ssid: string; band?: WifiBand | null };
+
+/** How well a network is heard on one band. */
+export type BandSignal = {
+  band: WifiBand;
+  /** Its strongest access point's signal there, 0 to 100. */
+  strength: number;
+};
 
 /** One of the system's binaries, for `about`. */
 export type BinaryInfo = {
@@ -490,6 +748,23 @@ export type BlobInfo = {
   created: number;
   /** How many fields of live documents refer to it. */
   refs: number;
+};
+
+/** Params of `bodies`. */
+export type BodiesParams = {
+  /**
+   * Keep them apart (true) or in the JSON copy (false) from now on. Left out, it
+   * only says how it is.
+   */
+  apart?: boolean | null;
+};
+
+/** Result of `bodies`. */
+export type BodiesResult = {
+  /** Whether bodies are, or are being, kept apart from the JSON copy. */
+  apart: boolean;
+  /** While documents are being moved there: how many are still to be looked at. */
+  left?: number | null;
 };
 
 /** Error codes the broker itself sends. Services may send their own. */
@@ -603,14 +878,36 @@ export type CacheBlobParams = { hash: string; doc: string; expires: number };
 /** Result of `cache_usage` (the cached blobs) and `clear_cache` (those let go). */
 export type CacheUsageResult = { blobs: number; bytes: number };
 
+/** `cancel`'s params. */
+export type CancelPrintParams = { job: number };
+
 /** A capability: `network`, `clipboard`, `permissions` or `service:NAME`. */
 export type CapabilityRule = { capability: string };
+
+/**
+ * Params of `capture_chord`: the next keys pressed in window `window`, while it's
+ * on top, are the answer (a `CapturedChord`) and do nothing else. Only Settings
+ * may ask, for a window of its own.
+ */
+export type CaptureChordParams = { window: number };
+
+/**
+ * Result of `capture_chord`: keys with Mod, Sys or Alt. None if the user pressed
+ * Escape or clicked, or went to another window.
+ */
+export type CapturedChord = {
+  /** As keymaps write them: `Mod+Shift+Z`. */
+  chord?: string | null;
+};
 
 /** What a change set did to a document. */
 export type ChangeKind =
   | "create" | "update" | "delete"
   /** Undoing a delete brought it back. */
   | "restore";
+
+/** Params of `change_passphrase`. */
+export type ChangePassphraseParams = { old: string; new: string };
 
 /** One write, possibly to several documents. */
 export type ChangeSetInfo = {
@@ -685,8 +982,106 @@ export type CheckStyleResult = {
   errors?: StyleError[];
 };
 
-/** What's on the clipboard: text, and the document it came from, if any. */
-export type Clipboard = { text: string; doc?: string | null };
+/** A recording of someone speaking, to listen to, with what they said. */
+export type Clip = {
+  /** What `listen` takes, such as `jfk`. */
+  id: string;
+  /** Its name to show. */
+  name: string;
+  /** What is said in it, to compare a transcript with. */
+  text: string;
+  /** Whether it's in the voices directory. */
+  installed: boolean;
+};
+
+/** A file on the clipboard. */
+export type ClipFile = {
+  /** Its name, without folders. */
+  name: string;
+  /** Its type, as `type/subtype`. */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256, as in `{"$blob": hash}`. */
+  blob: string;
+};
+
+/** A picture on the clipboard. */
+export type ClipImage = {
+  /** The blob's SHA-256, as in `{"$blob": hash}`. */
+  blob: string;
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
+  mime: string;
+  width: number;
+  height: number;
+};
+
+/**
+ * What's on the clipboard: one item, in the forms it was copied in. `text` is
+ * always there (empty for an item that has none, such as a picture), so a
+ * paste target that takes only text still gets the best it can use; the rest
+ * are optional, for targets that understand them.
+ */
+export type Clipboard = {
+  text: string;
+  /** The document it came from, if any. */
+  doc?: string | null;
+  /**
+   * Files, each by the blob db holds it in: copied in Files, pasted into
+   * Mail as attachments. `text` holds their names.
+   */
+  files?: ClipFile[];
+  /**
+   * The same as styled text: an HTML fragment (no scripts run from it; a
+   * target cleans it as it would any HTML it shows).
+   */
+  html?: string | null;
+  /**
+   * A picture, as a blob db holds: by reference, so its bytes never pass
+   * through the compositor.
+   */
+  image?: ClipImage | null;
+  /**
+   * A secret, such as a password: it's pasted like any other item, but
+   * clipboard history (`CLIP_TYPE`) never keeps it. Whatever the Passwords
+   * app copies is taken as one, whether it says so or not.
+   */
+  sensitive?: boolean;
+};
+
+/** What an app does about a `Close`, other than closing the window. */
+export type CloseAnswer =
+  /**
+   * It's seeing to it, and will close the window itself if it's to close: it's
+   * asking the user about unsaved changes, say. It has as long as it likes.
+   */
+  | "holding"
+  /** The window stays open. */
+  | "refuse";
+
+/**
+ * How asking an app to close a window, or to quit, ended. Quitting, with several
+ * windows asked, is the last of these that any of them came to.
+ */
+export type CloseOutcome =
+  /** The app closed it. */
+  | "done"
+  /** The app didn't answer in time, so the system closed it. */
+  | "timeout"
+  /** The app is seeing to it: asking about unsaved changes, say. */
+  | "holding"
+  /** The app kept it open. */
+  | "refuse";
+
+/** The contiguous memory area (CMA), in bytes. Part of `Memory::total`, not beside it. */
+export type Cma = {
+  total: number;
+  /**
+   * What nothing holds at all. The kernel lends free CMA to the page cache and
+   * takes it back when a buffer needs it, so a small figure here doesn't mean
+   * that it has run out.
+   */
+  free: number;
+};
 
 /** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
 export type Colour = {
@@ -697,6 +1092,13 @@ export type Colour = {
 
 /** Params of a `compositor.commit` request. */
 export type Commit = { window: number; ops: SceneOp[] };
+
+/**
+ * Result of a `compositor.commit` that gave nodes style sheets with mistakes in
+ * them (their `style` prop); null for any other. As in `open_window`'s, each
+ * mistake leaves out only what it's in, and the rest of the sheet applies.
+ */
+export type CommitResult = { style_errors?: NodeStyleErrors[] };
 
 /**
  * Result of `compact`: what history compaction removed. Everything from the last
@@ -710,6 +1112,54 @@ export type CompactResult = {
   change_sets: number;
   blobs: number;
   blob_bytes: number;
+};
+
+/**
+ * Result of `gpu_memory`: the GPU memory the compositor holds, in bytes, by its own
+ * count as of the last second or so. No buffer is in two kinds, so they add up to
+ * `total`.
+ *
+ * It counts pixels: textures, and the buffers the display shows. The driver's own
+ * padding, its copies (V3D copies a shared frame to sample it) and small vertex and
+ * uniform buffers aren't in it, so the kernel's figure for the process (sysmond's
+ * `gpu_memory`) is larger.
+ */
+export type CompositorGpuMemory = {
+  /** All of the kinds below together. */
+  total: number;
+  /** The buffers windows are drawn into, when they have their own. */
+  windows: number;
+  /** Pictures uploaded to draw from, and those part uploaded. */
+  images: number;
+  /** The glyph atlases, large glyphs' curves, and curves kept as pixels. */
+  text: number;
+  /**
+   * Groups and windows with effects, shader nodes and their blurs, and the
+   * desktop's gradient kept as a picture.
+   */
+  effects: number;
+  /**
+   * Frames services share with it (web pages, video), and each video's latest
+   * frame converted to RGB. The service that made a frame has the same memory
+   * open, so it counts there too.
+   */
+  surfaces: number;
+  /**
+   * The buffers the display shows: the screen's, the cursor's and those on planes
+   * of their own. With no direct scanout, also the picture frames are drawn into
+   * and read back through. 0 in a window on a computer.
+   */
+  display: number;
+  /**
+   * The display's buffers imported again in part, to draw only what changed, and
+   * kept for the next frame. They take no memory, and aren't in `total`.
+   */
+  aliases: number;
+  /**
+   * What those count for against the GPU driver's limit: V3D's counts each as the
+   * whole of its buffer, and refuses to allocate past half the RAM.
+   */
+  aliases_claim: number;
 };
 
 /**
@@ -729,8 +1179,21 @@ export type Computer = {
   address?: string | null;
 };
 
+/** Params of `allow` and `remove`. */
+export type ComputerParams = { key: string };
+
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
+
+/** Result of `status`, and each part of `watch`. */
+export type ComputersStatus = {
+  /** Whether it's on, which it stays when the device restarts. */
+  on: boolean;
+  /** Those allowed, and those waiting to be, oldest first. */
+  computers: LendingComputer[];
+  /** Why it isn't listening although it's on. */
+  problem?: string | null;
+};
 
 /** `connect_bluesky`'s params. */
 export type ConnectBlueskyParams = {
@@ -776,6 +1239,55 @@ export type Connection = {
   ip4?: string | null;
 };
 
+/** One event of `control_input`. Distances are in logical pixels. */
+export type ControlEvent =
+  /** The pointer goes to a point: where it comes in from the other screen. */
+  | { kind: "move"; x: number; y: number }
+  /** The pointer moves by this much. */
+  | { kind: "motion"; dx: number; dy: number }
+  /** A button goes down or comes up where the pointer is. */
+  | { kind: "button"; button: InputButton; pressed: boolean }
+  /** Positive `dy` moves content up. */
+  | { kind: "scroll"; dx: number; dy: number }
+  /** A key goes down (again, for a repeat) or comes up, named as in `Key`. */
+  | { kind: "key"; key: string; pressed: boolean }
+  /** The modifier keys held are these now. */
+  | InputMods;
+
+/** Params of `control_input`: what the computer in control did, in order. */
+export type ControlInputParams = {
+  /** As `control` said. */
+  control: number;
+  events: ControlEvent[];
+};
+
+/** Each part of `control_start`, and the result of `control_input`. */
+export type ControlState = {
+  /**
+   * What each `control_input` says, so a computer that lost control can't go on.
+   * 0 once control has ended.
+   */
+  control: number;
+  /** Where the pointer is, and the screen's size, in logical pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** A prompt waits for the person at the screen: presses and keys go nowhere. */
+  prompt: boolean;
+};
+
+/** Result of `copy_file`. */
+export type CopiedFile = {
+  /** Its name, without the folders. */
+  name: string;
+  /** Its type, by its name's ending (`application/octet-stream` if unknown). */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256. */
+  blob: string;
+};
+
 /** CPU use, as a fraction of the time (0 to 1) not idle. */
 export type Cpu = {
   /** All cores together. */
@@ -810,6 +1322,38 @@ export type DataRule = {
    */
   filter?: Record<string, unknown>;
 };
+
+/** The `DEFAULT_KEY` setting's value. */
+export type DefaultPrinter = {
+  /** Its `id`. */
+  id: string;
+  /** What it was called when it was chosen, to show while it's off. */
+  name: string;
+};
+
+/**
+ * Params of `delete_text`: delete the file at `path` on the USB drive with this
+ * `serial`.
+ */
+export type DeleteTextParams = { serial: string; path: string };
+
+/**
+ * Params of `describe_keymap`: what every action's keys are with a keymap
+ * profile, in use or not. Only Settings and tools may ask.
+ */
+export type DescribeKeymapParams = {
+  /** The profile. One of the shipped ones is itself, whatever `value` says. */
+  name: string;
+  /** The user's own as it's stored (the setting `input.keymaps/<name>`). */
+  value?: unknown;
+};
+
+/** A part of the answer to `watch_devices`. */
+export type DeviceEvent =
+  /** Every device there is now. */
+  | { kind: "devices"; devices: InputDevice[] }
+  /** A pad's button was pressed: the kernel's number for it. */
+  | { kind: "pressed"; device: string; button: number };
 
 /**
  * Params of `diff`: document `id` from just after change set `from` (0 for
@@ -892,13 +1436,32 @@ export type DocEvent =
   | { event: "opened"; id: string; pages: number; sizes: PageSizes[] }
   /** Page `page` (from 1) couldn't be drawn; its surface gets no frame. */
   | { event: "failed"; page: number; reason: string }
+  /**
+   * Page `page` (from 1) is on screen with nothing in it yet, and has been for a
+   * moment: it's still being drawn, or waiting its turn. `Drawn` or
+   * `Failed` follows, unless the document closes first.
+   */
+  | { event: "slow"; page: number }
+  /**
+   * Page `page`, said to be slow, isn't waited for any more: it's been drawn, or
+   * it's off the screen.
+   */
+  | { event: "drawn"; page: number }
   /** The document's worker kept failing; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
-/** Result of `query` and `search`. */
+/** Result of `query`. */
 export type DocsResult = { docs: Doc[] };
 
 export type Doing = "backing_up" | "restoring";
+
+/**
+ * Params of the compositor's `draw_surface`: a frame of 8-bit RGBA, rows top
+ * first and packed, in the shared memory whose descriptor comes with the request.
+ * It's shown at the node's size, whatever its own. The answer (null) comes once
+ * it's been copied out, and the memory may be drawn into again.
+ */
+export type DrawSurfaceParams = { id: string; width: number; height: number };
 
 /** A drive backupd can use: a plugged-in exFAT drive. */
 export type Drive = {
@@ -923,6 +1486,9 @@ export type DriveParams = { drive: string };
  */
 export type DrivesResult = { drives: UsbDrive[] };
 
+/** What an `Edit` asks for. */
+export type EditAction = "copy" | "cut" | "paste" | "select_all";
+
 /**
  * Params of `enqueue`: add `tracks` at the end of the queue, or right after the
  * current track with `next`.
@@ -935,9 +1501,69 @@ export type Entry = {
   kind: Kind;
   /** Bytes (0 for a folder). */
   size: number;
+  /**
+   * Whether a file of this name and size has been imported (from anywhere) and
+   * is still there. A guess for people: importing goes by the file's contents.
+   */
+  imported?: boolean;
   /** When it was last changed, in ms since the epoch, if the source says. */
   modified?: number | null;
 };
+
+/**
+ * Params of `erase`: documents to remove for good, live or already deleted, at
+ * most `MAX_ERASE`. All of them go, or none if one can't.
+ */
+export type EraseParams = {
+  ids: string[];
+  /** Change nothing, and answer with what erasing them now would free. */
+  dry_run?: boolean;
+};
+
+/** Result of `erase`: what went, or would. */
+export type EraseResult = {
+  docs: number;
+  /**
+   * Bytes freed inside the database and restore points, for other documents to
+   * use: the files keep their size.
+   */
+  bytes: number;
+  /** Blob files deleted, and their bytes, free on the disk. */
+  blobs: number;
+  blob_bytes: number;
+};
+
+/**
+ * Params of `export_canvas`: write canvases of the asking app's window `window` as a
+ * file, drawn as they are on screen, whether or not they show now.
+ */
+export type ExportCanvasParams = {
+  window: number;
+  /**
+   * The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A
+   * canvas with a `page` is exported as that, any other as all that's on it.
+   */
+  canvases: number[];
+  format: ExportFormat;
+  /** What the file says it's called. */
+  title?: string;
+};
+
+/** Result of `export_canvas`. */
+export type ExportCanvasResult = {
+  /** The file, in db, for a document to refer to (`{"$blob": hash}`). */
+  blob: string;
+  bytes: number;
+  /** What the file doesn't have, or has only roughly: "a video or web page". */
+  left_out: LeftOut[];
+};
+
+/** What a canvas is exported as. */
+export type ExportFormat =
+  /** One canvas. Text is its letters' outlines. */
+  | "svg"
+  /** A page for each canvas, a CSS pixel 1/96 inch. Text is text. */
+  | "pdf";
 
 /** One post as a timeline shows it. */
 export type FeedPost = {
@@ -976,6 +1602,74 @@ export type FieldChangeInfo = {
   before?: unknown;
 };
 
+/**
+ * Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the
+ * page's sign-in form. A login with a `site` is refused unless `related` says the
+ * person agreed to it.
+ */
+export type FillParams = { id: string; login: string; related?: boolean };
+
+/** Result of `fill`. */
+export type Filled = {
+  /**
+   * How many fields were filled: 2 for a username and password, 1 for either
+   * alone, 0 if the page had no field to fill.
+   */
+  fields: number;
+};
+
+/** Params of `find_covers`. */
+export type FindCoversParams = {
+  /** What to search for: an album's title, its artist, or both. */
+  text: string;
+  /**
+   * A `Track` of the album. An app that may read it may read the covers found,
+   * which are cached for it for a day (`db`, `cache_blob`).
+   */
+  track: string;
+};
+
+/** How `find_covers` ends. */
+export type FindCoversResult = {
+  /**
+   * The places that couldn't be asked (`iTunes`, `MusicBrainz`): a search
+   * again later may find more.
+   */
+  missing?: string[];
+};
+
+/**
+ * Params of `find`: search as the user types. The last word is a prefix unless
+ * `text` ends in a space, so "din" finds "dinner". Documents whose title (the
+ * first of `title`, `name`, `subject` or `key` that is a non-empty string)
+ * matches come first, best first; then documents with the words anywhere, once
+ * the prefix has at least `FIND_BODY_MIN_CHARS` letters or digits (or, with no
+ * prefix, the whole text has).
+ */
+export type FindParams = {
+  text: string;
+  /**
+   * Top-level fields of each hit's data to send along (none when empty), such
+   * as `from` for an Email, to show beside its title.
+   */
+  fields?: string[];
+  /** At most this many hits (default 20, at most 200). */
+  limit?: number | null;
+  /** Only documents of these types (all when empty). */
+  types?: string[];
+};
+
+/** Result of `find`. */
+export type FindResult = { hits: Hit[] };
+
+/** A part of `find_covers`: an album found, and its cover. */
+export type FoundCover = {
+  title: string;
+  artist: string;
+  /** The cover, 500 or 600 pixels square: a blob's hash. */
+  blob: string;
+};
+
 /** The compositor's frames over one second, as the top bar's readout shows them. */
 export type FrameStats = {
   /** Frames drawn (0 while nothing changed). */
@@ -985,8 +1679,69 @@ export type FrameStats = {
   max_ms: number;
 };
 
+/**
+ * Params of `get`. Web must name the page's `origin`, and gets the login only if
+ * it's for that origin (or, with `related`, for another address of its site).
+ */
+export type GetLoginParams = {
+  id: string;
+  origin?: string | null;
+  /**
+   * Web only: the person agreed to use a login saved for another address of the
+   * same site (one of `matches`' `related`) on this page.
+   */
+  related?: boolean;
+};
+
 /** Result of `get`. */
 export type GetResult = { value: string };
+
+/**
+ * Params of `go_back`: put documents back as they were in a restore point. For
+ * system services and tools only. Documents made since stay, and so does mail.
+ */
+export type GoBackParams = {
+  /** The restore point's `taken`. */
+  taken: number;
+  /** Only these documents, by id; all of the point's if absent. */
+  docs?: string[] | null;
+  /**
+   * The point is a backup's, in the file of this name in dbd's `points` directory,
+   * and the blobs it needs are in dbd's blob directory: backupd puts them there.
+   */
+  file?: string | null;
+  /**
+   * Delete the documents it doesn't hold, other than mail: for a backup of another
+   * device, whose settings and apps would otherwise be there twice.
+   */
+  replace?: boolean;
+};
+
+/** Result of `go_back`. */
+export type GoBackResult = {
+  /** Documents whose data was put back. */
+  changed: number;
+  /** Deleted documents brought back, and ones this device never had. */
+  brought_back: number;
+  /** Documents deleted by `replace`. */
+  deleted: number;
+  /** Documents that were the same already. */
+  same: number;
+  /**
+   * The change set that did it, which `undo` takes; none if everything was as it
+   * had been.
+   */
+  change_set?: number | null;
+};
+
+/**
+ * Params of `go_back`: put every document but mail back as it was in a restore point
+ * (dbd's `restore_points`). Documents made since stay.
+ */
+export type GoBackToParams = {
+  /** The restore point's `taken`. */
+  taken: number;
+};
 
 /** The GPU. */
 export type Gpu = {
@@ -1002,16 +1757,42 @@ export type Gpu = {
    * `bin`, `render`, `tfu`, `csd`, `cache_clean` and `cpu`.
    */
   engines?: GpuEngine[];
+  /**
+   * The memory its buffers take, over every process. Read along with the
+   * processes, so it can be null when none are asked for, and is where the kernel's driver doesn't
+   * say.
+   */
+  memory?: GpuMemory | null;
 };
 
 /** One GPU engine (a V3D queue). */
 export type GpuEngine = { name: string; busy: number };
 
+/**
+ * The memory the GPU's buffers take, over every process, in bytes, from the DRM
+ * `fdinfo` of each open client.
+ *
+ * The kernel gives each client's sizes and not which buffers they are, so a buffer
+ * that two clients share can't be recognised, and the total is an estimate between
+ * two bounds. `at_least` counts every client's own memory, and of the shared only
+ * the client with the most of it: exact when one client (the compositor) holds
+ * every shared buffer. `at_most` counts each client's shared memory as its own.
+ */
+export type GpuMemory = {
+  at_least: number;
+  at_most: number;
+  /** How many clients (opens of the GPU's device) that is. */
+  clients: number;
+};
+
 /** One grant. */
 export type Grant = {
   id: number;
   app: string;
-  /** When, in milliseconds since the Unix epoch. */
+  /**
+   * When, in milliseconds since the Unix epoch. For a document opened in the
+   * app, when it was last opened.
+   */
   granted: number;
   /**
    * Who granted it: `user` (a prompt), or the service, tool or app that called
@@ -1021,7 +1802,17 @@ export type Grant = {
 } & (DataRule | CapabilityRule);
 
 /** Params of `grant`: give app `app` these rules, without asking the user. */
-export type GrantParams = { app: string; rules: Rule[] };
+export type GrantParams = {
+  app: string;
+  rules: Rule[];
+  /**
+   * Also take away what tools granted the app before and `rules` (which may
+   * then be empty) doesn't list: installing an app passes this, so an update
+   * replaces the permissions of the version before. What the user allowed, and
+   * the documents session opened in the app, stay.
+   */
+  replace?: boolean;
+};
 
 /** Params of `grants`. */
 export type GrantsParams = {
@@ -1059,11 +1850,43 @@ export type HelloResult = {
 /** Result of `history`: every change to the document, oldest first. */
 export type HistoryResult = { versions: VersionInfo[] };
 
+/** One document `find` or `search` found: enough to list it, not the whole document. */
+export type Hit = {
+  id: string;
+  type: string;
+  /** When it last changed, in milliseconds since the Unix epoch. */
+  updated: number;
+  matched: Matched;
+  /** The fields asked for (`fields`) that it has. */
+  data?: Record<string, unknown>;
+  /** For a body hit, a short piece of the text around the first match. */
+  snippet?: string | null;
+  /** Its title, if it has one. */
+  title?: string | null;
+};
+
 /** Params of `get` and `delete`. */
 export type IdParams = { id: string };
 
 /** Params of `attach`. */
 export type IdParams2 = { id: string };
+
+/**
+ * Params of `import`: logins to add to the vault, all at once or not at all.
+ *
+ * One the vault has already (the same username for one of the same origins, or
+ * with no origins the same title) isn't added again. If its password differs, the
+ * one changed last stays. An export that doesn't say when leaves the vault's,
+ * unless `replace`. Either way the vault's login gains the origins, notes and
+ * one-time-code setup it lacked.
+ */
+export type ImportLoginsParams = {
+  logins: LoginToImport[];
+  /** Change nothing, only say what would happen. */
+  preview?: boolean;
+  /** Take the export's password where it can't be told which is newer. */
+  replace?: boolean;
+};
 
 /** Params of `import`: copy in `paths` of `source`, files and whole folders. */
 export type ImportParams = { source: Source; paths: string[] };
@@ -1094,6 +1917,26 @@ export type ImportStatus = {
   progress?: Progress | null;
   /** The source of the running (or last) import, as `name` gives it. */
   source?: string | null;
+};
+
+/** Result of `import`: every login given is counted in one of these. */
+export type ImportedLogins = {
+  added: number;
+  /** In the vault already, and given a newer password or details it lacked. */
+  updated: number;
+  /** In the vault already, and left as they were. */
+  same: number;
+  /**
+   * The titles of those with another password in the vault that was changed
+   * later, so it stayed.
+   */
+  older: string[];
+  /**
+   * The titles of those with another password in the vault, where the export
+   * doesn't say when: the vault's stayed, or with `replace` the export's was taken.
+   */
+  unsure: string[];
+  refused: RefusedLogin[];
 };
 
 /** Params of `jump` and `remove`: an index into the queue. */
@@ -1129,6 +1972,16 @@ export type InfoResult = {
 /** A mouse button `inspect_input` presses. */
 export type InputButton = "primary" | "secondary";
 
+/** A keyboard or macro pad. */
+export type InputDevice = {
+  /**
+   * Its USB vendor and product, and its serial number or else where it's plugged
+   * in: `feed:6060:0001`, `feed:6060@usb-1.2`. The same each time.
+   */
+  id: string;
+  name: string;
+};
+
 /** One event of `inspect_input`. Points are on screen, in logical pixels. */
 export type InputEvent =
   /** The pointer moves to a point. */
@@ -1161,7 +2014,18 @@ export type InputEvent =
    * Scrolling, in pixels, at a point if one's given (else where the pointer
    * is): positive `dy` moves content up.
    */
-  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null };
+  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null }
+  /**
+   * An action, by its id (`undo`, `close-window`, `mail.archive`; see
+   * `docs/keymap.md`), done as if its keys had been pressed where the focus is,
+   * whatever they are. With `window`, that window is brought forward first.
+   */
+  | { kind: "action"; action: string; window?: number | null }
+  /**
+   * Button `button` of macro pad `device` (as `input.devices/<id>` names it, plugged
+   * in or not): what the pad's map says it does.
+   */
+  | { kind: "pad_button"; device: string; button: number };
 
 /** Modifier keys held for an `inspect_input` key or click. */
 export type InputMods = {
@@ -1216,8 +2080,11 @@ export type InspectBackgroundResult = {
 /** Params of `inspect_input`: the events, in the order they're handled. */
 export type InspectInputParams = { events: InputEvent[] };
 
-/** Result of `inspect_input`: how many events were handled. */
-export type InspectInputResult = { applied: number };
+/**
+ * Result of `inspect_input`: how many events were handled, and what became of
+ * each `action` among them, in order.
+ */
+export type InspectInputResult = { applied: number; actions?: ActionDone[] };
 
 /**
  * What a window takes in the compositor, by the compositor's own count: its
@@ -1339,6 +2206,37 @@ export type InspectSetParams = { node: number; props: Record<string, unknown>; a
 /** A size, in logical pixels. */
 export type InspectSize = { w: number; h: number };
 
+/**
+ * Params of `inspect_source`: the installed source of the app that window
+ * `window` belongs to, or of app `app`'s newest window, or of the frontmost
+ * window.
+ */
+export type InspectSourceParams = {
+  app?: string | null;
+  /**
+   * The file whose text to send, one of `files`
+   * (`apps/notes/src/main.ts`, as a node's `debug_src` names it). Without it,
+   * only the names.
+   */
+  file?: string | null;
+  window?: number | null;
+};
+
+/** Result of `inspect_source`. */
+export type InspectSourceResult = {
+  /** The app's id. */
+  app: string;
+  /**
+   * The module it starts at, such as `apps/notes/src/main.ts`: its own files
+   * are those in the same folder of `apps`, the rest are the SDK's.
+   */
+  entry: string;
+  /** Every file it was installed with, by path, in order. */
+  files: string[];
+  /** The text of the file asked for. */
+  text?: string | null;
+};
+
 /** A node's computed style: the colours and font it's drawn with. */
 export type InspectStyle = {
   /** Colours as `#rrggbbaa`. */
@@ -1396,10 +2294,74 @@ export type InspectWindow = {
 /** Result of `inspect_windows`: every app window, frontmost first. */
 export type InspectWindowsResult = { windows: InspectWindow[] };
 
+/**
+ * Params of `keep_window`: what the asking app's window `window` is showing, in a
+ * form of the app's own. After a restart, session's `kept` hands it back to the
+ * app, which can show it again. It goes when the window closes.
+ */
+export type KeepWindowParams = {
+  window: number;
+  /**
+   * At most `MAX_KEPT` bytes (more is refused, and what was kept before goes
+   * too, being out of date); `None` keeps nothing.
+   */
+  state?: string | null;
+};
+
+/**
+ * Result of `kept`: what each window the asking app had before the restart was
+ * keeping, in the order they opened (`None` for one that kept nothing). Empty if
+ * the app was started any other way, or has asked already.
+ */
+export type KeptResult = { windows: Array<string | null> };
+
+/** One of `actions`. */
+export type KeymapAction = {
+  /** Its id, such as `print` or `mail.archive`. */
+  action: string;
+  label: string;
+  kind: KeymapKind;
+  /** The keys that ask for it. */
+  keys: KeymapKeys[];
+  /** What they'd be without the profile's changes. */
+  defaults: KeymapKeys[];
+  /** The app it's for, if its keys are for that app alone. */
+  app?: string | null;
+};
+
+/** Result of `describe_keymap`. */
+export type KeymapDescription = {
+  /** The key Mod is: `command`, `ctrl` or `alt`. */
+  mod_key: string;
+  /** The key Sys is. */
+  sys_key: string;
+  /** The profiles every device has, which can't be changed. */
+  shipped: string[];
+  /** The standard actions, then each app's. */
+  actions: KeymapAction[];
+};
+
+/** Keys that ask for a `KeymapAction`. */
+export type KeymapKeys = {
+  /** As keymaps write them: `Mod+Shift+Z`. */
+  chord: string;
+  /** As they're shown to the user: `⇧⌘Z`. */
+  label: string;
+  /** Where they hold: `global`, `text`, `terminal`, `surface` or `app:<id>`. */
+  context: string;
+  from: KeysFrom;
+};
+
+/** What sort of action a `KeymapAction` is. */
+export type KeymapKind = "system" | "window" | "navigation" | "edit" | "app";
+
+/** Who bound some keys. */
+export type KeysFrom = "default" | "app" | "profile";
+
 /** What a file is, by its name, and so what importing it makes. */
 export type Kind =
   | "folder"
-  /** `.txt` and `.md`: a `TextDocument`. */
+  /** `.txt`, `.md` and `.opml`: a `TextDocument`. */
   | "text"
   /** An `Image`. */
   | "image"
@@ -1423,6 +2385,22 @@ export type LanguageParams = {
    * the default (session's own `LANG`, or `en-US` without one).
    */
   locale?: string | null;
+};
+
+/** Something an exported file doesn't have as it is on screen, and how many. */
+export type LeftOut = { what: string; count: number };
+
+/** A computer that has asked for control. */
+export type LendingComputer = {
+  /** Its public key, in hex. */
+  key: string;
+  /** What it calls itself. */
+  name: string;
+  allowed: boolean;
+  /** When it last connected, in milliseconds since the Unix epoch. */
+  seen: number;
+  /** It's in control now. */
+  controlling?: boolean;
 };
 
 /**
@@ -1466,6 +2444,48 @@ export type ListResult = {
 
 /** Result of `list`: the names of the caller's secrets. */
 export type ListResult2 = { names: string[] };
+
+/** `list`'s params. */
+export type ListWakeupsParams = {
+  /**
+   * Every app's wakeups, each with its `app`: tools and system services, and
+   * apps holding the `wakeups` capability (who get no notes).
+   */
+  all?: boolean;
+};
+
+/** `listen`'s params. */
+export type ListenParams = {
+  /** A `Recognizer`'s id. */
+  recognizer: string;
+  source: ListenSource;
+};
+
+/** Each part of a streamed `listen`. */
+export type ListenPart =
+  /** Making the speech to hear (a round trip only). */
+  | { state: "synthesizing" }
+  /**
+   * The recognizer is listening; `speech` is how long making the speech took
+   * (a round trip only).
+   */
+  | { state: "recognizing"; speech?: Timing | null };
+
+/** `listen`'s answer. */
+export type ListenResult = {
+  /** What the recognizer heard. */
+  text: string;
+  timing: RecognitionTiming;
+  /** How long making the speech took (a round trip only). */
+  speech?: Timing | null;
+};
+
+/** What `listen` hears. */
+export type ListenSource =
+  /** A `Clip`, by its id. */
+  | { kind: "clip"; id: string }
+  /** Speech made from `text` with a `Voice` (not played): a round trip. */
+  | { kind: "speech"; voice: string; text: string };
 
 /** How far a page has loaded. */
 export type Load =
@@ -1518,8 +2538,54 @@ export type Login = {
   user: string;
 };
 
+/** A saved login as `logins` offers it: no password. */
+export type LoginChoice = {
+  id: string;
+  title: string;
+  username: string;
+  /**
+   * The origin it was saved for, if that isn't the page's but another address
+   * of the same site. The person has to agree before it's filled in.
+   */
+  site?: string | null;
+};
+
+/** Params of `delete`. */
+export type LoginIdParams = { id: string };
+
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** A login without its password, as `list` and `matches` give them. */
+export type LoginSummary = {
+  id: string;
+  title: string;
+  /** Origins such as `https://accounts.google.com`. */
+  origins: string[];
+  username: string;
+  /** Milliseconds since 1970. */
+  modified: number;
+  last_used?: number | null;
+};
+
+/** A login from another password manager's export. */
+export type LoginToImport = {
+  password: string;
+  /** When its password was last changed (ms since 1970), if the export says. */
+  modified?: number | null;
+  notes?: string;
+  origins?: string[];
+  otp?: string | null;
+  title?: string;
+  username?: string;
+};
+
+/**
+ * Params of `logins`. With `unlock`, a locked vault asks for its passphrase
+ * first (in the compositor's prompt), and the answer comes once it's typed or
+ * the prompt is cancelled.
+ */
+export type LoginsParams = { id: string; unlock?: boolean };
 
 /** Result of `logins`, by computer and then user. */
 export type LoginsResult = { logins: Login[] };
@@ -1535,6 +2601,14 @@ export type LogsParams = {
 
 /** Result of `logs`, and each part of its stream: records, oldest first. */
 export type LogsResult = { records: LogRecord[] };
+
+/**
+ * Params of `login`: the OAuth client to sign in with (a Google Cloud
+ * "Desktop app" client), for tools. Apps leave them out: maild then uses the
+ * one it was started with (`--client FILE`), or the one kept from the last
+ * sign-in.
+ */
+export type MailLoginParams = { client_id?: string | null; client_secret?: string | null };
 
 /** What maild is doing. */
 export type MailState =
@@ -1559,6 +2633,13 @@ export type MailStatus = {
   progress?: Progress | null;
 };
 
+/** Where a `find` hit matched. */
+export type Matched =
+  /** In its title. */
+  | "title"
+  /** Somewhere else in it. */
+  | "body";
+
 /** The YCbCr matrix: BT.709 for HD video, BT.601 for SD. */
 export type Matrix = "bt709" | "bt601";
 
@@ -1573,6 +2654,11 @@ export type Memory = {
   cached: number;
   swap_total: number;
   swap_used: number;
+  /**
+   * The kernel's contiguous memory (CMA), which on a Pi holds the display's
+   * buffers. Null on a kernel that keeps none.
+   */
+  cma?: Cma | null;
 };
 
 /** One bus frame's JSON. */
@@ -1641,6 +2727,17 @@ export type Mods = {
   /** Command on a Mac keyboard, the Windows key on others. */
   logo?: boolean;
   shift?: boolean;
+};
+
+/** A monitor, as its EDID describes it. */
+export type MonitorInfo = {
+  /** Its name, such as `LG HDR WQHD`, or its maker's code and product number. */
+  name: string;
+  /**
+   * It says its colours are far enough from sRGB's for the
+   * `display.color_correction` setting to change anything.
+   */
+  correctable: boolean;
 };
 
 /** Params of `claim` and `release`. */
@@ -1733,12 +2830,21 @@ export type NodeKind =
    * `c`, `go`) the compositor styles it as it's typed: Markdown's headings,
    * emphasis, code, links, quotes and lists (its markup kept, muted), fenced
    * code blocks in their language, and code's keywords, types, strings,
-   * comments, numbers and calls, in the theme's `--syntax-*` colours.
+   * comments, numbers and calls, in the theme's `--syntax-*` colours. For
+   * code, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a
+   * level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
+   * Enter keep the indent. With `pasteHtml: true` a paste that has styled
+   * text (`html`) goes to the app's `paste` listener instead, to put in
+   * as it likes (the Editor, as Markdown). With `readOnly: true` nothing the
+   * user does changes it: its text can be selected, copied and scrolled.
    */
   | "text_area"
   /**
    * A virtual list: `count` rows of `row_height`, of which the app creates only
-   * the visible ones (it hears which, as `range` events), each with an `index`.
+   * the visible ones (it hears which, as `range` events: `[first, last, end]`,
+   * `end` true when it's scrolled to its end, if it scrolls at all), each with an `index`. Its rows
+   * are as wide as it, or as `content_width` if that's wider: then it scrolls
+   * sideways too (the wheel, Left and Right, a thumb along the bottom).
    * With `reorder: true` its rows can be dragged to new places: the compositor
    * runs the drag and sends one `reorder` event when a row is dropped. With
    * `drag_out: true` its selection can be dragged onto a row of another list
@@ -1760,7 +2866,9 @@ export type NodeKind =
    * Pixels drawn by service `service` for its session `id` (a web page from
    * `web`, say), which the app opened. The compositor attaches to the session
    * as the app (see `surface`), shows its frames at the node's size, and
-   * sends it the pointer and, while focused, the keyboard.
+   * sends it the pointer and, while focused, the keyboard. Without a `service`,
+   * the app draws the pixels itself, as the surface it offers as `id`
+   * (`OfferSurfaceParams`).
    */
   | "surface"
   /**
@@ -1822,28 +2930,43 @@ export type NodeKind =
    */
   | "canvas"
   /**
-   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in
-   * blob `blob` for big artwork (at most 4 MB), drawn by the GPU straight
-   * from its curves, sharp at any zoom or turn. Path units are logical px
-   * from the node's top left, unless `view_box: [x, y, w, h]` names the
-   * part of path space to show: then that's scaled to fit the node, keeping
-   * its shape, and centred. `fill` (default: the style's text colour) is its
-   * colour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says
-   * which parts of a shape that crosses itself are inside. With `stroke` (a
-   * colour) it's outlined too, over the fill: `stroke_width` (path units,
-   * default 1; 0 is a hairline, a device pixel wide at any zoom),
-   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,
-   * `round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off
-   * lengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with
-   * `fill: "none"`, it's only outlined. `outlines` (`[{width, color}]`,
-   * innermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,
-   * color}`) goes under it, as for a label. Path data that
-   * isn't valid, or makes more than 50,000 curves, draws nothing: the commit
-   * that sends it inline is refused with why, and a blob's is reported in an
-   * `error` event. Without a size, the node is as big as its `view_box`, or
-   * as the path.
+   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in blob
+   * `blob` for big artwork (at most 4 MB), drawn by the GPU straight from its
+   * curves, sharp at any zoom or turn. Path units are logical px from the node's
+   * top left, unless `view_box: [x, y, w, h]` names the part of path space to
+   * show: then that's scaled to fit the node, keeping its shape, and centred.
+   * `fill` (default: the style's text colour) is its colour, or a CSS gradient
+   * (`linear-gradient(45deg, red, var(--accent))`), laid out across the path's
+   * bounds with its px as path units, and refused if it isn't valid; and
+   * `fill_rule` (`nonzero`, the default, or `evenodd`) says which parts of a
+   * shape that crosses itself are inside. With `stroke` (a colour, or a gradient
+   * across the same box) it's outlined too, over the fill: `stroke_width` (path
+   * units, default 1; 0 is a hairline, a device pixel wide at any zoom),
+   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`, `round`,
+   * `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off lengths) and
+   * `stroke_dash_offset`. With a stroke and no `fill`, or with `fill: "none"`,
+   * it's only outlined. `outlines` (`[{width, color}]`, innermost first) ring it
+   * behind, and `shadow` (`{dx, dy, blur, spread, color}`) goes under it, as for
+   * a label. Path data that isn't valid, or makes more than 50,000 curves, draws
+   * nothing: the commit that sends it inline is refused with why, and a blob's
+   * is reported in an `error` event. Without a size, the node is as big as its
+   * `view_box`, or as the path.
    */
   | "path";
+
+/** The mistakes in the style sheet of one node of a commit. */
+export type NodeStyleErrors = {
+  /** The app's id for the node. */
+  node: number;
+  errors: StyleError[];
+};
+
+/**
+ * Params of the compositor's `offer_surface`, a streamed request: a surface the
+ * app draws, shown by its `surface` node with this `id` and no `service`. (The
+ * newest such node, if there are several.) It lasts as long as the request.
+ */
+export type OfferSurfaceParams = { id: string };
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds
@@ -1915,17 +3038,91 @@ export type OffsiteStatus = {
   error?: string | null;
   /** The newest finished offsite backup. */
   last?: OffsiteBackedUp | null;
+  last_test?: OffsiteTested | null;
+  /**
+   * Whether the recovery code can reset the password vault's passphrase. Codes made
+   * before it could need checking once (`offsite_check_code`).
+   */
+  resets_passwords?: boolean;
   /** The backup server's address, once set up. */
   server?: string | null;
+  /**
+   * A test of the newest backup in progress (`offsite_test`), and how the last one
+   * that finished went.
+   */
+  testing?: Progress | null;
 };
+
+/**
+ * Params of `offsite_test`, which restores this device's newest offsite backup into a
+ * scratch directory and compares it with the live data, changing none of it.
+ */
+export type OffsiteTestParams = {
+  /** Keep what was restored (`restore-test` in backupd's directory), to look at. */
+  keep?: boolean;
+};
+
+/**
+ * What a test of the newest offsite backup found. The backup is good if
+ * `problem_count` is 0.
+ */
+export type OffsiteTested = {
+  /**
+   * The backup's name, when it was taken and when it was tested (ms since the
+   * Unix epoch).
+   */
+  name: string;
+  taken: number;
+  tested: number;
+  /** Documents and blobs it holds. Every blob was checked against its SHA-256. */
+  docs: number;
+  blobs: number;
+  bytes_downloaded: number;
+  /**
+   * Documents that came back exactly as they are on the device, and those edited,
+   * made or deleted on the device since the backup.
+   */
+  same: number;
+  changed_since: number;
+  added_since: number;
+  deleted_since: number;
+  /** Documents that didn't come back as they should have, and the first of them. */
+  problem_count: number;
+  problems: string[];
+};
+
+/**
+ * Params of `open_attachment`: attachment `index` (from 0, in the Email's
+ * `attachments`) of Email `email`.
+ */
+export type OpenAttachmentParams = { email: string; index: number };
 
 /** Params of `open`: the `Document` to show. */
 export type OpenDocParams = { doc: string };
+
+/**
+ * Params of `open_file` and `import_file`: the file sent with it is called `name` (its
+ * extension says its kind) and came `from` somewhere ("Mail"), as its
+ * document's `Origin` says.
+ */
+export type OpenFileParams = { name: string; from: string };
 
 /** Params of `open`. */
 export type OpenInAppParams = {
   /** The document's id. */
   doc: string;
+  /**
+   * The app to open it in, by id, when more than one opens its type ("Open
+   * with"): it must list the document's type in its manifest's `opens`.
+   * Without it, the first such app by id.
+   */
+  app?: string | null;
+  /**
+   * Where in it to go, in a form its app understands (a link's fragment,
+   * such as `page=3&text=Sow%20in%20March` for a PDF), at most `MAX_AT`
+   * bytes. Handed to the app as it is, in `at`.
+   */
+  at?: string | null;
 };
 
 /** Params of `open`: the screen's starting size. */
@@ -1933,6 +3130,12 @@ export type OpenParams = { cols: number; rows: number };
 
 /** Params of `open`: where to start, if anywhere (a blank page otherwise). */
 export type OpenParams2 = { url?: string | null };
+
+/** Params of `open`: file `path` of `source`. */
+export type OpenPathParams = { source: Source; path: string };
+
+/** Result of `open`, `open_file` and `import_file`: the file's document. */
+export type OpenResult = { doc: string };
 
 /**
  * Params of `open`: the `Video` to play, or a ticket from jellyfind for a
@@ -1949,6 +3152,14 @@ export type OpenWindowParams = {
    * to match the window to edits of that app's style sheet.
    */
   app?: string | null;
+  /**
+   * A floating window: no title bar, centred near the top of the screen, above
+   * the others, and hidden until it's shown. The assistant's is shown by the
+   * launch key (Command-Space), with its first text field focused. Escape, the
+   * launch key again, or a press anywhere else hides it again. Its app hears
+   * `shown` and `hidden`.
+   */
+  floating?: boolean;
   height?: number | null;
   /**
    * The app's style sheet: CSS-like rules for colours and fonts, applied inside
@@ -1956,18 +3167,31 @@ export type OpenWindowParams = {
    * 64 KiB; a sheet with a mistake fails `open_window`, saying where.
    */
   style?: string | null;
+  /**
+   * A desktop widget: no title bar or edges, on the desktop under every other
+   * window and on every workspace, never minimized or maximized, and dragged by
+   * any part that isn't a control. Its app hears `moved` when a drag ends.
+   * It opens at `x`, `y` (kept on the screen), or where the system puts it.
+   */
+  widget?: boolean;
   /** Size of the content area in logical pixels (default 360 by 240). */
   width?: number | null;
+  /** Where a widget opens: its top left corner, in logical pixels. */
+  x?: number | null;
+  y?: number | null;
 };
 
 /**
  * A part of an app's `opens` stream: a document to show, or (from
- * `open_url`) a web address, with `doc` and `type` empty.
+ * `open_url`) a web address or a Settings section, with `doc` and `type`
+ * empty.
  */
 export type OpenedDoc = {
   doc: string;
   /** The document's type, such as `Document`. */
   type: string;
+  /** Where in the document to go, as `open` was asked. */
+  at?: string | null;
   /** The web address opened, for `open_url`. */
   url?: string | null;
 };
@@ -1991,7 +3215,12 @@ export type Origin = {
   hash: string;
   /** When it was imported, in milliseconds since the Unix epoch. */
   imported: number;
+  /** The file's size in bytes. Documents imported before this was kept have none. */
+  size?: number | null;
 };
+
+/** Params of `matches`: a page's origin, such as `https://bsky.app`. */
+export type OriginParams = { origin: string };
 
 /** A sound output audiod can play to. */
 export type OutputDevice = {
@@ -2043,6 +3272,33 @@ export type PageEvent =
   /** The page's content process failed; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
+export type PageFont = "sans" | "serif" | "mono";
+
+/** A line of a `PrintPage`'s heading. */
+export type PageLine = {
+  /** Printed bold: `From:`. */
+  label: string;
+  text: string;
+};
+
+/** Result of `logins`: what the vault has for the page shown. */
+export type PageLogins = {
+  /**
+   * The page has a field to fill: a password, or a username on its own (the
+   * first step of a two-step sign-in).
+   */
+  form: boolean;
+  /** The vault is locked, so its logins aren't known: `unlock` to ask. */
+  locked: boolean;
+  /**
+   * The saved logins for the origin, by title, and after them those for other
+   * addresses of the same site (with their `site`). Empty while locked.
+   */
+  logins: LoginChoice[];
+  /** The page's origin (`https://bsky.app`); none for a page that isn't http or https. */
+  origin?: string | null;
+};
+
 /** Params of `back`, `forward` and `reload`. */
 export type PageParams = { id: string };
 
@@ -2051,6 +3307,33 @@ export type PageParams = { id: string };
  * they're shown (turned by their rotation).
  */
 export type PageSizes = { width: number; height: number; count: number };
+
+/** A paper size. Its sides are hundredths of a millimetre. */
+export type Paper = {
+  /** Its PWG name, such as `na_letter_8.5x11in`. */
+  name: string;
+  width: number;
+  height: number;
+};
+
+/**
+ * What restoring a backup did with the saved passwords in it. `undo_go_back` leaves
+ * them.
+ */
+export type PasswordsBack = {
+  /** Logins brought back. The ones already here stay, unless the backup's is newer. */
+  brought_back: number;
+  /** Why the backup's weren't brought back. */
+  problem?: string | null;
+};
+
+/** Which piece of a `stream`ed utterance is playing. */
+export type Piece = {
+  /** Counting from 0. */
+  index: number;
+  /** How many pieces there are. */
+  count: number;
+};
 
 /**
  * Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version
@@ -2076,6 +3359,12 @@ export type Place = {
   /** Its time zone's IANA name, such as `America/Los_Angeles`. */
   zone?: string | null;
 };
+
+export type Place2 =
+  /** USB drives, whichever was used last. */
+  | "drive"
+  /** The backup server. */
+  | "server";
 
 /** `search`'s params. */
 export type PlaceSearchParams = {
@@ -2141,6 +3430,150 @@ export type Presence =
  */
 export type PresenceEvent = { presence: UserPresence } | { typing: Typing };
 
+/** A print job. */
+export type PrintJob = {
+  id: number;
+  /** The document's title. */
+  title: string;
+  /** The printer's id and name. */
+  printer: string;
+  printerName: string;
+  state: PrintState;
+  /** How many pages it has (0 until they're counted), and how many are sent. */
+  pages: number;
+  sent: number;
+  /** When it was asked for, in ms since the epoch. */
+  created: number;
+  /** The app that asked, if one did. */
+  app?: string | null;
+  /** Why it failed. */
+  error?: string | null;
+  /** What it's held up by, in words, while that lasts: `out of paper`. */
+  problem?: string | null;
+};
+
+/** `jobs`'s answer, and each part of `watch`: oldest first. */
+export type PrintJobs = { jobs: PrintJob[] };
+
+/**
+ * Something an app shows that has no pages of its own, for printd to split into
+ * pages: an HTML tree, as an `html` node takes, or plain text.
+ */
+export type PrintPage = {
+  /** What the job is called, and the heading if there's one. */
+  title: string;
+  /** Its `firstParty`: the app wrote the HTML. */
+  firstParty?: boolean;
+  /** What plain text is set in. */
+  font?: PageFont;
+  /** Prints the title above the page, with these lines under it: `From: Ann`. */
+  heading?: PageLine[] | null;
+  /** The `html` node's `doc`. */
+  html?: unknown;
+  /**
+   * Its `images`: blobs' hashes, by the name the tree gives a picture. The app must
+   * be able to read them; one it can't is left out.
+   */
+  images?: Record<string, string>;
+  /** Plain text, its spaces and line breaks kept. */
+  text?: string | null;
+};
+
+/** `print`'s params. What's left out suits the printer. */
+export type PrintParams = {
+  /** The document to print, one of `PRINTABLE`. */
+  doc: string;
+  color?: boolean | null;
+  /** At most `MAX_COPIES`, and what the printer makes; 1 if left out. */
+  copies?: number | null;
+  /** Dots an inch. */
+  dpi?: number | null;
+  /** The first and last page, from 1; all of them if left out. */
+  pages?: [number, number] | null;
+  /** A `name`. */
+  paper?: string | null;
+  /** A `id`; the default printer if left out. */
+  printer?: string | null;
+  sides?: PrintSides;
+};
+
+/** `print`'s answer: the `id` to look for in `watch`. */
+export type PrintResult = { job: number };
+
+/** Which sides of the paper to print on. */
+export type PrintSides =
+  | "one"
+  /** Both, the sheet turning over like a book's page. */
+  | "long"
+  /** Both, turning over like a notepad's. */
+  | "short";
+
+/** How far a job has got. */
+export type PrintState =
+  | "done" | "cancelled" | "failed"
+  /** Waiting for the jobs before it. */
+  | "waiting"
+  /** Its pages are being drawn and sent. */
+  | "sending"
+  /** The printer has all of it. */
+  | "printing"
+  /** Being cancelled: a sheet or two may still come out. */
+  | "cancelling";
+
+/** What a printer can do, and how it is: `printer`'s answer. */
+export type PrinterDetails = {
+  id: string;
+  name: string;
+  color: boolean;
+  /** The ways it can print on paper, one side first. */
+  sides: PrintSides[];
+  /** The most copies it makes of a job. */
+  copies: number;
+  /** The sizes it takes. */
+  paper: Paper[];
+  /** The names of the sizes it has loaded, if it knows. */
+  loaded: string[];
+  /** Whether it has stopped until someone sees to it. */
+  stopped: boolean;
+  /** What's wrong or soon will be, in words: `toner or ink is low`. */
+  problems: string[];
+  /** The size it uses unless told. */
+  usual?: string | null;
+};
+
+/** A printer on the network, as it advertises itself. */
+export type PrinterInfo = {
+  /** The same for as long as it's the same printer, whatever it's called. */
+  id: string;
+  name: string;
+  /** Its address. */
+  uri: string;
+  /** Whether printd can print to it. */
+  usable: boolean;
+  /** Whether it's the default printer. */
+  default: boolean;
+  /** Whether it prints in colour, and on both sides, if it says. */
+  color?: boolean | null;
+  duplex?: boolean | null;
+  /** Its make and model, if it says. */
+  model?: string | null;
+  /** Where it is, as its owner put it. */
+  place?: string | null;
+};
+
+/** `printer`'s params. */
+export type PrinterParams = {
+  /** A `id`; the default printer if left out. */
+  printer?: string | null;
+};
+
+/** `printers`'s answer, by name. */
+export type PrintersResult = {
+  printers: PrinterInfo[];
+  /** The default printer when it isn't among them: off, or on another network. */
+  missingDefault?: DefaultPrinter | null;
+};
+
 /** One process. */
 export type Process = {
   pid: number;
@@ -2156,6 +3589,28 @@ export type Process = {
   threads: number;
   /** The app it runs, for an `app-host`. */
   app?: string | null;
+  /**
+   * Its GPU memory. Null when it doesn't have the GPU open, or where the kernel's
+   * driver doesn't say (then `Gpu::memory` is null too).
+   */
+  gpu_memory?: ProcessGpuMemory | null;
+};
+
+/** The GPU memory of one process's clients, in bytes. */
+export type ProcessGpuMemory = {
+  /** Every buffer it has open, those it shares included. */
+  total: number;
+  /**
+   * Of `total`, the buffers shared with another process or device, such as a web
+   * page's frames or the display's. They count in each process that has them.
+   */
+  shared: number;
+  /**
+   * Of `total`, what has memory behind it now, as the driver counts it (V3D
+   * leaves out buffers imported from elsewhere, so there it's `total - shared`);
+   * null where it doesn't say.
+   */
+  resident?: number | null;
 };
 
 /** How to order the processes in a sample. */
@@ -2163,7 +3618,9 @@ export type ProcessSort =
   /** Busiest first. */
   | "cpu"
   /** Largest resident memory first. */
-  | "memory";
+  | "memory"
+  /** Most GPU memory first; processes with none last, busiest first. */
+  | "gpu";
 
 /** How far something has got: `done` of `total` (if known) `unit`s. */
 export type Progress = {
@@ -2207,6 +3664,27 @@ export type PromptParams = { app: string; name: string; asks: string[]; reason?:
 /** Result of `prompt`. */
 export type PromptResult = { allow: boolean };
 
+/**
+ * Params of `put`: a new login (no `id`), or a change to one (its `id`).
+ *
+ * From Web, `origin` is the page's origin: a new login is for that origin only,
+ * and a change may only touch a login already for it.
+ */
+export type PutLoginParams = {
+  password: string;
+  id?: string | null;
+  notes?: string;
+  /** Web only: the page the login was typed into. */
+  origin?: string | null;
+  origins?: string[];
+  otp?: string | null;
+  title?: string;
+  username?: string;
+};
+
+/** Result of `put`: the login's id. */
+export type PutLoginResult = { id: string };
+
 /** Params of `put`: store `value` as `name`, replacing what was there. */
 export type PutParams = { name: string; value: string };
 
@@ -2226,7 +3704,8 @@ export type Query = {
   /**
    * Sort keys, most significant first: field paths, or `$updated` and
    * `$created` for when a document last changed and when it was made. Ties
-   * keep creation order.
+   * go by when they were created, in the last key's direction: newest first
+   * after a `desc` key, and oldest first after an `asc` one or with no keys.
    */
   orderBy?: OrderBy[];
   /**
@@ -2261,11 +3740,168 @@ export type Quote = {
 };
 
 /**
+ * Params of `raise_app`: bring app `app`'s topmost window forward (restored if
+ * minimized, on its workspace) for app `asker`, which asked session to `launch` it
+ * while it was running. Only while `asker`'s window is on top, so an app behind
+ * can't rearrange the user's windows. Nothing happens if `app` has no window (it
+ * may still be starting). Only session may ask.
+ */
+export type RaiseAppParams = { app: string; asker: string };
+
+/**
+ * Params of `raise_window`: bring the asking app's window `window` forward
+ * (restored if minimized, on its workspace). Only while one of the app's
+ * windows is on top, or within a few seconds of the user's last key or press,
+ * so an app behind can't take the keyboard: the answer says whether it was.
+ */
+export type RaiseWindowParams = { window: number };
+
+/** Result of `raise_window` and `raise_app`. */
+export type RaiseWindowResult = {
+  /**
+   * False if it wasn't the time for it, or the app had no window (see
+   * `RaiseWindowParams` and `RaiseAppParams`).
+   */
+  raised: boolean;
+};
+
+/** How long recognizing took, in seconds. */
+export type RecognitionTiming = {
+  /** From starting the runtime to having the text, loading the model included. */
+  total: number;
+  /** Recognizing, without loading the model. */
+  decode: number;
+  /** How long the speech heard is. */
+  audio: number;
+  /**
+   * The real-time factor: `decode` over `audio`. Under 1 is faster than
+   * it's spoken.
+   */
+  rtf: number;
+};
+
+/** A speech recognizer speechd can listen with. */
+export type Recognizer = {
+  /** What `listen` takes, such as `moonshine-v2-tiny`. */
+  id: string;
+  /** Its name to show, such as `Moonshine v2 tiny`. */
+  name: string;
+  /** A line about it: the model, its size, how fast and how accurate on a Pi 4. */
+  description: string;
+  /** The model's license, as its authors give it. */
+  license: string;
+  /** Whether its model (and the runtime) are in the voices directory. */
+  installed: boolean;
+};
+
+/** `recognizers`' answer: the recognizers, and the clips to try them on. */
+export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
+
+/** A login `import` couldn't take. */
+export type RefusedLogin = { title: string; why: string };
+
+/**
  * Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,
  * and the buffer may be drawn into. (The frame's number keeps a release that
  * crossed a resize from freeing a new buffer of the same number.)
  */
 export type ReleaseParams = { id: string; buffer: number; seq: number };
+
+/** Params of `theirs` and `status`. */
+export type RemoteDocParams = { doc: string };
+
+/** An entry of a folder. */
+export type RemoteEntry = {
+  name: string;
+  /** A folder (or a link to one). */
+  dir?: boolean;
+  /** When it last changed, in seconds since the Unix epoch. */
+  mtime?: number;
+  size?: number;
+};
+
+/** Which side a conflict keeps. */
+export type RemoteKeep =
+  /** The document: it's written over the server's file. */
+  | "mine"
+  /** The server's file: it replaces the document's body. */
+  | "theirs";
+
+/** Result of `key`. */
+export type RemoteKeyResult = {
+  /** One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`. */
+  public_key: string;
+};
+
+/** Params of `list`. */
+export type RemoteListParams = {
+  server: string;
+  /**
+   * The folder; the user's home folder when left out. Relative paths are
+   * from there.
+   */
+  path?: string | null;
+};
+
+/** Result of `list`. */
+export type RemoteListResult = {
+  /** The folder's full path on the server. */
+  path: string;
+  /** Folders first, then files, each by name; hidden ones (`.name`) included. */
+  entries: RemoteEntry[];
+};
+
+/** Params of `open`. */
+export type RemoteOpenParams = {
+  server: string;
+  /** The file; relative paths are from the user's home folder. */
+  path: string;
+};
+
+/** Result of `open`. */
+export type RemoteOpenResult = {
+  /** The `TextDocument`'s id. */
+  doc: string;
+};
+
+/** Params of `probe`. */
+export type RemoteProbeParams = {
+  host: string;
+  /** `DEFAULT_PORT` when left out. */
+  port?: number | null;
+};
+
+/** Result of `probe`. */
+export type RemoteProbeResult = {
+  /** The host key the server showed, in OpenSSH form, to pass to `add`. */
+  host_key: string;
+  /** Its SHA-256 fingerprint, for the user to check. */
+  fingerprint: string;
+};
+
+/** Params of `resolve`. */
+export type RemoteResolveParams = { doc: string; keep: RemoteKeep };
+
+/** A server remoted may connect to. */
+export type RemoteServer = {
+  /** remoted's name for it. */
+  id: string;
+  /** What the user calls it; the host when they gave no name. */
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  /** The host key agreed to, in OpenSSH form (`ssh-ed25519 AAAA…`). */
+  host_key: string;
+  /** The host key's SHA-256 fingerprint, as `ssh-keygen -l` shows it. */
+  fingerprint: string;
+};
+
+/** Params of `remove`. */
+export type RemoteServerParams = { server: string };
+
+/** Result of `servers`. */
+export type RemoteServersResult = { servers: RemoteServer[] };
 
 /** A folder a computer shares. */
 export type RemoteShare = {
@@ -2274,6 +3910,70 @@ export type RemoteShare = {
   /** What the computer says about it, if anything. */
   comment?: string | null;
 };
+
+/** Params of `sign_in`. */
+export type RemoteSignInParams = {
+  server: string;
+  /**
+   * The user's password on the server: used for one login (password or
+   * keyboard-interactive), never logged or kept.
+   */
+  password: string;
+  /**
+   * Add the device's key to `~/.ssh/authorized_keys` on the server, so
+   * later logins need no password.
+   */
+  add_key?: boolean;
+};
+
+/** Result of `sign_in`. */
+export type RemoteSignInResult = {
+  /**
+   * The key was added to `authorized_keys` now (false when it wasn't
+   * asked for, or the file had it already).
+   */
+  key_added: boolean;
+};
+
+/** A `TextDocument`'s `remote` field: the file it holds. */
+export type RemoteSource = {
+  /** The `RemoteServer`'s id. */
+  server: string;
+  /** The file's full path on the server. */
+  path: string;
+  /** The SHA-256 (hex) of the file as remoted last read or wrote it. */
+  hash: string;
+  /**
+   * Set when the file changed on the server as well as here: the hash of
+   * the server's version.
+   */
+  conflict?: string | null;
+  /** The file's modification time then, in seconds since the Unix epoch. */
+  mtime?: number;
+};
+
+/** Where a document's writing stands. */
+export type RemoteState =
+  /** The server has what the document says. */
+  | "saved"
+  /** Changed since the last write, which comes soon. */
+  | "unsaved"
+  /** Being written. */
+  | "saving"
+  /** Changed, but the server can't be reached: it's tried again. */
+  | "offline"
+  /** The file changed on the server too: waiting for `resolve`. */
+  | "conflict";
+
+/** A part of `status`. */
+export type RemoteStatus = {
+  state: RemoteState;
+  /** What went wrong, when the last write failed. */
+  error?: string | null;
+};
+
+/** Result of `theirs`. */
+export type RemoteTheirsResult = { text: string };
 
 /** What happens at the end of the queue, or of a track. */
 export type Repeat =
@@ -2299,31 +3999,55 @@ export type RequestResult = {
   granted: boolean;
 };
 
+/**
+ * Params of `reset_passphrase`: the backup recovery code's twelve words, as typed, and
+ * the new passphrase.
+ */
+export type ResetPassphraseParams = { recovery_code: string; new: string };
+
 /** Params of `resize`. */
 export type ResizeParams = { id: string; cols: number; rows: number };
 
 /**
- * Params of `restore`: replace the database with backup `name` from `drive`,
- * bringing its blobs back too. The state replaced is kept as a snapshot, so the
- * restore can be undone. A backup of another device makes this device that one.
+ * Params of `restore`: put documents back as they were in backup `name` from `drive`,
+ * bringing its blobs back too. A backup of another device replaces every document
+ * but mail with its own.
  */
 export type RestoreBackupParams = { drive: string; name: string };
 
-/** Params of `restore`: replace the database with snapshot `name`. */
-export type RestoreParams = {
-  name: string;
-  /**
-   * Take a snapshot of another device's database too, and become that device.
-   * backupd sets it to restore a backup onto a new device.
-   */
-  adopt?: boolean;
+/**
+ * A restore point: every document but mail as it was then, kept on the device.
+ * dbd takes one an hour when anything changed, and keeps them all for a day, the
+ * last of each day for a month and the last of each week for a year.
+ */
+export type RestorePointInfo = {
+  /** When it was taken, in ms since the epoch: what names it. */
+  taken: number;
+  /** The newest change set it holds. */
+  change_set: number;
+  /** How many documents it holds. */
+  docs: number;
 };
 
-/**
- * Result of `restore`: the snapshot of the state it replaced, so restoring that
- * one undoes the restore.
- */
-export type RestoreResult = { saved: SnapshotInfo };
+/** Result of `restore_points`: newest first, and what they take on disk together. */
+export type RestorePointsResult = { points: RestorePointInfo[]; bytes: number };
+
+/** Params of `restore`. */
+export type RestoreVaultParams = {
+  /**
+   * A backed-up vault's file (`restore-…`), which backupd left in passwordsd's own
+   * directory.
+   */
+  file: string;
+};
+
+/** Result of `restore`. */
+export type RestoredVault = {
+  /** Logins added, or put back as the backup has them, being newer there. */
+  brought_back: number;
+  /** The device has logins in another vault, so nothing was changed. */
+  other_vault: boolean;
+};
 
 /** Params of `revoke`: the grants with these ids, and every grant of `app`. */
 export type RevokeParams = { app?: string | null; ids?: number[] };
@@ -2347,6 +4071,13 @@ export type Run = {
   fg?: string | null;
   underline?: boolean;
 };
+
+/**
+ * Params of `run_action`: hide the assistant and have window `window`'s app do
+ * `action`, one it declares. Answered with an `ActionDone`. Only the assistant
+ * may ask.
+ */
+export type RunActionParams = { window: number; action: string };
 
 /** How busy the device is: one reading, with rates since the one before. */
 export type Sample = {
@@ -2376,6 +4107,48 @@ export type SampleParams = {
   processes?: number;
   sort?: ProcessSort;
 };
+
+/**
+ * Params of `save_pdf`: the PDF sent with it is `title`'s (its document's name, unless
+ * the PDF gives one), and app `from` showed it ("Mail"), as its document's `Origin` says.
+ */
+export type SavePdfParams = { title: string; from: string };
+
+/**
+ * Params of `save_text`: make file `name`, which mustn't be there yet, at the top of
+ * the USB drive with this `serial`.
+ */
+export type SaveTextParams = { serial: string; name: string; text: string };
+
+/** A whole login, as `get` gives it and as it's sealed in the vault. */
+export type SavedLogin = {
+  id: string;
+  title: string;
+  origins: string[];
+  username: string;
+  password: string;
+  created: number;
+  modified: number;
+  last_used?: number | null;
+  notes?: string;
+  /** A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet. */
+  otp?: string | null;
+};
+
+/** Result of `list` and `matches`, sorted by title (case ignored). */
+export type SavedLoginsResult = {
+  entries: LoginSummary[];
+  /**
+   * From `matches`: logins saved for another address of the same site
+   * (`google.com` for `accounts.google.com`), to fill in only once the person
+   * agrees, each with only its addresses of that site. Empty for a page that isn't
+   * https.
+   */
+  related?: LoginSummary[];
+};
+
+/** Result of `save_pdf`: the PDF's document. */
+export type SavedPdf = { doc: string };
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
@@ -2422,6 +4195,8 @@ export type ScreenInfo = {
   workspace: number;
   /** How the compositor drew over the last whole second. */
   frames?: FrameStats;
+  /** The monitor, where the compositor drives it itself and it says what it is. */
+  monitor?: MonitorInfo | null;
   /** Screen pixels per logical pixel: 2 on a Retina display. */
   scale?: number;
 };
@@ -2430,19 +4205,42 @@ export type ScreenInfo = {
  * Params of `screenshot`: the whole screen, or with `app` that app's frontmost
  * window and a little of the desktop around it.
  */
-export type ScreenshotParams = { app?: string | null };
+export type ScreenshotParams = {
+  app?: string | null;
+  /**
+   * Draw the desktop again offscreen, rather than read back what the monitor
+   * shows: without the cursor, or colours changed for the monitor.
+   */
+  drawn?: boolean;
+};
 
 /** Result of `screenshot`: the PNG's size, in pixels. */
-export type ScreenshotResult = { width: number; height: number };
+export type ScreenshotResult = {
+  width: number;
+  height: number;
+  /** It's what the monitor showed, the cursor and all, not drawn again offscreen. */
+  captured?: boolean;
+};
 
 /** Params of `search`: documents containing every word of `text`, best first. */
 export type SearchParams = {
   text: string;
+  /**
+   * The top-level fields of each document to return in the hit's `data` (none
+   * when empty: a title and a snippet are enough to list it).
+   */
+  fields?: string[];
   /** At most this many (default 100, at most 10,000). */
   limit?: number | null;
   /** Only documents of this type. */
   type?: string | null;
 };
+
+/**
+ * Result of `search`: hits as `find`'s, each `matched` in its `body` (`search`
+ * doesn't look at titles apart).
+ */
+export type SearchResult = { docs: Hit[] };
 
 /** Params of `seek`: seconds from the start of the current track. */
 export type SeekParams = { position: number };
@@ -2480,6 +4278,18 @@ export type SessionEvent =
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
 
+/** Params of `set`. */
+export type SetParams = {
+  /** Whether to listen. */
+  on: boolean;
+};
+
+/**
+ * Params of `set_reset_key`: the public half of the recovery code's reset key, in hex
+ * (`backup_crypto::reset`). It counts from when the vault is next unlocked.
+ */
+export type SetResetKeyParams = { key: string };
+
 /**
  * Params of `set_style`: a new style sheet for one of the sender's windows, in
  * place of the one it opened with (or none, for the system's alone). The
@@ -2488,6 +4298,17 @@ export type SessionParams = { id: string };
  * The result is the sheet's mistakes, as `check_style` gives them.
  */
 export type SetStyleParams = { window: number; style?: string | null };
+
+/** `set`'s params. */
+export type SetWakeupParams = {
+  key: string;
+  /**
+   * When, in milliseconds since the Unix epoch. A time already past comes
+   * due at once.
+   */
+  at: number;
+  note?: unknown;
+};
 
 /** Snow settled on windows' tops, in `InspectBackgroundResult`. */
 export type SettledSnow = {
@@ -2498,6 +4319,9 @@ export type SettledSnow = {
   /** The deepest anywhere, logical pixels. */
   deepest: number;
 };
+
+/** Params of `setup`: the vault's first passphrase. */
+export type SetupParams = { passphrase: string };
 
 /** Whether screen sharing is on (see the compositor's `share_*` methods). */
 export type ShareState =
@@ -2547,20 +4371,6 @@ export type SharesResult = { shares: RemoteShare[] };
 /** Params of `shuffle`. */
 export type ShuffleParams = { on: boolean };
 
-/** A snapshot of the database. */
-export type SnapshotInfo = {
-  /** Its name, which `restore` takes. */
-  name: string;
-  /** When it was taken, in milliseconds since the Unix epoch. */
-  taken: number;
-  /** The newest change set it holds. */
-  change_set: number;
-  bytes: number;
-};
-
-/** Result of `snapshots`, newest first. */
-export type SnapshotsResult = { snapshots: SnapshotInfo[] };
-
 /** Where files come from. */
 export type Source =
   /** A share on another computer, over SMB: macOS File Sharing, Windows, a NAS. */
@@ -2585,6 +4395,26 @@ export type Source =
    * the same from one plug-in to the next.
    */
   | { drive: { serial: string } };
+
+/** Params of `source_files`: the app that window `window` belongs to. */
+export type SourceFilesParams = {
+  window: number;
+  /**
+   * The file whose text to send, one of `files`.
+   * Without it, only the names.
+   */
+  file?: string | null;
+};
+
+/** Result of `source_files`. */
+export type SourceFilesResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  /** Its source files, from the app's folder (`src/main.ts`), in order. */
+  files: string[];
+  /** The text of the file asked for. */
+  text?: string | null;
+};
 
 /** Params of `source_read`: where node `node` in window `window` was made. */
 export type SourceReadParams = { window: number; node: number };
@@ -2613,17 +4443,33 @@ export type SpeakParams = {
   voice: string;
   /** What to say: 1 to `MAX_TEXT` bytes, not all space. */
   text: string;
+  /**
+   * Make and play it a piece at a time (a sentence or a few), each piece
+   * playing as soon as it's made while the next is made, rather than all of
+   * it once it's all made.
+   */
+  stream?: boolean;
 };
 
 /** Each part of a streamed `speak`. */
 export type SpeakPart =
   /** The runtime is making the speech. */
   | { state: "synthesizing" }
-  /** The speech is made, and starting to play. */
-  | { state: "speaking"; timing: Timing };
+  /**
+   * The speech (or, with `stream`, a piece of it) is made, and starting to
+   * play; `timing` is making that piece's.
+   */
+  | { state: "speaking"; timing: Timing; piece?: Piece | null };
 
 /** `speak`'s answer, once the speech has been heard to its end. */
-export type SpeakResult = { timing: Timing };
+export type SpeakResult = {
+  /** Making all of it: with `stream`, the pieces' timings added up. */
+  timing: Timing;
+  /** Seconds from the request to the speech starting to play. */
+  firstSound?: number;
+  /** How many pieces it was made in: 1 without `stream`. */
+  pieces?: number;
+};
 
 /**
  * Params of `splice`: edit the text at field `path` (dotted, such as `body` or
@@ -2649,14 +4495,24 @@ export type StatsResult = {
   change_sets: number;
   blobs: number;
   blob_bytes: number;
-  /** The snapshots directory. */
-  snapshot_bytes: number;
   /** This device, as backups name it: its database's peer id, in hex. */
   device?: string;
 };
 
 /** A mistake in a style sheet, and where it is (1-based). */
 export type StyleError = { line: number; col: number; message: string };
+
+/** A part of `offer_surface`'s streamed answer. */
+export type SurfaceEvent =
+  /**
+   * A node shows it, this many pixels big, `scale` of which make a logical one:
+   * time to draw it. Again when the size changes, or another node shows it.
+   */
+  | { kind: "size"; width: number; height: number; scale: number }
+  /** Whether it can be seen now (see `VisibleParams`). */
+  | { kind: "visible"; visible: boolean }
+  /** The user did something to it. */
+  | { kind: "input"; event: SurfaceInput };
 
 /**
  * Something the user did to a surface. Positions are in the surface's pixels,
@@ -2669,16 +4525,23 @@ export type SurfaceInput =
   | { kind: "button"; x: number; y: number; button: Button; pressed: boolean }
   /**
    * The wheel or trackpad scrolled by (dx, dy) pixels at (x, y); positive `dy`
-   * moves the view down the page, as the web's `deltaY` does.
+   * moves the view down the page, as the web's `deltaY` does. `mods` are the
+   * modifier keys held meanwhile (none, if left out).
    */
-  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number; mods?: Mods }
   /**
    * A key went down or up. `key` is named as the web's `KeyboardEvent.key`: the
    * character it types (`"a"`, `"A"`, `" "`), or a name (`"Enter"`, `"ArrowLeft"`).
    */
   | { kind: "key"; key: string; pressed: boolean; mods: Mods }
   /** The surface gained or lost the keyboard. */
-  | { kind: "focus"; on: boolean };
+  | { kind: "focus"; on: boolean }
+  /**
+   * The person asked to copy, cut, paste or select all in the surface (with
+   * its shortcut, or from the Edit menu). A paste carries the clipboard's
+   * `text`: the service never reads the clipboard itself.
+   */
+  | { kind: "edit"; action: EditAction; text?: string | null };
 
 /** A part of `attach`'s streamed answer. */
 export type SurfacePart =
@@ -2697,7 +4560,9 @@ export type SurfacePart =
     dmabuf?: DmabufLayout | null;
   }
   /** Buffer `buffer` holds a new frame. `seq` counts frames. */
-  | { part: "frame"; buffer: number; seq: number };
+  | { part: "frame"; buffer: number; seq: number }
+  /** Something in the surface was copied or cut: put `text` on the clipboard. */
+  | { part: "clipboard"; text: string };
 
 /**
  * Params of `sync_import`: records from other devices, each merged as a change
@@ -2738,6 +4603,8 @@ export type SyncRecord = {
   created: number;
   /** Loro updates (or a snapshot), hex. */
   bytes: string;
+  /** When it was last changed (ms), if the device it's from said. */
+  updated?: number | null;
 };
 
 /** What one sync round did. */
@@ -2786,11 +4653,152 @@ export type SyncStatus = {
  */
 export type SyncTypes = { types: string[] };
 
-/** Result of `system_style`: the built-in system style sheet, for reference. */
-export type SystemStyleResult = { css: string };
+/**
+ * How a `Gain`'s loudness moves over a sound: up to its `gain` over
+ * `attack`, down to `sustain` times that over `decay`, held there until the
+ * sound's `length` is over (or it's stopped), then down to nothing over
+ * `release`. Times are in seconds, 0 to `MAX_STAGE`.
+ */
+export type SynthEnvelope = {
+  attack: number;
+  decay: number;
+  /** 0 to 1, a share of the gain. */
+  sustain: number;
+  release: number;
+};
+
+/** A filter's kind, as Web Audio's `BiquadFilterNode.type`. */
+export type SynthFilterType = "lowpass" | "highpass" | "bandpass" | "lowshelf" | "highshelf" | "peaking" | "notch" | "allpass";
+
+/**
+ * A melody: `notes`, each played with `voice` (a sound's nodes, whose
+ * oscillator takes each note's pitch), all within `MAX_LENGTH` seconds.
+ *
+ * ```json
+ * {"voice": [
+ * {"node": "oscillator", "type": "triangle", "frequency": 440},
+ * {"node": "gain", "gain": 0.3,
+ * "envelope": {"attack": 0.01, "decay": 0.05, "sustain": 0.6, "release": 0.1}}
+ * ],
+ * "notes": [
+ * {"note": "C5", "start": 0, "length": 0.1},
+ * {"note": "E5", "start": 0.12, "length": 0.1},
+ * {"note": "G5", "start": 0.24, "length": 0.2, "velocity": 0.8}
+ * ]}
+ * ```
+ */
+export type SynthMelody = { voice: SynthNode[]; notes: SynthNote[] };
+
+/** One step of a `Sound`, named after a Web Audio node. */
+export type SynthNode =
+  /**
+   * A tone: `frequency` in Hz (1 to 20,000), shifted by `detune` cents.
+   * It must come first, and only first.
+   */
+  | { node: "oscillator"; frequency: number; detune?: number; type?: SynthWave }
+  /**
+   * A biquad filter: `frequency` in Hz (1 to 20,000), `q` (0.0001 to 1,000),
+   * and `gain` in dB for the shelf and peaking kinds (-40 to 40).
+   */
+  | { node: "filter"; frequency: number; gain?: number; q?: number; type?: SynthFilterType }
+  /**
+   * Loudness: `gain` 0 to 1 (1 if not given), shaped over time by
+   * `envelope` if given.
+   */
+  | { node: "gain"; envelope?: SynthEnvelope | null; gain?: number };
+
+/**
+ * One note of a `Melody`: its pitch, when it starts and how long it's held,
+ * in seconds from the melody's start, and how loud, 0 to 1 (1 if not given).
+ */
+export type SynthNote = { note: SynthPitch; start: number; length: number; velocity?: number };
+
+/**
+ * A pitch: a note's name, such as `C4` (middle C), `F#5` or `Bb3`, or a MIDI
+ * note number (60 is middle C).
+ */
+export type SynthPitch = number | string;
+
+/** `play`'s params: what to play, as one of the three. */
+export type SynthPlayParams = {
+  /**
+   * Play it as an alarm: the music ducks under it, and with the
+   * `audio.alarms_at_zero` setting on, it's heard at volume 0. A saved
+   * sound can be an alarm itself.
+   */
+  alarm?: boolean;
+  melody?: SynthMelody | null;
+  /** A saved sound's name: a `Sound` document's, or a starter's. */
+  name?: string | null;
+  sound?: SynthSound | null;
+};
+
+/** `play`'s answer. */
+export type SynthPlayResult = {
+  /** What `stop` takes. */
+  id: string;
+  /** How long it plays if not stopped, release included, in seconds. */
+  duration: number;
+};
+
+/**
+ * A saved sound: a `Sound` document's data (`DOC_TYPE`), and the shape of
+ * each starter sound. One of `sound` or `melody`.
+ */
+export type SynthSavedSound = {
+  /** It plays as an alarm (see `alarm`). */
+  alarm?: boolean;
+  melody?: SynthMelody | null;
+  /** What `play` finds it by, such as `alarm-gentle`. */
+  name?: string;
+  sound?: SynthSound | null;
+};
+
+/**
+ * A sound: `nodes` connected in order, held for `length` seconds (0 to
+ * `MAX_LENGTH`) before any envelope's release.
+ *
+ * ```json
+ * {"nodes": [
+ * {"node": "oscillator", "type": "sawtooth", "frequency": 220},
+ * {"node": "filter", "type": "lowpass", "frequency": 1200, "q": 4},
+ * {"node": "gain", "gain": 0.3,
+ * "envelope": {"attack": 0.01, "decay": 0.1, "sustain": 0.6, "release": 0.3}}
+ * ],
+ * "length": 0.4}
+ * ```
+ */
+export type SynthSound = { nodes: SynthNode[]; length: number };
+
+/** `stop`'s params. */
+export type SynthStopParams = { id: string };
+
+/** An oscillator's wave, as Web Audio's `OscillatorNode.type`. */
+export type SynthWave = "sine" | "square" | "sawtooth" | "triangle";
+
+/**
+ * Result of `system_style`: the built-in system style sheet, for reference,
+ * and what a sheet may name.
+ */
+export type SystemStyleResult = {
+  css: string;
+  /** The font families installed, by name, for a `font-family`. */
+  fonts?: string[];
+  /**
+   * The icons there are, by name in order, for a variable that holds one
+   * (`--disclosure-icon`).
+   */
+  icons?: string[];
+};
 
 /** The one trust level `adopt` names explicitly. */
 export type SystemTrust = "system";
+
+/**
+ * Result of `take_restore_point`: the new one, or none if nothing has changed
+ * since the newest.
+ */
+export type TakeRestorePointResult = { taken?: RestorePointInfo | null };
 
 /** One part of a `tap_app` stream: one message, summarized. */
 export type TapAppEvent = {
@@ -2859,6 +4867,36 @@ export type TapEvent = {
   bus_id?: number | null;
 };
 
+/** Result of `read_text`. */
+export type TextFile = { text: string };
+
+/** A line of a page's text and where it is. */
+export type TextLine = {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /**
+   * Where each character of `text` starts across the page (one for each
+   * Unicode scalar value, in order); each ends where the next starts, the last at `x1`.
+   */
+  xs: number[];
+};
+
+/**
+ * Params of `text`: page `page` (from 1) of the document open as `id` (the
+ * session's id from `Opened`). Only the app that opened it may ask.
+ */
+export type TextParams = { id: string; page: number };
+
+/**
+ * Result of `text`: the page's lines in reading order, each with its box in
+ * points (1/72 inch) from the page's top left as it's shown. A turned page
+ * (`/Rotate`) gives none yet, and says so.
+ */
+export type TextResult = { lines: TextLine[]; turned?: boolean };
+
 /**
  * Params of `time_zone`, which only system services and tools may send (the
  * compositor does, following the `time.zone` setting).
@@ -2890,7 +4928,10 @@ export type TimelineParams = {
 
 /** How long making an utterance took, in seconds. */
 export type Timing = {
-  /** From starting the runtime to having the speech, loading the model included. */
+  /**
+   * From asking for the speech to having it, loading the voice's model
+   * included when it wasn't loaded already.
+   */
   total: number;
   /** Making the speech, without loading the model. */
   generate: number;
@@ -3016,6 +5057,9 @@ export type UndoParams = { change_set: number };
 /** Result of `undo`: the change set the undo made. */
 export type UndoResult = { change_set: number };
 
+/** Params of `unlock`. */
+export type UnlockParams = { passphrase: string };
+
 /**
  * Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set
  * to null is removed, an object merges into the object there, and anything else
@@ -3068,6 +5112,18 @@ export type UserPresence = {
  */
 export type VacuumResult = { bytes_before: number; bytes_after: number };
 
+/** Result of `status`. */
+export type VaultStatus = {
+  /** Whether the vault has a passphrase. */
+  set_up: boolean;
+  locked: boolean;
+  /**
+   * Whether the backup recovery code can reset a forgotten passphrase
+   * (`reset_passphrase`), or will once the vault is set up.
+   */
+  can_reset?: boolean;
+};
+
 /** One change set's effect on one document. */
 export type VersionInfo = {
   change_set: number;
@@ -3097,8 +5153,22 @@ export type VideoEvent =
    * quarter of a second while playing.
    */
   | { event: "position"; frame: number; playing: boolean }
+  /**
+   * Playing is held up (`buffering`), or goes on again: a stream from a
+   * server is waiting on the network, or the picture on its sound. The frame
+   * showing stays until it goes on. Said only on a change, and only while
+   * playing or seeking: a paused video that's still reading ahead isn't held up.
+   */
+  | { event: "buffering"; buffering: boolean }
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
+
+/**
+ * Params of `visible`: whether the surface can be seen now. It can't while its
+ * window is minimized or on another workspace; a service may stop drawing it
+ * until it can. Surfaces start out visible.
+ */
+export type VisibleParams = { id: string; visible: boolean };
 
 /** A voice speechd can speak with. */
 export type Voice = {
@@ -3135,6 +5205,32 @@ export type VolumeParams = {
   volume: number;
 };
 
+/** A time an app asked to be woken. */
+export type Wakeup = {
+  /** The app's name for it: `alarm:3`, say. At most `MAX_KEY` bytes. */
+  key: string;
+  /** When, in milliseconds since the Unix epoch. */
+  at: number;
+  /** Whose it is (`list` with `all` only). */
+  app?: string | null;
+  /** Whatever the app wants back with it, at most `MAX_NOTE` bytes of JSON. */
+  note?: unknown;
+};
+
+/** `cancel`'s params. */
+export type WakeupKeyParams = { key: string };
+
+/** `list`'s result: the wakeups not yet due, soonest first. */
+export type WakeupsResult = { wakeups: Wakeup[] };
+
+/**
+ * Params of `watch_devices` (a streamed request): which keyboards and macro pads
+ * are plugged in, then each change, as `DeviceEvent`s. While window `window` is on
+ * top, a pad's button pressed is told too, and does nothing else. Only Settings may
+ * ask, for a window of its own.
+ */
+export type WatchDevicesParams = { window: number };
+
 /**
  * A part of `watch`'s streamed answer.
  *
@@ -3143,7 +5239,7 @@ export type VolumeParams = {
  * list to match it.
  *
  * A result or change too big for one bus message comes as several parts, each
- * but the last with `more` set (`split`). Applying them one by one
+ * but the last with `more` set. Applying them one by one
  * gives the same list as applying the whole, so a caller may ignore `more`; it
  * tells one that waits for the full result (to show a list only once it's all
  * there) to wait for the part without it.
@@ -3219,10 +5315,63 @@ export type WeatherParams = {
   longitude: number;
 };
 
+/** A page, ready to show. */
+export type WebLitePage = {
+  /** Where it came from, redirects followed. */
+  url: string;
+  /**
+   * The page as a simple HTML tree, for an `html` node, its links and
+   * pictures as whole addresses.
+   */
+  htmlTree: unknown;
+  /** The pictures it shows, in order, each once: what to ask `picture` for. */
+  pictures: string[];
+  /**
+   * The pictures it carries in itself (`data:` pictures, and its SVG
+   * drawings as PNGs): the blob of each, by its name in the tree. Kept
+   * for about a day, as the others are.
+   */
+  embedded?: Record<string, string>;
+  title?: string | null;
+};
+
+/** What to fetch. */
+export type WebLiteParams = {
+  /** An `https:` address; an `http:` one is fetched as `https:`. */
+  url: string;
+};
+
+/** A page's picture, kept for about a day. */
+export type WebLitePicture = {
+  /** Its blob, for the `html` node's `images`. */
+  hash: string;
+};
+
+/** What a `go_back` or `restore` did. */
+export type WentBack = {
+  /** The restore point's or backup's `taken`. */
+  taken: number;
+  /** Documents whose data was put back. */
+  changed: number;
+  /** Deleted documents brought back, and ones this device never had. */
+  brought_back: number;
+  /** Documents deleted, as another device's backup replaced them. */
+  deleted: number;
+  /** The saved passwords, if a backup had them (restore points don't). */
+  passwords?: PasswordsBack | null;
+};
+
+/** A Wi-Fi radio band. */
+export type WifiBand =
+  /** 2.4 GHz: reaches further, slower and more crowded. */
+  | "2.4"
+  /** 5 GHz: faster, over a shorter distance. */
+  | "5";
+
 /** A Wi-Fi network in range. */
 export type WifiNetwork = {
   ssid: string;
-  /** Signal strength, 0 to 100. */
+  /** Signal strength, 0 to 100: of the access point the device is on, else the strongest. */
   strength: number;
   /** Needs a password. */
   secure: boolean;
@@ -3230,10 +5379,39 @@ export type WifiNetwork = {
   active: boolean;
   /** Joined before: its password is saved. */
   known: boolean;
+  /** The only band to join it by, if one was chosen (`set_band`). */
+  band?: WifiBand | null;
+  /** The bands it's heard on, lowest first. */
+  bands?: BandSignal[];
+  /** The band the device is on it by now, if it's on it. */
+  on_band?: WifiBand | null;
 };
 
 /** Params of `set_wifi`. */
 export type WifiParams = { enabled: boolean };
+
+/** One of `actions`. */
+export type WindowAction = {
+  /** Its id, such as `print` or `mail.archive`. */
+  action: string;
+  label: string;
+  /** Whether the app can do it now. */
+  enabled: boolean;
+  /** The keys that ask for it now, as they're shown to the user. */
+  keys?: string | null;
+};
+
+/**
+ * Result of `window_actions`: what the app of the window behind the assistant says
+ * it does there, for the assistant to find by name. Only the assistant may ask.
+ */
+export type WindowActionsResult = {
+  /** The window's title. */
+  title: string;
+  actions: WindowAction[];
+  /** None if there's no window. */
+  window?: number | null;
+};
 
 /** A part of `open_window`'s streamed answer. */
 export type WindowEvent =
@@ -3253,7 +5431,10 @@ export type WindowEvent =
    * `choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,
    * `cut` and `paste` (to a node that listens for them: the editing shortcuts
    * where the focus isn't text; `{rows}` from a selectable list, or the
-   * clipboard's `{text, doc}`), or `menu`
+   * clipboard's `{text, doc}`), `secondary` (to a node that listens for it and
+   * has no `context_menu`: a secondary click, and where on it, as `{x, y, w,
+   * h}`), `hover` (to a node that listens for it: the
+   * pointer came onto it, `true`, or left it, `false`), or `menu`
    * (on node 1, the content area: the label of the item chosen from the app
    * menu, which lists the content area's `app_menu` labels after About).
    */
@@ -3261,20 +5442,80 @@ export type WindowEvent =
   /** The window's content area changed size (the user resized or maximized it). */
   | { kind: "resized"; width: number; height: number }
   /**
-   * The user asked to close the window. It stays until the app cancels the
-   * request (or answers it).
+   * The user asked to close the window, or (`quit`) the whole app, all of whose
+   * windows are asked. The app closes it by cancelling the request, or answers
+   * with `answer_close` that it's holding on or won't. If it does neither in time
+   * (the setting `window.close_grace_ms`), the system closes the window, and ends
+   * the app if it was the last one.
    */
-  | { kind: "close" }
+  | { kind: "close"; quit?: boolean }
   /**
    * The window was minimized: it's off the screen until it's shown again, so the
    * app may stop drawing into it.
    */
   | { kind: "hidden" }
   /** The window was restored after being hidden. */
-  | { kind: "shown" };
+  | { kind: "shown" }
+  /**
+   * A desktop widget was dragged to here: its top left corner, in logical
+   * pixels, as `open_window`'s `x` and `y` take it.
+   */
+  | { kind: "moved"; x: number; y: number };
+
+/**
+ * The apps' windows as the compositor has them: params of `windows`, and result
+ * of `saved_windows`. Desktop widgets and floating windows aren't in it.
+ */
+export type WindowLayout = {
+  /** The workspace shown, from 1. */
+  workspace: number;
+  /** Bottom to top. */
+  windows: WindowPlace[];
+};
+
+/** Where one of an app's windows is. */
+export type WindowPlace = {
+  /** The app's id. */
+  app: string;
+  /** Which of the app's windows it is, in the order they opened, from 0. */
+  nth: number;
+  /**
+   * Its frame's top left corner, in logical pixels: for a maximized window,
+   * where it goes back to.
+   */
+  x: number;
+  y: number;
+  /** Its content area's size, likewise. */
+  width: number;
+  height: number;
+  workspace: number;
+  maximized?: boolean;
+  minimized?: boolean;
+  /** What the app keeps with it (`keep_window`), for `kept` to hand back. */
+  state?: string | null;
+};
 
 /**
  * Params of `write`: bytes for the shell, as text (keys are text, or escape
  * sequences, which are too).
  */
 export type WriteParams = { id: string; data: string };
+
+/** An article found. */
+export type ZimHit = {
+  title: string;
+  /** What to pass `article` as `path`. */
+  path: string;
+};
+
+/** `search`'s params. */
+export type ZimSearchParams = {
+  archive: string;
+  /** What titles start with, ignoring case; 1 to `MAX_TEXT` bytes. */
+  text: string;
+  /** The most hits, up to `MAX_HITS` (the default). */
+  limit?: number | null;
+};
+
+/** `search`'s answer: the shortest titles first, so an exact match leads. */
+export type ZimSearchResult = { hits: ZimHit[] };

@@ -5,6 +5,7 @@
 import {
   checkbox,
   button,
+  countText,
   effect,
   hstack,
   label,
@@ -16,6 +17,7 @@ import {
   untrack,
   virtualList,
   vstack,
+  type TextControl,
   type UiNode,
 } from "@idealos/sdk";
 import { arrow, detail, latency, outcome, rowColor, size, what } from "./bus.ts";
@@ -25,7 +27,7 @@ import { clock } from "./logs.ts";
 const ROW = 24;
 
 /** `reason()` says why there's no traffic to show, or "" when there may be. */
-export function busPane(b: BusStore, reason: () => string): UiNode {
+export function busPane(b: BusStore, reason: () => string, search: TextControl): UiNode {
   const row = (i: number) => b.shown()[i];
   const list = listControl();
   // Keep the newest message in view as more arrive, unless paused.
@@ -44,13 +46,13 @@ export function busPane(b: BusStore, reason: () => string): UiNode {
     hstack(
       { gap: 8, padding: [6, 10], align: "center", hidden: () => reason() !== "" },
       select({ icon: "filter", options: b.peers, value: b.peer, onChange: b.setPeer, w: 200 }),
-      textField({ value: b.search, placeholder: "Search", onChange: b.setSearch, grow: 1 }),
+      textField({ control: search, value: b.search, placeholder: "Search", onChange: b.setSearch, grow: 1 }),
       checkbox({ label: "Pause", checked: b.paused, onChange: b.setPaused }),
       button({ icon: "ban", label: "Clear", onClick: b.clear }),
     ),
     hstack(
       { padding: [0, 10], hidden: () => b.missed() === 0 },
-      label({ text: () => `${b.missed()} messages went by while paused.`, size: 12, color: "$muted" }),
+      label({ text: () => `${countText(b.missed(), "message", "messages")} went by while paused.`, size: 12, color: "$muted" }),
     ),
     vstack(
       { padding: 16, hidden: () => empty() === "" },

@@ -1,0 +1,506 @@
+//! The pages, written as a PDF.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use cosmic_text::{CacheKeyFlags, fontdb};
+use krilla::Document;
+use krilla::action::LinkAction;
+use krilla::annotation::{LinkAnnotation, Target};
+use krilla::color::rgb;
+use krilla::geom::{Path, PathBuilder, Point, Rect, Size, Transform};
+use krilla::image::Image;
+use krilla::metadata::Metadata;
+use krilla::num::NormalizedF32;
+use krilla::page::PageSettings;
+use krilla::paint::{Fill, FillRule, Stroke};
+use krilla::surface::Surface;
+use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
+use rustc_hash::FxHashSet;
+use simplehtml::layout::{self as hl, Corners, Paint};
+use simplehtml::style::{BorderStyle, Family};
+use simplehtml::{NodeId, Rgba};
+
+use crate::breaks::Span;
+use crate::links::{MAX_LINKS, shared};
+use crate::text::Measurer;
+use crate::{MARGIN, Paper, Part, Pictures, picture};
+
+/// The most pixels an inch a picture is kept at: what its detail is worth on paper.
+const DPI: f32 = 200.0;
+/// The most copies of a background picture drawn on one page.
+const MAX_COPIES: usize = 2_000;
+/// A picture that isn't there, as on screen: a faint box.
+const NO_PICTURE: Rgba = Rgba([128, 128, 128, 24]);
+const NO_PICTURE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
+/// How far what's on a page may reach past its top and bottom, in points.
+const OVER: f32 = 3.0;
+/// The page numbers' grey, and size in points.
+const NUMBER: Rgba = Rgba([110, 110, 110, 255]);
+const NUMBER_SIZE: f32 = 8.0;
+
+type FontKey = (fontdb::ID, u16);
+
+struct Drawer<'a> {
+    measure: Measurer<'a>,
+    pictures: &'a Pictures,
+    fonts: HashMap<FontKey, Option<Font>>,
+    /// Pictures read, by name and the size they're kept at.
+    images: HashMap<(String, u32, u32), Option<Image>>,
+}
+
+/// Draw `parts`, split at `tops`, on `paper`.
+pub fn draw(
+    parts: &[Part],
+    tops: &[Span],
+    paper: Paper,
+    title: &str,
+    pictures: &Pictures,
+    measure: Measurer,
+) -> Result<Vec<u8>, String> {
+    let mut d = Drawer { measure, pictures, fonts: HashMap::new(), images: HashMap::new() };
+    let mut out = Document::new();
+    out.set_metadata(Metadata::new().title(title.to_owned()));
+    let (width, _) = paper.room();
+    let mut room = MAX_LINKS;
+    for (n, &(top, bottom)) in tops.iter().enumerate() {
+        let settings = PageSettings::from_wh(paper.width, paper.height).ok_or("no such paper")?;
+        let mut page = out.start_page_with(settings);
+        let mut s = page.surface();
+        if tops.len() > 1 {
+            d.number(&mut s, paper, &format!("{} of {}", n + 1, tops.len()));
+        }
+        // A little over at the top and bottom, for accents on a page's first line.
+        let (y, h) = (MARGIN - OVER, bottom - top + 2.0 * OVER);
+        let inside = path(hl::Rect { x: MARGIN, y, w: width, h }, &Corners::SQUARE);
+        let Some(inside) = inside else { continue };
+        s.push_clip_path(&inside, &FillRule::NonZero);
+        let mut links = Vec::new();
+        for part in parts {
+            // In the part's own pixels from here on.
+            let shown = ((top - part.top) / part.scale, (bottom - part.top) / part.scale);
+            if shown.1 <= 0.0 || shown.0 > reach(part) {
+                continue;
+            }
+            let down = MARGIN + part.top - top;
+            s.push_transform(&Transform::from_row(part.scale, 0.0, 0.0, part.scale, MARGIN, down));
+            for (address, r) in d.part(&mut s, part, shown) {
+                let (x, y) = (MARGIN + r.x * part.scale, down + r.y * part.scale);
+                links.extend(Rect::from_xywh(x, y, r.w * part.scale, r.h * part.scale).map(|r| (address, r)));
+            }
+            s.pop();
+        }
+        s.pop();
+        s.finish();
+        links.truncate(room);
+        room -= links.len();
+        for (address, r) in links {
+            let to = Target::Action(LinkAction::new(address.to_owned()).into());
+            page.add_annotation(LinkAnnotation::new(r, to).into());
+        }
+        page.finish();
+    }
+    out.finish().map_err(|e| format!("writing the PDF: {e}"))
+}
+
+/// How far down `part` draws, in its pixels: things can stick out below it.
+fn reach(part: &Part) -> f32 {
+    part.layout.boxes.values().fold(part.layout.height, |h, b| h.max(b.y + b.h)) + 100.0
+}
+
+/// Whether light text would be lost without it.
+fn is_dark(c: Rgba) -> bool {
+    let [r, g, b, a] = c.0.map(u32::from);
+    a > 128 && r * 54 + g * 183 + b * 19 < 128 * 256
+}
+
+/// `r` with its corners rounded by `radius` (each a quarter ellipse, across
+/// and down), shrunk together until they meet if they'd overlap, as CSS does.
+fn path(r: hl::Rect, radius: &Corners) -> Option<Path> {
+    let mut p = PathBuilder::new();
+    let (x, y, right, bottom) = (r.x, r.y, r.x + r.w, r.y + r.h);
+    if radius.is_square() || !(r.w > 0.0 && r.h > 0.0) {
+        p.push_rect(Rect::from_ltrb(x, y, right, bottom).filter(|_| r.w > 0.0 && r.h > 0.0)?);
+        return p.finish();
+    }
+    let [tl, tr, br, bl] = radius.fitted(r.w, r.h).get();
+    // How far along a corner's tangents its curve's handles are, for a quarter ellipse.
+    let k = |c: [f32; 2]| c.map(|v| v * (1.0 - 0.552_284_8));
+    let (ktl, ktr, kbr, kbl) = (k(tl), k(tr), k(br), k(bl));
+    p.move_to(x + tl[0], y);
+    p.line_to(right - tr[0], y);
+    p.cubic_to(right - ktr[0], y, right, y + ktr[1], right, y + tr[1]);
+    p.line_to(right, bottom - br[1]);
+    p.cubic_to(right, bottom - kbr[1], right - kbr[0], bottom, right - br[0], bottom);
+    p.line_to(x + bl[0], bottom);
+    p.cubic_to(x + kbl[0], bottom, x, bottom - kbl[1], x, bottom - bl[1]);
+    p.line_to(x, y + tl[1]);
+    p.cubic_to(x, y + ktl[1], x + ktl[0], y, x + tl[0], y);
+    p.close();
+    p.finish()
+}
+
+fn opacity(v: f32) -> NormalizedF32 {
+    NormalizedF32::new(v.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE)
+}
+
+fn fill(s: &mut Surface, c: Rgba) {
+    let [r, g, b, a] = c.0;
+    s.set_stroke(None);
+    s.set_fill(Some(Fill {
+        paint: rgb::Color::new(r, g, b).into(),
+        opacity: opacity(f32::from(a) / 255.0),
+        rule: FillRule::NonZero,
+    }));
+}
+
+fn fill_rect(s: &mut Surface, r: hl::Rect, c: Rgba, radius: &Corners) {
+    if c.0[3] == 0 {
+        return;
+    }
+    if let Some(p) = path(r, radius) {
+        fill(s, c);
+        s.draw_path(&p);
+    }
+}
+
+/// A `<summary>`'s disclosure triangle for text `size` big on a baseline from
+/// `x`, `y`: as simplehtml's painter draws it, as few fonts have the character.
+fn triangle(s: &mut Surface, (x, y): (f32, f32), size: f32, open: bool, c: Rgba) {
+    let side = size * 0.66;
+    let top = y - size * 0.33 - side * 0.5;
+    let points = if open {
+        [(x, top + side * 0.07), (x + side, top + side * 0.07), (x + side * 0.5, top + side * 0.93)]
+    } else {
+        [(x, top), (x + side * 0.86, top + side * 0.5), (x, top + side)]
+    };
+    let mut p = PathBuilder::new();
+    p.move_to(points[0].0, points[0].1);
+    p.line_to(points[1].0, points[1].1);
+    p.line_to(points[2].0, points[2].1);
+    p.close();
+    if c.0[3] > 0
+        && let Some(p) = p.finish()
+    {
+        fill(s, c);
+        s.draw_path(&p);
+    }
+}
+
+/// `r` as dashes `dash` long, as far apart, along its longer side.
+fn dashes(s: &mut Surface, r: hl::Rect, c: Rgba, dash: f32) {
+    let across = r.w >= r.h;
+    let length = if across { r.w } else { r.h };
+    let dash = dash.max(length / 4000.0).max(0.1);
+    let mut at = 0.0;
+    while at < length {
+        let long = dash.min(length - at);
+        let d = if across {
+            hl::Rect { x: r.x + at, w: long, ..r }
+        } else {
+            hl::Rect { y: r.y + at, h: long, ..r }
+        };
+        fill_rect(s, d, c, &Corners::SQUARE);
+        at += 2.0 * dash;
+    }
+}
+
+/// A box's border: a ring where its sides are alike, else a bar for each.
+fn border(
+    s: &mut Surface,
+    r: hl::Rect,
+    widths: &[f32; 4],
+    colors: &[Rgba; 4],
+    styles: &[BorderStyle; 4],
+    radius: &Corners,
+) {
+    let shown: [bool; 4] =
+        std::array::from_fn(|i| widths[i] > 0.0 && styles[i] != BorderStyle::None && colors[i].0[3] > 0);
+    let w = widths[0];
+    let alike =
+        shown == [true; 4] && *widths == [w; 4] && *colors == [colors[0]; 4] && *styles == [styles[0]; 4];
+    let solid = |style| !matches!(style, BorderStyle::Dotted | BorderStyle::Dashed);
+    if alike && solid(styles[0]) && !radius.is_square() {
+        // Down the middle of the border.
+        let middle = hl::Rect { x: r.x + w / 2.0, y: r.y + w / 2.0, w: r.w - w, h: r.h - w };
+        if let Some(p) = path(middle, &radius.inside([w / 2.0; 4])) {
+            let [r, g, b, a] = colors[0].0;
+            s.set_fill(None);
+            s.set_stroke(Some(Stroke {
+                paint: rgb::Color::new(r, g, b).into(),
+                width: w,
+                opacity: opacity(f32::from(a) / 255.0),
+                ..Stroke::default()
+            }));
+            s.draw_path(&p);
+        }
+        return;
+    }
+    let [t, right, b, l] = *widths;
+    let sides = [
+        hl::Rect { h: t, ..r },
+        hl::Rect { x: r.x + r.w - right, w: right, ..r },
+        hl::Rect { y: r.y + r.h - b, h: b, ..r },
+        hl::Rect { w: l, ..r },
+    ];
+    for i in 0..4 {
+        if !shown[i] {
+            continue;
+        }
+        match styles[i] {
+            BorderStyle::Dotted => dashes(s, sides[i], colors[i], widths[i]),
+            BorderStyle::Dashed => dashes(s, sides[i], colors[i], widths[i] * 3.0),
+            _ => fill_rect(s, sides[i], colors[i], &Corners::SQUARE),
+        }
+    }
+}
+
+/// A font's file, for as long as the PDF needs it.
+struct File(Arc<cosmic_text::Font>);
+
+impl AsRef<[u8]> for File {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data()
+    }
+}
+
+impl Drawer<'_> {
+    /// Draw what of `part` is between `shown`'s heights: the links on what was drawn, and
+    /// where they are, in its pixels.
+    fn part<'p>(&mut self, s: &mut Surface, part: &'p Part, shown: Span) -> Vec<(&'p str, hl::Rect)> {
+        let layout = &part.layout;
+        let mut links = Vec::new();
+        let mut linked = FxHashSet::default();
+        // What can be seen: the page, then what each clip leaves of it.
+        let page = hl::Rect { x: 0.0, y: shown.0, w: layout.width, h: shown.1 - shown.0 };
+        let mut seen = vec![Some(page)];
+        // `node` is drawn at `r`: its link goes over the whole line of it there, or picture.
+        let mut link = |node: NodeId, r: hl::Rect, seen: Option<hl::Rect>| {
+            let Some((n, link)) = part.links.of(node) else { return };
+            let at = link.box_at(r.x + r.w / 2.0, r.y + r.h / 2.0);
+            if at.is_some_and(|at| !linked.insert((n, at))) {
+                return;
+            }
+            let r = seen.and_then(|seen| shared(at.map_or(r, |at| link.boxes[at]), seen));
+            links.extend(r.map(|r| (link.address.as_str(), r)));
+        };
+        if is_dark(layout.background) {
+            let all =
+                hl::Rect { x: 0.0, y: shown.0.max(0.0), w: layout.width, h: shown.1 - shown.0.max(0.0) };
+            fill_rect(s, all, layout.background, &Corners::SQUARE);
+        }
+        // Not what only just starts or ends at a break, which would show as a sliver.
+        let on = |r: &hl::Rect| r.y < shown.1 - 0.5 && r.y + r.h > shown.0 + 0.5;
+        // Clips that are on: one that came to nothing hides what's in it.
+        let mut clips: Vec<bool> = Vec::new();
+        for p in &layout.paints {
+            match p {
+                Paint::Clip { rect } => {
+                    let clip = path(*rect, &Corners::SQUARE);
+                    if let Some(clip) = &clip {
+                        s.push_clip_path(clip, &FillRule::NonZero);
+                    }
+                    clips.push(clip.is_some());
+                    seen.push(seen[seen.len() - 1].and_then(|seen| shared(seen, *rect)));
+                }
+                Paint::EndClip => {
+                    if seen.len() > 1 {
+                        seen.pop();
+                    }
+                    if clips.pop() == Some(true) {
+                        s.pop();
+                    }
+                }
+                _ if clips.contains(&false) => {}
+                Paint::Fill { rect, color, radius } if on(rect) => fill_rect(s, *rect, *color, radius),
+                Paint::Line { rect, color, dash } if on(rect) => dashes(s, *rect, *color, *dash),
+                Paint::Border { rect, widths, colors, styles, radius } if on(rect) => {
+                    border(s, *rect, widths, colors, styles, radius);
+                }
+                // A <summary>'s marker, not such a character in its text.
+                Paint::Text { x, y, text, font, color, node, .. }
+                    if *y > shown.0
+                        && *y <= shown.1
+                        && (text == "▸" || text == "▾")
+                        && !matches!(part.doc.nodes[*node as usize].kind, simplehtml::Kind::Text(_)) =>
+                {
+                    triangle(s, (*x, *y), font.size, text == "▾", *color);
+                }
+                // A line is on the page its baseline is.
+                Paint::Text { x, y, w, text, font, color, letter_spacing, node }
+                    if *y > shown.0 && *y <= shown.1 =>
+                {
+                    self.text(s, (*x, *y), text, font, *color, *letter_spacing);
+                    if color.0[3] > 0 {
+                        let letters = hl::Rect { x: *x, y: y - font.size * 0.8, w: *w, h: font.size };
+                        link(*node, letters, seen[seen.len() - 1]);
+                    }
+                }
+                Paint::Image { rect, clip, radius, node, opacity } if on(rect) => {
+                    let name = picture(&part.doc, *node);
+                    // Cut to its box's corners, when it has round ones.
+                    let round = if radius.is_square() { None } else { path(*clip, radius) };
+                    if let Some(inside) = &round {
+                        s.push_clip_path(inside, &FillRule::NonZero);
+                    }
+                    let drawn = self.picture(s, name.as_deref(), *rect, *opacity, part.scale);
+                    if round.is_some() {
+                        s.pop();
+                    }
+                    if !drawn {
+                        fill_rect(s, *rect, NO_PICTURE, &Corners::SQUARE);
+                        let edge = [NO_PICTURE_EDGE; 4];
+                        border(s, *rect, &[1.0; 4], &edge, &[BorderStyle::Solid; 4], &Corners::SQUARE);
+                    }
+                    link(*node, *clip, seen[seen.len() - 1]);
+                }
+                Paint::Background { clip, rect, radius, repeat, node, opacity } if on(clip) => {
+                    let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, radius)) else {
+                        continue;
+                    };
+                    s.push_clip_path(&inside, &FillRule::NonZero);
+                    let until = [clip.x + clip.w, (clip.y + clip.h).min(shown.1)];
+                    let mut copies = 0;
+                    let mut y = rect.y;
+                    while y < until[1] && copies < MAX_COPIES {
+                        let mut x = rect.x;
+                        while x < until[0] && copies < MAX_COPIES {
+                            let copy = hl::Rect { x, y, ..*rect };
+                            if on(&copy) && !self.picture(s, Some(&name), copy, *opacity, part.scale) {
+                                break;
+                            }
+                            copies += 1;
+                            if !repeat[0] || rect.w < 0.5 {
+                                break;
+                            }
+                            x += rect.w;
+                        }
+                        if !repeat[1] || rect.h < 0.5 {
+                            break;
+                        }
+                        y += rect.h;
+                    }
+                    s.pop();
+                }
+                _ => {}
+            }
+        }
+        for clip in clips {
+            if clip {
+                s.pop();
+            }
+        }
+        links
+    }
+
+    fn text(
+        &mut self,
+        s: &mut Surface,
+        at: (f32, f32),
+        text: &str,
+        font: &hl::Font,
+        color: Rgba,
+        spacing: f32,
+    ) {
+        if color.0[3] == 0 || font.size < 0.1 {
+            return;
+        }
+        let size = font.size;
+        let buffer = self.measure.shape(text, font);
+        fill(s, color);
+        let mut before = 0;
+        for run in buffer.layout_runs() {
+            let mut from = 0;
+            while from < run.glyphs.len() {
+                let first = &run.glyphs[from];
+                let same = |g: &&cosmic_text::LayoutGlyph| {
+                    (g.font_id, g.font_weight, g.cache_key_flags)
+                        == (first.font_id, first.font_weight, first.cache_key_flags)
+                };
+                let count = run.glyphs[from..].iter().take_while(same).count();
+                let glyphs: Vec<KrillaGlyph> = run.glyphs[from..from + count]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, g)| {
+                        // To where the next one is, which is past its own width where
+                        // letters are spaced out.
+                        let next = run.glyphs.get(from + i + 1).map_or(g.x + g.w, |n| n.x);
+                        let range: Range<usize> = g.start..g.end;
+                        KrillaGlyph::new(
+                            GlyphId::new(g.glyph_id.into()),
+                            (next - g.x + spacing) / size,
+                            g.x_offset,
+                            g.y_offset,
+                            0.0,
+                            range,
+                            None,
+                        )
+                    })
+                    .collect();
+                if let Some(f) = self.font(first.font_id, first.font_weight) {
+                    let x = at.0 + first.x + spacing * (before + from) as f32;
+                    let slanted = first.cache_key_flags.contains(CacheKeyFlags::FAKE_ITALIC);
+                    if slanted {
+                        // Leaning over from the baseline, 14 degrees, as on screen.
+                        s.push_transform(&Transform::from_row(1.0, 0.0, -0.25, 1.0, 0.25 * at.1, 0.0));
+                    }
+                    s.draw_glyphs(Point::from_xy(x, at.1), &glyphs, f, run.text, size, false);
+                    if slanted {
+                        s.pop();
+                    }
+                }
+                from += count;
+            }
+            before += run.glyphs.len();
+        }
+    }
+
+    fn font(&mut self, id: fontdb::ID, weight: fontdb::Weight) -> Option<Font> {
+        let fonts = &mut self.measure.fonts;
+        let make = || {
+            let index = fonts.db().face(id)?.index;
+            let file: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(File(fonts.get_font(id, weight)?));
+            // Only a variable font has the axis; another ignores it.
+            let weight = [(Tag::new(b"wght"), f32::from(weight.0))];
+            Font::new_variable(file.into(), index, &weight)
+        };
+        self.fonts.entry((id, weight.0)).or_insert_with(make).clone()
+    }
+
+    /// Draw picture `name` in `r`; false if there isn't one that can be read.
+    fn picture(&mut self, s: &mut Surface, name: Option<&str>, r: hl::Rect, see: f32, scale: f32) -> bool {
+        let Some((name, file)) = name.and_then(|n| self.pictures.get_key_value(n)) else { return false };
+        let Some(size) = Size::from_wh(r.w, r.h) else { return true };
+        let Some((w, h)) = pdf::picture::size(file) else { return false };
+        // No more pixels than the paper shows, nor than it has.
+        let most = |side: f32, own: u32| ((side * scale / 72.0 * DPI).ceil() as u32).clamp(1, own.max(1));
+        let (w, h) = (most(r.w, w), most(r.h, h));
+        let make = || {
+            let (w, h, rgba) = pdf::picture::Picture::read(file).ok()?.render_to(w, h)?;
+            Some(Image::from_rgba8(rgba, w, h))
+        };
+        let Some(image) = self.images.entry((name.clone(), w, h)).or_insert_with(make).clone() else {
+            return false;
+        };
+        s.push_transform(&Transform::from_translate(r.x, r.y));
+        let faint = see < 1.0;
+        if faint {
+            s.push_opacity(opacity(see));
+        }
+        s.draw_image(image, size);
+        if faint {
+            s.pop();
+        }
+        s.pop();
+        true
+    }
+
+    /// The page's number, under it in the middle.
+    fn number(&mut self, s: &mut Surface, paper: Paper, text: &str) {
+        use simplehtml::layout::Measure;
+        let font = hl::Font { family: Family::Sans, size: NUMBER_SIZE, weight: 400, italic: false };
+        let w = self.measure.width(text, &font);
+        self.text(s, ((paper.width - w) / 2.0, paper.height - MARGIN * 0.55), text, &font, NUMBER, 0.0);
+    }
+}

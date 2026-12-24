@@ -19,6 +19,7 @@ import {
   onCleanup,
   signal,
   slider,
+  split,
   table,
   toolbar,
   untrack,
@@ -31,7 +32,7 @@ import {
 } from "@idealos/sdk";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
-import { coverColor, initials, queueFrom, sortBy, type Album, type Shelf, type Track } from "./library.ts";
+import { coverColor, initials, queueFrom, queuePlaces, sortBy, type Album, type Shelf, type Track } from "./library.ts";
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 import { withSort } from "./remembered.ts";
@@ -51,6 +52,9 @@ type RowAction = [string, () => void];
 const MOVE_UP = "Move up";
 const MOVE_DOWN = "Move down";
 const REMOVE = "Remove from playlist";
+const FIND_COVER = "Find cover…";
+const DELETE = "Delete from library";
+const ERASE = "Delete permanently…";
 const addTo = (name: string) => `Add to “${name}”`;
 
 /** The playlists tracks can be added to: the listener's, not smart ones. */
@@ -62,6 +66,22 @@ function addToChosen(c: Collection, option: string, ids: string[]): boolean {
   if (pl) c.add(pl, ids);
   return pl !== undefined;
 }
+
+/** Delete `tracks` from the library, taking them off Up Next first: audiod
+ * couldn't play them. */
+function deleteTracks(p: Player, c: Collection, name: string, tracks: readonly Track[]): void {
+  const ids = tracks.map((t) => t.id);
+  unqueue(p, ids);
+  c.deleteTracks(name, ids);
+}
+
+/** Take tracks off Up Next, wherever they are in it. */
+export function unqueue(p: Player, ids: readonly string[]): void {
+  for (const at of queuePlaces(p.status()?.queue.map((q) => q.id) ?? [], ids)) p.remove(at);
+}
+
+/** Delete an album's songs from the library. */
+const deleteAlbum = (p: Player, c: Collection, a: Album) => deleteTracks(p, c, `“${a.title}”`, a.tracks);
 
 /** A track's rating, as stars that open a menu to change it. */
 export function ratingMenu(c: Collection, t: () => Track | undefined): UiNode {
@@ -90,8 +110,8 @@ function marker(p: Player): string {
   return p.status()?.state === "playing" ? "▶" : "‖";
 }
 
-/** A cover: the album's picture, or its initials on a colour of its own. A
- * cover without a picture is a button that opens the album. */
+/** A cover: the album's picture, or its initials on a colour of its own.
+ * Clicking either calls `open`, if there is one. */
 function cover(album: () => Album | undefined, size: number, open?: () => void): UiNode {
   return vstack(
     {},
@@ -101,7 +121,7 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
         return art ? [art] : [];
       },
       (a) => a,
-      (a) => image({ blob: a(), w: size, h: size, radius: 6 }),
+      (a) => image({ blob: a(), w: size, h: size, radius: 6, ...(open ? { onClick: open } : {}) }),
     ),
     button({
       label: () => initials(album()?.title ?? ""),
@@ -121,9 +141,19 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
  * stays when the number of columns changes, as the window is resized: only its
  * rows' tiles are made again, in the same commit, so no frame goes without
  * them. (A new list has no rows until the compositor says which are in view.)
- * It scrolls to keep the album that was first in view on top.
+ * It scrolls to keep the album that was first in view on top. When `of`, whose
+ * albums they are, changes, it goes back to the top. A right-click on an album
+ * plays, queues or deletes it, or finds it a cover (`findCover`).
  */
-export function albumGrid(albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
+export function albumGrid(
+  p: Player,
+  c: Collection,
+  albums: () => Album[],
+  cols: () => number,
+  open: (a: Album) => void,
+  findCover: (a: Album) => void,
+  of: () => string = () => "",
+): UiNode {
   const control = listControl();
   /** The first album in view, as the compositor last said. */
   let first = 0;
@@ -133,6 +163,14 @@ export function albumGrid(albums: () => Album[], cols: () => number, open: (a: A
     if (n === across) return;
     across = n;
     untrack(() => control.scrollTo(Math.floor(first / n)));
+  });
+  let whose = untrack(of);
+  effect(() => {
+    const now = of();
+    if (now === whose) return;
+    whose = now;
+    first = 0;
+    untrack(() => control.scrollTo(0));
   });
   return virtualList(
     {
@@ -156,10 +194,26 @@ export function albumGrid(albums: () => Album[], cols: () => number, open: (a: A
                 if (a) open(a);
               };
               return vstack(
-                { w: TILE, gap: 2, hidden: () => album() === undefined },
+                {
+                  w: TILE,
+                  gap: 2,
+                  hidden: () => album() === undefined,
+                  contextMenu: [PLAY, PLAY_NEXT, ADD, FIND_COVER, DELETE, ERASE],
+                  onContextMenu: (o) => {
+                    const a = album();
+                    if (!a) return;
+                    const ids = a.tracks.map((t) => t.id);
+                    if (o === PLAY) p.play(ids, 0);
+                    else if (o === DELETE) deleteAlbum(p, c, a);
+                    else if (o === ERASE) c.askErase(`“${a.title}”`, ids);
+                    else if (o === FIND_COVER) findCover(a);
+                    else p.enqueue(ids, o === PLAY_NEXT);
+                  },
+                },
                 cover(album, TILE, go),
                 button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
-                label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
+                // One line, as the title is, so every tile is the same height.
+                label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center", truncate: true }),
               );
             }),
           ),
@@ -274,12 +328,19 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
   const chosen = (i?: number) => (i === undefined || selected().includes(i) ? selected() : [i]).filter((j) => shown()[j] !== undefined);
   // The context menu's items are read when it opens, before the app hears of
   // the row the click selected, so they don't depend on the selection.
-  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : [])];
+  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : []), DELETE, ERASE];
   const choose = (rows: number[], o: string) => {
     const ids = rows.map((j) => shown()[j].t.id);
     if (ids.length === 0 || addToChosen(c, o, ids)) return;
     if (o === PLAY) return rows.length === 1 ? play(rows[0]) : p.play(ids, 0);
     if (o === REMOVE) return opts.remove?.(rows.map((j) => shown()[j].at));
+    if (o === DELETE || o === ERASE) {
+      const gone = [...new Map(rows.map((j) => [shown()[j].t.id, shown()[j].t])).values()];
+      const name = gone.length === 1 ? `“${gone[0].title}”` : countText(gone.length, "song", "songs");
+      if (o === ERASE) return c.askErase(name, gone.map((t) => t.id));
+      setSelected([]);
+      return deleteTracks(p, c, name, gone);
+    }
     if (o === PLAY_NEXT || o === ADD) p.enqueue(ids, o === PLAY_NEXT);
   };
   const node = table(
@@ -364,8 +425,8 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
   return node;
 }
 
-/** An album: its cover, what it is, and its tracks. */
-export function albumPage(p: Player, c: Collection, album: () => Album | undefined): UiNode {
+/** An album: its cover (or a button that finds it one), what it is, and its tracks. */
+export function albumPage(p: Player, c: Collection, album: () => Album | undefined, findCover: (a: Album) => void): UiNode {
   const ids = () => album()?.tracks.map((t) => t.id) ?? [];
   const shuffle = () => {
     const n = ids().length;
@@ -401,6 +462,23 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
             hidden: () => addable(c).length === 0,
             options: () => addable(c).map((pl) => addTo(pl.name)),
             onChoose: (o) => void addToChosen(c, o, ids()),
+          }),
+          button({
+            icon: "image",
+            label: "Find cover",
+            hidden: () => album()?.artwork !== undefined,
+            onClick: () => {
+              const a = album();
+              if (a) findCover(a);
+            },
+          }),
+          button({
+            icon: "trash-2",
+            label: "Delete",
+            onClick: () => {
+              const a = album();
+              if (a) deleteAlbum(p, c, a);
+            },
           }),
         ),
       ),
@@ -520,7 +598,77 @@ export function smartPage(
   );
 }
 
-/** Artists, genres or years, each opening its albums. */
+export interface ArtistsProps {
+  artists: () => Shelf[];
+  /** The name of the artist last picked, or null. Kept by the caller, so it's
+   * still picked on coming back from an album. */
+  picked: () => string | null;
+  pick: (name: string) => void;
+  /** The list's share of the width, and what dragging the divider makes it. */
+  ratio: () => number;
+  setRatio: (r: number) => void;
+  /** How many albums fit across the panel. */
+  cols: () => number;
+  open: (a: Album) => void;
+  findCover: (a: Album) => void;
+}
+
+/**
+ * Artists in a list, and the picked one's albums in a panel beside it. While
+ * the one picked isn't in the list (none is yet, or a search leaves it out),
+ * the first is shown.
+ */
+export function artistsPage(p: Player, c: Collection, props: ArtistsProps): UiNode {
+  const { artists } = props;
+  const at = memo(() => Math.max(0, artists().findIndex((a) => a.name === props.picked())));
+  const artist = () => artists()[at()];
+  const control = listControl();
+  // Coming back to an artist far down the list, it's in view.
+  untrack(() => {
+    if (at() > 0) control.scrollTo(at());
+  });
+  const list = virtualList(
+    {
+      count: () => artists().length,
+      rowHeight: ROW,
+      grow: 1,
+      control,
+      selectable: "single",
+      selected: () => (artist() ? [at()] : []),
+      onSelectionChange: (rows) => {
+        const a = artists()[rows[0]];
+        if (a) props.pick(a.name);
+      },
+    },
+    (i) => {
+      const a = () => artists()[i];
+      return hstack(
+        { gap: 12, align: "center", padding: [0, 16], hidden: () => a() === undefined },
+        label({ text: () => a()?.name ?? "", truncate: true, grow: 1 }),
+        label({ text: () => String(a()?.albums.length ?? ""), color: "$muted", size: 13 }),
+      );
+    },
+  );
+  const about = () => {
+    const albums = artist()?.albums ?? [];
+    return `${countText(albums.length, "album", "albums")}, ${songCount(albums.flatMap((a) => a.tracks))}`;
+  };
+  return split(
+    { ratio: props.ratio, grow: 1, onChange: props.setRatio, hidden: () => artists().length === 0 },
+    list,
+    vstack(
+      { grow: 1, gap: 2 },
+      vstack(
+        { gap: 2, padding: [4, 16] },
+        label({ text: () => artist()?.name ?? "", size: 17, weight: "bold", truncate: true }),
+        label({ text: about, color: "$muted", size: 13 }),
+      ),
+      albumGrid(p, c, () => artist()?.albums ?? [], props.cols, props.open, props.findCover, () => artist()?.name ?? ""),
+    ),
+  );
+}
+
+/** Genres or years, each opening its albums. */
 export function shelfList(shelves: () => Shelf[], open: (s: Shelf) => void): UiNode {
   return virtualList({ count: () => shelves().length, rowHeight: ROW, grow: 1 }, (i) => {
     const shelf = () => shelves()[i];

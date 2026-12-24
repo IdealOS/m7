@@ -2,7 +2,7 @@
 # The desktop in a window on this Mac, with apps, at the display's own scale
 # (2x on a Retina display).
 #
-# Usage: tools/run-hosted [--no-watch] [--demo] [APP...]  (default: music gallery; names in apps/)
+# Usage: tools/run-hosted [--no-watch] [--no-web] [--demo] [APP...]  (default: music gallery; names in apps/)
 #        tools/run-hosted --default-bus [APP...]
 #
 # On its own it runs a private desktop under session, as the device does: its own
@@ -35,18 +35,26 @@
 # session on that bus (session must start busd itself), so the app menu can't
 # launch apps there: start one with `osctl app install apps/NAME`.
 #
+# The private desktop has the web service too, for the Web app: browser-host
+# (Servo), built here in crates/browser-host/target/release, outside the
+# workspace. Its first build takes a while (half an hour or so on a Mac); later ones only
+# when it changes. --no-web (make mac WEB=no) skips it, and the Web app can't
+# open pages.
+#
 # Ctrl-C (or closing the window) stops everything it started.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 shared=
 watch=1
+web=1
 demo=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--default-bus) shared=1 ;;
 	--no-watch) watch= ;;
+	--no-web) web= ;;
 	--demo) demo=1 ;;
-	-*) echo "usage: tools/run-hosted [--no-watch] [--demo] [APP...] | --default-bus [APP...]" >&2; exit 2 ;;
+	-*) echo "usage: tools/run-hosted [--no-watch] [--no-web] [--demo] [APP...] | --default-bus [APP...]" >&2; exit 2 ;;
 	*) break ;;
 	esac
 	shift
@@ -61,8 +69,25 @@ else
 	APPS="${*:-music gallery}"
 fi
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p chatd-dummy -p feedd -p weatherd -p speechd -p sociald -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl \
-	${demo:+-p importd -p demo-content}
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p chatd-dummy -p feedd -p weatherd -p zimd -p weblited -p speechd -p synthd -p schedd -p remoted -p computersd -p modeld -p secretsd -p sociald -p fetch -p btd -p pdfd -p printd -p devd -p compositor -p app-host -p osctl -p importd \
+	${demo:+-p demo-content}
+# modeld's language model (chat) opens libidealos-llm, built here over Homebrew's
+# llama.cpp (brew install llama.cpp) when it's there; without it chat says there's
+# no engine.
+LLM_SRC="$REPO/crates/modeld/llm/llm.c"
+LLM_LIB="$REPO/target/debug/libidealos-llm.dylib"
+if command -v brew >/dev/null && LLAMA=$(brew --prefix llama.cpp 2>/dev/null) && [ -f "$LLAMA/include/llama.h" ] &&
+	{ [ ! -f "$LLM_LIB" ] || [ "$LLM_SRC" -nt "$LLM_LIB" ]; }; then
+	cc -std=c11 -O2 -shared -fPIC "$LLM_SRC" -I"$LLAMA/include" -I"$(brew --prefix ggml)/include" \
+		-L"$LLAMA/lib" -lllama -Wl,-rpath,"$LLAMA/lib" -o "$LLM_LIB" ||
+		echo "run-hosted: couldn't build libidealos-llm; chat won't have a model" >&2
+fi
+HOST=
+if [ -n "$web" ] && [ -z "$shared" ]; then
+	HOST="$REPO/crates/browser-host/target/release/browser-host"
+	[ -x "$HOST" ] || echo "run-hosted: building the web service (Servo) for the Web app; the first build takes half an hour or so (WEB=no skips it)"
+	cargo build --manifest-path "$REPO/crates/browser-host/Cargo.toml" --release --locked -q
+fi
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"
@@ -81,7 +106,7 @@ if [ -z "$shared" ]; then
 	# target/hosted/session.conf.
 	# With watchers, they launch the APPs: autostart too would start each twice.
 	# shellcheck disable=SC2086 # one argument per app
-	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} ${demo:+--demo "$LIBRARY"} $APPS
+	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} ${HOST:+--web "$HOST"} ${demo:+--demo "$LIBRARY"} $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1
 	mkdir -p "$DIR/data"
@@ -147,7 +172,6 @@ fi
 
 for a in $APPS; do
 	[ -d "$REPO/apps/$a" ] || { echo "No app apps/$a"; exit 1; }
-	node "$REPO/tools/build-app.ts" "$REPO/apps/$a/"
 done
 services="$("$BIN/osctl" bus list 2>/dev/null)" || { echo "No bus on the default socket: run make bus and make db first."; exit 1; }
 serves() { echo "$services" | grep -q "^$1 "; }
@@ -169,7 +193,8 @@ fi
 compositor=$!
 sleep 2
 for a in $APPS; do
-	"$BIN/app-host" --bundle "$REPO/apps/$a/dist/app.js" 2>"app-$a.log" &
+	# Straight from its sources, each file read as it's imported: nothing to build.
+	"$BIN/app-host" --source "$REPO/apps/$a" 2>"app-$a.log" &
 done
 echo "run-hosted: $APPS on the default bus; logs in target/hosted. Ctrl-C to stop."
 wait "$compositor"

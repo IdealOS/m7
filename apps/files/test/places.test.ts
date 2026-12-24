@@ -3,17 +3,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ImportStatus, UsbDrive } from "@idealos/sdk";
+import type { Entry, ImportStatus, UsbDrive } from "@idealos/sdk";
 import {
+  copiedText,
+  copyPaths,
+  MAX_COPY,
   addressOf,
   computerKey,
   driveName,
+  failedText,
+  openFailed,
   fileType,
   iconOf,
   loginFor,
   modifiedText,
+  openable,
   sidebarRows,
   sizeText,
+  sortEntries,
   typedComputer,
   inside, loginOf, parseSource, progress, reachOf, shareOn, topOf, trail, up } from "../src/places.ts";
 
@@ -24,6 +31,26 @@ test("a computer found on the network is reached by its address", () => {
   assert.deepEqual(shareOn(mac, "Joshua Marinacci", "Music"), {
     share: { host: "192.168.86.30", share: "Music", user: "Joshua Marinacci" },
   });
+});
+
+test("entries sort by any column, folders first, equal ones by name", () => {
+  const e = (name: string, kind: Entry["kind"], size: number, modified?: number): Entry => ({ name, kind, size, modified });
+  const all = [
+    e("b.mp3", "audio", 300, 3),
+    e("Zoo", "folder", 0, 9),
+    e("track 10.mp3", "audio", 100, 1),
+    e("track 2.mp3", "audio", 100, 2),
+    e("a.pdf", "pdf", 200),
+    e("art", "folder", 0, 4),
+  ];
+  const by = (key: string, dir: "asc" | "desc") => sortEntries(all, (x) => x, { key, dir }).map((x) => x.name);
+  assert.deepEqual(by("name", "asc"), ["art", "Zoo", "a.pdf", "b.mp3", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("name", "desc"), ["Zoo", "art", "track 10.mp3", "track 2.mp3", "b.mp3", "a.pdf"]);
+  assert.deepEqual(by("type", "asc"), ["art", "Zoo", "b.mp3", "track 2.mp3", "track 10.mp3", "a.pdf"]);
+  assert.deepEqual(by("type", "desc"), ["art", "Zoo", "a.pdf", "b.mp3", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("size", "desc"), ["art", "Zoo", "b.mp3", "a.pdf", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("modified", "asc"), ["art", "Zoo", "a.pdf", "track 10.mp3", "track 2.mp3", "b.mp3"]);
+  assert.equal(all[0]!.name, "b.mp3", "what was given stays as it was");
 });
 
 test("a source written out reads back the same", () => {
@@ -89,6 +116,20 @@ test("entries and progress read plainly", () => {
   assert.equal(progress({ running: false, total: 0, done: 0, imported: 0, skipped: 0, failed: 0, ignored: 0 }), "");
 });
 
+test("a failed import or open says why", () => {
+  const s: ImportStatus = { running: false, source: "USB drive", total: 9, done: 9, imported: 8, skipped: 0, failed: 1, ignored: 0, errors: ["Papers/a.pdf: not a PDF that can be read"] };
+  assert.equal(failedText(s), "Couldn't import Papers/a.pdf: not a PDF that can be read");
+  const errors = ["a: 1", "b: 2", "c: 3", "d: 4"];
+  assert.equal(failedText({ ...s, failed: 6, errors }), "Couldn't import b: 2; c: 3; d: 4; and 3 more", "the last few");
+  assert.equal(failedText({ ...s, running: true }), "", "not while it runs");
+  assert.equal(failedText({ ...s, source: undefined }), "", "a refresh doesn't import");
+  assert.equal(failedText({ ...s, failed: 0, errors: undefined }), "");
+
+  const item = { path: "Papers/a.pdf", entry: { name: "a.pdf", kind: "pdf" as const, size: 16 } };
+  assert.equal(openFailed(item, "Papers/a.pdf: not a PDF that can be read"), "a.pdf couldn't be opened: not a PDF that can be read");
+  assert.equal(openFailed(item, "an import is already running"), "a.pdf couldn't be opened: an import is already running");
+});
+
 test("modified dates read short", () => {
   const now = new Date(2026, 10, 30, 12, 0).getTime();
   assert.equal(modifiedText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-GB"), "Today 9:05");
@@ -121,4 +162,28 @@ test("the sidebar lists drives, then computers with their shares under the ones 
   const loading = sidebarRows([], [mac], [login], new Map([[computerKey(mac), "loading" as const]]));
   assert.deepEqual(loading.map((r) => r.kind), ["heading", "computer", "note"]);
   assert.deepEqual(sidebarRows([], [], [], new Map()).map((r) => r.kind), ["heading", "note"], "still looking");
+});
+
+test("only a PDF opens from here, in the Reader", () => {
+  const entry = (name: string, kind: Entry["kind"]): Entry => ({ name, kind, size: 1 });
+  assert.equal(openable(entry("Plan.pdf", "pdf")), true);
+  assert.equal(openable(entry("Notes.md", "text")), false);
+  assert.equal(openable(entry("Trip", "folder")), false);
+});
+
+test("Copy takes the ticked files, else the chosen one, never folders", () => {
+  const file = (name: string): Entry => ({ name, kind: "pdf", size: 10, modified: 0 }) as Entry;
+  const folder = (name: string): Entry => ({ name, kind: "folder", size: 0, modified: 0 }) as Entry;
+  const listed = new Map<string, Entry>([["a.pdf", file("a.pdf")], ["Trips", folder("Trips")], ["Trips/b.pdf", file("b.pdf")]]);
+  const entryOf = (p: string) => listed.get(p);
+  assert.deepEqual(copyPaths(["a.pdf", "Trips", "Trips/b.pdf"], undefined, entryOf), ["a.pdf", "Trips/b.pdf"]);
+  assert.deepEqual(copyPaths([], { path: "a.pdf", entry: file("a.pdf") }, entryOf), ["a.pdf"]);
+  assert.deepEqual(copyPaths([], { path: "Trips", entry: folder("Trips") }, entryOf), [], "a folder isn't copied");
+  assert.deepEqual(copyPaths(["Trips"], { path: "a.pdf", entry: file("a.pdf") }, entryOf), ["a.pdf"], "only folders ticked: the chosen file");
+  assert.deepEqual(copyPaths(["gone.pdf"], undefined, entryOf), [], "not listed");
+  const many = Array.from({ length: 30 }, (_, i) => `${i}.pdf`);
+  assert.equal(copyPaths(many, undefined, () => file("x.pdf")).length, MAX_COPY);
+  assert.equal(copiedText(2, []), "Copied 2 files: paste them into a message in Mail.");
+  assert.equal(copiedText(1, []), "Copied 1 file: paste it into a message in Mail.");
+  assert.equal(copiedText(0, ["big.mov: it is over 25 MB"]), "Couldn't copy big.mov: it is over 25 MB");
 });

@@ -10,17 +10,20 @@ import {
   label,
   memo,
   menu,
+  onCleanup,
   scroll,
   select,
   signal,
   textArea,
   textField,
+  untrack,
   vstack,
   type TextControl,
   type UiNode,
 } from "@idealos/sdk";
 import type { Store } from "./store.ts";
 import {
+  checklistTyped,
   checklistWith,
   dayOf,
   dayText,
@@ -80,6 +83,12 @@ export function detailPane(s: Store, title: TextControl): UiNode {
 
 function editor(s: Store, id: string, t: () => Todo | undefined, title: TextControl): UiNode {
   const done = () => t()?.completed != null;
+  // One just made (New Task) is ready to have its title typed.
+  if (s.fresh() === id)
+    setTimeout(() => {
+      title.focus();
+      s.focused();
+    }, 0);
   return scroll(
     { grow: 1, gap: 12, padding: [14, 18, 18, 18] },
     hstack(
@@ -108,20 +117,31 @@ const statusText = (t: Todo | undefined, today: string) => (t?.completed ? `Comp
 const field = (name: string, ...controls: UiNode[]) =>
   hstack({ gap: 8, align: "center" }, label({ text: name, w: FIELD, color: "$muted" }), ...controls);
 
+const newItemId = () => Math.random().toString(36).slice(2, 10);
+
 function checklistEditor(s: Store, id: string, t: () => Todo | undefined): UiNode {
   const items = memo(() => t()?.checklist ?? []);
   const save = (list: ChecklistItem[]) => s.update(id, { checklist: list });
   const [adding, setAdding] = signal("");
+  // Typed text is saved after a pause, or as another to-do is opened, with
+  // the item being added then; the fields keep what's typed meanwhile.
+  const typed = new Map<string, string>();
+  let timer = -1;
+  const saveTyped = (added: string) => {
+    clearTimeout(timer);
+    const list = checklistTyped(t()?.checklist ?? [], typed, added, newItemId());
+    typed.clear();
+    if (list && t()) save(list);
+  };
+  onCleanup(() => untrack(() => saveTyped(adding())));
   return vstack(
     { gap: 4 },
     label({ text: "Checklist", size: 12, color: "$muted", weight: "bold" }),
     each(
       items,
       (c) => c.id,
-      (c) => {
-        // Typed text is saved after a pause; the field keeps what's typed meanwhile.
-        let timer = -1;
-        return hstack(
+      (c) =>
+        hstack(
           { gap: 8, align: "center" },
           checkbox({ checked: () => c().done, onChange: (done) => save(checklistWith(items(), c().id, { done })) }),
           textField({
@@ -129,13 +149,13 @@ function checklistEditor(s: Store, id: string, t: () => Todo | undefined): UiNod
             grow: 1,
             class: "item",
             onChange: (text) => {
+              typed.set(c().id, text);
               clearTimeout(timer);
-              timer = setTimeout(() => save(checklistWith(items(), c().id, { text })), SAVE_AFTER);
+              timer = setTimeout(() => saveTyped(""), SAVE_AFTER);
             },
           }),
           button({ icon: "x", class: "flat", onClick: () => save(checklistWith(items(), c().id, null)) }),
-        );
-      },
+        ),
       { gap: 2 },
     ),
     textField({
@@ -144,7 +164,7 @@ function checklistEditor(s: Store, id: string, t: () => Todo | undefined): UiNod
       onChange: setAdding,
       onSubmit: (text) => {
         if (text.trim() === "") return;
-        save([...items(), { id: Math.random().toString(36).slice(2, 10), text: text.trim(), done: false }]);
+        save([...items(), { id: newItemId(), text: text.trim(), done: false }]);
         setAdding("");
       },
     }),
@@ -164,7 +184,10 @@ function dayField(s: Store, t: () => Todo | undefined, which: "when" | "deadline
     if (x.when) return dayText(x.when, s.today());
     return x.start === "someday" ? "Someday" : "";
   };
+  // What's typed and not yet set, kept as another to-do is opened.
+  let typed = "";
   const set = (text: string) => {
+    typed = "";
     const x = t();
     if (!x) return;
     const day = parseDay(text, s.today(), which === "when");
@@ -175,11 +198,12 @@ function dayField(s: Store, t: () => Todo | undefined, which: "when" | "deadline
     if (which === "when") s.update(x.id, scheduled(x, day));
     else s.update(x.id, { deadline: day === "someday" ? null : day });
   };
+  onCleanup(() => untrack(() => typed.trim() !== "" && set(typed)));
   return vstack(
     { gap: 2 },
     field(
       which === "when" ? "When" : "Deadline",
-      textField({ value: shown, placeholder: which === "when" ? "Anytime" : "None", grow: 1, onSubmit: set }),
+      textField({ value: shown, placeholder: which === "when" ? "Anytime" : "None", grow: 1, onChange: (text) => (typed = text), onSubmit: set }),
       menu({
         icon: which === "when" ? "calendar" : "flag",
         options: which === "when" ? WHEN_OPTIONS : DEADLINE_OPTIONS,

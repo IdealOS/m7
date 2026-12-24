@@ -50,6 +50,10 @@ impl Desktop {
         if self.settling.as_ref().is_some_and(|s| now >= s.until) {
             self.settle();
         }
+        self.close_overdue(now);
+        self.report_windows(now);
+        self.settle_zooms(now);
+        self.sharpen_zooms(now);
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -78,6 +82,10 @@ impl Desktop {
         let melting = self.snow_caps_melting();
         if melting {
             self.melt_snow_caps(dt);
+        }
+        let clock = self.wall_clock();
+        if self.night.tick(now, clock, &self.home(clock), self.scene.reduce_motion()) {
+            self.scene.mark_dirty();
         }
         if self.idle_sleep_at().is_some_and(|t| now >= t) {
             log::info!("desktop: no input for a while");
@@ -173,8 +181,14 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
+        let wake = self.returning.next_report().map_or(wake, |t| t.min(wake));
         let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
+        let wake = self.zooming.values().fold(wake, |w, t| {
+            let stops = if self.soft { (*t + ZOOM_STOPS).max(now + Duration::from_millis(16)) } else { w };
+            w.min(stops).min((*t + ZOOM_SETTLES).max(now + Duration::from_millis(1)))
+        });
         let wake = match &self.drag {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,
@@ -186,6 +200,7 @@ impl Desktop {
             _ => wake,
         };
         let wake = self.idle_sleep_at().map_or(wake, |t| t.min(wake));
+        let wake = self.night.next_wake().map_or(wake, |t| t.min(wake));
         self.inspector.next_wake().map_or(wake, |t| t.min(wake))
     }
 

@@ -306,6 +306,14 @@ impl TextAtlas {
         }
     }
 
+    /// m7: the bytes the two atlases' textures take on the GPU.
+    pub fn texture_bytes(&self) -> u64 {
+        [&self.mask_atlas, &self.color_atlas]
+            .iter()
+            .map(|a| u64::from(a.size) * u64::from(a.size) * a.num_channels() as u64)
+            .sum()
+    }
+
     pub fn trim(&mut self) {
         self.mask_atlas.trim();
         self.color_atlas.trim();

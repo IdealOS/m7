@@ -4,6 +4,7 @@
 import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
+import { dateFormat, daysFrom, timeText } from "../../../sdk/src/date.ts";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -23,6 +24,10 @@ export interface Histories {
   memory: number[];
   /** Empty where the GPU isn't measured. */
   gpu: number[];
+  /** The GPU memory in use, in bytes: empty where its driver doesn't say. */
+  gpuMemory: number[];
+  /** The first GPU memory seen, and when (uptime, seconds), to say how it has grown. */
+  gpuMemoryFrom: { at: number; bytes: number } | null;
   diskRead: number[];
   diskWrite: number[];
   netIn: number[];
@@ -35,6 +40,8 @@ export const emptyHistories = (): Histories => ({
   cores: [],
   memory: [],
   gpu: [],
+  gpuMemory: [],
+  gpuMemoryFrom: null,
   diskRead: [],
   diskWrite: [],
   netIn: [],
@@ -70,12 +77,16 @@ export function record(h: Histories, s: Sample): Histories {
   const disk = diskRates(s);
   const net = netRates(s);
   const busy = s.gpu?.busy;
+  const held = s.gpu?.memory?.at_least;
+  const measured = typeof held === "number";
   return {
     at: s.uptime_secs,
     cpu: pushed(h.cpu, s.cpu.busy),
     cores: s.cpu.cores.map((c, i) => pushed(h.cores[i] ?? [], c)),
     memory: pushed(h.memory, memoryUsed(s)),
     gpu: typeof busy === "number" ? pushed(h.gpu, busy) : [],
+    gpuMemory: measured ? pushed(h.gpuMemory, held) : [],
+    gpuMemoryFrom: measured ? (h.gpuMemoryFrom ?? { at: s.uptime_secs, bytes: held }) : null,
     diskRead: pushed(h.diskRead, disk.read),
     diskWrite: pushed(h.diskWrite, disk.write),
     netIn: pushed(h.netIn, net.rx),
@@ -156,6 +167,39 @@ export function gpuDetail(gpu: Gpu | null | undefined): string {
   if (typeof gpu.busy !== "number") return `${gpuName(gpu.driver)}: its driver doesn't report how busy it is.`;
   const engines = (gpu.engines ?? []).filter((e) => e.busy >= 0.005).map((e) => `${e.name} ${percent(e.busy)}`);
   return `${gpuName(gpu.driver)}${engines.length > 0 ? ` · ${engines.join(", ")}` : " · idle"}`;
+}
+
+/** The least a GPU memory graph's full scale is, so a few MB don't fill it. */
+export const MIN_GPU_MEMORY_SCALE = 64 * 1024 * 1024;
+
+/** Growth smaller than this isn't worth a mention: buffers come and go. */
+const GROWTH_SHOWN = 1024 * 1024;
+
+/** The GPU memory line: "Memory 206 MB", or the two bounds sysmond gives where
+ * shared buffers can't be told apart, "Memory 206 MB to 266 MB"; then how it has
+ * changed since the window opened. */
+export function gpuMemoryLine(s: Sample, from: Histories["gpuMemoryFrom"]): string {
+  if (!s.gpu) return "";
+  const m = s.gpu.memory;
+  if (!m) return "Memory: its driver doesn't report it.";
+  const low = bytes(m.at_least);
+  const high = bytes(m.at_most);
+  const line = `Memory ${low === high ? low : `${low} to ${high}`}`;
+  const change = from ? m.at_least - from.bytes : 0;
+  if (!from || Math.abs(change) < GROWTH_SHOWN) return line;
+  return `${line} · ${change > 0 ? "+" : "−"}${bytes(Math.abs(change))} in ${uptime(s.uptime_secs - from.at)}`;
+}
+
+/** The contiguous memory line, or "" on a kernel without any. What's free is lent
+ * to the file cache, so it looks low when nothing is wrong: the line says so. */
+export function cmaLine(s: Sample): string {
+  const cma = s.memory.cma;
+  return cma ? `CMA ${bytes(cma.free)} free of ${bytes(cma.total)} · low is normal: files are cached in it` : "";
+}
+
+/** A process's GPU memory: a dash if it has none open, or it isn't measured. */
+export function processGpu(p: Process): string {
+  return p.gpu_memory ? bytes(p.gpu_memory.total) : "–";
 }
 
 /** A volume's line: "/data: 3.0 GB of 28 GB used". */
@@ -249,3 +293,35 @@ export const activityProgress = (a: Activity): Progress => a.progress ?? { done:
 
 /** The tab's label: "Activity", with how many are running. */
 export const activityTab = (n: number): string => (n > 0 ? `Activity (${n})` : "Activity");
+
+/** Who set a wakeup, in a word: the last part of an app's id ("org.idealos.clock"
+ * is "Clock"); a tool's or service's own (`conn:4`, `service:printd`) as it is. */
+export function wakeupOwner(app: string | null | undefined): string {
+  if (!app) return "";
+  if (app.includes(":")) return app;
+  const last = app.slice(app.lastIndexOf(".") + 1);
+  return last ? last[0]!.toUpperCase() + last.slice(1) : app;
+}
+
+/** When a wakeup is due, by the device's clock: "7:30 AM" today, "Tue 7:30 AM"
+ * within the week, else "Jan 9, 7:30 AM". */
+export function wakeupTime(at: number, now: number, locale?: string): string {
+  const days = daysFrom(at, now);
+  if (days === 0) return timeText(at, locale);
+  const day: Intl.DateTimeFormatOptions = days > 0 && days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
+  return dateFormat(locale, { ...day, hour: "numeric", minute: "2-digit" }).format(at);
+}
+
+/** How long until a wakeup: "in 45 s", "in 12 min", "in 3 h 5 min", "in 2 days". */
+export function wakeupIn(at: number, now: number, locale?: string): string {
+  const secs = Math.max(0, Math.round((at - now) / 1000));
+  if (secs < 60) return `in ${secs} s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `in ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return mins % 60 ? `in ${hours} h ${mins % 60} min` : `in ${hours} h`;
+  return `in ${countText(Math.floor(hours / 24), "day", "days", locale)}`;
+}
+
+/** The tab's label: "Scheduled", with how many wakeups are set. */
+export const scheduledTab = (n: number): string => (n > 0 ? `Scheduled (${n})` : "Scheduled");

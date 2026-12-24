@@ -107,6 +107,32 @@ test("children fetched with loadChildren show Loading until they come, once, or 
   assert.deepEqual(fetched, ["a", "b", "b", "b"]);
 });
 
+test("refreshing a row's children shows the old ones until the new come; forgetting can pick rows", async () => {
+  const fetched: string[] = [];
+  const load = loadChildren<Node>(
+    (x) => x.path,
+    async (x) => {
+      fetched.push(x.path);
+      const at = fetched.length;
+      await Promise.resolve();
+      return [n(`${x.path}/${at}`)];
+    },
+  );
+  const tree = treeModel({ roots: () => [n("a"), n("b")], key: (x) => x.path, hasChildren: () => true, children: load });
+  tree.setOpen("a", true);
+  tree.setOpen("b", true);
+  tree.rows();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(shown(tree.rows()), ["a", "  a/1", "b", "  b/2"]);
+  const first = load.refresh(n("a"));
+  const second = load.refresh(n("a"));
+  assert.deepEqual(shown(tree.rows()), ["a", "  a/1", "b", "  b/2"], "no Loading…");
+  await Promise.all([first, second]);
+  assert.deepEqual(shown(tree.rows()), ["a", "  a/4", "b", "  b/2"], "the last one asked for wins");
+  load.forget((k) => k !== "a");
+  assert.deepEqual(shown(tree.rows()), ["a", "  a/4", "b", "  (loading)"]);
+});
+
 /** Stands in for app-host: records commits and hands back the window's event stream. */
 class FakeHost {
   requests: { method: string; params: unknown }[] = [];

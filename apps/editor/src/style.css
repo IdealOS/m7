@@ -13,3 +13,10 @@
 .removed { color: var(--danger); }
 .added { color: #16a34a; }
 @dark { .added { color: #4ade80; } }
+
+/* A file from a server: a badge by where it is, and a bar for a conflict. */
+:root { --remote: #dbeafe; --remote-text: #1d4ed8; }
+@dark { :root { --remote: #1e3a8a; --remote-text: #dbeafe; } }
+.remote-badge { background: var(--remote); border-radius: 8px; }
+.remote-badge-text { color: var(--remote-text); }
+.conflict { background: var(--surface-alt); border: 1px solid var(--danger); border-radius: 8px; }

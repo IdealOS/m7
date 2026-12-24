@@ -13,14 +13,22 @@
 //! ```text
 //! idealos-backup/
 //!   blobs/ab/cdef…                  every backed-up blob, named by its SHA-256
-//!   <device>/backup-<ms>-<cs>.db    a database snapshot: when, and its newest change set
+//!   <device>/backup-<ms>-<cs>.docs  the documents: when, and the newest change set
 //! ```
 //!
 //! `<device>` is the database's peer id in hex, so several devices can share a
-//! drive (and its blobs). Blobs already on the drive aren't copied again. Each
-//! device keeps its newest [`KEEP`] backups; blobs no kept backup records are
-//! deleted. A backup holds documents and blobs only: not secrets, Wi-Fi passwords
-//! or settings outside the database, and it isn't encrypted.
+//! drive (and its blobs). A backup holds what a restore point does (dbd's
+//! `restore_points`): every document but mail, which Gmail holds. Blobs already on the
+//! drive aren't copied again. Each device keeps a day's backups, then the last of each
+//! day for a month and of each week for a year; blobs no kept backup needs are
+//! deleted. Saved passwords are in it as passwordsd keeps them, sealed under their
+//! passphrase. Secrets, Wi-Fi passwords and settings outside the database aren't, and
+//! the rest of it isn't encrypted. Older drives have whole databases too (`.db`), which still
+//! restore, without their mail.
+//!
+//! Restoring a backup of this device puts its documents back as they were, leaving
+//! ones made since. A backup of another device replaces every document but mail.
+//! Either way it's one change, which `undo_go_back` undoes.
 //!
 //! **Offsite** (`offsite_*`, #144): backupd also backs up to a backup server
 //! (`docs/backup-server.md`), encrypted on the device under keys from a recovery code
@@ -35,9 +43,6 @@ use serde::{Deserialize, Serialize};
 /// The name backupd claims.
 pub const SERVICE: &str = "backup";
 
-/// Backups each device keeps on a drive.
-pub const KEEP: usize = 30;
-
 /// The folder on a drive that makes it a backup drive.
 pub const FOLDER: &str = "idealos-backup";
 
@@ -50,12 +55,18 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `setup`   | [`DriveParams`]    | null: the drive is now a backup drive |
 /// | `back_up` | [`DriveParams`]    | [`BackedUp`], once done |
 /// | `backups` | [`DriveParams`]    | [`BackupsResult`] |
-/// | `restore` | [`RestoreBackupParams`]  | [`crate::db::RestoreResult`], once done |
+/// | `restore` | [`RestoreBackupParams`]  | [`WentBack`], once done |
+/// | `go_back` | [`GoBackToParams`] | [`WentBack`], once done |
+/// | `undo_go_back` | none | null: what the last `go_back` did is undone |
+/// | `forget_drives` | none | null: no more reminders about USB drives, until one is used again |
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
+/// | `offsite_test` | [`OffsiteTestParams`] | [`OffsiteTested`], once done |
 /// | `offsite_settings` | [`OffsiteSettingsParams`] | [`OffsiteStatus`] |
+/// | `offsite_check_code` | [`OffsiteCheckCodeParams`] | null: it's this vault's recovery code, and can reset the password vault's passphrase |
 /// | `sync_settings` | [`SyncSettingsParams`] | [`SyncStatus`] |
 /// | `sync_now` | none | [`SyncRun`], once done |
+/// | `computers_key` | none | [`ComputersKey`], for the `computers` service alone |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -63,11 +74,17 @@ pub mod method {
     pub const BACK_UP: &str = "back_up";
     pub const BACKUPS: &str = "backups";
     pub const RESTORE: &str = "restore";
+    pub const GO_BACK: &str = "go_back";
+    pub const UNDO_GO_BACK: &str = "undo_go_back";
+    pub const FORGET_DRIVES: &str = "forget_drives";
     pub const OFFSITE_SETUP: &str = "offsite_setup";
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
+    pub const OFFSITE_TEST: &str = "offsite_test";
     pub const OFFSITE_SETTINGS: &str = "offsite_settings";
+    pub const OFFSITE_CHECK_CODE: &str = "offsite_check_code";
     pub const SYNC_SETTINGS: &str = "sync_settings";
     pub const SYNC_NOW: &str = "sync_now";
+    pub const COMPUTERS_KEY: &str = "computers_key";
 }
 
 /// Error codes backupd sends, besides the broker's.
@@ -109,6 +126,41 @@ pub struct BackupStatus {
     /// Sync with the vault's other devices.
     #[serde(default)]
     pub sync: SyncStatus,
+    /// The last `go_back` or `restore`, while `undo_go_back` can undo it: until it has, or backupd
+    /// restarts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went_back: Option<WentBack>,
+    /// The places backups go that are in use, and how the backups there are.
+    #[serde(default)]
+    pub places: Vec<BackupPlace>,
+}
+
+/// One kind of place backups go, and how the backups there are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BackupPlace {
+    pub place: Place,
+    /// When the newest good backup there was taken (ms since the Unix epoch). Some of
+    /// each backup is read back before it counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub good: Option<i64>,
+    /// When one was last restored as a test, and came back whole: from the server,
+    /// weekly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<i64>,
+    /// What the person should look at: it's overdue, or a test found problems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// USB drives, whichever was used last.
+    Drive,
+    /// The backup server.
+    Server,
 }
 
 /// A drive backupd can use: a plugged-in exFAT drive.
@@ -161,7 +213,7 @@ pub struct BackupInfo {
     pub taken: i64,
     /// The newest change set it holds.
     pub change_set: i64,
-    /// The database copy's size; its blobs are shared and not counted.
+    /// The size of its documents; its blobs are shared and not counted.
     pub bytes: u64,
 }
 
@@ -179,9 +231,9 @@ pub struct BackedUp {
     pub backup: BackupInfo,
     /// Blobs copied this time; the rest were on the drive already.
     pub blobs_copied: u64,
-    /// Bytes copied this time, the database included.
+    /// Bytes copied this time, the documents included.
     pub bytes_copied: u64,
-    /// Old backups deleted to keep [`KEEP`].
+    /// Old backups deleted, as they thin out with age.
     pub pruned: u64,
 }
 
@@ -192,14 +244,52 @@ pub struct BackupsResult {
     pub backups: Vec<BackupInfo>,
 }
 
-/// Params of `restore`: replace the database with backup `name` from `drive`,
-/// bringing its blobs back too. The state replaced is kept as a snapshot, so the
-/// restore can be undone. A backup of another device makes this device that one.
+/// Params of `restore`: put documents back as they were in backup `name` from `drive`,
+/// bringing its blobs back too. A backup of another device replaces every document
+/// but mail with its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RestoreBackupParams {
     pub drive: String,
     pub name: String,
+}
+
+/// Params of `go_back`: put every document but mail back as it was in a restore point
+/// (dbd's `restore_points`). Documents made since stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GoBackToParams {
+    /// The restore point's `taken`.
+    pub taken: i64,
+}
+
+/// What a `go_back` or `restore` did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WentBack {
+    /// The restore point's or backup's `taken`.
+    pub taken: i64,
+    /// Documents whose data was put back.
+    pub changed: u64,
+    /// Deleted documents brought back, and ones this device never had.
+    pub brought_back: u64,
+    /// Documents deleted, as another device's backup replaced them.
+    pub deleted: u64,
+    /// The saved passwords, if a backup had them (restore points don't).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passwords: Option<PasswordsBack>,
+}
+
+/// What restoring a backup did with the saved passwords in it. `undo_go_back` leaves
+/// them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PasswordsBack {
+    /// Logins brought back. The ones already here stay, unless the backup's is newer.
+    pub brought_back: u64,
+    /// Why the backup's weren't brought back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 /// Offsite backup: whether it's set up, its settings, and how it's going.
@@ -221,9 +311,32 @@ pub struct OffsiteStatus {
     /// it's still looking for what changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busy: Option<crate::progress::Progress>,
+    /// A test of the newest backup in progress (`offsite_test`), and how the last one
+    /// that finished went.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub testing: Option<crate::progress::Progress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_test: Option<OffsiteTested>,
     /// Why the last offsite backup failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Whether the recovery code can reset the password vault's passphrase. Codes made
+    /// before it could need checking once (`offsite_check_code`).
+    #[serde(default)]
+    pub resets_passwords: bool,
+}
+
+/// Params of `offsite_check_code`: the twelve words, as typed.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteCheckCodeParams {
+    pub recovery_code: String,
+}
+
+impl std::fmt::Debug for OffsiteCheckCodeParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OffsiteCheckCodeParams(..)")
+    }
 }
 
 /// Params of `offsite_setup`: the backup server's address (`https://…`) and an invite
@@ -250,6 +363,41 @@ pub struct OffsiteSetUp {
     /// Twelve words, numbered.
     pub recovery_code: String,
     pub advice: String,
+}
+
+/// Params of `offsite_test`, which restores this device's newest offsite backup into a
+/// scratch directory and compares it with the live data, changing none of it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteTestParams {
+    /// Keep what was restored (`restore-test` in backupd's directory), to look at.
+    #[serde(default)]
+    pub keep: bool,
+}
+
+/// What a test of the newest offsite backup found. The backup is good if
+/// `problem_count` is 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteTested {
+    /// The backup's name, when it was taken and when it was tested (ms since the
+    /// Unix epoch).
+    pub name: String,
+    pub taken: i64,
+    pub tested: i64,
+    /// Documents and blobs it holds. Every blob was checked against its SHA-256.
+    pub docs: u64,
+    pub blobs: u64,
+    pub bytes_downloaded: u64,
+    /// Documents that came back exactly as they are on the device, and those edited,
+    /// made or deleted on the device since the backup.
+    pub same: u64,
+    pub changed_since: u64,
+    pub added_since: u64,
+    pub deleted_since: u64,
+    /// Documents that didn't come back as they should have, and the first of them.
+    pub problem_count: u64,
+    pub problems: Vec<String>,
 }
 
 /// Params of `offsite_settings`: what to change; the rest stays.
@@ -279,6 +427,14 @@ pub struct SyncStatus {
     /// Why the last round failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// Result of `computers_key`: what the vault's computers know each other by when one
+/// connects to another ([`crate::computers`]). Nothing in the vault can be read with it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComputersKey {
+    /// 32 bytes, in hex.
+    pub key: String,
 }
 
 /// Params of `sync_settings`: what to change.

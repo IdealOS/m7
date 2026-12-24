@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 libc = "0.2"
 v4l2.workspace = true
+hevc.workspace = true
 
 # The DRM display code lives in the compositor's KMS backend; V4L2 in its own crate.
 [target.'cfg(target_os = "linux")'.dependencies]

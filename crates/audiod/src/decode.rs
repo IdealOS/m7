@@ -10,7 +10,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Tr
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::packet::Packet;
-use symphonia::core::units::{Time, TimeBase, Timestamp};
+use symphonia::core::units::{Duration, Time, TimeBase, Timestamp};
 
 /// Decode errors in a row after which a track is given up on.
 const MAX_BAD_PACKETS: u32 = 16;
@@ -24,6 +24,8 @@ pub struct Track {
     time_base: Option<TimeBase>,
     rate: u32,
     duration: Option<f64>,
+    /// A stream a server is still making: what its header says of its length isn't so.
+    live: bool,
     /// Frames still to drop after a seek landed early.
     skip: u64,
     /// Where its first sound is, in seconds: a film's sound often starts a
@@ -39,7 +41,12 @@ pub struct Track {
 impl Track {
     /// Read `file`'s format and get ready to decode it.
     pub fn open(source: impl symphonia::core::io::MediaSource + 'static) -> Result<Track, String> {
-        let mss = MediaSourceStream::new(Box::new(source), Default::default());
+        let mut source: Box<dyn symphonia::core::io::MediaSource> = Box::new(source);
+        let live = !source.is_seekable();
+        if !live {
+            source = keyframes::readable(source).map_err(|e| e.to_string())?;
+        }
+        let mss = MediaSourceStream::new(source, Default::default());
         let reader = symphonia::default::get_probe()
             .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
             .map_err(|e| format!("not audio symphonia can read: {e}"))?;
@@ -50,12 +57,13 @@ impl Track {
             .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| format!("no decoder for it: {e}"))?;
         let rate = params.sample_rate.filter(|&r| r > 0).ok_or("its audio has no sample rate")?;
-        let duration = track.num_frames.map(|n| n as f64 / rate as f64);
+        let duration = track.num_frames.filter(|_| !live).map(|n| n as f64 / rate as f64);
         let mut t = Track {
             track_id: track.id,
             time_base: track.time_base,
             rate,
             duration,
+            live,
             reader,
             decoder,
             skip: 0,
@@ -131,7 +139,7 @@ impl Track {
                 Some(p) => Ok(Some(p)),
                 None => self.reader.next_packet(),
             };
-            let packet = match next {
+            let mut packet = match next {
                 Ok(Some(p)) => p,
                 Ok(None) => return Ok(None),
                 // A file cut short ends where it ends.
@@ -140,6 +148,11 @@ impl Track {
             };
             if packet.track_id != self.track_id {
                 continue;
+            }
+            if self.live {
+                // ffmpeg fills in an MP3's length when it's done, and until then it
+                // says 0: symphonia would trim every packet to nothing.
+                packet.trim_end = Duration::ZERO;
             }
             let buf = match self.decoder.decode(&packet) {
                 Ok(buf) => buf,
@@ -163,7 +176,7 @@ impl Track {
                 self.stereo.push(r);
             }
             let frames = (self.stereo.len() / 2) as u64;
-            if self.skip >= frames {
+            if self.skip > 0 && self.skip >= frames {
                 self.skip -= frames;
                 continue;
             }
@@ -281,5 +294,20 @@ pub mod tests {
         assert!(frames as f64 > 1.4 * t.rate() as f64, "{frames}");
         // A plain file starts at 0.
         assert_eq!(Track::open(wav(8000, 1, 1.0)).unwrap().first(), 0.0);
+    }
+
+    /// The MP4 clip x265 made, whose picture settings are longer than symphonia reads: a
+    /// second of a tone.
+    #[test]
+    fn a_films_sound_plays_whatever_its_pictures_settings() {
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../videod/testdata/clip-x265.mp4");
+        let mut t = Track::open(File::open(film).unwrap()).unwrap();
+        let (mut frames, mut loud) = (0, 0f32);
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+            loud = f.iter().fold(loud, |l, s| l.max(s.abs()));
+        }
+        assert!(frames as f64 > 0.95 * t.rate() as f64, "{frames}");
+        assert!(loud > 0.05, "{loud}");
     }
 }

@@ -32,16 +32,87 @@ classes can follow state).
   class (`.primary`), or a kind and a class (`button.primary`), with at most one
   state: `:hover`, `:pressed`, `:focus`, `:disabled`, `:checked`. No
   combinators (`a b`, `a > b`) and no compound classes (`.a.b`). Commas share a
-  rule.
+  rule. To see a state's look without being in it, set `force_state: "hover"`
+  on the widget: it changes the style alone.
 - **Properties** are colours, fonts and borders: `color`, `background` (a
   colour or a gradient), `border` and its parts, `border-radius`,
   `font-family`, `font-size` (px), `font-weight`, `font-style`,
   `accent-color`, `caret-color`, `selection-color`, `placeholder-color`.
   The [API reference](../api.md#style-sheets) lists them all, with gradients
   and gradient borders.
-- **The cascade**: the more specific rule wins, then the app's sheet over the
-  system's, then the later rule. A node's own colour props beat both. `color`,
-  `accent-color` and fonts inherit.
+- **Shadows**: `box-shadow` takes up to four shadows, the first on top, as CSS
+  writes them; `inset` draws one inside the border, over the background:
+
+  ```css
+  button:pressed { box-shadow: inset 0 2px 4px #0004; }
+  .card:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 12px 4px #3b82f666; }
+  ```
+
+  Window and menu shadows come from the system sheet (`.window`,
+  `.window:focus` and `.menu-surface`), so an app's sheet can't change them.
+- **Gradients**: `linear-gradient()`, `radial-gradient()` and
+  `conic-gradient()` (and their `repeating-` forms), up to sixteen stops,
+  colour hints, and `in oklab` or `in oklch` to blend through a colour space
+  other than sRGB:
+
+  ```css
+  .wheel  { background: conic-gradient(in oklch, red, yellow, lime, cyan, blue, magenta, red); }
+  .sunset { background: linear-gradient(to right in oklab, #f97316, 30%, #7c3aed); }
+  .checks { background: repeating-conic-gradient(#ddd 0 25%, white 0 50%); }
+  ```
+- **Gradient text**: `background-clip: text` with `color: transparent` fills a
+  label's glyphs with its background gradient (not rich text's or HTML's):
+
+  ```css
+  .title { background: linear-gradient(90deg, #f97316, #db2777); background-clip: text; color: transparent; }
+  ```
+- **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
+  a background, a flat colour or a gradient. It moves with the widget and a
+  state rule may change it:
+
+  ```css
+  .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
+  .card:hover { background-grain: 0.7; }
+  ```
+- **Text shadows and outlines**: on a label, `text-shadow` takes up to four
+  shadows as CSS writes them, plus an optional spread as a fourth size, and
+  our own `text-outline: <width> <colour>, ...` rings the glyphs, innermost
+  first. Both inherit, a state rule may set them and they fade with
+  transitions; a label's own `shadow` or `outlines` prop beats them. Such text
+  is drawn from its curves, which costs more:
+
+  ```css
+  .neon  { color: #fff; text-shadow: 0 0 12px 1px #ff00ff, 0 0 2px #ff00ff; }
+  .badge { color: #fff; text-outline: 2px #b91c1c, 3px #fff; }
+  ```
+- **The cascade**: as on the web, the app's sheet beats the system's, however
+  specific the system's rule is. Within a sheet, the more specific rule wins,
+  then the later one. A node's own colour props beat both. `color`,
+  `accent-color` and fonts inherit. So an app that sets a widget's
+  `background` also sets its `:hover` and `:pressed` ones, or the widget stops
+  changing when it's hovered or pressed:
+
+  ```css
+  .danger { background: var(--danger); color: #ffffff; }
+  .danger:hover { background: #dc2626; }
+  .danger:pressed { background: #b91c1c; }
+  ```
+- **Transitions**: a widget's colours fade when its state changes, over
+  120 ms by default. `transition` sets how long and how, as in CSS, and the
+  style a change goes *to* decides: the `:hover` rule's transition times the
+  hover coming in, the plain rule's times it going away.
+
+  ```css
+  button { transition: background-color 250ms ease-in-out; }
+  button:hover { transition-duration: 80ms; }
+  ```
+
+  Colours fade (`color`, `background`, `border-color`, `accent-color` and
+  gradients), and so does `box-shadow`: its sizes move and its colour fades,
+  and a shadow that appears or goes fades from or to a clear copy of itself,
+  so `button:hover { box-shadow: 0 0 14px 3px var(--accent) }` eases a glow in. A press shows at once unless a `:pressed` rule sets a
+  transition. Reduce motion turns every transition off. The [API
+  reference](../api.md#style-sheets) has the details.
 - **Mistakes** leave out only what they're in, as in a browser, and each is
   logged as a warning with its line and column when the window opens. `osctl
   style check style.css` lists them without running the app.
@@ -87,15 +158,22 @@ Some widgets have parts a sheet styles by class:
 - **Button groups** (`buttonGroup`): `.segmented` is the group's outline,
   `.segment` each button (`.segment-first`, `.segment-last` and
   `.segment-only` round the ends), and `.segment-divider` the lines between.
+- **List rows**: `.list-row`, with `:odd`, `:selected` (while the list has the
+  focus) and, in a selectable table or tree table, `:hover` (its `background`
+  only). What's in a selected row takes the `:selected` rule's `color`, even
+  text that asks for `$text`, `$muted` or `$accent`, as those are chosen to
+  read on a surface; any other colour stays.
 
 ## The dark theme
 
 The user picks light or dark in Settings, and every window follows at once. A
 sheet's `@dark { ... }` block (or `@media (prefers-color-scheme: dark)`)
-applies in the dark theme. The system's variables already change with the
+applies only in the dark theme, and an `@light { ... }` block (or
+`@media (prefers-color-scheme: light)`) only in the light one. The system's variables already change with the
 theme, so a sheet that uses `var(--surface)`, `var(--text)` and the rest, and
 props that use theme tokens (`color: "$muted"`), needs no `@dark` block at all.
-Fixed colours are what need one.
+Fixed colours are what need one. A block can set lengths for its theme too:
+`@dark { :root { --control-height: 30px; } }`.
 
 To see both, switch the theme in Settings > Display while the app is open.
 
@@ -121,6 +199,7 @@ Use these instead of fixed colours, in sheets as `var(--name)` and in props as
 | `--focus` | `#3b82f6` | the focus ring |
 | `--selection` | `#bfdbfe` | selected text and rows |
 | `--row-alt` | `#f6f8fa` | every other row of a table |
+| `--row-hover` | `#ffedd6` | a table's row under the pointer |
 | `--row-inactive` | `#e2e7ee` | selected rows in a list without the focus |
 | `--danger` | `#ef4444` | destructive actions and errors |
 | `--backdrop`, `--scrim` | | shading behind dialogs and menus |
@@ -129,6 +208,18 @@ Use these instead of fixed colours, in sheets as `var(--name)` and in props as
 | `--divider-hover` | | a split's divider hovered |
 | `--terminal`, `--terminal-text`, `--terminal-cursor`, `--terminal-selection` | | terminals |
 | `--syntax-code`, `-keyword`, `-string`, `-comment`, `-number`, `-type`, `-function` | | a text area's syntax colours |
+
+Two more hold an icon's [Lucide](https://lucide.dev) name rather than a colour:
+
+| variable | built in | used for |
+| --- | --- | --- |
+| `--disclosure-icon` | `chevron-right` | what opens a `treeTable`'s row or a `details` |
+| `--disclosure-icon-open` | `chevron-down` | the same while it's open |
+
+`:root { --disclosure-icon: plus; --disclosure-icon-open: minus }` changes every
+tree and section. A name Lucide doesn't have is a mistake like any other: it's
+left out, and the icon before it stays. A button of your own shows them with
+`icon: "$disclosure-icon"`.
 
 The full sheet, with the dark values, is
 [`crates/compositor/src/system.css`](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/system.css).
@@ -153,8 +244,58 @@ The window `openWindow` resolves to also has `setStyle(css)` (null for the
 system's sheet alone), which resolves to the sheet's mistakes. The Gallery's
 Roomy toggle does this.
 
+## A sheet for part of a window
+
+A node's `style` is a sheet for that node and everything in it, and nothing
+beside it:
+
+```ts
+vstack({ style: () => (picked() ? sheets[picked()] : null) }, ...samples);
+```
+
+It comes after the window's sheet, which comes after the system's, so its rules
+win where they match the same things. As at the top of a window, colours and
+fonts start again from `:root`, with the variables it sets, rather than from the
+node it's in. A `style` inside another comes after that one. It has the same
+limits as a window's and its mistakes are left out and logged the same way; at
+most 64 nodes of a window may have one. The Style Editor's preview of an app's
+sheet is this. To change how one thing looks, use a class in the window's sheet
+instead.
+
+## While you work on a sheet
+
 While you work on a sheet, `osctl style set app:com.example.readinglist
 style.css` replaces the app's sheet on the running desktop, and every window
 restyles at once; `osctl style reset app:com.example.readinglist` puts it
 back. The Style Editor app does the
-same with a live preview. Copy what you settle on into `src/style.css`.
+same with a live preview: it has a section for each kind of element with the
+properties it reads, where each value comes from, and a control to change it
+(for both themes or one); every variable, with a swatch or an icon to pick; and the sheet's text,
+with each mistake marked as you type. It finds the sheet your app came with if
+that's `src/style.css`, as saved when the app was installed. Copy what you settle on into
+`src/style.css`.
+
+In the Style Editor, what can have several layers is a list of them, the first
+on top:
+
+- `background`: its gradients, and the colour under them. Choose a gradient to
+  change its kind, angle, middle and colour space, and its stops: press the bar
+  to add one, and drag them along it. Two gradients show at once, so one more
+  goes in hidden. A gradient border (`padding-box` and `border-box`) is text.
+- `box-shadow`, `text-shadow` and `text-outline`: up to four at once. "+" offers
+  a drop shadow, an inset one, a glow or a ring to start from.
+
+Drag a layer to move it, or use the arrows in its editor. The eye hides one, and
+keeps it in the sheet in a comment, with its place in the list:
+
+```css
+.card {
+  box-shadow: /* off 0: 0 0 14px 3px var(--accent) */ 0 1px 2px #0003;
+}
+```
+
+`transition` is a line for each property that fades, with how long it takes and
+its easing. Classes of your own go under **Your classes** (**The app's classes**
+for an app's sheet), which lists every selector in the sheet that isn't one of
+the built-in elements. With the code
+open, what a control changes is flashed there.

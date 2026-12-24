@@ -106,12 +106,12 @@ fn virtual_lists_report_their_visible_rows() {
     // The commit's own answer carries the rows to make.
     let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
     let first = events(&out);
-    assert_eq!(first, [(2, "range".into(), json!([0, 4]))]);
+    assert_eq!(first, [(2, "range".into(), json!([0, 4, false]))]);
     let vlist = global(&d, window, 2);
     let at = center(&mut d, vlist);
     d.input(Input::MotionTo { x: at.0, y: at.1 });
     let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
-    assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+    assert_eq!(events(&out), [(2, "range".into(), json!([10, 15, false]))]);
 }
 
 #[test]
@@ -159,6 +159,27 @@ fn the_caps_lock_setting_is_kept_for_the_backend() {
 }
 
 #[test]
+fn the_key_repeat_settings_are_kept_for_the_backend() {
+    let mut d = desk();
+    assert_eq!(d.key_repeat(), (std::time::Duration::from_millis(500), 30.0));
+    let delay = std::time::Duration::from_millis(250);
+    d.call(Call::KeyRepeat { delay, rate: 12.0 });
+    assert_eq!(d.key_repeat(), (delay, 12.0));
+}
+
+#[test]
+fn the_pointer_settings_are_kept_for_the_backend() {
+    use crate::input::{PointerAcceleration, PointerMotion};
+    let mut d = desk();
+    assert_eq!(d.pointer_motion(), PointerMotion::default(), "each device's own");
+    let motion = PointerMotion { speed: Some(0.5), acceleration: Some(PointerAcceleration::Flat) };
+    d.call(Call::PointerMotion { motion });
+    assert_eq!(d.pointer_motion(), motion);
+    d.call(Call::PointerMotion { motion: PointerMotion::default() });
+    assert_eq!(d.pointer_motion(), PointerMotion::default(), "and again once they're unset");
+}
+
+#[test]
 fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
     // A document's pages: a list the keyboard scrolls, with no selection,
     // whose rows show surfaces that take no input of their own.
@@ -197,7 +218,7 @@ fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
     let out = commit(&mut d, 9, json!({"scroll_to_row": 3}));
     d.relayout();
     assert_eq!(scrolled(&d), 600.0);
-    assert_eq!(events(&out), [(2, "range".into(), json!([3, 4]))]);
+    assert_eq!(events(&out), [(2, "range".into(), json!([3, 4, false]))]);
     assert_eq!(prop(&d, list, "scroll_to_row"), Value::Null, "not kept as a prop");
     // Asked again for the same row, after scrolling away: it goes back.
     commit(&mut d, 10, json!({"scroll_to_row": 0}));
@@ -245,6 +266,74 @@ fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
 }
 
 #[test]
+fn a_list_wider_than_its_view_scrolls_sideways_and_says_when_it_reaches_its_end() {
+    // A document's pages zoomed past the window: rows 500 wide in a list 200
+    // wide, scrolled by the wheel and by Left and Right.
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 2, "type": "vlist",
+         "props": {"count": 4, "row_height": 200, "h": 300, "w": 200, "content_width": 500, "scroll_keys": true}},
+        {"op": "create", "id": 4, "type": "hstack", "props": {"index": 0, "w": "fill", "justify": "center"}},
+        {"op": "create", "id": 5, "type": "rect", "props": {"w": 480, "h": 190}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 0},
+        {"op": "insert", "parent": 4, "child": 5, "index": 0}
+    ]);
+    let out = d.call(request(7, "open_window", json!({"title": "Reader"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    assert_eq!(events(&out), [(2, "range".into(), json!([0, 1, false]))]);
+    let (list, page) = (global(&d, window, 2), global(&d, window, 5));
+    let r = list_rect(&mut d, list);
+    let page_x = |d: &mut Desktop| {
+        d.relayout();
+        d.scene.screen_rects()[&page].0.x - r.x
+    };
+    assert_eq!(page_x(&mut d), 10.0, "the row is as wide as its content, the page centred in it");
+    assert_eq!(prop(&d, list, "_scroll_x"), Value::Null);
+
+    // The wheel sideways, as far as the content goes.
+    d.input(Input::MotionTo { x: r.x + 50.0, y: r.y + 50.0 });
+    d.input(Input::Scroll { dx: 100.0, dy: 0.0 });
+    assert_eq!(prop(&d, list, "_scroll_x"), json!(100.0));
+    assert_eq!(page_x(&mut d), -90.0, "the row moves with it");
+    d.input(Input::Scroll { dx: 1000.0, dy: 0.0 });
+    assert_eq!(prop(&d, list, "_scroll_x"), json!(300.0), "500 wide in 200: no further");
+    assert!(table::x_thumb(r, &d.scene.node(list).unwrap().props, d.scene.table_metrics(list)).is_some());
+
+    // Left and Right, once it has the keys.
+    d.input(Input::Button { pressed: true });
+    d.input(Input::Button { pressed: false });
+    assert_eq!(d.focus, Some(list));
+    let key = |d: &mut Desktop, key: Key| {
+        let out = d.input(Input::Key { key, mods: Mods::default() }).1;
+        (prop(d, list, "_scroll_x").as_f64().unwrap_or(0.0), events(&out))
+    };
+    assert_eq!(key(&mut d, Key::Left).0, 300.0 - SCROLL_STEP as f64);
+    assert_eq!(key(&mut d, Key::Right).0, 300.0);
+    assert_eq!(key(&mut d, Key::Right).0, 300.0, "no further");
+
+    // To the end: the second-last row still starts above, but the app hears
+    // that it's at the end, so it can name the last.
+    let (_, heard) = key(&mut d, Key::End);
+    assert_eq!(heard, [(2, "range".into(), json!([2, 3, true]))]);
+    let (_, heard) = key(&mut d, Key::Up);
+    assert_eq!(heard, [(2, "range".into(), json!([2, 3, false]))], "and when it leaves it");
+
+    // Narrower content brings it back.
+    let ops = json!([{"op": "set", "id": 2, "props": {"content_width": 150}}]);
+    d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
+    d.relayout();
+    assert_eq!(prop(&d, list, "_scroll_x"), json!(0.0));
+    assert!(table::x_thumb(r, &d.scene.node(list).unwrap().props, d.scene.table_metrics(list)).is_none());
+}
+
+#[test]
 fn a_scrolled_list_that_gets_shorter_scrolls_back_to_show_its_rows() {
     // A search narrowing a long, scrolled list to a few rows: they're at the
     // top, so the list must scroll back up, not stay scrolled past its end.
@@ -269,7 +358,7 @@ fn a_scrolled_list_that_gets_shorter_scrolls_back_to_show_its_rows() {
     let set = json!([{"op": "set", "id": 2, "props": {"count": 2}}]);
     let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
     assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(0.0), "back at the top");
-    assert_eq!(events(&out), [(2, "range".into(), json!([0, 1]))], "the two rows to show");
+    assert_eq!(events(&out), [(2, "range".into(), json!([0, 1, false]))], "the two rows to show");
     // Shorter but still longer than the view: as far down as it goes.
     let set = json!([{"op": "set", "id": 2, "props": {"count": 100}}]);
     d.call(request(10, "commit", json!({"window": window, "ops": set}), false));
@@ -296,7 +385,7 @@ fn a_virtual_list_whose_count_comes_later_reports_rows_at_once() {
     assert!(events(&d.call(request(8, "commit", json!({"window": window, "ops": ops}), false))).is_empty());
     let set = json!([{"op": "set", "id": 2, "props": {"count": 3}}]);
     let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
-    assert_eq!(events(&out), [(2, "range".into(), json!([0, 2]))]);
+    assert_eq!(events(&out), [(2, "range".into(), json!([0, 2, false]))]);
 }
 
 #[test]
@@ -364,4 +453,90 @@ fn a_scroll_view_scrolls_to_a_point_the_app_asks_for() {
     commit(&mut d, 11, json!({"scroll_to_y": 0}));
     d.relayout();
     assert_eq!(scrolled(&d), 0.0);
+}
+
+#[test]
+fn a_scroll_view_keeps_the_place_of_each_thing_it_shows() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "scroll", "props": {"h": 100, "place": "a"}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+    ];
+    for i in 0..40u64 {
+        ops.push(
+            json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+        );
+        ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+    }
+    let window = open(&mut d, 7, Value::Array(ops));
+    let view = global(&d, window, 2);
+    d.relayout();
+    let scrolled = |d: &Desktop| prop(d, view, "_scroll").as_f64().unwrap_or(0.0);
+    let commit = |d: &mut Desktop, id: u64, props: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": props}]);
+        d.call(request(id, "commit", json!({"window": window, "ops": ops}), false));
+        d.relayout();
+    };
+    commit(&mut d, 9, json!({"scroll_to_y": 240}));
+    // Something new starts at its top.
+    commit(&mut d, 10, json!({"place": "b"}));
+    assert_eq!(scrolled(&d), 0.0);
+    commit(&mut d, 11, json!({"scroll_to_y": 100}));
+    // Back to the first: where it was left; and the second likewise.
+    commit(&mut d, 12, json!({"place": "a"}));
+    assert_eq!(scrolled(&d), 240.0);
+    commit(&mut d, 13, json!({"place": "b"}));
+    assert_eq!(scrolled(&d), 100.0);
+    // Set again to what it shows: nothing moves.
+    commit(&mut d, 14, json!({"place": "b", "scroll_to_y": 60}));
+    assert_eq!(scrolled(&d), 60.0);
+    // A place asked for along with something new is where it goes.
+    commit(&mut d, 15, json!({"place": "c", "scroll_to_y": 30}));
+    assert_eq!(scrolled(&d), 30.0);
+    // Only so many are kept, and never without the one shown.
+    for i in 0..100u64 {
+        commit(&mut d, 20 + i, json!({"place": format!("p{i}")}));
+    }
+    let kept = prop(&d, view, "_places").as_object().map_or(0, |m| m.len());
+    assert!(kept <= 64, "{kept} places kept");
+    commit(&mut d, 200, json!({"place": "a"}));
+    assert_eq!(scrolled(&d), 0.0, "forgotten by now");
+}
+
+#[test]
+fn tab_scrolls_what_it_focuses_into_view() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 4, "type": "scroll", "props": {"grow": 1}}),
+        json!({"op": "insert", "parent": 1, "child": 4, "index": 0}),
+        json!({"op": "create", "id": 5, "type": "vstack", "props": {}}),
+        json!({"op": "insert", "parent": 4, "child": 5, "index": 0}),
+    ];
+    for id in 10..50 {
+        ops.push(json!({"op": "create", "id": id, "type": "button", "props": {"label": "B", "h": 30}}));
+        ops.push(json!({"op": "insert", "parent": 5, "child": id, "index": id - 10}));
+    }
+    let w = open(&mut d, 7, json!(ops));
+    d.relayout();
+    let scroll = global(&d, w, 4);
+    // Whether what has the focus shows, whole.
+    let shows = |d: &Desktop| {
+        let rects = d.scene.screen_rects();
+        let (f, view) = (rects[&d.focus.unwrap()].0, rects[&scroll].0);
+        f.y >= view.y && f.y + f.h <= view.y + view.h
+    };
+    for i in 0..40 {
+        d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+        d.relayout();
+        assert!(shows(&d), "control {i}");
+    }
+    let end = num(&d.scene.node(scroll).unwrap().props, "_scroll", 0.0);
+    assert!(end > 100.0, "scrolled to the last: {end}");
+    // Round to the first, then back to the last.
+    d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+    d.relayout();
+    assert!(shows(&d));
+    d.input(Input::Key { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    d.relayout();
+    assert!(shows(&d));
 }

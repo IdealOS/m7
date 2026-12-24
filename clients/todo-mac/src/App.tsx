@@ -1,0 +1,272 @@
+import { ChevronLeft, Send } from "lucide-react";
+import { useState } from "react";
+import { Button, Input, TextField } from "react-aria-components";
+import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
+import type { Todo, View } from "../../../apps/todo/src/todo.ts";
+import { SENT_FILE } from "./backend.ts";
+import type { Backend } from "./backend.ts";
+import { Detail } from "./Detail.tsx";
+import { usePhone, useStillPage } from "./device.ts";
+import { useControl } from "./control.ts";
+import { Devices } from "./Devices.tsx";
+import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
+import { JoinDialog } from "./Join.tsx";
+import { LIBRARY_TYPES } from "./library.ts";
+import type { Section } from "./library.ts";
+import { Library } from "./Library.tsx";
+import { Notes } from "./Notes.tsx";
+import { NOTE, useNotes } from "./noteStore.ts";
+import { Query } from "./Query.tsx";
+import { useQuery } from "./query.ts";
+import type { Doc } from "./sdk-types.ts";
+import { SendFiles } from "./SendFiles.tsx";
+import { useSending } from "./sending.ts";
+import { Sidebar } from "./Sidebar.tsx";
+import { SyncBar } from "./SyncBar.tsx";
+import { TodoList } from "./TodoList.tsx";
+import { useToday } from "./today.ts";
+
+interface Props {
+  backend: Backend;
+  /** The time, for tests. */
+  now?: () => number;
+}
+
+/** What the window shows beside the sidebar. */
+type Place =
+  | { at: "todos" }
+  | { at: "notes" }
+  /** Part of the library, perhaps only an album or playlist, with a document showing. */
+  | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
+  | { at: "query" }
+  | { at: "devices" }
+  | { at: "send" };
+
+/** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
+const sectionOf = (d: Doc) => (d.type === "Image" ? "photos" : "everything");
+
+export function App({ backend, now = Date.now }: Props) {
+  const s = useTodos(backend);
+  const notes = useNotes(backend);
+  const types = useTypes(backend);
+  const query = useQuery(backend);
+  const control = useControl(backend);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [place, setPlace] = useState<Place>({ at: "todos" });
+  const [note, setNote] = useState<string | null>(null);
+  const sync = useSyncStatus(backend);
+  const [view, setView] = useState<View>({ kind: "inbox" });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [entry, setEntry] = useState("");
+  const [joining, setJoining] = useState(false);
+  // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
+  const phone = usePhone();
+  useStillPage(phone);
+  const [browsing, setBrowsing] = useState(false);
+  // Notes and the library need the Mac window's room for a list and what's picked from it.
+  const hasNotes = notes.available && !phone;
+  const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
+  const hasDevices = !phone && control.status !== null;
+  const shown: Place =
+    (place.at === "notes" && !hasNotes) ||
+    ((place.at === "library" || place.at === "query") && !hasLibrary) ||
+    (place.at === "devices" && !hasDevices)
+      ? { at: "todos" }
+      : place;
+  const canSend = !phone && types.includes(SENT_FILE);
+  const sending = useSending(backend, () => setPlace({ at: "send" }));
+  const inTodos = shown.at === "todos";
+  const today = useToday(now);
+  const title = viewTitle(view, s.projects, s.areas);
+  const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
+  const project = view.kind === "project" ? s.projects.find((p) => p.id === view.id) : undefined;
+
+  const show = (v: View) => {
+    setView(v);
+    setSelected(null);
+    setBrowsing(false);
+    setPlace({ at: "todos" });
+  };
+  const showSection = (section: Section) => {
+    setProblem(null);
+    setPlace(section === "query" ? { at: "query" } : { at: "library", section, within: null, doc: null });
+  };
+  /** Show a document wherever its kind is shown. */
+  const showDoc = async (id: string) => {
+    setProblem(null);
+    try {
+      const doc = await backend.libraryDoc(id);
+      if (!doc) setProblem("That document isn't here any more.");
+      else if (doc.type === NOTE) {
+        setNote(id);
+        setPlace({ at: "notes" });
+      } else if (LIBRARY_TYPES.includes(doc.type)) {
+        setPlace({ at: "library", section: sectionOf(doc), within: null, doc });
+      } else {
+        show({ kind: "anytime" });
+        setSelected(id);
+      }
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  };
+  const add = async () => {
+    const data = newTodo(entry, view, today, orderAfter(s.todos));
+    if (!data) return;
+    const doc = await s.create(TODO, data);
+    if (doc) {
+      setEntry("");
+      // On a phone it would cover the list, and the next to-do to add.
+      if (!phone) setSelected(doc.id);
+    }
+  };
+  const done = (t: Todo, isDone: boolean) => {
+    void s.update(t.id, completedPatch(isDone, now()));
+  };
+  const newProject = async () => {
+    const doc = await s.create(PROJECT, { title: "", notes: "", order: orderAfter(s.projects) });
+    if (doc) show({ kind: "project", id: doc.id });
+  };
+
+  const syncBar = (
+    <SyncBar sync={sync} now={now()} onJoin={() => setJoining(true)} onSync={() => void backend.syncNow()} />
+  );
+
+  return (
+    <div className={phone ? "app phone" : "app"}>
+      {(!phone || browsing) && (
+        <Sidebar
+          view={inTodos ? view : null}
+          onView={show}
+          notes={shown.at === "notes"}
+          onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
+          devices={shown.at === "devices"}
+          onDevices={hasDevices ? () => setPlace({ at: "devices" }) : undefined}
+          section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
+          onSection={hasLibrary ? showSection : undefined}
+          sending={
+            canSend
+              ? { open: () => setPlace({ at: "send" }), current: shown.at === "send", count: sending.waiting }
+              : undefined
+          }
+          todos={s.todos}
+          projects={s.projects}
+          areas={s.areas}
+          today={today}
+          onNewProject={() => void newProject()}
+        />
+      )}
+      {shown.at === "notes" && (
+        <Notes {...notes} selected={note} onSelect={setNote} now={now()}>
+          {syncBar}
+        </Notes>
+      )}
+      {shown.at === "library" && (
+        <Library
+          key={`${shown.section} ${shown.within ?? ""}`}
+          backend={backend}
+          section={shown.section}
+          within={shown.within}
+          selected={shown.doc}
+          onSelect={(doc) => setPlace({ ...shown, doc })}
+          onOpenGathered={(d) =>
+            setPlace({ at: "library", section: d.type === "Album" ? "photos" : "music", within: d.id, doc: null })
+          }
+          tries={sync?.last?.at ?? 0}
+        >
+          {syncBar}
+        </Library>
+      )}
+      {shown.at === "query" && (
+        <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)}>
+          {syncBar}
+        </Query>
+      )}
+      {shown.at === "devices" && control.status && (
+        <Devices control={control} status={control.status} onJoin={() => setJoining(true)}>
+          {syncBar}
+        </Devices>
+      )}
+      {shown.at === "send" && (
+        <SendFiles sending={sending} joined={sync?.joined ?? true}>
+          {syncBar}
+        </SendFiles>
+      )}
+      {canSend && sending.over && (
+        <div className="drop-here">
+          <p>
+            <Send size={28} aria-hidden /> Drop to send to your Ideal OS device
+          </p>
+        </div>
+      )}
+      <main className="main" hidden={!inTodos || (phone && browsing)} inert={phone && selectedTodo !== null}>
+        {phone && (
+          <Button className="back-button" onPress={() => setBrowsing(true)}>
+            <ChevronLeft size={22} aria-hidden /> Lists
+          </Button>
+        )}
+        <header className="main-header">
+          {project ? (
+            <TextField
+              aria-label="Project name"
+              key={project.id}
+              defaultValue={project.title}
+              onBlur={(e) => {
+                const t = (e.target as HTMLInputElement).value.trim();
+                if (t !== project.title) void s.update(project.id, { title: t });
+              }}
+            >
+              <Input className="title-input" placeholder="New Project" />
+            </TextField>
+          ) : (
+            <h1>{title}</h1>
+          )}
+        </header>
+        {view.kind !== "logbook" && (
+          <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
+            <Input
+              placeholder={phone ? "New To-Do" : "New To-Do (Enter to add; #tags work)"}
+              enterKeyHint="done"
+              onKeyDown={(e) => e.key === "Enter" && void add()}
+            />
+          </TextField>
+        )}
+        {s.error && (
+          <p className="error" role="alert">
+            {s.error} <Button onPress={s.clearError}>Dismiss</Button>
+          </p>
+        )}
+        {s.loaded && (
+          <TodoList
+            view={view}
+            title={title}
+            todos={s.todos}
+            projects={s.projects}
+            today={today}
+            selected={selected}
+            onSelect={setSelected}
+            onOpenProject={(id) => show({ kind: "project", id })}
+            onDone={done}
+          />
+        )}
+        {syncBar}
+      </main>
+      {selectedTodo && inTodos && (
+        <Detail
+          key={selectedTodo.id}
+          todo={selectedTodo}
+          projects={s.projects}
+          today={today}
+          backTo={phone ? title : undefined}
+          onChange={(patch, base) => void s.update(selectedTodo.id, patch, base)}
+          onDelete={() => {
+            setSelected(null);
+            void s.remove(selectedTodo.id);
+          }}
+          onClose={() => setSelected(null)}
+        />
+      )}
+      <JoinDialog backend={backend} isOpen={joining} onClose={() => setJoining(false)} />
+    </div>
+  );
+}

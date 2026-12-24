@@ -74,6 +74,9 @@ fn jellyfin(method: &str, path: &str, old: bool) -> (u16, String) {
             r#"{"Items":[{"Id":"m1","Name":"A Film","Type":"Movie","ImageTags":{"Primary":"t1"}}],"TotalRecordCount":1}"#
                 .into(),
         ),
+        ("GET", "/Shows/NextUp") => {
+            (200, r#"{"Items":[{"Id":"e2","Name":"Two","Type":"Episode"}],"TotalRecordCount":1}"#.into())
+        }
         ("GET", "/Items/m1/Images/Primary") => (200, "\u{ff}".into()),
         ("POST", "/Sessions/Logout") => (204, String::new()),
         _ => (404, String::new()),
@@ -98,6 +101,7 @@ fn it_signs_in_and_reads_a_library() {
     assert_eq!((page.items[0].name.as_deref(), page.total_record_count), (Some("A Film"), 1));
     http.poster(&s, "m1", "t1", 480).unwrap();
     http.logout(&s).unwrap();
+    assert_eq!(http.next_up(&s).unwrap()[0].id, "e2");
 
     let heard = heard.lock().unwrap();
     let (_, _, auth, body) = &heard[1];
@@ -117,6 +121,7 @@ fn it_signs_in_and_reads_a_library() {
     assert!(path.contains("StartIndex=0&Limit=50"), "{path}");
     assert_eq!(heard[4].1, "/Items/m1/Images/Primary?tag=t1&fillHeight=480&quality=85&format=Jpg");
     assert_eq!(heard[5].1, "/Sessions/Logout");
+    assert!(heard[6].1.starts_with("/Shows/NextUp?userId=u1&"), "{}", heard[6].1);
 }
 
 #[test]

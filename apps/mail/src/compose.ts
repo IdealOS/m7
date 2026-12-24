@@ -1,70 +1,124 @@
-// The composer: a dialog for a new message, a reply or a forward. It edits a
+// The composer: a window for a new message, a reply or a forward. It edits a
 // draft; Send puts it in the outbox (an `Email` document maild sends), and the
-// dialog closes. The thread shows it as sending until Gmail has it.
+// window closes. The thread shows it as sending until Gmail has it. Closing a
+// window with something written in it asks first. A picture or files pasted
+// anywhere in it (Command-V or Edit ▸ Paste) are sent with it, as attachments.
 
-import { button, dialog, each, hstack, label, signal, textArea, textControl, textField, vstack, type UiNode } from "@idealos/sdk";
-import type { Draft } from "./mail.ts";
+import style from "./style.css";
+import {
+  button,
+  dialog,
+  each,
+  hstack,
+  icon,
+  label,
+  openWindow,
+  signal,
+  textArea,
+  textControl,
+  textField,
+  untrack,
+  vstack,
+  type AppWindow,
+  type PasteEvent,
+  type UiNode,
+} from "@idealos/sdk";
+import { edited, pastedFiles, sizeText, type Draft } from "./mail.ts";
 
 export interface ComposeProps {
-  draft: () => Draft | null;
-  setDraft: (d: Draft | null) => void;
+  /** The message to start from. */
+  draft: Draft;
   /** Put the draft in the outbox: what's wrong with it, or "" once it's there. */
   send: (d: Draft) => Promise<string>;
+  /** Start another new message (the new-document action). */
+  another: () => void;
 }
 
-export function composer(props: ComposeProps): UiNode {
-  const close = () => props.setDraft(null);
-  return dialog(
-    { hidden: () => props.draft() === null, onCancel: close, gap: 10, padding: 20, w: 640 },
-    // Built afresh for each draft, so its fields start from it.
-    each(
-      () => (props.draft() ? [props.draft()!.title + (props.draft()!.replyTo ?? "")] : []),
-      (k) => k,
-      () => form(props, close),
+export async function openComposer(props: ComposeProps): Promise<void> {
+  const [draft, setDraft] = signal(props.draft);
+  const [asking, setAsking] = signal(false);
+  let win: AppWindow | undefined;
+  const close = () => win?.close();
+  /** Close it, or ask first if that would lose something. Whether it may close now. */
+  const mayClose = () => {
+    if (!untrack(() => edited(draft(), props.draft))) return true;
+    setAsking(true);
+    return false;
+  };
+  const cancel = () => {
+    if (mayClose()) close();
+  };
+  win = await openWindow({ title: props.draft.title, width: 660, height: 520, style, onClose: mayClose, actions: [{ id: "new-document", label: "New Mail", run: props.another }] }, () =>
+    vstack(
+      { grow: 1 },
+      form(),
+      dialog(
+        { hidden: () => !asking(), gap: 14, padding: 20, w: 340, onCancel: () => setAsking(false) },
+        label({ text: "Discard this message?", size: 17, weight: "bold" }),
+        label({ text: "It hasn't been sent, and what you wrote isn't kept." }),
+        hstack(
+          { gap: 8, justify: "end" },
+          button({ label: "Discard", onClick: close }),
+          button({ label: "Keep writing", class: "primary", onClick: () => setAsking(false) }),
+        ),
+      ),
     ),
   );
-}
 
-function form(props: ComposeProps, close: () => void): UiNode {
-  const edit = (patch: Partial<Draft>) => {
-    const d = props.draft();
-    if (d) props.setDraft({ ...d, ...patch });
-  };
-  const [problem, setProblem] = signal("");
-  const [sending, setSending] = signal(false);
-  const send = () => {
-    const d = props.draft();
-    if (!d || sending()) return;
-    setSending(true);
-    void props.send(d).then((wrong) => {
-      setSending(false);
-      if (wrong) setProblem(wrong);
-      else close();
-    });
-  };
-  // A new message starts in To; a reply in the text, above the quote.
-  const to = textControl();
-  const body = textControl();
-  setTimeout(() => {
-    if (props.draft()?.replyTo) {
-      body.focus();
-      body.select(0);
-    } else to.focus();
-  }, 0);
+  function form(): UiNode {
+    const edit = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+    const [problem, setProblem] = signal("");
+    const [sending, setSending] = signal(false);
+    const send = () => {
+      if (sending()) return;
+      setSending(true);
+      void props.send(draft()).then((wrong) => {
+        setSending(false);
+        if (wrong) setProblem(wrong);
+        else close();
+      });
+    };
+    // A new message starts in To; a reply in the text, above the quote.
+    const to = textControl();
+    const body = textControl();
+    setTimeout(() => {
+      if (props.draft.replyTo) {
+        body.focus();
+        body.select(0);
+      } else to.focus();
+    }, 0);
 
-  const row = (text: string, field: UiNode) => hstack({ gap: 10, align: "center" }, label({ text, w: 60, color: "$muted" }), field);
-  return vstack(
-    { gap: 10 },
-    label({ text: () => props.draft()?.title ?? "", size: 18, weight: "bold" }),
-    row("To", textField({ control: to, value: () => props.draft()?.to ?? "", onChange: (v) => edit({ to: v }), grow: 1 })),
-    row("Cc", textField({ value: () => props.draft()?.cc ?? "", onChange: (v) => edit({ cc: v }), grow: 1 })),
-    row("Subject", textField({ value: () => props.draft()?.subject ?? "", onChange: (v) => edit({ subject: v }), grow: 1 })),
-    textArea({ control: body, value: () => props.draft()?.text ?? "", onChange: (v) => edit({ text: v }), h: 320 }),
-    label({ text: problem, class: "err", hidden: () => problem() === "" }),
-    hstack(
-      { gap: 8, justify: "end" },
-      button({ label: "Cancel", onClick: close }),
-      button({ icon: "send", label: () => (sending() ? "Sending…" : "Send"), class: "primary", onClick: send }),
-    ),
-  );
+    // Text a field pastes itself; a picture or files come here, wherever the focus is.
+    const paste = (e: PasteEvent) => {
+      const added = pastedFiles(e, draft().attachments ?? []);
+      if (added.length > 0) edit({ attachments: [...(draft().attachments ?? []), ...added] });
+    };
+    const unattach = (index: number) => edit({ attachments: (draft().attachments ?? []).filter((_, i) => i !== index) });
+    const row = (text: string, field: UiNode) => hstack({ gap: 10, align: "center" }, label({ text, w: 60, color: "$muted" }), field);
+    return vstack(
+      { gap: 10, grow: 1, padding: 16, onPaste: paste },
+      row("To", textField({ control: to, value: () => draft().to, onChange: (v) => edit({ to: v }), grow: 1 })),
+      row("Cc", textField({ value: () => draft().cc, onChange: (v) => edit({ cc: v }), grow: 1 })),
+      row("Subject", textField({ value: () => draft().subject, onChange: (v) => edit({ subject: v }), grow: 1 })),
+      textArea({ control: body, value: () => draft().text, onChange: (v) => edit({ text: v }), grow: 1 }),
+      each(
+        () => (draft().attachments ?? []).map((f, index) => ({ ...f, index })),
+        (f) => `${f.index} ${f.blob}`,
+        (f) =>
+          hstack(
+            { gap: 6, align: "center", class: "attachment" },
+            icon({ name: "paperclip", color: "$muted" }),
+            label({ text: () => (f().size === undefined ? f().name : `${f().name}  ${sizeText(f().size!)}`), size: 12, grow: 1 }),
+            button({ icon: "x", label: "Remove", class: "flat", onClick: () => unattach(f().index) }),
+          ),
+        { gap: 4 },
+      ),
+      label({ text: problem, class: "err", hidden: () => problem() === "" }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: cancel }),
+        button({ icon: "send", label: () => (sending() ? "Sending…" : "Send"), class: "primary", onClick: send }),
+      ),
+    );
+  }
 }

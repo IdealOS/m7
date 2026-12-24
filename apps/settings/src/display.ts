@@ -4,6 +4,8 @@
 /** Whether window title bars are candy canes (red and white stripes). Off with no
  * document. */
 export const CANDY_CANE_KEY = "appearance.candy_cane_title_bars";
+/** Whether the desktop's Apps menu opens as a pie menu rather than a list; off without it. */
+export const PIE_MENU_KEY = "desktop.pie_menu";
 
 /** Whether app windows cast a soft shadow. */
 export const WINDOW_SHADOWS_KEY = "display.window_shadows";
@@ -13,6 +15,52 @@ export const WINDOW_SHADOWS_KEY = "display.window_shadows";
  * document (the default), otherwise only for the value `true`.
  */
 export function shadowsOn(doc: { data: { value?: unknown } } | undefined): boolean {
+  return doc === undefined || doc.data.value === true;
+}
+
+/** How windows minimize into their entry in the top bar, and grow back out. */
+export const MINIMIZE_EFFECT_KEY = "appearance.minimize_effect";
+
+/** The choices, as the setting stores them and as they read. */
+export const MINIMIZE_CHOICES: readonly (readonly ["scale" | "genie", string])[] = [
+  ["scale", "Scale"],
+  ["genie", "Genie"],
+];
+
+/** The effect the compositor uses for a setting's value: Genie only for
+ * `"genie"`, Scale for anything else (no document too). */
+export function minimizeEffect(value: unknown): "scale" | "genie" {
+  return value === "genie" ? "genie" : "scale";
+}
+
+/** Whether the compositor corrects sRGB's colours for the monitor's own. Off with no
+ * document; on only for the value `true`. */
+export const COLOR_CORRECTION_KEY = "display.color_correction";
+
+/** What to say of the correction for monitor `name`, which it does something for or not. */
+export function correctionNote(name: string, correctable: boolean): string {
+  return correctable
+    ? `Shows colours as they were meant on the ${name}, going by what it says of itself. Moving windows and playing video take more work with this on.`
+    : `The ${name} says its colours are already close to what apps draw in, so there's nothing to correct.`;
+}
+
+/** Whether the compositor overlaps the next frame's CPU work with this one's GPU
+ * work (flipping to a frame once it's submitted). On with no document; with one, on
+ * only for the value `true`, as the compositor reads it. */
+export const GPU_OVERLAP_KEY = "display.gpu_overlap";
+
+/** Whether the overlap is on, by its setting's document. */
+export function gpuOverlapOn(doc: { data: { value?: unknown } } | undefined): boolean {
+  return doc === undefined || doc.data.value === true;
+}
+
+/** Whether the compositor shows the desktop background on a display layer of its
+ * own, under the windows, so frames needn't draw it. On with no document; with one,
+ * on only for the value `true`, as the compositor reads it. */
+export const BACKGROUND_PLANE_KEY = "display.background_plane";
+
+/** Whether the background plane is on, by its setting's document. */
+export function backgroundPlaneOn(doc: { data: { value?: unknown } } | undefined): boolean {
   return doc === undefined || doc.data.value === true;
 }
 

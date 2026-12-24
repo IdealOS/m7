@@ -70,10 +70,12 @@ async fn documents_round_trip_over_the_bus() {
     )
     .unwrap();
     assert_eq!(found.docs.len(), 1);
-    let hits: DocsResult =
-        serde_json::from_value(call(&c, "search", json!({"text": "hi", "type": "Note"})).await.unwrap())
-            .unwrap();
-    assert_eq!(hits.docs[0].id, created.id);
+    let search = json!({"text": "hi", "type": "Note", "fields": ["n"]});
+    let hits: protocol::db::SearchResult =
+        serde_json::from_value(call(&c, "search", search).await.unwrap()).unwrap();
+    let hit = &hits.docs[0];
+    assert_eq!((&hit.id, hit.title.as_deref()), (&created.id, Some("hi")));
+    assert_eq!(Value::Object(hit.data.clone()), json!({"n": 2}), "only the fields asked for");
 
     let deleted = call(&c, "delete", json!({"id": created.id})).await.unwrap();
     let gone = call(&c, "get", json!({"id": created.id})).await.unwrap_err();
@@ -274,6 +276,47 @@ async fn live_queries_over_the_bus() {
     assert_eq!(doc(call(&c, "get", json!({"id": first.id})).await.unwrap()).data["done"], true);
 }
 
+/// A lone write shows up without waiting for others ([`dbd::BATCH`]); a burst comes in
+/// a few parts, the last of them with its last write.
+#[tokio::test]
+async fn a_lone_write_shows_at_once_and_a_burst_in_few_parts() {
+    use protocol::db::WatchEvent;
+    use std::time::Instant;
+    let s = Setup::start("lone-write").await;
+    let (c, writer) = (s.client().await, s.client().await);
+    let one = doc(call(&writer, "create", json!({"type": "Task", "data": {"n": 0}})).await.unwrap());
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Task"})).await.unwrap();
+    next_part(&mut live).await;
+    let n_of = |event: WatchEvent| {
+        let WatchEvent::Diff { changed, .. } = event else { panic!("not a diff") };
+        changed.last().expect("a change").data["n"].as_u64().unwrap()
+    };
+
+    // The quickest of them, so a busy machine doesn't matter: waiting would hold up all.
+    let mut quickest = std::time::Duration::MAX;
+    for n in 1..=20 {
+        tokio::time::sleep(dbd::BATCH * 2).await;
+        let sent = Instant::now();
+        let patch = json!({"id": one.id, "patch": {"n": n}});
+        let (_, part) = tokio::join!(call(&writer, "update", patch), next_part(&mut live));
+        quickest = quickest.min(sent.elapsed());
+        assert_eq!(n_of(part), n);
+    }
+    assert!(quickest < dbd::BATCH, "{quickest:?}");
+
+    tokio::time::sleep(dbd::BATCH * 2).await;
+    let started = Instant::now();
+    for n in 21..=70 {
+        call(&writer, "update", json!({"id": one.id, "patch": {"n": n}})).await.unwrap();
+    }
+    let mut parts = 1;
+    while n_of(next_part(&mut live).await) != 70 {
+        parts += 1;
+    }
+    let most = started.elapsed().as_millis() / dbd::BATCH.as_millis() + 2;
+    assert!(parts <= most, "{parts} parts, at most {most} expected");
+}
+
 /// A live query whose result is bigger than a bus message used to end with
 /// `limit_exceeded` before its first part (the Mail app on a real mailbox: 10,000
 /// threads are about 6 MB). It now comes in parts, all but the last marked `more`.
@@ -319,37 +362,33 @@ async fn a_live_query_bigger_than_a_bus_message_comes_in_parts() {
     assert_eq!(added, vec![last]);
 }
 
+/// A query whose answer is over what a bus message holds is refused with how to ask
+/// for less, as it was once all of it had been read and parsed, and dbd goes on.
 #[tokio::test]
-async fn snapshots_restore_over_the_bus_and_live_queries_follow() {
-    use protocol::db::{RestoreResult, SnapshotInfo, SnapshotsResult, WatchEvent};
-    let s = Setup::start("snap").await;
+async fn a_query_bigger_than_a_bus_message_says_to_ask_for_less() {
+    let s = Setup::start("bigquery").await;
     let c = s.client().await;
-    let d = doc(call(&c, "create", json!({"type": "Note", "data": {"v": 1}})).await.unwrap());
-    let first: SnapshotInfo =
-        serde_json::from_value(call(&c, "snapshot", Value::Null).await.unwrap()).unwrap();
-    call(&c, "update", json!({"id": d.id, "patch": {"v": 2}})).await.unwrap();
-    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
-    let WatchEvent::Initial { docs, .. } = next_part(&mut live).await else { panic!() };
-    assert_eq!(docs[0].data["v"], 2);
-
-    let list: SnapshotsResult =
-        serde_json::from_value(call(&c, "snapshots", Value::Null).await.unwrap()).unwrap();
-    // The startup snapshot (if dbd took one before the first write) and ours.
-    assert!(list.snapshots.iter().any(|x| x == &first));
-    let restored: RestoreResult =
-        serde_json::from_value(call(&c, "restore", json!({"name": first.name})).await.unwrap()).unwrap();
-    assert_eq!(doc(call(&c, "get", json!({"id": d.id})).await.unwrap()).data["v"], 1);
-    // The live query sees the restored state.
-    let WatchEvent::Diff { changed, .. } = next_part(&mut live).await else { panic!() };
-    assert_eq!(changed[0].data["v"], 1);
-    // And the restore can be undone.
-    call(&c, "restore", json!({"name": restored.saved.name})).await.unwrap();
-    assert_eq!(doc(call(&c, "get", json!({"id": d.id})).await.unwrap()).data["v"], 2);
-    assert_eq!(call(&c, "restore", json!({"name": "../test.db"})).await.unwrap_err().code(), "bad_request");
-    assert_eq!(
-        call(&c, "restore", json!({"name": "snapshot-1-1.db"})).await.unwrap_err().code(),
-        code::NOT_FOUND
-    );
+    let text = "x".repeat(100_000);
+    for n in 0..50 {
+        call(&c, "create", json!({"type": "Note", "data": {"n": n, "text": text}})).await.unwrap();
+    }
+    let all = json!({"type": "Note", "limit": 1000});
+    let e = call(&c, "query", all.clone()).await.unwrap_err();
+    assert_eq!(e.code(), "limit_exceeded");
+    assert!(e.to_string().contains("`fields`"), "{e}");
+    let mut some = all.clone();
+    some["fields"] = json!(["n"]);
+    let found: DocsResult = serde_json::from_value(call(&c, "query", some).await.unwrap()).unwrap();
+    assert_eq!(found.docs.len(), 50);
+    // Up to the limit, it's answered whole.
+    let mut found = Vec::new();
+    for offset in [0, 40] {
+        let page = json!({"type": "Note", "limit": 40, "offset": offset});
+        let page: DocsResult = serde_json::from_value(call(&c, "query", page).await.unwrap()).unwrap();
+        found.extend(page.docs);
+    }
+    assert_eq!(found.len(), 50);
+    assert!(found.iter().all(|d| d.data["text"] == text));
 }
 
 /// A file with `text` in it, unlinked, as a descriptor.
@@ -473,6 +512,175 @@ async fn pinning_and_compacting_over_the_bus() {
 }
 
 #[tokio::test]
+async fn compacting_keeps_the_desktop_backgrounds_pictures_however_the_settings_name_them() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let old = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+        - 2 * DAY_MS;
+    let mut hashes = Vec::new();
+    let open = |db: &std::path::Path| {
+        let mut store = db::Store::open(db).unwrap();
+        let blobs = db::Blobs::new(db.with_file_name("blobs")).unwrap();
+        for bytes in ["day", "night", "photo", "unused"] {
+            let (hash, size) = blobs.write(&mut bytes.as_bytes(), 1000).unwrap();
+            store.add_blob(&hash, size).unwrap();
+            let sql = "UPDATE blobs SET created = ?2 WHERE hash = ?1";
+            store.connection().execute(sql, rusqlite::params![hash, old]).unwrap();
+            hashes.push(hash);
+        }
+        store
+    };
+    let s = Setup::start_with("backgrounds", open).await;
+    let [day, night, photo, unused] = hashes.try_into().unwrap();
+    let c = s.client().await;
+    let set = async |key: &str, value: Value| {
+        let data = json!({"key": key, "value": value});
+        doc(call(&c, "create", json!({"type": "Setting", "data": data})).await.unwrap()).id
+    };
+    // As older settings have them: bare hashes, in either case, and one whose blob
+    // is gone already. And one map as a reference.
+    let gone = "ab".repeat(32);
+    let maps = set("desktop.globe_maps", json!({"day": day.to_uppercase(), "night": {"$blob": night}})).await;
+    let background =
+        set("desktop.background", json!({"kind": "photo", "blob": photo, "day": gone, "fit": "cover"})).await;
+    let other = set("other", json!({"blob": unused})).await;
+
+    for _ in 0..2 {
+        call(&c, "compact", Value::Null).await.unwrap();
+        for hash in [&day, &night, &photo] {
+            assert!(call(&c, "blob_info", json!({"hash": hash})).await.is_ok(), "{hash} was kept");
+        }
+        assert!(call(&c, "blob_info", json!({"hash": unused})).await.is_err(), "nothing used it");
+        let value =
+            async |id: &str| doc(call(&c, "get", json!({"id": id})).await.unwrap()).data["value"].clone();
+        assert_eq!(value(&maps).await, json!({"day": {"$blob": day}, "night": {"$blob": night}}));
+        assert_eq!(
+            value(&background).await,
+            json!({"kind": "photo", "blob": {"$blob": photo}, "day": gone, "fit": "cover"})
+        );
+        assert_eq!(value(&other).await, json!({"blob": unused}), "only the background's settings");
+    }
+}
+
+#[tokio::test]
+async fn compacting_erases_mail_and_clips_deleted_over_a_week_ago() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    // More than one batch of old deleted mail, one label deleted a day ago, and a
+    // note as old as the mail.
+    let mut labels = Vec::new();
+    let (mut fresh, mut note, mut clip) = (String::new(), String::new(), String::new());
+    let open = |db: &std::path::Path| {
+        let mut store = db::Store::open(db).unwrap();
+        let mut make = |doc_type: &str, data: Value, deleted: i64| {
+            let id = store.create(doc_type, data.as_object().unwrap(), "t").unwrap().id;
+            store.delete(&id, "t").unwrap();
+            let sql = "UPDATE documents SET deleted = ?2 WHERE id = ?1";
+            store.connection().execute(sql, rusqlite::params![id, deleted]).unwrap();
+            id
+        };
+        for n in 0..dbd::PURGE_BATCH + 5 {
+            let data = json!({"gmailId": format!("L{n}"), "name": format!("Label {n}"), "kind": "user"});
+            labels.push(make("Label", data, now - 8 * DAY_MS));
+        }
+        fresh = make("Label", json!({"gmailId": "F", "name": "Fresh", "kind": "user"}), now - DAY_MS);
+        // Not last: the newest row always stays.
+        clip = make("Clip", json!({"text": "copied"}), now - 8 * DAY_MS);
+        note = make("Note", json!({"text": "mine"}), now - 8 * DAY_MS);
+        store
+    };
+    let s = Setup::start_with("purge", open).await;
+    let c = s.client().await;
+    call(&c, "compact", Value::Null).await.unwrap();
+    for id in labels.iter().chain([&clip]) {
+        let err = call(&c, "history", json!({"id": id})).await.unwrap_err();
+        assert_eq!(err.code(), code::NOT_FOUND);
+    }
+    for id in [&fresh, &note] {
+        assert!(call(&c, "history", json!({"id": id})).await.is_ok(), "can still be brought back");
+    }
+}
+
+#[tokio::test]
+async fn going_back_to_a_restore_point_over_the_bus() {
+    let s = Setup::start("points").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await.unwrap());
+    let first =
+        call(&c, "take_restore_point", Value::Null).await.unwrap()["taken"]["taken"].as_i64().unwrap();
+    assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "nothing changed");
+
+    call(&c, "update", json!({"id": note.id, "patch": {"n": 2}})).await.unwrap();
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
+    next_part(&mut live).await;
+    let done = call(&c, "go_back", json!({"taken": first})).await.unwrap();
+    assert_eq!((&done["changed"], &done["brought_back"], &done["same"]), (&json!(1), &json!(0), &json!(0)));
+    next_part(&mut live).await;
+    let data = doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data;
+    assert_eq!(data["n"], 1);
+    // What was there before has a point of its own, and the way back is an undo.
+    let list = call(&c, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(list["points"].as_array().unwrap().len(), 2);
+    assert_eq!(list["points"][1]["taken"], first);
+    call(&c, "undo", json!({"change_set": done["change_set"]})).await.unwrap();
+    assert_eq!(doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data["n"], 2);
+    let err = call(&c, "go_back", json!({"taken": 5})).await.unwrap_err();
+    assert_eq!(err.code(), code::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn erasing_frees_the_files_and_live_queries_drop_the_documents() {
+    let s = Setup::start("erase").await;
+    let c = s.client().await;
+    let file = file_with(&s.dir, b"a long song");
+    let put = c.request_with(SERVICE, "put_blob", Value::Null, vec![file], None).await.unwrap();
+    let hash = put.result["hash"].as_str().unwrap().to_owned();
+    let path = s.dir.join("blobs").join(&hash[..2]).join(&hash[2..]);
+    let song = json!({"type": "Song", "data": {"audio": {"$blob": hash}}});
+    let song = doc(call(&c, "create", song).await.unwrap()).id;
+    call(&c, "take_restore_point", Value::Null).await.unwrap();
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Song"})).await.unwrap();
+    next_part(&mut live).await;
+
+    let would = call(&c, "erase", json!({"ids": [song], "dry_run": true})).await.unwrap();
+    assert_eq!((&would["blobs"], &would["blob_bytes"]), (&json!(1), &json!(11)));
+    assert!(path.exists() && call(&c, "get", json!({"id": song})).await.is_ok());
+
+    assert_eq!(call(&c, "erase", json!({"ids": [song]})).await.unwrap(), would);
+    assert!(!path.exists());
+    let protocol::db::WatchEvent::Diff { removed, .. } = next_part(&mut live).await else {
+        panic!("not a diff")
+    };
+    assert_eq!(removed, std::slice::from_ref(&song));
+    let points = call(&c, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(points["points"][0]["docs"], 0, "the restore point forgot it");
+    let e = call(&c, "erase", json!({"ids": [song]})).await.unwrap_err();
+    assert_eq!(e.code(), code::NOT_FOUND);
+    let many = vec!["x"; protocol::db::MAX_ERASE + 1];
+    assert_eq!(call(&c, "erase", json!({"ids": many})).await.unwrap_err().code(), "bad_request");
+}
+
+#[tokio::test]
+async fn without_restore_points_none_are_taken() {
+    let s = Setup::start_with("nopoints", |db| db::Store::open(db).unwrap()).await;
+    // A second dbd on its own bus, configured like `--no-restore-points`.
+    let socket = s.dir.join("bus2.sock");
+    let own = s.dir.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    let db = own.join("other.db");
+    tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+    let service = Client::connect(&socket).await.unwrap();
+    service.claim(SERVICE).await.unwrap();
+    let config = dbd::Config { points: None, ..dbd::Config::beside(&db) };
+    tokio::spawn(dbd::serve(service, db::Store::open(&db).unwrap(), config));
+    let c = Client::connect(&socket).await.unwrap();
+
+    call(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await.unwrap();
+    assert!(call(&c, "take_restore_point", Value::Null).await.is_err());
+    assert!(call(&c, "restore_points", Value::Null).await.is_err());
+    assert!(!own.join("points").exists(), "no points folder is made");
+}
+
+#[tokio::test]
 async fn trimming_and_vacuuming_over_the_bus() {
     let s = Setup::start("trim").await;
     let c = s.client().await;
@@ -549,7 +757,7 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     let (n, got) = send(ca.clone(), cb.clone()).await;
     assert_eq!(n, 1, "only the to-do goes");
     assert_eq!(got, json!({"changed": 1, "unchanged": 0, "ignored": 0, "skipped": []}));
-    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()).data, todo.data);
+    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()), todo);
     // Marked sent: nothing more to go.
     assert_eq!(send(ca.clone(), cb.clone()).await.0, 0);
 
@@ -571,4 +779,90 @@ async fn sync_methods_carry_changes_between_two_dbds() {
     assert_eq!((got["ignored"].clone(), got["skipped"].as_array().unwrap().len()), (json!(1), 1));
     let bad = call(&ca, "sync_sent", json!({"ids": ["x"], "versions": [], "through": 0})).await.unwrap_err();
     assert_eq!(bad.code(), "bad_request");
+}
+
+/// Counts until dbd gives up on it, a few seconds later.
+const SLOW_READ: &str =
+    "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n";
+
+#[tokio::test]
+async fn a_slow_read_holds_up_neither_reads_nor_writes() {
+    let s = Setup::start("slow-read").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    let slow = call(&c, "sql", json!({"sql": SLOW_READ}));
+    let quick = async {
+        for n in 1..20 {
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+            assert_eq!(doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data["n"], n);
+            let found = call(&c, "query", json!({"type": "Note", "where": {"n": n}})).await.unwrap();
+            assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+        }
+    };
+    tokio::select! {
+        biased;
+        r = slow => panic!("the slow read ended first: {r:?}"),
+        () = quick => {}
+    }
+}
+
+#[tokio::test]
+async fn a_read_sees_the_writes_sent_before_it_answered_or_not() {
+    let s = Setup::start("read-after").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..100 {
+        // Both are sent before either is answered, in this order.
+        let (written, read) = tokio::join!(
+            biased;
+            call(&c, "update", json!({"id": note.id, "patch": {"n": n}})),
+            call(&c, "get", json!({"id": note.id})),
+        );
+        written.unwrap();
+        assert_eq!(doc(read.unwrap()).data["n"], n);
+    }
+}
+
+#[tokio::test]
+async fn vacuuming_waits_for_reads_and_they_go_on_after() {
+    let s = Setup::start("vacuum-reads").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 0}})).await.unwrap());
+    for n in 1..5 {
+        // Every reader has a connection open, and may be reading.
+        let get = || call(&c, "get", json!({"id": note.id}));
+        let (.., vacuumed) =
+            tokio::join!(get(), call(&c, "types", json!({})), get(), get(), call(&c, "vacuum", json!({})));
+        vacuumed.unwrap();
+        call(&c, "update", json!({"id": note.id, "patch": {"n": n}})).await.unwrap();
+        assert_eq!(doc(get().await.unwrap()).data["n"], n, "not the file from before");
+        assert_eq!(call(&c, "types", json!({})).await.unwrap(), json!({"types": {"Note": 1}}));
+    }
+}
+
+#[tokio::test]
+async fn bodies_move_in_the_background_and_back_and_the_file_can_be_compacted_after() {
+    let s = Setup::start("bodies").await;
+    let c = s.client().await;
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        let data = json!({"from": {"address": "a@example.com"}, "date": n, "text": format!("words {n} ").repeat(500)});
+        ids.push(doc(call(&c, "create", json!({"type": "Email", "data": data})).await.unwrap()).id);
+    }
+    assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": false}));
+    for apart in [true, false, true] {
+        let now = call(&c, "bodies", json!({"apart": apart})).await.unwrap();
+        assert_eq!(now["apart"], apart);
+        while call(&c, "bodies", json!({})).await.unwrap().get("left").is_some() {
+            let got = doc(call(&c, "get", json!({"id": ids[29]})).await.unwrap());
+            assert!(got.data["text"].as_str().unwrap().starts_with("words 29"));
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(call(&c, "bodies", json!({})).await.unwrap(), json!({"apart": apart}));
+    }
+    call(&c, "vacuum", Value::Null).await.unwrap();
+    let found =
+        call(&c, "query", json!({"type": "Email", "where": {"date": {"$lt": 3}}, "fields": ["text"]}));
+    assert_eq!(found.await.unwrap()["docs"].as_array().unwrap().len(), 3);
+    assert!(call(&c, "bodies", json!({"apart": "yes"})).await.is_err());
 }

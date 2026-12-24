@@ -27,6 +27,11 @@ async fn start(dir: &Path, files: &Path) -> Client {
 
 /// The same, with `reader` reading music and pictures.
 async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
+    start_full(dir, files, reader, None).await
+}
+
+/// The same, looking album covers up at `covers`.
+async fn start_full(dir: &Path, files: &Path, reader: PathBuf, covers: Option<String>) -> Client {
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
     let path = dir.join("idealos.db");
@@ -41,13 +46,21 @@ async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
     tokio::spawn(videod::serve(video_bus, videod::Config { make_source: videod::source::fake::make(4) }));
     let import_bus = Client::connect(&socket).await.unwrap();
     import_bus.claim(protocol::import::SERVICE).await.unwrap();
+    // The stand-in for iTunes stands in for the archive too.
+    let archive = covers.as_ref().map(|c| {
+        let base = c.trim_end_matches("/search");
+        importd::covers::Archive { search: format!("{base}/archive"), art: format!("{base}/art") }
+    });
     let config = importd::Config {
+        archive,
         mounts: dir.join("mounts"),
         drives: drives::Drives::Dir(files.join("drive")),
         dir_root: Some(files.to_owned()),
         reader,
         // The device is in UTC-8, so a photo's time without an offset is read there.
         zone: importd::photo::Zone::Fixed(-480),
+        covers,
+        cover_pause: Duration::ZERO,
     };
     tokio::spawn(importd::serve(import_bus, config));
     Client::connect(&socket).await.unwrap()
@@ -87,6 +100,12 @@ fn png() -> Vec<u8> {
 /// A second of silent WAV at `path`, tagged (ID3v2) as track `n` of an album
 /// whose cover is `cover`.
 fn tagged_wav(path: &Path, title: &str, n: u32, cover: &[u8]) {
+    wav_of(path, title, "Silence", n, Some(cover));
+}
+
+/// A second of silent WAV at `path`, tagged as track `n` of `album` by The
+/// Testers, with `cover` in it if there is one.
+fn wav_of(path: &Path, title: &str, album: &str, n: u32, cover: Option<&[u8]>) {
     use lofty::config::WriteOptions;
     use lofty::picture::{MimeType, Picture, PictureType};
     use lofty::prelude::*;
@@ -111,11 +130,16 @@ fn tagged_wav(path: &Path, title: &str, n: u32, cover: &[u8]) {
     let mut tag = Tag::new(TagType::Id3v2);
     tag.set_title(title.into());
     tag.set_artist("The Testers".into());
-    tag.set_album("Silence".into());
+    tag.set_album(album.into());
     tag.set_track(n);
-    tag.push_picture(
-        Picture::unchecked(cover.to_vec()).pic_type(PictureType::CoverFront).mime_type(MimeType::Png).build(),
-    );
+    if let Some(cover) = cover {
+        tag.push_picture(
+            Picture::unchecked(cover.to_vec())
+                .pic_type(PictureType::CoverFront)
+                .mime_type(MimeType::Png)
+                .build(),
+        );
+    }
     tag.save_to_path(path, WriteOptions::default()).unwrap();
 }
 
@@ -253,11 +277,10 @@ async fn files_come_in_once_as_documents_and_blobs() {
         pages.iter().all(|p| p.data["document"]["$link"] == readme.id.as_str()),
         "each links to its Document"
     );
-    let found =
-        c.request(protocol::db::SERVICE, "search", json!({"text": "tomatoes", "type": "DocumentText"}));
-    let found: Vec<Doc> = serde_json::from_value(found.await.unwrap()["docs"].clone()).unwrap();
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].data["page"], 2, "search finds the page");
+    let search = json!({"text": "tomatoes", "type": "DocumentText", "fields": ["page"]});
+    let found = c.request(protocol::db::SERVICE, "search", search).await.unwrap();
+    assert_eq!(found["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(found["docs"][0]["data"], json!({"page": 2}), "search finds the page");
     let locked = documents.iter().find(|d| d.data["source"]["path"] == "Papers/locked.pdf").unwrap();
     assert_eq!((locked.data["locked"].clone(), locked.data["title"].clone()), (json!(true), json!("locked")));
     assert!(
@@ -275,6 +298,25 @@ async fn files_come_in_once_as_documents_and_blobs() {
         }
     }
 
+    // Browsing marks what came in, by name and size; a folder, a file that
+    // failed and one of another size aren't.
+    let marked = async |path: &str| -> Vec<String> {
+        let v = call(&c, "browse", json!({"source": source, "path": path})).await.unwrap();
+        let r: BrowseResult = serde_json::from_value(v).unwrap();
+        r.entries.into_iter().filter(|e| e.imported).map(|e| e.name).collect()
+    };
+    assert_eq!(marked("").await, ["cat.png", "readme.pdf", "song.mp3"]);
+    assert_eq!(marked("Notes").await, ["Garden plan.md", "list.txt"]);
+    std::fs::write(files.join("Notes/list.txt"), "milk, eggs").unwrap();
+    assert_eq!(marked("Notes").await, ["Garden plan.md"]);
+    std::fs::write(files.join("Notes/list.txt"), "milk").unwrap();
+    // A document from before sizes were kept: its blob says.
+    let cat = docs(&c, "Image").await.remove(0);
+    let mut origin = cat.data["source"].clone();
+    assert!(origin.as_object_mut().unwrap().remove("size").is_some());
+    let patch = json!({"id": cat.id, "patch": {"source": origin}});
+    c.request(protocol::db::SERVICE, "update", patch).await.unwrap();
+    assert_eq!(marked("").await, ["cat.png", "readme.pdf", "song.mp3"]);
     // Again: everything's there already.
     call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
     let s = finished(&c).await;
@@ -308,6 +350,49 @@ async fn files_come_in_once_as_documents_and_blobs() {
     call(&c, "logout", json!({"host": "127.0.0.1", "user": "test"}))
         .await
         .expect("logging out twice is fine");
+}
+
+/// A song deleted from the library comes in again when its file is imported
+/// again, with its audio and cover: after an erase, which takes them too, and
+/// after a plain delete, which leaves them stored.
+#[tokio::test]
+async fn a_deleted_song_comes_in_again() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-again-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    tagged_wav(&files.join("song.wav"), "Song", 1, &png());
+    let bytes = std::fs::read(files.join("song.wav")).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let import = async || {
+        call(&c, "import", json!({"source": source, "paths": ["song.wav"]})).await.unwrap();
+        let s = finished(&c).await;
+        assert_eq!(s.failed, 0, "{:?}", s.errors);
+        (s.imported, s.skipped)
+    };
+    assert_eq!(import().await, (1, 0));
+    assert_eq!(import().await, (0, 1), "it's in the library, so it's skipped");
+
+    // The erase first: after the delete, the deleted song's history (which can be
+    // undone) needs the same audio, so erasing another copy wouldn't free it.
+    for method in ["erase", "delete"] {
+        let old = docs(&c, "Track").await.remove(0);
+        let audio = old.data["audio"]["$blob"].as_str().unwrap();
+        let params = if method == "delete" { json!({"id": old.id}) } else { json!({"ids": [old.id]}) };
+        c.request(protocol::db::SERVICE, method, params).await.unwrap();
+        assert!(docs(&c, "Track").await.is_empty());
+        let stored = c.request(protocol::db::SERVICE, "blob_info", json!({"hash": audio})).await.is_ok();
+        assert_eq!(stored, method == "delete", "only an erase takes the file");
+
+        assert_eq!(import().await, (1, 0), "imported again after {method}");
+        let tracks = docs(&c, "Track").await;
+        assert_eq!(tracks.len(), 1);
+        let new = &tracks[0];
+        assert_ne!(new.id, old.id);
+        assert_eq!(new.data["title"], "Song");
+        assert_eq!(blob(&c, new.data["audio"]["$blob"].as_str().unwrap()).await, bytes);
+        assert_eq!(blob(&c, new.data["artwork"]["$blob"].as_str().unwrap()).await, png());
+    }
 }
 
 /// A reader that dies on every file fails just the music and pictures; text,
@@ -480,6 +565,70 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     }
 }
 
+/// A WebP or GIF comes in with a JPEG or PNG copy to show (the compositor
+/// decodes neither) and a thumbnail; the original stays its blob. A broken one is
+/// still imported, without a copy, and doesn't stop the rest. Ones imported
+/// before get their copy from `refresh`.
+#[tokio::test]
+async fn webps_and_gifs_get_a_copy_to_show_and_a_refresh_makes_old_ones_one() {
+    use importd::convert::sample;
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-webp-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("beach.webp"), sample::webp(900, 600, |_, _| [20, 120, 220, 255])).unwrap();
+    std::fs::write(files.join("sticker.gif"), sample::gif(40, 40, &[(0, 0, 20, 40, [200, 0, 0])])).unwrap();
+    let mut broken = sample::webp(64, 64, |_, _| [1, 1, 1, 255]);
+    broken.truncate(40);
+    std::fs::write(files.join("broken.webp"), broken).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.failed), (3, 0), "{:?}", s.errors);
+
+    let images = docs(&c, "Image").await;
+    let image = |name: &str| images.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    let beach = image("beach.webp");
+    assert_eq!(
+        (beach["type"].clone(), beach["displayType"].clone()),
+        (json!("image/webp"), json!("image/jpeg"))
+    );
+    assert_eq!((beach["width"].clone(), beach["height"].clone()), (json!(900), json!(600)));
+    assert!(
+        blob(&c, beach["blob"]["$blob"].as_str().unwrap()).await.starts_with(b"RIFF"),
+        "the original kept"
+    );
+    let shown = blob(&c, beach["display"]["$blob"].as_str().expect("a copy")).await;
+    let shown = importd::thumb::decode_jpeg(&shown, 1).unwrap();
+    assert_eq!((shown.width, shown.height), (900, 600));
+    let t =
+        importd::thumb::decode_jpeg(&blob(&c, beach["thumb"]["$blob"].as_str().unwrap()).await, 1).unwrap();
+    assert_eq!((t.width, t.height), (384, 256));
+    let sticker = image("sticker.gif");
+    assert_eq!(sticker["displayType"], "image/png", "see-through pixels stay see-through");
+    assert_eq!(sticker["thumb"], sticker["display"], "a small copy is its own thumbnail");
+    let broken = image("broken.webp");
+    assert!(broken.get("display").is_none() && broken.get("thumb").is_none());
+
+    // As if they'd been imported before importd made copies.
+    let strip = json!({"display": null, "displayType": null, "thumb": null});
+    for d in &images {
+        c.request(protocol::db::SERVICE, "update", json!({"id": d.id, "patch": strip})).await.unwrap();
+    }
+    call(&c, "refresh", Value::Null).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.total, s.imported), (3, 2), "{s:?}");
+    let refreshed = docs(&c, "Image").await;
+    let image =
+        |name: &str| refreshed.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    for (name, before) in [("beach.webp", &beach), ("sticker.gif", &sticker)] {
+        let again = image(name);
+        for key in ["display", "displayType", "thumb"] {
+            assert_eq!(again[key], before[key], "{name}: {key} is filled in again");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
     let dir = TempDir(std::env::temp_dir().join(format!("importd-videos-{}", std::process::id())));
@@ -520,4 +669,392 @@ async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
     call(&c, "import", json!({"source": source, "paths": paths})).await.unwrap();
     let s = finished(&c).await;
     assert_eq!((s.imported, s.skipped), (0, 2), "{s:?}");
+}
+
+/// A small JPEG, a cover.
+fn jpeg() -> Vec<u8> {
+    importd::photo::sample::jpeg(16, 16, &importd::photo::sample::Spec::default())
+}
+
+/// A stand-in for the iTunes Search API on 127.0.0.1: a search for "Found"
+/// answers with that album (and others that aren't it), any other search with
+/// nothing, and `/cover/600x600bb.jpg` is a JPEG. Returns its address and the
+/// paths asked for.
+fn cover_server() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (b, a) = (base.clone(), asked.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut line = String::new();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                    break;
+                }
+            }
+            let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
+            a.lock().unwrap().push(path.clone());
+            let (kind, body): (&str, Vec<u8>) = if path.starts_with("/cover/") {
+                ("image/jpeg", jpeg())
+            } else if path.starts_with("/art/release-group/has-art/") {
+                ("image/png", png())
+            } else if path.starts_with("/archive") {
+                let release = |title: &str, group: &str| json!({"title": title, "artist-credit": [{"name": "Dean"}], "release-group": {"id": group}});
+                let answer = json!({"releases": [release("Spirits", "has-art"), release("Plain", "no-art")]});
+                ("application/json", answer.to_string().into_bytes())
+            } else if path.contains("term=The+Testers+Found") || path.contains("term=spirits") {
+                let answer = json!({"results": [
+                    {"collectionName": "Found Again", "artistName": "The Testers", "artworkUrl100": format!("{b}/wrong/100x100bb.jpg")},
+                    {"collectionName": "Found (Deluxe)", "artistName": "The Testers", "artworkUrl100": format!("{b}/cover/100x100bb.jpg")},
+                ]});
+                ("application/json", answer.to_string().into_bytes())
+            } else {
+                ("application/json", br#"{"resultCount":0,"results":[]}"#.to_vec())
+            };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    (format!("{base}/search"), asked)
+}
+
+#[tokio::test]
+async fn albums_without_covers_get_one_found_online_or_from_a_sibling() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-covers-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    wav_of(&files.join("f1.wav"), "F1", "Found", 1, None);
+    wav_of(&files.join("f2.wav"), "F2", "Found", 2, None);
+    wav_of(&files.join("s1.wav"), "S1", "Shared", 1, Some(&png()));
+    wav_of(&files.join("s2.wav"), "S2", "Shared", 2, None);
+    wav_of(&files.join("n1.wav"), "N1", "Nowhere", 1, None);
+    let (search, asked) = cover_server();
+    let c = start_full(&dir.0, &files, env!("CARGO_BIN_EXE_import-reader").into(), Some(search)).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let status = finished(&c).await;
+    assert_eq!(status.imported, 5, "{status:?}");
+
+    let tracks = docs(&c, "Track").await;
+    let by = |t: &str| tracks.iter().find(|d| d.data["title"] == t).unwrap().data.clone();
+    let found = by("F1")["artwork"]["$blob"].as_str().expect("a cover found online").to_owned();
+    assert_eq!(by("F2")["artwork"]["$blob"], json!(found), "one cover for the album");
+    assert_eq!(blob(&c, &found).await, jpeg(), "the 600-pixel cover, not the wrong album's");
+    assert_eq!(by("S2")["artwork"], by("S1")["artwork"], "a sibling's picture, with no lookup");
+    assert!(by("N1").get("artwork").is_none());
+    assert!(by("N1")["coverChecked"].as_i64().is_some(), "marked as looked up");
+    let paths = asked.lock().unwrap().clone();
+    assert_eq!(paths.len(), 3, "a search each for Found and Nowhere, and one cover: {paths:?}");
+    assert!(!paths.iter().any(|p| p.contains("Shared")), "{paths:?}");
+
+    // A refresh asks nothing again: Nowhere was looked up lately.
+    call(&c, "refresh", Value::Null).await.unwrap();
+    finished(&c).await;
+    assert_eq!(asked.lock().unwrap().len(), 3);
+
+    // Undoing the import takes its tracks away, covers and all.
+    let set = status.change_set.expect("a change set");
+    call(&c, "undo", json!({"change_set": set})).await.unwrap();
+    assert!(docs(&c, "Track").await.is_empty());
+}
+
+#[tokio::test]
+async fn covers_asked_for_come_from_both_places_and_change_nothing() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-find-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let (search, _) = cover_server();
+    let c = start_full(&dir.0, &files, env!("CARGO_BIN_EXE_import-reader").into(), Some(search)).await;
+    wav_of(&files.join("t.wav"), "T", "Bare", 1, None);
+    std::fs::write(files.join("n.txt"), "not music").unwrap();
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    assert_eq!(finished(&c).await.imported, 2);
+    let track = docs(&c, "Track").await[0].id.clone();
+    let other = docs(&c, "TextDocument").await[0].id.clone();
+
+    let find = |params: Value| c.request_stream(protocol::import::SERVICE, "find_covers", params);
+    let mut covers = find(json!({"text": " spirits ", "track": track})).await.unwrap();
+    let mut found = Vec::new();
+    while let Some(part) = covers.next().await {
+        let cover: protocol::import::FoundCover = serde_json::from_value(part.unwrap()).unwrap();
+        found.push((cover.title, cover.artist, blob(&c, &cover.blob).await));
+    }
+    assert_eq!(covers.result(), Some(&json!({})), "both places answered");
+    found.sort();
+    // The one with no picture is left out; so is one whose picture was sent already.
+    let expect = [("Found (Deluxe)", "The Testers", jpeg()), ("Spirits", "Dean", png())];
+    assert_eq!(found, expect.map(|(t, a, b)| (t.to_owned(), a.to_owned(), b)));
+    assert!(docs(&c, "Track").await[0].data.get("artwork").is_none());
+
+    for bad in [json!({"text": "  ", "track": track}), json!({"text": "x", "track": other})] {
+        let mut s = find(bad).await.unwrap();
+        assert!(matches!(s.next().await, Some(Err(_))));
+    }
+}
+
+/// A stand-in for session on `c`'s broker: the documents it's asked to open.
+async fn session_stand_in(dir: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
+    let s = Client::connect(&dir.join("bus.sock")).await.unwrap();
+    s.claim(protocol::session::SERVICE).await.unwrap();
+    let mut requests = s.take_requests().unwrap();
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = opened.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = requests.next().await {
+            if let bus_client::Incoming::Request { id, method, params, .. } = incoming {
+                assert_eq!(method, "open");
+                heard.lock().unwrap().push(params);
+                s.respond(id, Ok(Value::Null)).await.unwrap();
+            }
+        }
+    });
+    opened
+}
+
+#[tokio::test]
+async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-open-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Papers")).unwrap();
+    let readme = pdf::sample::pdf(&pdf::sample::Spec::default());
+    std::fs::write(files.join("Papers/readme.pdf"), &readme).unwrap();
+    std::fs::write(files.join("archive.zip"), b"PK\x03\x04").unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+
+    // Opened from a folder: imported, with its pages' text, and opened.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    let doc = r["doc"].as_str().unwrap().to_owned();
+    let pdfs = docs(&c, "Document").await;
+    assert_eq!(pdfs.len(), 1);
+    assert_eq!(pdfs[0].id, doc);
+    assert!(!docs(&c, "DocumentText").await.is_empty(), "its pages' text, for search");
+    assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.total), (1, 1));
+
+    // Again: the same document, not another.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    assert_eq!(r["doc"], doc.as_str());
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+    assert_eq!(finished(&c).await.skipped, 1);
+
+    // The same bytes sent by another service (maild, an attachment): the same
+    // document again; new bytes, a new one, called by their name.
+    let send = |bytes: Vec<u8>, name: &str| {
+        let fd = bus_client::service::memory_file(&bytes).unwrap();
+        c.request_with(
+            protocol::import::SERVICE,
+            "open_file",
+            json!({"name": name, "from": "Mail"}),
+            vec![fd],
+            None,
+        )
+    };
+    let r = send(readme.clone(), "readme.pdf").await.unwrap();
+    assert_eq!(r.result["doc"], doc.as_str());
+    let other = pdf::sample::pdf(&pdf::sample::Spec { looped_outline: true, ..pdf::sample::Spec::default() });
+    let r = send(other, "../../trail map.pdf").await.unwrap();
+    let new = r.result["doc"].as_str().unwrap().to_owned();
+    assert_ne!(new, doc);
+    let made = docs(&c, "Document").await.into_iter().find(|d| d.id == new).unwrap();
+    assert_eq!(
+        (made.data["source"]["from"].as_str(), made.data["source"]["path"].as_str()),
+        (Some("Mail"), Some("trail map.pdf"))
+    );
+    assert_eq!(opened.lock().unwrap().len(), 4);
+    let left = std::fs::read_dir(dir.0.join("mounts")).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(left, 0, "nothing left of the copies");
+
+    // Not a file that's opened this way, or not there: refused, nothing opened.
+    for path in ["archive.zip", "Papers", "gone.pdf"] {
+        assert!(call(&c, "open", json!({"source": source, "path": path})).await.is_err(), "{path}");
+    }
+    let e = send(b"not a pdf".to_vec(), "fake.pdf").await.unwrap_err();
+    assert!(e.to_string().contains("not a PDF"), "{e}");
+    assert_eq!(opened.lock().unwrap().len(), 4);
+}
+
+/// `import_file` imports a file backupd sends, and opens nothing.
+#[tokio::test]
+async fn a_file_sent_from_another_computer_is_imported_and_not_opened() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-sent-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let backup = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    backup.claim(protocol::backup::SERVICE).await.unwrap();
+    let send = async |who: &Client, bytes: &[u8], name: &str| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"name": name, "from": "Josh's Mac"});
+        who.request_with(protocol::import::SERVICE, "import_file", params, vec![fd], None).await
+    };
+    let readme = pdf::sample::pdf(&pdf::sample::Spec::default());
+    assert_eq!(send(&c, &readme, "readme.pdf").await.unwrap_err().code(), "permission_denied");
+
+    // Session isn't running: opening it would fail.
+    let doc = send(&backup, &readme, "readme.pdf").await.unwrap().result["doc"].clone();
+    let made = docs(&c, "Document").await.pop().unwrap();
+    assert_eq!(doc, made.id.as_str());
+    assert_eq!(made.data["source"]["from"], "Josh's Mac");
+    assert_eq!(send(&backup, &readme, "again.pdf").await.unwrap().result["doc"], doc);
+
+    // Refused for good, and another can be sent after it.
+    let e = send(&backup, b"PK", "archive.zip").await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+    assert!(e.to_string().contains("isn't a kind of file"), "{e}");
+    send(&backup, &readme, "readme.pdf").await.unwrap();
+}
+
+/// `save_pdf` makes the same document of a PDF as importing its file does, for printd
+/// alone; again, it's the same one; and one that can't be read or stored leaves nothing.
+#[tokio::test]
+async fn a_pdf_is_saved_as_an_imported_one_is() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-savepdf-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let c = start(&dir.0, &files).await;
+    let print = Client::connect(&dir.0.join("bus.sock")).await.unwrap();
+    print.claim(protocol::print::SERVICE).await.unwrap();
+    let save = async |who: &Client, bytes: &[u8], title: &str| {
+        let fd = bus_client::service::memory_file(bytes).unwrap();
+        let params = json!({"title": title, "from": "Mail"});
+        let r = who.request_with(protocol::import::SERVICE, "save_pdf", params, vec![fd], None).await;
+        r.map(|r| r.result["doc"].as_str().unwrap().to_owned())
+    };
+    let bytes = pdf::sample::pdf(&pdf::sample::Spec::default());
+    assert_eq!(save(&c, &bytes, "x").await.unwrap_err().code(), "permission_denied");
+    assert!(docs(&c, "Document").await.is_empty());
+
+    let doc = save(&print, &bytes, "Re: 1/2 of ../it").await.unwrap();
+    let made = docs(&c, "Document").await.pop().unwrap();
+    assert_eq!(
+        (made.id.as_str(), &made.data["pages"], &made.data["textPages"]),
+        (&*doc, &json!(3), &json!(3))
+    );
+    assert!(made.data["thumbnail"]["$blob"].is_string());
+    assert_eq!(blob(&c, made.data["blob"]["$blob"].as_str().unwrap()).await, bytes);
+    let source = &made.data["source"];
+    assert_eq!((&source["from"], &source["path"]), (&json!("Mail"), &json!("Re: 1-2 of ..-it.pdf")));
+    let texts = docs(&c, "DocumentText").await;
+    assert!(!texts.is_empty() && texts.iter().all(|t| t.data["document"]["$link"] == *doc));
+    assert_eq!(finished(&c).await.total, 0, "it isn't an import");
+
+    // Imported as a file, its document has the same fields and page texts.
+    std::fs::write(files.join("it.pdf"), &bytes).unwrap();
+    c.request(protocol::db::SERVICE, "delete", json!({"id": doc})).await.unwrap();
+    for t in &texts {
+        c.request(protocol::db::SERVICE, "delete", json!({"id": t.id})).await.unwrap();
+    }
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": ["it.pdf"]})).await.unwrap();
+    assert_eq!(finished(&c).await.imported, 1);
+    let mut imported = docs(&c, "Document").await.pop().unwrap();
+    imported.data["source"] = made.data["source"].clone();
+    assert_eq!(imported.data, made.data);
+    assert_eq!(docs(&c, "DocumentText").await.len(), texts.len());
+    assert_eq!(save(&print, &bytes, "again").await.unwrap(), imported.id, "there already");
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+
+    for bad in [&b"not a pdf"[..], b"%PDF-1.4\nno objects here"] {
+        save(&print, bad, "bad").await.unwrap_err();
+    }
+    let none = print.request(protocol::import::SERVICE, "save_pdf", json!({"title": "x", "from": "y"})).await;
+    assert_eq!(none.unwrap_err().code(), "bad_request");
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+}
+
+/// `copy_file` reads one file into a blob for the clipboard and imports
+/// nothing; a folder, a path out of the source and a missing file are refused.
+#[tokio::test]
+async fn a_file_is_copied_in_as_a_blob_without_importing_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-copy-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Trips")).unwrap();
+    std::fs::write(files.join("Trips/plan.pdf"), b"%PDF-1.4 plan").unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let got = call(&c, "copy_file", json!({"source": source, "path": "Trips/plan.pdf"})).await.unwrap();
+    let got: protocol::import::CopiedFile = serde_json::from_value(got).unwrap();
+    assert_eq!((got.name.as_str(), got.mime.as_str(), got.size), ("plan.pdf", "application/pdf", 13));
+    assert_eq!(blob(&c, &got.blob).await, b"%PDF-1.4 plan");
+    assert!(docs(&c, "PdfDocument").await.is_empty(), "nothing imported");
+    for bad in ["Trips", "../files/Trips/plan.pdf", "Trips/gone.pdf"] {
+        assert!(call(&c, "copy_file", json!({"source": source, "path": bad})).await.is_err(), "{bad}");
+    }
+}
+
+/// `read_text` gives a file's text back and leaves nothing in the database; other
+/// files, and files out of the source, are refused.
+#[tokio::test]
+async fn a_text_file_is_read_without_keeping_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-text-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Exports")).unwrap();
+    let csv = "Title,URL\nCaf\u{e9},https://cafe.example\n";
+    std::fs::write(files.join("Exports/Passwords.csv"), csv).unwrap();
+    std::fs::write(files.join("Exports/photo.csv"), [0xff, 0xd8, 0xff]).unwrap();
+    let too_big = protocol::import::MAX_READ_TEXT_BYTES as usize + 1;
+    std::fs::write(files.join("Exports/big.csv"), vec![b'a'; too_big]).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let read = async |path: &str| call(&c, "read_text", json!({"source": source, "path": path})).await;
+    assert_eq!(read("Exports/Passwords.csv").await.unwrap(), json!({"text": csv}));
+    let blobs = std::fs::read_dir(dir.0.join("blobs")).map_or(0, |d| d.count());
+    assert_eq!(blobs, 0, "no copy is kept");
+    for bad in [
+        "Exports",
+        "../files/Exports/Passwords.csv",
+        "Exports/gone.csv",
+        "Exports/photo.csv",
+        "Exports/big.csv",
+    ] {
+        assert!(read(bad).await.is_err(), "{bad}");
+    }
+}
+
+/// `save_text` makes a new file on a USB drive and never replaces one, and
+/// `delete_text` deletes an export and nothing else.
+#[tokio::test]
+async fn an_export_is_saved_to_a_drive_and_deleted() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-save-{}", std::process::id())));
+    let drive = dir.0.join("files/drive");
+    std::fs::create_dir_all(drive.join("Old")).unwrap();
+    std::fs::write(drive.join("Old/Passwords.CSV"), "x").unwrap();
+    std::fs::write(drive.join("photo.jpg"), "x").unwrap();
+    let c = start(&dir.0, &dir.0.join("files")).await;
+    let serial = call(&c, "drives", Value::Null).await.unwrap()["drives"][0]["serial"].clone();
+    let save = async |name: &str, text: &str| {
+        call(&c, "save_text", json!({"serial": serial, "name": name, "text": text})).await
+    };
+    save("Passwords.csv", "name,url\n").await.unwrap();
+    assert_eq!(std::fs::read_to_string(drive.join("Passwords.csv")).unwrap(), "name,url\n");
+    let e = save("Passwords.csv", "other").await.unwrap_err();
+    assert!(e.to_string().contains("on the drive already"), "{e}");
+    assert_eq!(std::fs::read_to_string(drive.join("Passwords.csv")).unwrap(), "name,url\n");
+    for bad in ["", "..", "../out.csv", "Old/new.csv", "/x.csv", ".hidden.csv"] {
+        assert!(save(bad, "x").await.is_err(), "{bad:?}");
+    }
+
+    let delete = async |path: &str| call(&c, "delete_text", json!({"serial": serial, "path": path})).await;
+    delete("Old/Passwords.CSV").await.unwrap();
+    assert!(!drive.join("Old/Passwords.CSV").exists());
+    for bad in ["photo.jpg", "Old", "gone.csv", "../drive/Passwords.csv"] {
+        assert!(delete(bad).await.is_err(), "{bad:?}");
+    }
+    assert!(drive.join("photo.jpg").exists() && drive.join("Passwords.csv").exists());
+    let gone = json!({"serial": "1A2B-3C4D", "name": "a.csv", "text": ""});
+    assert_eq!(call(&c, "save_text", gone).await.unwrap_err().code(), code::NOT_FOUND);
 }

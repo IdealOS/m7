@@ -1,0 +1,109 @@
+# The Ideal OS Companion app
+
+A plan. The Mac To-Do app (`clients/todo-mac`) becomes a companion to the device:
+its to-dos and notes, what's in its database, a way to hand it files, and the
+Mac's mouse and keyboard. It lands as five pull requests, in this order.
+
+The Mac comes first. The iPhone build of the same app (PR 1210) keeps to-dos
+only until notes have been tried on the Mac.
+
+## 1. Notes merge between devices
+
+Done in the pull request that adds this plan.
+
+- A note is a `TextDocument`, which the Editor already edits as collaborative
+  text. Its title and body are now text from the moment it's made (`x-text` in
+  the schema), and older notes are converted as they start to sync. Before, two
+  devices' first edits to a note would each have made a separate text, and one
+  would have been lost.
+- To-dos' titles and notes merge the same way, also for to-dos that are on several
+  devices already. What syncs into a field while it's being typed in on the Mac is
+  kept when the field is saved.
+- Setting a whole field edits the text rather than replacing it.
+- Undo keeps later edits to the same text, which arrive at any time once it syncs.
+- A note with a picture syncs before the picture does.
+- A device that starts to sync a type gets what was sent before.
+- Settings has a switch for notes beside the one for to-dos.
+
+## 2. The Companion app, with Tasks and Notes
+
+- The app is renamed. Its identifier (`org.idealos.todo`), database file and
+  Keychain item stay as they are, so nobody joins the vault again.
+- A sidebar section for notes: a list, search, and an editor for the title and
+  body. Typing goes to `db::Store::splice`, so the CRDT resolves conflicts.
+- Changes that sync in while a note is open keep the caret where it was.
+- A note is styled as Markdown while it's typed, as in the Editor, unless its format is
+  something else. New notes are Markdown on both. Here the whole of a Markdown note is
+  monospaced; the Editor has a choice of font.
+- A note's lists of what it links to and shows follow its body wherever it's edited: the
+  database keeps them (`crates/db/src/body_refs.rs`), not the Editor.
+- Notes have tags, with a filter for the list. Tags changed on two devices at once
+  are all kept (`docs/sync-protocol.md`).
+- `Core` re-reads the vault from the start when it syncs a new type, as backupd
+  does (`offsite::sync::cursor_for`).
+
+## 3. Database
+
+- The Mac syncs the records of `Document`, `Image`, `Album`, `Track`, `Video`,
+  `Sound` and the like: titles, dates, sizes, tags. Mail stays out.
+- A browser for them by type, with full-text search and queries (`Store::sql`
+  is read-only and time limited).
+- A file is fetched when it's opened (#151) and kept in a cache of bounded size.
+  The vault has every blob already, from offsite backup. Devices tell each other
+  where in it each file is (`docs/sync-protocol.md`), so none is uploaded twice.
+- A device that lacks a blob still backs its document up and restores it.
+- Measured on a Mac with the server on the same machine, for 3,000 made-up documents
+  with 12 KB thumbnails: a first sync takes 3 to 5 seconds. The documents use 1.7 MB of
+  the vault, and 39 MB with the thumbnails, which offsite backup sends anyway.
+- Text inside PDFs (`DocumentText`) isn't synced, so search finds only their details.
+
+## 4. Quick file transfer
+
+- Drop a file on the window or the Dock icon. It goes in the Mac's database as a
+  blob with a `SentFile` document, and syncs to the device, whose Settings › Backup has a
+  switch for taking files in.
+- The device imports it and deletes the `SentFile`, so the app can show what's on its
+  way, what arrived, and why a file was refused.
+- The kinds of file and their documents are importd's, so a PDF arrives as the
+  same `Document` it would from a USB drive. What needs the device to work out (a
+  PDF's text, a thumbnail) is done there when it arrives.
+
+## 5. Mouse and keyboard sharing
+
+- Mac to device. Past a chosen screen edge, the Mac's pointer moves to the
+  device's screen, and its keys go there too. Moving back returns it.
+- Straight over the home network, not through the server: a mouse needs
+  milliseconds.
+- On the device, a new service listens only while sharing is on in Settings. It
+  accepts paired computers only, over an encrypted connection.
+- The compositor's `inspect_input` is for tools, and is off by default. Sharing
+  needs an input path of its own that a paired computer can use, that shows in
+  the top bar while it's active, and that can't answer permission prompts.
+  *Built:* `control_start` and `control_input`, for the `computers` service alone.
+  While a computer is in control the top bar says "Controlled", and pressing that
+  ends it. Keys and buttons it held are let go however it ends. `computersd` listens
+  (`docs/api.md`). There's no separate pairing: computers of the same vault know each
+  other by a key derived from the vault's, and the user allows each one in Settings,
+  under Mouse.
+- On the Mac, reading the mouse and keyboard needs the Accessibility permission.
+  *Built:* `clients/todo-mac/src-tauri/src/control`, with a Devices section in the
+  window. It's off at first. `machine.rs` decides where the mouse and keyboard go, and
+  is tested without either. `mac.rs` is the event tap, there only while connected.
+- The pointer leaves when it's pushed 12 points past the chosen edge, unless a button is
+  held or another display is there. It comes back when it's pushed past the device's
+  edge, and also when control ends there, the connection is lost, the device says nothing
+  for 2.5 seconds, macOS turns the tap off, another app keeps the keyboard to itself
+  (password fields do, and the keys would go to them), the app quits, or on
+  Control-Option-Command-Escape, which is neither swallowed nor sent.
+- Keys: each modifier stays what it is. Command is the device's Command (`logo`), which
+  is `Mod` there unless the user chose PC-style keys, and Option and Control are its Alt
+  and Ctrl. So Command-C copies in both places, and Command-Tab and Command-Space go to
+  the device. Letters and signs are sent as the Mac's keyboard layout types them, accents
+  included; in a shortcut, as the key alone. Function and media keys, input methods,
+  the middle button and trackpad gestures aren't sent.
+- The Mac asks for control as it connects, to learn whether it's allowed, and gives it
+  straight back. The device's top bar says "Controlled" for that moment.
+
+## Not covered
+
+- Tags and other lists are still replaced whole.

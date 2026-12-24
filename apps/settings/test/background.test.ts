@@ -2,15 +2,18 @@
 // does (crates/compositor/src/background.rs), and editing a gradient.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
   BACKGROUND_KEY,
+  GLOBE_MAPS_KEY,
   GRAIN_KEY,
   GRADIENT_PRESETS,
   MAX_COLORS,
   addStop,
   applyPreset,
+  globeMapsOf,
   grainOf,
   isColor,
   presetOf,
@@ -21,6 +24,7 @@ import {
   recolor,
   removeStop,
   rowsOf,
+  savedAs,
   switchKind,
   takesGrain,
   type GradientValue,
@@ -95,6 +99,46 @@ test("switching kinds carries a colour over, and a photo waits for one to be pic
   assert.deepEqual(switchKind(color, "theme"), { kind: "theme" });
 });
 
+test("the globe needs its maps, and keeps a place it's seen from", () => {
+  const maps = { day: HASH, night: "cd".repeat(32) };
+  assert.equal(GLOBE_MAPS_KEY, "desktop.globe_maps");
+  assert.deepEqual(globeMapsOf(doc({ day: HASH.toUpperCase(), night: maps.night })), maps);
+  assert.equal(globeMapsOf(doc({ day: HASH })), undefined);
+  assert.equal(globeMapsOf(undefined), undefined);
+  const color = { kind: "color", color: "#ff0000" } as const;
+  assert.equal(switchKind(color, "globe"), null, "no maps, no globe");
+  assert.deepEqual(switchKind(color, "globe", undefined, maps), { kind: "globe", ...maps });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps })), { kind: "globe", ...maps });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, lat: 51.5, lon: 0 })), { kind: "globe", ...maps, lat: 51.5, lon: 0 });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", day: HASH })), { kind: "theme" });
+  assert.equal(takesGrain({ kind: "globe", ...maps }), false, "the globe covers the grain");
+});
+
+test("the manifest asks for the settings used here, and only to read the globe's maps", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    idealos: { permissions: { type?: string; access?: string[]; filter?: unknown }[] };
+  };
+  // What the Setting entries naming `key` let the app do with it.
+  const may = (key: string) =>
+    manifest.idealos.permissions
+      .filter((p) => p.type === "Setting" && JSON.stringify(p.filter).includes(JSON.stringify(key)))
+      .flatMap((p) => p.access);
+  assert.deepEqual(may(GLOBE_MAPS_KEY), ["read"], "without it, Settings can't offer the globe");
+  for (const key of [BACKGROUND_KEY, GRAIN_KEY]) assert.deepEqual(may(key), ["read", "write", "create"]);
+});
+
+test("pictures are saved as references, which keep them, and read back either way", () => {
+  const night = "cd".repeat(32);
+  const globe = { kind: "globe", day: HASH, night, lat: 1, lon: 2 } as const;
+  const photo = { kind: "photo", blob: HASH, fit: "cover", fill: "#000000" } as const;
+  assert.deepEqual(savedAs(globe), { ...globe, day: { $blob: HASH }, night: { $blob: night }, blob: null });
+  assert.deepEqual(savedAs(photo), { ...photo, blob: { $blob: HASH }, day: null, night: null });
+  assert.deepEqual(savedAs({ kind: "theme" }), { kind: "theme", blob: null, day: null, night: null }, "none kept");
+  for (const b of [globe, photo]) assert.deepEqual(backgroundOf(doc(savedAs(b))), b);
+  assert.deepEqual(globeMapsOf(doc({ day: { $blob: HASH }, night })), { day: HASH, night });
+  assert.equal(globeMapsOf(doc({ day: { $link: HASH }, night })), undefined);
+});
+
 const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180, shape: "linear" };
 
 test("a stop moves only between its neighbours", () => {
@@ -126,6 +170,7 @@ test("a preview always gives every gradient prop, so none is left from before", 
     { kind: "drift", palette: "ocean", speed: "slow" } as const,
     { kind: "snow", density: "light", speed: "fast", settle: true } as const,
     { kind: "photo", blob: HASH, fit: "contain", fill: "#101010" } as const,
+    { kind: "globe", day: HASH, night: HASH } as const,
   ]) {
     const p = previewOf(b);
     assert.equal(p.gradient.length, p.gradient_stops.length, b.kind);
@@ -163,6 +208,12 @@ test("a photo's blobs are read from the database's blob fields", () => {
   const thumb = "cd".repeat(32);
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH }, thumb: { $blob: thumb } } }), { id: "p", blob: HASH, thumb });
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH } } }), { id: "p", blob: HASH, thumb: HASH });
+  const copy = "c".repeat(64);
+  assert.deepEqual(
+    photoOf({ id: "p", data: { blob: { $blob: HASH }, display: { $blob: copy } } }),
+    { id: "p", blob: copy, thumb: copy },
+    "a WebP's display copy, which the compositor can draw",
+  );
   assert.equal(photoOf({ id: "p", data: { blob: HASH } }), null, "a bare string isn't a blob field");
 });
 

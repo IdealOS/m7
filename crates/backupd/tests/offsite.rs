@@ -5,7 +5,7 @@
 //! document and blob back from it. And a backup cut short carries on where it stopped.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use backup_crypto::{KeyFile, ObjectKind, RecoveryCode, VaultKey, decrypt};
 use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
@@ -13,8 +13,8 @@ use backup_server::server::{self, Config, Server};
 use backupd::drives::Drives;
 use backupd::offsite::client::Client as Http;
 use backupd::offsite::format::{At, Manifest, Piece, pack_index};
-use bus_client::{CallError, Client};
-use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, code};
+use bus_client::{CallError, Client, Incoming};
+use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, OffsiteTested, Place, code};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
@@ -145,6 +145,7 @@ async fn device(dir: &Path, before: impl FnOnce(&mut db::Store, &db::Blobs)) -> 
         drives: Drives::Dir(dir.join("no-drive")),
         automatic: false,
         state_dir: dir.join("backup"),
+        passwords_dir: dir.join("passwords"),
         kdf: FAST_KDF,
         allow_http: true,
     };
@@ -197,7 +198,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     let big = noise((16 << 20) + 300_000, 2);
     let attachment = noise(4000, 3);
     let mut hashes = (String::new(), String::new());
-    let (c, _) = device(&tmp.0.join("pi"), |store, blobs| {
+    let (c, db_dir) = device(&tmp.0.join("pi"), |store, blobs| {
         store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
         hashes.0 = add_blob(store, blobs, "Note", json!({"title": "Scan"}), &small);
         hashes.1 = add_blob(store, blobs, "Note", json!({"title": "Video"}), &big);
@@ -205,6 +206,17 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
         add_blob(store, blobs, "Email", email, &attachment);
     })
     .await;
+
+    // Saved passwords.
+    std::fs::create_dir_all(tmp.0.join("pi/passwords")).unwrap();
+    let vault_file = tmp.0.join("pi/passwords/vault.db");
+    let v = passwordsd::Vault::open(&vault_file, passwordsd::Kdf::TEST).unwrap();
+    let bus = Client::connect(tmp.0.join("pi/bus.sock")).await.unwrap();
+    bus.claim(protocol::passwords::SERVICE).await.unwrap();
+    tokio::spawn(passwordsd::serve(bus, passwordsd::Service::new(v)));
+    let passwords = async |method: &str, p: Value| {
+        c.request(protocol::passwords::SERVICE, method, p).await.map_err(|e| e.code().to_owned())
+    };
 
     // Not set up yet.
     assert_eq!(call(&c, "offsite_back_up", Value::Null).await.unwrap_err().code(), code::NOT_SET_UP);
@@ -216,6 +228,19 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     assert!(set_up.advice.contains("password manager"));
     let words = set_up.recovery_code.clone();
     assert_eq!(call(&c, "offsite_setup", setup).await.unwrap_err().code(), code::SET_UP);
+    // From now on the recovery code can reset the passphrase of the password vault.
+    assert_eq!(passwords("status", Value::Null).await.unwrap()["can_reset"], true);
+    passwords("setup", json!({"passphrase": "a forgotten one"})).await.unwrap();
+    let reset = json!({"recovery_code": words, "new": "correct horse"});
+    passwords("reset_passphrase", reset).await.unwrap();
+    // Checking the code: only this vault's passes.
+    call(&c, "offsite_check_code", json!({"recovery_code": words})).await.unwrap();
+    let other = backup_crypto::RecoveryCode::generate().words().join(" ");
+    for wrong in [other.as_str(), "apple"] {
+        let e = call(&c, "offsite_check_code", json!({"recovery_code": wrong})).await.unwrap_err();
+        assert_eq!(e.code(), code::FAILED);
+    }
+    assert_eq!(passwords("set_reset_key", json!({"key": "00"})).await.unwrap_err(), "permission_denied");
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert!(status.offsite.set_up && status.offsite.leave_out_mail);
@@ -224,6 +249,9 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     // As fast as the test can go (the default is 1 MB/s).
     let settings: Value = call(&c, "offsite_settings", json!({"limit": 0})).await.unwrap();
     assert_eq!(settings["limit"], 0);
+
+    // Nothing to test yet.
+    assert!(call(&c, "offsite_test", json!({})).await.is_err());
 
     // The first backup: the notes and their blobs; the email and its attachment stay.
     let first = back_up(&c).await;
@@ -253,7 +281,43 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert_eq!(status.offsite.last.as_ref(), Some(&edited));
+    let place = &status.places[..];
+    assert!(
+        matches!(place, [p] if p.place == Place::Server && p.good == Some(edited.taken) && p.restored.is_none() && p.problem.is_none()),
+        "{place:?}"
+    );
     assert_eq!(status.offsite.error, None);
+
+    // A test restores it all beside the live data and finds nothing amiss.
+    let scratch = tmp.0.join("pi/backup/restore-test");
+    let good: OffsiteTested =
+        serde_json::from_value(call(&c, "offsite_test", json!({"keep": true})).await.unwrap()).unwrap();
+    assert_eq!((good.name.as_str(), good.docs, good.blobs), (edited.name.as_str(), 3, 2), "{good:?}");
+    assert_eq!((good.same, good.problem_count), (3, 0), "{good:?}");
+    assert!(good.bytes_downloaded > big.len() as u64);
+    let file = |dir: &Path, h: &str| std::fs::read(dir.join("blobs").join(&h[..2]).join(&h[2..])).unwrap();
+    assert!(file(&scratch, &hashes.1) == file(&db_dir, &hashes.1), "the big blob, byte for byte");
+    {
+        let back = db::Store::open(&scratch.join("idealos.db")).unwrap();
+        assert_eq!(back.get(&id).unwrap().data["title"], "Shopping: milk");
+        assert!(back.query(&protocol::db::Query::all("Email")).unwrap().is_empty());
+        let sealed = passwordsd::backup::from_file(&scratch.join("passwords.json")).unwrap();
+        let mut vault = passwordsd::Vault::open_in_memory(passwordsd::Kdf::TEST).unwrap();
+        vault.restore(&sealed).unwrap();
+        vault.unlock("correct horse").unwrap();
+    }
+    // An edit since the backup isn't a fault, and the scratch copy goes after.
+    c.request(protocol::db::SERVICE, "update", json!({"id": id, "patch": {"title": "Shopping: eggs"}}))
+        .await
+        .unwrap();
+    let moved: OffsiteTested =
+        serde_json::from_value(call(&c, "offsite_test", json!({})).await.unwrap()).unwrap();
+    assert_eq!((moved.same, moved.changed_since, moved.problem_count), (2, 1, 0), "{moved:?}");
+    assert!(!scratch.exists());
+    let status: BackupStatus =
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert_eq!(status.places[0].restored, Some(moved.tested));
+    assert_eq!((status.offsite.last_test, status.offsite.testing), (Some(moved), None));
 
     // A fresh card: only the words (as typed) and the server's address.
     let restored = tokio::task::spawn_blocking({
@@ -365,7 +429,7 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs") };
+    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     let spool = tmp.0.join("spool");
 
@@ -401,16 +465,104 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     assert_eq!(report.objects_uploaded, 1, "{report:?}");
 }
 
-/// A round of sync, waiting out one already running (turning sync on starts one).
+#[test]
+fn a_backup_damaged_on_the_server_fails_its_test() {
+    use backupd::offsite::restore::{Scratch, newest, test};
+    use backupd::offsite::run::{Source, Target, back_up};
+    use backupd::offsite::{Error, set_up, state::State};
+
+    let tmp = temp("damaged");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let db_dir = tmp.0.join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
+    let device = format!("{:016x}", store.peer());
+    let vault = server.vault(1 << 30);
+    let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
+    let client = keys.client(0);
+    let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
+    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
+    let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
+    // Two backups: the newer one counts, and another device's never does.
+    for taken in [999, 1000] {
+        back_up(&live, &target, &mut state, &tmp.0.join("spool"), taken, &mut |_, _| {}).unwrap();
+    }
+    assert_eq!(newest(&client, &device).unwrap(), Some(format!("snapshot-{device}-1000")));
+    assert_eq!(newest(&client, "0123456789abcdef").unwrap(), None);
+
+    let dir = tmp.0.join("scratch");
+    let run = || {
+        let scratch = Scratch { dir: &dir, keep: false };
+        test(&keys.vault, &client, &device, &live, scratch, 2000, &mut |_, _| {})
+    };
+    assert_eq!(run().unwrap().0.problem_count, 0);
+
+    // One byte of the pack changed on the server's disk, then the pack gone.
+    let pack = std::fs::read_dir(server.data.join("vaults").join(&vault).join("objects"))
+        .unwrap()
+        .flatten()
+        .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+        .next()
+        .unwrap()
+        .path();
+    let mut bytes = std::fs::read(&pack).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::remove_file(&pack).unwrap();
+    std::fs::write(&pack, &bytes).unwrap();
+    let bad = run().unwrap().0;
+    assert_eq!((bad.problem_count, bad.taken), (1, 1000), "{bad:?}");
+    assert!(bad.problems[0].contains("didn't decrypt"), "{bad:?}");
+    // A backup reads some of what's there back, and finds it out too. The next sends
+    // that again (in another pack, with the new note).
+    store.create("Note", &obj(json!({"title": "Later"})), "notes").unwrap();
+    let mut again = |now| back_up(&live, &target, &mut state, &tmp.0.join("spool"), now, &mut |_, _| {});
+    let found = again(1500).unwrap_err();
+    assert!(
+        matches!(&found, Error::Damaged { why, .. } if why.contains("reading some of the backup back")),
+        "{found:?}"
+    );
+    assert_eq!(again(1600).unwrap().pieces_uploaded, 1, "under another name: the server has the old one");
+    assert_eq!(run().unwrap().0.problem_count, 0, "whole again");
+    // Objects gone altogether.
+    std::fs::remove_dir_all(server.data.join("vaults").join(&vault).join("objects")).unwrap();
+    let bad = run().unwrap().0;
+    assert!(bad.problem_count == 1 && bad.problems[0].contains("isn't on the server"), "{bad:?}");
+    assert!(!dir.exists(), "a failed test leaves nothing behind");
+}
+
+/// How long the sync test waits for a round before calling it stuck.
+const ROUND_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A round of sync, waiting out one already running, up to [`ROUND_LIMIT`].
 async fn sync_now(c: &Client) -> protocol::backup::SyncRun {
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
     loop {
         match call(c, "sync_now", Value::Null).await {
             Ok(v) => return serde_json::from_value(v).unwrap(),
-            Err(e) if e.code() == code::BUSY => {
+            Err(e) if e.code() == code::BUSY && tokio::time::Instant::now() < until => {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await
             }
             Err(e) => panic!("sync_now: {e}"),
         }
+    }
+}
+
+/// Wait for the round that turning sync on starts in the background, so it can't
+/// run later and take a change the test's own round should have sent.
+async fn first_round_done(c: &Client) {
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
+    loop {
+        let status: BackupStatus =
+            serde_json::from_value(call(c, "status", Value::Null).await.unwrap()).unwrap();
+        let y = &status.sync;
+        if !y.busy && (y.last.is_some() || y.error.is_some()) {
+            assert!(y.error.is_none(), "the first round failed: {:?}", y.error);
+            return;
+        }
+        assert!(tokio::time::Instant::now() < until, "the first round didn't finish: {y:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
 
@@ -422,6 +574,13 @@ async fn db_call(c: &Client, method: &str, params: Value) -> Value {
 /// Pi's recovery code and an invite of its own, and then to-dos sync both ways.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
+    // A stuck round fails the test rather than hanging CI.
+    tokio::time::timeout(std::time::Duration::from_secs(300), two_devices_sync())
+        .await
+        .expect("the two-device sync test took over 5 minutes");
+}
+
+async fn two_devices_sync() {
     let tmp = temp("sync");
     let server = BackupServer::start(tmp.0.join("server"));
     let vault = server.vault(1 << 30);
@@ -444,9 +603,21 @@ async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
                       "recovery_code": set_up.recovery_code});
     call(&mac, "offsite_setup", join).await.unwrap();
 
+    // Both know each other by the same key, which only computersd is given.
+    let mut keys = Vec::new();
+    for (dir, c) in [("pi", &pi), ("mac", &mac)] {
+        assert_eq!(call(c, "computers_key", Value::Null).await.unwrap_err().code(), "permission_denied");
+        let computers = Client::connect(tmp.0.join(dir).join("bus.sock")).await.unwrap();
+        computers.claim(protocol::computers::SERVICE).await.unwrap();
+        keys.push(call(&computers, "computers_key", Value::Null).await.unwrap());
+    }
+    assert_eq!(keys[0]["key"].as_str().unwrap().len(), 64);
+    assert_eq!(keys[0], keys[1]);
+
     for c in [&pi, &mac] {
         let status = call(c, "sync_settings", on.clone()).await.unwrap();
         assert_eq!((status["on"].clone(), status["types"].clone()), (json!(true), json!(["Todo"])));
+        first_round_done(c).await;
     }
     let todo = db_call(&pi, "create", json!({"type": "Todo", "data": {"title": "Buy milk"}})).await;
     db_call(&pi, "create", json!({"type": "Note", "data": {"title": "stays on the Pi"}})).await;
@@ -470,4 +641,129 @@ async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
         serde_json::from_value(call(&pi, "status", Value::Null).await.unwrap()).unwrap();
     assert!(status.sync.on && status.sync.error.is_none(), "{:?}", status.sync);
     assert_eq!(status.sync.last.map(|r| r.changed), Some(1));
+
+    // A type the Mac starts syncing later: what the Pi sent before comes too.
+    let more = json!({"types": ["Todo", "TextDocument"]});
+    call(&pi, "sync_settings", more.clone()).await.unwrap();
+    let doc = json!({"type": "TextDocument", "data": {"title": "Trip", "body": "pack"}});
+    let doc = db_call(&pi, "create", doc).await;
+    sync_now(&pi).await;
+    sync_now(&mac).await;
+    let missing = json!({"type": "TextDocument"});
+    assert_eq!(db_call(&mac, "query", missing).await["docs"], json!([]));
+    call(&mac, "sync_settings", more).await.unwrap();
+    sync_now(&mac).await;
+    let there = db_call(&mac, "get", json!({"id": doc["id"]})).await;
+    assert_eq!(there["data"], json!({"title": "Trip", "body": "pack"}));
+}
+
+/// A stand-in for importd on the broker in `dir`: it answers each `import_file` with
+/// the next of `answers`, and keeps the names and contents of what it was sent.
+async fn import_stand_in(dir: &Path, answers: Vec<Result<Value, &'static str>>) -> Arc<Mutex<Vec<Imported>>> {
+    let c = Client::connect(dir.join("bus.sock")).await.unwrap();
+    c.claim(protocol::import::SERVICE).await.unwrap();
+    let mut requests = c.take_requests().unwrap();
+    let imported = Arc::new(Mutex::new(Vec::new()));
+    let heard = imported.clone();
+    tokio::spawn(async move {
+        let mut answers = answers.into_iter();
+        while let Some(incoming) = requests.next().await {
+            let Incoming::Request { id, method, params, fds, .. } = incoming else { continue };
+            assert_eq!(method, "import_file");
+            let mut bytes = Vec::new();
+            let mut file = std::fs::File::from(fds.into_iter().next().unwrap());
+            std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+            let name = params["name"].as_str().unwrap().to_owned();
+            heard.lock().unwrap().push((name, params["from"].as_str().unwrap().to_owned(), bytes));
+            let answer =
+                answers.next().unwrap().map_err(|code| bus_client::service::error(code, "it said why"));
+            c.respond(id, answer).await.unwrap();
+        }
+    });
+    imported
+}
+
+type Imported = (String, String, Vec<u8>);
+
+/// Files added on the Mac arrive on the Pi: it downloads and imports them, and the Mac
+/// hears of it. One it can't import says why; one that comes while an import runs waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_sent_from_the_mac_are_imported_on_the_pi() {
+    tokio::time::timeout(std::time::Duration::from_secs(300), files_are_sent())
+        .await
+        .expect("sending files took over 5 minutes");
+}
+
+async fn files_are_sent() {
+    let tmp = temp("sent");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let vault = server.vault(1 << 30);
+    // More than one part (16 MiB), so it's put together again.
+    let video = noise(17 << 20, 3);
+    let sent = json!({"name": "trip.mov", "from": "Josh's Mac"});
+    let (pi, _) = device(&tmp.0.join("pi"), |_, _| {}).await;
+    let (mac, _) = device(&tmp.0.join("mac"), |store, blobs| {
+        for (name, bytes) in [("a.pdf", &b"%PDF"[..]), ("trip.mov", &video), ("b.zip", b"PK")] {
+            let (blob, size) = blobs.write(&mut &bytes[..], u64::MAX).unwrap();
+            store.add_blob(&blob, size).unwrap();
+            let mut data = obj(sent.clone());
+            data.insert("name".into(), json!(name));
+            data.insert("blob".into(), json!({"$blob": blob}));
+            store.create("SentFile", &data, "companion").unwrap();
+        }
+    })
+    .await;
+    let done = || Ok(json!({"doc": "x"}));
+    // Whichever file comes first is refused, and the next has to wait once.
+    let answers = vec![Err("bad_request"), Err("busy"), done(), done()];
+    let imported = import_stand_in(&tmp.0.join("pi"), answers).await;
+
+    let setup = json!({"server": server.url, "invite": server.invite(&vault), "name": "pi"});
+    let set_up: OffsiteSetUp =
+        serde_json::from_value(call(&pi, "offsite_setup", setup).await.unwrap()).unwrap();
+    let join = json!({"server": server.url, "invite": server.invite(&vault), "name": "mac",
+                      "recovery_code": set_up.recovery_code});
+    call(&mac, "offsite_setup", join).await.unwrap();
+    call(&mac, "offsite_settings", json!({"limit": 0})).await.unwrap();
+    for c in [&mac, &pi] {
+        call(c, "sync_settings", json!({"on": true, "types": ["SentFile"]})).await.unwrap();
+        first_round_done(c).await;
+    }
+
+    // Rounds go on, as they do each minute, until only the refused file is left.
+    let left = async |c: &Client| {
+        sync_now(c).await;
+        let docs = db_call(c, "query", json!({"type": "SentFile"})).await["docs"].clone();
+        docs.as_array().unwrap().iter().map(|d| d["data"].clone()).collect::<Vec<_>>()
+    };
+    let until = tokio::time::Instant::now() + 2 * ROUND_LIMIT;
+    let on_the_mac = loop {
+        left(&pi).await;
+        let on_the_mac = left(&mac).await;
+        if on_the_mac.len() == 1 {
+            break on_the_mac;
+        }
+        assert!(tokio::time::Instant::now() < until, "still there: {on_the_mac:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    };
+    let imported = imported.lock().unwrap().clone();
+    let named: Vec<&str> = imported.iter().map(|i| &*i.0).collect();
+    let refused = named[0];
+    assert_eq!((&on_the_mac[0]["name"], &on_the_mac[0]["error"]), (&json!(refused), &json!("it said why")));
+    // The one that found importd busy came again, and the refused one didn't.
+    assert_eq!(named.len(), 4, "{named:?}");
+    assert_eq!(named.iter().filter(|n| **n == refused).count(), 1);
+    assert_eq!(named.iter().filter(|n| **n == named[1]).count(), 2);
+    let (_, from, bytes) = imported.iter().find(|i| i.0 == "trip.mov").unwrap();
+    assert_eq!(from, "Josh's Mac");
+    assert!(*bytes == video, "the video came whole");
+
+    // Nothing is left of the downloads once there's nothing to do.
+    sync_now(&pi).await;
+    let dir = tmp.0.join("pi/backup/incoming");
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
+    while dir.exists() {
+        assert!(tokio::time::Instant::now() < until, "the downloads were kept");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }

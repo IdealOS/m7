@@ -15,11 +15,15 @@ fn main() {
         eprintln!("html-worker: {e}");
         std::process::exit(1);
     }
-    let doc = simplehtml::normalize(&String::from_utf8_lossy(&html));
+    // With what it left out (property and element names, kinds of value),
+    // which maild tallies: the same tree, a little slower.
+    let html = String::from_utf8_lossy(&html);
+    let (doc, census) = simplehtml::normalize_census(&html, &simplehtml::Limits::default());
+    let answer = maild::html::Answer { doc: &doc, dropped: census.dropped.into_keys().collect() };
     let out = std::io::stdout().lock();
     let mut out = std::io::BufWriter::new(out);
     if let Err(e) =
-        serde_json::to_writer(&mut out, &doc).map_err(std::io::Error::from).and_then(|_| out.flush())
+        serde_json::to_writer(&mut out, &answer).map_err(std::io::Error::from).and_then(|_| out.flush())
     {
         eprintln!("html-worker: {e}");
         std::process::exit(1);

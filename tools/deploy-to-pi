@@ -1,5 +1,5 @@
 #!/bin/sh
-# Push new device binaries and app bundles to a running dev image and restart
+# Push new device binaries and apps to a running dev image and restart
 # session to run them.
 # Usage: tools/deploy-to-pi HOST [PORT]
 #   Pi:   tools/deploy-to-pi 192.168.1.50   (its address: Settings → Network)
@@ -53,10 +53,26 @@ if remote '[ -d /usr/share/idealos/apps/notes ]'; then
 else
 	remote 'rm -rf /opt/idealos/apps/counter /opt/idealos/apps/notes'
 fi
+# An image built before apps ran from their sources has an install-apps (in the
+# read-only image, so not replaced here) that passes over a pushed folder with no
+# app.js and installs the image's own, older app. It gets one, saying nothing:
+# app-host installs sources.json when a folder has both. Likewise an app.wasm, for
+# an install-apps from before WebAssembly apps.
+old_installer=""
+remote 'grep -q sources.json /usr/libexec/idealos/install-apps' || old_installer=1
+old_wasm_installer=""
+remote 'grep -q app.wasm /usr/libexec/idealos/install-apps' || old_wasm_installer=1
 apps=0
 # shellcheck disable=SC2086 # $fixtures is a pattern to expand
 for dist in "$REPO"/apps/*/dist $fixtures; do
-	[ -f "$dist/manifest.json" ] && [ -f "$dist/app.js" ] || continue
+	[ -f "$dist/manifest.json" ] || continue
+	if [ -f "$dist/sources.json" ]; then
+		code=sources.json old="$old_installer"
+	elif [ -f "$dist/app.wasm" ]; then
+		code=app.wasm old="$old_wasm_installer"
+	else
+		continue
+	fi
 	# A folder left with only an old dist/ (an app moved away) isn't an app.
 	[ -f "$(dirname "$dist")/package.json" ] || continue
 	name="$(basename "$(dirname "$dist")")"
@@ -68,7 +84,14 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 	else
 		push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	fi
-	push "/opt/idealos/apps/$name/app.js" 644 <"$dist/app.js"
+	push "/opt/idealos/apps/$name/$code" 644 <"$dist/$code"
+	if [ -n "$old" ]; then
+		echo '// The app is in the file beside this: this file is for images whose install-apps looks for app.js.' |
+			push "/opt/idealos/apps/$name/app.js" 644
+	else
+		# A bundle pushed before apps ran from their sources.
+		remote "rm -f /opt/idealos/apps/$name/app.js"
+	fi
 	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
 	for asset in "$dist"/assets/*; do
 		[ -f "$asset" ] || continue

@@ -21,16 +21,36 @@ IDEALOS_USERSPACE_DEPENDENCIES = host-pkgconf libinput libxkbcommon libudev alsa
 # The build stamp's branch, commit and its time (crates/protocol/build.rs), which
 # tools/_vm.sh writes beside the source, since the source here has no .git.
 IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB \
-	$(shell cat $(BR2_EXTERNAL_IDEALOS_PATH)/../build-stamp.env 2>/dev/null)
+	$(shell cat $(BR2_EXTERNAL_IDEALOS_PATH)/../build-stamp.env 2>/dev/null) \
+	$(IDEALOS_USERSPACE_RUST_OPT)
+
+# Buildroot builds Rust with the board's C optimization (opt-level 2 here, from
+# BR2_OPTIMIZE_2) and no LTO (package/pkg-cargo.mk). Build our workspace at
+# opt-level 3 instead: on the Pi 4 it made html-bench's CPU columns about 3% faster
+# and costs no build time. These come after Buildroot's on the cargo command line,
+# so they win. target-cpu=cortex-a72 measured no gain, so the code stays generic
+# aarch64 (which also keeps the binaries running on the Pi 3).
+IDEALOS_USERSPACE_RUST_OPT = CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+
+# Release images (BR2_PACKAGE_IDEALOS_USERSPACE_LTO) add thin LTO: with it the HTML
+# columns were about 7% faster than opt-level 2 on the Pi (opt-level 3 alone: 3%),
+# but a clean build takes about 11.5 minutes instead of 5, so development builds
+# leave it off. Fat LTO
+# (codegen-units 1) was faster still (12%), but six fat-LTO links at once ran the
+# 10 GB build VM out of memory; thin LTO peaked at 3.1 GB. drag-bench frames are
+# GPU-bound and no setting changed them.
+ifeq ($(BR2_PACKAGE_IDEALOS_USERSPACE_LTO),y)
+IDEALOS_USERSPACE_RUST_OPT += CARGO_PROFILE_RELEASE_LTO=thin
+endif
 
 # The device has no window system, so build the compositor with only the KMS
 # backend. `session`, `busd` and `osctl` have no features. kms-probe, db-bench,
 # js-bench, share-probe and decode-probe (Spikes A/B, C, D, I and #221) and store-bench (the db crate's
 # benchmark) are dev tools that hw-report runs to measure new hardware; pdf-bench
 # (Spike H) is run by tools/spike-pdf.
-IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd speechd sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
+IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd passwordsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker printd page-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd zimd zim-worker weblited weblite-worker speechd synthd schedd remoted remote-helper computersd modeld ocr-worker llm-worker sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
 IDEALOS_USERSPACE_CARGO_BUILD_OPTS = \
-	-p session -p busd -p dbd -p permd -p secretsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p videod -p audiod -p maild -p jellyfind -p feedd -p weatherd -p speechd -p sociald -p fetch -p osctl -p db -p app-host \
+	-p session -p busd -p dbd -p permd -p secretsd -p passwordsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p printd -p pages -p videod -p audiod -p maild -p jellyfind -p feedd -p weatherd -p zimd -p weblited -p speechd -p synthd -p schedd -p remoted -p computersd -p modeld -p sociald -p fetch -p osctl -p db -p app-host \
 	-p compositor --no-default-features --features kms \
 	-p kms-probe -p share-probe -p decode-probe -p db-bench -p js-bench -p pdf-bench
 
@@ -60,9 +80,12 @@ define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 			$(TARGET_DIR)/usr/bin/$(bin)
 	)
 	for d in $(IDEALOS_USERSPACE_APP_DIRS); do \
-		[ -f $$d/manifest.json ] && [ -f $$d/app.js ] || continue; \
+		[ -f $$d/manifest.json ] || continue; \
+		if [ -f $$d/sources.json ]; then code=sources.json; \
+		elif [ -f $$d/app.wasm ]; then code=app.wasm; \
+		else continue; fi; \
 		name=$$(basename $$(dirname $$d)); \
-		$(INSTALL) -D -m 0644 $$d/app.js $(TARGET_DIR)/usr/share/idealos/apps/$$name/app.js; \
+		$(INSTALL) -D -m 0644 $$d/$$code $(TARGET_DIR)/usr/share/idealos/apps/$$name/$$code; \
 		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/manifest.json; \
 		for a in $$d/assets/*; do \
 			[ -f $$a ] || continue; \

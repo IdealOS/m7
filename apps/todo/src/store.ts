@@ -2,10 +2,12 @@
 // every change, each one a database write. The lists follow the live queries,
 // so a change shows once the database has it, from here or anywhere else.
 
-import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { batch, countText, db, memo, onCleanup, signal } from "@idealos/sdk";
 import {
+  addDays,
   AREA,
   areaOf,
+  blankTodo,
   completedPatch,
   dayOf,
   movedTo,
@@ -23,6 +25,7 @@ import {
   type Todo,
   type View,
 } from "./todo.ts";
+import { CALENDAR, calendarsOf, EVENT, eventsByDay, eventsOf, type DayEvent } from "./events.ts";
 
 /** Something that can be undone for a while: what it was, and the change sets that undo it. */
 interface Undoable {
@@ -34,6 +37,10 @@ export interface Store {
   todos: () => Todo[];
   projects: () => Project[];
   areas: () => Area[];
+  /** The calendar's events on each day from tomorrow on, for Upcoming. */
+  events: () => Map<Day, DayEvent[]>;
+  /** The device's time zone, that events' times are shown in. */
+  timeZone: string;
   ready: () => boolean;
   /** Whether a query's first result is still on its way (see `Live.loading`). */
   loading: () => boolean;
@@ -45,14 +52,14 @@ export interface Store {
   /** The selected rows of the main list, by document id. */
   selected: () => string[];
   select(ids: string[]): void;
-  /** To-dos completed while the window has been open, which stay where they were. */
-  keep: () => ReadonlySet<string>;
   /** The last write that failed, for the user. */
   problem: () => string;
   undoable: () => Undoable | null;
   undo(): void;
-  /** A project or area just made, whose title field should take the focus. */
+  /** A to-do, project or area just made, whose title field should take the focus. */
   fresh: () => string | null;
+  /** The fresh one's title has had the focus. */
+  focused(): void;
 
   update(id: string, patch: Patch): void;
   /** Several documents' changes, together. */
@@ -60,6 +67,9 @@ export interface Store {
   complete(t: Todo, done: boolean): void;
   move(ids: string[], place: Place): void;
   addTodo(text: string): boolean;
+  /** Make a to-do without a title yet, and open it to type one. It goes in
+   * the list shown, or the Inbox from the Logbook. */
+  newTodo(): void;
   /** A to-do for each of `texts`, in that order after the rest (a paste). */
   addTodos(texts: string[]): void;
   removeTodos(ids: string[]): void;
@@ -74,24 +84,41 @@ export function createStore(): Store {
   const todoDocs = db.live({ type: TODO, limit: 10_000 });
   const projectDocs = db.live({ type: PROJECT, limit: 1_000 });
   const areaDocs = db.live({ type: AREA, limit: 500 });
+  // The calendar's events (synced by maild), read-only: those that haven't
+  // ended by the time the window opened, and just the fields Upcoming shows.
+  const opened = Date.now();
+  const eventDocs = db.live({
+    type: EVENT,
+    where: { endMs: { $gte: opened - 86_400_000 } },
+    fields: ["calendar", "title", "allDay", "start", "end", "startMs", "endMs", "status", "deleted"],
+    limit: 5_000,
+  });
+  const calendarDocs = db.live({ type: CALENDAR, fields: ["calendarId", "color", "hidden"], limit: 500 });
   onCleanup(() => {
     todoDocs.close();
     projectDocs.close();
     areaDocs.close();
+    eventDocs.close();
+    calendarDocs.close();
   });
   const todos = memo(() => todoDocs().map(todoOf));
   const projects = memo(() => projectDocs().map(projectOf));
   const areas = memo(() => areaDocs().map(areaOf));
+  const timeZone = Temporal.Now.timeZoneId();
 
   // The day, kept current past midnight.
   const [today, setToday] = signal(dayOf(Date.now()));
   const clock = setInterval(() => setToday(dayOf(Date.now())), 60_000);
   onCleanup(() => clearInterval(clock));
 
+  const events = memo(() => {
+    const shown = eventsOf(eventDocs(), calendarsOf(calendarDocs()));
+    return eventsByDay(shown, addDays(today(), 1), addDays(today(), 120), timeZone);
+  });
+
   const [view, setView] = signal<View>({ kind: "today" });
   const [search, setSearch] = signal("");
   const [selected, select] = signal<string[]>([]);
-  const [keep, setKeep] = signal<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = signal("");
   const [undoable, setUndoable] = signal<Undoable | null>(null);
   const [fresh, setFresh] = signal<string | null>(null);
@@ -120,12 +147,13 @@ export function createStore(): Store {
       fail(e as Error);
     }
   };
-  const keepAll = (ids: string[]) => setKeep((k) => new Set([...k, ...ids]));
 
   return {
     todos,
     projects,
     areas,
+    events,
+    timeZone,
     ready: () => todoDocs.ready() && projectDocs.ready() && areaDocs.ready(),
     loading: () => todoDocs.loading() || projectDocs.loading() || areaDocs.loading(),
     today,
@@ -135,8 +163,6 @@ export function createStore(): Store {
         setView(v);
         setSearch("");
         select([]);
-        // What was completed elsewhere goes to the Logbook now.
-        setKeep(new Set());
       }),
     search,
     setSearch: (text) =>
@@ -146,7 +172,6 @@ export function createStore(): Store {
       }),
     selected,
     select,
-    keep,
     problem,
     undoable,
     undo: () => {
@@ -157,16 +182,13 @@ export function createStore(): Store {
       u.changeSets.forEach((c) => db.undo(c).catch(fail));
     },
     fresh,
+    focused: () => setFresh(null),
 
     update,
     updateAll,
-    complete: (t, done) => {
-      if (done) keepAll([t.id]);
-      update(t.id, completedPatch(done, Date.now()));
-    },
+    complete: (t, done) => update(t.id, completedPatch(done, Date.now())),
     move: (ids, place) => {
       const byId = new Map(todos().map((t) => [t.id, t]));
-      if (place.kind === "logbook") keepAll(ids);
       for (const id of ids) {
         const t = byId.get(id);
         const patch = t && movedTo(t, place, today(), Date.now());
@@ -179,6 +201,21 @@ export function createStore(): Store {
       setProblem("");
       db.put(TODO, data).catch(fail);
       return true;
+    },
+    newTodo: () => {
+      setProblem("");
+      batch(() => {
+        setSearch("");
+        if (view().kind === "logbook") setView({ kind: "inbox" });
+      });
+      db.put(TODO, blankTodo(view(), today(), orderAfter(todos())))
+        .then((d) =>
+          batch(() => {
+            setFresh(d.id);
+            select([d.id]);
+          }),
+        )
+        .catch(fail);
     },
     addTodos: (texts) => {
       setProblem("");
@@ -196,7 +233,7 @@ export function createStore(): Store {
       select([]);
       void removeAll(
         names.map((t) => t.id),
-        names.length === 1 ? `Deleted “${names[0].title || "New to-do"}”.` : `Deleted ${names.length} to-dos.`,
+        names.length === 1 ? `Deleted “${names[0].title || "New to-do"}”.` : `Deleted ${countText(names.length, "to-do", "to-dos")}.`,
       );
     },
     newProject: (area) => {

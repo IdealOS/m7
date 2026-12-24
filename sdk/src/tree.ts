@@ -16,7 +16,7 @@
 // a double-click open and close it.
 
 import { effect, memo, signal, untrack } from "./signals.ts";
-import { button, hstack, label, listControl, table, type Column, type Prop, type TableProps, type UiNode } from "./ui.ts";
+import { DISCLOSURE, disclosure, hstack, label, listControl, table, type Column, type Prop, type TableProps, type UiNode } from "./ui.ts";
 
 /** A row's children: the items, or why there aren't any yet. */
 export type Children<T> = readonly T[] | { state: "loading" } | { state: "failed"; message: string };
@@ -106,13 +106,17 @@ export function treeModel<T>(source: TreeSource<T>, options: { open?: readonly s
 /**
  * Children fetched from elsewhere, for `TreeSource.children`: `load` is called
  * the first time a row opens, the row shows "Loading…" until it answers, and
- * its answer is kept (`forget` drops it, to fetch again next time).
+ * its answer is kept. `forget` drops it (one row's by
+ * key, those a function picks, or all), to fetch again next time; `refresh`
+ * fetches it again now, with the old children shown until the new ones come.
  */
 export function loadChildren<T>(
   key: (item: T) => string,
   load: (item: T) => Promise<readonly T[]>,
-): ((item: T) => Children<T>) & { forget: (key?: string) => void } {
+): ((item: T) => Children<T>) & { forget: (which?: string | ((key: string) => boolean)) => void; refresh: (item: T) => Promise<void> } {
   const known = new Map<string, Children<T>>();
+  // The latest refresh of each row: an earlier one's answer is dropped.
+  const refreshing = new Map<string, object>();
   // Bumped as answers come in, so the rows that asked are made again.
   const [version, setVersion] = signal(0);
   const children = (item: T): Children<T> => {
@@ -134,9 +138,26 @@ export function loadChildren<T>(
     return loading;
   };
   return Object.assign(children, {
-    forget: (k?: string) => {
-      if (k === undefined) known.clear();
-      else known.delete(k);
+    forget: (which?: string | ((key: string) => boolean)) => {
+      const gone = typeof which === "function" ? which : (k: string) => which === undefined || k === which;
+      for (const map of [known, refreshing]) {
+        for (const k of [...map.keys()]) if (gone(k)) map.delete(k);
+      }
+      setVersion((v) => v + 1);
+    },
+    refresh: async (item: T) => {
+      const k = key(item);
+      const mine = {};
+      refreshing.set(k, mine);
+      let answer: Children<T>;
+      try {
+        answer = await load(item);
+      } catch (e) {
+        answer = { state: "failed", message: e instanceof Error ? e.message : String(e) };
+      }
+      if (refreshing.get(k) !== mine) return; // forgotten or asked again meanwhile
+      refreshing.delete(k);
+      known.set(k, answer);
       setVersion((v) => v + 1);
     },
   });
@@ -144,8 +165,6 @@ export function loadChildren<T>(
 
 /** Pixels each level is indented by. */
 const INDENT = 16;
-/** The open-and-close button's width, kept as a gap on rows that can't open. */
-const DISCLOSURE = 18;
 
 export interface TreeTableProps<T>
   extends Omit<
@@ -274,12 +293,8 @@ export function treeTable<T>(props: TreeTableProps<T>, cells: (item: () => T | u
         { align: "center" },
         hstack(
           { align: "center", gap: 2, padding: () => [0, 0, 0, 4 + (row(i)?.depth ?? 0) * INDENT] },
-          button({
-            class: "disclosure",
-            icon: () => (isOpen(i) ? "chevron-down" : "chevron-right"),
-            size: 12,
-            w: DISCLOSURE,
-            h: DISCLOSURE,
+          disclosure({
+            open: () => isOpen(i),
             hidden: () => !opens(i),
             onClick: () => {
               toggle(i);
@@ -288,7 +303,8 @@ export function treeTable<T>(props: TreeTableProps<T>, cells: (item: () => T | u
             },
           }),
           // Holds the button's place on rows that can't open, so names line up.
-          hstack({ w: DISCLOSURE, hidden: () => opens(i) }),
+          // (`min_w` too, or a name too long for the column squeezes it.)
+          hstack({ w: DISCLOSURE, min_w: DISCLOSURE, hidden: () => opens(i) }),
           label({ text: note, color: "$muted", truncate: true, grow: 1, hidden: () => row(i)?.kind === "item" }),
           hstack({ grow: 1, align: "center", hidden: () => row(i)?.kind !== "item" }, ...(first ? [first] : [])),
         ),

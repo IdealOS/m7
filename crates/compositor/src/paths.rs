@@ -61,6 +61,37 @@ pub struct Geometry {
     pub path: BezPath,
 }
 
+impl Geometry {
+    /// Whether filling it, by even-odd or nonzero, covers path point (`x`, `y`).
+    pub fn covers(&self, x: f32, y: f32, even_odd: bool) -> bool {
+        if !self.bounds.expand(1e-3).contains(x, y) {
+            return false;
+        }
+        // Every subpath closes, as filling closes them.
+        let mut closed = BezPath::new();
+        for el in self.path.elements() {
+            if matches!(el, PathEl::MoveTo(_)) && !closed.elements().is_empty() {
+                closed.close_path();
+            }
+            closed.push(*el);
+        }
+        if !closed.elements().is_empty() {
+            closed.close_path();
+        }
+        let winding = closed.winding(kurbo::Point::new(x.into(), y.into()));
+        if even_odd { winding % 2 != 0 } else { winding != 0 }
+    }
+
+    /// Whether path point (`x`, `y`) is within `reach` of the path itself.
+    pub fn within(&self, x: f32, y: f32, reach: f32) -> bool {
+        use kurbo::ParamCurveNearest;
+        let at = kurbo::Point::new(x.into(), y.into());
+        let reach2 = f64::from(reach).powi(2);
+        self.bounds.expand(reach).contains(x, y)
+            && self.path.segments().any(|s| s.nearest(at, 1e-3).distance_sq <= reach2)
+    }
+}
+
 /// Parse SVG path data, held to [`MAX_CURVES`] (and `max_bytes` of data).
 pub fn parse(d: &str, max_bytes: usize) -> Result<Geometry, String> {
     if d.len() > max_bytes {
@@ -502,6 +533,22 @@ mod tests {
     }
 
     #[test]
+    fn a_point_is_in_a_fill_by_its_rule_and_on_a_stroke_by_its_distance() {
+        // A square with a square in it wound the same way, neither closed.
+        let g = parse("M0 0 H100 V100 H0 M30 30 H70 V70 H30", MAX_D).unwrap();
+        assert!(g.covers(10.0, 50.0, false) && g.covers(10.0, 50.0, true));
+        assert!(g.covers(50.0, 50.0, false) && !g.covers(50.0, 50.0, true), "a hole by even-odd only");
+        assert!(!g.covers(110.0, 50.0, false));
+        // A circle's corner is in its box, not in it.
+        let c = parse("M0 50 A50 50 0 1 1 100 50 A50 50 0 1 1 0 50 Z", MAX_D).unwrap();
+        assert!(c.covers(50.0, 1.0, false) && !c.covers(5.0, 5.0, false));
+        assert!(c.within(50.0, 2.0, 3.0) && !c.within(50.0, 50.0, 3.0));
+        assert!(c.within(-2.0, 50.0, 3.0), "from outside too");
+        // An open line isn't closed for its stroke.
+        assert!(!g.within(0.0, 50.0, 5.0));
+    }
+
+    #[test]
     fn bad_or_oversized_path_data_is_refused_with_why() {
         assert!(parse("M0 0 L10 Q", MAX_D).unwrap_err().contains("bad path data"));
         assert!(parse("M0 0 L1 1", 4).unwrap_err().contains("at most 4"));
@@ -627,6 +674,7 @@ mod gpu_tests {
             origin,
             scale,
             color: Rgba([255, 255, 255, 255]),
+            gradient: None,
             paint: Paint::Fill { even_odd: c.even_odd },
             rect: Rect {
                 x: origin.0 + b.x * scale,
@@ -774,6 +822,93 @@ mod gpu_tests {
         check("turned", turned(ROUND, true));
         check("star turned", turned(STAR, false));
         check("hole turned", turned(HOLE_SAME, true));
+    }
+
+    /// Draw case `c` filled (or stroked, `width` wide) with CSS gradient
+    /// `css`, and compare each pixel wholly inside with the gradient worked out
+    /// here: how far along it the pixel is, in path units across the shape's
+    /// bounds, blended between its stops as CSS does.
+    fn check_gradient(name: &str, css: &str, c: Case, width: Option<f32>) {
+        use crate::scene::{Geometry as Laid, mix_premultiplied};
+        let style = crate::style::Scope::system(Arc::new(crate::style::Sheet::default()), false).root(None);
+        let g = style.resolve_gradient(css).unwrap_or_else(|| panic!("{name}: {css}"));
+        let mut p = PathItem { color: Rgba::TRANSPARENT, gradient: Some(Arc::new(g.clone())), ..item(&c) };
+        if let Some(width) = width {
+            p.paint = Paint::Stroke(Arc::new(Stroke { width, ..Stroke::default() }));
+            p.rect = p.rect.expand(width * p.scale);
+        }
+        let b = p.geometry.bounds;
+        let list = DrawList {
+            layers: vec![Layer {
+                key: (1, 0),
+                paths: vec![p.clone()],
+                transform: c.transform,
+                ..Layer::default()
+            }],
+            ..DrawList::default()
+        };
+        let Ok(shot) = crate::headless::render(&list, W, H, 1.0) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // The same in white: which pixels are wholly inside.
+        let mut white = list.clone();
+        white.layers[0].paths[0] = PathItem { color: Rgba([255; 4]), gradient: None, ..p.clone() };
+        let mask = crate::headless::render(&white, W, H, 1.0).unwrap();
+        let laid = g.geometry(b.w, b.h);
+        let stops = g.stops(laid.len());
+        let back = c.transform.map(|t| t.inverse().unwrap());
+        let mut seen = 0;
+        for (i, (px, m)) in shot.pixels.chunks(4).zip(mask.pixels.chunks(4)).enumerate() {
+            if m[0] < 255 {
+                continue;
+            }
+            seen += 1;
+            let at = ((i as u32 % W) as f32 + 0.5, (i as u32 / W) as f32 + 0.5);
+            let (x, y) = back.map_or(at, |t| t.apply(at.0, at.1));
+            let (x, y) = ((x - p.origin.0) / p.scale - b.x, (y - p.origin.1) / p.scale - b.y);
+            let t = match laid {
+                Laid::Line { dir, len } => ((x - b.w / 2.0) * dir[0] + (y - b.h / 2.0) * dir[1]) / len + 0.5,
+                Laid::Ellipse { center, radii } => {
+                    ((x - center[0]) / radii[0]).hypot((y - center[1]) / radii[1])
+                }
+                Laid::Conic { .. } => unreachable!("not tested here"),
+            };
+            let k = stops.iter().rposition(|s| s.at <= t).unwrap_or(0).min(stops.len() - 2);
+            let (s, e) = (stops[k], stops[k + 1]);
+            let k = ((t - s.at) / (e.at - s.at).max(1e-6)).clamp(0.0, 1.0);
+            // Over black: the frame blends in linear light.
+            let want = mix_premultiplied(s.color, e.color, k);
+            let srgb = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            for ch in 0..3 {
+                let want = srgb(want[ch] * want[3]) * 255.0;
+                let got = f32::from(px[ch]);
+                assert!((got - want).abs() < 4.0, "{name}: pixel {at:?} channel {ch}: {got}, not {want}");
+            }
+        }
+        assert!(seen > 500, "{name}: only {seen} pixels inside");
+    }
+
+    #[test]
+    fn gradients_fill_and_stroke_a_shape_across_its_bounds_at_any_zoom_and_turn() {
+        let turned =
+            Affine::translate(-80.0, -80.0).then(&Affine::rotate(30.0)).then(&Affine::translate(80.0, 80.0));
+        let zoomed = Some([50.0, 20.0, 40.0, 40.0]);
+        for (name, css) in [
+            ("down", "linear-gradient(red, blue)"),
+            ("three stops, slanted", "linear-gradient(30deg, red, lime 40%, blue)"),
+            // Lengths are path units, so they zoom with the shape.
+            ("lengths", "linear-gradient(90deg, red 20px, blue 80px)"),
+            ("faded", "linear-gradient(to right, white, transparent)"),
+            ("ellipse", "radial-gradient(red, blue)"),
+            ("circle off centre", "radial-gradient(circle 70px at 30% 40%, white, red 50%, navy)"),
+        ] {
+            check_gradient(name, css, upright(STAR, false), None);
+            let c = Case { view_box: zoomed, ..upright(ROUND, false) };
+            check_gradient(&format!("{name}, zoomed"), css, c, None);
+            let c = Case { transform: Some(turned), ..upright(HOLE_SAME, true) };
+            check_gradient(&format!("{name}, turned"), css, c, None);
+            check_gradient(&format!("{name}, stroked"), css, upright(ROUND, false), Some(12.0));
+        }
     }
 }
 
@@ -976,6 +1111,7 @@ mod stroke_tests {
             origin: (0.0, 0.0),
             scale: 1.0,
             color: Rgba([255, 255, 255, 255]),
+            gradient: None,
             paint: Paint::Stroke(Arc::new(style)),
             rect: Rect {
                 x: b.x - reach - 2.0,

@@ -5,7 +5,8 @@
 //! last sync went and whether one is running, and a `JellyfinItem` for each of
 //! the server's libraries of films, shows and home videos and for every film,
 //! series, season, episode and video in them, each with a poster (a cached
-//! blob, see `cache_blob` in [`crate::db`]). It syncs when signed in, every
+//! blob, see `cache_blob` in [`crate::db`]). An episode the server says to watch
+//! next has its place in that list, from 0, in `nextUp`. It syncs when signed in, every
 //! [`SYNC_SECS`], and when asked. Signing out forgets the sign-in and deletes
 //! the documents.
 //!
@@ -18,11 +19,15 @@
 //! videod (`open` with the ticket, see [`crate::video`]), which trades it with
 //! jellyfind for the stream's address (`redeem`, videod only). The address holds
 //! the access token, so it never reaches the app. The stream is the server's
-//! file as it is ("direct play"): the Pi 4 decodes H.264 up to 1080p, so an item
-//! in another format (HEVC, 4K) can't be played yet, and `play` says why. Sound
-//! that can't be decoded here (AC-3, DTS: common on DVD rips) the server
-//! converts as it plays, while the picture still comes straight from the file:
-//! `redeem` gives a second address for the sound, a live stream. As it
+//! file as it is ("direct play") when it can be: the Pi 4 decodes H.264 up to
+//! 1080p. An item in another format (HEVC, 4K) the server converts as it plays
+//! ([`RedeemResult::live`]). Sound that can't be decoded here (AC-3, DTS: common
+//! on DVD rips) it converts too, while the picture still comes straight from the
+//! file: `redeem` gives a second address for the sound, a live stream.
+//!
+//! `play` also says which sound and subtitle tracks the item has, and takes the
+//! ones to play. Subtitles are drawn into the picture by the server, so choosing
+//! some has it convert the picture whatever its format. As it
 //! plays the app says where it is (`progress`, then `stopped`), which jellyfind
 //! tells the server, so the place carries over to the user's other Jellyfin
 //! apps, and keeps on the item's document.
@@ -51,7 +56,7 @@ pub const SYNC_SECS: u64 = 15 * 60;
 /// | `sync`   | none            | [`Status`]: a sync started (or running already) |
 /// | `status` | none            | [`Status`] |
 /// | `watch`  | none, streamed  | parts: [`Status`], now and as it changes (at most every 100 ms), with a sync's `progress` |
-/// | `play`   | [`ItemParams`]  | [`PlayResult`]: a ticket for videod's `open` |
+/// | `play`   | [`PlayParams`]  | [`PlayResult`]: a ticket for videod's `open` |
 /// | `redeem` | [`RedeemParams`] | [`RedeemResult`]: the stream's address; videod only |
 /// | `progress` | [`ProgressParams`] | null: the server is told where playing is |
 /// | `stopped`  | [`ProgressParams`] | null: the server is told playing stopped there |
@@ -78,14 +83,33 @@ pub mod code {
     pub const DENIED: &str = "denied";
     /// Not signed in.
     pub const SIGNED_OUT: &str = "signed_out";
-    /// The item is in a format this device can't play as it is.
+    /// The item is in a format this device can't play, and the server won't convert it.
     pub const NOT_PLAYABLE: &str = "not_playable";
 }
 
-/// Params of `play`: an item, by its id on the server (`jid`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ItemParams {
+/// Params of `play`: an item, by its id on the server (`jid`), and how to play it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayParams {
     pub item: String,
+    /// The sound track to play, by its [`Track::index`]; the server's choice for
+    /// the user if not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<i64>,
+    /// The subtitles to draw into the picture; none if not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<i64>,
+    /// Where it's to play from, in seconds: a server converting it starts there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+}
+
+/// A sound or subtitle track.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    /// The server's number for it, for [`PlayParams`].
+    pub index: i64,
+    /// What it is, for the user: "English - AC3 - 5.1".
+    pub label: String,
 }
 
 /// Result of `play`.
@@ -99,6 +123,18 @@ pub struct PlayResult {
     /// Something to tell the user: its sound can't be played, say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
+    /// The sound and subtitle tracks it has, and the ones it plays with.
+    #[serde(default)]
+    pub audio_tracks: Vec<Track>,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<Track>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<i64>,
+    /// The server converts the picture.
+    #[serde(default)]
+    pub converted: bool,
 }
 
 /// Params of `redeem`.
@@ -107,14 +143,27 @@ pub struct RedeemParams {
     pub ticket: String,
 }
 
-/// Result of `redeem`: a file that takes Range requests, and when its sound
-/// can't be played as it is, a stream of the sound converted.
+/// Result of `redeem`: a file that takes Range requests, or with `live`, the
+/// playlist of a film the server converts as it plays. And when the sound can't
+/// be played from it, a stream of the sound converted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RedeemResult {
     pub url: String,
     /// For audiod's `sound` in place of `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<crate::audio::SoundParams>,
+    /// `url` is a playlist (HTTP Live Streaming, MPEG-TS segments of H.264).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<Live>,
+}
+
+/// A film converted as it plays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Live {
+    /// Where it's to play from first, in seconds.
+    pub start: f64,
+    /// It has sound: [`RedeemResult::sound`], as the playlist's own isn't played.
+    pub sound: bool,
 }
 
 /// Params of `progress` and `stopped`.

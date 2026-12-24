@@ -16,10 +16,10 @@ use serde_json::Value;
 
 use crate::layout::DIVIDER;
 use crate::scene::{
-    Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Layer, Length, MAX_STOPS,
-    Node, QuadItem, Rect, Rgba, TextItem, color, num,
+    Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length,
+    MAX_STOPS, Node, QuadItem, Radii, Rect, Rgba, TextFill, TextItem, color, num,
 };
-use crate::style::{Font, Style};
+use crate::style::{Font, Rounding, Style};
 use crate::theme;
 
 /// The font a node's text is drawn and measured in: its style's, with the
@@ -53,8 +53,17 @@ fn text_of(p: &Props, key: &str) -> String {
 
 /// The character of the icon a node names in its `icon` prop (a Lucide name),
 /// if it names one that exists.
-pub fn icon_of(p: &Props) -> Option<char> {
-    p.get("icon").and_then(Value::as_str).and_then(crate::fonts::icon)
+pub fn icon_of(p: &Props, style: &Style) -> Option<char> {
+    icon_named(p.get("icon")?.as_str()?, style)
+}
+
+/// Icon `name`'s character: a Lucide name, or a style variable's (`$disclosure-icon`),
+/// whose icon is the style's to choose.
+pub fn icon_named(name: &str, style: &Style) -> Option<char> {
+    match name.strip_prefix('$') {
+        Some(variable) => style.icons.get(variable).copied(),
+        None => crate::fonts::icon(name),
+    }
 }
 
 /// What a selection in a label with props `p`, drawn in `rect`, was measured
@@ -79,7 +88,7 @@ pub fn align_of(p: &Props) -> Align {
 /// (fractions of its length, one per colour) put them or else by CSS's rules
 /// ([`Gradient::stops`]). A colour that doesn't resolve means no gradient. Its
 /// shape is [`gradient_shape`]'s; its `gradient_grain` (0 to 1) is how much still
-/// grain the backdrop adds over it ([`Gradient::grain`]).
+/// grain goes over it ([`Gradient::grain`]).
 fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gradient> {
     let prop = |name: &str| p.get(&format!("{prefix}{name}"));
     let colors: Vec<Rgba> = match prop("gradient")? {
@@ -92,6 +101,29 @@ fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gra
     let grain = num(p, &format!("{prefix}gradient_grain"), 0.0);
     Gradient::new(&colors, at.as_deref(), 180.0)
         .map(|g| g.with_shape(gradient_shape(p, prefix)).with_grain(grain))
+}
+
+/// Give `quad` the corners `r`.
+fn round(quad: &mut QuadItem, r: Rounding) {
+    (quad.radius, quad.square, quad.corners) = (r.radius, r.square, r.corners);
+}
+
+/// `quad` with `grain` (0 to 1) over its fill ([`Gradient::grain`]): its
+/// gradient's, or a flat colour's, which becomes a gradient of that one colour,
+/// as only the gradient pipelines draw grain. No grain takes its gradient's off.
+fn with_grain(quad: &mut QuadItem, grain: f32) {
+    if grain.is_nan() || grain <= 0.0 {
+        quad.gradient = quad.gradient.take().map(|g| g.with_grain(0.0));
+        return;
+    }
+    let gradient = match quad.gradient.take() {
+        Some(g) => g,
+        None => match Gradient::new(&[quad.color, quad.color], None, 180.0) {
+            Some(g) => g,
+            None => return,
+        },
+    };
+    quad.gradient = Some(gradient.with_grain(grain));
 }
 
 /// A Rect's border gradient, from its `border_gradient` props as [`gradient_of`]
@@ -180,6 +212,19 @@ pub fn field_pad(style: &Style) -> (f32, f32) {
     (style.pad(3, FIELD_PAD), style.pad(1, FIELD_PAD))
 }
 
+/// The room left and right of a text widget's text, with its props: a text
+/// area's line numbers (`_gutter`, which the desktop sets) go left of its text,
+/// inside its padding.
+pub fn text_pad(style: &Style, p: &Props) -> (f32, f32) {
+    let (l, r) = field_pad(style);
+    (l + gutter_width(p), r)
+}
+
+/// How wide a text area's line numbers are, from its `_gutter`: 0 without.
+fn gutter_width(p: &Props) -> f32 {
+    p.get("_gutter").and_then(|g| g.get("w")).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
 struct Out<'a> {
     id: NodeId,
     clip: Rect,
@@ -216,31 +261,9 @@ impl Out<'_> {
         radius: f32,
         clip: Rect,
     ) -> usize {
-        // Corners with their own radius: the largest rounds, a 0 is square.
-        let radius = style.round(radius);
-        let square = style.square_corners();
-        // Its `box-shadow` first, under it: the shape offset and spread, its
-        // edge fading over the blur (half either side, as CSS's).
-        if let Some(sh) = style.shadow
-            && sh.color.0[3] > 0
-        {
-            let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
-            let blur = (sh.blur / 2.0).max(0.5);
-            if shape.w > 0.0 && shape.h > 0.0 {
-                self.layer.quads.push(QuadItem {
-                    rect: shape.expand(blur),
-                    color: sh.color,
-                    border_color: Rgba::TRANSPARENT,
-                    border_width: 0.0,
-                    radius: (radius + sh.spread).max(0.0),
-                    clip,
-                    gradient: None,
-                    blur,
-                    border_gradient: None,
-                    square,
-                });
-            }
-        }
+        // Its outer shadows first, under it.
+        self.layer.quads.extend(outer_shadows(rect, style, radius, clip));
+        let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
         // Borders on some sides only: the fill, and a straight rule on each side
         // that has one, over it.
         let sides = style.border_sides;
@@ -248,10 +271,13 @@ impl Out<'_> {
         let own = self.layer.quads.len();
         self.quad_clipped(rect, fill, border, border_width, radius, clip);
         if let Some(quad) = self.layer.quads.last_mut() {
-            quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
-            quad.border_gradient = style.border_gradient.as_deref().copied();
-            quad.square = square;
+            quad.gradient = style.background_image.as_deref().map(|g| g.clone().over(fill));
+            quad.border_gradient = style.border_gradient.as_deref().cloned();
+            round(quad, style.rounding(radius, 0.0, &rect));
         }
+        // Its grain goes over the top of its background: the top layer if it
+        // has two, which covers the first inside the border.
+        let grain = style.background_grain.unwrap_or(0.0);
         // The top of two background layers, over the first inside the border,
         // keeping the corners' curve, so the border still shows over both.
         if let Some(top) = style.background_top.as_deref() {
@@ -261,11 +287,43 @@ impl Out<'_> {
                 w: (rect.w - 2.0 * border_width).max(0.0),
                 h: (rect.h - 2.0 * border_width).max(0.0),
             };
-            let r = (radius - border_width).max(0.0);
-            self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
+            self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, 0.0, clip);
             if let Some(quad) = self.layer.quads.last_mut() {
-                quad.gradient = Some(*top);
-                quad.square = square;
+                quad.gradient = Some(top.clone());
+                round(quad, style.rounding(radius, -border_width, &inner));
+                with_grain(quad, grain);
+            }
+        } else if let Some(quad) = self.layer.quads.get_mut(own) {
+            with_grain(quad, grain);
+        }
+        // Its inset shadows over the background, inside the border (CSS's
+        // padding box, keeping its corners' curve), the last listed lowest. The
+        // shader draws them with one radius: the largest, so none shows past
+        // the box's corners.
+        let inner = Rect {
+            x: rect.x + border_width,
+            y: rect.y + border_width,
+            w: (rect.w - 2.0 * border_width).max(0.0),
+            h: (rect.h - 2.0 * border_width).max(0.0),
+        };
+        let Rounding { radius: inner_radius, square, .. } = style.rounding(radius, -border_width, &inner);
+        for sh in shadows.iter().rev().filter(|sh| sh.inset && sh.color.0[3] > 0) {
+            if inner.w > 0.0 && inner.h > 0.0 {
+                self.layer.quads.push(QuadItem {
+                    rect: inner,
+                    color: sh.color,
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius: inner_radius,
+                    clip,
+                    gradient: None,
+                    blur: sh.blur / 2.0,
+                    border_gradient: None,
+                    square,
+                    inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
+                    corners: None,
+                    dash: crate::scene::Dash::Solid,
+                });
             }
         }
         if let Some([top, right, bottom, left]) = sides {
@@ -302,6 +360,9 @@ impl Out<'_> {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         });
     }
 
@@ -348,6 +409,7 @@ impl Out<'_> {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         });
@@ -369,6 +431,7 @@ impl Out<'_> {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         });
@@ -387,24 +450,55 @@ pub fn scroll_geometry(rect: Rect, p: &Props, m: crate::table::Metrics) -> (Rect
     }
 }
 
+/// Which of a list's rows are drawn, and where.
+#[derive(Clone, Copy)]
+struct RowsView {
+    /// The part of the list that shows rows.
+    body: Rect,
+    /// How far down its rows `body`'s top is.
+    scrolled: f32,
+    /// What clips them.
+    shown: Rect,
+}
+
+impl RowsView {
+    /// The rows a list at `rect` shows, clipped to `clip`.
+    fn of(rect: Rect, clip: Rect, p: &Props, m: crate::table::Metrics) -> RowsView {
+        let body = crate::table::body(rect, p, m);
+        RowsView { body, scrolled: num(p, "_scroll", 0.0), shown: clip.intersect(&body) }
+    }
+}
+
+/// What list `node` (a virtual list) draws under its rows, `width` wide, within
+/// `wide`, both from its content's top left corner: for a picture of what scrolls
+/// in it (see [`crate::scroll_plane`]).
+pub fn rows_apart(
+    id: NodeId,
+    node: &Node,
+    width: f32,
+    wide: Rect,
+    style: &Style,
+    parts: Option<&Parts>,
+    layer: &mut Layer,
+) {
+    let parts = Parts::list(parts);
+    let mut o = Out { id, clip: wide, layer };
+    let body = Rect { x: 0.0, w: width, ..wide };
+    let view = RowsView { body, scrolled: wide.y, shown: wide };
+    draw_rows(&mut o, &node.props, view, style, parts);
+    if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
+        draw_grid(&mut o, &node.props, view, width, 0.0, style, grid);
+    }
+}
+
 /// A list's row backgrounds, under the rows themselves: a table's stripes (or
 /// a list's with `striped`), the selected rows, and, while the list has the
 /// focus, an outline on the row the keyboard is on.
-fn draw_rows(
-    o: &mut Out,
-    p: &Props,
-    rect: Rect,
-    clip: Rect,
-    style: &Style,
-    parts: Option<&ListParts>,
-    m: crate::table::Metrics,
-) {
+fn draw_rows(o: &mut Out, p: &Props, view: RowsView, style: &Style, parts: Option<&ListParts>) {
     let focused = flag(p, "_focus");
     use crate::selection;
-    let body = crate::table::body(rect, p, m);
-    let shown = clip.intersect(&body);
+    let RowsView { body, scrolled, shown } = view;
     let row = num(p, "row_height", 28.0).max(1.0);
-    let scrolled = num(p, "_scroll", 0.0);
     let count = num(p, "count", 0.0).max(0.0) as usize;
     let first = (scrolled / row).floor().max(0.0) as usize;
     let end = ((scrolled + body.h) / row).ceil().max(0.0) as usize;
@@ -423,6 +517,14 @@ fn draw_rows(
     }
     if selection::Mode::of(p.get("selectable")).is_none() || count == 0 {
         return;
+    }
+    // The row under the pointer (`_hover_row`), over its stripe. A
+    // selected one is painted over it.
+    if let Some(h) = p.get("_hover_row").and_then(Value::as_u64).map(|h| h as usize)
+        && (first..end.min(count)).contains(&h)
+        && let Some(tint) = parts.and_then(|l| l.hover.background)
+    {
+        o.quad_clipped(at(h, 1), tint, Rgba::TRANSPARENT, 0.0, 0.0, shown);
     }
     let ink = if focused {
         parts
@@ -449,30 +551,18 @@ fn draw_rows(
 /// A table's grid lines, as its `.table-grid` part says: `border-width` (or
 /// `border-bottom` for the lines between rows alone, `border-right` for those
 /// between columns) in its `border-color`. None unless the sheet sets a width.
-fn draw_grid(
-    o: &mut Out,
-    p: &Props,
-    rect: Rect,
-    clip: Rect,
-    style: &Style,
-    grid: &Style,
-    m: crate::table::Metrics,
-) {
+fn draw_grid(o: &mut Out, p: &Props, view: RowsView, width: f32, shift: f32, style: &Style, grid: &Style) {
     let (across, down) = match (grid.border_sides, grid.border_width) {
         (Some([_, right, bottom, _]), _) => (bottom, right),
         (None, Some(w)) => (w, w),
         (None, None) => return,
     };
     let line = grid.border.unwrap_or_else(|| style.var("border"));
-    let body = crate::table::body(rect, p, m);
-    let shown = clip.intersect(&body);
+    let RowsView { body, scrolled, shown } = view;
     let row = num(p, "row_height", 28.0).max(1.0);
-    let scrolled = num(p, "_scroll", 0.0);
     let count = num(p, "count", 0.0).max(0.0) as usize;
     let first = (scrolled / row).floor().max(0.0) as usize;
     let end = (((scrolled + body.h) / row).ceil().max(0.0) as usize).min(count);
-    let width = crate::table::content_width(p, rect.w);
-    let shift = crate::table::scroll_x(p, rect);
     if across > 0.0 {
         // Under each row there is.
         for i in first..end {
@@ -487,7 +577,7 @@ fn draw_grid(
         let cols = crate::table::columns(p);
         let spans = crate::table::spans(&cols, width);
         for (x, w) in spans.iter().take(spans.len().saturating_sub(1)) {
-            let at = Rect { x: rect.x + x + w - shift - down, y: body.y, w: down, h: rows_h };
+            let at = Rect { x: body.x + x + w - shift - down, y: body.y, w: down, h: rows_h };
             o.quad_clipped(at, line, Rgba::TRANSPARENT, 0.0, 0.0, shown);
         }
     }
@@ -568,6 +658,39 @@ pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<R
     Some(Rect { x: rect.x + rect.w - w - 2.0, y, w, h })
 }
 
+/// A scroll view's scrollbar, drawn after what the view holds so that an
+/// opaque page doesn't cover it: thin when the content is taller than the
+/// view, wider and darker while hovered or dragged (`_thumb`). Nothing when
+/// the content fits.
+pub fn scroll_bar(
+    id: NodeId,
+    node: &Node,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    parts: Option<&Parts>,
+    layer: &mut Layer,
+) {
+    let p = &node.props;
+    let m = scroll_metrics(parts);
+    let Some(bar) = scroll_thumb(rect, p, m) else { return };
+    let ink = match p.get("_thumb").and_then(Value::as_str) {
+        Some("active") => style.var("scrollbar-active"),
+        Some(_) => style.var("scrollbar-hover"),
+        None => style.var("scrollbar"),
+    };
+    let mut o = Out { id, clip, layer };
+    o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
+}
+
+/// A scroll view's scrollbar sizes, from its parts.
+pub fn scroll_metrics(parts: Option<&Parts>) -> crate::table::Metrics {
+    match parts {
+        Some(Parts::Scroll(m)) => *m,
+        _ => crate::table::Metrics::default(),
+    }
+}
+
 /// One line of text at `size`, vertically centered in `rect`.
 fn line_in(rect: Rect, size: f32) -> Rect {
     let line = (size * 1.3).ceil();
@@ -613,12 +736,14 @@ pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
 /// Append what node `id` draws at `rect` (on screen) within `clip`, in `style`.
 /// The styles of a list's parts the compositor draws (see
 /// `Scene::part_style`): a table's `.table-header`, and the `.list-row` it
-/// paints under odd rows (`:odd`) and selected ones (`:selected`).
+/// paints under odd rows (`:odd`), a table's row under the pointer (`:hover`)
+/// and selected ones (`:selected`).
 pub struct ListParts {
     pub header: Option<Style>,
     /// A table's `.table-grid`: lines between its rows and columns.
     pub grid: Option<Style>,
     pub odd: Style,
+    pub hover: Style,
     pub selected: Style,
     /// Its header's and scrollbar's sizes (`Scene::table_metrics`).
     pub metrics: crate::table::Metrics,
@@ -681,6 +806,7 @@ pub fn draw(
             // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
             let border = color(p, "border_color", style, border);
+            let first = o.layer.quads.len();
             let at = o.background(
                 rect,
                 style,
@@ -692,19 +818,63 @@ pub fn draw(
             // Its own quad: after its shadow, if it has one, and before any side
             // rules.
             if let Some(quad) = o.layer.quads.get_mut(at) {
+                let sheets = quad.gradient.as_ref().map_or(0.0, |g| g.grain);
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
                 }
                 if let Some(own) = border_gradient_of(p, style, border) {
                     quad.border_gradient = Some(own);
                 }
+                // Its own `gradient_grain` beats the sheet's, and goes on
+                // whatever it's filled with, a flat colour too.
+                let grain = p.get("gradient_grain").and_then(Value::as_f64).map_or(sheets, |g| g as f32);
+                with_grain(quad, grain);
+            }
+            // A window's title bar: the sheet's radius rounds its top only.
+            if flag(p, "_square_bottom") {
+                for quad in &mut o.layer.quads[first..] {
+                    quad.square |= QuadItem::SQUARE_BOTTOM;
+                    quad.corners = quad.corners.map(|c| {
+                        let [tl, tr, ..] = c.get();
+                        Radii::new([tl, tr, [0.0; 2], [0.0; 2]])
+                    });
+                }
             }
         }
         NodeKind::Text | NodeKind::Label => {
-            if style.has_background() {
+            // `background-clip: text`: its gradient (over its background colour)
+            // fills its glyphs, laid out across its box inside the border, and
+            // not the box. Not rich text's.
+            let rich = p.get("runs").is_some_and(|r| !r.is_null()) && !flag(p, "truncate");
+            let text_fill = match (&style.background_image, style.background_clip_text) {
+                (Some(g), Some(true)) if !rich => {
+                    let inset = edge(style);
+                    let inner = Rect {
+                        x: rect.x + inset,
+                        y: rect.y + inset,
+                        w: (rect.w - 2.0 * inset).max(0.0),
+                        h: (rect.h - 2.0 * inset).max(0.0),
+                    };
+                    Some(std::sync::Arc::new(TextFill { gradient: (**g).clone().over(fill), rect: inner }))
+                }
+                _ => None,
+            };
+            if text_fill.is_some() {
+                // Only what's left of its background: a gradient border.
+                let boxed = Style {
+                    background: None,
+                    background_image: None,
+                    background_top: None,
+                    background_grain: None,
+                    ..style.clone()
+                };
+                if boxed.has_background() {
+                    o.background(rect, &boxed, Rgba::TRANSPARENT, border, edge(style), radius(p, style, 0.0));
+                }
+            } else if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            let ink = color(p, "color", style, style.color);
+            let ink = style.ink(p.get("color").and_then(Value::as_str));
             let truncate = flag(p, "truncate");
             // One line, centered down its rectangle, clipped to it.
             let (at, clip) =
@@ -724,7 +894,7 @@ pub fn draw(
             match p
                 .get("runs")
                 .filter(|_| !truncate)
-                .and_then(|v| crate::rich::parse(v, |c| style.resolve(c)))
+                .and_then(|v| crate::rich::parse(v, |c| style.resolve(c).map(|_| style.ink(Some(c)))))
             {
                 Some((text, runs)) => {
                     o.label(0, None, text, &font, ink, align_of(p), false, at, clip);
@@ -740,14 +910,17 @@ pub fn draw(
             if let (Some(ink), Some(t)) = (ink.filter(|_| s.width > 0.0), o.layer.texts.last_mut()) {
                 t.stroke = Some((ink, std::sync::Arc::new(s)));
             }
-            // Outlines and a shadow behind the glyphs.
-            if let (Some(fx), Some(t)) = (effects_of(p, style), o.layer.texts.last_mut()) {
+            // Outlines and shadows behind the glyphs: its props', or its sheet's.
+            if let (Some(fx), Some(t)) = (effects_of(p, style, true), o.layer.texts.last_mut()) {
                 t.effects = Some(std::sync::Arc::new(fx));
+            }
+            if let (Some(fill), Some(t)) = (text_fill, o.layer.texts.last_mut()) {
+                t.fill = Some(fill);
             }
         }
         NodeKind::Icon => {
-            if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {
-                let ink = color(p, "color", style, style.color);
+            if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(|n| icon_named(n, style)) {
+                let ink = style.ink(p.get("color").and_then(Value::as_str));
                 let font = crate::fonts::icon_font(size);
                 o.label(
                     0,
@@ -775,24 +948,32 @@ pub fn draw(
                     w: (b.w + reach * 2.0) * scale,
                     h: (b.h + reach * 2.0) * scale,
                 };
-                let item = |color, paint, rect| crate::scene::PathItem {
+                // Painted with a gradient or a colour.
+                type Ink = (Rgba, Option<std::sync::Arc<Gradient>>);
+                let gradient = |text: &str| {
+                    style.resolve_gradient(text).map(|g| (Rgba::TRANSPARENT, Some(std::sync::Arc::new(g))))
+                };
+                let item = |(color, gradient): Ink, paint, rect| crate::scene::PathItem {
                     node: id,
                     geometry: geometry.clone(),
                     origin,
                     scale,
                     color,
+                    gradient,
                     paint,
                     rect,
                     clip,
                 };
                 // Filled when it says how, or when it isn't stroked; then stroked.
                 let given = |k: &str| p.get(k).and_then(Value::as_str);
-                let stroke = given("stroke").filter(|s| *s != "none").and_then(|s| style.resolve(s));
+                let stroke: Option<Ink> = given("stroke")
+                    .filter(|s| *s != "none")
+                    .and_then(|s| gradient(s).or_else(|| Some((style.resolve(s)?, None))));
                 let filled = given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none());
                 let even_odd = given("fill_rule") == Some("evenodd");
                 // Its shadow, then its outlines, outermost first, under it all.
-                if let Some(fx) = effects_of(p, style) {
-                    let s = stroke.map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
+                if let Some(fx) = effects_of(p, style, false) {
+                    let s = stroke.as_ref().map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
                     // Round what's filled, and its stroke's outer edge; or, only
                     // stroked, round the stroke's outline.
                     let (base, even_odd, from) = match &s {
@@ -812,6 +993,7 @@ pub fn draw(
                             origin: (origin.0 + dx * scale, origin.1 + dy * scale),
                             scale,
                             color,
+                            gradient: None,
                             paint: crate::scene::Paint::Spread { by: from + by, even_odd, blur },
                             rect: Rect {
                                 x: origin.0 + (bb.x + dx - reach) * scale,
@@ -822,7 +1004,7 @@ pub fn draw(
                             clip,
                         }
                     };
-                    if let Some(h) = fx.shadow {
+                    for h in fx.shadows.iter().rev() {
                         o.layer.paths.push(spread(h.color, fx.spread() + h.spread, h.blur, (h.dx, h.dy)));
                     }
                     for &(color, by) in fx.outlines.iter().rev() {
@@ -831,7 +1013,10 @@ pub fn draw(
                 }
                 if filled {
                     let paint = crate::scene::Paint::Fill { even_odd };
-                    o.layer.paths.push(item(color(p, "fill", style, style.color), paint, placed(0.0)));
+                    let ink = given("fill")
+                        .and_then(gradient)
+                        .unwrap_or_else(|| (color(p, "fill", style, style.color), None));
+                    o.layer.paths.push(item(ink, paint, placed(0.0)));
                 }
                 if let Some(ink) = stroke {
                     let s = stroke_of(p);
@@ -854,7 +1039,7 @@ pub fn draw(
             let text = color(p, "text_color", style, style.color);
             o.label(
                 0,
-                icon_of(p),
+                icon_of(p, style),
                 text_of(p, "label"),
                 &font,
                 text,
@@ -942,7 +1127,7 @@ pub fn draw(
             };
             let inner = clip.intersect(&rect);
             let chosen = chosen.unwrap_or_default();
-            let icon = icon_of(p);
+            let icon = icon_of(p, style);
             if icon.is_some() && chosen.is_empty() {
                 // Just an icon (a ⋯ menu): drawn like an icon button, without the caret.
                 o.label(
@@ -990,7 +1175,7 @@ pub fn draw(
                 width(style, if focused { 2.0 } else { 1.0 }),
                 radius(p, style, theme::radius::M),
             );
-            let (pad_l, pad_r) = field_pad(style);
+            let (pad_l, pad_r) = text_pad(style, p);
             let inner = Rect {
                 x: rect.x + pad_l,
                 y: rect.y + 4.0,
@@ -1011,12 +1196,76 @@ pub fn draw(
             } else {
                 (inner.x - sx, rect.y + ((rect.h - line) / 2.0).max(0.0))
             };
+            // Code's line numbers (`_gutter`: each shown paragraph's top and
+            // number, and the caret's), and a faint band on the caret's row.
+            if multiline && let Some(g) = p.get("_gutter") {
+                let gutter = Rect { x: rect.x + field_pad(style).0, w: gutter_width(p) - 8.0, ..inner };
+                let at = g.get("at").and_then(Value::as_u64);
+                let rows = g.get("rows").and_then(Value::as_array).into_iter().flatten();
+                for (i, row) in rows.enumerate() {
+                    let n = |i: usize| row.get(i).and_then(Value::as_f64).unwrap_or(0.0);
+                    let number = n(1) as u64;
+                    let ink = if Some(number) == at { style.color } else { style.var("muted") };
+                    let r = Rect { y: origin.1 + n(0) as f32, h: line, ..gutter };
+                    let clip = clip.intersect(&gutter);
+                    o.label(
+                        16 + i as u32,
+                        None,
+                        number.to_string(),
+                        &font,
+                        ink,
+                        Align::Right,
+                        false,
+                        r,
+                        clip,
+                    );
+                }
+                if focused && let Some(Value::Array(c)) = p.get("_caret") {
+                    let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let Rgba([r, g, b, _]) = style.color;
+                    let band = Rect { y: origin.1 + n(1), h: n(2).max(line), ..inner };
+                    o.quad_clipped(band, Rgba([r, g, b, 12]), Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
             if let Some(Value::Array(sel)) = p.get("_sel") {
                 let selection = style.selection.unwrap_or(style.var("selection"));
                 for r in sel {
                     let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
                     let r = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
                     o.quad_clipped(r, selection, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
+            // What the app points out (`highlight`): a tint in --accent.
+            if let Some(Value::Array(stretches)) = p.get("_highlight") {
+                let Rgba([r, g, b, _]) = style.var("accent");
+                for m in stretches {
+                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
+                    o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
+            // Marks (a checker's mistakes, `marks`): a tint over each marked
+            // stretch and a line under it, in --danger.
+            if let Some(Value::Array(marks)) = p.get("_marks") {
+                let Rgba([r, g, b, _]) = style.var("danger");
+                let (tint, line) = (Rgba([r, g, b, 40]), Rgba([r, g, b, 255]));
+                for m in marks {
+                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
+                    o.quad_clipped(at, tint, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                    let under = Rect { y: at.y + at.h - 2.0, h: 2.0, ..at };
+                    o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
+            // Code's bracket by the caret and its pair (`_brackets`): outlined,
+            // while the area has the focus.
+            if focused && let Some(Value::Array(brackets)) = p.get("_brackets") {
+                let Rgba([r, g, b, _]) = style.var("accent");
+                for m in brackets {
+                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
+                    let (fill, edge) = (Rgba([r, g, b, 30]), Rgba([r, g, b, 200]));
+                    o.quad_clipped(at, fill, edge, 1.0, 2.0, inner_clip);
                 }
             }
             let width = if multiline { inner.w } else { 0.0 };
@@ -1160,7 +1409,9 @@ pub fn draw(
                     clip,
                     radius: 0.0,
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: None,
+                    group: None,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
             }
@@ -1170,8 +1421,7 @@ pub fn draw(
             // may be known before that, from the blob's header.
             match p.get("blob").and_then(Value::as_str) {
                 Some(blob) if p.get("_px").and_then(Value::as_bool) == Some(true) => {
-                    let natural = (num(p, "_iw", 0.0), num(p, "_ih", 0.0));
-                    let (rect, uv) = fitted(rect, natural, Fit::of(p));
+                    let (rect, uv) = fitted(rect, turned_size(p, 0.0), Fit::of(p));
                     o.layer.images.push(ImageItem {
                         node: id,
                         blob: blob.to_owned(),
@@ -1181,7 +1431,9 @@ pub fn draw(
                         clip,
                         radius: radius(p, style, 0.0),
                         uv,
+                        turn: turn(p),
                         shader: None,
+                        group: None,
                     });
                 }
                 // Not loaded (yet): a placeholder box.
@@ -1219,7 +1471,9 @@ pub fn draw(
                     clip,
                     radius: radius(p, style, 0.0),
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: Some(std::sync::Arc::new(spec)),
+                    group: None,
                 });
             }
         }
@@ -1298,9 +1552,11 @@ pub fn draw(
             let parts = Parts::list(parts);
             let header = parts.and_then(|l| l.header.as_ref());
             let m = parts.map(|l| l.metrics).unwrap_or_default();
-            draw_rows(&mut o, p, rect, clip, style, parts, m);
+            let view = RowsView::of(rect, clip, p, m);
+            draw_rows(&mut o, p, view, style, parts);
             if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
-                draw_grid(&mut o, p, rect, clip, style, grid, m);
+                let width = crate::table::content_width(p, rect.w);
+                draw_grid(&mut o, p, view, width, crate::table::scroll_x(p, rect), style, grid);
             }
             if crate::table::is_table(p) {
                 draw_header(&mut o, p, rect, clip, style, header.unwrap_or(style), m);
@@ -1323,20 +1579,7 @@ pub fn draw(
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            // A thin scrollbar when the content is taller than the view, wider and
-            // darker while hovered or dragged (`_thumb`).
-            let m = match parts {
-                Some(Parts::Scroll(m)) => *m,
-                _ => crate::table::Metrics::default(),
-            };
-            if let Some(bar) = scroll_thumb(rect, p, m) {
-                let ink = match p.get("_thumb").and_then(Value::as_str) {
-                    Some("active") => style.var("scrollbar-active"),
-                    Some(_) => style.var("scrollbar-hover"),
-                    None => style.var("scrollbar"),
-                };
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
-            }
+            // Its scrollbar goes over what it holds: [`scroll_bar`].
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.
         NodeKind::Group
@@ -1374,10 +1617,9 @@ pub fn draw(
         let at = Rect { x: rect.x - out, y: rect.y - out, w: rect.w + 2.0 * out, h: rect.h + 2.0 * out };
         if at.w > 0.0 && at.h > 0.0 {
             let color = style.outline_color.unwrap_or_else(|| style.var("focus"));
-            let r = (style.round(style.radius.unwrap_or(theme::radius::M)) + out).max(0.0);
-            o.quad(at, Rgba::TRANSPARENT, color, w, r);
+            o.quad(at, Rgba::TRANSPARENT, color, w, 0.0);
             if let Some(ring) = o.layer.quads.last_mut() {
-                ring.square = style.square_corners();
+                round(ring, style.rounding(style.radius.unwrap_or(theme::radius::M), out, &at));
             }
         }
     }
@@ -1410,8 +1652,43 @@ fn edge(style: &Style) -> f32 {
 
 /// A corner radius: the node's `radius` prop (an app's own choice wins), else the
 /// style's `border-radius`, else `default`.
-fn radius(p: &Props, style: &Style, default: f32) -> f32 {
+pub(crate) fn radius(p: &Props, style: &Style, default: f32) -> f32 {
     num(p, "radius", style.radius.unwrap_or(default))
+}
+
+/// The quads of `style`'s outer shadows round a box at `rect` with corners of
+/// `radius` (where none has its own: [`Style::rounding`]), in drawing order: the last listed
+/// lowest, each the shape offset and spread, its edge fading over the blur
+/// (half either side, as CSS's). A window's and a menu's are cast this way too
+/// (`Scene::cast_shadow`).
+pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) -> Vec<QuadItem> {
+    let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
+    let mut out = Vec::new();
+    for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
+        let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
+        let blur = (sh.blur / 2.0).max(0.5);
+        if shape.w > 0.0 && shape.h > 0.0 {
+            let Rounding { radius, square, corners } = style.rounding(radius, sh.spread, &shape);
+            // A gradient border draws its box with one radius: so its shadow.
+            let corners = corners.filter(|_| style.border_gradient.is_none());
+            out.push(QuadItem {
+                rect: shape.expand(blur),
+                color: sh.color,
+                border_color: Rgba::TRANSPARENT,
+                border_width: 0.0,
+                radius,
+                clip,
+                gradient: None,
+                blur,
+                border_gradient: None,
+                square,
+                inset: None,
+                corners,
+                dash: crate::scene::Dash::Solid,
+            });
+        }
+    }
+    out
 }
 
 /// How an image fills its node's box when their shapes differ (the `fit` prop).
@@ -1433,6 +1710,19 @@ impl Fit {
             _ => Fit::Fill,
         }
     }
+}
+
+/// An image node's `turn`: how many quarter turns clockwise it's drawn turned
+/// by, 0 to 3 (a negative turn is that many anticlockwise).
+pub(crate) fn turn(p: &Props) -> u8 {
+    (num(p, "turn", 0.0).round() as i64).rem_euclid(4) as u8
+}
+
+/// An image node's own size as drawn, turned: `_iw` by `_ih` (`or` when not
+/// known), the other way round when it's turned a quarter.
+pub(crate) fn turned_size(p: &Props, or: f32) -> (f32, f32) {
+    let (w, h) = (num(p, "_iw", or), num(p, "_ih", or));
+    if turn(p) % 2 == 1 { (h, w) } else { (w, h) }
 }
 
 /// Where a picture of size `natural` draws in box `rect` with `fit`, and the
@@ -1541,31 +1831,54 @@ const MAX_EFFECT: f32 = 1000.0;
 
 /// A label's or path's `outlines` (`[{width, color}, ...]`, innermost first)
 /// and `shadow` (`{dx, dy, blur, spread, color}`). Outlines without a good colour, or
-/// at most 0 wide, are left out; past [`MAX_OUTLINES`], the rest are too.
-pub fn effects_of(p: &Props, style: &Style) -> Option<crate::scene::Effects> {
+/// at most 0 wide, are left out; past [`MAX_OUTLINES`], the rest are too. With
+/// `sheet` (a label), where it has no `outlines` or `shadow` prop, its style's
+/// `text-outline` or `text-shadow` instead.
+pub fn effects_of(p: &Props, style: &Style, sheet: bool) -> Option<crate::scene::Effects> {
     let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
     let ink = |v: &Value| v.get("color").and_then(Value::as_str).and_then(|c| style.resolve(c));
     let mut out = 0.0;
-    let outlines: Vec<(Rgba, f32)> = p
-        .get("outlines")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|o| Some((ink(o)?, n(o, "width").filter(|w| *w > 0.0)?.min(MAX_EFFECT))))
-        .take(MAX_OUTLINES)
-        .map(|(c, w)| {
-            out = (out + w).min(MAX_EFFECT);
-            (c, out)
-        })
-        .collect();
-    let shadow = p.get("shadow").filter(|v| v.is_object()).map(|v| crate::scene::Shadow {
-        dx: n(v, "dx").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
-        dy: n(v, "dy").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
-        blur: n(v, "blur").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
-        spread: n(v, "spread").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
-        color: ink(v).unwrap_or(Rgba([0, 0, 0, 128])),
-    });
-    (!outlines.is_empty() || shadow.is_some()).then_some(crate::scene::Effects { outlines, shadow })
+    let mut band = |(c, w): (Rgba, f32)| {
+        out = (out + w).min(MAX_EFFECT);
+        (c, out)
+    };
+    let outlines: Vec<(Rgba, f32)> = match (p.get("outlines"), style.text_outline.filter(|_| sheet)) {
+        (None, Some(css)) => css.as_slice().iter().map(|o| band((o.color, o.spread))).collect(),
+        (given, _) => given
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|o| Some((ink(o)?, n(o, "width").filter(|w| *w > 0.0)?.min(MAX_EFFECT))))
+            .take(MAX_OUTLINES)
+            .map(band)
+            .collect(),
+    };
+    let shadows: Vec<crate::scene::Shadow> = match (p.get("shadow"), style.text_shadow.filter(|_| sheet)) {
+        // A CSS blur fades over half its size each way, as `box-shadow`'s does.
+        (None, Some(css)) => css
+            .as_slice()
+            .iter()
+            .map(|h| crate::scene::Shadow {
+                dx: h.dx,
+                dy: h.dy,
+                blur: h.blur / 2.0,
+                spread: h.spread.max(0.0),
+                color: h.color,
+            })
+            .collect(),
+        (given, _) => given
+            .filter(|v| v.is_object())
+            .map(|v| crate::scene::Shadow {
+                dx: n(v, "dx").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+                dy: n(v, "dy").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+                blur: n(v, "blur").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+                spread: n(v, "spread").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+                color: ink(v).unwrap_or(Rgba([0, 0, 0, 128])),
+            })
+            .into_iter()
+            .collect(),
+    };
+    (!outlines.is_empty() || !shadows.is_empty()).then_some(crate::scene::Effects { outlines, shadows })
 }
 
 /// A path node's `view_box`, `[x, y, w, h]`, if it has a good one.
@@ -1625,13 +1938,13 @@ mod tests {
         out.background(rect, &style, Rgba::TRANSPARENT, Rgba::BLACK, 2.0, 9.0);
         let [under, top] = &layer.quads[..] else { panic!("two quads: {:?}", layer.quads) };
         assert_eq!(under.rect, rect);
-        assert!(under.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 0, 0, 255]))));
+        assert!(under.gradient.as_ref().is_some_and(|g| g.colors().next() == Some(Rgba([255, 0, 0, 255]))));
         assert_eq!(
             (top.rect, top.radius, top.border_width),
             (Rect { x: 12.0, y: 22.0, w: 96.0, h: 26.0 }, 7.0, 0.0)
         );
         assert_eq!(top.color, Rgba::TRANSPARENT);
-        assert!(top.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 255, 255, 128]))));
+        assert!(top.gradient.as_ref().is_some_and(|g| g.colors().next() == Some(Rgba([255, 255, 255, 128]))));
     }
 
     #[test]
@@ -1818,6 +2131,46 @@ mod tests {
         draw(1, &node, Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 }, Rect::INFINITE, &style, None, &mut layer);
         let [shadow, own, ..] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
         assert_eq!((shadow.square, own.square, own.radius), (0b1001, 0b1001, 3.0));
+        assert_eq!((shadow.corners, own.corners), (None, None), "drawn by the plain shader");
+    }
+
+    /// Round corners that differ go to the box, its shadow, its second
+    /// background and its outline, each as far out or in as it is.
+    #[test]
+    fn a_boxs_differing_corners_reach_its_quads() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css =
+            "rect { background: linear-gradient(#ffffff80, #ffffff00), linear-gradient(#ff0000, #0000ff);
+            border: 1px solid #555555; border-radius: 12px 12px 4px 0;
+            box-shadow: 0 1px 2px 3px #00000040, inset 0 1px 2px #00000040; outline: 2px solid #ff0000 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let run = |p: serde_json::Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+            let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(
+                1,
+                &node,
+                Rect { x: 0.0, y: 0.0, w: 90.0, h: 40.0 },
+                Rect::INFINITE,
+                &style,
+                None,
+                &mut layer,
+            );
+            layer.quads
+        };
+        let each = |c: [f32; 4]| Some(Radii::new(c.map(|r| [r; 2])));
+        let quads = run(json!({}));
+        let [shadow, own, top, inset, outline] = &quads[..] else { panic!("{quads:?}") };
+        assert_eq!(shadow.corners, each([15.0, 15.0, 7.0, 0.0]));
+        assert_eq!((own.corners, own.radius), (each([12.0, 12.0, 4.0, 0.0]), 12.0));
+        assert_eq!(top.corners, each([11.0, 11.0, 3.0, 0.0]));
+        assert_eq!((inset.corners, inset.radius, inset.square), (None, 11.0, 0b1000), "one radius");
+        assert_eq!(outline.corners, each([15.0, 15.0, 7.0, 0.0]));
+        // A title bar keeps only its top ones.
+        let bar = run(json!({"_square_bottom": true}));
+        assert_eq!(bar[1].corners, each([12.0, 12.0, 0.0, 0.0]));
     }
 
     #[test]
@@ -1891,6 +2244,161 @@ mod tests {
     }
 
     #[test]
+    fn shadows_go_outer_under_the_background_and_inset_over_it_first_on_top() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".card { background: #ffffff; border: 2px solid #888888; border-radius: 6px;
+                   box-shadow: 0 0 0 2px #ff0000, inset 0 2px 4px #00000044, 0 0 12px 4px #0000ff80, inset 0 0 0 1px #00ff00 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let p = props(json!({"class": "card"}));
+        let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+        let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+        let mut layer = Layer::default();
+        let rect = Rect { x: 10.0, y: 10.0, w: 60.0, h: 30.0 };
+        draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+        let [glow, ring, own, green, dark] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
+        // Outer ones under it, the first listed last (on top).
+        assert_eq!((glow.color, ring.color), (Rgba([0, 0, 255, 128]), Rgba([255, 0, 0, 255])));
+        assert!(glow.is_shadow() && ring.is_shadow() && glow.inset.is_none());
+        assert_eq!(own.rect, rect);
+        // Inset ones over it, inside the border, keeping the curve.
+        let inner = Rect { x: 12.0, y: 12.0, w: 56.0, h: 26.0 };
+        for q in [green, dark] {
+            assert_eq!((q.rect, q.radius, q.border_width), (inner, 4.0, 0.0));
+            assert!(q.is_shadow(), "never opaque");
+        }
+        assert_eq!(green.inset, Some(crate::scene::Inset { dx: 0.0, dy: 0.0, spread: 1.0 }));
+        assert_eq!(green.blur, 0.0, "a hard inset ring");
+        assert_eq!((dark.inset.unwrap().dy, dark.blur, dark.color), (2.0, 2.0, Rgba([0, 0, 0, 0x44])));
+    }
+
+    #[test]
+    fn a_labels_sheet_gives_it_text_shadows_and_outlines_and_its_props_beat_them() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css =
+            ".neon { text-shadow: 0 0 12px 1px #ff00ff, 2px 2px #000; text-outline: 1px #fff, 3px #ff00ff }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let effects = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Label, &p));
+            let node = Node { kind: NodeKind::Label, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(
+                1,
+                &node,
+                Rect { x: 0.0, y: 0.0, w: 120.0, h: 30.0 },
+                Rect::INFINITE,
+                &style,
+                None,
+                &mut layer,
+            );
+            layer.texts[0].effects.as_deref().cloned()
+        };
+        let fx = effects(json!({"text": "Hi", "class": "neon"})).expect("its effects");
+        // Outlines reach out band by band, innermost first.
+        let (white, pink) = (Rgba([255, 255, 255, 255]), Rgba([255, 0, 255, 255]));
+        assert_eq!(fx.outlines, vec![(white, 1.0), (pink, 4.0)]);
+        // Shadows first on top; a CSS blur fades half its size each way.
+        let [glow, drop] = &fx.shadows[..] else { panic!("{fx:?}") };
+        assert_eq!((glow.blur, glow.spread, glow.color), (6.0, 1.0, pink));
+        assert_eq!((drop.dx, drop.dy, drop.blur), (2.0, 2.0, 0.0));
+        // Its own props beat the sheet, each on its own.
+        let own =
+            effects(json!({"text": "Hi", "class": "neon", "shadow": {"dx": 1, "color": "#00ff00"}})).unwrap();
+        assert_eq!((own.shadows.len(), own.shadows[0].dx, own.outlines.len()), (1, 1.0, 2));
+        let own =
+            effects(json!({"text": "Hi", "class": "neon", "outlines": [{"width": 5, "color": "#000"}]}))
+                .unwrap();
+        assert_eq!((own.outlines, own.shadows.len()), (vec![(Rgba([0, 0, 0, 255]), 5.0)], 2));
+        // Without the class, nothing: text with none is drawn as before.
+        assert_eq!(effects(json!({"text": "Hi"})), None);
+    }
+
+    #[test]
+    fn background_clip_text_fills_a_labels_glyphs_and_not_its_box() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".shine { background: linear-gradient(90deg, #ff0000, #0000ff) #00000080;
+                            background-clip: text; color: transparent }
+                   .framed { border: 4px solid #000000; background: linear-gradient(#ff0000, #0000ff);
+                             background-clip: text }
+                   .plain { background: linear-gradient(#ff0000, #0000ff) }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let rect = Rect { x: 10.0, y: 10.0, w: 200.0, h: 40.0 };
+        let drawn = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Label, &p));
+            let node = Node { kind: NodeKind::Label, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+            layer
+        };
+        let shine = drawn(json!({"class": "shine", "text": "Shine"}));
+        assert!(shine.quads.is_empty(), "no box: {:?}", shine.quads);
+        let [t] = &shine.texts[..] else { panic!("{:?}", shine.texts) };
+        assert_eq!(t.color, Rgba::TRANSPARENT);
+        let fill = t.fill.as_deref().expect("a gradient fill");
+        assert_eq!(fill.rect, rect, "laid out across its box");
+        // Over its background colour, as the box's background would be.
+        let colors: Vec<Rgba> = fill.gradient.colors().collect();
+        assert_eq!(colors, [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])]);
+        assert_eq!(
+            fill.gradient,
+            crate::scene::Gradient::new(&colors, None, 90.0).unwrap().over(Rgba([0, 0, 0, 128]))
+        );
+        // Inside its border, which is drawn as before (a flat border draws no
+        // box for a label, as without the clip).
+        let framed = drawn(json!({"class": "framed", "text": "Framed"}));
+        let fill = framed.texts[0].fill.as_deref().unwrap();
+        assert_eq!(fill.rect, Rect { x: 14.0, y: 14.0, w: 192.0, h: 32.0 });
+        // Without the clip, the box as before; rich text keeps its box too.
+        let plain = drawn(json!({"class": "plain", "text": "Plain"}));
+        assert!(plain.texts[0].fill.is_none() && plain.quads.len() == 1);
+        let rich = drawn(json!({"class": "shine", "runs": [{"text": "Rich"}]}));
+        assert!(rich.texts[0].fill.is_none() && rich.quads.len() == 1, "rich text isn't filled");
+    }
+
+    #[test]
+    fn background_grain_makes_a_flat_fill_a_one_colour_gradient_with_grain() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".grainy { background: #336699; background-grain: 0.4; box-shadow: 0 2px 4px #0004 }
+                   .striped { background: linear-gradient(#ff0000, #0000ff); background-grain: 0.5 }
+                   .two { border: 2px solid transparent; background-grain: 0.3;
+                          background: linear-gradient(#fff, #fff) padding-box, linear-gradient(red, blue) border-box }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let quads = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+            let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            let rect = Rect { x: 10.0, y: 10.0, w: 60.0, h: 30.0 };
+            draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+            layer.quads
+        };
+        let flat = quads(json!({"class": "grainy"}));
+        let [shadow, own] = &flat[..] else { panic!("{flat:?}") };
+        assert!(shadow.gradient.is_none(), "no grain on the shadow");
+        let g = own.gradient.clone().expect("a gradient, so the gradient pipeline draws it");
+        assert_eq!(g.grain, 0.4);
+        let blue = crate::css_color::parse("#336699").unwrap();
+        assert!(g.colors().all(|c| c == blue), "of one colour: {g:?}");
+        // On a gradient it goes on the gradient, keeping its colours.
+        let striped = quads(json!({"class": "striped"}));
+        let g = striped[0].gradient.clone().unwrap();
+        assert_eq!((g.grain, g.colors().next()), (0.5, Some(Rgba([255, 0, 0, 255]))));
+        // Two layers: on the top one only, which covers the first.
+        let two = quads(json!({"class": "two"}));
+        assert_eq!(two.len(), 1, "the gradient-border idiom is one quad: {two:?}");
+        assert_eq!(two[0].gradient.as_ref().unwrap().grain, 0.3);
+        // A Rect's own prop beats the sheet's, a flat colour's too; 0 takes it off.
+        let own = quads(json!({"class": "grainy", "gradient_grain": 0.9}));
+        assert_eq!(own[1].gradient.as_ref().unwrap().grain, 0.9);
+        let off = quads(json!({"class": "striped", "gradient_grain": 0}));
+        assert_eq!(off[0].gradient.as_ref().unwrap().grain, 0.0);
+        let plain = quads(json!({"color": "#ff0000", "gradient_grain": 0.2}));
+        assert_eq!(plain[0].gradient.as_ref().unwrap().grain, 0.2);
+        assert!(quads(json!({"color": "#ff0000"}))[0].gradient.is_none(), "no grain, no gradient");
+    }
+
+    #[test]
     fn a_sliders_and_toggles_thumb_and_track_come_from_their_parts() {
         use crate::style::{NodeInfo, Scope, Sheet};
         let css = ":root { --surface: #ffffff; --control-border: #555555 }
@@ -1952,7 +2460,7 @@ mod tests {
         let quad = &layer.quads[0];
         assert_eq!(quad.border_width, 4.0);
         assert!(quad.gradient.is_none());
-        assert_eq!(quad.border_gradient.map(|b| b.mode), Some(BorderMode::Layered));
+        assert_eq!(quad.border_gradient.as_ref().map(|b| b.mode), Some(BorderMode::Layered));
     }
 
     #[test]
@@ -2025,10 +2533,9 @@ mod tests {
         assert_eq!(stops_of(short, &style), even);
         let words = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": ["a", 0.5, 1]});
         assert_eq!(stops_of(words, &style), even);
-        // Eight at most: a ninth is left out.
-        let nine = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff", "#ff0000", "#00ff00",
-            "#0000ff", "#ff0000", "#00ff00", "#0000ff"]});
-        assert_eq!(stops_of(nine, &style).map(|s| s.len()), Some(MAX_STOPS));
+        // Sixteen at most: a seventeenth is left out.
+        let many = json!({"gradient": vec!["#ff0000"; MAX_STOPS + 1]});
+        assert_eq!(stops_of(many, &style).map(|s| s.len()), Some(MAX_STOPS));
         // Theme variables resolve; one that doesn't means no gradient, as does one colour.
         assert!(stops_of(json!({"gradient": ["$desktop", "$accent", "$desktop-end"]}), &style).is_some());
         assert_eq!(stops_of(json!({"gradient": ["#ff0000", "$no-such-colour"]}), &style), None);

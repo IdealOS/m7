@@ -12,6 +12,7 @@ import {
   HISTORY,
   MIN_RATE_SCALE,
   bytes,
+  cmaLine,
   cpuDetail,
   emptyFrameHistories,
   emptyHistories,
@@ -20,14 +21,20 @@ import {
   frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
+  gpuMemoryLine,
   memoryDetail,
   memoryHeadline,
   meterWidth,
   ms,
   percent,
   processCpu,
+  processGpu,
   processName,
   pushed,
+  scheduledTab,
+  wakeupIn,
+  wakeupOwner,
+  wakeupTime,
   rate,
   record,
   recordFrames,
@@ -125,6 +132,43 @@ test("tiles describe the sample", () => {
   assert.equal(volumeUsed({ mount: "/", total: 0, available: 0, used: 0 }), 0);
 });
 
+test("GPU memory is graphed and says how it has grown", () => {
+  const gpu = (at_least: number, at_most = at_least) => ({ driver: "v3d", engines: [], memory: { at_least, at_most, clients: 2 } });
+  const first = sample({ gpu: gpu(200 * MiB) });
+  const h1 = record(emptyHistories(), first);
+  assert.deepEqual([h1.gpuMemory, h1.gpuMemoryFrom], [[200 * MiB], { at: 100, bytes: 200 * MiB }]);
+  assert.equal(gpuMemoryLine(first, h1.gpuMemoryFrom), "Memory 200 MB");
+  const later = sample({ uptime_secs: 100 + 7500, gpu: gpu(212 * MiB, 272 * MiB) });
+  const h2 = record(h1, later);
+  assert.deepEqual(h2.gpuMemory, [200 * MiB, 212 * MiB]);
+  assert.equal(gpuMemoryLine(later, h2.gpuMemoryFrom), "Memory 212 MB to 272 MB · +12 MB in 2 h 5 min");
+  const less = sample({ uptime_secs: 160, gpu: gpu(150 * MiB) });
+  assert.equal(gpuMemoryLine(less, h1.gpuMemoryFrom), "Memory 150 MB · −50 MB in 1 min");
+  // Not measured is said, and never drawn as nothing used.
+  const unsaid = sample({ uptime_secs: 101, gpu: { driver: "virtio_gpu", engines: [] } });
+  const h3 = record(h1, unsaid);
+  assert.deepEqual([h3.gpuMemory, h3.gpuMemoryFrom], [[], null]);
+  assert.equal(gpuMemoryLine(unsaid, null), "Memory: its driver doesn't report it.");
+  assert.equal(gpuMemoryLine(sample({ gpu: null }), null), "");
+});
+
+test("a process without the GPU open has a dash, not 0", () => {
+  const p = { pid: 1, name: "compositor", cpu: 0, memory: 0, threads: 1 };
+  assert.equal(processGpu(p), "–");
+  assert.equal(processGpu({ ...p, gpu_memory: { total: 0, shared: 0 } }), "0 B", "open, and holding nothing");
+  assert.equal(processGpu({ ...p, gpu_memory: { total: 207 * MiB, shared: 97 * MiB } }), "207 MB");
+});
+
+test("contiguous memory comes with why it looks low", () => {
+  const s = sample();
+  assert.equal(cmaLine(s), "");
+  const cma = { total: 512 * MiB, free: 12 * MiB };
+  assert.equal(
+    cmaLine(sample({ memory: { ...s.memory, cma } })),
+    "CMA 12 MB free of 512 MB · low is normal: files are cached in it",
+  );
+});
+
 test("the GPU tile says plainly what can't be measured", () => {
   assert.equal(gpuHeadline(sample().gpu), "30%");
   assert.equal(gpuDetail(sample().gpu), "VideoCore VI (V3D) · render 30%, bin 4%");
@@ -182,4 +226,32 @@ test("background work reads by service, with something to show even without prog
   assert.equal(activityProgress({ ...a, progress: p }), p);
   assert.equal(activityTab(0), "Activity");
   assert.equal(activityTab(2), "Activity (2)");
+});
+
+/** Without the narrow no-break space English puts before AM and PM. */
+const plain = (s: string) => s.replace(/\u202f/g, " ");
+
+test("wakeups read as who set them, when, and how soon", () => {
+  assert.equal(wakeupOwner("org.idealos.clock"), "Clock");
+  assert.equal(wakeupOwner("conn:4"), "conn:4");
+  assert.equal(wakeupOwner(undefined), "");
+
+  const now = new Date(2026, 11, 18, 9, 0).getTime();
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 7, 30).getTime() + 86_400_000, now, "en-US")), "Sat 7:30 AM");
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now, "en-US")), "9:05 PM");
+  assert.equal(plain(wakeupTime(new Date(2026, 11, 18, 12, 0).getTime(), now, "en-US")), "12:00 PM");
+  assert.equal(plain(wakeupTime(new Date(2027, 0, 9, 0, 15).getTime(), now, "en-US")), "Jan 9, 12:15 AM");
+  assert.equal(wakeupTime(new Date(2026, 11, 19, 7, 30).getTime(), now, "de-DE"), "Sa., 07:30");
+  assert.equal(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now, "de-DE"), "21:05");
+
+
+  assert.equal(wakeupIn(now + 45_000, now), "in 45 s");
+  assert.equal(wakeupIn(now + 12 * 60_000, now), "in 12 min");
+  assert.equal(wakeupIn(now + 185 * 60_000, now), "in 3 h 5 min");
+  assert.equal(wakeupIn(now + 120 * 60_000, now), "in 2 h");
+  assert.equal(wakeupIn(now + 3 * 86_400_000, now), "in 3 days");
+  assert.equal(wakeupIn(now - 5000, now), "in 0 s");
+
+  assert.equal(scheduledTab(0), "Scheduled");
+  assert.equal(scheduledTab(2), "Scheduled (2)");
 });

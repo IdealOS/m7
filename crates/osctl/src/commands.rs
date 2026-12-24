@@ -50,6 +50,8 @@ pub enum Command {
     Screenshot {
         out: std::path::PathBuf,
         app: Option<String>,
+        /// Drawn again offscreen, not read back from the display.
+        drawn: bool,
     },
     PutBlob {
         file: std::path::PathBuf,
@@ -99,7 +101,9 @@ pub enum Command {
     Import(crate::import::Import),
     /// Drive jellyfind.
     Jellyfin(crate::jellyfin::Jellyfin),
+    Passwords(crate::passwords::Passwords),
     Pdf(crate::pdf::Pdf),
+    Print(crate::print::Print),
     Audio(crate::audio::Audio),
     Bluetooth(crate::bluetooth::Bluetooth),
     Inspect(crate::inspect::Inspect),
@@ -152,7 +156,9 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
         }
         Command::Import(what) => crate::import::run(bus, what, out).await,
         Command::Jellyfin(what) => crate::jellyfin::run(bus, what, out).await,
+        Command::Passwords(what) => crate::passwords::run(bus, what, out).await,
         Command::Pdf(what) => crate::pdf::run(bus, what, out).await,
+        Command::Print(what) => crate::print::run(bus, what, out).await,
         Command::Audio(what) => crate::audio::run(bus, what, out).await,
         Command::Bluetooth(what) => crate::bluetooth::run(bus, what, out).await,
         Command::Inspect(what) => crate::inspect::run(bus, what, out).await,
@@ -236,9 +242,10 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             let app = crate::apps::open(bus, &doc).await?;
             writeln!(out, "opened in {app}").map_err(w)
         }
-        Command::Screenshot { out: path, app } => {
+        Command::Screenshot { out: path, app, drawn } => {
             let f = std::fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let params = serde_json::to_value(protocol::scene::ScreenshotParams { app }).expect("serializes");
+            let params =
+                serde_json::to_value(protocol::scene::ScreenshotParams { app, drawn }).expect("serializes");
             let reply = bus
                 .request_with(
                     protocol::scene::SERVICE,
@@ -503,6 +510,18 @@ mod tests {
         let rps: f64 =
             last.split("requests_per_s=").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
         assert!(rps > 100.0, "{text}");
+    }
+
+    /// The broker closed the subscriber's connection: too much was sent at once.
+    #[tokio::test]
+    async fn bench_works_with_big_payloads() {
+        let bus = Bus::start("bench-big");
+        let me = bus.client().await;
+        let mut out = Vec::new();
+        run(&me, &bus.path, Command::Bench { seconds: 1, size: 65536 }, &mut out).await.unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("(one subscriber, 128 at a time)"), "{text}");
+        assert!(text.lines().last().unwrap().starts_with("BENCH size=65536 "), "{text}");
     }
 
     #[test]

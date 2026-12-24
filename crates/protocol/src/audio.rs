@@ -43,6 +43,13 @@ pub const LEVELING_KEY: &str = "audio.leveling";
 /// leaves): `true`, as when there's no setting, or `false`. The switch
 /// doesn't change [`OUTPUT_KEY`].
 pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
+/// The `Setting` whose value says whether alarms (synthd's sounds played as
+/// alarms) are heard at volume 0, at [`ALARM_FLOOR`]: `true`, or `false` as
+/// when there's no setting.
+pub const ALARMS_AT_ZERO_KEY: &str = "audio.alarms_at_zero";
+/// The volume, 0 to 1 as the dial goes, that alarms play at at least with
+/// [`ALARMS_AT_ZERO_KEY`] on.
+pub const ALARM_FLOOR: f32 = 0.5;
 
 /// audiod's methods.
 ///
@@ -69,6 +76,7 @@ pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
 /// | `chime`    | none              | [`AudioStatus`]: a short chime played over whatever plays, at the volume, so an output or a volume can be heard as it's chosen |
 /// | `sound`    | none, and the video's file as a descriptor; or [`SoundParams`] | streamed [`SoundEvent`]s; services only, not apps |
 /// | `sound_set`| [`SoundSetParams`]| null |
+/// | `synth`    | none, and the reading end of a pipe as a descriptor | streamed: one [`SynthOpened`], then nothing until it ends; services only, not apps (synthd) |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -91,6 +99,7 @@ pub mod method {
     pub const SOUND: &str = "sound";
     pub const CHIME: &str = "chime";
     pub const SOUND_SET: &str = "sound_set";
+    pub const SYNTH: &str = "synth";
 }
 
 /// Error codes audiod sends, besides the broker's.
@@ -106,6 +115,23 @@ pub mod code {
     pub const NO_SOUND: &str = "no_sound";
     /// A newer `sound` took over: this one's stream ends with it.
     pub const REPLACED: &str = "replaced";
+    /// The sound output changed (and maybe its rate): `synth`'s stream ends,
+    /// to be opened again.
+    pub const OUTPUT_CHANGED: &str = "output_changed";
+}
+
+/// The first part of `synth`'s stream. The pipe given to `synth` carries
+/// frames of four `f32`s, little-endian, at `rate` Hz: the effects' left and
+/// right, then the alarms' left and right. audiod mixes them over the rest
+/// as they come: the effects at the volume, and the alarms at it too (or at
+/// [`ALARM_FLOOR`] at least, with [`ALARMS_AT_ZERO_KEY`] on), with the music
+/// and a video's sound ducked while alarms are heard. It reads only as fast as
+/// it plays, keeping little queued, so the pipe fills and the writer waits.
+/// A newer `synth` replaces it, and the stream ends when the pipe closes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SynthOpened {
+    pub rate: u32,
 }
 
 /// Now on the system's monotonic clock (`CLOCK_MONOTONIC`), in nanoseconds: the

@@ -104,6 +104,28 @@ fn clicking_a_link_tells_the_app_and_a_link_in_the_page_scrolls_there() {
 }
 
 #[test]
+fn a_page_with_other_links_has_none_focused_and_tab_starts_at_its_first() {
+    let mut d = desk();
+    let (w, _, page) = page(&mut d);
+    let at = link_point(&mut d, page, 0);
+    click(&mut d, at);
+    assert_eq!(prop(&d, page, "_link"), json!(0));
+    // The same page again (one changed as it's written) keeps it.
+    let again = format!("{PAGE}<p>More.</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(&again)}}]));
+    d.relayout();
+    assert_eq!(prop(&d, page, "_link"), json!(0));
+    // Another page, as a click on a link brings: the ring was on whichever
+    // link had the same number.
+    let next = "<p><a href='https://example.com/x'>x</a> <a href='https://example.com/y'>y</a></p>";
+    commit(&mut d, 3, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(next)}}]));
+    d.relayout();
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), Value::Null));
+    key(&mut d, Key::Tab);
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), json!(0)));
+}
+
+#[test]
 fn tab_moves_through_a_pages_links_then_on_and_enter_follows_one() {
     let mut d = desk();
     let (w, _, page) = page(&mut d);
@@ -259,7 +281,7 @@ fn a_large_picture_loading_shows_a_bar_that_fills() {
     let quads: Vec<_> = frame
         .iter()
         .flat_map(|l| l.quads.iter())
-        .filter(|q| q.radius == 3.0 && q.border_width == 0.0)
+        .filter(|q| q.radius == 3.0 && q.border_width == 0.0 && !q.is_shadow())
         .collect();
     assert_eq!(quads.len(), 2, "the bar's track and what's done: {quads:?}");
     let (track, done) = (quads[0], quads[1]);
@@ -433,7 +455,7 @@ fn a_secondary_click_on_selected_text_offers_copy() {
     right_click(&mut d, mid);
     assert_eq!(
         d.menu.as_ref().map(|m| m.labels.clone()),
-        Some(vec!["Copy".to_owned(), "Select All".to_owned()])
+        Some(["Copy", "Select All", "Speak Selection"].map(str::to_owned).to_vec())
     );
     key(&mut d, Key::Enter);
     assert_eq!(d.clipboard.text, "Hello world");
@@ -458,7 +480,7 @@ fn a_selection_drops_when_the_page_is_laid_out_again() {
 }
 
 #[test]
-fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
+fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_a_pointing_hand() {
     let mut d = desk();
     let page = page_of(&mut d, r#"<p>Read <a href="https://example.com/a">the news</a></p>"#);
     let text = run_rect(&mut d, page, "Read");
@@ -466,6 +488,11 @@ fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
     move_to(&mut d, (text.x + 2.0, text.y + 4.0));
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Text);
     move_to(&mut d, (link.x + 2.0, link.y + 4.0));
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Link);
+    // A summary is pressed, not followed: the arrow.
+    let page = page_of(&mut d, "<details><summary>More</summary><p>Hidden</p></details>");
+    let summary = run_rect(&mut d, page, "More");
+    move_to(&mut d, (summary.x + 2.0, summary.y + 4.0));
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
 }
 
@@ -498,4 +525,687 @@ fn a_selected_page_copies_its_text_before_the_app_hears_copy() {
     let out = d.input(Input::Key { key: Key::Char('c'), mods: cmd }).1;
     assert!(events(&out).iter().all(|(_, e, _)| e != "copy"));
     assert_eq!(d.clipboard.text, "Hello world");
+}
+
+/// Ask page `page`'s window `w` (app node 3) to find `text`, match `at`
+/// current; returns the window events that came of it once laid out.
+fn find(d: &mut Desktop, w: u64, text: &str, at: usize) -> Vec<(NodeId, String, Value)> {
+    let find = json!({"text": text, "at": at});
+    let mut out = d.call(request(
+        9,
+        "commit",
+        json!({"window": w, "ops": [{"op": "set", "id": 3, "props": {"find": find}}]}),
+        false,
+    ));
+    d.relayout();
+    out.extend(d.take_outs());
+    events(&out)
+}
+
+/// What page `page` shows as found: each rectangle, and whether it's current.
+fn found(d: &Desktop, page: NodeId) -> Vec<(Rect, bool)> {
+    prop(d, page, "_found")
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|r| {
+                    let n = |i: usize| r[i].as_f64().unwrap() as f32;
+                    (Rect { x: n(0), y: n(1), w: n(2), h: n(3) }, n(4) == 1.0)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+const FIND_PAGE: &str = r#"<p>The cat sat.</p><div style="height: 2000px"></div>
+    <p>Another <b>CAT</b> here, and a category.</p>"#;
+
+#[test]
+fn find_in_page_highlights_every_match_and_scrolls_to_the_current_one() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    let scroll = d.scene.parent(page).unwrap();
+    let events = find(&mut d, w, "cat", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 0}))]);
+    let f = found(&d, page);
+    assert_eq!(f.len(), 3, "{f:?}");
+    assert_eq!(f.iter().filter(|(_, current)| *current).count(), 1);
+    // The first is on screen: nothing scrolls.
+    assert_eq!(prop(&d, scroll, "_scroll").as_f64().unwrap_or(0.0), 0.0);
+    let cat = run_rect(&mut d, page, "The cat sat.");
+    let (at, _) = d.scene.screen_rects()[&page];
+    assert!(f[0].1 && (at.y + f[0].0.y - cat.y).abs() < 1.0, "{f:?} {cat:?}");
+    assert!(f[0].0.w > 0.0 && f[0].0.w < cat.w / 2.0, "only the word: {f:?}");
+    // The next one, in another case and in bold, far down: scrolled to.
+    let events = find(&mut d, w, "cat", 1);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 1}))]);
+    let (current, _) = found(&d, page)[1];
+    assert!(found(&d, page)[1].1);
+    d.relayout();
+    let rects = d.scene.screen_rects();
+    let (at, view) = (rects[&page].0, rects[&scroll].0);
+    let y = at.y + current.y;
+    assert!(y >= view.y && y + current.h <= view.y + view.h, "in view: {y} in {view:?}");
+    // Past the last is the last.
+    let events = find(&mut d, w, "cat", 7);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 2}))]);
+}
+
+#[test]
+fn find_matches_across_runs_and_lines_and_stops_when_asked() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    // "another cat" is two runs (plain, bold) with a space between.
+    let events = find(&mut d, w, "Another  CAT", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 1, "at": 0}))]);
+    assert!(found(&d, page).len() >= 2, "a rectangle in each run");
+    let events = find(&mut d, w, "dog", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 0, "at": 0}))]);
+    assert!(found(&d, page).is_empty());
+    find(&mut d, w, "cat", 0);
+    let events = find(&mut d, w, "", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 0, "at": 0}))]);
+    assert_eq!(prop(&d, page, "_found"), Value::Null);
+}
+
+#[test]
+fn a_page_laid_out_again_finds_again() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    find(&mut d, w, "cat", 0);
+    let other = doc("<p>A new page about a cat.</p>");
+    let mut out = d.call(request(
+        2,
+        "commit",
+        json!({"window": w, "ops": [{"op": "set", "id": 3, "props": {"doc": other}}]}),
+        false,
+    ));
+    d.relayout();
+    out.extend(d.take_outs());
+    let events = events(&out);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 1, "at": 0}))]);
+    let laid = d.scene.html_laid(page).unwrap();
+    assert_eq!(prop(&d, page, "_found_for"), json!([laid.width as f64, laid.items.len() as f64]));
+}
+
+fn shift(d: &mut Desktop, key: Key) {
+    key_with(d, key, Mods { shift: true, ..Mods::default() });
+}
+
+fn copied(d: &mut Desktop) -> String {
+    command(d, 'c');
+    d.clipboard.text.clone()
+}
+
+#[test]
+fn shift_and_the_arrows_select_from_the_caret_a_click_leaves() {
+    let mut d = desk();
+    let (_, page) = window_of_page(&mut d, "<p>Hello brave world</p><p>Second line here</p>");
+    let r = run_rect(&mut d, page, "Hello brave world");
+    // At the very start of the line.
+    click(&mut d, (r.x + 0.5, r.y + r.h / 2.0));
+    for _ in 0..5 {
+        shift(&mut d, Key::Right);
+    }
+    assert_eq!(copied(&mut d), "Hello");
+    shift(&mut d, Key::Left);
+    assert_eq!(copied(&mut d), "Hell");
+    // A word at a time with Alt.
+    shift(&mut d, Key::Right);
+    key_with(&mut d, Key::Right, Mods { shift: true, alt: true, ..Mods::default() });
+    assert_eq!(copied(&mut d), "Hello brave");
+    // A line down: into the next paragraph, at about the same place.
+    shift(&mut d, Key::Down);
+    let text = copied(&mut d);
+    assert!(text.starts_with("Hello brave world\nSecond"), "{text:?}");
+    // Back up again.
+    shift(&mut d, Key::Up);
+    assert_eq!(copied(&mut d), "Hello brave");
+}
+
+#[test]
+fn shift_and_an_arrow_with_nothing_selected_starts_at_the_top_of_the_page() {
+    let mut d = desk();
+    let (_, page) = window_of_page(&mut d, "<p>First words</p><p>And more</p>");
+    let r = run_rect(&mut d, page, "First words");
+    // Clicked, then the selection let go of by a click elsewhere in the window.
+    click(&mut d, (r.x + 0.5, r.y + r.h / 2.0));
+    d.read_sels.clear();
+    shift(&mut d, Key::Right);
+    shift(&mut d, Key::Right);
+    assert_eq!(copied(&mut d), "Fi");
+    // Past the end of the page, the end.
+    for _ in 0..4 {
+        shift(&mut d, Key::Down);
+    }
+    assert_eq!(copied(&mut d), "First words\nAnd more");
+}
+
+/// A page with a closed and an open `<details>` (#708).
+const DETAILS: &str = r##"<details><summary>Why is the sky blue?</summary><p>Scattering.</p></details>
+    <details open><summary>Read <a href="https://example.com/more">more</a></summary><p>Open already.</p></details>
+    <p>After</p>"##;
+
+/// The texts html node `page` draws.
+fn drawn_texts(d: &mut Desktop, page: NodeId) -> Vec<String> {
+    d.relayout();
+    d.scene
+        .html_laid(page)
+        .unwrap()
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            crate::html::Item::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn choosing_a_summary_opens_and_closes_its_details() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": doc(DETAILS)}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "closed");
+    let height = d.scene.layout_rect(page).unwrap().h;
+    // A click anywhere on the summary's row opens it, telling the app nothing.
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let summary = laid.links.iter().position(|l| l.link == simplehtml::layout::TOGGLE).unwrap();
+    let (at, _) = d.scene.screen_rects()[&page];
+    let row = laid.links[summary].rects[0];
+    let out = click(&mut d, (at.x + row.x + row.w - 4.0, at.y + row.y + row.h / 2.0));
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "opened");
+    assert!(d.scene.layout_rect(page).unwrap().h > height, "and the page grew");
+    // And again closes it.
+    let out = click(&mut d, (at.x + row.x + 4.0, at.y + row.y + row.h / 2.0));
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "closed again");
+    // Tab reaches the summary like a link; Space and Enter open and close it.
+    // (Clicking put the keyboard in the page, so take it out first: Shift-Tab
+    // there only goes round the page's own links.)
+    d.focus = None;
+    key(&mut d, Key::Tab);
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), json!(summary)));
+    key(&mut d, Key::Char(' '));
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "Space opened it");
+    key(&mut d, Key::Enter);
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "Enter closed it");
+    // A link in a summary is still a link: it's followed, and doesn't close
+    // the open details around it.
+    let more = d.scene.html_laid(page).unwrap().links.iter().position(|l| l.link == 0).unwrap();
+    let at = link_point(&mut d, page, more);
+    let out = click(&mut d, at);
+    assert_eq!(
+        events(&out),
+        vec![(3, "link".into(), json!({"href": "https://example.com/more", "index": more}))]
+    );
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Open already")));
+    // A new doc from the app starts from its own tree again.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(DETAILS)}}]));
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")));
+}
+
+/// Invoker buttons (#710): in a help page, a button with a custom command
+/// sends it to the app, with the text of what it's for; an untrusted page's
+/// buttons are only text.
+#[test]
+fn a_help_pages_command_button_sends_its_command_and_its_targets_text() {
+    const PAGE: &str = "<pre id=ex>osctl db query '{\"type\":\"Note\"}'\n  --fields title</pre>\
+        <p><button commandfor=ex command=--copy>Copy</button> \
+        <button command=--open-terminal>Open Terminal</button></p>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let buttons: Vec<usize> =
+        (0..laid.links.len()).filter(|&i| laid.links[i].link == simplehtml::layout::COMMAND).collect();
+    assert_eq!(buttons.len(), 2);
+    // A click: the command, what it's for, and its text, indents kept.
+    let at = link_point(&mut d, page, buttons[0]);
+    let out = click(&mut d, at);
+    let text = "osctl db query '{\"type\":\"Note\"}'\n  --fields title";
+    assert_eq!(
+        events(&out),
+        vec![(3, "command".into(), json!({"command": "--copy", "for": "ex", "text": text}))]
+    );
+    // Tab and Space, as a button: one for nothing in particular.
+    d.focus = None;
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Tab);
+    assert_eq!(prop(&d, page, "_link"), json!(buttons[1]));
+    let out = key(&mut d, Key::Char(' '));
+    assert_eq!(events(&out), vec![(3, "command".into(), json!({"command": "--open-terminal"}))]);
+
+    // The same page, untrusted: nothing to choose.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(PAGE), "firstParty": false}}]));
+    d.relayout();
+    assert!(d.scene.html_laid(page).unwrap().links.is_empty());
+}
+
+#[test]
+fn a_page_from_outside_the_app_is_on_white_in_a_dark_theme() {
+    let mut d = desk();
+    d.scene.set_reduce_motion(true);
+    let (w, _, page) = page(&mut d);
+    let white = |d: &mut Desktop| {
+        let at = d.scene.screen_rects()[&page].0;
+        let layers = d.draw_list().layers;
+        layers.iter().flat_map(|l| &l.quads).any(|q| q.rect == at && q.color.0 == [255; 4])
+    };
+    assert!(!white(&mut d), "a light theme's window shows through");
+    d.scene.set_dark(true);
+    d.relayout();
+    assert!(white(&mut d), "its text is dark, so it needs the white page it was written for");
+    // An app's own page (its help) turns dark instead.
+    let help = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": help, "firstParty": true}}]));
+    d.relayout();
+    assert!(!white(&mut d));
+    // So does an outside page whose node asks it to follow the theme (a
+    // feed's article), its dark text turned light, and it stays untrusted.
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"doc": doc(PAGE), "firstParty": false, "followTheme": true}}]),
+    );
+    d.relayout();
+    assert!(!white(&mut d), "it follows the theme, so it needs no white page");
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    assert_ne!(laid.doc.profile, simplehtml::Profile::FirstParty);
+    let layers = d.draw_list().layers;
+    let words: Vec<_> = layers.iter().flat_map(|l| &l.texts).filter(|t| t.node == page).collect();
+    assert!(!words.is_empty());
+    let light = |c: [u8; 4]| c[0] as u32 + c[1] as u32 + c[2] as u32 > 3 * 128;
+    assert!(words.iter().all(|t| light(t.color.0)), "its text is turned light");
+    // And back: without it, white again.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"followTheme": false}}]));
+    d.relayout();
+    assert!(white(&mut d), "set back, it's on white again");
+}
+
+#[test]
+fn a_pages_text_scales_and_its_boxes_dont() {
+    let mut d = desk();
+    let (w, _, page) = page(&mut d);
+    let news = |d: &mut Desktop| {
+        d.relayout();
+        let laid = d.scene.html_laid(page).unwrap().clone();
+        let size = laid
+            .items
+            .iter()
+            .find_map(|i| match i {
+                crate::html::Item::Text { text, font, .. } if text == "the news" => Some(font.size),
+                _ => None,
+            })
+            .unwrap();
+        (size, laid.height)
+    };
+    let (size, height) = news(&mut d);
+    let set = |d: &mut Desktop, v: Value| {
+        commit(d, 9, w, json!([{"op": "set", "id": 3, "props": {"textScale": v}}]));
+        news(d)
+    };
+    let (bigger, taller) = set(&mut d, json!(1.5));
+    assert_eq!(bigger, size * 1.5);
+    assert!(taller > height && taller < height + 200.0, "the 2000px box stays: {height} to {taller}");
+    assert_eq!(set(&mut d, json!(100)).0, size * 3.0, "within limits");
+    assert_eq!(set(&mut d, Value::Null), (size, height), "and back");
+}
+
+/// A picture whose `width` and `height` fix its box is fetched only once it's
+/// within a view of what its scroll view shows; once here, the shape those
+/// give, it's drawn without laying the page out again. One sized by itself
+/// is fetched at once, and one whose own shape differs lays the page out
+/// again (#1045).
+#[test]
+fn pictures_far_below_the_view_are_fetched_only_as_it_scrolls_near() {
+    let mut d = desk();
+    let png = |w: u32, h: u32| {
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&vec![200u8; (w * h * 3) as usize]).unwrap();
+        png
+    };
+    let (near, far, loose, odd) = ("ab".repeat(32), "cd".repeat(32), "ef".repeat(32), "12".repeat(32));
+    let page = r#"<body style="margin:0"><img src="cid:near" width="30" height="20"><img src="cid:loose">
+        <img src="cid:odd" width="30" height="30">
+        <div style="height:3000px"></div><img src="cid:far" width="30" height="20"></body>"#;
+    let images = json!({"near": near, "far": far, "loose": loose, "odd": odd});
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(page), "images": images}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.relayout();
+    d.relayout();
+    let fetched = |d: &mut Desktop| -> Vec<String> {
+        let mut out: Vec<String> = d
+            .take_outs()
+            .into_iter()
+            .filter_map(|o| match o {
+                Out::FetchBlob { hash, .. } => Some(hash),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    let mut first = fetched(&mut d);
+    first.extend(d.fetching.iter().map(|(_, h)| h.clone()));
+    first.sort();
+    first.dedup();
+    assert!(first.contains(&near) && first.contains(&loose) && first.contains(&odd), "{first:?}");
+    assert!(!first.contains(&far), "far below the view: not yet");
+
+    // Here and decoded: drawn; the one the shape its attributes give isn't laid
+    // out for, the others are.
+    let me = Some("org.example.test".to_owned());
+    for (hash, (pw, ph)) in [(&near, (30, 20)), (&loose, (30, 20)), (&odd, (30, 20))] {
+        d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(png(pw, ph)) });
+    }
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let node = global(&d, w, 2);
+    assert_eq!(prop(&d, node, "_sizes"), json!({"loose": [30, 20], "odd": [30, 20]}));
+    assert_eq!(prop(&d, node, "_ready"), json!({"near": true}));
+    d.relayout();
+    let drawn: Vec<String> =
+        d.draw_list().layers.iter().flat_map(|l| l.images.iter().map(|i| i.blob.clone())).collect();
+    assert!(drawn.contains(&near), "drawn from _ready: {drawn:?}");
+
+    // Scrolled near it: fetched.
+    let scroll = global(&d, w, 3);
+    d.scroll_by(scroll, 2700.0);
+    d.relayout();
+    assert!(fetched(&mut d).contains(&far) || d.fetching.iter().any(|(_, h)| *h == far));
+}
+
+/// A page whose app passed `onSelect` (`selectEvents`) is told what's
+/// selected once the selection settles, and when it's dropped, but not told
+/// the same thing twice (#1041).
+#[test]
+fn a_page_that_asks_is_told_its_selection_once_it_settles() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello world</p><p>Second line</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"selectEvents": true}}]));
+    let selects = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "select").map(|(_, _, v)| v).collect()
+    };
+    let first = run_rect(&mut d, page, "Hello world");
+    let second = run_rect(&mut d, page, "Second line");
+    let out =
+        drag(&mut d, (first.x + 1.0, first.y + first.h / 2.0), (first.x + first.w, first.y + first.h / 2.0));
+    assert_eq!(selects(&out), [json!({"text": "Hello world"})]);
+
+    // All of it, with the keys.
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert_eq!(selects(&out), [json!({"text": "Hello world\nSecond line"})]);
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert!(selects(&out).is_empty(), "the same again: not told");
+
+    // A click drops it.
+    let out = click(&mut d, (second.x + 2.0, second.y + 2.0));
+    assert_eq!(selects(&out), [Value::Null]);
+}
+
+/// A page for a newer embedding API than the compositor has is shown as its
+/// text, under a note, rather than laid out with what it may rely on missing.
+#[test]
+fn a_page_for_a_newer_api_is_shown_as_its_text() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello <b>world</b></p>");
+    let shown =
+        |d: &Desktop| d.scene.html_doc(page).map(|doc| crate::html::plain_text(doc)).unwrap_or_default();
+    assert!(!shown(&d).contains(crate::html::AS_TEXT));
+    let newer = crate::html::API + 1;
+    commit(
+        &mut d,
+        2,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": newer, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    let text = shown(&d);
+    assert!(text.contains(crate::html::AS_TEXT) && text.contains("Hello world"), "{text:?}");
+    commit(
+        &mut d,
+        3,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": crate::html::API, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    assert!(!shown(&d).contains(crate::html::AS_TEXT), "its own version: laid out as made");
+}
+
+/// A first-party page's built-in commands open its dialogs and popovers,
+/// with nothing sent to the app; Escape closes them, and a press outside a
+/// popover hides it (#1043).
+#[test]
+fn a_help_pages_dialogs_and_popovers_open_and_close_without_the_app() {
+    const PAGE: &str = "<style>body { margin: 0 } p { margin: 0; height: 20px }</style>\
+        <p><button id=open command=show-modal commandfor=d>Install</button> \
+        <button id=more command=toggle-popover commandfor=menu>More</button></p>\
+        <dialog id=d><p>Install it?</p><button command=close commandfor=d>Cancel</button></dialog>\
+        <div id=menu popover><p>Share</p></div><div style=\"height: 200px\">After</div>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let top = |d: &mut Desktop| {
+        d.relayout();
+        d.scene.html_laid(page).unwrap().top_layer.iter().map(|t| t.modal).collect::<Vec<_>>()
+    };
+    let buttons = |d: &Desktop| {
+        let laid = d.scene.html_laid(page).unwrap();
+        (0..laid.links.len())
+            .filter(|&i| laid.links[i].link == simplehtml::layout::COMMAND)
+            .collect::<Vec<_>>()
+    };
+    assert!(top(&mut d).is_empty());
+    let first = buttons(&d);
+    assert_eq!(first.len(), 2, "the closed dialog's button isn't there");
+
+    // Install: a modal, the app told nothing; only its own button is left.
+    let at = link_point(&mut d, page, first[0]);
+    let out = click(&mut d, at);
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert_eq!(top(&mut d), [true]);
+    assert_eq!(buttons(&d).len(), 1, "under a modal, only its Cancel");
+    // Escape closes it.
+    let out = key(&mut d, Key::Escape);
+    assert!(events(&out).is_empty());
+    assert!(top(&mut d).is_empty());
+
+    // More: a popover, which a press elsewhere hides.
+    let at = link_point(&mut d, page, first[1]);
+    click(&mut d, at);
+    assert_eq!(top(&mut d), [false]);
+    let (r, _) = d.scene.screen_rects()[&page];
+    assert!(r.h > 200.0, "{r:?}");
+    click(&mut d, (r.x + 4.0, r.y + r.h - 4.0));
+    assert!(top(&mut d).is_empty(), "hidden by a press outside it");
+
+    // Setting the doc again starts from the app's tree.
+    let at = link_point(&mut d, page, first[0]);
+    click(&mut d, at);
+    assert_eq!(top(&mut d), [true]);
+    let again = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": again}}]));
+    assert!(top(&mut d).is_empty());
+}
+
+/// An app's widgets in a first-party page's host elements: each child
+/// naming a host goes in that host's box, the nth child of a name in the
+/// nth host of it, and the page doesn't draw those hosts' fallback (#1042).
+#[test]
+fn an_apps_widgets_go_in_its_pages_host_elements() {
+    const PAGE: &str = "<style>body { margin: 0 } div { height: 30px; width: 120px }</style>\
+        <p>Weather</p><div data-host=install>Get it</div>\
+        <div data-host=rating>Stars one</div><div data-host=rating>Stars two</div>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"host": "install"}},
+            {"op": "create", "id": 5, "type": "button", "props": {"label": "Install"}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {"host": "rating"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 3, "child": 6, "index": 1},
+            {"op": "listen", "id": 5, "events": ["click"]},
+        ]),
+    );
+    let page = global(&d, w, 3);
+    let texts = drawn_texts(&mut d, page);
+    assert!(texts.iter().any(|t| t.contains("Weather")), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("Get")), "the install host's fallback isn't drawn: {texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("one")), "nor the first rating's: {texts:?}");
+    assert!(texts.iter().any(|t| t.contains("two")), "the second rating has no widget: {texts:?}");
+
+    // Each widget fills its host's box.
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let boxes: Vec<_> =
+        laid.hosts.iter().map(|b| (laid.doc.host(b.node).unwrap().to_owned(), b.rect)).collect();
+    assert_eq!(boxes.len(), 3);
+    for (id, nth) in [(4, 0), (6, 1)] {
+        let r = d.scene.layout_rect(global(&d, w, id)).unwrap();
+        let b = boxes[nth].1;
+        assert_eq!((r.x, r.y, r.w, r.h), (b.x, b.y, b.w, b.h), "widget {id}");
+    }
+    assert_eq!(boxes[0].1.h, 30.0);
+    assert!(boxes[0].1.y > 10.0, "below the paragraph: {boxes:?}");
+    assert_eq!(boxes[2].1.y - boxes[1].1.y, 30.0, "{boxes:?}");
+    // On screen, where the page has the box.
+    let rects = d.scene.screen_rects();
+    let (on_page, _) = rects[&page];
+    for (id, nth) in [(4, 0), (6, 1)] {
+        let (r, _) = rects[&global(&d, w, id)];
+        let b = boxes[nth].1;
+        let off = (r.x - on_page.x - b.x).abs() + (r.y - on_page.y - b.y).abs();
+        assert!(off < 0.01, "widget {id} at {r:?}, the page at {on_page:?}, its box {b:?}");
+    }
+    // The button in it is what a click finds.
+    let install = global(&d, w, 5);
+    let at = center(&mut d, install);
+    let out = click(&mut d, at);
+    assert_eq!(events(&out), vec![(5, "click".into(), Value::Null)]);
+
+    // Taking the widget away draws the fallback again.
+    commit(&mut d, 9, w, json!([{"op": "remove", "parent": 3, "child": 4}]));
+    let texts = drawn_texts(&mut d, page);
+    assert!(texts.iter().any(|t| t.contains("Get")), "{texts:?}");
+}
+
+#[test]
+fn a_pages_copy_carries_its_styles_as_clean_html() {
+    let mut d = desk();
+    let page = page_of(
+        &mut d,
+        "<h2>News</h2><p>One <b>bold</b>, <i>slanted</i> and <code>x &lt; y</code> word<br>and a \
+         <a href=\"https://example.com/?a=1&amp;b=2\">link</a></p><ul><li>First</li><li>Second</li></ul>\
+         <p onclick=\"evil()\" style=\"color:red\">Plain <a href=\"javascript:evil()\">trick</a></p>",
+    );
+    let title = run_rect(&mut d, page, "News");
+    click(&mut d, (title.x + 2.0, title.y + 2.0));
+    command(&mut d, 'a');
+    command(&mut d, 'c');
+    assert_eq!(
+        d.clipboard.text,
+        "News\nOne bold, slanted and x < y word\nand a link\nFirst\nSecond\nPlain trick"
+    );
+    assert_eq!(
+        d.clipboard.html.as_deref(),
+        Some(
+            "<h2>News</h2><p>One <b>bold</b>, <i>slanted</i> and <code>x &lt; y</code> word<br>and a \
+             <a href=\"https://example.com/?a=1&amp;b=2\">link</a></p><ul><li>First</li><li>Second</li></ul>\
+             <p>Plain trick</p>"
+        ),
+        "only what a target shows; a script link is plain text"
+    );
+}
+
+#[test]
+fn part_of_a_paragraph_copies_as_html_of_just_that_part() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello <b>big</b> world</p>");
+    let hello = run_rect(&mut d, page, "Hello");
+    let world = run_rect(&mut d, page, "world");
+    let out = drag(
+        &mut d,
+        (hello.x + 1.0, hello.y + hello.h / 2.0),
+        (world.x + world.w * 0.4, world.y + world.h / 2.0),
+    );
+    assert!(events(&out).is_empty());
+    command(&mut d, 'c');
+    let text = d.clipboard.text.clone();
+    assert!(text.starts_with("Hello big w") && !text.ends_with("world"), "{text:?}");
+    let html = d.clipboard.html.clone().unwrap();
+    assert!(html.starts_with("<p>Hello <b>big</b> w") && !html.contains("world"), "{html}");
+}
+
+#[test]
+fn a_scroll_views_scrollbar_is_drawn_over_the_page_in_it() {
+    let mut d = desk();
+    let (_, view, _) = page(&mut d);
+    let bar = crate::draw::scroll_thumb(
+        d.scene.screen_rects()[&view].0,
+        &d.scene.node(view).unwrap().props,
+        d.scene.table_metrics(view),
+    )
+    .expect("the page is taller than the view");
+    let list = d.draw_list();
+    let (at, layer) = list
+        .layers
+        .iter()
+        .enumerate()
+        .find(|(_, l)| l.quads.iter().any(|q| q.rect == bar))
+        .expect("the bar is drawn");
+    // It starts a part of the layer, so nothing the page draws (a
+    // background, a picture, its text) is over it.
+    assert_eq!(layer.quads[0].rect, bar);
+    let text_after = list.layers[at..].iter().any(|l| l.texts.iter().any(|t| t.text.contains("Read")));
+    assert!(!text_after, "the page's text is under it");
 }

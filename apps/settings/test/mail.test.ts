@@ -14,6 +14,8 @@ import {
   keepFrom,
   keepLabel,
   keepOptions,
+  signInLabel,
+  signInProblem,
   sizeText,
   storedLine,
 } from "../src/mail.ts";
@@ -78,4 +80,15 @@ test("sizes are brief", () => {
   assert.equal(sizeText(184_000_000), "184 MB");
   assert.equal(sizeText(1_300_000_000), "1.3 GB");
   assert.equal(sizeText(1_300_000_000, "de-DE"), "1,3 GB");
+});
+
+test("signing in: the button's label, and what a failed sign-in says", () => {
+  assert.equal(signInLabel(false, false), "Sign in to Gmail");
+  assert.equal(signInLabel(false, true), "Sign in again");
+  assert.equal(signInLabel(true, false), "Start over");
+  assert.equal(signInProblem("abandoned", "another sign-in started"), "", "the newer one tells");
+  assert.equal(signInProblem("abandoned", "no answer from Google's sign-in in time"), "Nobody signed in within 10 minutes. Try again.");
+  assert.equal(signInProblem("rejected", "Google said no: access_denied"), "Google didn't sign you in: Google said no: access_denied");
+  assert.match(signInProblem("no_client", "x"), /osctl mail login/);
+  assert.equal(signInProblem("timeout", "slow"), "Couldn't sign in: slow");
 });

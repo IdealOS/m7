@@ -17,6 +17,23 @@ impl Desktop {
             self.media_key(key);
             return (Effect::default(), self.drain());
         }
+        if let Input::Keyboard { device } = input {
+            self.typing_on(device);
+            return (Effect::default(), self.drain());
+        }
+        // Nor is a key let go: whatever it held ends.
+        if let Input::KeyUp { key } = input {
+            self.key_up(key);
+            return (Effect::default(), self.drain());
+        }
+        if input == Input::KeysUp {
+            self.keys_up();
+            return (Effect::default(), self.drain());
+        }
+        // A held action's key repeating.
+        if matches!(input, Input::Key { key, .. } if self.holds(key)) {
+            return (Effect::default(), self.drain());
+        }
         // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
         match self.sleep.judge(&input, Instant::now()) {
             sleep::Verdict::Handle => {}
@@ -38,10 +55,21 @@ impl Desktop {
         }
         // The seat follows the modifier keys whatever's showing.
         if let Input::Modifiers(_) = input {
-            return (self.seat.handle(input, &mut self.scene, &mut self.wm), self.drain());
+            let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+            self.end_holds_without_mods();
+            // What's dragged goes by them at once, not when the pointer next moves.
+            if matches!(self.drag, Some(Drag::Canvas(_) | Drag::Track { .. })) {
+                self.motion();
+            }
+            return (effect, self.drain());
         }
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
+        }
+        // A key or a press is the user asking for something: an app may bring
+        // its window forward just after (see `raise_window`).
+        if matches!(input, Input::Key { .. } | Input::Button { pressed: true }) {
+            self.last_asked = Some(Instant::now());
         }
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
@@ -49,7 +77,19 @@ impl Desktop {
                 let (dx, dy) = (dx * self.scroll_speed, dy * self.scroll_speed);
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
-                    self.wheel(dx, dy);
+                    let canvas = self.wheel(dx, dy);
+                    // The rows moved under a pointer that didn't. Not looked for
+                    // when a canvas without a table moved: finding what's under
+                    // the pointer walks all its children several times, most of
+                    // a pan's input time with thousands of them.
+                    if self.menu.is_none()
+                        && self.drag.is_none()
+                        && canvas.is_none_or(|c| self.holds_table(c))
+                    {
+                        let (x, y) = self.seat.cursor();
+                        let over = self.over(x, y);
+                        self.hover_row(over);
+                    }
                 }
                 Effect::default()
             }
@@ -74,10 +114,11 @@ impl Desktop {
                 self.surface_motion();
                 effect
             }
-            Input::Shortcut(_) | Input::Modifiers(_) => {
-                self.seat.handle(input, &mut self.scene, &mut self.wm)
-            }
-            Input::Media(_) => Effect::default(), // handled above
+            Input::Modifiers(_) => Effect::default(), // handled above
+            Input::PadButton { device, code } => self.pad_pressed(device, code),
+            Input::KeyUp { .. } | Input::KeysUp => Effect::default(), // handled above
+            Input::Keyboard { .. } => Effect::default(),              // handled above
+            Input::Media(_) => Effect::default(),                     // handled above
         };
         (effect, self.drain())
     }
@@ -137,6 +178,13 @@ impl Desktop {
         self.last_press = Some(((x, y), Instant::now()));
         // Nodes still waiting where they were dropped go to their places first.
         self.settle();
+        // Settings stops waiting for keys, and the click does what it does.
+        self.end_capture(None);
+        // A press anywhere puts the shortcut sheet away, and does nothing else.
+        if self.hide_shortcuts() {
+            self.swallow_release = true;
+            return Effect::default();
+        }
         // Picking for the inspector: a click on an app's node picks it, and the
         // app never hears it. Anywhere else (a title bar, the desktop) works as
         // usual, so windows can still be moved out of the way.
@@ -151,15 +199,25 @@ impl Desktop {
             self.menu_press(x, y);
             return Effect::default();
         }
+        // A press anywhere but on the floating window shown puts it away, and
+        // goes on to whatever it's on.
+        self.hide_floating_unless_at(x, y);
         if let Some(action) = shell::press(&self.scene, x, y) {
             match action {
                 shell::Action::Launcher => {
                     self.list_apps(None);
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
-                shell::Action::StopSharing => self.stop_sharing(None),
+                shell::Action::StopSharing => {
+                    self.stop_control();
+                    self.stop_sharing(None);
+                }
+                shell::Action::Backup => {
+                    let url = json!({"url": "settings:backup"});
+                    self.request(None, "session", protocol::session::method::OPEN_URL, url);
+                }
                 shell::Action::Restore(frame) => self.restore(frame),
-                shell::Action::Media(media::Action::Open) => self.open_music(),
+                shell::Action::Media(media::Action::Open) => self.open_app(media::MUSIC_APP),
                 shell::Action::Media(action) => {
                     if let Some((method, params)) = media::request_for(action) {
                         self.request(None, protocol::audio::SERVICE, method, params);
@@ -219,6 +277,22 @@ impl Desktop {
                 }
                 table::Hit::Title(_) => {}
             }
+            return Effect::default();
+        }
+        // A canvas with the hand tool moves under the pointer, whatever's on it.
+        if let Some(canvas) = self.panning_at(root, x, y) {
+            self.drag = Some(Drag::Pan { canvas, window, last: self.local(canvas, x, y) });
+            return Effect::default();
+        }
+        // A canvas being edited takes presses on what's on it.
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            self.press_canvas(canvas, x, y);
+            return Effect::default();
+        }
+        if let Some(node) = self.apps.track_at(&self.scene, window, x, y, allow) {
+            self.set_focus(Some(node));
+            let at = self.track(node, "start", None);
+            self.drag = Some(Drag::Track { node, at });
             return Effect::default();
         }
         if self.apps.press_where(&mut self.scene, window, x, y, allow) {
@@ -305,6 +379,7 @@ impl Desktop {
                 }
                 NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
+                    self.html_press_outside(node, rect, x, y);
                     // Text selects, from a press anywhere; a link pressed and let
                     // go without moving is followed.
                     let link = self.html_link_at(node, rect, x, y);
@@ -322,18 +397,13 @@ impl Desktop {
                     self.surface_button(node, true);
                 }
                 NodeKind::TextField | NodeKind::TextArea => {
-                    // Where the click is, before focusing: focusing a field puts
-                    // its caret at the end and scrolls there, which in a long text
-                    // would move what was clicked on.
-                    let at = self.index_at(node, rect, x, y);
-                    let mut e = Edit::new(&self.text_value(node));
-                    e.move_caret(Move::To(at), false);
-                    self.edits.insert(node, e);
-                    self.set_focus(Some(node));
-                    self.edit(node, |e| {
-                        e.move_caret(Move::To(at), false);
-                        None
-                    });
+                    if self.scrubs(node) {
+                        // Dragged, its number changes; a click edits it, once let go.
+                        let text = self.text_value(node);
+                        self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
+                        return Effect::default();
+                    }
+                    self.press_text(node, rect, x, y);
                     self.drag = Some(Drag::Text(node));
                 }
                 NodeKind::Split => self.drag = Some(Drag::Split(node)),
@@ -405,6 +475,27 @@ impl Desktop {
         })
     }
 
+    /// Tell the app of `node`, which is held, where the pointer is on it, in its
+    /// own coordinates (past its edges too, for one dragged off it), unless it
+    /// heard `last` already. It hears which modifiers are held too. Returns what
+    /// it was told.
+    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<Tracked>) -> Tracked {
+        let (x, y) = self.seat.cursor();
+        let (x, y) = self.local(node, x, y);
+        let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) else {
+            return last.unwrap_or_default();
+        };
+        let (at, mods) = ((x - r.x, y - r.y), self.pointer_mods());
+        if last != Some((at, mods)) {
+            let mut value = json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h});
+            for name in mods.names() {
+                value[name] = json!(true);
+            }
+            self.event(node, "track", value);
+        }
+        (at, mods)
+    }
+
     pub(super) fn release(&mut self) -> Effect {
         if std::mem::take(&mut self.swallow_release) {
             return Effect::default();
@@ -424,6 +515,10 @@ impl Desktop {
             self.drop_nodes(d, x, y);
             return Effect::default();
         }
+        if let Some(Drag::Canvas(d)) = self.drag.take_if(|d| matches!(d, Drag::Canvas(_))) {
+            self.drop_canvas(*d);
+            return Effect::default();
+        }
         if let Some(Drag::Reorder(r)) = self.drag {
             self.drag = None;
             if r.active {
@@ -437,8 +532,13 @@ impl Desktop {
             }
         }
         if self.apps.pressing() {
-            let reply = self.apps.release(&mut self.scene, x, y);
+            let command = self.command_held(self.seat.mods()).then_some("mod");
+            let held: Vec<&str> = command.into_iter().chain(self.pointer_mods().names()).collect();
+            let reply = self.apps.release(&mut self.scene, x, y, &held);
             self.send(reply);
+            if let Some(window) = self.apps.take_close() {
+                self.ask_to_close(window, false);
+            }
             if let Some(frame) = self.apps.take_minimize().and_then(|w| self.apps.frame_of(w)) {
                 self.minimize(frame);
             }
@@ -509,17 +609,78 @@ impl Desktop {
                 }
                 Effect::default()
             }
+            Some(Drag::ReadText { node, link: None, .. }) => {
+                // The selection is made: tell a page's app what it is.
+                self.tell_selection(node);
+                Effect::default()
+            }
+            Some(Drag::Track { node, .. }) => {
+                self.track(node, "end", None);
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::Scrub(s)) => {
+                // Never moved: a click, to edit it.
+                if !s.active
+                    && let Some(rect) = self.scene.screen_rects().get(&s.node).map(|r| r.0)
+                {
+                    self.press_text(s.node, rect, s.from.0, s.from.1);
+                }
+                self.hover();
+                Effect::default()
+            }
             Some(Drag::Menu { from }) => {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
                 let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
+                if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+                    self.pie_release(from, x, y);
+                    return Effect::default();
+                }
                 if moved && self.menu_contains(x, y) {
                     self.menu_press(x, y);
                 }
                 Effect::default()
             }
             Some(_) => Effect::default(),
-            None => self.seat.handle(Input::Button { pressed: false }, &mut self.scene, &mut self.wm),
+            None => {
+                let effect =
+                    self.seat.handle(Input::Button { pressed: false }, &mut self.scene, &mut self.wm);
+                // A desktop widget's app keeps where it was put.
+                if let Some(frame) = effect.dropped.filter(|&f| self.apps.is_widget(f)) {
+                    let reply = self.apps.widget_moved(&self.scene, frame);
+                    self.send(reply);
+                }
+                effect
+            }
+        }
+    }
+
+    /// Mark the selectable table's row under the pointer (`_hover_row`), on a
+    /// control or text in it too, and the last one not.
+    fn hover_row(&mut self, over: Over) {
+        let (x, y) = self.seat.cursor();
+        let at = matches!(over, Over::Nothing | Over::Control(_) | Over::Text | Over::Number)
+            .then(|| self.wm.window_at(&self.scene, x, y))
+            .flatten()
+            .and_then(|window| {
+                let root = self.dialog_in(window).unwrap_or(window);
+                self.selectable_at(root, x, y)
+            })
+            .and_then(|(list, row)| Some((list, row?)))
+            .filter(|&(list, _)| self.scene.node(list).is_some_and(|n| table::is_table(&n.props)));
+        let list = at.map(|(list, _)| list);
+        if list != self.hovered_table
+            && let Some(old) = self.hovered_table.take()
+            && self.scene.node(old).is_some()
+        {
+            self.set(old, json!({"_hover_row": Value::Null}));
+        }
+        self.hovered_table = list;
+        if let Some((list, row)) = at
+            && self.prop(list, "_hover_row").and_then(Value::as_u64) != Some(row as u64)
+        {
+            self.set(list, json!({"_hover_row": row}));
         }
     }
 
@@ -540,8 +701,10 @@ impl Desktop {
         self.cursor = match over {
             Over::Edge(e) => e.cursor(),
             Over::Divider(_, true) => Shape::ResizeNs,
-            Over::Divider(_, false) | Over::Column(_) => Shape::ResizeEw,
+            Over::Divider(_, false) | Over::Column(_) | Over::Number => Shape::ResizeEw,
             Over::Text => Shape::Text,
+            Over::Editing(shape) => shape,
+            Over::Link => Shape::Link,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -560,6 +723,8 @@ impl Desktop {
             }
             self.hovered = node;
         }
+        self.hover_row(over);
+        self.tell_hover(over);
         // A title bar.
         let title = match over {
             Over::Title(w) => Some(w),
@@ -598,6 +763,25 @@ impl Desktop {
         self.caps_lock_control
     }
 
+    /// How long a key is held before it repeats, and how many times a second
+    /// (`input.key_repeat_delay`, `input.key_repeat_rate`), which the KMS
+    /// backend follows as it repeats keys.
+    pub fn key_repeat(&self) -> (std::time::Duration, f32) {
+        self.key_repeat
+    }
+
+    /// How a mouse moves the pointer (`input.pointer_speed`,
+    /// `input.pointer_acceleration`), which the KMS backend sets on each device.
+    pub fn pointer_motion(&self) -> crate::input::PointerMotion {
+        self.pointer_motion
+    }
+
+    /// The window the keyboard types into: the topmost. A key stops repeating
+    /// when this changes.
+    pub fn key_window(&self) -> Option<protocol::NodeId> {
+        self.top_window()
+    }
+
     /// The pointer image to show now.
     /// What the pointer is holding with a button down, if anything: a window by its
     /// title bar (`"move"`) or edge (`"resize"`), a slider, a divider, a scroll
@@ -610,6 +794,8 @@ impl Desktop {
         }
         Some(match self.drag.as_ref()? {
             Drag::Slider(_) => "slider",
+            Drag::Track { .. } => "track",
+            Drag::Scrub(_) => "number",
             Drag::Text(_) | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
             Drag::Split(_) => "split",
             Drag::Scroll { .. } => "scroll",
@@ -618,6 +804,8 @@ impl Desktop {
             Drag::Menu { .. } => "menu",
             Drag::Reorder(_) => "reorder",
             Drag::Nodes(_) => "drag",
+            Drag::Canvas(_) => "edit",
+            Drag::Pan { .. } => "pan",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -626,7 +814,8 @@ impl Desktop {
     pub fn cursor_shape(&self) -> Shape {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
-            Some(Drag::Column { .. }) => Shape::ResizeEw,
+            Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
+            Some(Drag::Pan { .. }) => Shape::Hand,
             Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
@@ -636,6 +825,30 @@ impl Desktop {
                 }
             }
             _ => self.cursor,
+        }
+    }
+
+    /// Tell apps listening for it (`hover`) that the pointer came onto one of
+    /// their nodes, or left it: only the topmost such node under it has it.
+    fn tell_hover(&mut self, over: Over) {
+        let (x, y) = self.seat.cursor();
+        let at = (!matches!(over, Over::Edge(_)))
+            .then(|| self.wm.window_at(&self.scene, x, y))
+            .flatten()
+            .and_then(|window| {
+                let root = self.dialog_in(window).unwrap_or(window);
+                self.scene.hit(root, x, y, |id| self.apps.listens_for_hover(id))
+            });
+        if at == self.hover_heard {
+            return;
+        }
+        if let Some(old) = std::mem::replace(&mut self.hover_heard, at)
+            && self.scene.node(old).is_some()
+        {
+            self.event(old, "hover", json!(false));
+        }
+        if let Some(new) = at {
+            self.event(new, "hover", json!(true));
         }
     }
 
@@ -667,10 +880,16 @@ impl Desktop {
             return Over::Nothing;
         };
         let root = self.dialog_in(window).unwrap_or(window);
+        if self.panning_at(root, x, y).is_some() {
+            return Over::Editing(Shape::Hand);
+        }
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            return Over::Editing(self.canvas_cursor(canvas, x, y));
+        }
         if let Some(n) = self.scene.hit(window, x, y, |id| control(self, id)) {
             return Over::Control(n);
         }
-        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+        for (id, rect, clip, _) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
@@ -704,8 +923,12 @@ impl Desktop {
                 _ => {}
             }
         }
+        if self.over_link(root, x, y) {
+            return Over::Link;
+        }
         if self.over_text(root, x, y) {
-            return Over::Text;
+            let field = self.scene.hit(root, x, y, |id| self.kind(id) == Some(NodeKind::TextField));
+            return if field.is_some_and(|n| self.scrubs(n)) { Over::Number } else { Over::Text };
         }
         match self.title_at(window, x, y) {
             Some(w) => Over::Title(w),
@@ -726,7 +949,7 @@ impl Desktop {
                 continue;
             }
             let win = self.apps.window_of(frame)?;
-            if self.apps.is_maximized(win) {
+            if self.apps.is_maximized(win) || self.apps.is_floating(frame) || self.apps.is_widget(frame) {
                 return None;
             }
             // Distances inside the frame from each edge (negative: outside it).
@@ -761,11 +984,9 @@ impl Desktop {
         let class = crate::apps::titlebar_class(on);
         let windows: Vec<u64> = self.apps.windows().collect();
         for w in windows {
-            let Some([bar, fill, _]) = self.apps.title_parts(w) else { continue };
-            for part in [bar, fill] {
-                if self.scene.node(part).is_some() {
-                    self.set(part, json!({ "class": class }));
-                }
+            let Some([bar, _]) = self.apps.title_parts(w) else { continue };
+            if self.scene.node(bar).is_some() {
+                self.set(bar, json!({ "class": class }));
             }
             if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
                 self.set(back, json!({ "hidden": !on }));
@@ -773,8 +994,9 @@ impl Desktop {
         }
     }
 
-    /// Make title bars as tall as the system sheet says: `.titlebar`'s `height`,
-    /// or where it has none, as tall as the title's font (`.window-title`, see
+    /// Make title bars as tall as the system sheet says: `.titlebar`'s `height`
+    /// (or `.candy-titlebar`'s, while they're candy canes), or where it has none,
+    /// as tall as the title's font (`.window-title`, see
     /// [`crate::apps::title_bar_height`]). Both are the same for every window, so
     /// they come from the sheet, not a window, and a window opens at the right
     /// height. A changed font measures every title again, for the candy-cane
@@ -782,7 +1004,8 @@ impl Desktop {
     pub(super) fn fit_title_bars(&mut self) {
         let size = self.scene.sheet_style(NodeKind::Text, "window-title").font.size;
         let line = crate::apps::title_line(size);
-        let height = match self.scene.sheet_style(NodeKind::Rect, "titlebar").height {
+        let bar = crate::apps::titlebar_class(self.apps.candy_cane);
+        let height = match self.scene.sheet_style(NodeKind::Rect, bar).height {
             // Never shorter than the title.
             Some(h) => h.round().max(line + 2.0).min(120.0),
             None => crate::apps::title_bar_height(size),
@@ -802,7 +1025,7 @@ impl Desktop {
     /// Fit the backing behind window `window`'s title (shown with candy-cane title
     /// bars) to the title's text, measured in the font it's drawn in.
     pub(super) fn measure_title(&mut self, window: u64) {
-        let Some([_, _, title]) = self.apps.title_parts(window) else { return };
+        let Some([_, title]) = self.apps.title_parts(window) else { return };
         let text = self.prop(title, "text").and_then(Value::as_str).unwrap_or_default().to_owned();
         let font = self.font_of(title);
         let width = if text.is_empty() { 0.0 } else { self.layout.text_width(&text, &font) };
@@ -818,14 +1041,24 @@ impl Desktop {
         }
     }
 
-    /// Answer `screenshot`: render the screen offscreen, cropped to an app's
-    /// window if asked, and write it as a PNG to `fd`. Apps may not.
-    pub(super) fn screenshot(
+    /// Mark window `window`'s surface active (`_active`), or not (`null`).
+    fn set_surface(&mut self, window: u64, value: Value) {
+        if let Some(bg) = self.apps.surface(window)
+            && self.scene.node(bg).is_some()
+        {
+            self.set(bg, json!({ "_active": value }));
+        }
+    }
+
+    /// A `screenshot` request, checked: what to show of the screen and where to write
+    /// it, and whether it may be read back from the display. Apps may not ask.
+    pub(super) fn shot(
         &mut self,
+        id: u64,
         from: Option<&Sender>,
         params: Value,
         fd: Option<std::os::fd::OwnedFd>,
-    ) -> Result<Value, BusError> {
+    ) -> Result<(Shot, bool), BusError> {
         let refuse = |code: &str, message: &str| BusError { code: code.into(), message: message.into() };
         if matches!(from, Some(Sender::App { .. })) {
             return Err(refuse(code::PERMISSION_DENIED, "apps can't take screenshots"));
@@ -834,21 +1067,21 @@ impl Desktop {
             .map_err(|e| refuse(code::BAD_REQUEST, &format!("bad params: {e}")))?;
         let fd = fd.ok_or_else(|| refuse(code::BAD_REQUEST, "send a file descriptor to write the PNG to"))?;
         let crop = self.screenshot_rect(p.app.as_deref())?;
-        let (w, h) = self.seat.bounds();
-        let list = self.draw_list();
-        let image = crate::headless::render(&list, w as u32, h as u32, self.pixel_scale)
-            .map_err(|e| refuse("unavailable", &format!("rendering failed: {e}")))?;
-        let image = match crop {
-            Some(r) => {
-                let s = self.pixel_scale;
-                image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
-            }
-            None => image,
-        };
-        image
-            .write_png(std::fs::File::from(fd))
-            .map_err(|e| refuse("unavailable", &format!("writing the PNG failed: {e}")))?;
-        Ok(json!(protocol::scene::ScreenshotResult { width: image.width, height: image.height }))
+        let place = self.shot_places.take().ok_or_else(|| {
+            refuse(code::LIMIT_EXCEEDED, "too many screenshots are still being written; try again shortly")
+        })?;
+        Ok((Shot { id, crop, fd, _place: place }, !p.drawn))
+    }
+
+    /// The backend reads screenshots back from the display: [`Desktop::take_shots`]
+    /// has them until [`Desktop::finish_shot`].
+    pub fn set_captures(&mut self, on: bool) {
+        self.captures = on;
+    }
+
+    /// Screenshots waiting for the backend.
+    pub fn take_shots(&mut self) -> Vec<Shot> {
+        std::mem::take(&mut self.shots)
     }
 
     /// What `screenshot` crops to, in logical pixels: none for the whole screen,
@@ -864,7 +1097,8 @@ impl Desktop {
         Ok(Some(Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }))
     }
 
-    /// Show which app window is active (the frontmost): its title bar is `:focus`.
+    /// Show which app window is active (the frontmost): its title bar and its
+    /// surface (`.window`, so its shadow) are `:focus`.
     pub(super) fn mark_active(&mut self) {
         let active = self.top_window().and_then(|f| self.apps.window_of(f));
         if active == self.active_window {
@@ -872,9 +1106,11 @@ impl Desktop {
         }
         if let Some(old) = self.active_window.take() {
             self.set_title(old, "_active", Value::Null);
+            self.set_surface(old, Value::Null);
         }
         if let Some(new) = active {
             self.set_title(new, "_active", json!(true));
+            self.set_surface(new, json!(true));
         }
         self.active_window = active;
     }
@@ -890,6 +1126,22 @@ impl Desktop {
                     self.slide_to(n, r, x);
                 }
                 Drag::Slider(n)
+            }
+            Drag::Track { node, at } => Drag::Track { node, at: self.track(node, "move", Some(at)) },
+            Drag::Pan { canvas, window, last } => {
+                let at = self.local(canvas, x, y);
+                if let Some(r) = rects(self, canvas) {
+                    self.move_canvas(canvas, r, |v| v.panned(last.0 - at.0, last.1 - at.1));
+                }
+                Drag::Pan { canvas, window, last: at }
+            }
+            Drag::Scrub(mut s) => {
+                let (x, _) = self.local(s.node, x, y);
+                let to = self.scene.node(s.node).and_then(|n| s.drag(&n.props, x));
+                if let Some(to) = to {
+                    self.scrub_to(s.node, &to);
+                }
+                Drag::Scrub(s)
             }
             Drag::Text(n) => {
                 if let Some(r) = rects(self, n) {
@@ -1043,6 +1295,10 @@ impl Desktop {
                 }
                 Drag::Nodes(d)
             }
+            Drag::Canvas(d) => match self.drag_canvas(*d, x, y) {
+                Some(d) => Drag::Canvas(Box::new(d)),
+                None => return,
+            },
         });
     }
 
@@ -1099,7 +1355,8 @@ impl Desktop {
         let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
         self.send(reply);
         let nodes = d.moving.iter().map(|m| m.node).collect();
-        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE });
+        let until = Instant::now() + SETTLE;
+        self.settling = Some(Settling { window, nodes, until, agree: false, stand_ins: Vec::new() });
         self.hover();
     }
 
@@ -1150,23 +1407,40 @@ impl Desktop {
     pub(super) fn put_down(&mut self, nodes: Vec<NodeId>) {
         for n in nodes {
             self.scene.reset_overrides(n, &["transition".to_owned()]);
-            self.scene.reset_overrides(n, &["x".to_owned(), "y".to_owned()]);
+            self.scene.reset_overrides(n, &crate::objects::PROPS.map(str::to_owned));
         }
     }
 
     /// Dropped nodes waiting for their app's answer stop waiting.
     pub(super) fn settle(&mut self) {
-        if let Some(s) = self.settling.take() {
+        let Some(mut s) = self.settling.take() else { return };
+        if s.stand_ins.is_empty() {
             self.put_down(s.nodes);
+        } else {
+            self.end_copy(s.nodes, &mut s.stand_ins);
         }
     }
 
+    /// Whether a table is among `id`'s descendants.
+    pub(super) fn holds_table(&self, id: NodeId) -> bool {
+        let mut todo = self.scene.node(id).map(|n| n.children.clone()).unwrap_or_default();
+        while let Some(n) = todo.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if table::is_table(&node.props) {
+                return true;
+            }
+            todo.extend_from_slice(&node.children);
+        }
+        false
+    }
+
     /// Scroll whatever scrolls under the pointer, in the topmost window there.
-    pub(super) fn wheel(&mut self, dx: f32, dy: f32) {
+    /// Returns the canvas it panned or zoomed, if that's what it did.
+    pub(super) fn wheel(&mut self, dx: f32, dy: f32) -> Option<NodeId> {
         // Shift turns a mouse wheel sideways; a trackpad scrolls sideways itself.
         let (dx, dy) = if self.seat.mods().shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
         let (x, y) = self.seat.cursor();
-        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
+        let window = self.wm.window_at(&self.scene, x, y)?;
         let root = self.dialog_in(window).unwrap_or(window);
         let (sx, sy) = (x, y);
         for (id, rect, clip, xf) in self.scene.paint_order_through(root).into_iter().rev() {
@@ -1175,27 +1449,28 @@ impl Desktop {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
-            // A canvas pans, or with Ctrl zooms, as far as it goes.
+            // A canvas pans, or with Ctrl or Command zooms, as far as it goes.
             if self.kind(id) == Some(NodeKind::Canvas) {
-                if self.seat.mods().ctrl {
+                if self.command_held(self.seat.mods()) {
                     self.zoom_canvas(id, rect, (-dy * CTRL_ZOOM).exp(), x, y);
                 } else {
                     self.move_canvas(id, rect, |v| v.panned(dx, dy));
                 }
-                return;
+                return Some(id);
             }
             if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
                 self.scroll_x_by(id, dx);
-                return;
+                return None;
             }
             if dy != 0.0
                 && matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
                 && self.scroll_extent(id) > 0.0
             {
                 self.scroll_by(id, dy);
-                return;
+                return None;
             }
         }
+        None
     }
 
     /// Zoom the canvas under the pointer by `scale`, about the pointer.
@@ -1221,6 +1496,60 @@ impl Desktop {
     pub(super) fn zoom_canvas(&mut self, id: NodeId, rect: Rect, factor: f32, x: f32, y: f32) {
         let p = self.scene.node(id).map(|n| n.props.clone()).unwrap_or_default();
         self.move_canvas(id, rect, |v| v.zoomed(factor, x - rect.x, y - rect.y, &p));
+        // Zooming until it settles: see `Desktop::zooming`.
+        if self.zooming.insert(id, Instant::now()).is_none() {
+            self.set(id, json!({"_zooming": 1}));
+        }
+    }
+
+    /// Canvases whose zoom hasn't changed for [`ZOOM_SETTLES`] stop zooming, so
+    /// their pictures are drawn sharp at their new zoom.
+    pub(super) fn settle_zooms(&mut self, now: Instant) {
+        let done: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| {
+                let still = now.saturating_duration_since(**t);
+                still >= ZOOM_SETTLES && (!self.soft || still >= ZOOM_GIVES_UP)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in done {
+            self.zooming.remove(&id);
+            if self.scene.node(id).is_some() {
+                self.set(id, json!({"_zooming": 0}));
+            }
+        }
+    }
+
+    /// Draw canvases that have stopped being zoomed again while they're soft: each
+    /// frame draws more of them sharp.
+    pub(super) fn sharpen_zooms(&mut self, now: Instant) {
+        if !self.soft {
+            return;
+        }
+        let stopped: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| now.saturating_duration_since(**t) >= ZOOM_STOPS)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stopped {
+            let frame = self.scene.node(id).and_then(|n| n.props.get("_zooming")).and_then(Value::as_u64);
+            if let Some(n) = frame {
+                self.set(id, json!({"_zooming": n + 1}));
+            }
+        }
+    }
+
+    /// Let go of a canvas being panned once its `pan` is off, it's gone, or its
+    /// window isn't on top.
+    pub(super) fn end_lapsed_pan(&mut self) {
+        let Some(&Drag::Pan { canvas, window, .. }) = self.drag.as_ref() else { return };
+        if !self.pans(canvas) || self.top_window() != Some(window) {
+            self.drag = None;
+            self.hover();
+        }
     }
 
     /// Move canvas `id`'s view with `to`, unless it shows a page, and tell its app.

@@ -16,6 +16,7 @@ import {
   untrack,
   virtualList,
   vstack,
+  type TextControl,
   type UiNode,
 } from "@idealos/sdk";
 import type { LogStore } from "./logStore.ts";
@@ -24,7 +25,7 @@ import { clock, FILTERS, firstLine, levelColor, type Filter } from "./logs.ts";
 const ROW = 24;
 
 /** `reason()` says why there are no logs to show, or "" when there may be. */
-export function logsPane(l: LogStore, reason: () => string): UiNode {
+export function logsPane(l: LogStore, reason: () => string, search: TextControl): UiNode {
   const row = (i: number) => l.shown()[i];
   const list = listControl();
   // Keep the newest record in view as records arrive (the list is the
@@ -44,7 +45,7 @@ export function logsPane(l: LogStore, reason: () => string): UiNode {
     hstack(
       { gap: 8, padding: [6, 10], align: "center", hidden: () => reason() !== "" },
       select({ icon: "filter", options: FILTERS, value: l.filter, onChange: (f) => l.setFilter(f as Filter), w: 200 }),
-      textField({ value: l.search, placeholder: "Search", onChange: l.setSearch, grow: 1 }),
+      textField({ control: search, value: l.search, placeholder: "Search", onChange: l.setSearch, grow: 1 }),
       checkbox({
         label: "Follow",
         checked: l.follow,

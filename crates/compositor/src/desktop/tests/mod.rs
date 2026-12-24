@@ -7,20 +7,36 @@ use crate::demo;
 use protocol::WindowEvent;
 
 mod animation;
+mod app_actions;
 mod bound;
 mod canvas;
+mod canvas_plane;
+mod clip_history;
+mod closing;
+mod control;
+mod desktop_widgets;
+mod devices;
 mod drawing;
 mod edit_menu;
 mod effects;
+mod exports;
+mod floating;
+mod holds;
 mod html;
 mod images;
 mod inspector;
+mod keymaps;
 mod keys;
 mod lists;
+mod objects;
 mod paths;
+mod pie;
 mod pointer;
 mod prompts;
+mod returning;
+mod scroll_plane;
 mod scrolling;
+mod shortcut_sheet;
 mod styles;
 mod surfaces;
 mod system;
@@ -338,10 +354,16 @@ fn share_call(id: u64, from: Option<Sender>, method: &str, stream: bool) -> Call
     Call::Request { id, from, method: method.into(), params: Value::Null, stream }
 }
 
+/// Whether `o` is the request that locks the password vault, sent on going to sleep.
+fn locks_the_vault(o: &Out) -> bool {
+    matches!(o, Out::Request { to, method, .. } if to == "passwords" && method == "lock")
+}
+
 /// Put `d` to sleep as a tool would, then pretend the grace period has passed.
 fn sleep_past_grace(d: &mut Desktop) {
     let out = d.call(share_call(50, Some(Sender::Conn(9)), "sleep", false));
-    assert_eq!(out, [Out::Respond { id: 50, result: Ok(Value::Null) }]);
+    assert_eq!(out.last(), Some(&Out::Respond { id: 50, result: Ok(Value::Null) }));
+    assert!(out[..out.len() - 1].iter().all(locks_the_vault), "{out:?}");
     assert!(d.asleep());
     d.sleep.wake(Instant::now());
     d.sleep.sleep(Instant::now() - crate::sleep::GRACE);
@@ -372,14 +394,21 @@ fn quad_of(d: &mut Desktop, node: NodeId) -> crate::scene::QuadItem {
 /// The shadow window `frame` casts in `d`'s draw list now: its layer's first
 /// quad, if that's a shadow. Panics if any other quad anywhere is one.
 fn shadow_of(d: &mut Desktop, frame: NodeId) -> Option<crate::scene::QuadItem> {
+    shadows_of(d, frame).into_iter().last()
+}
+
+/// The shadows root child `frame` casts, the lowest first: its layer's first
+/// quads, as nothing else in it or elsewhere is a shadow.
+fn shadows_of(d: &mut Desktop, frame: NodeId) -> Vec<crate::scene::QuadItem> {
     d.relayout();
     let list = d.draw_list();
-    for l in &list.layers {
-        let stray = l.quads.iter().skip(usize::from(l.key.0 == frame && l.key.1 == 0));
-        assert!(stray.clone().all(|q| !q.is_shadow() || l.key.0 != frame), "only first in its layer");
+    let Some(layer) = list.layers.iter().find(|l| l.key == (frame, 0)) else { return Vec::new() };
+    let cast: Vec<_> = layer.quads.iter().take_while(|q| q.is_shadow()).cloned().collect();
+    for l in list.layers.iter().filter(|l| l.key.0 == frame) {
+        let skip = if l.key.1 == 0 { cast.len() } else { 0 };
+        assert!(l.quads.iter().skip(skip).all(|q| !q.is_shadow()), "only first in its layer");
     }
-    let layer = list.layers.iter().find(|l| l.key == (frame, 0))?;
-    layer.quads.first().filter(|q| q.is_shadow()).cloned()
+    cast
 }
 
 /// The desktop's rect as drawn: the first quad of the first layer.

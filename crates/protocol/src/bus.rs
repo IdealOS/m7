@@ -324,6 +324,30 @@ pub fn encode_frame(msg: &Message) -> serde_json::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// [`encode_frame`] for the successful [`Message::Response`] to request `id` whose
+/// result is `json`, which must be JSON already. Parsed to go in a [`Message`], a
+/// big result takes some 20 times the memory it does as text.
+pub fn encode_ok_frame(id: u64, json: &str) -> Vec<u8> {
+    raw_frame(&format!(r#"{{"kind":"response","id":{id},"ok":true,"result":"#), json)
+}
+
+/// [`encode_ok_frame`] for a [`Message::Stream`] part whose data is `json`.
+pub fn encode_stream_frame(id: u64, json: &str) -> Vec<u8> {
+    raw_frame(&format!(r#"{{"kind":"stream","id":{id},"data":"#), json)
+}
+
+/// The frame of the message `head`, `json` and a closing brace make.
+fn raw_frame(head: &str, json: &str) -> Vec<u8> {
+    debug_assert!(serde_json::from_str::<serde::de::IgnoredAny>(json).is_ok(), "not JSON: {json:.100}");
+    let len = head.len() + json.len() + 1;
+    let mut out = Vec::with_capacity(len + 4);
+    out.extend_from_slice(&(len as u32).to_be_bytes());
+    out.extend_from_slice(head.as_bytes());
+    out.extend_from_slice(json.as_bytes());
+    out.push(b'}');
+    out
+}
+
 #[derive(Debug, PartialEq)]
 pub enum FrameError {
     /// Not enough bytes yet; read more and try again.
@@ -429,6 +453,16 @@ mod tests {
         let (decoded, used) = decode_frame(&frame).unwrap();
         assert_eq!(decoded, msg);
         assert_eq!(used, frame.len());
+    }
+
+    #[test]
+    fn frames_of_json_text_are_those_of_its_value() {
+        let data = serde_json::json!({"docs": [{"id": "a", "n": 1.5, "s": "\"caf\u{e9}\"\n"}], "none": null});
+        let json = data.to_string();
+        let (msg, used) = decode_frame(&encode_ok_frame(7, &json)).unwrap();
+        assert_eq!((msg, used), (Message::ok(7, data.clone()), encode_ok_frame(7, &json).len()));
+        let (msg, _) = decode_frame(&encode_stream_frame(u64::MAX, &json)).unwrap();
+        assert_eq!(msg, Message::Stream { id: u64::MAX, data, fds: 0 });
     }
 
     #[test]

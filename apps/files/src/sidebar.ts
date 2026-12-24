@@ -10,11 +10,16 @@ const ROW = 28;
 /** How far a share is indented under its computer. */
 const INDENT = 22;
 
+const RESCAN = "Rescan shares";
+const LOG_OUT = "Log out of ";
+
 export interface SidebarProps {
   rows: () => Place[];
   /** The chosen row's key. */
   chosen: () => string | undefined;
   choose: (place: Place) => void;
+  /** Look for computers and list their shares again (from the context menu). */
+  rescan: () => void;
   /** Log out of the computer a row is on (from its context menu). */
   logOut: (place: Place) => void;
   /** Ask for a computer by its address. */
@@ -98,10 +103,13 @@ export function sidebar(props: SidebarProps): UiNode {
         },
         contextMenu: () => {
           const p = chosenPlace();
-          return loggedIn(p) && p && (p.kind === "computer" || p.kind === "share") ? [`Log out of ${p.computer.name}`] : [];
+          const out = loggedIn(p) && p && (p.kind === "computer" || p.kind === "share") ? [LOG_OUT + p.computer.name] : [];
+          return [RESCAN, ...out];
         },
-        onContextMenu: () => {
-          const p = chosenPlace();
+        onContextMenu: (item) => {
+          if (item === RESCAN) return props.rescan();
+          // The computer it names: the click may have chosen another row since.
+          const p = props.rows().find((r) => r.kind === "computer" && LOG_OUT + r.computer.name === item);
           if (p) props.logOut(p);
         },
       },

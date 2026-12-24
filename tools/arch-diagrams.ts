@@ -173,7 +173,7 @@ export function overviewSvg(): string {
 
 export function detailSvg(asOf: string): string {
   const W = 1600;
-  const H = 1260;
+  const H = 1420;
   const X0 = 250; // content's left edge; each layer's label sits left of it
   const X1 = 1560;
   const s = new Svg(W, H);
@@ -225,8 +225,8 @@ export function detailSvg(asOf: string): string {
     const gap = 16;
     const cw = (X1 - X0 - gap * 2) / 3;
     card(X0, yRt + 12, cw, 76, "app-host", "crates/app-host", [
-      "QuickJS (rquickjs) runs the app bundle as an",
-      "ES module; the bus is its only way out",
+      "QuickJS (rquickjs) runs the app's TypeScript",
+      "modules; the bus is its only way out",
     ]);
     card(X0 + cw + gap, yRt + 12, cw, 76, "@idealos/sdk", "sdk/", [
       "Signals, windows and widgets, db queries and",
@@ -261,7 +261,7 @@ export function detailSvg(asOf: string): string {
 
   // ---- System services ----
   const ySvc = 516;
-  const svcH = 360;
+  const svcH = 520;
   band(ySvc, svcH, "System services", ["Rust daemons; each", "claims a name on the bus", "crates/*"]);
   const compW = 400;
   const dbW = 330;
@@ -309,7 +309,7 @@ export function detailSvg(asOf: string): string {
       "• Loro CRDT documents in SQLite",
       "• Queries and live queries",
       "• Full-text search and links",
-      "• Blobs, history, undo, snapshots",
+      "• Blobs, history, undo, restore points",
     ],
     18,
   );
@@ -319,12 +319,16 @@ export function detailSvg(asOf: string): string {
     [["permd", "Grants and the audit log"], ["secretsd", "Encrypted secrets per owner"]],
     [["audiod", "Playback queue, mixing, ALSA"], ["importd", "USB / SMB files → documents"]],
     [["maild", "Gmail and Google contacts sync"], ["netd", "NetworkManager over D-Bus"]],
-    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"]],
+    [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"], ["weblited", "Simple web pages, no browser engine"]],
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],
     [["speechd", "Text to speech, sherpa-onnx on the CPU"], ["sociald", "Posts to Bluesky; secrets in secretsd"]],
-    [["jellyfind", "A Jellyfin server's library → documents"], ["browser-host", "Servo, drawing pages offscreen"]],
+    [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
+    [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
+    [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
+    [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
+    [["zimd", "Offline wikis from ZIM files, sandboxed"], ["computersd", "Other computers' mouse and keyboard"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;
@@ -359,7 +363,7 @@ export function detailSvg(asOf: string): string {
   }
 
   // ---- Supervisor ----
-  const ySes = 926;
+  const ySes = 1086;
   band(ySes, 86, "Supervisor", ["First process", "after init"]);
   s.rect(X0, ySes + 14, X1 - X0, 56, C.panel);
   s.strip(X0, ySes + 24, 36);
@@ -372,7 +376,7 @@ export function detailSvg(asOf: string): string {
   );
 
   // ---- Platform ----
-  const yPf = 1032;
+  const yPf = 1192;
   band(yPf, 96, "Platform", ["Linux, built with", "Buildroot (image/)"]);
   const plat: [string, string][] = [
     ["KMS / DRM + Mesa", "compositor, browser-host"],
@@ -395,7 +399,7 @@ export function detailSvg(asOf: string): string {
   }
 
   // ---- Targets ----
-  const yT = 1148;
+  const yT = 1308;
   band(yT, 64, "Runs on", ["Dev and device targets"]);
   const targets: [string, string][] = [
     ["macOS, hosted", "winit window · cargo run"],

@@ -21,8 +21,12 @@ export function isOne(n: number, locale?: string): boolean {
   return kept(plurals, locale, () => new Intl.PluralRules(locale)).select(n) === "one";
 }
 
+/** `n` in the app's language: "2,000", or "2.000" in German. */
+export function numberText(n: number, locale?: string): string {
+  return kept(numbers, locale, () => new Intl.NumberFormat(locale)).format(n);
+}
+
 /** `n` and the word for it: countText(3, "email", "emails") is "3 emails". */
 export function countText(n: number, one: string, other: string, locale?: string): string {
-  const number = kept(numbers, locale, () => new Intl.NumberFormat(locale)).format(n);
-  return `${number} ${isOne(n, locale) ? one : other}`;
+  return `${numberText(n, locale)} ${isOne(n, locale) ? one : other}`;
 }

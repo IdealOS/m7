@@ -12,21 +12,30 @@ my-app/
   help/                help pages: index.html first, and the pictures they show
   test/*.test.ts       unit tests, run by idealos check
   test/tsconfig.json   the tests' TypeScript settings (adds Node's types)
-  dist/                what idealos build makes: app.js, manifest.json, assets/
+  dist/                what idealos build makes: sources.json, manifest.json, assets/
 ```
 
-`src/main.ts` is bundled, with everything it imports and the SDK, into
-`dist/app.js`. Imports work as in any TypeScript project, with one addition:
-a `.css` file imports as its text, for `openWindow`'s `style` (a `.wgsl` file
-does too):
+IdealOS runs your TypeScript as it is. Each file is a module of its own;
+`idealos build` packs `src/main.ts` and every file it imports, the SDK's too,
+into `dist/sources.json`, and the device strips the types as each one loads.
+Two things follow:
+
+- A relative import names the file exactly, extension and all: `"./view.ts"`,
+  not `"./view"`. The SDK is `"@idealos/sdk"`.
+- Types must be erasable: no `enum`, `namespace` with code in it, or parameter
+  properties (`constructor(private x)`). Import types with `import type` or
+  `import { type X }`. `idealos check` reports any that aren't.
+
+Besides `.ts`, an app can import `.js` modules, a `.css` file as its text, for
+`openWindow`'s `style` (a `.wgsl` file too), and a `.json` file as its value:
 
 ```ts
 import style from "./style.css";
 ```
 
-The app can't import npm packages that need Node or a browser (anything that
-touches the DOM, `fs` or `fetch`), but plain JavaScript libraries bundle fine:
-put them in a `node_modules` with npm as usual and import them.
+npm packages can't be imported by name. To use a plain JavaScript library (one
+that doesn't touch the DOM, `fs` or `fetch`), put its ES module build, a single
+`.js` file, in `src/` and import that: `"./vendor/library.js"`.
 
 ## The manifest
 
@@ -62,7 +71,22 @@ app's `App` document.
 | `autostart` | no | `true` starts the app with the desktop. Off by default; keep it off unless the app is something people expect always running. |
 | `permissions` | no | What it may reach, granted when it's installed: data rules and capabilities. See [permissions.md](permissions.md). |
 | `opens` | no | Document types it shows. When something opens a document of one of these types (Files, search, `osctl app open`), it's shown in this app, which is granted read access to that document. See below. |
+| `widgets` | no | The desktop widgets it offers: `[{"id": "clock", "name": "Clock"}]`, each listed in the Apps menu's Widgets submenu. An `id` is lower case letters, digits and `-`. See [desktop widgets](desktop-widgets.md). |
 | `schemes` | no | `"https"` and `"http"`: web addresses opened anywhere are shown in this app. For web browsers. |
+
+### Keys
+
+An app's actions (see [ui.md](ui.md#actions)) that aren't standard ones have no keys
+until something gives them some. A `keymap.json` beside `package.json` does:
+
+```json
+{ "Mod+Shift+A": "readinglist.archive" }
+```
+
+`Mod` is whichever key the user chose for commands, Command or Ctrl. A key alone (`"Space"`,
+`"K"`) may ask for one of the app's own actions, and does only where the focus isn't
+typing. The app's code never sees the keys. [The keymap](../keymap.md#an-apps-own-keys)
+says which chords an app may use.
 
 ### Opening documents
 
@@ -83,7 +107,7 @@ whichever app shows it with `request("session", "open", { doc })`.
 ## Assets
 
 Files in `assets/` ship with the app: images, sounds, JSON. `idealos build`
-copies them to `dist/assets/` and builds each one's SHA-256 into the bundle;
+copies them to `dist/assets/` and puts each one's SHA-256 in `dist/sources.json`;
 installing stores them as blobs, which the app may read. Names are letters,
 digits, `.`, `-` and `_`, with no folders.
 
@@ -103,14 +127,29 @@ ship as assets too. `openHelp()` shows them in a window of their own, with
 links from page to page and Back:
 
 ```ts
-openWindow({ title: "Reading List", menu: ["Help"], onMenu: (item) => item === "Help" && void openHelp() }, build);
+openWindow({
+  title: "Reading List",
+  actions: [{ id: "readinglist.help", label: "Help", run: () => void openHelp() }],
+  menu: [{ action: "readinglist.help" }],
+}, build);
 ```
 
 Help pages are simple HTML: headings, paragraphs, lists, tables, links,
 pictures and basic styling. No scripts, forms or remote content.
 
+Links out of help open what they name, if the app has `service:session`:
+
+| link | opens |
+|---|---|
+| `<a href="app:terminal">` | the app `org.idealos.terminal` |
+| `<a href="settings:bluetooth">` | Settings at that section (its name in lower case, words joined by hyphens: `settings:date-time`) |
+| `<a href="https://...">` | the page in Web |
+
+Only the app's own pages get `app:` and `settings:` links. Mail, feed items
+and other content from outside don't.
+
 ## The app menu and About
 
 Every window's title bar has a menu with an About item, which shows the app's
-name and version. `openWindow`'s `menu` adds the app's own items after it, and
-`onMenu` hears which was chosen.
+name and version. `openWindow`'s `menu` adds the app's own items after it: actions
+by name, or labels, of which `onMenu` hears the one chosen.

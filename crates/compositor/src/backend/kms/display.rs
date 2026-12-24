@@ -15,13 +15,16 @@
 //! commit ([`Display::flip_with`]).
 
 use std::fs::{File, OpenOptions};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+use super::canvas_plane::CanvasShow;
 use super::plane::{self, Atomic};
 use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
 use crate::overlay::Placement;
+use crate::pictures::Choice;
+use crate::plane_load::{Load, Shown as Cost, Timing};
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
@@ -177,6 +180,19 @@ pub struct Display {
     /// commit took off screen is free once its event has come.
     flips_queued: u64,
     flips_done: u64,
+    /// The most the planes may take of the display controller's clock, instead of what
+    /// [`crate::plane_load`] works out for the mode.
+    plane_limit: Option<f64>,
+    /// Which planes were too much for it when last asked: said once, when it changes.
+    too_much: [bool; 3],
+}
+
+/// A plane over the desktop's, as asked of [`Display::keeps_up`].
+#[derive(Debug, Clone, Copy)]
+enum Over {
+    Video,
+    Window,
+    Canvas,
 }
 
 /// One KMS plane, from [`Display::planes`].
@@ -224,8 +240,13 @@ fn describe_property(prop: &property::Info, raw: property::RawValue) -> String {
 }
 
 /// A fourcc pixel format code as its four characters, e.g. `XR24`.
-fn fourcc_name(code: u32) -> String {
+pub(super) fn fourcc_name(code: u32) -> String {
     code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
+}
+
+/// The bytes a dumb buffer takes: its rows, in whole pages, as the kernel makes it.
+pub(super) fn dumb_bytes(b: &DumbBuffer) -> u64 {
+    (u64::from(b.pitch()) * u64::from(b.size().1)).next_multiple_of(4096)
 }
 
 struct Cursor {
@@ -303,6 +324,8 @@ impl Display {
             atomic: None,
             flips_queued: 0,
             flips_done: 0,
+            plane_limit: None,
+            too_much: [false; 3],
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -454,6 +477,46 @@ impl Display {
             .map_err(|e| format!("set SCALING_FILTER to {name}: {e}"))
     }
 
+    /// What the monitor shows now, every plane of it, read back through the display
+    /// hardware (see [`super::writeback`]).
+    pub fn capture(&mut self) -> Result<crate::headless::Image, String> {
+        self.capture_frames(1, |_, _| ())
+    }
+
+    /// [`Display::capture`] `count` frames in a row, keeping writeback on between
+    /// them: `each` gets a frame's number and what it took. Returns the last.
+    pub fn capture_frames(
+        &mut self,
+        count: usize,
+        mut each: impl FnMut(usize, super::writeback::Timing),
+    ) -> Result<crate::headless::Image, String> {
+        self.wait_for_flip()?;
+        if self.atomic.is_none() {
+            return Err("the display doesn't take atomic commits".into());
+        }
+        let started = Instant::now();
+        let mut wb = super::writeback::Writeback::open(&self.card, self.output.crtc, self.output.mode)?;
+        let mut last = Err("no frames asked for".to_owned());
+        for i in 0..count {
+            last = wb.frame(&self.card);
+            if last.is_err() {
+                break;
+            }
+            each(i, wb.timing);
+        }
+        let t = wb.timing;
+        wb.close(&self.card);
+        log::info!(
+            "kms: captured the screen's {} planes in {:.1} ms (the last frame: commit {:.1}, written {:.1}, read {:.1})",
+            t.planes,
+            started.elapsed().as_secs_f64() * 1000.0,
+            t.commit.as_secs_f64() * 1000.0,
+            t.written.as_secs_f64() * 1000.0,
+            t.read.as_secs_f64() * 1000.0
+        );
+        last
+    }
+
     /// The DRM device and the CRTC this display drives, for planes of a probe's own.
     pub fn card(&self) -> (&Card, crtc::Handle) {
         (&self.card, self.output.crtc)
@@ -461,6 +524,17 @@ impl Display {
 
     pub fn refresh_hz(&self) -> u32 {
         self.output.mode.vrefresh()
+    }
+
+    /// The monitor's EDID, from the connector's property of that name: none from a
+    /// virtual display, or a monitor that sends none.
+    pub fn edid(&self) -> Option<Vec<u8>> {
+        let values = self.card.get_properties(self.output.connector).ok()?;
+        let blob = values.iter().find_map(|(&p, &value)| {
+            let info = self.card.get_property(p).ok()?;
+            (info.name().to_bytes() == b"EDID" && value != 0).then_some(value)
+        })?;
+        self.card.get_property_blob(blob).ok()
     }
 
     /// Connector name, e.g. `Virtual-1` or `HDMIA-1`.
@@ -488,6 +562,20 @@ impl Display {
     /// until then the back buffer is still on screen.
     pub fn back_index(&self) -> usize {
         self.back
+    }
+
+    /// The bytes of every buffer made for the display: the screen's, the cursor's and
+    /// the planes'. The GPU draws into the same memory, so none of it is the
+    /// renderer's too.
+    pub fn buffer_bytes(&self) -> u64 {
+        let screen: u64 = self.buffers.iter().map(|b| dumb_bytes(&b.buffer)).sum();
+        let cursor = self.cursor.as_ref().map_or(0, |c| dumb_bytes(&c.buffer));
+        screen + cursor + self.atomic.as_ref().map_or(0, Atomic::buffer_bytes)
+    }
+
+    /// The canvas plane's aliases of its buffers, if it has any.
+    pub fn canvas_aliases(&self) -> Option<&super::aliases::Aliases> {
+        self.atomic.as_ref().and_then(Atomic::canvas_aliases)
     }
 
     /// Each scanout buffer as a dma-buf, with its row pitch in bytes, in buffer order,
@@ -558,6 +646,23 @@ impl Display {
             .collect()
     }
 
+    /// Say how much of the frame just committed (in the back buffer) isn't opaque, on
+    /// a grid of points: on the frame plane those pixels show the background (#108).
+    fn log_frame_alpha(&mut self, (w, h): (u32, u32)) {
+        let points: Vec<(u32, u32)> =
+            (0..32).flat_map(|i| (0..32).map(move |j| (i * w / 32 + w / 64, j * h / 32 + h / 64))).collect();
+        match self.read_pixels(self.back, &points) {
+            Ok(px) => {
+                let clear = px.iter().filter(|p| *p >> 24 != 0xff).count();
+                log::info!(
+                    "kms: the frame is on its own plane; {clear} of {} sampled pixels aren't opaque",
+                    px.len()
+                );
+            }
+            Err(e) => log::warn!("kms: reading the frame's alpha: {e}"),
+        }
+    }
+
     /// The DRM device, to poll for page-flip events alongside other input.
     pub fn fd(&self) -> BorrowedFd<'_> {
         self.card.as_fd()
@@ -566,6 +671,14 @@ impl Display {
     /// A page flip is queued and has not completed.
     pub fn flip_pending(&self) -> bool {
         self.pending
+    }
+
+    /// Whether a page flip is pending and hasn't happened yet, though nobody has read
+    /// that it did ([`Display::dispatch_events`]).
+    pub fn still_flipping(&self) -> bool {
+        let mut fd = libc::pollfd { fd: self.fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: `fd` is one valid pollfd for the whole call, which doesn't wait.
+        self.pending && unsafe { libc::poll(&mut fd, 1, 0) } == 0
     }
 
     /// Read the DRM events waiting on [`Display::fd`]. Blocks if there are none, so
@@ -604,11 +717,16 @@ impl Display {
     /// Block until the pending page flip (if any) has happened, i.e. until vblank.
     /// Returns how long it waited.
     pub fn wait_for_flip(&mut self) -> Result<Duration, String> {
-        let started = Instant::now();
-        while self.pending {
-            self.dispatch_events()?;
+        if !self.pending {
+            return Ok(Duration::ZERO);
         }
-        Ok(started.elapsed())
+        let started = Instant::now();
+        crate::gpu_work::flip_wait(|| {
+            while self.pending {
+                self.dispatch_events()?;
+            }
+            Ok(started.elapsed())
+        })
     }
 
     /// Show `image` as the hardware cursor. Call after the first [`Display::flip`]:
@@ -708,52 +826,111 @@ impl Display {
     /// fail with the video anyway, the frame goes without it, and that placement is
     /// refused from then on (the caller draws it on the GPU).
     pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
-        self.flip_with_planes(video, None)
+        self.flip_with_planes(video, None, None, None)
     }
 
     /// [`Display::flip_with`], also showing a window on the window plane (or nothing
     /// there): only one [`Display::prepare_window`] made and
     /// [`Display::window_fits`] said yes to. Should the commit fail with it anyway,
     /// the frame goes without it (one frame without the window, which was taken out
-    /// of the frame), and that placement is refused from then on.
+    /// of the frame), and that placement is refused from then on. The same goes
+    /// for a canvas on the canvas plane ([`Display::prepare_canvas`]).
+    ///
+    /// `fence`: the frame's, if the GPU may still be drawing it. The kernel holds the
+    /// flip until it's signalled, or it's waited for here where the display can't take
+    /// it ([`Display::takes_fences`]). The window has a fence of its own, taken with
+    /// [`Display::take_window_fence`] first. What goes on the other planes has been
+    /// waited for.
     pub fn flip_with_planes(
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
+        canvas: Option<&CanvasShow>,
+        fence: Option<OwnedFd>,
     ) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
+        // Closed on the way out, whatever happens: the kernel keeps the fence itself.
+        let fence = match fence {
+            Some(f) if !self.takes_fences() => {
+                crate::frame_fence::wait(&f)?;
+                None
+            }
+            f => f,
+        };
+        let fence = fence.as_ref().map(AsFd::as_fd);
         let fb = self.buffers[self.back].fb;
         let scale = self.video_scale();
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        let mut check_alpha = false;
         if let Some(atomic) = &mut self.atomic {
-            let mut req = drm::control::atomic::AtomicModeReq::new();
-            atomic.primary(&mut req, fb);
-            let primary_only = req.clone();
+            // The frame on its plane over the background, as `prepare_background`
+            // got ready (and tested), or alone on the primary plane. The latter is
+            // also what's committed should anything with planes fail.
+            let mut primary_only = drm::control::atomic::AtomicModeReq::new();
+            let primary = atomic.primary_plane();
+            match &atomic.frame {
+                // Its own size again, after a background scaled up (#716).
+                Some(_) => primary.show_sized(&mut primary_only, fb, frame_size, mode),
+                None => primary.show(&mut primary_only, fb),
+            }
+            primary.fence(&mut primary_only, fence);
+            if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
+                f.add(&mut primary_only, None, frame_size, mode);
+            }
+            let mut frame_on = false;
+            let mut req = primary_only.clone();
+            if let Some(f) = &atomic.frame
+                && let Some(((bg, bg_size), alpha)) = f.ready()
+            {
+                req = drm::control::atomic::AtomicModeReq::new();
+                primary.show_sized(&mut req, bg, bg_size, mode);
+                f.add(&mut req, Some(alpha), frame_size, mode);
+                f.fence(&mut req, fence);
+                frame_on = true;
+            }
             let mut video = video;
             let mut window = window;
+            let mut canvas = canvas;
             if let Some(v) = &mut atomic.video {
                 v.add(&self.card, &mut req, video, scale)?;
             }
             if let Some(w) = &atomic.window {
                 w.add(&mut req, window);
+                w.fence(&mut req, window);
+            }
+            if let Some(c) = &atomic.canvas {
+                c.add(&mut req, canvas);
             }
             let result = self.card.atomic_commit(plane::FLIP, req);
             if let Err(e) = &result
-                && (video.is_some() || window.is_some())
+                && (video.is_some() || window.is_some() || canvas.is_some() || frame_on)
             {
                 log::warn!("kms: a commit with planes failed ({e}); drawing on the GPU instead");
+                if frame_on && let Some(f) = &mut atomic.frame {
+                    // This frame left the background out, so shows black where it
+                    // would be, once: the next is drawn with it.
+                    f.refuse(&format!("{e}"));
+                    frame_on = false;
+                }
                 if let (Some(p), Some(v)) = (video, &mut atomic.video) {
                     v.refuse(p, scale);
                 }
                 if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                     w.refuse(s);
                 }
-                (video, window) = (None, None);
+                if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
+                    c.refuse(s);
+                }
+                (video, window, canvas) = (None, None, None);
                 let mut req = primary_only;
                 if let Some(v) = &mut atomic.video {
                     v.add(&self.card, &mut req, None, scale)?;
                 }
                 if let Some(w) = &atomic.window {
                     w.add(&mut req, None);
+                }
+                if let Some(c) = &atomic.canvas {
+                    c.add(&mut req, None);
                 }
                 self.card.atomic_commit(plane::FLIP, req).map_err(|e| format!("atomic flip: {e}"))?;
             } else {
@@ -765,10 +942,20 @@ impl Display {
             if let Some(w) = &mut atomic.window {
                 w.committed(window);
             }
+            if let Some(c) = &mut atomic.canvas {
+                c.committed(canvas);
+            }
+            if let Some(f) = &mut atomic.frame {
+                f.committed(frame_on, self.flips_queued + 1);
+                check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
+            }
             self.pending = true;
             self.flips_queued += 1;
         } else if self.shown {
-            assert!(video.is_none() && window.is_none(), "no planes without atomic commits");
+            assert!(
+                video.is_none() && window.is_none() && canvas.is_none(),
+                "no planes without atomic commits"
+            );
             self.card
                 .page_flip(self.output.crtc, fb, PageFlipFlags::EVENT, None)
                 .map_err(|e| format!("page flip: {e}"))?;
@@ -787,6 +974,9 @@ impl Display {
             self.shown = true;
             self.start_atomic(fb);
         }
+        if check_alpha {
+            self.log_frame_alpha(frame_size);
+        }
         self.back = (self.back + 1) % self.buffers.len();
         Ok(waited)
     }
@@ -803,6 +993,12 @@ impl Display {
         }
     }
 
+    /// Whether a flip can be given a frame's fence to wait for: with atomic commits (so
+    /// not the first frame), where the planes frames go on take one.
+    pub fn takes_fences(&self) -> bool {
+        self.atomic.as_ref().is_some_and(Atomic::takes_fences)
+    }
+
     /// How many times bigger the mode is than the frames, each way: placements are
     /// in frame pixels, planes in the mode's.
     fn video_scale(&self) -> (f64, f64) {
@@ -810,14 +1006,62 @@ impl Display {
         (f64::from(mode.0) / f64::from(frame.0.max(1)), f64::from(mode.1) / f64::from(frame.1.max(1)))
     }
 
-    /// Whether `video` can go on the video plane: there is one, and the driver takes
-    /// the frame placed so (its scaler has limits). Asked once for each placement.
+    /// Set the most planes may take of the display controller's clock, in Hz
+    /// (`--plane-limit`), instead of what's worked out for the mode.
+    pub fn set_plane_limit(&mut self, limit: Option<f64>) {
+        self.plane_limit = limit;
+    }
+
+    /// Whether the display controller keeps up with `cost` on a plane over the
+    /// desktop's ([`crate::plane_load`]). The Pi's driver doesn't say, and shows black
+    /// where it doesn't (#1312). Other drivers are taken at their word. `on`: it's
+    /// showing already.
+    fn keeps_up(&mut self, over: Over, cost: Cost, on: bool) -> bool {
+        if !self.driver.starts_with("vc4 ") {
+            return true;
+        }
+        let mode = self.output.mode;
+        let timing = Timing {
+            clock_hz: f64::from(mode.clock()) * 1e3,
+            width: u32::from(mode.size().0),
+            total: u32::from(mode.hsync().2),
+        };
+        // The frame, and the background under it if that's a plane of its own.
+        let frame = Cost::rgb(self.render, self.mode_size());
+        let background = self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.on());
+        let planes = if background { vec![frame, frame, cost] } else { vec![frame, cost] };
+        let load = Load::of(timing, &planes, self.plane_limit);
+        let fits = load.fits(on);
+        let was = std::mem::replace(&mut self.too_much[over as usize], !fits);
+        if was == fits {
+            log::info!(
+                "kms: {over:?} of {:?} shown at {:?} needs {load}: {}",
+                cost.src,
+                cost.dest,
+                if fits { "it can go on its plane" } else { "it's drawn on the GPU" }
+            );
+        }
+        fits
+    }
+
+    /// Whether `video` can go on the video plane: there is one, the display controller
+    /// keeps up with it, and the driver takes the frame placed so (its scaler has
+    /// limits; asked once for each placement).
     pub fn video_fits(&mut self, video: &Placement) -> bool {
         let scale = self.video_scale();
-        match self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
-            Some(v) => v.fits(&self.card, video, scale),
-            None => false,
+        let Some(on) = self.atomic.as_ref().and_then(|a| a.video.as_ref()).map(|v| v.is_on()) else {
+            return false;
+        };
+        if !self.keeps_up(Over::Video, plane::VideoPlane::cost(video, scale), on) {
+            return false;
         }
+        let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return false };
+        let fits = v.fits(&self.card, video, scale);
+        if fits && !on {
+            let cost = plane::VideoPlane::cost(video, scale);
+            log::info!("kms: video of {:?} goes on its plane at {:?}", cost.src, cost.dest);
+        }
+        fits
     }
 
     /// Put `video` on the video plane (or take what's there off) without a new
@@ -850,6 +1094,122 @@ impl Display {
         self.atomic.as_ref().and_then(|a| a.video.as_ref()).is_some_and(|v| v.changes(video, scale))
     }
 
+    /// Put the frame on an overlay plane over the background (the
+    /// `display.background_plane` setting, #108) from the next frame, or back.
+    pub fn want_background_plane(&mut self, on: bool) {
+        if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
+            f.want(on);
+        }
+    }
+
+    /// Get the frame plane's background ready for the next commit: `bg` (the
+    /// desktop's background, [`crate::bg_plane`]) for a frame drawn at `scale`,
+    /// drawn into a buffer of its own if none holds it (snow at half size, where
+    /// the primary plane scales). Returns whether the next frame goes over a
+    /// background, so is to leave it out: the setting is on, the driver hasn't
+    /// refused it, frames are the mode's size, and a background is drawn (if not
+    /// yet `bg`: one being drawn shows once the GPU is done, [`Display::show_background`]).
+    /// Otherwise the next commit puts the frame back on the primary plane.
+    pub fn prepare_background(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        bg: Option<&crate::bg_plane::PlaneBackground>,
+        scale: f32,
+    ) -> bool {
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        let Some(atomic) = self.atomic.as_mut() else { return false };
+        let scales = atomic.primary_plane().scales();
+        let Some(f) = atomic.frame.as_mut() else { return false };
+        f.unprepare();
+        let Some(bg) = bg.filter(|_| f.on() && frame_size == mode) else { return false };
+        let (at, size) = if scales { (bg.scale(scale), bg.buffer_size(mode, scale)) } else { (scale, mode) };
+        // A still background is drawn now, into the buffer the latest commit took
+        // off screen once that flips; snow or the globe, which come again, are drawn
+        // next time.
+        if !bg.animated()
+            && f.needs_flip_for(bg, at, self.flips_done)
+            && let Err(e) = self.wait_for_flip()
+        {
+            log::warn!("kms: {e}");
+            return false;
+        }
+        let flips_done = self.flips_done;
+        let Some(atomic) = self.atomic.as_mut() else { return false };
+        let primary = atomic.primary_plane();
+        let Some(f) = atomic.frame.as_mut() else { return false };
+        let shown = Shown(&self.buffers[self.back].buffer, frame_size);
+        // Drawn, and the driver takes this background and this buffer's frame over
+        // it (a test commit, once for each pair): decided before the frame is drawn
+        // without its background, so a refusal shows nothing black.
+        let ready = f.prepare(&self.card, target, bg, at, size, flips_done).and_then(|drawn| {
+            if !drawn {
+                return Ok(false);
+            }
+            let bg = f.background().ok_or("no background drawn")?;
+            let alpha = f.alpha_fb(&self.card, self.back, &shown)?;
+            if !f.tested(bg.0, alpha) {
+                let mut test = drm::control::atomic::AtomicModeReq::new();
+                primary.show_sized(&mut test, bg.0, bg.1, mode);
+                f.add(&mut test, Some(alpha), frame_size, mode);
+                self.card
+                    .atomic_commit(drm::control::AtomicCommitFlags::TEST_ONLY, test)
+                    .map_err(|e| format!("test commit: {e}"))?;
+                f.passed(bg.0, alpha);
+            }
+            f.set_ready(bg, alpha);
+            Ok(true)
+        });
+        match ready {
+            Ok(ready) => ready,
+            Err(e) => {
+                f.refuse(&e);
+                false
+            }
+        }
+    }
+
+    /// Draw the snow step [`Display::prepare_background`] put off until this
+    /// iteration's commit was made. A failure turns the plane off.
+    pub fn draw_background(&mut self, target: &mut crate::headless::Offscreen) {
+        let flips_done = self.flips_done;
+        let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) else { return };
+        if let Err(e) = f.draw_deferred(&self.card, target, flips_done) {
+            f.refuse(&e);
+        }
+    }
+
+    /// Whether the GPU is drawing a background for the plane: the caller looks
+    /// again soon ([`Display::show_background`]).
+    pub fn background_drawing(&self) -> bool {
+        self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.drawing())
+    }
+
+    /// Show a background the GPU has finished drawing, the frame on its plane, in
+    /// a commit of the primary plane alone: unless one is waiting to flip, so this
+    /// never waits (the flip's event comes soon, and the caller looks again).
+    /// Returns whether it committed.
+    pub fn show_background(&mut self, target: &crate::headless::Offscreen) -> Result<bool, String> {
+        if self.pending {
+            return Ok(false);
+        }
+        let mode = self.mode_size();
+        let Some(atomic) = self.atomic.as_mut() else { return Ok(false) };
+        let primary = atomic.primary_plane();
+        let Some(f) = atomic.frame.as_mut() else { return Ok(false) };
+        let Some((bg, size)) = f.newer(target) else { return Ok(false) };
+        let mut req = drm::control::atomic::AtomicModeReq::new();
+        primary.show_sized(&mut req, bg, size, mode);
+        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+            // Still showing the last one; the next frame draws the background.
+            f.refuse(&format!("{e}"));
+            return Ok(false);
+        }
+        f.background_committed(self.flips_queued + 1);
+        self.pending = true;
+        self.flips_queued += 1;
+        Ok(true)
+    }
+
     /// Whether there's a plane windows can go on.
     pub fn has_window_plane(&self) -> bool {
         self.atomic.as_ref().is_some_and(|a| a.window.is_some())
@@ -880,13 +1240,55 @@ impl Display {
         Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
     }
 
-    /// Whether the driver takes `show` on the window plane (a test commit, asked
-    /// once for each size and place).
+    /// Take the fence of a window just drawn for its plane, so the commit that shows it
+    /// waits for the GPU to finish it. Call before each commit, once the frame is
+    /// submitted: it may wait for the GPU to wake, though not for it to draw.
+    pub fn take_window_fence(&mut self, target: &mut crate::headless::Offscreen) -> Result<(), String> {
+        match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
+            Some(w) => w.take_fence(target),
+            None => Ok(()),
+        }
+    }
+
+    /// Draw `lifted`, a window about to open and still invisible, into a buffer of the
+    /// window plane's for the next frame to show. Returns whether the plane will take
+    /// it; if not, or it can't be drawn, it opens as it would have.
+    pub fn prepare_ahead(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lifted: &crate::overlay::Lifted,
+        scale: f32,
+    ) -> Result<bool, String> {
+        let mode = self.video_scale();
+        // As in prepare_window: the buffer may be going off screen.
+        self.wait_for_flip()?;
+        let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
+        let show = w.prepare_ahead(&self.card, target, lifted, scale, mode)?;
+        let fits = w.fits(&self.card, &show) && self.keeps_up(Over::Window, show.cost(), false);
+        if !fits {
+            let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
+            w.take_fence(target)?;
+            w.wait_drawn()?;
+        }
+        Ok(fits)
+    }
+
+    /// Whether the display controller keeps up with `show` on the window plane, and the
+    /// driver takes it (a test commit, asked once for each size and place).
     pub fn window_fits(&mut self, show: &WindowShow) -> bool {
+        let on = self.atomic.as_ref().and_then(|a| a.window.as_ref()).is_some_and(|w| w.is_on());
+        if !self.keeps_up(Over::Window, show.cost(), on) {
+            return false;
+        }
         match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
             Some(w) => w.fits(&self.card, show),
             None => false,
         }
+    }
+
+    /// Whether a background newer than the one on screen is ready for the plane.
+    pub fn background_changes(&self) -> bool {
+        self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.background_changes())
     }
 
     /// Whether showing `window` (or nothing) on the window plane would change it.
@@ -902,11 +1304,13 @@ impl Display {
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
+        canvas: Option<&CanvasShow>,
     ) -> Result<bool, String> {
-        if !self.window_changes(window) {
+        let background = self.background_changes();
+        if !self.window_changes(window) && !self.canvas_changes(canvas) && !background {
             return self.show_video(video);
         }
-        let scale = self.video_scale();
+        let (scale, mode) = (self.video_scale(), self.mode_size());
         self.wait_for_flip()?;
         let Some(atomic) = self.atomic.as_mut() else { return Ok(false) };
         let mut req = drm::control::atomic::AtomicModeReq::new();
@@ -915,14 +1319,40 @@ impl Display {
         }
         if let Some(w) = &atomic.window {
             w.add(&mut req, window);
+            w.fence(&mut req, window);
+        }
+        if let Some(c) = &atomic.canvas {
+            c.add(&mut req, canvas);
+        }
+        // A newer background, drawn at its own rate, goes with it (#716).
+        let primary = atomic.primary_plane();
+        if background && let Some((bg, size)) = atomic.frame.as_ref().and_then(|f| f.background()) {
+            primary.show_sized(&mut req, bg, size, mode);
         }
         if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
-            let Some(s) = window else { return Err(format!("take the window plane off: {e}")) };
-            log::warn!("kms: moving the window plane failed ({e}); drawing it on the GPU instead");
-            if let Some(w) = &mut atomic.window {
+            if background && let Some(f) = &mut atomic.frame {
+                f.refuse(&format!("{e}"));
+            }
+            if window.is_none() && canvas.is_none() {
+                if background {
+                    // The background stays as it was; the next frame draws it.
+                    return Ok(false);
+                }
+                return Err(format!("take the window and canvas planes off: {e}"));
+            }
+            log::warn!("kms: moving the window or canvas plane failed ({e}); drawing on the GPU instead");
+            if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                 w.refuse(s);
+                // Nothing was queued that the GPU finishes first.
+                w.wait_drawn()?;
+            }
+            if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
+                c.refuse(s);
             }
             return Ok(false);
+        }
+        if background && let Some(f) = &mut atomic.frame {
+            f.background_committed(self.flips_queued + 1);
         }
         if let Some(v) = &mut atomic.video {
             v.committed(&self.card, video, scale);
@@ -930,9 +1360,77 @@ impl Display {
         if let Some(w) = &mut atomic.window {
             w.committed(window);
         }
+        if let Some(c) = &mut atomic.canvas {
+            c.committed(canvas);
+        }
         self.pending = true;
         self.flips_queued += 1;
         Ok(true)
+    }
+
+    /// Whether there's a plane a big canvas can go on.
+    pub fn has_canvas_plane(&self) -> bool {
+        self.atomic.as_ref().is_some_and(|a| a.canvas.is_some())
+    }
+
+    /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
+    /// out of the frame), and say how the plane shows it and whether it drew; or
+    /// `None` if the GPU should draw it this frame (zooming out). It never draws
+    /// into a buffer on screen, or one a pending flip has yet to take off, but for a
+    /// scroll view's strip, past the part of it that's shown.
+    pub fn prepare_canvas(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<Option<(CanvasShow, bool)>, String> {
+        let mode = self.video_scale();
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        let (i, drew) = match c.choose(lift, scale, mode, self.pending) {
+            Choice::Fallback => return Ok(None),
+            Choice::Show(i) => (i, false),
+            Choice::Draw(i, plan) => {
+                c.draw(&self.card, target, i, &plan, lift, scale)?;
+                (i, true)
+            }
+        };
+        let Some(show) = c.show(i, lift, scale, mode) else { return Ok(None) };
+        let on = c.is_on();
+        if !self.keeps_up(Over::Canvas, show.cost(), on) {
+            return Ok(None);
+        }
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        Ok(c.fits(&self.card, &show).then_some((show, drew)))
+    }
+
+    /// Once the frame showing scroll view `lift` is handed over: get what the canvas
+    /// plane shows next ready ([`super::canvas_plane::CanvasPlane::get_ready`]).
+    pub fn ready_canvas(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<(), String> {
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        c.get_ready(&self.card, target, lift, scale, self.pending)
+    }
+
+    /// Whether the canvas plane's buffers have gone unused for a while: freed, if
+    /// nothing shows them.
+    pub fn canvas_idle(&mut self) -> bool {
+        let Some(c) = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()) else { return false };
+        c.free_idle(&self.card, self.pending);
+        c.idle()
+    }
+
+    /// Whether showing `canvas` (or nothing) on the canvas plane would change it.
+    pub fn canvas_changes(&self, canvas: Option<&CanvasShow>) -> bool {
+        self.atomic.as_ref().and_then(|a| a.canvas.as_ref()).is_some_and(|c| c.changes(canvas))
+    }
+
+    /// A line on drawing into the canvas plane since the last, if it drew.
+    pub fn canvas_report(&mut self) -> Option<String> {
+        self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).and_then(|c| c.report())
     }
 
     /// Commits queued so far that end in a page-flip event, and events received.
@@ -960,6 +1458,26 @@ impl Drop for Display {
             w.add(&mut req, None);
             let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
             w.close(&self.card);
+        }
+        if let Some(c) = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()) {
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            c.add(&mut req, None);
+            let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
+            c.close(&self.card);
+        }
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        if let Some(atomic) = &self.atomic
+            && let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed())
+            && let Some(b) = self.buffers.get(self.back)
+        {
+            // The frame back on the primary before the background goes.
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            atomic.primary_plane().show_sized(&mut req, b.fb, frame_size, mode);
+            f.add(&mut req, None, frame_size, mode);
+            let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
+        }
+        if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
+            f.close(&self.card);
         }
         if let Some(cursor) = self.cursor.take() {
             #[allow(deprecated)] // see show_cursor

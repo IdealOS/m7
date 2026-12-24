@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Chinese and Japanese, which the built-in fonts don't have, for the pixel snapshots
+     (crates/compositor/tests/html_snapshots.rs): long lines, a narrow column, a table, and
+     mixed with Latin. Text measured with one font and drawn with another runs past its box
+     here. Written by hand. -->
+<html lang="ja"><head><meta charset="utf-8"><title>Chinese and Japanese</title><style>
+body{margin:0;padding:12px;font-family:sans-serif;font-size:16px;color:#222;background:#fff}
+h2{font-size:20px;margin:12px 0 8px}
+.narrow{width:230px;padding:6px;border:1px solid #888}
+td{padding:6px;border:1px solid #bbb}
+</style></head><body>
+<h2>日本語の見出し</h2>
+<p>日本語の文章は単語の間に空白がありませんが、文字の間で改行できます。句読点は行頭に来ません。<a href="https://example.com/ja">リンク</a>と<strong>太字</strong>も同じ行に並びます。</p>
+<div class="narrow">日本語の文章は単語の間に空白がありませんが、文字の間で改行できます。句読点は行頭に来ません。</div>
+<h2>中文标题</h2>
+<p>中文的句子里没有空格，所以可以在字与字之间换行，但是标点符号不会出现在行首。The order 4491 混合文字 ships on Tuesday.</p>
+<table><tr><td>商品</td><td>数量</td><td>价格</td></tr><tr><td>茶碗と急須</td><td>2</td><td>3,200円</td></tr></table>
+</body></html>

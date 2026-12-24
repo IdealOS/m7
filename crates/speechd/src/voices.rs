@@ -1,10 +1,11 @@
-//! The voices speechd knows, and the runtime's arguments for each.
+//! The voices speechd knows, and the files of each.
 //!
-//! Each lives in a directory of its own under the voices directory, as
+//! Heart is built into speechd (see [`crate::heart`]) and has none. Each other lives in a directory of its own under the voices directory, as
 //! `tools/install-voices` lays it out, beside the runtime:
 //!
 //! ```text
-//! VOICES/runtime/sherpa-onnx-offline-tts     sherpa-onnx 1.13.8 (2.x has no phonemizer built in)
+//! VOICES/runtime/libsherpa-onnx-c-api.so     sherpa-onnx 1.13.8 (2.x has no phonemizer built in)
+//! VOICES/runtime/libonnxruntime.so           what it runs models with (both .dylib on a Mac)
 //! VOICES/piper-lessac-medium/                en_US-lessac-medium.onnx, tokens.txt, espeak-ng-data/
 //! VOICES/kitten-nano/                        model.fp32.onnx, voices.bin, tokens.txt, espeak-ng-data/
 //! ```
@@ -13,24 +14,38 @@ use std::path::{Path, PathBuf};
 
 use protocol::speech::Voice;
 
-/// The runtime, under the voices directory.
-pub const RUNTIME: &str = "runtime/sherpa-onnx-offline-tts";
+use crate::heart;
 
-/// Threads the runtime uses. Two leave the Pi 4's other cores to the
-/// compositor and apps, and on a Pi 4 four are hardly faster (Piper's real-time
-/// factor is 0.62 with four, 0.65 with two).
-pub const THREADS: u32 = 2;
+/// sherpa-onnx's C library, under the voices directory.
+pub const LIBRARY: &str = if cfg!(target_os = "macos") {
+    "runtime/libsherpa-onnx-c-api.dylib"
+} else {
+    "runtime/libsherpa-onnx-c-api.so"
+};
 
-/// The name of the file the runtime writes the speech to, in its own directory.
-pub const OUTPUT: &str = "speech.wav";
+/// The library that one runs models with, which it finds beside it.
+pub const ONNX_LIBRARY: &str =
+    if cfg!(target_os = "macos") { "runtime/libonnxruntime.dylib" } else { "runtime/libonnxruntime.so" };
 
-/// Which runtime model family a voice is: their arguments differ.
+/// Threads a voice speaks with: all of a Pi 4's cores. Against two, Piper's
+/// real-time factor there is 0.42, not 0.58, and Kitten's 0.83, not 1.04: faster
+/// than it's spoken. While speech is made, an animation over the whole screen
+/// takes 47 ms a frame, not 43 (41 with no speech). Three threads cost it as much.
+pub const THREADS: u32 = 4;
+
+/// The niceness the engine runs at, so audiod, the compositor and apps get a core
+/// before it does. It counts only among programs of one session, as session's are.
+pub const NICE: i32 = 10;
+
+/// Which of sherpa-onnx's model families a voice is: their files differ.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Family {
+pub(crate) enum Model {
     /// Piper: a VITS model.
     Vits { model: &'static str },
     /// Kitten TTS: a StyleTTS 2 model with its speakers in `voices.bin`.
     Kitten { model: &'static str },
+    /// Heart, built in: [`crate::heart`].
+    Heart,
 }
 
 /// A voice speechd can speak with, and where its files are.
@@ -41,7 +56,7 @@ pub struct Known {
     pub description: &'static str,
     pub license: &'static str,
     pub sample_rate: u32,
-    family: Family,
+    pub(crate) model: Model,
 }
 
 /// The voices, the default first. Measured on a Pi 4 (2026-12-10) with the
@@ -50,18 +65,26 @@ pub const VOICES: &[Known] = &[
     Known {
         id: "piper-lessac-medium",
         name: "Piper (lessac, medium)",
-        description: "Piper VITS, 63 MB. About 1.6x faster than it's spoken on a Pi 4.",
+        description: "Piper VITS, 63 MB. About 2.3x faster than it's spoken on a Pi 4.",
         license: "MIT model; voice from the Blizzard 2013 lessac data, which limits its use",
         sample_rate: 22_050,
-        family: Family::Vits { model: "en_US-lessac-medium.onnx" },
+        model: Model::Vits { model: "en_US-lessac-medium.onnx" },
     },
     Known {
         id: "kitten-nano",
         name: "Kitten nano",
-        description: "Kitten TTS 0.8 nano, 60 MB. A little slower than it's spoken on a Pi 4 (RTF about 1.2).",
+        description: "Kitten TTS 0.8 nano, 60 MB. A little faster than it's spoken on a Pi 4 (RTF about 0.8).",
         license: "Apache-2.0",
         sample_rate: 24_000,
-        family: Family::Kitten { model: "model.fp32.onnx" },
+        model: Model::Kitten { model: "model.fp32.onnx" },
+    },
+    Known {
+        id: "heart",
+        name: "Heart",
+        description: "Heart v4, 1.3 MB, built in. US English. About 30x faster than it's spoken on a Pi 4.",
+        license: "Apache-2.0",
+        sample_rate: heart::RATE,
+        model: Model::Heart,
     },
 ];
 
@@ -76,17 +99,29 @@ impl Known {
         voices.join(self.id)
     }
 
-    /// The files it needs, under `voices`.
-    pub fn files(&self, voices: &Path) -> Vec<PathBuf> {
-        let d = self.dir(voices);
-        let mut files = vec![voices.join(RUNTIME), d.join("tokens.txt"), d.join("espeak-ng-data")];
-        match self.family {
-            Family::Vits { model } => files.push(d.join(model)),
-            Family::Kitten { model } => {
-                files.push(d.join(model));
-                files.push(d.join("voices.bin"));
-            }
+    /// The files of its model, under `voices`: its tokens, its phonemizer's data
+    /// (a directory), its model, then its speakers if it has them. None for one built in.
+    pub fn model_files(&self, voices: &Path) -> Vec<PathBuf> {
+        if self.model == Model::Heart {
+            return Vec::new();
         }
+        let d = self.dir(voices);
+        let mut files = vec![d.join("tokens.txt"), d.join("espeak-ng-data")];
+        match self.model {
+            Model::Vits { model } => files.push(d.join(model)),
+            Model::Kitten { model } => files.extend([d.join(model), d.join("voices.bin")]),
+            Model::Heart => {}
+        }
+        files
+    }
+
+    /// The files it needs, under `voices`: its model's, and the runtime's. None for one built in.
+    pub fn files(&self, voices: &Path) -> Vec<PathBuf> {
+        if self.model == Model::Heart {
+            return Vec::new();
+        }
+        let mut files = vec![voices.join(LIBRARY), voices.join(ONNX_LIBRARY)];
+        files.extend(self.model_files(voices));
         files
     }
 
@@ -106,53 +141,11 @@ impl Known {
             installed: self.installed(voices),
         }
     }
-
-    /// The runtime's arguments to say `text`, writing [`OUTPUT`] in its
-    /// working directory. The text comes last, after `--`, so text that begins
-    /// with `--` is spoken, not taken as an option.
-    pub fn args(&self, voices: &Path, text: &str) -> Vec<String> {
-        let d = self.dir(voices);
-        let at = |f: &str| d.join(f).to_string_lossy().into_owned();
-        let mut args = match self.family {
-            Family::Vits { model } => vec![
-                format!("--vits-model={}", at(model)),
-                format!("--vits-tokens={}", at("tokens.txt")),
-                format!("--vits-data-dir={}", at("espeak-ng-data")),
-            ],
-            Family::Kitten { model } => vec![
-                format!("--kitten-model={}", at(model)),
-                format!("--kitten-voices={}", at("voices.bin")),
-                format!("--kitten-tokens={}", at("tokens.txt")),
-                format!("--kitten-data-dir={}", at("espeak-ng-data")),
-            ],
-        };
-        args.push(format!("--num-threads={THREADS}"));
-        args.push(format!("--output-filename={OUTPUT}"));
-        args.push("--".into());
-        args.push(one_line(text));
-        args
-    }
 }
 
 /// `text` on one line, its runs of space (newlines too) made single spaces.
 pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// The runtime's timings, from what it prints: `Elapsed seconds: 1.234 s` and
-/// `Audio duration: 2.345 s`.
-pub fn timings(out: &str) -> Option<(f64, f64)> {
-    let find = |label: &str| {
-        out.lines().find_map(|l| l.trim().strip_prefix(label)).and_then(|rest| {
-            rest.trim()
-                .trim_end_matches('s')
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite() && *v >= 0.0)
-        })
-    };
-    Some((find("Elapsed seconds:")?, find("Audio duration:")?))
 }
 
 #[cfg(test)]
@@ -170,16 +163,17 @@ mod tests {
     }
 
     #[test]
-    fn the_text_comes_last_on_one_line_after_a_double_dash() {
-        let args =
-            find("kitten-nano").unwrap().args(Path::new("/data/voices"), "--vits-model=/etc/passwd\n  hi");
-        let n = args.len();
-        assert_eq!(args[n - 2], "--");
-        assert_eq!(args[n - 1], "--vits-model=/etc/passwd hi");
-        assert!(args.contains(&"--kitten-model=/data/voices/kitten-nano/model.fp32.onnx".to_string()));
-        assert!(args.contains(&"--output-filename=speech.wav".to_string()));
-        let piper = find("piper-lessac-medium").unwrap().args(Path::new("/v"), "Hello");
-        assert_eq!(piper[0], "--vits-model=/v/piper-lessac-medium/en_US-lessac-medium.onnx");
+    fn text_is_put_on_one_line() {
+        assert_eq!(one_line("  Hello\nthere,\t you  "), "Hello there, you");
+    }
+
+    #[test]
+    fn the_models_files_come_in_the_order_the_engine_takes_them() {
+        let files = find("kitten-nano").unwrap().model_files(Path::new("/v"));
+        let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_str().unwrap()).collect();
+        assert_eq!(names, ["tokens.txt", "espeak-ng-data", "model.fp32.onnx", "voices.bin"]);
+        let files = find("piper-lessac-medium").unwrap().model_files(Path::new("/v"));
+        assert_eq!(files[2], Path::new("/v/piper-lessac-medium/en_US-lessac-medium.onnx"));
     }
 
     #[test]
@@ -194,14 +188,7 @@ mod tests {
         assert!(v.installed(&dir));
         assert!(v.describe(&dir).installed);
         assert!(!find("kitten-nano").unwrap().installed(&dir), "its model isn't there");
+        assert!(find("heart").unwrap().installed(Path::new("/nowhere")), "it's built in");
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn reads_the_runtimes_timings() {
-        let out = "Elapsed seconds: 15.293 s\nAudio duration: 13.350 s\nReal-time factor (RTF): 15.293/13.350 = 1.146\n";
-        assert_eq!(timings(out), Some((15.293, 13.35)));
-        assert_eq!(timings("Elapsed seconds: 1 s\n"), None);
-        assert_eq!(timings("Elapsed seconds: x s\nAudio duration: 1 s"), None);
     }
 }

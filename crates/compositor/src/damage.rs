@@ -43,11 +43,19 @@ pub struct DamageTracker {
     history: VecDeque<(u64, Option<Vec<Rect>>)>,
     /// For each buffer, the frame it holds, once drawn.
     drawn: Vec<Option<u64>>,
+    /// What an opaque plane covered in the last frame ([`DamageTracker::next_frame_under`]).
+    cover: Option<Rect>,
 }
 
 impl DamageTracker {
     pub fn new(buffers: usize) -> DamageTracker {
-        DamageTracker { prev: None, frame: 0, history: VecDeque::new(), drawn: vec![None; buffers] }
+        DamageTracker {
+            prev: None,
+            frame: 0,
+            history: VecDeque::new(),
+            drawn: vec![None; buffers],
+            cover: None,
+        }
     }
 
     /// Compare `list`, for a screen of `screen` (logical size), with the last frame's.
@@ -55,9 +63,29 @@ impl DamageTracker {
     /// screen size, or too much changed), or an empty list when nothing visible changed,
     /// in which case nothing is recorded and the frame can be skipped.
     pub fn next_frame(&mut self, list: &DrawList, screen: (f32, f32)) -> Option<Vec<Rect>> {
+        self.next_frame_under(list, screen, None)
+    }
+
+    /// [`DamageTracker::next_frame`] with an opaque plane over `cover` (logical px,
+    /// on whole pixels): what changes there isn't seen, so it isn't damage, and the
+    /// buffers may hold anything there. Once the plane goes, or moves, what it
+    /// uncovers is damage, whatever changed.
+    pub fn next_frame_under(
+        &mut self,
+        list: &DrawList,
+        screen: (f32, f32),
+        cover: Option<Rect>,
+    ) -> Option<Vec<Rect>> {
+        let was = std::mem::replace(&mut self.cover, cover);
         let damage = match &self.prev {
             Some((prev, size)) if *size == screen => {
-                diff(prev, list).and_then(|rects| simplify(rects, screen))
+                layers_diff(prev, list, cover.is_some()).and_then(|rects| {
+                    // Cut from one rectangle, what's left on one side of it never
+                    // overlaps what's left on another, so they aren't merged over it.
+                    let seen = |r: Rect| cover.map_or(vec![r], |c| subtract(r, r.intersect(&c)));
+                    let uncovered = was.filter(|_| was != cover);
+                    simplify(rects.into_iter().chain(uncovered).flat_map(seen).collect(), screen)
+                })
             }
             _ => None,
         };
@@ -106,9 +134,41 @@ impl DamageTracker {
     }
 }
 
+/// What of `r` is outside `hole` (which it holds): up to four rectangles, those
+/// above and below it as wide as `r`.
+pub(crate) fn subtract(r: Rect, hole: Rect) -> Vec<Rect> {
+    if hole.is_empty() {
+        return if r.is_empty() { Vec::new() } else { vec![r] };
+    }
+    let mut out = Vec::new();
+    let (r1, b1) = (r.x + r.w, r.y + r.h);
+    let (h1, hb) = (hole.x + hole.w, hole.y + hole.h);
+    if hole.y > r.y {
+        out.push(Rect { x: r.x, y: r.y, w: r.w, h: hole.y - r.y });
+    }
+    if hb < b1 {
+        out.push(Rect { x: r.x, y: hb, w: r.w, h: b1 - hb });
+    }
+    if hole.x > r.x {
+        out.push(Rect { x: r.x, y: hole.y, w: hole.x - r.x, h: hole.h });
+    }
+    if h1 < r1 {
+        out.push(Rect { x: h1, y: hole.y, w: r1 - h1, h: hole.h });
+    }
+    out.retain(|r| !r.is_empty());
+    out
+}
+
 /// The rectangles that differ between two draw lists, or `None` if layers can't be
 /// matched (two with the same key).
 pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
+    layers_diff(old, new, false)
+}
+
+/// [`diff`]. With `close`, what changed in a layer is told apart by kind
+/// ([`kinds_diff`]) rather than boxed together: under a plane that's scrolling a list,
+/// the box round its rows and its scrollbar would take in more than the plane covers.
+fn layers_diff(old: &DrawList, new: &DrawList, close: bool) -> Option<Vec<Rect>> {
     let index = |list: &DrawList| -> Option<HashMap<(NodeId, u32), usize>> {
         let mut map = HashMap::new();
         for (i, layer) in list.layers.iter().enumerate() {
@@ -127,11 +187,17 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     {
         out.extend(shows.iter().copied());
     }
+    // The background's layers: the desktop's own and, just over it, its picture
+    // (the globe's shader node, which changes as the Earth turns).
+    let background = |key: &(NodeId, u32), n: usize| {
+        backdrop
+            .is_some_and(|(_, k)| (n == 0 && k == *key) || (n == 1 && key.0 == crate::demo::DESKTOP_PHOTO))
+    };
     for (key, &n) in &now {
         match was.get(key) {
-            Some(&0) if n == 0 && backdrop.is_some_and(|(_, k)| k == *key) => {
+            Some(&o) if o == n && background(key, n) => {
                 let mut changed = Vec::new();
-                layer_diff(&old.layers[0], &new.layers[0], &mut changed);
+                layer_diff(&old.layers[o], &new.layers[n], &mut changed);
                 if !changed.is_empty() {
                     out.extend(backdrop.map_or(&[][..], |(r, _)| r.as_slice()).iter().copied());
                 }
@@ -143,7 +209,15 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
                 out.extend(layer_bounds(&old.layers[o]));
                 out.extend(layer_bounds(&new.layers[n]));
             }
-            Some(&o) => layer_diff(&old.layers[o], &new.layers[n], &mut out),
+            Some(&o) => {
+                let (a, b) = (&old.layers[o], &new.layers[n]);
+                let plain = |l: &Layer| l.effect.is_none() && l.transform.is_none();
+                if close && plain(a) && plain(b) {
+                    kinds_diff(a, b, &mut out);
+                } else {
+                    layer_diff(a, b, &mut out);
+                }
+            }
         }
     }
     for (key, &o) in &was {
@@ -154,9 +228,54 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     Some(out)
 }
 
+/// What of `a` and `b`, a kind of item in a layer before and after, may draw
+/// differently: without the items they start and end with in common, and without
+/// those that draw nothing (clipped out of sight). An app makes and drops a list's
+/// rows past its ends as it scrolls, which moves all the others along in the layer
+/// but changes nothing seen (#1306).
+fn differing<'a, T>(
+    a: &'a [T],
+    b: &'a [T],
+    same: fn(&T, &T) -> bool,
+    bounds: fn(&T) -> Rect,
+) -> (Vec<&'a T>, Vec<&'a T>) {
+    // Mostly nothing changed: told without a look at what's in sight.
+    let start = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
+    let (a, b) = (&a[start..], &b[start..]);
+    if a.is_empty() && b.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let seen = |items: &'a [T]| -> Vec<&'a T> { items.iter().filter(|x| !bounds(x).is_empty()).collect() };
+    let (mut a, mut b) = (seen(a), seen(b));
+    let end = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| same(x, y)).count();
+    a.truncate(a.len() - end);
+    b.truncate(b.len() - end);
+    let start = a.iter().zip(&b).take_while(|(x, y)| same(x, y)).count();
+    a.drain(..start);
+    b.drain(..start);
+    (a, b)
+}
+
+/// Damage within a layer that kept its place, however many items it had and has:
+/// of each kind (a layer draws all of one, then the next), those between the
+/// first and the last that differ.
+fn kinds_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
+    fn kind<T>(a: &[T], b: &[T], same: fn(&T, &T) -> bool, bounds: fn(&T) -> Rect, out: &mut Vec<Rect>) {
+        let (a, b) = differing(a, b, same, bounds);
+        let mut grown = None;
+        a.into_iter().chain(b).for_each(|x| grow(&mut grown, bounds(x)));
+        out.extend(grown);
+    }
+    kind(&a.quads, &b.quads, |x, y| x == y, quad_bounds, out);
+    kind(&a.images, &b.images, same_image, image_bounds, out);
+    kind(&a.paths, &b.paths, |x, y| x == y, path_bounds, out);
+    kind(&a.texts, &b.texts, |x, y| x == y, text_bounds, out);
+}
+
 /// Damage within a layer that kept its place: the box around its changed items
-/// before, and the box around them after. With an effect, everywhere it's drawn,
-/// before and after, if anything changed.
+/// before, and the box around them after. When it shows more or fewer items of a
+/// kind than it did, those are all between the first and the last that differ. With
+/// an effect, everywhere it's drawn, before and after, if anything changed.
 pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     if a.effect.is_some() || b.effect.is_some() {
         if a != b {
@@ -165,59 +284,158 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
         }
         return;
     }
-    if a.transform != b.transform
-        || a.quads.len() != b.quads.len()
-        || a.texts.len() != b.texts.len()
-        || a.images.len() != b.images.len()
-        || a.paths.len() != b.paths.len()
-    {
+    if a.transform != b.transform || a.zooming != b.zooming {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
         return;
     }
-    let (mut before, mut after) = (None, None);
-    let mut changed = |x: Rect, y: Rect| {
-        grow(&mut before, x);
-        grow(&mut after, y);
-    };
-    for (x, y) in a.quads.iter().zip(&b.quads) {
-        if x != y {
-            changed(quad_bounds(x), quad_bounds(y));
-        }
+    /// The boxes around what changed, before and after.
+    type Boxes = (Option<Rect>, Option<Rect>);
+    fn kind<T>(a: &[T], b: &[T], same: fn(&T, &T) -> bool, bounds: fn(&T) -> Rect, out: &mut Boxes) {
+        let (a, b) = differing(a, b, same, bounds);
+        let paired = a.len() == b.len();
+        let changed = |i: usize| !paired || !same(a[i], b[i]);
+        (0..a.len()).filter(|&i| changed(i)).for_each(|i| grow(&mut out.0, bounds(a[i])));
+        (0..b.len()).filter(|&i| changed(i)).for_each(|i| grow(&mut out.1, bounds(b[i])));
     }
-    for (x, y) in a.texts.iter().zip(&b.texts) {
-        if x != y {
-            changed(text_bounds(x), text_bounds(y));
-        }
-    }
-    for (x, y) in a.images.iter().zip(&b.images) {
-        if !same_image(x, y) {
-            changed(image_bounds(x), image_bounds(y));
-        }
-    }
-    for (x, y) in a.paths.iter().zip(&b.paths) {
-        if x != y {
-            changed(path_bounds(x), path_bounds(y));
-        }
-    }
+    let mut boxes = (None, None);
+    kind(&a.quads, &b.quads, |x, y| x == y, quad_bounds, &mut boxes);
+    kind(&a.texts, &b.texts, |x, y| x == y, text_bounds, &mut boxes);
+    kind(&a.images, &b.images, same_image, image_bounds, &mut boxes);
+    kind(&a.paths, &b.paths, |x, y| x == y, path_bounds, &mut boxes);
     // Inside a transform, the boxes round where the changes are drawn.
     let drawn = |r: Rect| a.transform.map_or(r, |t| t.bounds(r).expand(MARGIN));
-    out.extend(before.map(drawn));
-    out.extend(after.map(drawn));
+    out.extend(boxes.0.map(drawn));
+    out.extend(boxes.1.map(drawn));
+}
+
+/// Where `a` and `b`, two runs of layers without transforms or effects, draw
+/// differently within `area`, added to `out` (rectangles that may reach past
+/// it). Items compare in the order they're drawn (by layer; in each, quads,
+/// images, paths, then text), whichever layers hold them: a run split into
+/// layers differently draws the same.
+///
+/// A pixel draws differently only if the items over it, in order, differ;
+/// then some place in the order where the two runs' items differ holds one
+/// that covers it. So with the common start and end left out, what's between
+/// is compared item by item when it's as long in both runs, and is all drawn
+/// again when it isn't.
+pub(crate) fn order_diff(a: &[Layer], b: &[Layer], area: Rect, out: &mut Vec<Rect>) {
+    let (a, b) = (drawn_in(a, area), drawn_in(b, area));
+    let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[start..a.len() - end], &b[start..b.len() - end]);
+    if a.len() == b.len() {
+        for (x, y) in a.iter().zip(b) {
+            if x != y {
+                out.extend([x.bounds(), y.bounds()]);
+            }
+        }
+    } else {
+        let mut grown = None;
+        a.iter().chain(b).for_each(|x| grow(&mut grown, x.bounds()));
+        out.extend(grown);
+    }
+}
+
+/// An item of a layer, for [`order_diff`].
+enum Drawn<'a> {
+    Quad(&'a QuadItem),
+    Image(&'a ImageItem),
+    Path(&'a crate::scene::PathItem),
+    Text(&'a TextItem),
+}
+
+impl PartialEq for Drawn<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Drawn::Quad(x), Drawn::Quad(y)) => x == y,
+            (Drawn::Image(x), Drawn::Image(y)) => same_image(x, y),
+            (Drawn::Path(x), Drawn::Path(y)) => x == y,
+            (Drawn::Text(x), Drawn::Text(y)) => x == y,
+            _ => false,
+        }
+    }
+}
+
+impl Drawn<'_> {
+    fn bounds(&self) -> Rect {
+        match self {
+            Drawn::Quad(q) => quad_bounds(q),
+            Drawn::Image(i) => image_bounds(i),
+            Drawn::Path(p) => path_bounds(p),
+            Drawn::Text(t) => text_bounds(t),
+        }
+    }
+}
+
+/// `layers`' items that reach into `area`, in the order they're drawn.
+fn drawn_in(layers: &[Layer], area: Rect) -> Vec<Drawn<'_>> {
+    let reaches = |r: Rect| !r.intersect(&area).is_empty();
+    let mut out = Vec::new();
+    for l in layers {
+        out.extend(l.quads.iter().filter(|q| reaches(quad_bounds(q))).map(Drawn::Quad));
+        out.extend(l.images.iter().filter(|i| reaches(image_bounds(i))).map(Drawn::Image));
+        out.extend(l.paths.iter().filter(|p| reaches(path_bounds(p))).map(Drawn::Path));
+        out.extend(l.texts.iter().filter(|t| reaches(text_bounds(t))).map(Drawn::Text));
+    }
+    out
+}
+
+/// `l`'s items that reach into `area`, in their order: what draws there. (`l`'s
+/// own coordinates; for a layer without a transform.)
+pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
+    let reaches = |r: Rect| !r.intersect(&area).is_empty();
+    Layer {
+        quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
+        texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
+        images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
+        paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
+        ..Layer {
+            key: l.key,
+            transform: l.transform,
+            canvas: l.canvas.clone(),
+            effect: l.effect,
+            zooming: l.zooming,
+            ..Layer::default()
+        }
+    }
+}
+
+/// `l`'s items that reach into any of `areas`, in their order. (`l`'s own
+/// coordinates; for a layer without a transform.)
+pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
+    let reaches = |r: Rect| areas.iter().any(|a| !r.intersect(a).is_empty());
+    Layer {
+        quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
+        texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
+        images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
+        paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
+        ..Layer {
+            key: l.key,
+            transform: l.transform,
+            canvas: l.canvas.clone(),
+            effect: l.effect,
+            zooming: l.zooming,
+            ..Layer::default()
+        }
+    }
 }
 
 /// Images compare by what they show, without comparing their pixels: the blob names
 /// them, and the pixels arrive once (loading counts as a change), or again bigger
 /// (a different size).
-fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
+pub(crate) fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
     a.blob == b.blob
         && a.rect == b.rect
         && a.clip == b.clip
         && a.radius == b.radius
         && a.uv == b.uv
+        && a.turn == b.turn
         && pixel_size(a) == pixel_size(b)
         && a.shared == b.shared
         && a.shader == b.shader
+        && a.group == b.group
 }
 
 /// The size of an image's pixels, if it has them.
@@ -232,7 +450,7 @@ fn grow(acc: &mut Option<Rect>, r: Rect) {
 }
 
 /// Everything `l` draws over, where it's drawn: moved by its effect, if any.
-fn layer_bounds(l: &Layer) -> Option<Rect> {
+pub(crate) fn layer_bounds(l: &Layer) -> Option<Rect> {
     let bounds = items_bounds(l)?;
     let bounds = l.transform.map_or(bounds, |t| t.bounds(bounds).expand(MARGIN));
     Some(match l.effect {
@@ -250,22 +468,25 @@ fn items_bounds(l: &Layer) -> Option<Rect> {
     acc
 }
 
-fn path_bounds(p: &crate::scene::PathItem) -> Rect {
+pub(crate) fn path_bounds(p: &crate::scene::PathItem) -> Rect {
     p.rect.expand(MARGIN).intersect(&p.clip)
 }
 
-fn quad_bounds(q: &QuadItem) -> Rect {
+pub(crate) fn quad_bounds(q: &QuadItem) -> Rect {
     q.rect.expand(MARGIN).intersect(&q.clip)
 }
 
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
-fn text_bounds(t: &TextItem) -> Rect {
+/// Empty if that's nowhere.
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     let reach = t.reach();
-    area.expand(reach).intersect(&t.clip).expand(MARGIN)
+    let shown = area.expand(reach).intersect(&t.clip);
+    // Clipped out of sight it draws nothing, so it has no room around it either.
+    if shown.is_empty() { shown } else { shown.expand(MARGIN) }
 }
 
-fn image_bounds(i: &ImageItem) -> Rect {
+pub(crate) fn image_bounds(i: &ImageItem) -> Rect {
     i.rect.expand(MARGIN).intersect(&i.clip)
 }
 
@@ -329,6 +550,9 @@ mod tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).
@@ -407,6 +631,40 @@ mod tests {
         assert_eq!(t.next_frame(&b, SCREEN), Some(vec![rect(48.0, 48.0, 104.0, 24.0)]));
     }
 
+    /// Rows dropped and made out of sight move those in sight along in the layer, which
+    /// draw as before; with as many made as dropped, too, when every item is another
+    /// than the one that was in its place.
+    #[test]
+    fn items_clipped_out_of_sight_are_no_damage() {
+        let view = rect(100.0, 100.0, 200.0, 300.0);
+        // Rows `from` to `to`, 50 high, the one at 4 at the view's top.
+        let rows = |from: i32, to: i32| {
+            let quads = (from..to).map(|i| {
+                let y = 100.0 + 50.0 * (i - 4) as f32;
+                let color = Rgba([i as u8, 0, 0, 255]);
+                QuadItem { clip: view, color, ..quad(rect(100.0, y, 200.0, 50.0)) }
+            });
+            list(vec![desktop(), Layer { key: (10, 0), quads: quads.collect(), ..Layer::default() }])
+        };
+        let shown = rows(2, 13);
+        for (from, to, what) in [(3, 13, "dropped"), (2, 15, "made"), (3, 14, "one of each"), (0, 11, "two")]
+        {
+            let mut t = tracker_after(&shown);
+            assert_eq!(t.next_frame(&rows(from, to), SCREEN), Some(vec![]), "{what}");
+            assert_eq!(layers_diff(&shown, &rows(from, to), true), Some(vec![]), "{what}, compared closely");
+        }
+        // A row in sight changed as well: only it.
+        let mut changed = rows(3, 14);
+        changed.layers[1].quads[3].color = GREY;
+        let mut t = tracker_after(&shown);
+        assert_eq!(t.next_frame(&changed, SCREEN), Some(vec![rect(100.0, 198.0, 200.0, 54.0)]));
+        // One in sight gone, and none made: where it was.
+        let mut gone = rows(3, 14);
+        gone.layers[1].quads.remove(3);
+        let mut t = tracker_after(&shown);
+        assert_eq!(t.next_frame(&gone, SCREEN), Some(vec![rect(100.0, 198.0, 200.0, 54.0)]));
+    }
+
     #[test]
     fn changed_text_damages_its_box() {
         let text = |s: &str| TextItem {
@@ -422,6 +680,7 @@ mod tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect: rect(300.0, 10.0, 200.0, 20.0),
             clip: Rect::INFINITE,
         };
@@ -534,6 +793,57 @@ mod tests {
         assert!(t.region_for(1, SCREEN).is_some());
     }
 
+    /// The same items split into layers differently draw the same; an item
+    /// changed is drawn again where it was and is; one added or removed, what
+    /// lies between the common start and end.
+    #[test]
+    fn order_diff_compares_items_in_the_order_they_are_drawn() {
+        let items: Vec<QuadItem> = (0..6).map(|i| quad(rect(i as f32 * 50.0, 0.0, 40.0, 40.0))).collect();
+        let layer = |q: &[QuadItem]| Layer { quads: q.to_vec(), ..Layer::default() };
+        let area = rect(-1e5, -1e5, 2e5, 2e5);
+        let one = [layer(&items)];
+        let split = [layer(&items[..2]), layer(&items[2..])];
+        let mut out = Vec::new();
+        order_diff(&one, &split, area, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+
+        let mut changed = items.clone();
+        changed[3].color = Rgba([255, 0, 0, 255]);
+        order_diff(&one, &[layer(&changed)], area, &mut out);
+        assert_eq!(out, vec![quad_bounds(&items[3]); 2]);
+
+        // Outside `area`, nothing.
+        out.clear();
+        order_diff(&one, &[layer(&changed)], rect(0.0, 0.0, 60.0, 40.0), &mut out);
+        assert!(out.is_empty(), "{out:?}");
+
+        let mut fewer = items.clone();
+        fewer.remove(2);
+        order_diff(&one, &[layer(&fewer)], area, &mut out);
+        assert_eq!(out, vec![quad_bounds(&items[2])], "the common start and end left out");
+    }
+
+    /// What changes under a plane isn't damage until the plane goes or moves; then
+    /// all it uncovers is, in every buffer drawn while it was there.
+    #[test]
+    fn whats_under_a_plane_is_damage_once_uncovered() {
+        let mut t = DamageTracker::new(1);
+        let at = |x: f32| list(vec![desktop(), window(10, x, 50.0)]);
+        let cover = rect(0.0, 0.0, 300.0, 300.0);
+        t.next_frame(&at(10.0), SCREEN);
+        t.drew(0);
+        // Moved wholly under it: nothing to draw.
+        assert_eq!(t.next_frame_under(&at(20.0), SCREEN, Some(cover)), Some(vec![]));
+        // Reaching out of it: only what's outside.
+        let out = t.next_frame_under(&at(250.0), SCREEN, Some(cover)).expect("part of it");
+        assert!(!out.is_empty() && out.iter().all(|r| r.intersect(&cover).is_empty()), "{out:?}");
+        t.drew(0);
+        // Nothing changed but the plane: what it covered is drawn.
+        let same = t.next_frame_under(&at(250.0), SCREEN, None);
+        assert_eq!(same, Some(vec![cover]));
+        assert_eq!(t.region_for(0, SCREEN), Some(vec![cover]));
+    }
+
     #[test]
     fn simplify_keeps_at_most_four_rectangles() {
         let many: Vec<Rect> = (0..10).map(|i| rect(i as f32 * 90.0, 0.0, 20.0, 20.0)).collect();
@@ -548,7 +858,7 @@ mod tests {
     fn an_animating_window_damages_where_it_is_drawn_and_its_ghost_where_it_was() {
         use crate::scene::Effect;
         let frame = rect(100.0, 100.0, 200.0, 100.0);
-        let fx = |opacity: f32, to: Rect| Some(Effect { opacity, from: frame, to });
+        let fx = |opacity: f32, to: Rect| Some(Effect { opacity, from: frame, to, warp: None });
         let with = |effect| Layer { effect, ..window(5, 100.0, 100.0) };
         let small = rect(150.0, 125.0, 100.0, 50.0);
         let a = list(vec![desktop(), with(fx(0.5, small))]);

@@ -16,21 +16,55 @@ use glyphon::{AttrsList, Buffer, FontSystem, LayoutLine, Metrics, ShapeLine, Sha
 use protocol::{NodeId, Props};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use simplehtml::layout::{self as hl, Measure, Paint};
+use simplehtml::layout::{self as hl, Corners, GradientShape as HlShape, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
-use simplehtml::{Doc, Limits};
+use simplehtml::{Doc, Limits, Profile};
 
-use crate::scene::{Align, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{
+    Align, ColorStop, Dash, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length, QuadItem, Rect,
+    Rgba, StopAt, TextItem,
+};
 use crate::style::{Font, Style};
 
-/// A node's `doc` prop as a tree, if it is one and within the limits.
+/// A node's `doc` prop as a tree, if it is one and within the limits, taken
+/// as untrusted whatever it says ([`parse_as`]).
 pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
-    let doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
+    parse_as(value, Profile::Untrusted)
+}
+
+/// [`parse`], keeping what the tree says it is only if that's what the node
+/// `asked` for: a first-party page (its `firstParty` prop) or a web page (its
+/// `webPage`). What made the tree can't choose: a mail worker's tree that says
+/// it's either, in Mail's node, is taken as untrusted, and held to the
+/// untrusted limits.
+pub fn parse_as(value: Value, asked: Profile) -> Result<Arc<Doc>, String> {
+    let mut doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
     if doc.version != simplehtml::VERSION {
         return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
     }
-    doc.validate(&Limits::default()).map_err(|e| format!("html: {e}"))?;
+    if doc.profile != asked {
+        doc.demote();
+    }
+    doc.validate(&Limits::of(doc.profile)).map_err(|e| format!("html: {e}"))?;
     Ok(Arc::new(doc))
+}
+
+/// The version of the html node's embedding API this compositor provides
+/// (docs/html-embedding.md). An app's SDK sends the one it was written for
+/// as the node's `api` prop; a page for a newer one is shown as its text
+/// ([`plain_page`]), as what it relies on may not be here. Adding props or
+/// callbacks keeps the version; anything an app could notice breaking bumps it.
+pub const API: u64 = 1;
+
+/// Whether an html node's `api` prop asks for more than [`API`]. A node
+/// without one is taken as written for version 1.
+pub fn newer_api(api: Option<&Value>) -> Option<u64> {
+    api.and_then(Value::as_u64).filter(|&v| v > API)
+}
+
+/// How big an html node's text is, as a share of its own size (`textScale`).
+pub fn text_scale(p: &Props) -> f32 {
+    p.get("textScale").and_then(Value::as_f64).map_or(1.0, |s| s.clamp(0.5, 3.0) as f32)
 }
 
 /// One thing a laid-out document draws, in the node's coordinates.
@@ -42,6 +76,13 @@ pub enum Item {
         border_color: Rgba,
         border_width: f32,
         radius: f32,
+        /// Which corners are square whatever the radius ([`QuadItem::square`]).
+        square: u8,
+        /// Each corner's radii, where `radius` and `square` can't say them
+        /// ([`QuadItem::corners`]).
+        exact: Exact,
+        /// Its border in dashes or dots ([`QuadItem::dash`]).
+        dash: Dash,
     },
     /// A run of text on one line: `rect` is its line box, top left where the
     /// renderer starts the line.
@@ -58,19 +99,46 @@ pub enum Item {
     Image {
         rect: Rect,
         cid: String,
+        /// Its corners' radius (one for all, as the image shader rounds).
+        radius: f32,
+        /// The part of the picture drawn over `rect` ([`ImageItem::uv`]).
+        uv: Rect,
+    },
+    /// A box's shadow (`box-shadow`, first-party pages): `rect` is all it
+    /// covers, its blur CSS's blur radius (see [`shadow`]).
+    Shadow {
+        rect: Rect,
+        color: Rgba,
+        radius: f32,
+        square: u8,
+        exact: Exact,
+        blur: f32,
+        inset: Option<Inset>,
+        /// For an outer shadow, where it never shows: under its box (its
+        /// border box, in from each side by its largest corner radius), as
+        /// CSS clips it. Left undrawn, so the shader doesn't shade pixels
+        /// the box hides, and a translucent box doesn't show it.
+        hole: Option<Rect>,
+    },
+    /// A box's gradient background (first-party pages), filling `rect`.
+    Gradient {
+        rect: Rect,
+        radius: f32,
+        square: u8,
+        exact: Exact,
+        gradient: Gradient,
     },
     /// What follows, to the matching `EndClip`, is cut to `rect`.
     Clip(Rect),
     EndClip,
 }
 
-/// A link's boxes, in the node's coordinates.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LinkBox {
-    /// Its index in the document's `links`.
-    pub link: u32,
-    pub rects: Vec<Rect>,
-}
+/// A link's boxes, in the node's coordinates: `link` is its index in the
+/// document's `links`, or `simplehtml::layout::TOGGLE` for a `<details>`'s
+/// summary, or `simplehtml::layout::COMMAND` for a button with a command.
+pub use simplehtml::layout::LinkArea as LinkBox;
+/// A page's text without its layout, for copying, finding and a plain page.
+pub use simplehtml::text::{Join, TextFlow, plain_text, text_of};
 
 /// A document laid out at one width.
 #[derive(Debug, Clone)]
@@ -100,9 +168,67 @@ pub struct Laid {
     /// ([`lay_out_until`]): what's below is left out, and `height` is the
     /// page's when last laid out whole.
     pub partial: bool,
+    /// The open modal dialogs and shown popovers, drawn over the rest
+    /// (simplehtml's `Layout::top_layer`): a click outside a popover hides it.
+    pub top_layer: Vec<hl::TopLayer>,
+    /// Where the page's host elements' boxes are (simplehtml's
+    /// `Layout::hosts`): the app's widgets for them are placed there.
+    pub hosts: Vec<hl::HostBox>,
+    /// The page in a dark theme's colours, made the first time it's drawn
+    /// in one (a first-party page: see [`Laid::for_theme`]).
+    pub dark: std::sync::OnceLock<Box<Laid>>,
 }
 
 impl Laid {
+    /// What to draw for a page in a theme whose text is `style`'s, in a node
+    /// with props `p`: a page that follows the theme ([`follows_theme`]) has
+    /// its colours turned dark in a dark one ([`Laid::dark`]), as it was
+    /// written for a light one. Pictures, and other pages from outside the
+    /// app (mail), stay as they are. Chosen before [`draw`], which is the same
+    /// for either.
+    pub fn for_theme(&self, p: &Props, style: &Style) -> &Laid {
+        if follows_theme(&self.doc, p) && is_light(style.color) { self.dark() } else { self }
+    }
+
+    /// [`Laid::dark`]: the page with its colours turned dark, keeping their
+    /// hues. Pictures' boxes, drawn alike in either theme, stay.
+    #[cold]
+    fn dark(&self) -> &Laid {
+        self.dark.get_or_init(|| {
+            let items = self
+                .items
+                .iter()
+                .map(|i| match i {
+                    Item::Quad { rect, color, border_color, border_width, radius, square, exact, dash } => {
+                        Item::Quad {
+                            rect: *rect,
+                            color: dark_fill(*color),
+                            border_color: dark_fill(*border_color),
+                            border_width: *border_width,
+                            radius: *radius,
+                            square: *square,
+                            exact: *exact,
+                            dash: *dash,
+                        }
+                    }
+                    Item::Text { rect, text, font, color } => Item::Text {
+                        rect: *rect,
+                        text: text.clone(),
+                        font: font.clone(),
+                        color: dark_text(*color),
+                    },
+                    other => other.clone(),
+                })
+                .collect();
+            Box::new(Laid {
+                background: dark_fill(self.background),
+                items,
+                dark: Default::default(),
+                ..self.clone()
+            })
+        })
+    }
+
     /// The page's accessibility tree (see `simplehtml::a11y`), with bounds in
     /// the node's coordinates.
     pub fn accessibility(&self) -> Vec<simplehtml::a11y::A11yNode> {
@@ -110,33 +236,53 @@ impl Laid {
         simplehtml::a11y::tree(&self.doc, &layout)
     }
 
-    /// The link (its index in `links`) under (`x`, `y`), in the node's coordinates.
+    /// The link (its index in `links`) under (`x`, `y`), in the node's
+    /// coordinates: the innermost, which comes last, as a link inside a
+    /// `<summary>` lies over the summary's row.
     pub fn link_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.links.iter().position(|l| l.rects.iter().any(|r| r.contains(x, y)))
+        hl::link_index_at(&self.links, x, y)
     }
 
     /// Link `i`'s address.
     pub fn href(&self, i: usize) -> Option<&str> {
-        let l = self.links.get(i)?;
-        self.doc.links.get(l.link as usize).map(String::as_str)
+        self.doc.href(self.links.get(i)?.link)
     }
 
     /// Where `#name` starts.
     pub fn anchor(&self, name: &str) -> Option<f32> {
-        self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+        hl::anchor_in(&self.anchors, name)
     }
 
     /// The box round all of link `i`'s rectangles.
     pub fn link_bounds(&self, i: usize) -> Option<Rect> {
-        let l = self.links.get(i)?;
-        let mut rects = l.rects.iter();
-        let first = *rects.next()?;
-        Some(rects.fold(first, |a, r| a.union(r)))
+        self.links.get(i)?.bounds().map(rect)
     }
 }
 
 /// Most measured words kept; past it they're all let go.
 const WIDTHS_MAX: usize = 32 * 1024;
+
+/// How many threads measure a new page's words ([`Cache::measure_ahead`]):
+/// three of the Pi 4's four cores, the compositor's own thread waiting.
+pub const AHEAD_THREADS: usize = 3;
+
+/// The fewest unmeasured words a new page measures ahead, on threads
+/// ([`Cache::measure_ahead`]). On the Pi, starting the threads costs about
+/// half a millisecond, more than measuring a few dozen words.
+pub const AHEAD_LEAST: usize = 100;
+
+/// Font systems for measuring words on threads ([`Cache::measure_ahead`]),
+/// each shaping as the compositor's does, kept from page to page.
+pub struct WordPool {
+    fonts: Vec<FontSystem>,
+}
+
+impl WordPool {
+    /// [`AHEAD_THREADS`] font systems like `fonts`.
+    pub fn new(fonts: &FontSystem) -> WordPool {
+        WordPool { fonts: (0..AHEAD_THREADS).map(|_| crate::fonts::like(fonts)).collect() }
+    }
+}
 
 /// Measurements kept between layouts: words' widths, and where a line's
 /// baseline sits below its top, by font.
@@ -206,15 +352,18 @@ impl Cache {
             .families
             .entry(f.family as u8)
             .or_insert_with(|| {
-                let names: &[&str] = match f.family {
-                    Family::Sans => &["sans-serif"],
-                    Family::Serif => &["serif", "sans-serif"],
-                    Family::Mono => &["monospace"],
-                };
+                let names = crate::fonts::html_families(f.family);
                 names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
             })
             .clone();
-        Font { families, size: f.size, weight: f.weight, italic: f.italic, icon_gap: None }
+        Font {
+            families,
+            size: f.size,
+            weight: osfonts::html_weight(f),
+            italic: f.italic,
+            icon_gap: None,
+            letter_spacing: 0.0,
+        }
     }
 
     fn width(&mut self, fonts: &mut FontSystem, text: &str, f: &hl::Font) -> f32 {
@@ -228,13 +377,91 @@ impl Cache {
         } else {
             self.shaper.width(fonts, text, &font)
         };
+        self.keep(text, f, w);
+        w
+    }
+
+    /// Keeps `text`'s width in `f`, `w`.
+    fn keep(&mut self, text: &str, f: &hl::Font, w: f32) {
         if self.words >= WIDTHS_MAX {
             self.widths.clear();
             self.words = 0;
         }
-        self.widths.entry(key(f)).or_default().insert(text.to_owned(), w);
-        self.words += 1;
-        w
+        if self.widths.entry(key(f)).or_default().insert(text.to_owned(), w).is_none() {
+            self.words += 1;
+        }
+    }
+
+    /// Whether it has `text`'s width in `f`.
+    fn has(&self, text: &str, f: &hl::Font) -> bool {
+        self.widths.get(&key(f)).is_some_and(|m| m.contains_key(text))
+    }
+
+    /// Measures the words a layout of `doc` for a view `view` wide asks for
+    /// that this hasn't measured, on `pool`'s threads, so a new page's first
+    /// layout finds them measured (#1038). On the Pi that halves a wordy
+    /// email's first layout. Only for [`AHEAD_LEAST`] words or more:
+    /// starting the threads costs more than measuring a few dozen. The pool
+    /// is made the first time. How many words it measured.
+    pub fn measure_ahead(
+        &mut self,
+        pool: &mut Option<WordPool>,
+        fonts: &FontSystem,
+        doc: &Doc,
+        view: f32,
+    ) -> usize {
+        let words: Vec<(String, hl::Font)> =
+            hl::words(doc, view).into_iter().filter(|(t, f)| !self.has(t, f)).collect();
+        if words.len() < AHEAD_LEAST {
+            return 0;
+        }
+        let pool = pool.get_or_insert_with(|| WordPool::new(fonts));
+        let chunk = words.len().div_ceil(pool.fonts.len());
+        // The threads send back only widths: the words kept are this
+        // thread's own strings. Strings allocated on the threads and kept
+        // here left the heap mixed, and every frame's allocations after
+        // cost ~10% more (the scroll bench).
+        let widths: Vec<Option<Vec<f32>>> = std::thread::scope(|s| {
+            let handles: Vec<_> = (pool.fonts.iter_mut())
+                .zip(words.chunks(chunk))
+                .map(|(fonts, part)| {
+                    s.spawn(move || {
+                        let mut cache = Cache::default();
+                        part.iter().map(|(text, f)| cache.width(fonts, text, f)).collect::<Vec<f32>>()
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().ok()).collect()
+        });
+        let mut measured = 0;
+        for (part, widths) in words.chunks(chunk).zip(widths) {
+            let Some(widths) = widths else { continue };
+            for ((text, f), w) in part.iter().zip(widths) {
+                self.keep(text, f, w);
+                measured += 1;
+            }
+        }
+        measured
+    }
+
+    /// Measures each of `words` (text and font, as layout asks for them)
+    /// and keeps its width: for measuring a page's words before laying it
+    /// out (see [`Cache::measure_ahead`]).
+    pub fn measure_all(&mut self, fonts: &mut FontSystem, words: &[(String, hl::Font)]) {
+        for (text, f) in words {
+            self.width(fonts, text, f);
+        }
+    }
+
+    /// Takes in the widths and baselines `other` measured.
+    pub fn merge(&mut self, other: Cache) {
+        for (font, widths) in other.widths {
+            let mine = self.widths.entry(font).or_default();
+            let before = mine.len();
+            mine.extend(widths);
+            self.words += mine.len() - before;
+        }
+        self.baselines.extend(other.baselines);
     }
 
     /// How far below a line's top the renderer puts its baseline.
@@ -270,6 +497,292 @@ impl Measure for Measurer<'_> {
     fn width(&mut self, text: &str, font: &hl::Font) -> f32 {
         self.cache.width(self.fonts, text, font)
     }
+
+    fn normal_line_height(&mut self, font: &hl::Font) -> f32 {
+        osfonts::html_line_height(self.fonts, font)
+    }
+}
+
+/// Exact corners `s` times their size.
+fn scale_exact(exact: &mut Exact, s: f32) {
+    if let Some(c) = exact {
+        *c = c.scaled(s);
+    }
+}
+
+/// A quad's corners, each one's radii across and down ([`QuadItem::corners`]).
+pub type Exact = Option<crate::scene::Radii>;
+
+/// Corners as the GPU's quads round them: one radius, the largest of
+/// them (as the app UI's `Style::round`), with the corners that have none
+/// square; and, unless that says them exactly (every rounded corner the
+/// same circle), each corner's radii, which the quad shader's full path
+/// draws exactly (issue 1034).
+fn round(c: &Corners) -> (f32, u8, Exact) {
+    let mut square = 0;
+    let mut radius: f32 = 0.0;
+    for (i, [x, y]) in c.get().into_iter().enumerate() {
+        if x > 0.0 && y > 0.0 {
+            radius = radius.max(x.min(y));
+        } else {
+            square |= 1 << i;
+        }
+    }
+    if radius <= 0.0 {
+        return (0.0, 0, None);
+    }
+    let all = c.get();
+    let circle = all.iter().all(|&[x, y]| (x <= 0.0 || y <= 0.0) || (x == radius && y == radius));
+    if circle {
+        return (radius, square, None);
+    }
+    // The largest radius either way: what's surely clear of every corner,
+    // for occlusion.
+    let largest = all.iter().flatten().fold(0.0_f32, |m, &r| m.max(r));
+    (largest, square, Some(crate::scene::Radii::new(all)))
+}
+
+/// A picture placed at `rect` and cut to its box `clip`, as what of it falls
+/// in the box, drawn over the box: so the image shader's radius rounds the
+/// box's corners, not the picture's (which reach past the box when
+/// `object-fit: cover` crops it). Corners round only when they're all the
+/// same circle, as the shader has one radius and no square ones.
+fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
+    let (r, square, exact) = round(radius);
+    let radius = if square == 0 && exact.is_none() { r } else { 0.0 };
+    let shown = rect.intersect(&clip);
+    if shown.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 || shown == rect {
+        return Item::Image { rect, cid, radius: if shown == clip { radius } else { 0.0 }, uv: Rect::UNIT };
+    }
+    let uv = Rect {
+        x: (shown.x - rect.x) / rect.w,
+        y: (shown.y - rect.y) / rect.h,
+        w: shown.w / rect.w,
+        h: shown.h / rect.h,
+    };
+    Item::Image { rect: shown, cid, radius: if shown == clip { radius } else { 0.0 }, uv }
+}
+
+/// `r` but for `hole` (inside it), as up to four strips: across the top and
+/// the bottom, and down each side between them.
+fn around(r: Rect, hole: Rect) -> [Rect; 4] {
+    let (right, bottom) = (r.x + r.w, r.y + r.h);
+    let (h_right, h_bottom) = (hole.x + hole.w, hole.y + hole.h);
+    [
+        Rect { x: r.x, y: r.y, w: r.w, h: hole.y - r.y },
+        Rect { x: r.x, y: h_bottom, w: r.w, h: bottom - h_bottom },
+        Rect { x: r.x, y: hole.y, w: hole.x - r.x, h: hole.h },
+        Rect { x: h_right, y: hole.y, w: right - h_right, h: hole.h },
+    ]
+}
+
+/// `rect` filled with `color`, square, with no border.
+fn solid(rect: Rect, color: Rgba) -> Item {
+    Item::Quad {
+        rect,
+        color,
+        border_color: Rgba::TRANSPARENT,
+        border_width: 0.0,
+        radius: 0.0,
+        square: 0,
+        exact: None,
+        dash: Dash::Solid,
+    }
+}
+
+/// A `<summary>`'s disclosure triangle for text `size` big on a baseline from
+/// `x`, `y`: Chrome's, 0.66 em wide and centred a third of an em up. The
+/// system's fonts don't have simplehtml's `▸` and `▾`, but Inter has larger
+/// ones, drawn smaller.
+fn triangle([x, y]: [f32; 2], size: f32, open: bool, color: Rgba) -> Item {
+    // Where Inter's are, in ems: their left edge and their middle's height.
+    let (text, left, middle) = if open { ("▼", 0.049, 0.341) } else { ("▶", 0.093, 0.364) };
+    let em = size * 0.725;
+    // A line's baseline in the renderer: Inter's ascent and descent (0.969 and
+    // 0.242 em) centred in 1.3 em.
+    let baseline = em * (0.65 + (0.969 - 0.242) / 2.0);
+    let top = y - size * 0.33 + em * middle - baseline;
+    let font = Font {
+        families: std::sync::Arc::from([crate::fonts::UI_FAMILY.to_owned()]),
+        size: em,
+        ..Font::default()
+    };
+    Item::Text {
+        rect: Rect { x: x - em * left, y: top, w: em * 2.0, h: (em * 1.3).ceil() },
+        text: text.into(),
+        font,
+        color,
+    }
+}
+
+/// Draws a border with round corners whose sides aren't all alike as one
+/// shape, where quads can: one the colour of the fill it's on (a button padded
+/// by its border), or one with sides missing (part of an inline box that goes
+/// on over lines). Whether it did.
+fn uneven_rounded(
+    items: &mut Vec<Item>,
+    r: Rect,
+    widths: &[f32; 4],
+    shown: &[bool; 4],
+    colors: &[simplehtml::Rgba; 4],
+    styles: &[BorderStyle; 4],
+    radius: &Corners,
+) -> bool {
+    let Some(first) = (0..4).find(|&i| shown[i]) else { return false };
+    let alike = (0..4).all(|i| !shown[i] || (colors[i] == colors[first] && styles[i] == BorderStyle::Solid));
+    if !alike || radius.is_square() {
+        return false;
+    }
+    let (radius_of, square, exact) = round(radius);
+    let ink = rgba(colors[first]);
+    // The fill behind it, of the same colour, has the whole shape.
+    if colors[first].0[3] == 255
+        && matches!(items.last(), Some(Item::Quad { rect, color, border_width, radius, square: s, exact: e, .. })
+            if *rect == r && *color == ink && *border_width == 0.0
+                && (*radius, *s, *e) == (radius_of, square, exact))
+    {
+        return true;
+    }
+    // Sides missing, the others as wide as each other: a whole border that
+    // reaches past the missing ones, cut to the box. Corners there are square.
+    let w = widths[first];
+    // Each corner is between the side before it and its own.
+    let open = |corner: usize| !shown[corner] || !shown[(corner + 3) % 4];
+    let square_there = radius.get().iter().enumerate().all(|(i, &[x, y])| !open(i) || x <= 0.0 || y <= 0.0);
+    if !(0..4).all(|i| !shown[i] || widths[i] == w) || !square_there {
+        return false;
+    }
+    let past = |i: usize| if shown[i] { 0.0 } else { w + 1.0 };
+    let [t, rt, b, l] = std::array::from_fn(past);
+    items.push(Item::Clip(r));
+    items.push(Item::Quad {
+        rect: Rect { x: r.x - l, y: r.y - t, w: r.w + l + rt, h: r.h + t + b },
+        color: Rgba::TRANSPARENT,
+        border_color: ink,
+        border_width: w,
+        radius: radius_of,
+        square,
+        exact,
+        dash: Dash::Solid,
+    });
+    items.push(Item::EndClip);
+    true
+}
+
+/// One side's border in `style` along `rect`: one quad, dashed or dotted
+/// along its longer side by the shader when the style is (see
+/// [`QuadItem::dash`]), as simplehtml's CPU painter draws a side's bar.
+fn styled_bar(items: &mut Vec<Item>, rect: Rect, color: Rgba, style: BorderStyle) {
+    let mut item = solid(rect, color);
+    if let Item::Quad { dash, .. } = &mut item {
+        *dash = match style {
+            BorderStyle::Dashed => Dash::Dashed,
+            BorderStyle::Dotted => Dash::Dotted,
+            _ => Dash::Solid,
+        };
+    }
+    items.push(item);
+}
+
+/// A `box-shadow` as quads draw one (see [`Item::Shadow`]): an outer one
+/// the box moved and grown by its spread, an inset one inside the padding
+/// box `rect`. A quad's shadow edge fades by a smoothstep over `blur` either
+/// side, which is CSS's Gaussian (its deviation half the blur radius) to
+/// within a few percent when `blur` is CSS's blur radius itself.
+fn shadow(
+    rect: Rect,
+    radius: &Corners,
+    offset: [f32; 2],
+    blur: f32,
+    spread: f32,
+    color: Rgba,
+    inset: bool,
+) -> Option<Item> {
+    if color.0[3] == 0 {
+        return None;
+    }
+    if inset {
+        let (radius, square, exact) = round(radius);
+        let inset = Some(Inset { dx: offset[0], dy: offset[1], spread });
+        return (rect.w > 0.0 && rect.h > 0.0).then_some(Item::Shadow {
+            rect,
+            color,
+            radius,
+            square,
+            exact,
+            blur,
+            inset,
+            hole: None,
+        });
+    }
+    let shape = Rect { x: rect.x + offset[0], y: rect.y + offset[1], ..rect }.expand(spread);
+    let blur = blur.max(0.5);
+    let most = radius.get().iter().flatten().fold(0.0f32, |m, &r| m.max(r));
+    let hole = Some(rect.expand(-most)).filter(|h| h.w > 0.0 && h.h > 0.0);
+    let (radius, square, exact) = round(&radius.grown(spread));
+    (shape.w > 0.0 && shape.h > 0.0).then_some(Item::Shadow {
+        rect: shape.expand(blur),
+        color,
+        radius,
+        square,
+        exact,
+        blur,
+        inset: None,
+        hole,
+    })
+}
+
+/// A gradient background (see [`Item::Gradient`]) as the quads' gradients
+/// draw one, its geometry in fractions of `rect`, so it scales with the
+/// page. A linear one is along CSS's line for its angle, through the box's
+/// middle; layout may have moved its line to fit stops past its ends, so
+/// each stop is put where it falls on that line.
+fn gradient(
+    rect: Rect,
+    radius: &Corners,
+    shape: HlShape,
+    stops: &[(f32, simplehtml::Rgba)],
+    repeating: bool,
+) -> Option<Item> {
+    if rect.w <= 0.0 || rect.h <= 0.0 {
+        return None;
+    }
+    let (shape, at): (GradientShape, Box<dyn Fn(f32) -> f32>) = match shape {
+        HlShape::Linear { from, to } => {
+            let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+            let long = (dx * dx + dy * dy).sqrt();
+            if long.is_nan() || long <= 0.0 {
+                return None;
+            }
+            let angle = dx.atan2(-dy).to_degrees();
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let len = (rect.w * sin).abs() + (rect.h * cos).abs();
+            if len.is_nan() || len <= 0.0 {
+                return None;
+            }
+            // Where CSS's line for this angle starts.
+            let start = [rect.x + rect.w / 2.0 - sin * len / 2.0, rect.y + rect.h / 2.0 + cos * len / 2.0];
+            let along = move |t: f32| {
+                let p = [from[0] + dx * t, from[1] + dy * t];
+                ((p[0] - start[0]) * sin - (p[1] - start[1]) * cos) / len
+            };
+            (GradientShape::Linear { angle }, Box::new(along))
+        }
+        HlShape::Radial { center, radii } => {
+            let c = [
+                Length::fraction((center[0] - rect.x) / rect.w),
+                Length::fraction((center[1] - rect.y) / rect.h),
+            ];
+            let size =
+                Extent::Lengths(Length::fraction(radii[0] / rect.w), Length::fraction(radii[1] / rect.h));
+            (GradientShape::Radial { circle: false, center: c, size }, Box::new(|t| t))
+        }
+    };
+    let stops: Vec<ColorStop> =
+        stops.iter().map(|&(t, c)| ColorStop::new(rgba(c), Some(StopAt::Fraction(at(t))))).collect();
+    let gradient = Gradient::from_stops(&stops, shape)?.with_repeating(repeating);
+    let (radius, square, exact) = round(radius);
+    Some(Item::Gradient { rect, radius, square, exact, gradient })
 }
 
 fn rgba(c: simplehtml::Rgba) -> Rgba {
@@ -283,6 +796,9 @@ fn rect(r: hl::Rect) -> Rect {
 /// What images draw until they're loaded: a faint box.
 const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
+/// An image thinner than this, in CSS pixels, draws nothing until it's loaded:
+/// it's a spacer, and a box would be only a line.
+const SPACER: f32 = 3.0;
 
 /// The box a large picture (one the node's `largeImages` offers to load)
 /// takes while its own size isn't known.
@@ -337,7 +853,7 @@ impl Laid {
     /// button is under (`x`, `y`), if it isn't shown yet.
     pub fn large_at(&self, p: &Props, x: f32, y: f32) -> Option<String> {
         self.items.iter().find_map(|item| match item {
-            Item::Image { rect, cid } if image_blob(p, cid).is_none() => {
+            Item::Image { rect, cid, .. } if image_blob(p, cid).is_none() => {
                 let l = large(p, cid)?;
                 let b = large_button(*rect, l.label);
                 (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).then(|| l.url.to_string())
@@ -374,6 +890,42 @@ pub fn fitting_width(
 ) -> f32 {
     let cid = |node| image_cid(doc, node);
     hl::fitting_width(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?), intrinsics)
+}
+
+/// The pictures whose boxes their `width` and `height` attributes fix,
+/// wherever the page shows them, with the height per width those give, by
+/// Content-ID, relative path or web URL in lower case. Such a picture is
+/// fetched only once it's near the view, and its arriving lays the page out
+/// again only if its own shape differs ([`same_shape`]) (#1045).
+pub fn fixed_pictures(doc: &Doc) -> std::collections::HashMap<String, f32> {
+    let mut out = std::collections::HashMap::new();
+    let mut loose = std::collections::HashSet::new();
+    for (i, n) in doc.nodes.iter().enumerate() {
+        let simplehtml::Kind::Image(img) = &n.kind else { continue };
+        let Some(cid) = image_cid(doc, i as simplehtml::NodeId) else { continue };
+        match (img.width, img.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => {
+                let r = h as f32 / w as f32;
+                if out.insert(cid.clone(), r).is_some_and(|o: f32| (o - r).abs() > o * 0.01) {
+                    loose.insert(cid);
+                }
+            }
+            // Shown somewhere at its own size: wanted at once.
+            _ => {
+                loose.insert(cid);
+            }
+        }
+    }
+    for cid in loose {
+        out.remove(&cid);
+    }
+    out
+}
+
+/// Whether a picture `natural` pixels in size has the shape `ratio` (height
+/// per width), to within 1%: laid out the same with or without it.
+pub fn same_shape(ratio: f32, natural: (u32, u32)) -> bool {
+    natural.0 > 0 && natural.1 > 0 && ((natural.1 as f32 / natural.0 as f32) - ratio).abs() <= ratio * 0.01
 }
 
 /// A picture's Content-ID, relative path or web URL, lower case.
@@ -430,22 +982,22 @@ pub fn lay_out_until(
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
     let mut sources = Vec::new();
-    let quad = |rect: Rect, color: Rgba| Item::Quad {
-        rect,
-        color,
-        border_color: Rgba::TRANSPARENT,
-        border_width: 0.0,
-        radius: 0.0,
-    };
     for p in laid.paints {
         match p {
-            Paint::Fill { rect: r, color, radius } => items.push(Item::Quad {
-                rect: rect(r),
-                color: rgba(color),
-                border_color: Rgba::TRANSPARENT,
-                border_width: 0.0,
-                radius,
-            }),
+            Paint::Fill { rect: r, color, radius } => {
+                let (radius, square, exact) = round(&radius);
+                items.push(Item::Quad {
+                    rect: rect(r),
+                    color: rgba(color),
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius,
+                    square,
+                    exact,
+                    dash: Dash::Solid,
+                })
+            }
+            Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
             Paint::Border { rect: r, widths, colors, styles, radius } => {
                 let r = rect(r);
                 let shown: [bool; 4] = std::array::from_fn(|i| {
@@ -455,16 +1007,29 @@ pub fn lay_out_until(
                     && widths.iter().all(|&w| w == widths[0])
                     && colors.iter().all(|&c| c == colors[0]);
                 if even {
+                    let (radius, square, exact) = round(&radius);
+                    // In dashes or dots when every side is: else in one line.
+                    let dash = match styles {
+                        s if s.iter().all(|&s| s == BorderStyle::Dashed) => Dash::Dashed,
+                        s if s.iter().all(|&s| s == BorderStyle::Dotted) => Dash::Dotted,
+                        _ => Dash::Solid,
+                    };
                     items.push(Item::Quad {
                         rect: r,
                         color: Rgba::TRANSPARENT,
                         border_color: rgba(colors[0]),
                         border_width: widths[0],
                         radius,
+                        square,
+                        exact,
+                        dash,
                     });
                     continue;
                 }
-                // Uneven sides: a bar for each.
+                if uneven_rounded(&mut items, r, &widths, &shown, &colors, &styles, &radius) {
+                    continue;
+                }
+                // Uneven sides: a bar for each, in dashes or dots as its side is.
                 let [t, rt, b, l] = widths;
                 let sides = [
                     Rect { h: t, ..r },
@@ -474,35 +1039,58 @@ pub fn lay_out_until(
                 ];
                 for i in 0..4 {
                     if shown[i] {
-                        items.push(quad(sides[i], rgba(colors[i])));
+                        styled_bar(&mut items, sides[i], rgba(colors[i]), styles[i]);
                     }
                 }
+            }
+            // A <summary>'s marker, not such a character in its text.
+            Paint::Text { x, y, text, font, color, node, .. }
+                if (text == "▸" || text == "▾")
+                    && !matches!(doc.nodes[node as usize].kind, simplehtml::Kind::Text(_)) =>
+            {
+                sources.push((items.len() as u32, node));
+                items.push(triangle([x, y], font.size, text == "▾", rgba(color)));
             }
             Paint::Text { x, y, w, text, font, color, letter_spacing, node } => {
                 // Layout measured the run word by word, which is what it needs:
                 // shaping the whole run again cost every line of the page on
                 // every frame of a resize, as each line's words change (#593).
-                // Its width has letter spacing after every character, which
-                // the renderer doesn't draw.
-                let w = (w - letter_spacing * text.chars().count() as f32).max(0.0);
+                // Its width has the letter spacing after every character, as
+                // the renderer draws it (tight enough, less than nothing).
+                let w = w.max(0.0);
                 let top = y - cache.baseline(fonts, &font);
-                let f = cache.font(&font);
+                let f = Font { letter_spacing, ..cache.font(&font) };
                 // Room to spare, so the renderer never wraps what was measured
                 // to fit on one line.
                 let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
                 sources.push((items.len() as u32, node));
                 items.push(Item::Text { rect, text, font: f, color: rgba(color) });
             }
-            Paint::Image { rect: r, node, .. } => items.push(match cid(node) {
-                Some(cid) => Item::Image { rect: rect(r), cid },
-                None => Item::Quad {
+            Paint::Image { rect: r, clip, radius, node, .. } => match cid(node) {
+                Some(cid) => items.push(picture(rect(r), rect(clip), &radius, cid)),
+                None if r.w.min(r.h) < SPACER => {}
+                None => items.push(Item::Quad {
                     rect: rect(r),
                     color: IMAGE_FILL,
                     border_color: IMAGE_EDGE,
                     border_width: 1.0,
                     radius: 0.0,
-                },
-            }),
+                    square: 0,
+                    exact: None,
+                    dash: Dash::Solid,
+                }),
+            },
+            Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
+                if let Some(cid) = cid(node) {
+                    background(&mut items, (rect(clip), &radius), rect(r), repeat, &cid);
+                }
+            }
+            Paint::Shadow { rect: r, radius, offset, blur, spread, color, inset } => {
+                items.extend(shadow(rect(r), &radius, offset, blur, spread, rgba(color), inset));
+            }
+            Paint::Gradient { clip, radius, shape, stops, repeating } => {
+                items.extend(gradient(rect(clip), &radius, shape, &stops, repeating));
+            }
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
         }
@@ -521,7 +1109,7 @@ pub fn lay_out_until(
         links: laid
             .links
             .into_iter()
-            .map(|l| LinkBox { link: l.link, rects: l.rects.into_iter().map(rect).collect() })
+            .map(|l| LinkBox { link: l.link, node: l.node, rects: l.rects })
             .collect(),
         anchors: laid.anchors,
         boxes,
@@ -529,14 +1117,108 @@ pub fn lay_out_until(
         truncated: laid.truncated,
         cut_offs: laid.cut_offs,
         partial: laid.partial,
+        top_layer: laid.top_layer,
+        hosts: laid.hosts,
+        dark: Default::default(),
     };
+    // What's inside a clip reaches no further than its clip (a background
+    // picture's copies run past its box).
+    let mut clips: Vec<f32> = Vec::new();
     out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
-        Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
+        Item::Clip(c) => {
+            clips.push(clips.last().map_or(c.x + c.w, |&o| o.min(c.x + c.w)));
+            r
+        }
+        Item::EndClip => {
+            clips.pop();
+            r
+        }
+        Item::Quad { rect, .. } | Item::Image { rect, .. } | Item::Gradient { rect, .. } => {
+            r.max(clips.last().map_or(rect.x + rect.w, |&c| c.min(rect.x + rect.w)))
+        }
+        // A shadow reaches past its box, and never widens the page.
+        Item::Shadow { .. } => r,
         // A run's rectangle has room to spare; its text ends a font size sooner.
         Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
-        _ => r,
     });
     out
+}
+
+/// The most copies of a background picture drawn: past this, one copy is
+/// stretched across the box instead, which for the 1-pixel strips such
+/// pictures usually are (a gradient, a rule) looks the same.
+const MOST_TILES: usize = 256;
+
+/// A box's background picture `cid`, first copy at `first`, repeated
+/// across and down as `repeat` says, all cut to `clip`. One copy that
+/// covers the box (`cover`, say) is cut to its corners too; copies aren't,
+/// as each would need its own part of the curve.
+fn background(
+    items: &mut Vec<Item>,
+    (clip, radius): (Rect, &Corners),
+    first: Rect,
+    repeat: [bool; 2],
+    cid: &str,
+) {
+    if first.w <= 0.0 || first.h <= 0.0 || clip.w <= 0.0 || clip.h <= 0.0 {
+        return;
+    }
+    // Where copies start and how many go, along one axis.
+    let span = |at: f32, size: f32, lo: f32, len: f32, repeats: bool| -> (f32, usize) {
+        if !repeats {
+            return (at, 1);
+        }
+        let start = at - ((at - lo) / size).ceil().max(0.0) * size;
+        (start, (((lo + len - start) / size).ceil().max(1.0) as usize).min(MOST_TILES + 1))
+    };
+    let (x0, nx) = span(first.x, first.w, clip.x, clip.w, repeat[0]);
+    let (y0, ny) = span(first.y, first.h, clip.y, clip.h, repeat[1]);
+    let covers = |r: Rect| {
+        r.x <= clip.x && r.y <= clip.y && r.x + r.w >= clip.x + clip.w && r.y + r.h >= clip.y + clip.h
+    };
+    if nx == 1 && ny == 1 && !radius.is_square() && covers(Rect { x: x0, y: y0, ..first }) {
+        items.push(picture(Rect { x: x0, y: y0, ..first }, clip, radius, cid.to_string()));
+        return;
+    }
+    items.push(Item::Clip(clip));
+    if nx.saturating_mul(ny) > MOST_TILES {
+        let rect = Rect {
+            x: if repeat[0] { clip.x } else { first.x },
+            y: if repeat[1] { clip.y } else { first.y },
+            w: if repeat[0] { clip.w } else { first.w },
+            h: if repeat[1] { clip.h } else { first.h },
+        };
+        items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
+    } else {
+        for j in 0..ny {
+            for i in 0..nx {
+                let rect =
+                    Rect { x: x0 + i as f32 * first.w, y: y0 + j as f32 * first.h, w: first.w, h: first.h };
+                items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
+            }
+        }
+    }
+    items.push(Item::EndClip);
+}
+
+/// The most dashes one dotted or dashed line is drawn in: past that (a
+/// line across a huge page, or dashes a fraction of a pixel long), it's
+/// drawn solid.
+const MOST_DASHES: usize = 1024;
+
+/// A dotted or dashed line: `rect` in dashes `dash` long with gaps as long,
+/// from its left edge, the last cut to fit.
+fn dashes(items: &mut Vec<Item>, r: Rect, color: Rgba, dash: f32) {
+    let quad = |rect| solid(rect, color);
+    if dash.is_nan() || dash <= 0.0 || r.w / (dash * 2.0) > MOST_DASHES as f32 {
+        items.push(quad(r));
+        return;
+    }
+    let mut x = r.x;
+    while x < r.x + r.w {
+        items.push(quad(Rect { x, w: dash.min(r.x + r.w - x), ..r }));
+        x += dash * 2.0;
+    }
 }
 
 /// A caught panic's message, for the log.
@@ -546,6 +1228,29 @@ pub fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
         .map(|s| s.to_string())
         .or_else(|| panic.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "(no message)".into())
+}
+
+/// `c` for a dark theme, as `simplehtml::theme` turns fills and text.
+fn dark_fill(c: Rgba) -> Rgba {
+    Rgba(simplehtml::theme::dark_fill(simplehtml::Rgba(c.0)).0)
+}
+
+fn dark_text(c: Rgba) -> Rgba {
+    Rgba(simplehtml::theme::dark_text(simplehtml::Rgba(c.0)).0)
+}
+
+/// Whether a page follows the theme, its colours turned dark in a dark one:
+/// a first-party page (an app's help) always does; one from outside the app
+/// does if its node says `followTheme`, as Feeds' articles do, which are
+/// mostly plain text written for any page. Mail, often styled for a white
+/// page, doesn't. This changes only colours, never what the page may do.
+pub fn follows_theme(doc: &Doc, p: &Props) -> bool {
+    doc.profile == simplehtml::Profile::FirstParty
+        || p.get("followTheme").and_then(Value::as_bool).unwrap_or(false)
+}
+
+fn is_light(c: Rgba) -> bool {
+    simplehtml::theme::is_light(simplehtml::Rgba(c.0))
 }
 
 /// What a page that couldn't be laid out says above its text.
@@ -563,152 +1268,6 @@ pub fn plain_page(doc: &Doc) -> Doc {
         esc(AS_TEXT),
         esc(&text)
     ))
-}
-
-/// `doc`'s text, its blocks on lines of their own.
-pub fn plain_text(doc: &Doc) -> String {
-    use simplehtml::Kind;
-    use simplehtml::style::Display;
-    let mut out = String::new();
-    let mut seen = vec![false; doc.nodes.len()];
-    // (node, leaving): each block opens and closes a line.
-    let mut stack = vec![(0 as simplehtml::NodeId, false)];
-    while let Some((id, leaving)) = stack.pop() {
-        let Some(n) = doc.nodes.get(id as usize) else { continue };
-        let block = || {
-            doc.sets
-                .get(n.style as usize)
-                .and_then(|set| set.first())
-                .and_then(|&s| doc.styles.get(s as usize))
-                .map(|s| {
-                    matches!(n.kind, Kind::Element | Kind::Details { .. })
-                        && !matches!(
-                            s.display,
-                            Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
-                        )
-                })
-        };
-        if leaving {
-            out.push('\n');
-            continue;
-        }
-        if std::mem::replace(&mut seen[id as usize], true) {
-            continue;
-        }
-        let hidden = doc
-            .sets
-            .get(n.style as usize)
-            .and_then(|set| set.first())
-            .and_then(|&s| doc.styles.get(s as usize))
-            .is_some_and(|s| s.display == Display::None);
-        if hidden {
-            continue;
-        }
-        match &n.kind {
-            Kind::Text(t) | Kind::Placeholder(t) => out.push_str(t),
-            Kind::Break => out.push('\n'),
-            Kind::Cell { .. } => out.push(' '),
-            _ => {}
-        }
-        if block() == Some(true) {
-            out.push('\n');
-            stack.push((id, true));
-        }
-        stack.extend(n.children.iter().rev().map(|&c| (c, false)));
-    }
-    // Lines trimmed, and no more than one blank line in a row.
-    let mut tidy = String::with_capacity(out.len());
-    let mut blank = 0;
-    for line in out.lines().map(str::trim) {
-        if line.is_empty() {
-            blank += 1;
-            if blank > 1 || tidy.is_empty() {
-                continue;
-            }
-        } else {
-            blank = 0;
-        }
-        tidy.push_str(line);
-        tidy.push('\n');
-    }
-    tidy.trim_end().to_string()
-}
-
-/// Where a page's text nodes sit, for joining runs of copied text: the block
-/// each is in, its place in the document, and where the line breaks are.
-pub struct TextFlow {
-    /// By node: the nearest block (an element not shown inline, as in
-    /// [`plain_text`]) it's in, or itself.
-    block: Vec<simplehtml::NodeId>,
-    /// By node: its place in the document, in order.
-    order: Vec<u32>,
-    /// The places of the page's `<br>`s, ascending.
-    breaks: Vec<u32>,
-}
-
-/// What goes between two runs of copied text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Join {
-    /// Nothing: the next run carries on the same line.
-    Nothing,
-    /// A space: a line wrapped, or a gap on the same line.
-    Space,
-    /// A new line: another block, or a `<br>`.
-    Line,
-}
-
-impl TextFlow {
-    /// The flow of `doc`'s text with the styles of width band `band`.
-    pub fn of(doc: &Doc, band: usize) -> TextFlow {
-        use simplehtml::Kind;
-        use simplehtml::style::Display;
-        let n = doc.nodes.len();
-        let mut flow = TextFlow { block: (0..n as u32).collect(), order: vec![0; n], breaks: Vec::new() };
-        let mut seen = vec![false; n];
-        let mut next = 0;
-        // (node, the block it's in), each node once, as the tree may not be one.
-        let mut stack = vec![(0 as simplehtml::NodeId, 0 as simplehtml::NodeId)];
-        while let Some((id, within)) = stack.pop() {
-            let Some(node) = doc.nodes.get(id as usize) else { continue };
-            if std::mem::replace(&mut seen[id as usize], true) {
-                continue;
-            }
-            flow.order[id as usize] = next;
-            next += 1;
-            let is_block = matches!(node.kind, Kind::Element | Kind::Details { .. })
-                && doc.sets.get(node.style as usize).is_some_and(|set| !set.is_empty())
-                && !matches!(
-                    doc.style(id, band).display,
-                    Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
-                );
-            let block = if is_block { id } else { within };
-            flow.block[id as usize] = block;
-            if node.kind == Kind::Break {
-                flow.breaks.push(flow.order[id as usize]);
-            }
-            stack.extend(node.children.iter().rev().map(|&c| (c, block)));
-        }
-        flow.breaks.sort_unstable();
-        flow
-    }
-
-    /// What goes between text node `a`'s run and the next run, text node
-    /// `b`'s: `same_line` when that's on the same line, to its right.
-    pub fn join(&self, a: simplehtml::NodeId, b: simplehtml::NodeId, same_line: bool) -> Join {
-        let (Some(&ba), Some(&bb)) = (self.block.get(a as usize), self.block.get(b as usize)) else {
-            return if same_line { Join::Nothing } else { Join::Line };
-        };
-        if ba != bb {
-            return Join::Line;
-        }
-        let (oa, ob) = (self.order[a as usize], self.order[b as usize]);
-        let (lo, hi) = (oa.min(ob), oa.max(ob));
-        let first_after = self.breaks.partition_point(|&o| o <= lo);
-        if self.breaks.get(first_after).is_some_and(|&o| o < hi) {
-            return Join::Line;
-        }
-        if same_line { Join::Nothing } else { Join::Space }
-    }
 }
 
 /// What a page cut short says under what it shows.
@@ -733,6 +1292,9 @@ fn cut_short_note(
         border_color: IMAGE_EDGE,
         border_width: 1.0,
         radius: 4.0,
+        square: 0,
+        exact: None,
+        dash: Dash::Solid,
     });
     let w = cache.width(fonts, CUT_SHORT, &font);
     let f = cache.font(&font);
@@ -788,24 +1350,50 @@ impl Laid {
 
     /// Shown `s` times its size: everything placed and sized by it.
     fn scale(&mut self, s: f32) {
+        self.dark = Default::default();
         let r = |r: &mut Rect| *r = Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
         for item in &mut self.items {
             match item {
-                Item::Quad { rect, border_width, radius, .. } => {
+                Item::Quad { rect, border_width, radius, exact, .. } => {
                     r(rect);
                     *border_width *= s;
                     *radius *= s;
+                    scale_exact(exact, s);
                 }
                 Item::Text { rect, font, .. } => {
                     r(rect);
                     font.size *= s;
+                    font.letter_spacing *= s;
                 }
-                Item::Image { rect, .. } | Item::Clip(rect) => r(rect),
+                Item::Image { rect, radius, .. } => {
+                    r(rect);
+                    *radius *= s;
+                }
+                Item::Gradient { rect, radius, exact, .. } => {
+                    r(rect);
+                    *radius *= s;
+                    scale_exact(exact, s);
+                }
+                Item::Shadow { rect, radius, exact, blur, inset, hole, .. } => {
+                    r(rect);
+                    if let Some(h) = hole {
+                        r(h);
+                    }
+                    *radius *= s;
+                    scale_exact(exact, s);
+                    *blur *= s;
+                    if let Some(i) = inset {
+                        *i = Inset { dx: i.dx * s, dy: i.dy * s, spread: i.spread * s };
+                    }
+                }
+                Item::Clip(rect) => r(rect),
                 Item::EndClip => {}
             }
         }
         for l in &mut self.links {
-            l.rects.iter_mut().for_each(r);
+            for b in &mut l.rects {
+                *b = hl::Rect { x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s };
+            }
         }
         for (_, y) in &mut self.anchors {
             *y *= s;
@@ -843,6 +1431,12 @@ pub fn draw(
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
+    // Pages from outside the app are written for a white page, so in a dark
+    // theme they're given one, as a browser does, unless the node asks for
+    // the page to follow the theme.
+    if !follows_theme(&laid.doc, p) && is_light(style.color) && laid.background.0[3] < 255 {
+        layer.quads.push(plain(rect, Rgba([255, 255, 255, 255]), shown));
+    }
     if laid.background.0[3] > 0 {
         layer.quads.push(plain(rect, laid.background, shown));
     }
@@ -850,7 +1444,7 @@ pub fn draw(
     for (slot, item) in laid.items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
-            Item::Quad { rect: r, color, border_color, border_width, radius } => {
+            Item::Quad { rect: r, color, border_color, border_width, radius, square, exact, dash } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -859,7 +1453,50 @@ pub fn draw(
                     border_color: *border_color,
                     border_width: *border_width,
                     radius: *radius,
+                    square: *square,
+                    corners: *exact,
+                    dash: *dash,
                     ..plain(r, *color, clip)
+                });
+            }
+            Item::Shadow { rect: r, color, radius, square, exact, blur, inset, hole } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                let quad = |clip: Rect| QuadItem {
+                    radius: *radius,
+                    square: *square,
+                    corners: *exact,
+                    blur: *blur,
+                    inset: *inset,
+                    ..plain(r, *color, clip)
+                };
+                // Around its hole, as up to four strips of the one shadow,
+                // each clipped to its part.
+                let hole = hole.map(|h| at(&h).intersect(&r)).filter(|h| !h.is_empty());
+                let Some(h) = hole else {
+                    layer.quads.push(quad(clip));
+                    continue;
+                };
+                for strip in around(r, h) {
+                    let part = strip.intersect(&clip);
+                    if !part.is_empty() {
+                        layer.quads.push(quad(part));
+                    }
+                }
+            }
+            Item::Gradient { rect: r, radius, square, exact, gradient } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                layer.quads.push(QuadItem {
+                    radius: *radius,
+                    square: *square,
+                    corners: *exact,
+                    gradient: Some(gradient.clone()),
+                    ..plain(r, Rgba::TRANSPARENT, clip)
                 });
             }
             Item::Text { rect: r, text, font, color, .. } => {
@@ -882,11 +1519,13 @@ pub fn draw(
                     runs: None,
                     stroke: None,
                     effects: None,
+                    fill: None,
                     rect: r,
                     clip,
                 });
             }
-            Item::Image { rect: r, cid } => {
+            Item::Image { rect: r, cid, radius, uv } => {
+                let thin = r.w.min(r.h) < SPACER;
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -899,10 +1538,13 @@ pub fn draw(
                         shared: None,
                         rect: r,
                         clip,
-                        radius: 0.0,
-                        uv: Rect::UNIT,
+                        radius: *radius,
+                        uv: *uv,
+                        turn: 0,
                         shader: None,
+                        group: None,
                     }),
+                    None if thin => {}
                     None => {
                         layer.quads.push(QuadItem {
                             border_color: IMAGE_EDGE,
@@ -953,6 +1595,7 @@ pub fn draw(
                                 runs: None,
                                 stroke: None,
                                 effects: None,
+                                fill: None,
                                 rect: text_rect,
                                 clip: clip.intersect(&b),
                             });
@@ -970,6 +1613,9 @@ pub fn draw(
     }
     // Selected text: over the page's own boxes, under its text. Measured for
     // this layout only (`_sel_for`), so a page laid out again drops it.
+    if p.contains_key("_found_for") {
+        draw_found(p, laid, rect, shown, style, layer);
+    }
     if p.contains_key("_sel_for") {
         draw_selection(p, laid, rect, shown, style, layer);
     }
@@ -979,7 +1625,7 @@ pub fn draw(
         && let Some(l) = laid.links.get(i as usize)
     {
         for r in &l.rects {
-            let ring = at(r).expand(2.0);
+            let ring = at(&self::rect(*r)).expand(2.0);
             layer.quads.push(QuadItem {
                 border_color: style.accent,
                 border_width: 2.0,
@@ -1000,6 +1646,31 @@ fn draw_selection(p: &Props, laid: &Laid, rect: Rect, shown: Rect, style: &Style
     let ink = style.selection.unwrap_or_else(|| style.var("selection"));
     for r in sel {
         layer.quads.push(plain(Rect { x: r.x + rect.x, y: r.y + rect.y, ..r }, ink, shown));
+    }
+}
+
+/// What find in page found in page `laid` (`_found`, measured against
+/// `_found_for` as a selection is), at `rect`: every match in the theme's
+/// `found` colour, the current one in `found-current`.
+#[cold]
+#[inline(never)]
+fn draw_found(p: &Props, laid: &Laid, rect: Rect, shown: Rect, style: &Style, layer: &mut Layer) {
+    let shape = [laid.width as f64, laid.items.len() as f64];
+    let Some(measured) = p.get("_found_for").and_then(Value::as_array) else { return };
+    if measured.len() != 2
+        || measured.iter().zip(shape).any(|(m, s)| m.as_f64().is_none_or(|m| (m - s).abs() > 0.5))
+    {
+        return;
+    }
+    let Some(found) = p.get("_found").and_then(Value::as_array) else { return };
+    let (other, current) = (style.var("found"), style.var("found-current"));
+    for r in found {
+        let n = |i: usize| r.get(i).and_then(Value::as_f64).map(|v| v as f32);
+        let (Some(x), Some(y), Some(w), Some(h)) = (n(0), n(1), n(2), n(3)) else { continue };
+        let ink = if n(4) == Some(1.0) { current } else { other };
+        layer
+            .quads
+            .push(QuadItem { radius: 2.0, ..plain(Rect { x: x + rect.x, y: y + rect.y, w, h }, ink, shown) });
     }
 }
 
@@ -1027,9 +1698,13 @@ pub fn selection(p: &Props, shape: &[f64]) -> Option<Vec<Rect>> {
 }
 
 /// The blob an html node's `images` gives for Content-ID `cid` (any case), if
-/// its pixels are ready: the desktop lists those in `_sizes`.
+/// its pixels are ready: the desktop lists those in `_sizes`, or in `_ready`
+/// if their size attributes fix their boxes (see [`fixed_pictures`]).
 fn image_blob<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
-    p.get("_sizes")?.as_object()?.get(cid)?;
+    let listed = |key: &str| p.get(key).and_then(Value::as_object).is_some_and(|m| m.contains_key(cid));
+    if !listed("_sizes") && !listed("_ready") {
+        return None;
+    }
     image_hash(p, cid)
 }
 
@@ -1060,6 +1735,9 @@ fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
         blur: 0.0,
         border_gradient: None,
         square: 0,
+        inset: None,
+        corners: None,
+        dash: crate::scene::Dash::Solid,
     }
 }
 
@@ -1069,6 +1747,324 @@ mod tests {
     use serde_json::json;
 
     use crate::scene::{ROOT, Scene};
+
+    const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
+
+    /// The GPU's quads round by one radius and mask square corners, which
+    /// says one circle exactly, or some corners square and the rest one
+    /// circle; any other corners go as they are, with the largest radius.
+    #[test]
+    fn corners_become_a_radius_and_square_corners() {
+        use simplehtml::layout::Corners;
+        assert_eq!(super::round(&Corners::SQUARE), (0.0, 0, None));
+        assert_eq!(super::round(&Corners::each([6.0; 2])), (6.0, 0, None));
+        // `0 0 8px 8px`: the top two square.
+        let bottom = Corners::new([[0.0; 2], [0.0; 2], [8.0; 2], [8.0; 2]]);
+        assert_eq!(super::round(&bottom), (8.0, 0b0011, None));
+        // An ellipse, and differing corners: exact, and the largest radius.
+        let ellipse = Corners::each([50.0, 20.0]);
+        assert_eq!(super::round(&ellipse), (50.0, 0, Some(crate::scene::Radii::new(ellipse.get()))));
+        let differing = Corners::new([[4.0; 2], [9.0; 2], [0.0; 2], [9.0; 2]]);
+        assert_eq!(super::round(&differing), (9.0, 0b0100, Some(crate::scene::Radii::new(differing.get()))));
+    }
+
+    /// A picture cut to its box is drawn as the part of it in the box, so
+    /// the image's radius rounds the box's corners.
+    #[test]
+    fn a_covered_picture_is_cropped_to_its_box_and_rounded() {
+        use simplehtml::layout::Corners;
+
+        use super::{Item, Rect, picture};
+        let boxed = Rect { x: 10.0, y: 10.0, w: 100.0, h: 100.0 };
+        let round = Corners::each([50.0; 2]);
+        // Fills its box: round, all of it.
+        let Item::Image { rect, radius, uv, .. } = picture(boxed, boxed, &round, "a".into()) else {
+            panic!()
+        };
+        assert_eq!((rect, radius, uv), (boxed, 50.0, Rect::UNIT));
+        // Covered: 200 wide, centred, so its middle half shows.
+        let wide = Rect { x: -40.0, w: 200.0, ..boxed };
+        let Item::Image { rect, radius, uv, .. } = picture(wide, boxed, &round, "a".into()) else { panic!() };
+        assert_eq!((rect, radius), (boxed, 50.0));
+        assert_eq!(uv, Rect { x: 0.25, y: 0.0, w: 0.5, h: 1.0 });
+        // Contained, smaller than its box: not round (its corners aren't the box's).
+        let small = Rect { y: 35.0, h: 50.0, ..boxed };
+        let Item::Image { rect, radius, .. } = picture(small, boxed, &round, "a".into()) else { panic!() };
+        assert_eq!((rect, radius), (small, 0.0));
+        // Some corners square: the image shader can't, so none round.
+        let top = Corners::new([[9.0; 2], [9.0; 2], [0.0; 2], [0.0; 2]]);
+        let Item::Image { radius, .. } = picture(boxed, boxed, &top, "a".into()) else { panic!() };
+        assert_eq!(radius, 0.0);
+    }
+
+    /// `box-shadow` as CSS draws it: the box moved and grown by the spread,
+    /// then by the blur radius, which its edge fades over either side.
+    #[test]
+    fn shadows_are_quads_as_the_app_ui_draws_them() {
+        use simplehtml::layout::Corners;
+
+        use super::{Item, Rect, Rgba, shadow};
+        let b = Rect { x: 10.0, y: 10.0, w: 100.0, h: 40.0 };
+        let black = Rgba([0, 0, 0, 128]);
+        let r = Corners::each([8.0; 2]);
+        let Some(Item::Shadow { rect, radius, blur, inset, .. }) =
+            shadow(b, &r, [0.0, 4.0], 12.0, 2.0, black, false)
+        else {
+            panic!()
+        };
+        assert_eq!(rect, Rect { x: -4.0, y: 0.0, w: 128.0, h: 68.0 });
+        assert_eq!((radius, blur, inset), (10.0, 12.0, None));
+        let Some(Item::Shadow { rect, blur, inset, .. }) = shadow(b, &r, [1.0, 2.0], 4.0, 3.0, black, true)
+        else {
+            panic!()
+        };
+        assert_eq!((rect, blur), (b, 4.0));
+        assert_eq!(inset, Some(super::Inset { dx: 1.0, dy: 2.0, spread: 3.0 }));
+        assert!(shadow(b, &r, [0.0; 2], 4.0, 0.0, Rgba::TRANSPARENT, false).is_none());
+    }
+
+    /// A border in dashes or dots all round is one quad the shader dashes;
+    /// one on some sides only, a quad for each side (a bar, which the
+    /// shader dashes along its length): never a quad for each dash, which
+    /// a long page's borders would make thousands of.
+    #[test]
+    fn dashed_and_dotted_borders_become_quads() {
+        use super::{Dash, Item};
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let mut laid = |css: &str| {
+            let html = format!("<body style='margin:0'><div style='width:100px;height:40px;{css}'></div>");
+            let tree = serde_json::to_value(simplehtml::normalize(&html)).unwrap();
+            let doc = super::parse(tree).unwrap();
+            super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default())
+        };
+        let borders = |l: &super::Laid| -> Vec<(super::Rect, f32, Dash)> {
+            l.items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Quad { rect, radius, dash, .. } => Some((*rect, *radius, *dash)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let all = borders(&laid("border:2px dashed #000;border-radius:6px"));
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].2, Dash::Dashed);
+        // Dotted along the top, dashed along the bottom: one bar each.
+        let mut one = |css: &str| {
+            let bars = borders(&laid(css));
+            assert_eq!(bars.len(), 1, "{css}: {bars:?}");
+            bars[0]
+        };
+        assert_eq!(
+            one("border-top:2px dotted #000"),
+            (super::Rect { x: 0.0, y: 0.0, w: 100.0, h: 2.0 }, 0.0, Dash::Dotted)
+        );
+        assert_eq!(
+            one("border-bottom:2px dashed #000"),
+            (super::Rect { x: 0.0, y: 40.0, w: 100.0, h: 2.0 }, 0.0, Dash::Dashed)
+        );
+    }
+
+    /// An outer shadow is drawn around its box, as strips, never under it:
+    /// CSS clips it there, and the box hides it anyway. An inset one is
+    /// drawn whole.
+    #[test]
+    fn outer_shadows_leave_their_box_undrawn() {
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let html = "<body style='margin:0'><div style='margin:20px;width:100px;height:40px;\
+                    border-radius:8px;box-shadow:0 4px 12px #0008'></div>\
+                    <div style='margin:20px;width:100px;height:40px;box-shadow:inset 0 0 6px #000'></div>";
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(html)).unwrap();
+        let doc = super::parse_as(tree, simplehtml::Profile::FirstParty).unwrap();
+        let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let mut layer = crate::scene::Layer::default();
+        let view = crate::scene::Rect { x: 0.0, y: 0.0, w: 300.0, h: laid.height };
+        super::draw(1, &protocol::Props::default(), Some(&laid), view, view, &style, &mut layer);
+        let (outer, inset): (Vec<_>, Vec<_>) =
+            layer.quads.iter().filter(|q| q.is_shadow()).partition(|q| q.inset.is_none());
+        assert_eq!(outer.len(), 4, "four strips");
+        assert_eq!(inset.len(), 1, "an inset shadow whole");
+        // The box, in from its sides by its radius, is in none of them.
+        let hole = super::Rect { x: 28.0, y: 28.0, w: 84.0, h: 24.0 };
+        let shadow = outer[0].rect;
+        let mut area = 0.0;
+        for q in &outer {
+            assert_eq!(q.rect, shadow, "each the whole shadow, clipped");
+            assert!(q.clip.intersect(&hole).is_empty(), "{:?} is over the box", q.clip);
+            area += q.clip.area();
+        }
+        assert_eq!(area, shadow.area() - hole.area(), "all of the shadow but the hole");
+    }
+
+    /// A gradient keeps CSS's line for its angle: stops put on it where they
+    /// fall, as fractions of the box, so the page can be zoomed.
+    #[test]
+    fn gradients_map_to_the_quads_gradients() {
+        use simplehtml::layout::{Corners, GradientShape as Hl};
+
+        use super::{GradientShape, Item, Rect, gradient};
+        use crate::scene::{Extent, Geometry, Length};
+        let b = Rect { x: 0.0, y: 0.0, w: 200.0, h: 100.0 };
+        let red = simplehtml::Rgba([255, 0, 0, 255]);
+        let blue = simplehtml::Rgba([0, 0, 255, 255]);
+        // `to bottom`, but with its line moved to start a quarter down.
+        let line = Hl::Linear { from: [100.0, 25.0], to: [100.0, 75.0] };
+        let Some(Item::Gradient { gradient: g, .. }) =
+            gradient(b, &Corners::SQUARE, line, &[(0.0, red), (1.0, blue)], false)
+        else {
+            panic!()
+        };
+        assert_eq!(g.shape, GradientShape::Linear { angle: 180.0 });
+        let at: Vec<f32> = g.stops(100.0).iter().map(|s| s.at).collect();
+        assert!((at[0] - 0.25).abs() < 1e-4 && (at[1] - 0.75).abs() < 1e-4, "{at:?}");
+        let ring = Hl::Radial { center: [50.0, 50.0], radii: [100.0, 25.0] };
+        let Some(Item::Gradient { gradient: g, .. }) =
+            gradient(b, &Corners::SQUARE, ring, &[(0.0, red), (1.0, blue)], true)
+        else {
+            panic!()
+        };
+        assert!(g.repeating);
+        let GradientShape::Radial { center, size: Extent::Lengths(x, y), circle: false } = g.shape else {
+            panic!()
+        };
+        assert_eq!(center, [Length::fraction(0.25), Length::fraction(0.5)]);
+        assert_eq!((x, y), (Length::fraction(0.5), Length::fraction(0.25)));
+        assert!(matches!(g.geometry(200.0, 100.0), Geometry::Ellipse { radii: [100.0, 25.0], .. }));
+    }
+
+    /// A background picture's copies: as many as cover the box, from where
+    /// the first goes, and one stretched copy past [`super::MOST_TILES`].
+    #[test]
+    fn background_copies_cover_the_box() {
+        use super::{Item, Rect, background};
+        let rects = |clip: Rect, first: Rect, repeat: [bool; 2]| {
+            let mut items = Vec::new();
+            background(&mut items, (clip, &simplehtml::layout::Corners::SQUARE), first, repeat, "bg");
+            assert!(matches!(items.first(), Some(Item::Clip(c)) if *c == clip));
+            assert!(matches!(items.last(), Some(Item::EndClip)));
+            items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Image { rect, .. } => Some((rect.x, rect.y, rect.w, rect.h)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let clip = Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
+        let tile = |x: f32, y: f32| Rect { x, y, w: 30.0, h: 20.0 };
+        assert_eq!(rects(clip, tile(10.0, 10.0), [false, false]), [(10.0, 10.0, 30.0, 20.0)]);
+        // Across from x = 10: one to its left starts at -20, and copies run to 100.
+        let row = rects(clip, tile(10.0, 10.0), [true, false]);
+        assert_eq!(row.iter().map(|r| r.0).collect::<Vec<_>>(), [-20.0, 10.0, 40.0, 70.0]);
+        assert_eq!(rects(clip, tile(10.0, 10.0), [true, true]).len(), 4 * 3);
+        // A 1-pixel strip across a wide box: stretched, not 2000 copies.
+        let strip = Rect { x: 0.0, y: 0.0, w: 1.0, h: 40.0 };
+        let wide = Rect { x: 0.0, y: 0.0, w: 2000.0, h: 40.0 };
+        assert_eq!(rects(wide, strip, [true, false]), [(0.0, 0.0, 2000.0, 40.0)]);
+        // Nothing for a picture of no size (not fetched yet).
+        let mut items = Vec::new();
+        let square = simplehtml::layout::Corners::SQUARE;
+        background(&mut items, (clip, &square), Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, [true, true], "bg");
+        assert!(items.is_empty());
+    }
+
+    /// Dotted and dashed lines: dashes and gaps as long, the last cut to
+    /// fit; solid past [`super::MOST_DASHES`].
+    #[test]
+    fn dashed_lines_are_drawn_in_dashes() {
+        use super::{Item, Rect, Rgba, dashes};
+        let drawn = |w: f32, dash: f32| {
+            let mut items = Vec::new();
+            dashes(&mut items, Rect { x: 10.0, y: 5.0, w, h: 1.0 }, Rgba([0, 0, 0, 255]), dash);
+            items
+                .iter()
+                .map(|i| match i {
+                    Item::Quad { rect, .. } => (rect.x, rect.w),
+                    _ => panic!("a quad"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(drawn(10.0, 3.0), [(10.0, 3.0), (16.0, 3.0)]);
+        assert_eq!(drawn(14.0, 3.0), [(10.0, 3.0), (16.0, 3.0), (22.0, 2.0)], "the last cut to fit");
+        assert_eq!(drawn(100_000.0, 1.0), [(10.0, 100_000.0)], "too many: solid");
+    }
+
+    fn scene_with_html(props: serde_json::Value) -> Scene {
+        let mut scene = Scene::new();
+        scene.apply_all([
+            SceneOp::Create { id: 2, kind: NodeKind::Html, props: props.as_object().unwrap().clone() },
+            SceneOp::Insert { parent: ROOT, child: 2, index: usize::MAX },
+        ]);
+        scene
+    }
+
+    /// What made a tree can't make it first-party: only the node can (#707).
+    #[test]
+    fn a_tree_is_first_party_only_in_a_node_that_asks_for_one() {
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(LISTING)).unwrap();
+        // Mail's node, say, given a tree that claims to be first-party.
+        let doc = super::parse(tree.clone()).unwrap();
+        assert_eq!(doc.profile, simplehtml::Profile::Untrusted);
+        assert!(!doc.first_party(0));
+        let scene = scene_with_html(json!({"doc": tree.clone()}));
+        assert_eq!(scene.html_doc(2).unwrap().profile, simplehtml::Profile::Untrusted);
+        // The help window's node.
+        let scene = scene_with_html(json!({"doc": tree.clone(), "firstParty": true}));
+        let doc = scene.html_doc(2).unwrap();
+        assert_eq!(doc.profile, simplehtml::Profile::FirstParty);
+        assert!(doc.first_party(0));
+        // Its untrusted part stays untrusted.
+        let from_dev = doc
+            .nodes
+            .iter()
+            .position(|n| matches!(&n.kind, simplehtml::Kind::Text(t) if t == "From the developer"))
+            .unwrap();
+        assert!(!doc.first_party(from_dev as simplehtml::NodeId));
+        // `firstParty` set before the doc (a help page still loading) counts too.
+        let mut scene = scene_with_html(json!({"doc": null, "firstParty": true}));
+        scene.apply(SceneOp::Set { id: 2, props: json!({"doc": tree}).as_object().unwrap().clone() });
+        assert_eq!(scene.html_doc(2).unwrap().profile, simplehtml::Profile::FirstParty);
+    }
+
+    /// A tree is a web page (flexbox, grid, positioning) only in a node that
+    /// asks for one, and asking for one never makes it first-party.
+    #[test]
+    fn a_tree_is_a_web_page_only_in_a_node_that_asks_for_one() {
+        use serde_json::Value;
+        use simplehtml::{Limits, Profile};
+        let profile = |tree: &Value, props: Value| {
+            let mut all = json!({"doc": tree});
+            all.as_object_mut().unwrap().extend(props.as_object().unwrap().clone());
+            scene_with_html(all).html_doc(2).unwrap().profile
+        };
+        let html = "<div style='display: flex'><p>a</p><p>b</p></div>";
+        let web = serde_json::to_value(simplehtml::normalize_web(html, None, &Limits::default())).unwrap();
+        assert_eq!(profile(&web, json!({})), Profile::Untrusted);
+        assert_eq!(profile(&web, json!({"webPage": true})), Profile::Web);
+        assert_eq!(profile(&web, json!({"firstParty": true})), Profile::Untrusted);
+        let own = serde_json::to_value(simplehtml::normalize_first_party(LISTING)).unwrap();
+        assert_eq!(profile(&own, json!({"webPage": true})), Profile::Untrusted);
+        // A page from outside the app wins, if a node says both.
+        assert_eq!(profile(&own, json!({"webPage": true, "firstParty": true})), Profile::Untrusted);
+        // `webPage` set before the doc (a page still loading) counts too.
+        let mut scene = scene_with_html(json!({"doc": null, "webPage": true}));
+        scene.apply(SceneOp::Set { id: 2, props: json!({"doc": web}).as_object().unwrap().clone() });
+        assert_eq!(scene.html_doc(2).unwrap().profile, Profile::Web);
+    }
+
+    /// A tree claiming first-party to get first-party limits is held to the
+    /// untrusted ones, and refused if it's bigger.
+    #[test]
+    fn a_big_tree_in_a_node_that_didnt_ask_is_refused() {
+        let rows: String = (0..12_000).map(|i| format!("<p>Entry {i}</p>")).collect();
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(&rows)).unwrap();
+        assert!(super::parse(tree.clone()).is_err());
+        assert!(super::parse_as(tree, simplehtml::Profile::FirstParty).is_ok());
+    }
 
     #[test]
     fn runs_of_text_sit_on_the_baselines_layout_gave_them() {
@@ -1106,12 +2102,49 @@ mod tests {
         assert!((12.0..20.0).contains(&b), "{b}");
     }
 
+    /// A page's words measured ahead on threads (#1038) give the layout the
+    /// same widths it would measure itself: the page comes out the same.
+    #[test]
+    fn a_page_measured_ahead_on_threads_lays_out_the_same() {
+        let path =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/html/corpus/mail/cerberus-fluid.html");
+        let doc = std::sync::Arc::new(simplehtml::normalize(&std::fs::read_to_string(path).unwrap()));
+        let mut fonts = crate::fonts::ui_only();
+        let none = |_: &str| None;
+        let usual = super::lay_out(
+            &doc,
+            600.0,
+            &none,
+            &mut fonts,
+            &mut super::Cache::default(),
+            &mut Default::default(),
+        );
+
+        let mut pool = None;
+        let mut cache = super::Cache::default();
+        let measured = cache.measure_ahead(&mut pool, &fonts, &doc, 600.0);
+        assert!(measured >= super::AHEAD_LEAST, "{measured} words");
+        assert!(pool.is_some(), "the pool is made for the first page that needs it");
+        assert_eq!(cache.measure_ahead(&mut pool, &fonts, &doc, 600.0), 0, "measured already");
+        let ahead = super::lay_out(&doc, 600.0, &none, &mut fonts, &mut cache, &mut Default::default());
+        assert_eq!(ahead.items, usual.items);
+        assert_eq!(ahead.height, usual.height);
+
+        // A small page stays on this thread.
+        let small = std::sync::Arc::new(simplehtml::normalize(
+            "<p>A few words, measured as layout asks for them.</p>",
+        ));
+        let mut pool = None;
+        assert_eq!(super::Cache::default().measure_ahead(&mut pool, &fonts, &small, 600.0), 0);
+        assert!(pool.is_none());
+    }
+
     #[test]
     fn words_measure_the_same_as_in_a_buffer() {
         // Words from the corpus, and some awkward ones: other scripts,
         // emoji, combining marks, tabs, spaces of other kinds, nothing.
         let mut words: Vec<String> = Vec::new();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../simplehtml/tests/corpus/mail");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/html/corpus/mail");
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
         files.sort();
         for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "html")).take(12) {
@@ -1144,7 +2177,17 @@ mod tests {
         let mut shaper = super::Shaper::default();
         let mut cache = super::Cache::default();
         use simplehtml::style::Family;
-        for family in [Family::Sans, Family::Serif, Family::Mono] {
+        for family in [
+            Family::Sans,
+            Family::Serif,
+            Family::Mono,
+            Family::Arial,
+            Family::Times,
+            Family::Courier,
+            Family::Georgia,
+            Family::Calibri,
+            Family::Cambria,
+        ] {
             for (size, weight, italic) in
                 [(9.0, 400, false), (16.0, 700, false), (13.5, 400, true), (31.0, 400, false)]
             {
@@ -1187,6 +2230,136 @@ mod tests {
                     super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
                 assert!(rect.w >= drawn, "{text:?} drawn {drawn} wide in {rect:?}");
             }
+        }
+    }
+
+    /// What `html` draws, 400 wide.
+    fn items(html: &str) -> Vec<super::Item> {
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let (mut fonts, mut cache) = (crate::fonts::ui_only(), super::Cache::default());
+        super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default()).items
+    }
+
+    #[test]
+    fn a_button_padded_by_its_border_has_round_corners() {
+        // Its sides aren't as wide as each other, and square bars for them
+        // covered the round fill (#534).
+        let button = |fill: &str| {
+            items(&format!(
+                "<body style='margin:0'><a style='display:inline-block;border-radius:6px;background:{fill};\
+                 border:solid #3869d4;border-width:10px 18px'>Go</a></body>"
+            ))
+        };
+        let quads =
+            |items: &[super::Item]| items.iter().filter(|i| matches!(i, super::Item::Quad { .. })).count();
+        let one = button("#3869d4");
+        assert_eq!(quads(&one), 1, "{one:?}");
+        assert!(matches!(one[0], super::Item::Quad { radius: 6.0, square: 0, .. }));
+        assert_eq!(quads(&button("#ffffff")), 5, "its border shows on another colour");
+    }
+
+    #[test]
+    fn a_missing_picture_draws_a_box_unless_its_a_spacer() {
+        // Hacker News indents replies with pictures 1 px high.
+        // Both one that names no picture and one whose picture hasn't come.
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let boxes = |img: &str| {
+            let doc = super::parse(serde_json::to_value(simplehtml::normalize(img)).unwrap()).unwrap();
+            let (mut fonts, mut cache) = (crate::fonts::ui_only(), super::Cache::default());
+            let laid =
+                super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+            let mut layer = crate::scene::Layer::default();
+            let view = crate::scene::Rect { x: 0.0, y: 0.0, w: 400.0, h: 400.0 };
+            super::draw(1, &protocol::Props::default(), Some(&laid), view, view, &style, &mut layer);
+            layer.quads.len()
+        };
+        for src in ["", "src='https://a.example/s.gif'"] {
+            assert_eq!(boxes(&format!("<img {src} width=40 height=30>")), 1, "{src}");
+            assert_eq!(boxes(&format!("<img {src} width=40 height=1>")), 0, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_box_over_two_lines_is_round_at_its_two_ends() {
+        let items = items(
+            "<body style='margin:0;width:200px'><span style='border:2px solid #d0342c;border-radius:8px'>\
+             a marked part that goes on over the end of the line</span></body>",
+        );
+        let parts: Vec<_> = items
+            .windows(3)
+            .filter_map(|w| match w {
+                [
+                    super::Item::Clip(c),
+                    super::Item::Quad { rect, border_width, square, .. },
+                    super::Item::EndClip,
+                ] => Some((*c, *rect, *border_width, *square)),
+                _ => None,
+            })
+            .collect();
+        assert!(parts.len() >= 2, "{items:?}");
+        let (first, last) = (parts[0], parts[parts.len() - 1]);
+        // Its open side is past the cut, and the other isn't.
+        assert!(first.1.x == first.0.x && first.1.x + first.1.w > first.0.x + first.0.w + first.2);
+        assert!(last.1.x < last.0.x - last.2 && last.1.x + last.1.w == last.0.x + last.0.w);
+        assert_eq!((first.3, last.3), (0b0110, 0b1001), "square where it goes on");
+    }
+
+    #[test]
+    fn a_summarys_marker_is_a_triangle_a_font_has() {
+        let html = "<body style='margin:0;font:20px/30px Arial'><details open><summary>A</summary>▸</details>\
+                    <details><summary>B</summary></details></body>";
+        let mut fonts = crate::fonts::ui_only();
+        let texts: Vec<_> = items(html)
+            .into_iter()
+            .filter_map(|i| match i {
+                super::Item::Text { rect, text, font, .. } => Some((rect, text, font)),
+                _ => None,
+            })
+            .collect();
+        let names: Vec<_> = texts.iter().map(|t| t.1.as_str()).collect();
+        assert_eq!(names, ["▼", "A", "▸", "▶", "B"], "one in the page's text is left as it is");
+        for (rect, text, font) in [&texts[0], &texts[3]] {
+            let line = super::line(&mut fonts, text, font);
+            let run = line.layout_runs().next().unwrap();
+            let glyph = run.glyphs[0].physical((0.0, 0.0), 1.0).cache_key;
+            let at = glyphon::SwashCache::new().get_image_uncached(&mut fonts, glyph).unwrap().placement;
+            assert_ne!(glyph.glyph_id, 0, "{text} is in the font");
+            // Within a pixel of 0.66 em (13 px), from the left, its middle on
+            // the line's: a third of an em above the baseline, near 15.
+            assert!((rect.x + at.left as f32).abs() <= 1.0, "{text} starts at {}", rect.x + at.left as f32);
+            assert!((11..=14).contains(&at.width), "{text} is {} wide", at.width);
+            let middle = rect.y + run.line_y - at.top as f32 + at.height as f32 / 2.0;
+            let line_top = if *text == "▼" { 0.0 } else { 60.0 };
+            assert!((middle - line_top - 15.0).abs() <= 2.0, "{text}'s middle is at {middle}");
+        }
+    }
+
+    #[test]
+    fn letter_spacing_is_drawn_as_wide_as_layout_measured_it() {
+        // Layout left room for it, and the renderer drew the letters close
+        // together at the room's start (#534).
+        let html = "<body style='margin:0'><p style='letter-spacing:3px'>Loose letters</p>\
+                    <p style='letter-spacing:-1px'>Tight letters</p><p>Letters</p>\
+                    <table width='600'><tr><td>Wide</td></tr></table></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        for (view, zoom) in [(600.0, 1.0), (450.0, 0.75)] {
+            let laid = super::lay_out(&doc, view, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+            let spacing: Vec<f32> = laid
+                .items
+                .iter()
+                .filter_map(|i| {
+                    let super::Item::Text { rect, text, font, .. } = i else { return None };
+                    let drawn =
+                        super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).sum::<f32>();
+                    let room = rect.w - font.size;
+                    assert!((drawn - room).abs() < 0.5, "{text:?} drawn {drawn} wide, laid out {room}");
+                    Some(font.letter_spacing)
+                })
+                .collect();
+            assert_eq!(spacing, [3.0 * zoom, -zoom, 0.0, 0.0], "in a view {view} wide");
         }
     }
 
@@ -1298,19 +2471,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pages_text_has_its_blocks_on_lines_of_their_own() {
-        let doc = simplehtml::normalize(
-            "<h1>Sale</h1><p>Everything <b>must</b> go.<br>Today only.</p>\
-             <table><tr><td>Shoes</td><td>$5</td></tr></table><p style='display: none'>hidden</p>",
-        );
-        assert_eq!(super::plain_text(&doc), "Sale\n\nEverything must go.\nToday only.\n\nShoes $5");
-        // A tree that isn't sound gives what it can, without panicking.
-        let mut bad = doc.clone();
-        bad.nodes[0].children.extend([0, 9999]);
-        assert!(super::plain_text(&bad).starts_with("Sale"));
-    }
-
-    #[test]
     fn a_page_cut_short_says_so_under_what_it_shows() {
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
@@ -1386,7 +2546,7 @@ mod tests {
     fn corpus_pictures() {
         let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
         std::fs::create_dir_all(&out).unwrap();
-        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../simplehtml/tests/corpus");
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/corpus");
         for name in ["mail/newsletter", "mail/reply", "help/sample"] {
             let html = std::fs::read_to_string(corpus.join(format!("{name}.html"))).unwrap();
             for width in [360u32, 640] {

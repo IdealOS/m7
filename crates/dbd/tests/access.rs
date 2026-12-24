@@ -114,18 +114,23 @@ async fn an_app_without_grants_gets_permission_denied() {
         call(&app, "splice", json!({"id": note.id, "path": "title", "at": 0, "delete": 0, "insert": "x"}))
             .await
     ));
-    assert!(denied(call(&app, "snapshots", Value::Null).await));
+    assert!(denied(call(&app, "restore_points", Value::Null).await));
     assert!(call(&app, "compact", Value::Null).await.is_err(), "only the system compacts");
     assert!(denied(call(&app, "trim", json!({"type": "Note"})).await), "trims");
     assert!(denied(call(&app, "vacuum", Value::Null).await), "or vacuums");
+    assert!(denied(call(&app, "bodies", json!({"apart": true})).await), "or moves bodies");
     for m in ["sync_types", "sync_outgoing", "sync_sent", "sync_import", "set_sync_types"] {
         assert!(denied(call(&app, m, json!({})).await), "nor syncs: {m}");
     }
     assert!(denied(call(&app, "pin", json!({"id": note.id, "change_set": 1})).await));
     assert!(query(&app, json!({"type": "Note"})).await.is_empty(), "queries see nothing");
-    let hits: DocsResult =
+    let hits: protocol::db::SearchResult =
         serde_json::from_value(call(&app, "search", json!({"text": "private"})).await.unwrap()).unwrap();
     assert!(hits.docs.is_empty(), "nor does search");
+    let found = call(&app, "find", json!({"text": "priv"})).await.unwrap();
+    assert_eq!(found["hits"], json!([]), "nor find");
+    let found = call(&tool, "find", json!({"text": "priv"})).await.unwrap();
+    assert_eq!(found["hits"][0]["id"], json!(note.id), "which the system's find sees");
     // An app can't pretend to be another.
     assert!(denied(call(&app, "get", json!({"id": note.id, "as": "org.example.other"})).await));
     assert_eq!(call(&app, "schemas", Value::Null).await.map(|_| ()), Ok(()));
@@ -249,6 +254,40 @@ async fn blobs_are_readable_through_a_readable_document() {
 }
 
 #[tokio::test]
+async fn an_app_erases_only_what_it_may_delete() {
+    let s = Setup::start("erase").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.music").await;
+    let erase = |ids: Vec<&String>| call(&app, "erase", json!({"ids": ids}));
+    let song = create(&tool, "Song", json!({"title": "one"})).await.unwrap().id;
+    let mine = create(&tool, "Song", json!({"title": "two", "mood": "mine"})).await.unwrap().id;
+    assert!(denied(erase(vec![&song]).await));
+    assert!(denied(call(&app, "erase", json!({"ids": [song], "dry_run": true})).await), "nor ask its size");
+    s.grant(&[("org.example.music", Rule::data("Song", &[Access::Read]))]).await;
+    assert!(denied(erase(vec![&song]).await), "reading isn't enough");
+
+    let mut some = Rule::data("Song", &[Access::Write]);
+    let Rule::Data(rule) = &mut some else { panic!("a data rule") };
+    rule.filter = json!({"mood": "mine"}).as_object().unwrap().clone();
+    s.grant(&[("org.example.music", some)]).await;
+    assert!(denied(erase(vec![&mine, &song]).await), "all of them or none");
+    assert!(call(&tool, "get", json!({"id": mine})).await.is_ok());
+    assert_eq!(erase(vec![&mine]).await.unwrap()["docs"], 1);
+    // Whether a deleted one matched the filter, nobody can say.
+    call(&tool, "delete", json!({"id": song})).await.unwrap();
+    assert!(denied(erase(vec![&song]).await));
+
+    s.grant(&[("org.example.music", Rule::data("Song", &[Access::Write, Access::Create]))]).await;
+    assert_eq!(erase(vec![&song]).await.unwrap()["docs"], 1);
+    let own = create(&app, "Song", json!({"title": "three"})).await.unwrap().id;
+    call(&app, "delete", json!({"id": own})).await.unwrap();
+    s.grant(&[]).await;
+    assert_eq!(erase(vec![&own]).await.unwrap()["docs"], 1, "one it made, deleted already");
+    let e = call(&tool, "erase", json!({"ids": [own], "view_as": "org.example.music"})).await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+}
+
+#[tokio::test]
 async fn cached_blobs_are_readable_through_their_document_and_cleared_by_settings() {
     use std::io::Write;
     let s = Setup::start("cache").await;
@@ -358,18 +397,15 @@ async fn types_counts_only_what_an_app_may_read_and_stats_need_storage() {
     assert!(denied(create(&browser, "Note", json!({})).await.map(|_| Value::Null)), "but writes none");
 
     assert!(denied(browser.request(SERVICE, "stats", Value::Null).await));
-    assert!(denied(browser.request(SERVICE, "snapshots", Value::Null).await));
+    assert!(denied(browser.request(SERVICE, "restore_points", Value::Null).await));
     s.grant(&[("org.example.browser", Rule::capability("storage"))]).await;
     let stats = browser.request(SERVICE, "stats", Value::Null).await.unwrap();
     assert_eq!((stats["docs"].as_u64(), stats["types"].as_u64()), (Some(3), Some(2)));
     assert!(stats["db_bytes"].as_u64().unwrap() > 0);
-    browser.request(SERVICE, "snapshot", Value::Null).await.unwrap();
-    let snapshots = browser.request(SERVICE, "snapshots", Value::Null).await.unwrap();
-    assert!(
-        !snapshots["snapshots"].as_array().unwrap().is_empty(),
-        "the one it took (dbd takes one at startup too)"
-    );
-    assert!(denied(browser.request(SERVICE, "restore", json!({"name": "x"})).await), "never restore");
+    browser.request(SERVICE, "take_restore_point", Value::Null).await.unwrap();
+    let points = browser.request(SERVICE, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(points["points"].as_array().unwrap().len(), 1, "the one it took");
+    assert!(denied(browser.request(SERVICE, "go_back", json!({"taken": 1})).await), "never goes back");
 }
 
 #[tokio::test]
@@ -471,4 +507,32 @@ async fn a_view_as_live_query_follows_the_app_and_ends_without_inspect_data() {
     let q = json!({"type": "Note", "view_as": "org.example.notes"});
     let mut again = inspector.request_stream(SERVICE, "watch", q).await.unwrap();
     assert!(matches!(again.next().await, Some(Err(e)) if e.code() == PERMISSION_DENIED));
+}
+
+#[tokio::test]
+async fn sql_reads_only_views_of_types_an_app_reads_all_of() {
+    let s = Setup::start("sql").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.asker").await;
+    let mail = json!({"from": {"address": "a@example.com"}, "subject": "Hi", "date": 0, "labels": ["INBOX"]});
+    create(&tool, "Email", mail).await.unwrap();
+    let sql = |q: &str| json!({"sql": q});
+
+    // Without a grant it reads none.
+    assert!(call(&app, "sql", sql("SELECT subject FROM emails")).await.is_err());
+    // A grant with a filter isn't enough: the view isn't filtered.
+    let some = Rule::Data(perm::DataRule {
+        doc_type: "Email".into(),
+        access: vec![Access::Read],
+        filter: serde_json::from_value(json!({"subject": "Hi"})).unwrap(),
+    });
+    s.grant(&[("org.example.asker", some)]).await;
+    assert!(call(&app, "sql", sql("SELECT subject FROM emails")).await.is_err());
+    // All of them is.
+    s.grant(&[("org.example.asker", Rule::data("Email", &[Access::Read]))]).await;
+    let found = call(&app, "sql", sql("SELECT subject FROM emails")).await.unwrap();
+    assert_eq!(found, json!({"columns": ["subject"], "rows": [["Hi"]], "truncated": false}));
+    assert!(call(&app, "sql", sql("SELECT title FROM tracks")).await.is_err(), "only those types");
+    // A service reads them all.
+    assert!(call(&tool, "sql", sql("SELECT count(*) FROM tracks")).await.is_ok());
 }

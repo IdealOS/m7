@@ -17,9 +17,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{OptionalExtension, params};
 
-use crate::refs::valid_hash;
+use crate::refs::{self, valid_hash};
 use crate::sha256::Sha256;
-use crate::{Error, Result, Store, now_ms};
+use crate::{Error, Result, Store, now_ms, write_tx};
 
 /// Largest blob the store takes.
 pub const MAX_BLOB_BYTES: u64 = protocol::db::MAX_BLOB_BYTES;
@@ -38,6 +38,8 @@ pub struct BlobInfo {
 /// The directory blob files live in.
 pub struct Blobs {
     dir: PathBuf,
+    /// Files up to this many bytes aren't waited for to reach the disk.
+    unflushed: u64,
 }
 
 impl Blobs {
@@ -53,7 +55,14 @@ impl Blobs {
                 std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
             }
         }
-        Ok(Blobs { dir })
+        Ok(Blobs { dir, unflushed: 0 })
+    }
+
+    /// A store of blobs that can be had again from elsewhere. Those of at most `small`
+    /// bytes don't wait to reach the disk, which takes far longer than writing them; a
+    /// power cut may then leave one damaged, so check it before using it.
+    pub fn cache(dir: impl Into<PathBuf>, small: u64) -> Result<Blobs> {
+        Ok(Blobs { unflushed: small, ..Blobs::new(dir)? })
     }
 
     pub fn dir(&self) -> &Path {
@@ -96,7 +105,9 @@ impl Blobs {
             hasher.update(&buf[..n]);
             file.write_all(&buf[..n]).map_err(|e| io(tmp, e))?;
         }
-        file.sync_all().map_err(|e| io(tmp, e))?;
+        if self.unflushed == 0 || size > self.unflushed {
+            file.sync_all().map_err(|e| io(tmp, e))?;
+        }
         drop(file);
         let hash = hasher.hex();
         let path = self.path(&hash)?;
@@ -111,8 +122,8 @@ impl Blobs {
         Ok((hash, size))
     }
 
-    /// Delete blob `hash`'s file, if it's there. Only history compaction does this,
-    /// once the database has forgotten the blob.
+    /// Delete blob `hash`'s file, if it's there. Only history compaction and
+    /// erasing documents do this, once the database has forgotten the blob.
     pub fn remove(&self, hash: &str) -> Result<()> {
         let path = self.path(hash)?;
         match std::fs::remove_file(&path) {
@@ -169,10 +180,13 @@ impl Store {
         if !valid_hash(hash) {
             return Err(Error::Invalid(format!("not a blob hash: {hash:?}")));
         }
-        self.conn.execute(
+        let tx = write_tx(&mut self.conn)?;
+        tx.execute(
             "INSERT INTO blobs (hash, size, created) VALUES (?1, ?2, ?3) ON CONFLICT (hash) DO NOTHING",
             params![hash, size as i64, now_ms()],
         )?;
+        refs::arrived(&tx, hash)?;
+        tx.commit()?;
         self.blob_info(hash)
     }
 

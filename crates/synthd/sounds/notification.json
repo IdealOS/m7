@@ -1,0 +1,12 @@
+{
+  "melody": {
+    "voice": [
+      {"node": "oscillator", "type": "sine", "frequency": 440},
+      {"node": "gain", "gain": 0.35, "envelope": {"attack": 0.005, "decay": 0.25, "sustain": 0.0, "release": 0.05}}
+    ],
+    "notes": [
+      {"note": "E6", "start": 0, "length": 0.05},
+      {"note": "B5", "start": 0.12, "length": 0.05, "velocity": 0.8}
+    ]
+  }
+}

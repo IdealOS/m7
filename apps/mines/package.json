@@ -1,0 +1,49 @@
+{
+  "name": "@idealos/app-mines",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.mines",
+    "name": "Mines",
+    "category": "Games",
+    "autostart": false,
+    "permissions": [
+      {
+        "type": "MinesGame",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      },
+      {
+        "type": "MinesStats",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      },
+      {
+        "type": "Setting",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ],
+        "filter": {
+          "key": "mines.undo"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "draw": "node tools/draw-creatures.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

@@ -9,7 +9,8 @@
 // collect prints one record, a line of JSON, for REV (default HEAD). The source
 // numbers come from REV's tree in git, so nothing is checked out or built, and an
 // old commit measures the same today as it did then. --bundles adds the size of
-// each built app (apps/*/dist/app.js, from `node tools/build-app.ts apps/*/`),
+// each built app (apps/*/dist/sources.json, from `node tools/build-app.ts apps/*/`;
+// apps/*/dist/app.js, the esbuild bundle, for commits from before apps ran from their sources),
 // --bins DIR the size of each program in DIR (target/release; --bin-names keeps
 // only those named), and KEY=VALUE any other number.
 //
@@ -187,13 +188,14 @@ export function sourceMetrics(rev: string): Metrics {
   return m;
 }
 
-/** The size of each app's built bundle, apps/<name>/dist/app.js. */
+/** The size of each app's built code: apps/<name>/dist/sources.json (or
+ * app.wasm), or the bundle (dist/app.js) older commits built. */
 export function bundleMetrics(appsDir = join(REPO, "apps")): Metrics {
   const m: Metrics = {};
   let total = 0;
   for (const name of readdirSync(appsDir).sort()) {
-    const f = join(appsDir, name, "dist", "app.js");
-    if (!existsSync(f)) continue;
+    const f = ["sources.json", "app.wasm", "app.js"].map((file) => join(appsDir, name, "dist", file)).find((p) => existsSync(p));
+    if (f === undefined) continue;
     const size = statSync(f).size;
     m[`bundle.${name}_bytes`] = size;
     total += size;

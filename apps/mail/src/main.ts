@@ -1,8 +1,10 @@
 // Mail: the account maild keeps in sync, read from the database.
 //
-// Mailboxes down the left (Gmail's own and the user's labels, with unread
-// counts), the threads of the one chosen in the middle (newest first, live), and
-// the thread opened on the right, each message in full. The app needs only the
+// A toolbar along the top; mailboxes down the left (Gmail's own and the user's
+// labels, with unread counts; the toolbar hides them), the threads of the one
+// chosen in the middle (newest first, live), and the thread opened on the
+// right, each message in full. Messages are written in windows of their own
+// (compose.ts). The app needs only the
 // database: maild syncs whether it's open or not, and says what it's doing in
 // the MailAccount document. Changes are changes to documents: reading,
 // archiving, starring and trashing set a thread's emails' labels (marked
@@ -16,15 +18,21 @@ import {
   db,
   each,
   effect,
+  findAction,
+  group,
   hstack,
   html,
   icon,
   label,
   listStatus,
   memo,
+  menu,
   onCleanup,
   openHelp,
+  opens,
   openWindow,
+  printing,
+  request,
   progressBar,
   rect,
   requestWithProgress,
@@ -32,23 +40,40 @@ import {
   setClipboard,
   signal,
   split,
+  stored,
   stream,
+  textControl,
   textField,
+  toolbar,
+  untrack,
   virtualList,
   vstack,
   type MailStatus,
   type Progress,
   type UiNode,
+  type AppAction,
+  type MenuItem,
 } from "@idealos/sdk";
-import { composer } from "./compose.ts";
+import { openComposer } from "./compose.ts";
+import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";
+import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
+  boxFor,
+  CATEGORY_NAMES,
+  classifyFailure,
+  classifyParams,
+  summarizeParams,
+  openFailure,
+  opensInReader,
+  summaryFailure,
   dateText,
   emailOf,
   forwardDraft,
   fullDate,
   hasWebPictures,
   htmlImages,
+  htmlKey,
   inMailbox,
   labelBoxes,
   linkAction,
@@ -57,15 +82,19 @@ import {
   matches,
   moveToLabel,
   newDraft,
+  nextTextScale,
   outboxEmail,
+  printPage,
   relabeled,
+  refusedText,
   replyDraft,
   sizeText,
   statusText,
   storageText,
-  threadOf,
+  textScaleFrom,
+  threadReader,
   toggleLabel,
-  unreadIn,
+  unreadCounts,
   who,
   words,
   type Draft,
@@ -92,10 +121,33 @@ const READER_FIELDS = [
   "sendError",
   "showWebImages",
   "webImages",
+  "category",
+  "invite",
 ];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
-await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
+/** How tall the notice that something was archived is, and how long it takes
+ * to slide in or out. */
+const NOTICE = 48;
+/** It's as wide as what it says, up to this: a long subject is cut short. */
+const NOTICE_WIDTH = 330;
+const SLIDE = 180;
+/** A message's own text, before the text size the user chose. */
+const TEXT = 14;
+/** Mail shorter than this (in characters) is quicker to read than to summarize. */
+const SUMMARIZE_FROM_CHARS = 600;
+
+const NEW_MAIL = "New Mail";
+const BIGGER = "Bigger Text";
+const SMALLER = "Smaller Text";
+const NORMAL = "Normal Text Size";
+const HELP = "Help";
+const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
+const MENU: MenuItem[] = ["new-document", "find", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "mail.help"].map((action) => ({ action }));
+/** What Mail does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
+
+await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, actions: () => actions() }, () => {
   const threadDocs = db.live({ type: "Thread", orderBy: [["date", "desc"]], limit: 10_000 });
   const labelDocs = db.live({ type: "Label", limit: 500 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -108,12 +160,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const [boxKey, setBoxKey] = signal("INBOX");
   const [search, setSearch] = signal("");
   const [openId, setOpenId] = signal<string | null>(null);
-  const [draft, setDraft] = signal<Draft | null>(null);
   /** A web link followed in an email, shown to copy: Mail can't open it yet. */
   const [webLink, setWebLink] = signal<string | null>(null);
   const followLink = (href: string) => {
     const action = linkAction(href);
-    if (action?.kind === "compose") setDraft(action.draft);
+    if (action?.kind === "compose") write(action.draft);
     else if (action?.kind === "show") setWebLink(action.href);
   };
   const [problem, setProblem] = signal("");
@@ -124,6 +175,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   /** A live query that ended in an error, such as one too big to send. */
   const loaded = () => loadProblem([threadDocs.error(), labelDocs.error(), accountDocs.error()]);
   const account = () => accountDocs()[0];
+  // Gmail refused a change made since this window opened: maild put it back.
+  const [refusedSince, setRefusedSince] = signal(Date.now());
+  const refused = () => refusedText(account(), refusedSince());
   // How far a sync has got: maild tells it as it goes (it isn't kept in the account).
   const [syncProgress, setSyncProgress] = signal<Progress | null>(null);
   onCleanup(
@@ -136,7 +190,23 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
   );
   const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
-  const threads = memo(() => threadDocs().map(threadOf));
+  // The address mail is sent from, kept for a message still being written
+  // after this window closes.
+  let from = "";
+  effect(() => {
+    from = me();
+  });
+  // What's been archived, deleted or read here shows at once, ahead of the
+  // threads in the database (see pending.ts).
+  const threadOf = threadReader();
+  const saved = memo(() => threadDocs().map(threadOf));
+  const [pending, setPending] = signal<Changes>(new Map());
+  const threads = memo(() => withChanges(saved(), pending()));
+  const settle = () => setPending((all) => waiting(all, untrack(saved), Date.now()));
+  effect(() => {
+    saved();
+    untrack(settle);
+  });
   const userBoxes = memo(() => labelBoxes(labelDocs()));
   const boxes = memo((): Mailbox[] => [...MAILBOXES, ...userBoxes()]);
   const box = () => boxes().find((b) => b.key === boxKey()) ?? MAILBOXES[0];
@@ -144,17 +214,32 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const ws = words(search());
     return threads().filter((t) => inMailbox(t, box()) && matches(t, ws));
   });
-  const opened = () => threads().find((t) => t.id === openId()) ?? null;
+  // Memos, as many labels and buttons read these: there can be 10,000 threads.
+  const opened = memo(() => {
+    const id = openId();
+    return id === null ? null : (threads().find((t) => t.id === id) ?? null);
+  });
+  const unread = memo(() => unreadCounts(threads(), boxes()));
   const labelName = (id: string) => userBoxes().find((b) => b.key === id)?.name;
 
   /** Change thread `t`'s labels: each of its emails', marked pending for maild
    * to tell Gmail. A failure shows above the threads. */
   const change = (t: Thread, add: string[], remove: string[]): Promise<string[]> => {
-    setProblem("");
+    batch(() => {
+      setProblem("");
+      setRefusedSince(Date.now());
+      setPending((all) => changed(all, t.threadId, add, remove, Date.now()));
+    });
+    setTimeout(settle, WAIT + 100);
     return db
       .query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
       .then((docs) => relabel(docs.filter((d) => !emailOf(d).outbox), add, remove))
+      .then((ids) => {
+        if (ids.length === 0) setPending((all) => dropped(all, t.threadId));
+        return ids;
+      })
       .catch((e: Error) => {
+        setPending((all) => dropped(all, t.threadId));
         setProblem(e.message);
         return [];
       });
@@ -175,12 +260,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   // Archive and Trash can be undone for a while, as in Gmail: the undo puts
   // back what they changed, on the emails they changed.
   const [undo, setUndo] = signal<{ text: string; thread: Thread; emails: string[]; add: string[]; remove: string[] } | null>(null);
+  // What the notice says, kept while it slides away.
+  const [undoText, setUndoText] = signal("");
   let undoTimer = -1;
   onCleanup(() => clearTimeout(undoTimer));
   const offerUndo = (text: string, thread: Thread, add: string[], remove: string[], emails: string[]) => {
     clearTimeout(undoTimer);
     if (emails.length === 0) return;
-    setUndo({ text, thread, emails, add, remove });
+    batch(() => {
+      setUndoText(text);
+      setUndo({ text, thread, emails, add, remove });
+    });
     undoTimer = setTimeout(() => setUndo(null), 10_000);
   };
   const undoIt = () => {
@@ -188,14 +278,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     if (!u) return;
     setUndo(null);
     clearTimeout(undoTimer);
+    setPending((all) => changed(all, u.thread.threadId, u.remove, u.add, Date.now()));
+    setTimeout(settle, WAIT + 100);
     db.query({ type: "Email", where: { $id: u.emails }, limit: 500, fields: ["labels"] })
       .then((docs) => relabel(docs, u.remove, u.add))
       .then(() => setOpenId(u.thread.id))
-      .catch((e: Error) => setProblem(e.message));
+      .catch((e: Error) => {
+        setPending((all) => dropped(all, u.thread.threadId));
+        setProblem(e.message);
+      });
   };
   /** Put draft `d` in the outbox. */
   const send = async (d: Draft): Promise<string> => {
-    const ready = outboxEmail(d, me(), Date.now(), `outbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const ready = outboxEmail(d, from, Date.now(), `outbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     if ("problem" in ready) return ready.problem;
     try {
       await db.put("Email", ready.data);
@@ -205,11 +300,43 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     }
   };
 
-  /** Open thread `t`, reading it. */
-  const open = (t: Thread | undefined) => {
-    setOpenId(t?.id ?? null);
-    if (t && t.unread > 0) change(t, [], ["UNREAD"]);
+  /** Write message `d`, in a window of its own. */
+  const write = (d: Draft) => void openComposer({ draft: d, send, another: () => write(newDraft()) });
+
+  // How the window is set up, kept between runs.
+  const sidebarStore = stored("mail.sidebar", (v) => v !== false);
+  const textStore = stored("mail.textSize", textScaleFrom);
+  const [sidebarNow, setSidebarNow] = signal<boolean | null>(null);
+  const [textNow, setTextNow] = signal<number | null>(null);
+  const showSidebar = () => sidebarNow() ?? sidebarStore.value();
+  const textScale = () => textNow() ?? textStore.value();
+  const toggleSidebar = () => {
+    const show = !showSidebar();
+    setSidebarNow(show);
+    sidebarStore.save(show);
   };
+  const setTextScale = (scale: number) => {
+    setTextNow(scale);
+    textStore.save(scale);
+  };
+  const help = () => void openHelp({ title: "Mail Help" });
+  const zoom = (item: string) => setTextScale(item === NORMAL ? 1 : nextTextScale(textScale(), item === BIGGER ? 1 : -1));
+
+  const bar = toolbar(
+    { gap: 8, padding: [6, 10], align: "center" },
+    button({ icon: "panel-left", class: () => (showSidebar() ? "on" : ""), onClick: toggleSidebar }),
+    button({ icon: "square-pen", label: NEW_MAIL, class: "primary", onClick: () => write(newDraft()) }),
+    label({ text: "", grow: 1 }),
+    menu({ icon: "a-large-small", options: TEXT_MENU, onChoose: zoom }),
+    button({ icon: "circle-help", label: HELP, onClick: help }),
+  );
+
+  /** Open thread `t`, reading it. */
+  const open = (t: Thread | undefined) =>
+    batch(() => {
+      setOpenId(t?.id ?? null);
+      if (t && t.unread > 0) change(t, [], ["UNREAD"]);
+    });
   /** After a thread leaves the list (archived, trashed), open the one after it. */
   const moveOn = (t: Thread) => {
     const list = shown();
@@ -217,14 +344,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const next = list[i + 1] ?? list[i - 1];
     open(next && next.id !== t.id ? next : undefined);
   };
+  /** Change thread `t`'s labels so that it leaves the list, and open the one
+   * after it: at one go, so the list is worked out once. */
+  const takeOut = (t: Thread, add: string[], remove: string[]): Promise<string[]> =>
+    batch(() => {
+      moveOn(t);
+      return change(t, add, remove);
+    });
   const subjectOf = (t: Thread) => t.subject || "(no subject)";
   const archive = (t: Thread) => {
-    moveOn(t);
-    void change(t, [], ["INBOX"]).then((emails) => offerUndo(`Archived “${subjectOf(t)}”.`, t, [], ["INBOX"], emails));
+    void takeOut(t, [], ["INBOX"]).then((emails) => offerUndo(`Archived “${subjectOf(t)}”.`, t, [], ["INBOX"], emails));
   };
   const trash = (t: Thread) => {
-    moveOn(t);
-    void change(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
+    void takeOut(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
   };
   const [picking, setPicking] = signal<Picking | null>(null);
   const labelAs = (t: Thread, id: string) => {
@@ -234,9 +366,36 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const moveTo = (t: Thread, id: string) => {
     const name = userBoxes().find((b) => b.key === id)?.name ?? id;
     const c = moveToLabel(id);
-    moveOn(t);
-    void change(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
+    void takeOut(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
   };
+  // An email opened in Mail from elsewhere (the Database's Open with): its
+  // thread opens, in a mailbox that has it, once the threads are loaded.
+  const [wanted, setWanted] = signal<string | null>(null);
+  onCleanup(
+    opens.onOpen((id) => {
+      db.get(id).then(
+        (d) => {
+          const threadId = emailOf(d).threadId;
+          if (threadId) setWanted(threadId);
+          else setProblem("That email isn't in a thread yet: it may still be waiting to be sent.");
+        },
+        (e: Error) => setProblem(e.message),
+      );
+    }),
+  );
+  effect(() => {
+    const w = wanted();
+    const t = w ? threads().find((x) => x.threadId === w) : undefined;
+    if (!t) return;
+    untrack(() => {
+      batch(() => {
+        setWanted(null);
+        setSearch("");
+        setBoxKey(boxFor(t, box(), boxes()).key);
+      });
+      open(t);
+    });
+  });
   const toggleStar = (t: Thread) => (t.labels.includes("STARRED") ? change(t, [], ["STARRED"]) : change(t, ["STARRED"], []));
   const toggleRead = (t: Thread) => (t.unread > 0 ? change(t, [], ["UNREAD"]) : change(t, ["UNREAD"], []));
 
@@ -246,7 +405,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const b = () => boxes()[i];
     const count = () => {
       const m = b();
-      return m && m.counted ? unreadIn(threads(), m) : 0;
+      return m && m.counted ? (unread().get(m.key) ?? 0) : 0;
     };
     return hstack(
       { gap: 10, align: "center", padding: [0, 8], hidden: () => b() === undefined },
@@ -256,32 +415,38 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     );
   };
   const sidebar = vstack(
-    { gap: 8, padding: 10 },
-    button({ icon: "square-pen", label: "Compose", class: "primary", onClick: () => setDraft(newDraft()) }),
-    virtualList(
-      {
-        count: () => boxes().length,
-        rowHeight: BOX_ROW,
-        grow: 1,
-        selectable: "single",
-        selected: () => {
-          const i = boxes().findIndex((b) => b.key === boxKey());
-          return i >= 0 ? [i] : [];
+    { hidden: () => !showSidebar() },
+    vstack(
+      { grow: 1, padding: 10 },
+      virtualList(
+        {
+          count: () => boxes().length,
+          rowHeight: BOX_ROW,
+          grow: 1,
+          selectable: "single",
+          selected: () => {
+            const i = boxes().findIndex((b) => b.key === boxKey());
+            return i >= 0 ? [i] : [];
+          },
+          onSelectionChange: (rows) => {
+            const b = boxes()[rows[0]];
+            if (b && b.key !== boxKey()) {
+              setBoxKey(b.key);
+              setOpenId(null);
+            }
+          },
         },
-        onSelectionChange: (rows) => {
-          const b = boxes()[rows[0]];
-          if (b && b.key !== boxKey()) {
-            setBoxKey(b.key);
-            setOpenId(null);
-          }
-        },
-      },
-      boxRow,
+        boxRow,
+      ),
     ),
-    label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
-    label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
-    label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
-    button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Mail Help" }) }),
+    // Whose mail it is and how it's doing, apart from the mailboxes.
+    rect({ h: 1, color: "$border" }),
+    vstack(
+      { gap: 4, padding: [10, 14], class: "account" },
+      label({ text: () => me(), size: 12, weight: "bold", truncate: true, hidden: () => me() === "" }),
+      label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
+      label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
+    ),
   );
 
   // --- The threads ---------------------------------------------------------------
@@ -321,20 +486,46 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     if (shown().length === 0) return search().trim() ? "No threads match." : `Nothing in ${box().name}.`;
     return "";
   };
-  const THREAD_MENU = ["Archive", "Mark as read", "Mark as unread", "Star", "Unstar", "Move to Trash"];
+  /** What was just archived or trashed, with Undo: it slides up under the
+   * threads, so none of them move. */
+  function notice(): UiNode {
+    // Its room stays until it has slid away.
+    const [room, setRoom] = signal(false);
+    let timer = -1;
+    onCleanup(() => clearTimeout(timer));
+    effect(() => {
+      clearTimeout(timer);
+      if (undo() !== null) setRoom(true);
+      else timer = setTimeout(() => setRoom(false), SLIDE);
+    });
+    return group(
+      { h: () => (room() ? NOTICE : 0), clip: true },
+      hstack(
+        {
+          h: NOTICE,
+          padding: 6,
+          x: 0,
+          y: () => (undo() !== null ? 0 : NOTICE),
+          transition: { y: [SLIDE, "ease-out"] },
+        },
+        hstack(
+          { gap: 10, h: NOTICE - 12, max_w: NOTICE_WIDTH, align: "center", padding: [0, 6, 0, 12], class: "notice" },
+          label({ text: undoText, grow: 1, truncate: true }),
+          button({ label: "Undo", onClick: undoIt }),
+        ),
+      ),
+    );
+  }
+  const searchField = textControl();
+  const THREAD_MENU: MenuItem[] = ["mail.archive", "mail.mark-read", "mail.mark-unread", "mail.star", "mail.unstar", "delete"].map((action) => ({ action }));
   const middle = vstack(
     { grow: 1 },
     hstack(
       { gap: 8, padding: 10, align: "center" },
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
-    label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
-    hstack(
-      { gap: 8, align: "center", padding: [0, 12, 6, 12], hidden: () => undo() === null },
-      label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
-      button({ label: "Undo", onClick: undoIt }),
-    ),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    label({ text: () => problem() || loaded() || refused(), class: "err", hidden: () => problem() === "" && loaded() === "" && refused() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
@@ -351,22 +542,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           if (t && t.id !== openId()) open(t);
         },
         contextMenu: THREAD_MENU,
-        onContextMenu: (item) => {
-          const t = opened();
-          if (!t) return;
-          if (item === "Archive") archive(t);
-          else if (item === "Mark as read") change(t, [], ["UNREAD"]);
-          else if (item === "Mark as unread") change(t, ["UNREAD"], []);
-          else if (item === "Star") change(t, ["STARRED"], []);
-          else if (item === "Unstar") change(t, [], ["STARRED"]);
-          else if (item === "Move to Trash") trash(t);
-        },
       },
       threadRow,
     ),
+    notice(),
   );
 
   // --- The open thread ---------------------------------------------------------------
+
+  // How each message shown is printed: the last one's is what the print action does.
+  const printers = new Map<string, () => void>();
+  /** The open thread's last message, which print and reply are for. */
+  let newest: () => Email | undefined = () => undefined;
+  const [printError, setPrintError] = signal("");
 
   const message = (e: () => Email | undefined, last: () => boolean) => {
     const to = () => {
@@ -419,11 +607,14 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       req.result.then(done, done);
     });
     onCleanup(() => stopFollowing());
+    const key = memo(() => (e() ? htmlKey(e()!) : ""));
     effect(() => {
-      const id = e()?.id;
-      if (!id) return;
-      // Only a different email is loading; the same one changed (read,
-      // labelled) keeps showing while it's fetched again.
+      // Again only if its contents changed: a big tree takes long to fetch and
+      // lay out, and opening an email changes it twice more as it's marked read.
+      if (key() === "") return;
+      const id = untrack(e)!.id;
+      // Only a different email is loading; the same one changed (sent, say)
+      // keeps showing while it's fetched again.
       if (id !== fetched) setFetching(true);
       fetched = id;
       db.get(id).then(
@@ -444,6 +635,70 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         },
       );
     });
+    const print = () => {
+      const x = e();
+      // Not before its HTML is here, which would print the text instead.
+      if (!x || fetching()) return;
+      setPrintError("");
+      printing.print(printPage(x, tree(), images())).catch((err: Error & { code?: string }) => {
+        // Its dialog is up already.
+        if (err.code !== "limit_exceeded") setPrintError(`This message couldn't be ${err.code === "not_saved" ? "saved as a PDF" : "printed"}: ${err.message}`);
+      });
+    };
+    // Classify: the on-device language model says what kind of mail it is, and
+    // that's kept on the email. The first time loads the model (~20 s on a Pi).
+    const [classifying, setClassifying] = signal(false);
+    const [classifyError, setClassifyError] = signal("");
+    const classify = () => {
+      const x = e();
+      if (!x || classifying()) return;
+      setClassifying(true);
+      setClassifyError("");
+      request<{ category: string }>("model", "classify_email", classifyParams(x), { timeoutMs: 180_000 })
+        .then((r) => db.update(x.id, { category: r.category }))
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setClassifyError(classifyFailure(err.code, err.message));
+        })
+        .finally(() => setClassifying(false));
+    };
+    // Summarize: the model's few sentences on what it says, shown above it and
+    // not kept: it's quick to ask again.
+    const [summary, setSummary] = signal("");
+    const [summarizing, setSummarizing] = signal(false);
+    const summarize = () => {
+      const x = e();
+      if (!x || summarizing()) return;
+      setSummarizing(true);
+      setSummary("");
+      setClassifyError("");
+      request<{ summary: string }>("model", "summarize", summarizeParams(x), { timeoutMs: 180_000 })
+        .then((r) => e()?.id === x.id && setSummary(r.summary))
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setClassifyError(summaryFailure(err.code, err.message));
+        })
+        .finally(() => setSummarizing(false));
+    };
+    // Open a PDF attachment: maild fetches it and importd imports it as a
+    // Document, once (the email remembers which), and the Reader opens it,
+    // allowed only that one document.
+    const [openingAt, setOpeningAt] = signal(-1);
+    const [openError, setOpenError] = signal("");
+    const openAttachment = (index: number, name: string) => {
+      const x = e();
+      if (!x || openingAt() >= 0) return;
+      setOpeningAt(index);
+      setOpenError("");
+      request("mail", "open_attachment", { email: x.id, index }, { timeoutMs: 300_000 })
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setOpenError(openFailure(name, err.code, err.message));
+        })
+        .finally(() => setOpeningAt(-1));
+    };
+    const shownId = untrack(e)?.id;
+    if (shownId) {
+      printers.set(shownId, print);
+      onCleanup(() => printers.delete(shownId));
+    }
     return vstack(
       { gap: 6, padding: 14, class: "message" },
       hstack(
@@ -451,10 +706,45 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         label({ text: () => e()?.from.name ?? e()?.from.address ?? "", weight: "bold" }),
         label({ text: () => (e()?.from.name ? `<${e()!.from.address}>` : ""), size: 12, color: "$muted", grow: 1, truncate: true }),
         label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
+        button({
+          icon: "sparkles",
+          // Once it has a category, just the icon, to ask again.
+          label: () => (classifying() ? "Classifying…" : e()?.category ? "" : "Classify"),
+          onClick: classify,
+          // Not mail I wrote: the model sorts what comes in.
+          hidden: () => e()?.outbox === true || e()?.from.address === me(),
+        }),
+        button({
+          icon: "text-quote",
+          label: () => (summarizing() ? "Summarizing…" : "Summarize"),
+          onClick: summarize,
+          hidden: () => !e() || e()!.text.length < SUMMARIZE_FROM_CHARS,
+        }),
+        button({ icon: "printer", onClick: print }),
       ),
-      label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
+      label({ text: classifyError, size: 12, class: "err", hidden: () => classifyError() === "" }),
+      vstack(
+        { gap: 4, padding: [8, 10], class: "summary", hidden: () => summary() === "" },
+        hstack(
+          { gap: 6, align: "center" },
+          icon({ name: "sparkles", color: "$muted" }),
+          label({ text: "Summary by the language model on this computer", size: 12, color: "$muted", grow: 1 }),
+          button({ icon: "x", class: "flat", onClick: () => setSummary("") }),
+        ),
+        label({ text: summary }),
+      ),
+      // Who it's to, and what kind of mail the model said it is.
+      hstack(
+        { gap: 8, align: "center", hidden: () => to() === "" && !e()?.category },
+        label({ text: to, size: 12, color: "$muted", grow: 1, truncate: true }),
+        hstack(
+          { padding: [2, 8], class: "category", hidden: () => !e()?.category || classifying() },
+          label({ text: () => CATEGORY_NAMES[e()?.category ?? ""] ?? "", size: 12 }),
+        ),
+      ),
+      inviteCard(() => e()?.invite ?? null),
       listStatus({ loading: fetching }),
-      label({ text: () => e()?.text || "(no text)", hidden: () => fetching() || tree() !== null }),
+      label({ text: () => e()?.text || "(no text)", size: () => Math.round(TEXT * textScale()), hidden: () => fetching() || tree() !== null }),
       hstack(
         { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
         icon({ name: "image-off", color: "$muted" }),
@@ -466,7 +756,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         }),
       ),
       progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
-      html({ doc: tree, images, source: () => (e() ? `mail ${e()!.id}` : ""), hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
+      // On white in either theme: that's what its sender designed it for.
+      vstack(
+        { class: "paper", padding: 10, hidden: () => tree() === null },
+        html({ doc: tree, images, textScale, source: () => (e() ? `mail ${e()!.id}` : ""), onLink: (l) => followLink(l.href) }),
+      ),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
         { gap: 8, align: "center", hidden: () => !e()?.outbox },
@@ -481,21 +775,30 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         button({ label: "Discard", hidden: () => !e()?.sendError, onClick: () => e() && void db.remove(e()!.id) }),
       ),
       each(
-        () => e()?.attachments ?? [],
-        (a) => a.name + a.size,
+        () => (e()?.attachments ?? []).map((a, index) => ({ ...a, index })),
+        (a) => `${a.index} ${a.name}`,
         (a) =>
           hstack(
             { gap: 6, align: "center" },
             icon({ name: "paperclip", color: "$muted" }),
-            label({ text: () => `${a().name}  ${sizeText(a().size)}`, size: 12, color: "$muted" }),
+            // One being sent may not know its size yet.
+            label({ text: () => (a().size > 0 ? `${a().name}  ${sizeText(a().size)}` : a().name), size: 12, color: "$muted" }),
+            button({
+              icon: "book-open",
+              label: () => (openingAt() === a().index ? "Opening…" : "Open"),
+              class: "flat",
+              hidden: () => !opensInReader(a()) || e()?.outbox === true,
+              onClick: () => openAttachment(a().index, a().name),
+            }),
           ),
         { gap: 4 },
       ),
+      label({ text: openError, size: 12, class: "err", hidden: () => openError() === "" }),
       hstack(
         { gap: 6, hidden: () => !last() || e()?.outbox === true },
-        button({ icon: "reply", label: "Reply", onClick: () => e() && setDraft(replyDraft(e()!, me(), false)) }),
-        button({ icon: "reply-all", label: "Reply all", onClick: () => e() && setDraft(replyDraft(e()!, me(), true)) }),
-        button({ icon: "forward", label: "Forward", onClick: () => e() && setDraft(forwardDraft(e()!)) }),
+        button({ icon: "reply", label: "Reply", onClick: () => e() && write(replyDraft(e()!, me(), false)) }),
+        button({ icon: "reply-all", label: "Reply all", onClick: () => e() && write(replyDraft(e()!, me(), true)) }),
+        button({ icon: "forward", label: "Forward", onClick: () => e() && write(forwardDraft(e()!)) }),
       ),
     );
   };
@@ -505,6 +808,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500, fields: READER_FIELDS });
     onCleanup(() => emailDocs.close());
     const emails = memo(() => emailDocs().map(emailOf));
+    newest = () => emails()[emails().length - 1];
+    onCleanup(() => (newest = () => undefined));
     const current = () => opened() ?? t;
     const chips = () =>
       current()
@@ -531,6 +836,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           onClick: () => toggleStar(current()),
         }),
       ),
+      label({ text: printError, class: "err", hidden: () => printError() === "" }),
       hstack(
         { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => webLink() === null },
         icon({ name: "link", color: "$muted" }),
@@ -570,10 +876,50 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
   );
 
+  actions = () => {
+    const t = opened();
+    const has = (l: string) => t?.labels.includes(l) === true;
+    /** One that's done to the open thread, when `can`. */
+    const onThread = (id: string, label: string, can: boolean, run: (t: Thread) => unknown): AppAction => ({
+      id,
+      label,
+      enabled: t !== null && can,
+      run: () => {
+        const now = opened();
+        if (now) run(now);
+      },
+    });
+    /** Write what `draft` makes of the open thread's last message. */
+    const answer = (draft: (e: Email) => Draft) => () => {
+      const e = newest();
+      if (e && !e.outbox) write(draft(e));
+    };
+    return [
+      { id: "new-document", label: NEW_MAIL, run: () => write(newDraft()) },
+      findAction(searchField, "Find Mail"),
+      onThread("print", "Print…", true, () => printers.get(newest()?.id ?? "")?.()),
+      onThread("mail.reply", "Reply", true, answer((e) => replyDraft(e, me(), false))),
+      onThread("mail.reply-all", "Reply All", true, answer((e) => replyDraft(e, me(), true))),
+      onThread("mail.forward", "Forward", true, answer(forwardDraft)),
+      onThread("mail.archive", "Archive", has("INBOX"), archive),
+      onThread("delete", "Move to Trash", !has("TRASH"), trash),
+      onThread("mail.mark-read", "Mark as Read", (t?.unread ?? 0) > 0, (t) => change(t, [], ["UNREAD"])),
+      onThread("mail.mark-unread", "Mark as Unread", t?.unread === 0, (t) => change(t, ["UNREAD"], [])),
+      onThread("mail.star", "Star", !has("STARRED"), (t) => change(t, ["STARRED"], [])),
+      onThread("mail.unstar", "Unstar", has("STARRED"), (t) => change(t, [], ["STARRED"])),
+      { id: "undo", enabled: undo() !== null, run: undoIt },
+      { id: "zoom-in", label: BIGGER, run: () => zoom(BIGGER) },
+      { id: "zoom-out", label: SMALLER, run: () => zoom(SMALLER) },
+      { id: "zoom-reset", label: NORMAL, run: () => zoom(NORMAL) },
+      { id: "mail.help", label: HELP, run: help },
+    ];
+  };
+
   return vstack(
     { grow: 1 },
+    bar,
+    printing.status(),
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
-    composer({ draft, setDraft, send }),
     labelPicker({
       picking,
       setPicking,

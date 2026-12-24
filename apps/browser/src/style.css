@@ -1,0 +1,3 @@
+/* Database's look: the query Ask's model wrote, as code on a soft panel. */
+.sql { background: var(--surface-alt); border-radius: 6px; }
+.code { font-family: "DejaVu Sans Mono", monospace; }

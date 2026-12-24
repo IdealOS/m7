@@ -1,0 +1,3 @@
+/* Wiki's look: errors, and the line under the window about the archive. */
+.err { color: var(--danger); }
+.status { border-top: 1px solid var(--border); }

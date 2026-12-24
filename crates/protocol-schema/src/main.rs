@@ -6,10 +6,10 @@
 //! under `x-constants`, which JSON Schema has no keyword for.
 
 // The constants are one `json!` object, which expands a level per entry.
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 use protocol::bus::{self, code};
-use protocol::{backup, broker, db, net, perm, pty, secrets};
+use protocol::{backup, broker, db, net, passwords, perm, pty, secrets};
 use serde_json::{Value, json};
 
 fn document() -> Value {
@@ -21,11 +21,21 @@ fn document() -> Value {
     g.subschema_for::<protocol::Clipboard>();
     g.subschema_for::<protocol::scene::CheckStyleParams>();
     g.subschema_for::<protocol::scene::SetStyleParams>();
+    g.subschema_for::<protocol::scene::AnswerCloseParams>();
+    g.subschema_for::<protocol::scene::RaiseWindowParams>();
+    g.subschema_for::<protocol::scene::RaiseAppParams>();
+    g.subschema_for::<protocol::scene::KeepWindowParams>();
+    g.subschema_for::<protocol::scene::RaiseWindowResult>();
+    g.subschema_for::<protocol::scene::ExportCanvasParams>();
+    g.subschema_for::<protocol::scene::ExportCanvasResult>();
     g.subschema_for::<protocol::scene::CheckStyleResult>();
+    g.subschema_for::<protocol::scene::CommitResult>();
     g.subschema_for::<protocol::scene::SystemStyleResult>();
     g.subschema_for::<db::SpliceParams>();
     g.subschema_for::<protocol::session::AppParams>();
     g.subschema_for::<protocol::session::AppsResult>();
+    g.subschema_for::<protocol::session::WindowLayout>();
+    g.subschema_for::<protocol::session::KeptResult>();
     g.subschema_for::<protocol::session::OpenInAppParams>();
     g.subschema_for::<protocol::session::TimeZoneParams>();
     g.subschema_for::<protocol::session::LanguageParams>();
@@ -47,7 +57,12 @@ fn document() -> Value {
     g.subschema_for::<db::IdParams>();
     g.subschema_for::<db::UpdateParams>();
     g.subschema_for::<db::SearchParams>();
+    g.subschema_for::<db::FindParams>();
+    g.subschema_for::<db::FindResult>();
     g.subschema_for::<db::DocsResult>();
+    g.subschema_for::<db::SearchResult>();
+    g.subschema_for::<db::EraseParams>();
+    g.subschema_for::<db::EraseResult>();
     g.subschema_for::<db::HistoryResult>();
     g.subschema_for::<db::AtParams>();
     g.subschema_for::<db::AtResult>();
@@ -60,10 +75,10 @@ fn document() -> Value {
     g.subschema_for::<db::DiffParams>();
     g.subschema_for::<db::DiffResult>();
     g.subschema_for::<db::SchemasResult>();
-    g.subschema_for::<db::SnapshotInfo>();
-    g.subschema_for::<db::SnapshotsResult>();
-    g.subschema_for::<db::RestoreParams>();
-    g.subschema_for::<db::RestoreResult>();
+    g.subschema_for::<db::RestorePointsResult>();
+    g.subschema_for::<db::TakeRestorePointResult>();
+    g.subschema_for::<db::GoBackParams>();
+    g.subschema_for::<db::GoBackResult>();
     g.subschema_for::<db::PinParams>();
     g.subschema_for::<db::CompactResult>();
     g.subschema_for::<db::CacheBlobParams>();
@@ -81,8 +96,15 @@ fn document() -> Value {
     g.subschema_for::<db::TrimParams>();
     g.subschema_for::<db::TrimResult>();
     g.subschema_for::<db::VacuumResult>();
+    g.subschema_for::<db::BodiesParams>();
+    g.subschema_for::<db::BodiesResult>();
     g.subschema_for::<db::HashParams>();
     g.subschema_for::<db::BlobInfo>();
+    g.subschema_for::<protocol::scene::ControlInputParams>();
+    g.subschema_for::<protocol::computers::SetParams>();
+    g.subschema_for::<protocol::computers::ComputerParams>();
+    g.subschema_for::<protocol::computers::ComputersStatus>();
+    g.subschema_for::<protocol::scene::ControlState>();
     g.subschema_for::<protocol::scene::PromptParams>();
     g.subschema_for::<protocol::scene::PromptResult>();
     g.subschema_for::<perm::Grant>();
@@ -99,6 +121,35 @@ fn document() -> Value {
     g.subschema_for::<secrets::NameParams>();
     g.subschema_for::<secrets::GetResult>();
     g.subschema_for::<secrets::ListResult>();
+    g.subschema_for::<passwords::VaultStatus>();
+    g.subschema_for::<protocol::scene::AskPassphraseParams>();
+    g.subschema_for::<protocol::scene::ActivateParams>();
+    g.subschema_for::<protocol::scene::WindowActionsResult>();
+    g.subschema_for::<protocol::scene::RunActionParams>();
+    g.subschema_for::<protocol::scene::DescribeKeymapParams>();
+    g.subschema_for::<protocol::scene::KeymapDescription>();
+    g.subschema_for::<protocol::scene::CaptureChordParams>();
+    g.subschema_for::<protocol::scene::CapturedChord>();
+    g.subschema_for::<protocol::scene::WatchDevicesParams>();
+    g.subschema_for::<protocol::scene::DeviceEvent>();
+    g.subschema_for::<protocol::scene::ActionDone>();
+    g.subschema_for::<protocol::scene::AskPassphraseResult>();
+    g.subschema_for::<passwords::SetupParams>();
+    g.subschema_for::<passwords::UnlockParams>();
+    g.subschema_for::<passwords::ChangePassphraseParams>();
+    g.subschema_for::<passwords::OriginParams>();
+    g.subschema_for::<passwords::GetLoginParams>();
+    g.subschema_for::<passwords::LoginIdParams>();
+    g.subschema_for::<passwords::RestoreVaultParams>();
+    g.subschema_for::<passwords::ResetPassphraseParams>();
+    g.subschema_for::<passwords::SetResetKeyParams>();
+    g.subschema_for::<passwords::RestoredVault>();
+    g.subschema_for::<passwords::SavedLoginsResult>();
+    g.subschema_for::<passwords::SavedLogin>();
+    g.subschema_for::<passwords::PutLoginParams>();
+    g.subschema_for::<passwords::PutLoginResult>();
+    g.subschema_for::<passwords::ImportLoginsParams>();
+    g.subschema_for::<passwords::ImportedLogins>();
     g.subschema_for::<pty::OpenParams>();
     g.subschema_for::<pty::SessionEvent>();
     g.subschema_for::<pty::IdParams>();
@@ -111,14 +162,61 @@ fn document() -> Value {
     g.subschema_for::<net::ConnectParams>();
     g.subschema_for::<net::SsidParams>();
     g.subschema_for::<net::WifiParams>();
+    g.subschema_for::<net::BandParams>();
     g.subschema_for::<protocol::bluetooth::BtStatus>();
     g.subschema_for::<protocol::bluetooth::PowerParams>();
     g.subschema_for::<protocol::bluetooth::ScanParams>();
     g.subschema_for::<protocol::bluetooth::AddressParams>();
+    g.subschema_for::<protocol::print::PrintersResult>();
+    g.subschema_for::<protocol::print::PrinterParams>();
+    g.subschema_for::<protocol::print::PrinterDetails>();
+    g.subschema_for::<protocol::print::AskToPrintParams>();
+    g.subschema_for::<protocol::print::AskToPrintResult>();
+    g.subschema_for::<protocol::print::PrintParams>();
+    g.subschema_for::<protocol::print::PrintResult>();
+    g.subschema_for::<protocol::print::CancelPrintParams>();
+    g.subschema_for::<protocol::print::PrintJobs>();
+    g.subschema_for::<protocol::print::DefaultPrinter>();
+    g.subschema_for::<protocol::remote::RemoteKeyResult>();
+    g.subschema_for::<protocol::remote::RemoteServer>();
+    g.subschema_for::<protocol::remote::RemoteServersResult>();
+    g.subschema_for::<protocol::remote::RemoteProbeParams>();
+    g.subschema_for::<protocol::remote::RemoteProbeResult>();
+    g.subschema_for::<protocol::remote::AddRemoteServerParams>();
+    g.subschema_for::<protocol::remote::RemoteServerParams>();
+    g.subschema_for::<protocol::remote::RemoteSignInParams>();
+    g.subschema_for::<protocol::remote::RemoteSignInResult>();
+    g.subschema_for::<protocol::remote::RemoteListParams>();
+    g.subschema_for::<protocol::remote::RemoteEntry>();
+    g.subschema_for::<protocol::remote::RemoteListResult>();
+    g.subschema_for::<protocol::remote::RemoteOpenParams>();
+    g.subschema_for::<protocol::remote::RemoteOpenResult>();
+    g.subschema_for::<protocol::remote::RemoteDocParams>();
+    g.subschema_for::<protocol::remote::RemoteTheirsResult>();
+    g.subschema_for::<protocol::remote::RemoteKeep>();
+    g.subschema_for::<protocol::remote::RemoteResolveParams>();
+    g.subschema_for::<protocol::remote::RemoteState>();
+    g.subschema_for::<protocol::remote::RemoteStatus>();
+    g.subschema_for::<protocol::remote::RemoteSource>();
+    g.subschema_for::<protocol::sched::Wakeup>();
+    g.subschema_for::<protocol::sched::SetWakeupParams>();
+    g.subschema_for::<protocol::sched::WakeupKeyParams>();
+    g.subschema_for::<protocol::sched::ListWakeupsParams>();
+    g.subschema_for::<protocol::sched::WakeupsResult>();
     g.subschema_for::<protocol::weather::PlaceSearchParams>();
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
     g.subschema_for::<protocol::weather::Weather>();
+    g.subschema_for::<protocol::weblite::WebLiteParams>();
+    g.subschema_for::<protocol::weblite::WebLitePage>();
+    g.subschema_for::<protocol::weblite::WebLitePicture>();
+    g.subschema_for::<protocol::zim::ArchivesResult>();
+    g.subschema_for::<protocol::zim::ArchiveParams>();
+    g.subschema_for::<protocol::zim::ZimSearchParams>();
+    g.subschema_for::<protocol::zim::ZimSearchResult>();
+    g.subschema_for::<protocol::zim::ArticleParams>();
+    g.subschema_for::<protocol::zim::Article>();
+    g.subschema_for::<protocol::zim::ZimHit>();
     g.subschema_for::<protocol::social::AccountsResult>();
     g.subschema_for::<protocol::social::ConnectBlueskyParams>();
     g.subschema_for::<protocol::social::AccountParams>();
@@ -135,6 +233,14 @@ fn document() -> Value {
     g.subschema_for::<protocol::speech::SpeakParams>();
     g.subschema_for::<protocol::speech::SpeakPart>();
     g.subschema_for::<protocol::speech::SpeakResult>();
+    g.subschema_for::<protocol::speech::RecognizersResult>();
+    g.subschema_for::<protocol::speech::ListenParams>();
+    g.subschema_for::<protocol::speech::ListenPart>();
+    g.subschema_for::<protocol::speech::ListenResult>();
+    g.subschema_for::<protocol::synth::PlayParams>();
+    g.subschema_for::<protocol::synth::PlayResult>();
+    g.subschema_for::<protocol::synth::StopParams>();
+    g.subschema_for::<protocol::synth::SavedSound>();
     g.subschema_for::<protocol::audio::AudioStatus>();
     g.subschema_for::<protocol::audio::PlayParams>();
     g.subschema_for::<protocol::audio::EnqueueParams>();
@@ -147,16 +253,27 @@ fn document() -> Value {
     g.subschema_for::<protocol::audio::OutputsResult>();
     g.subschema_for::<protocol::surface::AttachParams>();
     g.subschema_for::<protocol::surface::ReleaseParams>();
+    g.subschema_for::<protocol::surface::VisibleParams>();
     g.subschema_for::<protocol::surface::SurfacePart>();
     g.subschema_for::<protocol::surface::InputParams>();
     g.subschema_for::<protocol::surface::SurfaceInput>();
+    g.subschema_for::<protocol::surface::OfferSurfaceParams>();
+    g.subschema_for::<protocol::surface::SurfaceEvent>();
+    g.subschema_for::<protocol::surface::DrawSurfaceParams>();
     g.subschema_for::<protocol::web::OpenParams>();
     g.subschema_for::<protocol::web::NavigateParams>();
     g.subschema_for::<protocol::web::PageParams>();
     g.subschema_for::<protocol::web::PageEvent>();
+    g.subschema_for::<protocol::web::LoginsParams>();
+    g.subschema_for::<protocol::web::PageLogins>();
+    g.subschema_for::<protocol::web::LoginChoice>();
+    g.subschema_for::<protocol::web::FillParams>();
+    g.subschema_for::<protocol::web::Filled>();
     g.subschema_for::<protocol::pdf::OpenDocParams>();
     g.subschema_for::<protocol::pdf::PageSizes>();
     g.subschema_for::<protocol::pdf::DocEvent>();
+    g.subschema_for::<protocol::pdf::TextParams>();
+    g.subschema_for::<protocol::pdf::TextResult>();
     g.subschema_for::<protocol::video::OpenVideoParams>();
     g.subschema_for::<protocol::video::SessionParams>();
     g.subschema_for::<protocol::video::SeekParams>();
@@ -165,15 +282,21 @@ fn document() -> Value {
     g.subschema_for::<protocol::dev::UiSaveResult>();
     g.subschema_for::<protocol::dev::SourceReadParams>();
     g.subschema_for::<protocol::dev::SourceReadResult>();
+    g.subschema_for::<protocol::dev::SourceFilesParams>();
+    g.subschema_for::<protocol::dev::SourceFilesResult>();
     g.subschema_for::<backup::BackupStatus>();
     g.subschema_for::<backup::DriveParams>();
     g.subschema_for::<backup::BackedUp>();
     g.subschema_for::<backup::BackupsResult>();
     g.subschema_for::<backup::RestoreBackupParams>();
+    g.subschema_for::<backup::GoBackToParams>();
+    g.subschema_for::<backup::WentBack>();
     g.subschema_for::<backup::OffsiteSetupParams>();
     g.subschema_for::<backup::OffsiteSetUp>();
     g.subschema_for::<backup::OffsiteSettingsParams>();
     g.subschema_for::<backup::OffsiteBackedUp>();
+    g.subschema_for::<backup::OffsiteTestParams>();
+    g.subschema_for::<backup::OffsiteTested>();
     g.subschema_for::<backup::SyncStatus>();
     g.subschema_for::<backup::SyncSettingsParams>();
     g.subschema_for::<backup::SyncRun>();
@@ -189,13 +312,28 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::ImportParams>();
     g.subschema_for::<protocol::import::ImportStatus>();
     g.subschema_for::<protocol::import::Origin>();
+    g.subschema_for::<protocol::import::FindCoversParams>();
+    g.subschema_for::<protocol::import::FoundCover>();
+    g.subschema_for::<protocol::import::FindCoversResult>();
+    g.subschema_for::<protocol::import::OpenPathParams>();
+    g.subschema_for::<protocol::import::OpenFileParams>();
+    g.subschema_for::<protocol::import::OpenResult>();
+    g.subschema_for::<protocol::import::SavePdfParams>();
+    g.subschema_for::<protocol::import::SavedPdf>();
+    g.subschema_for::<protocol::import::CopiedFile>();
+    g.subschema_for::<protocol::import::TextFile>();
+    g.subschema_for::<protocol::import::SaveTextParams>();
+    g.subschema_for::<protocol::import::DeleteTextParams>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();
+    g.subschema_for::<protocol::mail::LoginParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();
+    g.subschema_for::<protocol::mail::OpenAttachmentParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
+    g.subschema_for::<protocol::scene::CompositorGpuMemory>();
     g.subschema_for::<protocol::scene::ShareStatus>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();
     g.subschema_for::<protocol::scene::ScreenshotResult>();
@@ -213,6 +351,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectInputParams>();
     g.subschema_for::<protocol::scene::InspectInputResult>();
     g.subschema_for::<protocol::scene::InspectBackgroundResult>();
+    g.subschema_for::<protocol::scene::InspectSourceParams>();
+    g.subschema_for::<protocol::scene::InspectSourceResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();
@@ -251,6 +391,9 @@ fn document() -> Value {
         "COMPOSITOR_SERVICE": constant(protocol::scene::SERVICE.into(), "The name the compositor claims."),
         "WINDOW_CONTENT": constant(protocol::scene::CONTENT.into(), "The node id of a window's content area in that window's commits."),
         "MAX_WINDOW_NODES": constant(protocol::scene::MAX_WINDOW_NODES.into(), "Most nodes one window may hold."),
+        "MAX_NODE_STYLES": constant(protocol::scene::MAX_NODE_STYLES.into(), "Most nodes of one window that may have a style sheet of their own."),
+        "CLIP_TYPE": constant(protocol::scene::CLIP_TYPE.into(), "The type of clipboard history's documents, which the compositor makes as items are copied."),
+        "CLIP_HISTORY": constant(protocol::scene::CLIP_HISTORY.into(), "How many items clipboard history keeps; the oldest go as new ones come."),
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),
@@ -258,6 +401,8 @@ fn document() -> Value {
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),
         "SECRETS_SERVICE": constant(secrets::SERVICE.into(), "The name secretsd claims."),
+        "PASSWORDS_SERVICE": constant(passwords::SERVICE.into(), "The name passwordsd claims."),
+        "PASSWORDS_APP": constant(passwords::APP.into(), "The one app that may manage the password vault."),
         "PTY_SERVICE": constant(pty::SERVICE.into(), "The name ptyd claims."),
         "NET_SERVICE": constant(net::SERVICE.into(), "The name netd claims."),
         "BLUETOOTH_SERVICE": constant(protocol::bluetooth::SERVICE.into(), "The name btd claims."),
@@ -265,13 +410,19 @@ fn document() -> Value {
         "BACKUP_SERVICE": constant(backup::SERVICE.into(), "The name backupd claims."),
         "IMPORT_SERVICE": constant(protocol::import::SERVICE.into(), "The name importd claims."),
         "MAIL_SERVICE": constant(protocol::mail::SERVICE.into(), "The name maild claims."),
+        "MAIL_LOGIN_TIMEOUT_SECS": constant(protocol::mail::LOGIN_TIMEOUT_SECS.into(), "How long maild's `login` waits for the user to sign in, in seconds."),
         "MAIL_POLL_SECS": constant(protocol::mail::POLL_SECS.into(), "How often maild asks Gmail what changed, in seconds."),
         "AUDIO_SERVICE": constant(protocol::audio::SERVICE.into(), "The name audiod claims."),
         "MAX_QUEUE": constant(protocol::audio::MAX_QUEUE.into(), "Most tracks audiod's queue holds."),
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
         "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
+        "AUDIO_ALARMS_AT_ZERO_KEY": constant(protocol::audio::ALARMS_AT_ZERO_KEY.into(), "The Setting that says whether alarms are heard at volume 0: true, or false (the default)."),
+        "AUDIO_ALARM_FLOOR": constant(protocol::audio::ALARM_FLOOR.into(), "The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
+        "WEBLITE_SERVICE": constant(protocol::weblite::SERVICE.into(), "The name weblited claims."),
+        "ZIM_SERVICE": constant(protocol::zim::SERVICE.into(), "The name zimd claims."),
+        "MAX_ZIM_HITS": constant(protocol::zim::MAX_HITS.into(), "The most hits zimd's search answers with."),
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
         "MAX_TIMELINE_LIMIT": constant(protocol::social::MAX_TIMELINE_LIMIT.into(), "The most posts one social timeline page has."),
         "BLUESKY_MAX_GRAPHEMES": constant(protocol::social::BLUESKY_MAX_GRAPHEMES.into(), "The most characters (graphemes) a Bluesky post may have."),
@@ -281,16 +432,37 @@ fn document() -> Value {
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),
         "SPEECH_SERVICE": constant(protocol::speech::SERVICE.into(), "The name speechd claims."),
         "MAX_SPEECH_TEXT": constant(protocol::speech::MAX_TEXT.into(), "The longest text speechd's speak takes, in bytes."),
+        "SYNTH_SERVICE": constant(protocol::synth::SERVICE.into(), "The name synthd claims."),
+        "MAX_SYNTH_PLAYING": constant(protocol::synth::MAX_PLAYING.into(), "Most synth sounds playing at once."),
+        "MAX_SYNTH_NODES": constant(protocol::synth::MAX_NODES.into(), "Most nodes in one synth sound."),
+        "MAX_SYNTH_NOTES": constant(protocol::synth::MAX_NOTES.into(), "Most notes in one synth melody."),
+        "SYNTH_STARTER_SOUNDS": constant(protocol::synth::STARTERS.into(), "The names of synthd's starter sounds, which play finds when no Sound document has the name."),
+        "MAX_SYNTH_LENGTH": constant(protocol::synth::MAX_LENGTH.into(), "The longest a synth sound is held, in seconds."),
         "SYSMON_SERVICE": constant(protocol::sysmon::SERVICE.into(), "The name sysmond claims."),
         "SYSMON_INTERVAL_MS": constant(protocol::sysmon::INTERVAL_MS.into(), "How often sysmond's watch sends a sample."),
         "MAX_PROCESSES": constant(protocol::sysmon::MAX_PROCESSES.into(), "Most processes one sysmon sample lists."),
         "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
+        "REMOTE_SERVICE": constant(protocol::remote::SERVICE.into(), "The name remoted claims."),
+        "MAX_REMOTE_FILE_BYTES": constant(protocol::remote::MAX_FILE_BYTES.into(), "The largest file remoted opens, in bytes."),
+        "MAX_REMOTE_SERVERS": constant(protocol::remote::MAX_SERVERS.into(), "Most servers remoted keeps."),
+        "REMOTE_WRITE_AFTER_MS": constant(protocol::remote::WRITE_AFTER_MS.into(), "How long after a remote document last changed remoted writes it back."),
+        "DEFAULT_SSH_PORT": constant(protocol::remote::DEFAULT_PORT.into(), "The SSH port when a server names none."),
+        "COMPUTERS_SERVICE": constant(protocol::computers::SERVICE.into(), "The name computersd claims."),
+        "SCHED_SERVICE": constant(protocol::sched::SERVICE.into(), "The name schedd claims."),
+        "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
+        "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),
+        "MAX_WAKEUP_NOTE": constant(protocol::sched::MAX_NOTE.into(), "The largest wakeup note, in bytes of JSON."),
+        "KEEP_DUE_MS": constant(protocol::sched::KEEP_DUE_MS.into(), "How long a due wakeup waits for its app to listen before it's dropped."),
+        "PRINT_SERVICE": constant(protocol::print::SERVICE.into(), "The name printd claims."),
+        "PRINT_DEFAULT_KEY": constant(protocol::print::DEFAULT_KEY.into(), "The Setting that says which printer is the default: a DefaultPrinter."),
+        "MAX_COPIES": constant(protocol::print::MAX_COPIES.into(), "Most copies of one print job."),
         "PDF_SERVICE": constant(protocol::pdf::SERVICE.into(), "The name pdfd claims."),
         "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
         "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),
         "MAX_SIZE_RUNS": constant(protocol::pdf::MAX_SIZE_RUNS.into(), "Most runs of page sizes an opened part lists."),
+        "MAX_TEXT_CHARS": constant(protocol::pdf::MAX_TEXT_CHARS.into(), "Most characters of one page's text pdf's text gives."),
         "VIDEO_SERVICE": constant(protocol::video::SERVICE.into(), "The name videod claims."),
         "MAX_VIDEO_SESSIONS": constant(protocol::video::MAX_SESSIONS.into(), "Most videos videod plays at once."),
         "DEFAULT_FRAME_RATE": constant(protocol::video::DEFAULT_FRAME_RATE.into(), "The frame rate a Video that doesn't say is played at."),

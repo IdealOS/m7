@@ -42,10 +42,38 @@ pub struct Options {
     /// drawing it (see [`crate::overlay`]). On by default; `--video-plane off` draws
     /// every video on the GPU, to compare.
     pub video_plane: bool,
-    /// The KMS backend shows the window being dragged, or one animating, on an
-    /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
+    /// The most the planes may take of the Pi 4's display controller clock, in Hz
+    /// (`--plane-limit MHZ`): more than that is drawn on the GPU. `None`: what
+    /// [`crate::plane_load`] works out for the display's mode.
+    pub plane_limit: Option<f64>,
+    /// The KMS backend shows the window being dragged, or one opening or closing, on
+    /// an overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
+    /// The KMS backend shows a canvas with many children on an overlay plane of its
+    /// own while nothing covers it, panned by the plane's source rectangle (see
+    /// [`crate::canvas_plane`], #97). On by default; `--canvas-plane off` draws it
+    /// on the GPU, to compare.
+    pub canvas_plane: bool,
+    /// The KMS backend shows the scroll view or list scrolled last on that plane
+    /// too, while nothing covers it (see [`crate::scroll_plane`], #1240). On by
+    /// default; `--scroll-plane off` draws it on the GPU, to compare.
+    pub scroll_plane: bool,
+    /// Start with the KMS backend flipping to a frame as soon as it's submitted,
+    /// with a fence the kernel waits for, so the next frame's CPU work
+    /// overlaps this one's GPU work (on by default; `--gpu-overlap off`). The
+    /// `display.gpu_overlap` setting, once read, decides. Only where the GPU's driver
+    /// exports fences ([`crate::frame_fence`]) and the display takes them, and not
+    /// while a viewer watches the shared screen.
+    pub gpu_overlap: bool,
+    /// Start with the KMS backend waiting to draw a frame until just before its vblank,
+    /// so it's drawn from newer input (off by default; `--late-input on`). The
+    /// `display.late_input` setting, once read, decides (see [`crate::pacing`]).
+    pub late_input: bool,
+    /// Start with the KMS backend showing the frame on an overlay plane, over the
+    /// background on the primary plane (on by default; `--background-plane off`).
+    /// The `display.background_plane` setting, once read, decides (#108).
+    pub background_plane: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
     pub buffered: bool,
@@ -66,11 +94,15 @@ pub struct Options {
 }
 
 impl Options {
-    /// Start `desktop` drawing buffered as these options say.
+    /// Start `desktop` drawing buffered, and overlapping CPU and GPU work, as these
+    /// options say.
     pub fn start_buffering(&self, desktop: &mut crate::desktop::Desktop) {
         desktop.set_buffered_windows(self.buffered);
         desktop.set_buffered_opaque(self.buffered_opaque);
         desktop.set_buffered_direct_resize(self.buffered_direct_resize);
+        desktop.set_gpu_overlap(self.gpu_overlap);
+        desktop.set_late_input(self.late_input);
+        desktop.set_background_plane(self.background_plane);
     }
 }
 
@@ -92,7 +124,13 @@ impl Default for Options {
             cursor_sync: true,
             damage_alias: true,
             video_plane: true,
+            plane_limit: None,
             overlay_windows: true,
+            canvas_plane: true,
+            scroll_plane: true,
+            gpu_overlap: true,
+            late_input: false,
+            background_plane: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
@@ -198,6 +236,11 @@ mod tests {
         assert_eq!(Scanout::parse("direct"), Some(Scanout::Direct));
         assert_eq!(Scanout::parse("zero-copy"), None);
         assert_eq!(super::Options::default().scanout, Scanout::Auto);
+    }
+
+    #[test]
+    fn frames_overlap_by_default() {
+        assert!(super::Options::default().gpu_overlap);
     }
 
     #[test]

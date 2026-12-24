@@ -10,6 +10,10 @@ fn query(doc_type: &str, filter: Value) -> Query {
     Query { filter: obj(filter), ..Query::all(doc_type) }
 }
 
+fn hit_ids(hits: &[protocol::db::Hit]) -> Vec<String> {
+    hits.iter().map(|h| h.id.clone()).collect()
+}
+
 fn ids(docs: &[Doc]) -> Vec<String> {
     docs.iter().map(|d| d.id.clone()).collect()
 }
@@ -32,7 +36,7 @@ fn create_get_update_delete() {
     assert!(matches!(s.update(&note.id, &Map::new(), "test"), Err(Error::NotFound(_))));
     assert!(matches!(s.delete(&note.id, "test"), Err(Error::NotFound(_))));
     assert!(s.query(&Query::all("Note")).unwrap().is_empty());
-    assert!(s.search("hello", None, 10).unwrap().is_empty());
+    assert!(s.search("hello", None, 10, &[]).unwrap().is_empty());
     // The state stays, for history and undo; undoing the delete brings it back.
     assert_eq!(loro_json::read(&s.loro(&note.id).unwrap())["title"], "hello");
     s.undo(deleted, "test").unwrap();
@@ -78,7 +82,7 @@ fn updates_can_join_a_change_set_and_undo_together() {
 #[test]
 fn queries_can_order_by_when_documents_changed_and_were_made() {
     let mut s = Store::open_in_memory().unwrap();
-    // Apart in time, so neither creation nor the update ties (ties keep creation order).
+    // Apart in time, so neither creation nor the update ties (ties go by creation).
     let pause = || std::thread::sleep(std::time::Duration::from_millis(3));
     let a = s.create("Note", &obj(json!({"n": 1})), "t").unwrap();
     pause();
@@ -538,17 +542,23 @@ fn search_finds_words_anywhere_and_treats_syntax_as_text() {
         .unwrap();
     s.create("Mail", &obj(json!({"subject": "Lunch"})), "t").unwrap();
     s.create("Note", &obj(json!({"text": "quarterly plans"})), "t").unwrap();
-    assert_eq!(ids(&s.search("quarterly report", None, 10).unwrap()), std::slice::from_ref(&report.id));
-    assert_eq!(ids(&s.search("NUMBERS", Some("Mail"), 10).unwrap()), std::slice::from_ref(&report.id));
-    assert_eq!(s.search("quarterly", None, 10).unwrap().len(), 2);
-    assert_eq!(s.search("quarterly", Some("Note"), 10).unwrap().len(), 1);
+    assert_eq!(
+        hit_ids(&s.search("quarterly report", None, 10, &[]).unwrap()),
+        std::slice::from_ref(&report.id)
+    );
+    assert_eq!(
+        hit_ids(&s.search("NUMBERS", Some("Mail"), 10, &[]).unwrap()),
+        std::slice::from_ref(&report.id)
+    );
+    assert_eq!(s.search("quarterly", None, 10, &[]).unwrap().len(), 2);
+    assert_eq!(s.search("quarterly", Some("Note"), 10, &[]).unwrap().len(), 1);
     for syntax in ["\"", "AND", "report*", "subject:x", "(", "NEAR(a b)", "   "] {
-        assert!(s.search(syntax, None, 10).is_ok(), "{syntax}");
+        assert!(s.search(syntax, None, 10, &[]).is_ok(), "{syntax}");
     }
     // An update re-indexes.
     s.update(&report.id, &obj(json!({"subject": "Annual summary"})), "t").unwrap();
-    assert!(s.search("report", None, 10).unwrap().is_empty());
-    assert_eq!(ids(&s.search("annual", None, 10).unwrap()), [report.id]);
+    assert!(s.search("report", None, 10, &[]).unwrap().is_empty());
+    assert_eq!(hit_ids(&s.search("annual", None, 10, &[]).unwrap()), [report.id]);
 }
 
 // ---- The compiled SQL agrees with a plain evaluation of the filter language ----
@@ -773,7 +783,7 @@ fn undo_reverts_one_change_and_keeps_later_ones() {
     let last = s.history(&d.id).unwrap().pop().unwrap();
     assert_eq!((last.change_set, last.undoes, last.origin.as_str()), (undo, Some(edit), "user"));
     // The JSON copy, search and queries follow.
-    assert_eq!(s.search("a", Some("Note"), 10).unwrap().len(), 1);
+    assert_eq!(s.search("a", Some("Note"), 10, &[]).unwrap().len(), 1);
     assert_eq!(s.query(&query("Note", json!({"tags": {"$contains": "t"}}))).unwrap().len(), 1);
 
     // Undoing the undo redoes the edit.
@@ -804,7 +814,7 @@ fn undoing_creates_and_deletes() {
 
     let restore = s.undo(deleted, "t").unwrap();
     assert_eq!(data(&s, &d.id), json!({"title": "keep me"}));
-    assert_eq!(s.search("keep", None, 10).unwrap().len(), 1);
+    assert_eq!(s.search("keep", None, 10, &[]).unwrap().len(), 1);
     // A second undo of the same delete has nothing left to do.
     assert!(matches!(s.undo(deleted, "t"), Err(Error::Invalid(_))));
     s.undo(restore, "t").unwrap();
@@ -867,6 +877,68 @@ fn version_1_databases_migrate() {
     assert_eq!(data(&s, &d.id), json!({"a": 1}));
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn undoing_an_edit_leaves_later_edits_to_the_list_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("T", &obj(json!({"tags": ["a", "b"]})), "t").unwrap();
+    let set = |s: &mut Store, tags: Value| {
+        s.update(&d.id, &obj(json!({ "tags": tags })), "t").unwrap();
+        s.history(&d.id).unwrap().last().unwrap().change_set
+    };
+    let tags = |s: &Store| s.get(&d.id).unwrap().data["tags"].clone();
+    let added = set(&mut s, json!(["a", "b", "mid", "end"]));
+    let removed = set(&mut s, json!(["b", "mid", "end"]));
+    set(&mut s, json!(["new", "b", "mid", "end"]));
+    let undo = s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    // Undone, redone, and undone again.
+    s.undo(undo, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b", "mid", "end"]));
+    s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    s.undo(removed, "t").unwrap();
+    let mut back: Vec<Value> = tags(&s).as_array().unwrap().clone();
+    back.sort_by_key(|v| v.to_string());
+    assert_eq!(back, [json!("a"), json!("b"), json!("new")]);
+    // Versions before it read as they were.
+    assert_eq!(s.at(&d.id, added).unwrap()["tags"], json!(["a", "b", "mid", "end"]));
+}
+
+/// Random lists of plain values, set and undone newest first, then undone back
+/// again: each undo gives exactly the list there was. `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn random_list_edits_undo_and_redo() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut s = Store::open_in_memory().unwrap();
+        let random = |rng: &mut Rng| -> Value { (0..rng.below(7)).map(|_| random_scalar(rng)).collect() };
+        let first = random(&mut rng);
+        let d = s.create("T", &obj(json!({ "list": first })), "t").unwrap();
+        // The lists there have been, and the change set that made each from the one before.
+        let mut were = vec![(0, first)];
+        for step in 0..60 {
+            if were.len() == 1 || rng.below(3) > 0 {
+                let list = random(&mut rng);
+                if list == were.last().unwrap().1 {
+                    continue;
+                }
+                s.update(&d.id, &obj(json!({ "list": list })), "t").unwrap();
+                were.push((s.history(&d.id).unwrap().last().unwrap().change_set, list));
+            } else {
+                let (set, list) = were.pop().unwrap();
+                let undo = s.undo(set, "t").unwrap();
+                if rng.below(2) == 0 {
+                    were.push((s.undo(undo, "t").unwrap(), list));
+                }
+            }
+            let data = obj(json!({ "list": were.last().unwrap().1 }));
+            assert_eq!(s.get(&d.id).unwrap().data, data, "seed {seed} step {step}");
+            assert_eq!(loro_json::read(&s.loro(&d.id).unwrap()), data, "seed {seed} step {step}: Loro");
+        }
+    }
 }
 
 /// A key a change touched: its name, value before and value after (None = absent).
@@ -970,6 +1042,61 @@ fn apply(list: &mut Vec<Doc>, event: WatchEvent) {
 }
 
 use protocol::db::WatchEvent;
+
+/// [`crate::Watches`], with what it sends collected and read.
+struct Watches(crate::Watches);
+
+impl Watches {
+    fn new(s: &Store) -> crate::Result<Watches> {
+        Ok(Watches(crate::Watches::new(s)?))
+    }
+
+    /// The first part of a result that's only one.
+    fn add(&mut self, s: &Store, key: u64, q: Query) -> crate::Result<WatchEvent> {
+        let mut parts = self.add_parts(s, key, q)?;
+        assert_eq!(parts.len(), 1);
+        Ok(parts.remove(0))
+    }
+
+    fn add_parts(&mut self, s: &Store, key: u64, q: Query) -> crate::Result<Vec<WatchEvent>> {
+        let mut sent = Vec::new();
+        self.0.add(s, key, q, &mut |at, part| {
+            assert_eq!(at, key);
+            sent.push(read_event(part.unwrap()));
+        })?;
+        Ok(sent)
+    }
+
+    fn refresh(&mut self, s: &Store) -> crate::Result<Vec<(u64, crate::Result<WatchEvent>)>> {
+        let mut sent = Vec::new();
+        self.0.refresh(s, &mut |key, part| sent.push((key, part.map(read_event))))?;
+        Ok(sent)
+    }
+
+    fn remove(&mut self, key: u64) -> bool {
+        self.0.remove(key)
+    }
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn stats(&self) -> (u64, u64) {
+        self.0.stats()
+    }
+}
+
+fn more(event: &WatchEvent) -> bool {
+    matches!(event, WatchEvent::Initial { more: true, .. } | WatchEvent::Diff { more: true, .. })
+}
+
+fn read_event(json: String) -> WatchEvent {
+    serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+}
 
 #[test]
 fn live_queries_report_what_changed() {
@@ -1120,16 +1247,140 @@ fn live_queries_see_documents_that_join_an_earlier_change_set() {
     assert_eq!(added(&s), [third.id.as_str()], "joined a change set older than the newest");
 }
 
+/// One thread read or archived among the 10,000 Mail lists used to re-run the
+/// whole query, with dbd answering nothing else meanwhile.
+#[test]
+fn a_change_that_moves_nothing_is_patched_into_a_live_query_not_rerun() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches::new(&s).unwrap();
+    let ids: Vec<String> = (0..4)
+        .map(|n| s.create("T", &obj(json!({"date": n, "labels": ["INBOX"]})), "t").unwrap().id)
+        .collect();
+    let all =
+        Query { order_by: vec![OrderBy("date".into(), Direction::Desc)], limit: Some(4), ..Query::all("T") };
+    let inbox = Query { limit: Some(10), ..query("T", json!({"labels": {"$contains": "INBOX"}})) };
+    w.add(&s, 1, all).unwrap();
+    w.add(&s, 2, inbox).unwrap();
+    w.refresh(&s).unwrap();
+    let before = w.stats().1;
+
+    s.update(&ids[1], &obj(json!({"labels": []})), "t").unwrap();
+    let parts = w.refresh(&s).unwrap();
+    let as_of = Some(s.newest_change_set().unwrap());
+    let changed = vec![s.get(&ids[1]).unwrap()];
+    let diff = |changed, removed| WatchEvent::Diff {
+        as_of,
+        added: vec![],
+        changed,
+        removed,
+        order: None,
+        more: false,
+    };
+    let parts: Vec<_> = parts.into_iter().map(|(key, part)| (key, part.unwrap())).collect();
+    assert_eq!(parts, [(1, diff(changed, vec![])), (2, diff(vec![], vec![ids[1].clone()]))]);
+    assert_eq!(w.stats().1, before, "neither re-ran");
+
+    // Moved to the top, or gone from a full result: only the query knows what's where.
+    s.update(&ids[0], &obj(json!({"date": 9})), "t").unwrap();
+    w.refresh(&s).unwrap();
+    assert_eq!(w.stats().1, before + 1);
+    s.delete(&ids[0], "t").unwrap();
+    w.refresh(&s).unwrap();
+    assert_eq!(w.stats().1, before + 2);
+}
+
+/// A result or change over the size of a part comes in several, all but the last
+/// marked `more`: an initial and then what to add, and of a change what's gone and the
+/// order at the end. A document bigger than a part goes alone.
+#[test]
+fn big_live_query_results_and_changes_come_in_parts() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches(crate::Watches::with_part_bytes(&s, 1000).unwrap());
+    let note = |n: i64, size: usize| obj(json!({"n": n, "text": "x".repeat(size)}));
+    let made: Vec<Doc> = [(0, 300), (1, 300), (2, 5000), (3, 300), (4, 300), (5, 300)]
+        .map(|(n, size)| s.create("Note", &note(n, size), "t").unwrap())
+        .into();
+    let q = Query { order_by: vec![OrderBy("n".into(), Direction::Asc)], ..Query::all("Note") };
+    let first = w.add_parts(&s, 1, q.clone()).unwrap();
+    let sizes: Vec<usize> = first
+        .iter()
+        .map(|p| match p {
+            WatchEvent::Initial { docs, .. } => docs.len(),
+            WatchEvent::Diff { added, .. } => added.len(),
+        })
+        .collect();
+    assert_eq!(sizes, [2, 1, 2, 1]);
+    assert_eq!(first.iter().map(more).collect::<Vec<_>>(), [true, true, true, false]);
+    let mut list = vec![made[0].clone()]; // what an `Initial` replaces
+    first.into_iter().for_each(|p| apply(&mut list, p));
+    assert_eq!(list, made);
+
+    s.delete(&made[3].id, "t").unwrap();
+    s.update(&made[0].id, &note(9, 600), "t").unwrap();
+    for n in 6..9 {
+        s.create("Note", &note(n, 600), "t").unwrap();
+    }
+    let parts: Vec<WatchEvent> = w.refresh(&s).unwrap().into_iter().map(|(_, p)| p.unwrap()).collect();
+    assert_eq!(parts.iter().map(more).collect::<Vec<_>>(), [true, true, true, false]);
+    for (i, p) in parts.iter().enumerate() {
+        let WatchEvent::Diff { removed, order, .. } = p else { panic!("{p:?}") };
+        assert_eq!((removed.len(), order.is_some()), if i == 3 { (1, true) } else { (0, false) });
+    }
+    parts.into_iter().for_each(|p| apply(&mut list, p));
+    assert_eq!(list, s.query(&q).unwrap());
+}
+
+/// Regression (Pi, 2026-12-22): a query for 500 whole emails read and parsed them all
+/// (568 MB), only for the bus to refuse the answer. It stops at the first document
+/// that takes the answer over the most there may be.
+#[test]
+fn an_answer_too_big_to_send_stops_being_read() {
+    let mut s = Store::open_in_memory().unwrap();
+    for n in 0..20 {
+        s.create("Note", &obj(json!({"n": n, "text": "x".repeat(1000)})), "t").unwrap();
+    }
+    let q = Query::all("Note");
+    let whole = s.query_json(&q, usize::MAX).unwrap().len();
+    assert_eq!(s.query_json(&q, whole).unwrap().len(), whole, "one that just fits");
+    assert!(matches!(s.query_json(&q, whole - 1), Err(Error::TooBig { .. })));
+    // Reading any further would fail differently.
+    s.connection().execute("UPDATE doc_json SET json = '\"x\"' WHERE doc = 8", []).unwrap();
+    assert!(matches!(s.query_json(&q, 5000), Err(Error::TooBig { most: 5000 })));
+    assert!(matches!(s.query_json(&q, whole), Err(Error::Invalid(_))));
+}
+
+/// Search answers have the same limit, counting only what the caller may read.
+#[test]
+fn search_answers_too_big_to_send_stop_being_read() {
+    use crate::find::Bounds;
+    let mut s = Store::open_in_memory().unwrap();
+    let ids: Vec<String> = (0..10)
+        .map(|_| s.create("Note", &obj(json!({"text": "apple ".repeat(200)})), "t").unwrap().id)
+        .collect();
+    let fields = ["text".to_string()];
+    let search = |bounds: Bounds| s.search_within("apple", None, 10, &fields, bounds);
+    let all = |_: &str| true;
+    assert_eq!(search(Bounds { allowed: &all, most: 20_000 }).unwrap().len(), 10);
+    assert!(matches!(search(Bounds { allowed: &all, most: 5000 }), Err(Error::TooBig { .. })));
+    let two = |id: &str| ids[..2].iter().any(|i| i == id);
+    assert_eq!(search(Bounds { allowed: &two, most: 5000 }).unwrap().len(), 2);
+    let p = protocol::db::FindParams { text: "apple".into(), fields: fields.to_vec(), ..Default::default() };
+    assert!(matches!(s.find_within(&p, Bounds { allowed: &all, most: 5000 }), Err(Error::TooBig { .. })));
+}
+
 /// Random writes to random live queries (filters, orders, limits), refreshing
 /// after random batches: applying every part to a client's copy always gives
-/// what running the query again gives. `DB_FUZZ_SEEDS=n` runs more.
+/// what running the query again gives, and so does [`Store::query_json`].
+/// `DB_FUZZ_SEEDS=n` runs more.
 #[test]
 fn live_query_parts_rebuild_the_result() {
     let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
     for seed in 0..seeds {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         let mut s = Store::open_in_memory().unwrap();
-        let mut w = Watches::new(&s).unwrap();
+        // Some in many parts, of a document or a few each.
+        let part_bytes = [crate::live::PART_BYTES, 1, 400][(seed % 3) as usize];
+        let mut w = Watches(crate::Watches::with_part_bytes(&s, part_bytes).unwrap());
         let mut queries = Vec::new();
         let mut lists: Vec<Vec<Doc>> = Vec::new();
         for key in 0..6u64 {
@@ -1145,10 +1396,13 @@ fn live_query_parts_rebuild_the_result() {
                 order_by,
                 limit: (rng.below(2) == 0).then(|| 1 + rng.below(6) as u32),
                 offset: (rng.below(4) == 0).then(|| rng.below(3) as u32),
+                fields: if rng.below(3) == 0 { vec!["a".into(), "c".into()] } else { Vec::new() },
                 ..Query::all("T")
             };
             let mut list = Vec::new();
-            apply(&mut list, w.add(&s, key, q.clone()).unwrap());
+            for part in w.add_parts(&s, key, q.clone()).unwrap() {
+                apply(&mut list, part);
+            }
             queries.push(q);
             lists.push(list);
         }
@@ -1189,11 +1443,18 @@ fn live_query_parts_rebuild_the_result() {
             }
             sets.push(s.newest_change_set().unwrap());
             if rng.below(4) == 0 {
-                for (key, part) in w.refresh(&s).unwrap() {
-                    apply(&mut lists[key as usize], part.unwrap());
+                let parts = w.refresh(&s).unwrap();
+                for (i, (key, part)) in parts.iter().enumerate() {
+                    let part = part.as_ref().unwrap();
+                    let last = parts.get(i + 1).is_none_or(|next| next.0 != *key);
+                    assert_eq!(more(part), !last, "seed {seed} step {step}: {parts:?}");
+                    apply(&mut lists[*key as usize], part.clone());
                 }
                 for (key, q) in queries.iter().enumerate() {
-                    assert_eq!(lists[key], s.query(q).unwrap(), "seed {seed} step {step} query {key}: {q:?}");
+                    let docs = s.query(q).unwrap();
+                    assert_eq!(lists[key], docs, "seed {seed} step {step} query {key}: {q:?}");
+                    let json = serde_json::to_string(&protocol::db::DocsResult { docs }).unwrap();
+                    assert_eq!(s.query_json(q, usize::MAX).unwrap(), json, "seed {seed} step {step}: {q:?}");
                 }
             }
         }
@@ -1500,10 +1761,73 @@ fn a_query_can_ask_for_only_some_fields() {
     assert!(part.contains("Hello") && part.len() < 1000, "{part}");
 }
 
+/// Asked for by name, a field is exactly what the whole document has, whatever it
+/// holds; one it hasn't got is left out, not null.
+#[test]
+fn fields_asked_for_are_as_the_whole_document_has_them() {
+    let mut s = Store::open_in_memory().unwrap();
+    let data = json!({
+        "null": null, "no": false, "zero": 0, "float": 1.0, "big": 9_007_199_254_740_993i64,
+        "text": "caf\u{e9} \"q\" \\ \n \u{1f600}", "digits": "12", "empty": "", "list": [1, "2", null, {"a": []}],
+        "object": {"text": 1, "x.y": 2}, "a.b": 3, "with space": 4, "0": 5, "$x": 6, "it's": 7,
+    });
+    s.create("Thing", &obj(data.clone()), "t").unwrap();
+    let mut names: Vec<String> = data.as_object().unwrap().keys().cloned().collect();
+    names.push("missing".into());
+    let ask = |fields: Vec<String>| {
+        let docs = s.query(&Query { fields, ..query("Thing", json!({})) }).unwrap();
+        Value::Object(docs[0].data.clone())
+    };
+    for name in &names {
+        let want: Map<String, Value> =
+            data.get(name).map(|v| (name.clone(), v.clone())).into_iter().collect();
+        assert_eq!(ask(vec![name.clone()]), Value::Object(want), "{name}");
+    }
+    assert_eq!(ask(names.clone()), data, "names SQL can't pick among them");
+    let plain = vec!["null".to_owned(), "float".into(), "list".into(), "float".into(), "missing".into()];
+    assert_eq!(ask(plain), json!({"null": null, "float": 1.0, "list": [1, "2", null, {"a": []}]}));
+    // More than are picked in SQL.
+    let many = (0..3000).map(|i| format!("f{i}")).chain(["zero".to_owned()]).collect();
+    assert_eq!(ask(many), json!({"zero": 0}));
+}
+
+#[test]
+fn search_returns_titles_and_snippets_and_the_fields_asked_for() {
+    let mut s = Store::open_in_memory().unwrap();
+    let html = "<p>quarterly</p>".repeat(1000);
+    let d = json!({"subject": "Numbers", "text": "The quarterly report is in", "html": html, "from": {"name": "Sam"}});
+    let d = s.create("Mail", &obj(d), "t").unwrap();
+    let hits = s.search("quarterly REPORT", None, 10, &[]).unwrap();
+    assert_eq!(
+        (hits.len(), hits[0].id.as_str(), hits[0].title.as_deref()),
+        (1, d.id.as_str(), Some("Numbers"))
+    );
+    assert_eq!(hits[0].snippet.as_deref(), Some("The quarterly report is in"));
+    assert!(hits[0].data.is_empty());
+    let hits = s.search("quarterly", None, 10, &["from".into(), "html".into(), "missing".into()]).unwrap();
+    assert_eq!(Value::Object(hits[0].data.clone()), json!({"from": {"name": "Sam"}, "html": html}));
+    // A name SQL can't pick.
+    s.update(&d.id, &obj(json!({"x y": 1})), "t").unwrap();
+    let hits = s.search("quarterly", None, 10, &["x y".into()]).unwrap();
+    assert_eq!(Value::Object(hits[0].data.clone()), json!({"x y": 1}));
+}
+
+/// An installed app's `schemes`: web addresses, and `settings:` (which
+/// app-host lets only Settings list). Nothing else.
+#[test]
+fn an_apps_schemes_are_web_and_settings_addresses() {
+    let mut s = Store::open_in_memory().unwrap();
+    let app =
+        |schemes: Value| obj(json!({"id": "org.idealos.settings", "name": "Settings", "schemes": schemes}));
+    s.create("App", &app(json!(["settings"])), "t").unwrap();
+    s.create("App", &app(json!(["https", "http"])), "t").unwrap();
+    assert!(matches!(s.create("App", &app(json!(["file"])), "t"), Err(Error::Invalid(_))));
+}
+
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 25);
+    assert_eq!(all.len(), 30);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1540,6 +1864,8 @@ fn system_schemas_load_and_check_writes() {
     assert!(err(s.create("Contact", &obj(json!({"name": ""})), "t")).contains("too short"));
     assert!(err(s.create("Bookmark", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
     s.create("Bookmark", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
+    assert!(err(s.create("PageVisit", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
+    s.create("PageVisit", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
     let feed = s.create("Feed", &obj(json!({"url": "https://blog.example.com/feed.xml"})), "t").unwrap();
     assert!(
         err(s.create("FeedItem", &obj(json!({"feed": link(&feed.id)})), "t")).contains("key is required")
@@ -1623,144 +1949,6 @@ fn system_schemas_load_and_check_writes() {
 }
 
 #[test]
-fn snapshots_restore_and_can_be_undone() {
-    let dir = TempDir::new("snapshots");
-    let mut s = Store::open(&dir.0.join("live.db")).unwrap();
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let d = s.create("Note", &obj(json!({"v": 1})), "t").unwrap();
-    let first = snaps.take(&s).unwrap();
-    assert_eq!(snaps.take(&s).unwrap(), first, "nothing changed, so no new snapshot");
-    s.update(&d.id, &obj(json!({"v": 2})), "t").unwrap();
-    let e = s.create("Note", &obj(json!({"v": 3})), "t").unwrap();
-    let second = snaps.take(&s).unwrap();
-    assert_ne!(second, first);
-    // (An older snapshot's bytes shrink once a newer one shares its pages.)
-    let names = |list: Vec<SnapshotInfo>| list.into_iter().map(|s| s.name).collect::<Vec<_>>();
-    assert_eq!(names(snaps.list().unwrap()), [second.name.clone(), first.name.clone()]);
-
-    // Restoring brings the old state back, history included, and saves the state
-    // it replaced.
-    let saved = snaps.restore(&mut s, &first.name).unwrap();
-    assert_eq!(data(&s, &d.id), json!({"v": 1}));
-    assert!(matches!(s.get(&e.id), Err(Error::NotFound(_))));
-    assert_eq!(s.history(&d.id).unwrap().len(), 1);
-    // A write after the restore reuses the change set number the saved state had;
-    // the next snapshot still sees it's different.
-    s.update(&d.id, &obj(json!({"v": 9})), "t").unwrap();
-    s.create("Note", &obj(json!({})), "t").unwrap();
-    assert_eq!(s.newest_change_set().unwrap(), saved.change_set);
-    let after = snaps.take(&s).unwrap();
-    assert_ne!(after.name, saved.name);
-    // Undo the restore by restoring what it saved.
-    snaps.restore(&mut s, &saved.name).unwrap();
-    assert_eq!(data(&s, &d.id), json!({"v": 2}));
-    assert_eq!(data(&s, &e.id), json!({"v": 3}));
-    s.update(&e.id, &obj(json!({"v": 4})), "t").unwrap();
-    drop(s);
-    // The live database still opens normally, in WAL mode, with the restored data.
-    let s = Store::open(&dir.0.join("live.db")).unwrap();
-    assert_eq!(data(&s, &e.id), json!({"v": 4}));
-    let mode: String = s.connection().pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
-    assert_eq!(mode, "wal");
-
-    for bad in ["../live.db", "live.db", "snapshot-1-2.db.tmp", "snapshot--1.db"] {
-        assert!(
-            matches!(snaps.restore(&mut Store::open_in_memory().unwrap(), bad), Err(Error::Invalid(_))),
-            "{bad}"
-        );
-    }
-    assert!(matches!(
-        snaps.restore(&mut Store::open_in_memory().unwrap(), "snapshot-1-2.db"),
-        Err(Error::NotFound(_))
-    ));
-    // Another device's snapshot (a different Loro peer) is refused.
-    let mut other = Store::open(&dir.0.join("other.db")).unwrap();
-    assert!(
-        matches!(snaps.restore(&mut other, &first.name), Err(Error::Invalid(why)) if why.contains("another device"))
-    );
-
-    let count = snaps.list().unwrap().len();
-    assert_eq!(snaps.prune(2).unwrap(), count - 2);
-    assert_eq!(snaps.list().unwrap().len(), 2);
-}
-
-#[test]
-fn snapshots_copy_from_a_connection_of_their_own_while_the_store_writes() {
-    let dir = TempDir::new("snapshot-file");
-    let path = dir.0.join("live.db");
-    let mut s = Store::open(&path).unwrap();
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let d = s.create("Note", &obj(json!({"v": 1})), "t").unwrap();
-    assert_eq!(snaps.current(&path).unwrap(), None, "no snapshot yet");
-    let first = snaps.take_file(&path).unwrap();
-    assert_eq!(first.change_set, s.newest_change_set().unwrap());
-    assert_eq!(snaps.current(&path).unwrap(), Some(first.clone()));
-    assert_eq!(snaps.take_file(&path).unwrap(), first, "nothing changed, so no new snapshot");
-    // The store keeps writing with the source connection open (WAL), and the next
-    // copy holds what it wrote.
-    s.update(&d.id, &obj(json!({"v": 2})), "t").unwrap();
-    assert_eq!(snaps.current(&path).unwrap(), None);
-    let second = snaps.take_file(&path).unwrap();
-    assert_eq!(second.change_set, s.newest_change_set().unwrap());
-    // Each writes out as one self-contained file, not in WAL mode.
-    let out = dir.0.join("out.db");
-    let mut file = std::fs::File::create(&out).unwrap();
-    let n = snaps.export(&second.name, &mut file, &mut |_| {}).unwrap();
-    assert_eq!(n, snaps.len(&second.name).unwrap());
-    drop(file);
-    let copy = rusqlite::Connection::open(&out).unwrap();
-    let mode: String = copy.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
-    assert_eq!(mode, "delete");
-    drop(copy);
-    assert_eq!(snapshot::describe(&out).unwrap().change_set, second.change_set);
-    snaps.restore(&mut s, &first.name).unwrap();
-    assert_eq!(data(&s, &d.id), json!({"v": 1}));
-    // Nothing but the page store is left beside them: the file a restore wrote
-    // out is gone.
-    let names: Vec<String> = std::fs::read_dir(snaps.dir())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert!(names.iter().all(|n| n.starts_with("pages.db")), "{names:?}");
-}
-
-#[test]
-fn half_written_snapshots_are_cleared_and_the_rest_left_alone() {
-    let dir = TempDir::new("snapshot-partial");
-    let s = Store::open(&dir.0.join("live.db")).unwrap();
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let kept = snaps.take(&s).unwrap();
-    for leftover in [".snapshot-1-2.db.tmp", ".snapshot-1-2.db.tmp-journal", ".snapshot-3.db.tmp"] {
-        std::fs::write(snaps.dir().join(leftover), b"half").unwrap();
-    }
-    std::fs::write(snaps.dir().join("notes.txt"), b"not ours").unwrap();
-    assert_eq!(
-        snaps.remove_partial().unwrap(),
-        [".snapshot-1-2.db.tmp", ".snapshot-1-2.db.tmp-journal", ".snapshot-3.db.tmp"]
-    );
-    assert_eq!(snaps.list().unwrap(), [kept]);
-    assert!(snaps.dir().join("notes.txt").exists());
-    assert_eq!(snaps.remove_partial().unwrap(), Vec::<String>::new());
-}
-
-#[test]
-fn pruning_to_a_budget_deletes_the_oldest_files() {
-    let dir = TempDir::new("snapshot-budget");
-    let mut s = Store::open(&dir.0.join("live.db")).unwrap();
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    for v in 0..3 {
-        s.create("Note", &obj(json!({"v": v})), "t").unwrap();
-        snaps.take(&s).unwrap();
-    }
-    let list = snaps.list().unwrap();
-    let two = list[0].bytes + list[1].bytes;
-    let gone = snaps.prune_to(crate::now_ms(), two).unwrap();
-    assert_eq!(gone, [list[2].clone()]);
-    let names = |l: &[SnapshotInfo]| l.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
-    assert_eq!(names(&snaps.list().unwrap()), names(&list[..2]));
-}
-
-#[test]
 fn diffs_between_versions_list_changed_fields() {
     let mut s = Store::open_in_memory().unwrap();
     let d = s.create("Note", &obj(json!({"a": 1, "o": {"x": 1}, "arr": [1, 2]})), "t").unwrap();
@@ -1837,7 +2025,7 @@ fn splicing_text_edits_a_field_as_collaborative_text() {
         json!({"title": "hello there", "meta": {"n": 1, "body": "x"}, "draft": {"text": "y"}})
     );
     // Searchable, in history, and undoable like any change.
-    assert_eq!(ids(&s.search("there", None, 5).unwrap()), [d.id.as_str()]);
+    assert_eq!(hit_ids(&s.search("there", None, 5, &[]).unwrap()), [d.id.as_str()]);
     let last = s.history(&d.id).unwrap().last().unwrap().change_set;
     s.undo(last, "t").unwrap();
     assert!(data(&s, &d.id).get("draft").and_then(|v| v.get("text")).is_none());
@@ -1858,6 +2046,59 @@ fn splicing_text_edits_a_field_as_collaborative_text() {
 }
 
 #[test]
+fn typing_undone_together_is_redone_together() {
+    // An empty field, and one with words in it already.
+    for start in ["", "héllo "] {
+        let mut s = Store::open_in_memory().unwrap();
+        let d = s.create("Note", &obj(json!({"title": "", "body": start})), "t").unwrap();
+        let at = start.chars().count();
+        let mut last: Vec<i64> = ["x", "y", "z"]
+            .iter()
+            .enumerate()
+            .map(|(i, c)| s.splice(&d.id, "body", at + i, 0, c, "t").unwrap())
+            .collect();
+        // Back and forth more than once: each undo is itself undone.
+        for _ in 0..2 {
+            last = last.iter().rev().map(|&c| s.undo(c, "t").unwrap()).collect();
+            assert_eq!(data(&s, &d.id)["body"], start);
+            last = last.iter().rev().map(|&c| s.undo(c, "t").unwrap()).collect();
+            assert_eq!(data(&s, &d.id)["body"], format!("{start}xyz"));
+        }
+        assert!(s.verify(&d.id).unwrap());
+    }
+}
+
+#[test]
+fn undoing_an_edit_leaves_later_edits_to_the_text_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Note", &obj(json!({"body": "one two three"})), "t").unwrap();
+    let insert = s.splice(&d.id, "body", 4, 0, "and ", "t").unwrap();
+    let delete = s.splice(&d.id, "body", 11, 6, "", "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "one and two");
+    // Before it, inside it and after it.
+    s.splice(&d.id, "body", 0, 0, "zéro ", "t").unwrap();
+    s.splice(&d.id, "body", 10, 0, "!", "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one a!nd two");
+    let undone = s.undo(insert, "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one !two");
+    s.undo(delete, "t").unwrap();
+    assert_eq!(data(&s, &d.id)["body"], "zéro one !two three");
+    s.undo(undone, "t").unwrap();
+    let back = data(&s, &d.id)["body"].as_str().unwrap().to_owned();
+    assert!(back.starts_with("zéro one ") && back.contains('!') && back.ends_with("two three"), "{back}");
+    assert!(s.verify(&d.id).unwrap());
+}
+
+#[test]
+fn splicing_nothing_into_a_plain_string_writes_nothing() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Note", &obj(json!({"body": "hi"})), "t").unwrap();
+    assert_eq!(s.splice(&d.id, "body", 0, 0, "", "t").unwrap(), 0);
+    assert_eq!(s.history(&d.id).unwrap().len(), 1);
+    assert!(s.verify(&d.id).unwrap());
+}
+
+#[test]
 fn creators_are_recorded_and_backfilled_by_the_migration() {
     let dir = std::env::temp_dir().join(format!("db-creator-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1868,10 +2109,10 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         let d = s.create("Note", &obj(json!({"a": 1})), "org.x.old").unwrap();
         // Make it look like a version 3 database, from before creators (and before
         // version 5's pins and version blobs, version 6's version order and version
-        // 7's change set indexes and version 8's cache).
+        // 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.connection()
             .execute_batch(
-                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
@@ -2074,7 +2315,7 @@ fn compaction_deletes_only_the_blobs_nothing_needs() {
     std::fs::File::open(blobs.path(&stray).unwrap()).unwrap().set_modified(long_ago).unwrap();
     let (uploading, _) = blobs.write(&mut &b"being uploaded"[..], blobs::MAX_BLOB_BYTES).unwrap();
 
-    let done = compact_history(&mut s, &blobs, NOW, &Retention::default()).unwrap();
+    let done = compact_history(&mut s, &blobs, NOW, &Retention::default(), &Default::default()).unwrap();
     assert_eq!(done.blobs, 3, "{done:?}");
     assert_eq!(done.blob_bytes, (b"thinned".len() + b"never used".len()) as u64 + stray_size);
     for h in [&thinned, &unused, &stray] {
@@ -2089,7 +2330,10 @@ fn compaction_deletes_only_the_blobs_nothing_needs() {
     let delete = s.history(&d).unwrap().last().unwrap().change_set;
     s.undo(delete, "t").unwrap();
     assert_eq!(s.get(&d).unwrap().data["f"], blob(&deleted));
-    assert_eq!(compact_history(&mut s, &blobs, NOW, &Retention::default()).unwrap().blobs, 0);
+    assert_eq!(
+        compact_history(&mut s, &blobs, NOW, &Retention::default(), &Default::default()).unwrap().blobs,
+        0
+    );
 }
 
 #[test]
@@ -2122,10 +2366,10 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
         // Back to schema version 4, as a database from before compaction (and
-        // version 6's version order and version 7's change set indexes, version 8's cache and version 9's sync).
+        // version 6's version order and version 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.conn
             .execute_batch(
-                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
@@ -2135,199 +2379,6 @@ fn upgrading_records_the_blobs_of_existing_versions() {
     };
     let s = Store::open(&path).unwrap();
     assert_eq!(rows(&s), before);
-}
-
-/// A store with `n` notes of a few hundred bytes each, in `dir`.
-fn notes_store(dir: &Path, n: usize) -> (Store, Vec<String>) {
-    let mut s = Store::open(&dir.join("live.db")).unwrap();
-    let ids = (0..n)
-        .map(|i| {
-            let text = format!("note {i}: {}", "the quick brown fox jumps over the lazy dog ".repeat(8));
-            s.create("Note", &obj(json!({"v": i, "text": text})), "t").unwrap().id
-        })
-        .collect();
-    (s, ids)
-}
-
-#[test]
-fn snapshots_store_only_the_pages_that_changed() {
-    let dir = TempDir::new("snapshot-pages");
-    let (mut s, ids) = notes_store(&dir.0, 2000);
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let first = snaps.take(&s).unwrap();
-    let whole = snaps.len(&first.name).unwrap();
-    assert!(whole > 1 << 20, "{whole} bytes");
-    s.update(&ids[7], &obj(json!({"v": -1})), "t").unwrap();
-    let second = snaps.take(&s).unwrap();
-    // The newest carries the database; the older one only the few pages that
-    // changed after it.
-    let list = snaps.list().unwrap();
-    assert_eq!(list.iter().map(|s| &s.name).collect::<Vec<_>>(), [&second.name, &first.name]);
-    assert!(list[0].bytes < whole, "compressed: {} of {whole}", list[0].bytes);
-    assert!(list[1].bytes < whole / 50, "{} of {whole}", list[1].bytes);
-    // The store holds about one copy, not two.
-    assert!(snaps.store_bytes() < whole + whole / 4, "{} for two of {whole}", snaps.store_bytes());
-    // Both restore to what they held.
-    snaps.restore(&mut s, &first.name).unwrap();
-    assert_eq!(data(&s, &ids[7])["v"], json!(7));
-    snaps.restore(&mut s, &second.name).unwrap();
-    assert_eq!(data(&s, &ids[7]), json!({"v": -1, "text": data(&s, &ids[7])["text"]}));
-    assert_eq!(s.types().unwrap()["Note"], 2000);
-}
-
-#[test]
-fn deleting_snapshots_frees_their_pages_for_the_next() {
-    let dir = TempDir::new("snapshot-gc");
-    let (mut s, ids) = notes_store(&dir.0, 1000);
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let change_all = |s: &mut Store, round: i64| {
-        for id in &ids {
-            s.update(id, &obj(json!({"v": round, "text": format!("round {round} {id}")})), "t").unwrap();
-        }
-    };
-    let first = snaps.take(&s).unwrap();
-    // Change every note: the next snapshot shares little with the first.
-    change_all(&mut s, 1);
-    let second = snaps.take(&s).unwrap();
-    assert!(snaps.list().unwrap()[1].bytes > snaps.store_bytes() / 5, "the first holds pages of its own");
-    assert_eq!(snaps.prune(1).unwrap(), 1);
-    assert_eq!(snaps.list().unwrap().iter().map(|s| &s.name).collect::<Vec<_>>(), [&second.name]);
-    let after_prune = snaps.store_bytes();
-    // The pages only the first held are free for the next snapshot, which, with
-    // as much changed, fits in about the same file.
-    change_all(&mut s, 2);
-    snaps.prune(0).unwrap();
-    assert_eq!(snaps.list().unwrap(), []);
-    let third = snaps.take(&s).unwrap();
-    assert!(
-        snaps.store_bytes() <= after_prune + after_prune / 4,
-        "{} after {after_prune}",
-        snaps.store_bytes()
-    );
-    snaps.restore(&mut s, &third.name).unwrap();
-    assert_eq!(data(&s, &ids[0])["v"], json!(2));
-    assert!(matches!(snaps.restore(&mut s, &first.name), Err(Error::NotFound(_))));
-    // With none left, the file gives its space back.
-    let full = snaps.store_bytes();
-    assert_eq!(snaps.prune(0).unwrap(), 1, "the third (restoring it saved nothing new)");
-    // (What's left is a page per table and index, 64 KB each.)
-    assert!(snaps.store_bytes() <= 8 * 65536, "{} left of {full}", snaps.store_bytes());
-}
-
-/// Two snapshots of a store of notes, differing in a note: the store, the
-/// snapshots and their directory.
-fn two_snapshots(dir: &Path) -> (Store, Snapshots, std::path::PathBuf) {
-    let (mut s, ids) = notes_store(dir, 1000);
-    let store_dir = dir.join("snapshots");
-    let snaps = Snapshots::new(&store_dir).unwrap();
-    snaps.take(&s).unwrap();
-    s.update(&ids[3], &obj(json!({"v": -1})), "t").unwrap();
-    snaps.take(&s).unwrap();
-    (s, snaps, store_dir)
-}
-
-/// The page store's own file, opened beside `Snapshots`.
-fn raw_store(store_dir: &Path) -> Connection {
-    Connection::open(store_dir.join(crate::snapshot::STORE_FILE)).unwrap()
-}
-
-#[test]
-fn listing_snapshots_reads_the_sizes_of_pages_not_the_pages() {
-    // The pages fill the store's file (1.5 GB on the Pi): reading them all to
-    // list snapshots took longer than a client waits.
-    let dir = TempDir::new("snapshot-sizes");
-    let (_s, snaps, store_dir) = two_snapshots(&dir.0);
-    let before = snaps.list().unwrap();
-    assert!(before[0].bytes > before[1].bytes && before[1].bytes > 0, "{before:?}");
-    let raw = raw_store(&store_dir);
-    raw.execute_batch("ALTER TABLE pages RENAME TO hidden; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
-    assert_eq!(snaps.list().unwrap(), before, "listed without the pages");
-    raw.execute_batch("ALTER TABLE hidden RENAME TO pages; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
-    // Sizes go with the pages they're of: deleting one snapshot drops the sizes
-    // of the pages only it held, and deleting all drops every one.
-    let count = |table: &str| -> i64 {
-        raw.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
-    };
-    assert_eq!(count("sizes"), count("pages"));
-    assert_eq!(snaps.prune(1).unwrap(), 1);
-    assert_eq!(count("sizes"), count("pages"));
-    assert_eq!(snaps.prune(0).unwrap(), 1);
-    assert_eq!((count("sizes"), count("pages")), (0, 0));
-}
-
-#[test]
-fn a_page_store_from_before_page_sizes_fills_them_in() {
-    let dir = TempDir::new("snapshot-sizes-old");
-    let (mut s, snaps, store_dir) = two_snapshots(&dir.0);
-    let names = |list: &[SnapshotInfo]| list.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
-    let before = snaps.list().unwrap();
-    drop(snaps);
-    // As a store made before `sizes` was added.
-    raw_store(&store_dir)
-        .execute_batch("DROP TABLE sizes; PRAGMA user_version = 0; PRAGMA wal_checkpoint(TRUNCATE);")
-        .unwrap();
-    let snaps = Snapshots::new(&store_dir).unwrap();
-    let after = snaps.list().unwrap();
-    assert_eq!(names(&after), names(&before));
-    for (a, b) in after.iter().zip(&before) {
-        // (The same pages; the file is a little bigger for the new table.)
-        assert!(a.bytes.abs_diff(b.bytes) <= b.bytes / 10, "{} then {}", b.bytes, a.bytes);
-    }
-    let raw = raw_store(&store_dir);
-    let version: i64 = raw.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 1);
-    let missing: i64 = raw
-        .query_row("SELECT count(*) FROM pages WHERE id NOT IN (SELECT id FROM sizes)", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(missing, 0);
-    // And it goes on working: pruning, then restoring what's left.
-    assert_eq!(snaps.prune(1).unwrap(), 1);
-    snaps.restore(&mut s, &before[0].name).unwrap();
-    assert_eq!(s.types().unwrap()["Note"], 1000);
-}
-
-#[test]
-fn a_snapshot_over_its_limit_keeps_nothing() {
-    let dir = TempDir::new("snapshot-limit");
-    let (s, _) = notes_store(&dir.0, 500);
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let path = dir.0.join("live.db");
-    let before = snaps.store_bytes();
-    let e = snaps.take_file_within(&path, 64 * 1024).unwrap_err();
-    assert!(e.to_string().contains("no room for a snapshot"), "{e}");
-    assert_eq!(snaps.list().unwrap(), []);
-    assert!(snaps.store_bytes() <= before + 64 * 1024, "{} after {before}", snaps.store_bytes());
-    // With room, it's taken.
-    let taken = snaps.take_file_within(&path, u64::MAX).unwrap();
-    assert_eq!(taken.change_set, s.newest_change_set().unwrap());
-}
-
-#[test]
-fn whole_file_snapshots_list_restore_and_prune_with_the_rest() {
-    let dir = TempDir::new("snapshot-files");
-    let mut s = Store::open(&dir.0.join("live.db")).unwrap();
-    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
-    let d = s.create("Note", &obj(json!({"v": 1})), "t").unwrap();
-    // A whole copy, as a backup being restored (or an older build) leaves one.
-    let cs = s.newest_change_set().unwrap();
-    let file = snapshot::name(1_000, cs);
-    let path = snaps.dir().join(&file);
-    s.connection().execute("VACUUM INTO ?1", [path.to_str().unwrap()]).unwrap();
-    rusqlite::Connection::open(&path).unwrap().pragma_update(None, "journal_mode", "DELETE").unwrap();
-    s.update(&d.id, &obj(json!({"v": 2})), "t").unwrap();
-    let paged = snaps.take(&s).unwrap();
-    let list = snaps.list().unwrap();
-    assert_eq!(list.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), [paged.name.as_str(), &file]);
-    assert_eq!(list[1].bytes, std::fs::metadata(&path).unwrap().len());
-    assert_eq!(snaps.len(&file).unwrap(), list[1].bytes);
-    snaps.restore(&mut s, &file).unwrap();
-    assert_eq!(data(&s, &d.id), json!({"v": 1}));
-    snaps.restore(&mut s, &paged.name).unwrap();
-    assert_eq!(data(&s, &d.id), json!({"v": 2}));
-    // Pruning to the newest two deletes the file, the oldest.
-    snaps.prune(2).unwrap();
-    assert!(!path.exists());
-    assert!(snaps.list().unwrap().iter().all(|s| s.name != file));
 }
 
 /// `optimize` samples a big index rather than reading all of it. On the Pi, an
@@ -2392,6 +2443,164 @@ fn optimize_counts_each_type_exactly_so_lookups_beat_scanning_it() {
     assert_eq!(limit, 400, "left as it was");
 }
 
+/// Documents alike in every sort key go by when they were made, the way of the
+/// last key, whichever index answers the query and however it's paged.
+#[test]
+fn ties_go_by_creation_the_way_of_the_last_key() {
+    let mut s = Store::open_in_memory().unwrap();
+    // `date` has an index; `rank` doesn't.
+    for n in 0..40 {
+        s.create("Mail", &obj(json!({"n": n, "date": n % 4, "rank": n % 4, "same": 1})), "t").unwrap();
+    }
+    let ordered = |keys: &[(&str, Direction)], limit: u32, offset: u32| -> Vec<i64> {
+        let q = Query {
+            order_by: keys.iter().map(|(k, d)| OrderBy((*k).into(), *d)).collect(),
+            limit: Some(limit),
+            offset: Some(offset),
+            ..Query::all("Mail")
+        };
+        s.query(&q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect()
+    };
+    use Direction::{Asc, Desc};
+    let mut up: Vec<i64> = (0..40).collect();
+    assert_eq!(ordered(&[], 100, 0), up, "no keys: oldest first");
+    assert_eq!(ordered(&[("same", Desc)], 100, 0), up.iter().rev().copied().collect::<Vec<_>>());
+    up.sort_by_key(|n| (n % 4, *n));
+    let down: Vec<i64> = up.iter().rev().copied().collect();
+    for key in ["date", "rank"] {
+        assert_eq!(ordered(&[(key, Asc)], 100, 0), up, "{key}");
+        assert_eq!(ordered(&[(key, Desc)], 100, 0), down, "{key}");
+        assert_eq!(ordered(&[("same", Asc), (key, Desc)], 100, 0), down, "{key}: the last key's way");
+        let pages: Vec<i64> = (0..6).flat_map(|page| ordered(&[(key, Desc)], 7, page * 7)).collect();
+        assert_eq!(pages, down, "{key}, paged");
+    }
+}
+
+/// Regression (Pi, 2026-12-22): the newest email by `$created` took 2.5 s. No index
+/// has that order, and SQLite carried every email's JSON into the sort.
+#[test]
+fn sorting_without_an_index_reads_only_the_documents_returned() {
+    let mut s = Store::open_in_memory().unwrap();
+    for n in 0..30 {
+        let doc_type = if n % 3 == 0 { "Talk" } else { "Mail" };
+        s.create(doc_type, &obj(json!({"n": n, "even": n % 2 == 0, "text": "x"})), "t").unwrap();
+        // Times of their own, last changed in the opposite order to being made.
+        let times = "UPDATE documents SET created = 1000 + ?1, updated = 9000 - ?1
+             WHERE doc = (SELECT max(doc) FROM documents)";
+        s.connection().execute(times, [n]).unwrap();
+    }
+    let sorted = |key: &str, dir: Direction, limit: u32| Query {
+        order_by: vec![OrderBy(key.into(), dir)],
+        limit: Some(limit),
+        ..query("Mail", json!({}))
+    };
+    let ns = |q: &Query| -> Vec<i64> {
+        s.query(q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect()
+    };
+    use Direction::{Asc, Desc};
+    assert_eq!(ns(&sorted("$created", Desc, 4)), [29, 28, 26, 25]);
+    assert_eq!(ns(&sorted("$created", Asc, 3)), [1, 2, 4]);
+    assert_eq!(ns(&sorted("$updated", Desc, 3)), [1, 2, 4]);
+    assert_eq!(ns(&sorted("n", Desc, 100)).len(), 20);
+    let mut q = sorted("$created", Desc, 2);
+    q.offset = Some(1);
+    q.filter = obj(json!({"even": true}));
+    q.fields = vec!["n".into()];
+    assert_eq!(ns(&q), [26, 22]);
+    assert_eq!(s.query(&q).unwrap()[0].data.len(), 1, "only the fields asked for");
+    q.fields = vec!["n".into(), "odd.name".into()];
+    assert_eq!(ns(&q), [26, 22], "fields that can't be picked out in SQL");
+
+    for key in ["$created", "$updated"] {
+        let rows = crate::query::compile_rows(&sorted(key, Desc, 1)).unwrap();
+        let mut stmt = s.connection().prepare(&format!("EXPLAIN QUERY PLAN {}", rows.sql)).unwrap();
+        let steps =
+            stmt.query_map(rusqlite::params_from_iter(&rows.params), |r| r.get::<_, String>(3)).unwrap();
+        let steps: Vec<String> = steps.collect::<rusqlite::Result<_>>().unwrap();
+        assert!(
+            steps[0].contains("doc_json USING COVERING INDEX"),
+            "no document is read to sort by {key}: {steps:?}"
+        );
+    }
+    assert!(!crate::query::sorts(&sorted("date", Desc, 1)), "an index has this order");
+}
+
+/// Regression (Pi, 2026-12-22): the newest email took 6 s, and the newest 7
+/// 0.2 s. Ties always went oldest first, so `date desc` needed sorting even from
+/// its index, and sampled statistics said a type has 126 documents, so for a few
+/// rows SQLite read all 12,000 emails and sorted them instead.
+#[test]
+fn the_newest_few_of_a_type_come_from_the_index_unsorted() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..5000 {
+        let doc_type = ["Mail", "Mail", "Mail", "Talk", "Note"][i % 5];
+        let data = json!({
+            "date": i / 3, "threadId": format!("t{}", i / 10), "from": {"address": format!("a{}@x", i % 500)},
+        });
+        s.create(doc_type, &obj(data), "t").unwrap();
+    }
+    let newest = |doc_type: &str, filter: Value, limit: u32| Query {
+        order_by: vec![OrderBy("date".into(), Direction::Desc)],
+        limit: Some(limit),
+        ..query(doc_type, filter)
+    };
+    let unsorted = |s: &Store, when: &str| {
+        for (doc_type, limit) in [("Mail", 1), ("Mail", 6), ("Mail", 7), ("Mail", 50), ("Talk", 1)] {
+            let p = plan(s, &newest(doc_type, json!({}), limit));
+            assert!(p.iter().any(|step| step.contains("schema_date (type=?)")), "{when}, {limit}: {p:?}");
+            assert!(!p.iter().any(|step| step.contains("TEMP B-TREE")), "{when}, {limit}: {p:?}");
+        }
+    };
+    // The Pi's statistics: exact for doc_json_type alone, the rest sampled.
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 0; ANALYZE;
+             DELETE FROM sqlite_stat4 WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '23233 126 126' WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '23233 126 5' WHERE idx = 'schema_date';
+             UPDATE sqlite_stat1 SET stat = '29582 91 91' WHERE idx = 'schema_uid';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    unsorted(&s, "the Pi's statistics");
+
+    s.optimize().unwrap();
+    unsorted(&s, "after optimize");
+    let stat = |s: &Store, idx: &str| -> String {
+        let sql = "SELECT stat FROM sqlite_stat1 WHERE idx = ?1";
+        s.connection().query_row(sql, [idx], |r| r.get(0)).unwrap()
+    };
+    // Every type has 1667 documents on average, and every (type, thread) 3 or so.
+    assert_eq!(stat(&s, "schema_uid"), "5000 1667 1667", "a field no document has narrows nothing");
+    assert_eq!(stat(&s, "schema_threadId"), "5000 1667 4");
+    // Read from the index alone: samples would mean reading documents.
+    let sampled = "SELECT count(*) FROM sqlite_stat4 WHERE idx LIKE 'schema\\_%' ESCAPE '\\'";
+    assert_eq!(s.connection().query_row(sampled, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    // One sender's or one thread's few emails are looked up, not picked out of
+    // every email newest first (which the sampled counts made look as good).
+    for (field, value, index) in
+        [("from.address", "a7@x", "schema_from_address"), ("threadId", "t7", "schema_threadId")]
+    {
+        let p = plan(&s, &newest("Mail", json!({field: value}), 50));
+        assert!(
+            p.iter().any(|step| step.contains(&format!("{index} (type=? AND <expr>=?)"))),
+            "{field}: {p:?}"
+        );
+    }
+
+    // Counts that are about right are left alone, and read again once they aren't.
+    let doctor = |s: &Store, stat: &str| {
+        let sql = "UPDATE sqlite_stat1 SET stat = ?1 WHERE idx = 'schema_uid'";
+        s.connection().execute(sql, [stat]).unwrap();
+    };
+    doctor(&s, "4900 1600 1600");
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_uid"), "4900 1600 1600");
+    doctor(&s, "4000 1600 1600");
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_uid"), "5000 1667 1667");
+}
+
 /// An email-like document: a big HTML body (unlike the rest, compressible only
 /// so far) and its text.
 fn mail_data(i: usize) -> Map<String, Value> {
@@ -2444,8 +2653,8 @@ fn trimming_drops_history_and_unset_fields_for_good() {
     );
     assert!(s.verify(&mail.id).unwrap());
     // The HTML's words are out of search too; the rest are still found.
-    assert!(s.search("htmlword7", None, 10).unwrap().is_empty());
-    assert_eq!(ids(&s.search("textword", None, 10).unwrap()).len(), 2);
+    assert!(s.search("htmlword7", None, 10, &[]).unwrap().is_empty());
+    assert_eq!(hit_ids(&s.search("textword", None, 10, &[]).unwrap()).len(), 2);
 
     // One version is left, of the state as it is now; undoing it does nothing.
     let history = s.history(&mail.id).unwrap();
@@ -2547,7 +2756,7 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
     s.undo(set, "t").unwrap();
     s.update(&ids[4], &obj(json!({"read": true})), "maild").unwrap();
     // The 60 trimmed mails have text; the one added later has none.
-    assert_eq!(s.search("textword", None, 100).unwrap().len(), 60);
+    assert_eq!(s.search("textword", None, 100, &[]).unwrap().len(), 60);
     drop(s);
     let s = Store::open(&path).unwrap();
     assert_eq!(s.get(&ids[4]).unwrap().data["read"], true);
@@ -2627,7 +2836,7 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert!(a.sync_outgoing(10).unwrap().records.is_empty());
     assert!(b.sync_outgoing(10).unwrap().records.is_empty());
 
-    // Apart: different fields both stay; the same field ends the same on both.
+    // Apart: different fields both stay; text keeps what both typed.
     a.update(&todo.id, &obj(json!({"title": "Buy oat milk", "when": "2026-12-11"})), "test").unwrap();
     b.update(&todo.id, &obj(json!({"title": "Buy soy milk", "notes": "the big one"})), "test").unwrap();
     exchange(&mut a, &mut b);
@@ -2635,9 +2844,95 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert_eq!(x, y);
     assert_eq!(x["when"], "2026-12-11");
     assert_eq!(x["notes"], "the big one");
-    assert!(x["title"] == "Buy oat milk" || x["title"] == "Buy soy milk");
+    // Both devices' words, in either order.
+    assert!(x["title"] == "Buy oat soy milk" || x["title"] == "Buy soy oat milk", "{x:?}");
     // An import is a change set from the other device, in history.
     assert!(b.history(&todo.id).unwrap().iter().any(|v| v.origin == "sync:a"));
+}
+
+#[test]
+fn sync_merges_tags_added_and_removed_apart() {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    // One made before its type synced, and one after.
+    let note = || obj(json!({"title": "Trip", "body": "", "tags": ["home", "travel"]}));
+    let old = a.create("TextDocument", &note(), "test").unwrap().id;
+    for s in [&mut a, &mut b] {
+        s.set_sync_types(&["TextDocument"]).unwrap();
+    }
+    let new = a.create("TextDocument", &note(), "test").unwrap().id;
+    exchange(&mut a, &mut b);
+    let sorted = |s: &Store, id: &str| {
+        let mut tags: Vec<String> = serde_json::from_value(s.get(id).unwrap().data["tags"].clone()).unwrap();
+        tags.sort();
+        tags
+    };
+    for id in [&old, &new] {
+        a.update(id, &obj(json!({"tags": ["home", "travel", "lisbon"]})), "test").unwrap();
+        b.update(id, &obj(json!({"tags": ["draft", "travel"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&a, id), ["draft", "lisbon", "travel"]);
+
+        // Both add one tag: it's there twice, for whoever shows it to show once.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        for s in [&mut a, &mut b] {
+            s.update(id, &obj(json!({"tags": ["same", "both"]})), "test").unwrap();
+        }
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&b, id), ["both", "both", "same"]);
+
+        // Undoing an edit here leaves the other device's.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        a.update(id, &obj(json!({"tags": ["same", "mine"]})), "test").unwrap();
+        let mine = a.history(id).unwrap().last().unwrap().change_set;
+        exchange(&mut a, &mut b);
+        b.update(id, &obj(json!({"tags": ["theirs", "same", "mine"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        a.undo(mine, "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(sorted(&b, id), ["same", "theirs"]);
+    }
+}
+
+#[test]
+fn sync_keeps_when_documents_were_changed() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let title = |t: &str| obj(json!({"title": t}));
+    let ids: Vec<String> =
+        ["one", "two", "three"].map(|t| a.create("Todo", &title(t), "test").unwrap().id).into();
+    let date = |s: &Store, id: &str, at: i64| {
+        s.conn.execute("UPDATE documents SET updated = ?2 WHERE id = ?1", params![id, at]).unwrap();
+    };
+    for (id, at) in ids.iter().zip([3000, 1000, 2000]) {
+        date(&a, id, at);
+    }
+    let updated = |s: &Store, id: &str| s.get(id).unwrap().updated;
+    exchange(&mut a, &mut b);
+    for id in &ids {
+        assert_eq!(updated(&b, id), updated(&a, id));
+    }
+
+    // Edited apart: both end at the later edit's time, or just past their own.
+    a.update(&ids[0], &title("earlier"), "test").unwrap();
+    b.update(&ids[0], &obj(json!({"notes": "later"})), "test").unwrap();
+    date(&a, &ids[0], 5000);
+    date(&b, &ids[0], 6000);
+    exchange(&mut a, &mut b);
+    assert_eq!((updated(&a, &ids[0]), updated(&b, &ids[0])), (6000, 6001));
+
+    // A clock that's ahead, and a device that doesn't say.
+    let before = now_ms();
+    a.update(&ids[1], &title("tomorrow"), "test").unwrap();
+    a.update(&ids[2], &title("unsaid"), "test").unwrap();
+    date(&a, &ids[1], before + 86_400_000);
+    let mut out = a.sync_outgoing(10).unwrap();
+    out.records.iter_mut().filter(|r| r.id == ids[2]).for_each(|r| r.updated = None);
+    for r in &out.records {
+        assert!(b.sync_import(r, "sync:a").unwrap());
+        assert!((before..=now_ms()).contains(&updated(&b, &r.id)));
+    }
 }
 
 #[test]
@@ -2757,4 +3052,1087 @@ fn sync_carries_a_document_made_empty() {
     exchange(&mut a, &mut b);
     assert_eq!(b.get(&empty.id).unwrap().data, Map::new());
     assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+}
+
+/// Two stores that sync notes, as two devices do.
+fn note_stores() -> (Store, Store) {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    a.set_sync_types(&["TextDocument"]).unwrap();
+    b.set_sync_types(&["TextDocument"]).unwrap();
+    (a, b)
+}
+
+fn body(s: &Store, id: &str) -> String {
+    data(s, id)["body"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn first_edits_made_apart_to_a_note_merge() {
+    let (mut a, mut b) = note_stores();
+    let note = a.create("TextDocument", &obj(json!({"title": "Trip", "body": "one\ntwo\n"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    // Neither has been spliced before: typed on one, replaced whole on the other.
+    a.splice(&note.id, "body", 0, 0, "zero\n", "t").unwrap();
+    b.update(&note.id, &obj(json!({"body": "one\ntwo\nthree\n", "title": "Trips"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(body(&a, &note.id), "zero\none\ntwo\nthree\n");
+    assert_eq!(data(&a, &note.id), data(&b, &note.id));
+    assert_eq!(data(&a, &note.id)["title"], "Trips");
+    assert!(a.verify(&note.id).unwrap() && b.verify(&note.id).unwrap());
+}
+
+#[test]
+fn a_note_field_first_written_on_two_devices_keeps_both() {
+    let (mut a, mut b) = note_stores();
+    let note = a.create("TextDocument", &Map::new(), "t").unwrap();
+    exchange(&mut a, &mut b);
+    a.splice(&note.id, "body", 0, 0, "from a.", "t").unwrap();
+    b.update(&note.id, &obj(json!({"body": "from b."})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    let both = body(&a, &note.id);
+    assert_eq!(both, body(&b, &note.id));
+    assert!(both.contains("from a.") && both.contains("from b."), "{both}");
+    // Removed and written again: only what's new.
+    a.update(&note.id, &obj(json!({"body": null})), "t").unwrap();
+    a.splice(&note.id, "body", 0, 0, "again", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((body(&a, &note.id), body(&b, &note.id)), ("again".into(), "again".into()));
+}
+
+/// A document from before its fields were text: plain strings in Loro.
+fn plain(s: &mut Store, doc_type: &str, data: Value) -> String {
+    let id = s.create(doc_type, &Map::new(), "t").unwrap().id;
+    let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    let doc = LoroDoc::new();
+    doc.set_peer_id(s.peer).unwrap();
+    loro_json::create(&doc, &obj(data.clone()), &[]).unwrap();
+    doc.commit();
+    let tx = s.conn.transaction().unwrap();
+    tx.execute(
+        "UPDATE doc_state SET snapshot = ?2 WHERE doc = ?1",
+        params![row, doc.export(ExportMode::Snapshot).unwrap()],
+    )
+    .unwrap();
+    tx.execute(
+        "UPDATE doc_versions SET after = ?2 WHERE doc = ?1",
+        params![row, doc.oplog_frontiers().encode()],
+    )
+    .unwrap();
+    write_views(&tx, row, doc_type, &data, true).unwrap();
+    tx.execute("UPDATE documents SET updated = 5 WHERE doc = ?1", [row]).unwrap();
+    tx.commit().unwrap();
+    id
+}
+
+/// Two stores with the same to-do, whose fields are plain strings on both.
+fn plain_todo(data: Value) -> (Store, Store, String) {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    a.set_sync_types(&["Todo"]).unwrap();
+    b.set_sync_types(&["Todo"]).unwrap();
+    let id = plain(&mut a, "Todo", data);
+    exchange(&mut a, &mut b);
+    (a, b, id)
+}
+
+fn notes(s: &Store, id: &str) -> String {
+    data(s, id)["notes"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn first_edits_made_apart_to_a_synced_todo_merge() {
+    let (mut a, mut b, id) = plain_todo(json!({"title": "Shop", "notes": "milk\neggs\n"}));
+    a.splice(&id, "notes", 0, 0, "oats\n", "t").unwrap();
+    b.update(&id, &obj(json!({"notes": "milk\neggs\nbread\n", "title": "Shopping"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(notes(&a, &id), "oats\nmilk\neggs\nbread\n");
+    assert_eq!(data(&a, &id), data(&b, &id));
+    assert_eq!(data(&a, &id)["title"], "Shopping");
+    // And again, now that it's text on both.
+    a.update(&id, &obj(json!({"notes": "oats\nmilk\nbread\n"})), "t").unwrap();
+    b.splice(&id, "notes", 5, 0, "tea\n", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), ("oats\ntea\nmilk\nbread\n".into(), notes(&a, &id)));
+    assert!(a.verify(&id).unwrap() && b.verify(&id).unwrap());
+}
+
+#[test]
+fn a_synced_todo_edited_the_same_way_apart_repeats_nothing_it_had() {
+    let (mut a, mut b, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": ""})), "t").unwrap();
+    b.update(&id, &obj(json!({"notes": ""})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), (String::new(), String::new()));
+    // A field that was empty.
+    let (mut a, mut b, id) = plain_todo(json!({"notes": ""}));
+    a.splice(&id, "notes", 0, 0, "tea ", "t").unwrap();
+    b.splice(&id, "notes", 0, 0, "oats ", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(notes(&a, &id), notes(&b, &id));
+    assert!(["tea oats ", "oats tea "].contains(&notes(&a, &id).as_str()));
+}
+
+#[test]
+fn undoing_a_todos_first_text_edit_leaves_later_ones() {
+    let (mut a, mut b, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": "milk, eggs"})), "t").unwrap();
+    let first = a.history(&id).unwrap().last().unwrap().change_set;
+    exchange(&mut a, &mut b);
+    b.splice(&id, "notes", 0, 0, "oat ", "t").unwrap();
+    exchange(&mut a, &mut b);
+    a.undo(first, "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), ("oat milk".into(), "oat milk".into()));
+    // An update that changes nothing still writes nothing.
+    let (mut a, _, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": "milk"})), "t").unwrap();
+    assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+}
+
+#[test]
+fn a_type_that_syncs_isnt_trimmed() {
+    let (mut a, _, id) = plain_todo(json!({"notes": "milk"}));
+    assert!(matches!(a.trim(&Query::all("Todo"), &[], 0, 100, "t"), Err(Error::Invalid(_))));
+    assert_eq!(notes(&a, &id), "milk");
+    a.set_sync_types(&[]).unwrap();
+    assert_eq!(a.trim(&Query::all("Todo"), &[], 0, 100, "t").unwrap().trimmed, 1);
+}
+
+#[test]
+fn a_todo_trimmed_while_its_fields_were_plain_can_still_be_edited() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = plain(&mut s, "Todo", json!({"notes": "milk"}));
+    let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    let doc = load(&s.conn, row, s.peer).unwrap();
+    let trimmed = doc.export(ExportMode::shallow_snapshot(&doc.oplog_frontiers())).unwrap();
+    s.conn.execute("UPDATE doc_state SET snapshot = ?2 WHERE doc = ?1", params![row, trimmed]).unwrap();
+    s.splice(&id, "notes", 4, 0, ", eggs", "t").unwrap();
+    s.update(&id, &obj(json!({"notes": "oat milk, eggs"})), "t").unwrap();
+    assert_eq!(notes(&s, &id), "oat milk, eggs");
+    assert!(s.verify(&id).unwrap());
+}
+
+/// Devices with different versions of Ideal OS must turn a string into the same text.
+#[test]
+fn a_fields_first_text_never_changes() {
+    let bytes = loro_json::first_text("notes", "milk 🥛").unwrap();
+    let from_first_version = "6c6f726f000000000000000000000000948e849e00046e00070007011001ebad91f70da67595010100000000000501000001000b02040100000204010200041c056e6f746573046461746110f09fa49d3a24646174613e6e6f746573001101040303000202040003030b050303010600140608004c4d0102649d7b096d696c6b20f09fa59b";
+    let old: Vec<u8> = (0..from_first_version.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&from_first_version[i..i + 2], 16).unwrap())
+        .collect();
+    let ops = |bytes: &[u8]| {
+        let doc = LoroDoc::new();
+        doc.import(bytes).unwrap();
+        let all = doc.export_json_updates(&Default::default(), &doc.oplog_vv()).unwrap();
+        format!("{:?} {:?}", all.peers, all.changes)
+    };
+    assert_eq!(ops(&old), ops(&bytes));
+}
+
+#[test]
+fn texts_edited_apart_merge() {
+    let merge = |base, mine, theirs| merge_texts(base, mine, theirs).unwrap();
+    assert_eq!(merge("milk\n", "oats\nmilk\n", "milk\neggs\n"), "oats\nmilk\neggs\n");
+    assert_eq!(merge("milk eggs", "milk", "milk eggs tea"), "milk tea");
+    assert_eq!(merge("", "a", ""), "a");
+    assert_eq!(merge("héllo 🙂", "héllo 🙂!", "oh héllo 🙂"), "oh héllo 🙂!");
+}
+
+#[test]
+fn notes_from_before_they_synced_become_text_and_merge() {
+    let mut a = Store::open_in_memory().unwrap();
+    let id = plain(&mut a, "TextDocument", json!({"body": "middle"}));
+    a.set_sync_types(&["TextDocument"]).unwrap();
+    assert_eq!((body(&a, &id), a.get(&id).unwrap().updated), ("middle".into(), 5), "it isn't an edit");
+    assert!(a.verify(&id).unwrap());
+    let mut b = Store::open_in_memory().unwrap();
+    b.set_sync_types(&["TextDocument"]).unwrap();
+    exchange(&mut a, &mut b);
+    a.splice(&id, "body", 0, 0, "start ", "t").unwrap();
+    b.splice(&id, "body", 6, 0, " end", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((body(&a, &id), body(&b, &id)), ("start middle end".into(), "start middle end".into()));
+}
+
+#[test]
+fn replacing_a_whole_text_changes_only_what_differs() {
+    let mut s = Store::open_in_memory().unwrap();
+    let note = s.create("TextDocument", &obj(json!({"body": "héllo wörld"})), "t").unwrap();
+    let set = s
+        .update(&note.id, &obj(json!({"body": "héllo there wörld"})), "t")
+        .map(|_| ())
+        .and_then(|()| Ok(s.history(&note.id)?.last().unwrap().change_set));
+    s.splice(&note.id, "body", 0, 0, "> ", "t").unwrap();
+    // Undoing the replacement leaves the later edit.
+    s.undo(set.unwrap(), "t").unwrap();
+    assert_eq!(body(&s, &note.id), "> héllo wörld");
+    // Two long texts with nothing in common still end up right.
+    let (x, y): (String, String) = (
+        (0..20_000).map(|i| format!("{i} ")).collect(),
+        (0..20_000).rev().map(|i| format!("{i},")).collect(),
+    );
+    s.update(&note.id, &obj(json!({"body": x})), "t").unwrap();
+    s.update(&note.id, &obj(json!({"body": y})), "t").unwrap();
+    assert_eq!(body(&s, &note.id), y);
+    assert!(s.verify(&note.id).unwrap());
+}
+
+#[test]
+fn a_note_with_a_picture_syncs_before_the_picture_does() {
+    let (mut a, mut b) = note_stores();
+    let hash = sha256::hex(b"a picture");
+    a.add_blob(&hash, 9).unwrap();
+    let look = format!("look ![a picture](blob:{hash})");
+    let note = a.create("TextDocument", &obj(json!({ "body": look })), "t").unwrap();
+    assert_eq!(note.data["images"], json!([{ "$blob": hash }]));
+    exchange(&mut a, &mut b);
+    assert_eq!(data(&b, &note.id), data(&a, &note.id));
+    // It can be edited, deleted and brought back there without the picture.
+    b.splice(&note.id, "body", 4, 0, "!", "t").unwrap();
+    let gone = b.delete(&note.id, "t").unwrap();
+    b.undo(gone, "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(body(&a, &note.id), look.replace("look", "look!"));
+    // A blob nobody has mentioned is still refused.
+    let other = json!({"images": [{"$blob": sha256::hex(b"another")}]});
+    assert!(matches!(b.update(&note.id, &obj(other), "t"), Err(Error::Invalid(_))));
+    // Once it's here it's kept for the note.
+    assert!(b.blob_docs(&hash).unwrap().is_empty());
+    assert_eq!(b.add_blob(&hash, 9).unwrap().refs, 1);
+    assert_eq!(b.blob_docs(&hash).unwrap(), std::slice::from_ref(&note.id));
+    b.splice(&note.id, "body", 5, 0, "!", "t").unwrap();
+    assert_eq!(b.blob_docs(&hash).unwrap(), [note.id]);
+}
+
+/// Text typed on two devices, syncing now and then: both end with the same notes,
+/// and every word typed is in them (nothing is ever deleted here).
+/// `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn typing_on_two_devices_loses_no_words() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        // Half of them start as plain strings that both devices have.
+        let ((mut a, mut b), start) = (note_stores(), if seed % 2 == 0 { "" } else { "first words " });
+        let id = plain(&mut a, "TextDocument", json!({"body": start}));
+        exchange(&mut a, &mut b);
+        for step in 0..60 {
+            let s = if rng.below(2) == 0 { &mut a } else { &mut b };
+            let now = data(s, &id).get("body").and_then(Value::as_str).unwrap_or("").to_owned();
+            // Between words, so none is typed into.
+            let gaps: Vec<usize> = std::iter::once(0)
+                .chain(now.chars().enumerate().filter(|(_, c)| *c == ' ').map(|(i, _)| i + 1))
+                .collect();
+            let at = gaps[rng.below(gaps.len() as u64) as usize];
+            let word = format!("w{step}é ");
+            if rng.below(3) == 0 {
+                let whole: String =
+                    now.chars().take(at).chain(word.chars()).chain(now.chars().skip(at)).collect();
+                s.update(&id, &obj(json!({"body": whole})), "t").unwrap();
+            } else {
+                s.splice(&id, "body", at, 0, &word, "t").unwrap();
+            }
+            if rng.below(8) == 0 {
+                exchange(&mut a, &mut b);
+            }
+        }
+        exchange(&mut a, &mut b);
+        let text = body(&a, &id);
+        assert_eq!(text, body(&b, &id), "seed {seed}");
+        for step in 0..60 {
+            assert!(text.contains(&format!("w{step}é ")), "seed {seed}: w{step} is gone from {text:?}");
+        }
+    }
+}
+
+// ---- find: type-ahead search ----
+
+fn find(s: &Store, text: &str) -> Vec<(String, protocol::db::Matched)> {
+    let p = protocol::db::FindParams { text: text.into(), ..Default::default() };
+    s.find(&p).unwrap().into_iter().map(|h| (h.title.unwrap_or_default(), h.matched)).collect()
+}
+
+#[test]
+fn find_matches_prefixes_and_puts_titles_first() {
+    use protocol::db::Matched::{Body, Title};
+    let mut s = Store::open_in_memory().unwrap();
+    s.create("Mail", &obj(json!({"subject": "Lunch", "text": "then dinner with Jo"})), "t").unwrap();
+    s.create("Person", &obj(json!({"name": "Jo Dinsmore"})), "t").unwrap();
+    s.create("Plan", &obj(json!({"title": "Dinner with Sam", "notes": "bring wine"})), "t").unwrap();
+    // A two-letter prefix looks only at titles.
+    assert_eq!(find(&s, "di"), [("Dinner with Sam".to_owned(), Title), ("Jo Dinsmore".to_owned(), Title)]);
+    // Three letters look in bodies too, after the titles, without repeats.
+    let hits = find(&s, "din");
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[2], ("Lunch".into(), Body));
+    assert!(hits[..2].iter().all(|(_, m)| *m == Title));
+    // The last word is a prefix unless the text ends in a space.
+    assert_eq!(find(&s, "dinner wi"), [("Dinner with Sam".to_owned(), Title)]);
+    assert_eq!(find(&s, "dinner wit").len(), 2);
+    assert_eq!(find(&s, "dinner wi "), []);
+    assert_eq!(find(&s, "wine"), [("Dinner with Sam".into(), Body)]);
+    for syntax in ["\"", "AND", "x*", "subject:x", "(", "NEAR(a b)", "   ", "*"] {
+        let p = protocol::db::FindParams { text: syntax.into(), ..Default::default() };
+        assert!(s.find(&p).is_ok(), "{syntax}");
+    }
+}
+
+#[test]
+fn find_returns_small_hits_with_snippets_and_asked_for_fields() {
+    let mut s = Store::open_in_memory().unwrap();
+    let long = format!(
+        "{}Shall we meet for dinner on Friday? {}",
+        "Hello there. ".repeat(20),
+        "More words. ".repeat(30)
+    );
+    let e = s
+        .create(
+            "Mail",
+            &obj(json!({"subject": "Plans", "text": long, "html": "<p>dinner</p>", "from": {"name": "Sam"}})),
+            "t",
+        )
+        .unwrap();
+    s.create("Note", &obj(json!({"title": "Dinner ideas"})), "t").unwrap();
+    let p = protocol::db::FindParams {
+        text: "dinner".into(),
+        types: vec!["Mail".into()],
+        fields: vec!["from".into(), "missing".into()],
+        limit: None,
+    };
+    let hits = s.find(&p).unwrap();
+    assert_eq!(hits.len(), 1, "only Mail");
+    let h = &hits[0];
+    assert_eq!(
+        (h.id.as_str(), h.doc_type.as_str(), h.title.as_deref()),
+        (e.id.as_str(), "Mail", Some("Plans"))
+    );
+    let snippet = h.snippet.as_deref().unwrap();
+    assert!(snippet.contains("meet for dinner on Friday"), "{snippet}");
+    assert!(snippet.starts_with('…') && snippet.ends_with('…') && snippet.len() < 140, "{snippet}");
+    assert_eq!(Value::Object(h.data.clone()), json!({"from": {"name": "Sam"}}));
+    // A limit holds across titles and bodies.
+    for i in 0..5 {
+        s.create("Note", &obj(json!({"title": format!("dinner {i}"), "text": "dinner"})), "t").unwrap();
+    }
+    let p = protocol::db::FindParams { text: "dinner".into(), limit: Some(3), ..Default::default() };
+    assert_eq!(s.find(&p).unwrap().len(), 3);
+}
+
+#[test]
+fn find_follows_updates_deletes_and_restores() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+    assert_eq!(find(&s, "da").len(), 1);
+    s.update(&d.id, &obj(json!({"name": "Morgan"})), "t").unwrap();
+    assert!(find(&s, "da").is_empty());
+    assert_eq!(find(&s, "mo").len(), 1);
+    let set = s.delete(&d.id, "t").unwrap();
+    assert!(find(&s, "mo").is_empty());
+    s.undo(set, "t").unwrap();
+    assert_eq!(find(&s, "mo").len(), 1);
+}
+
+/// A version 9 database (before titles) migrates, and its documents' titles
+/// are filled in after it opens.
+#[test]
+fn version_9_databases_get_titles() {
+    let dir = TempDir::new("migrate-v9");
+    let path = dir.0.join("v9.db");
+    {
+        let mut s = Store::open(&path).unwrap();
+        s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+        s.create("Mail", &obj(json!({"title": {"odd": 1}, "subject": "Lunch \"today\"", "text": "x"})), "t")
+            .unwrap();
+        s.create("Note", &obj(json!({"text": "no title"})), "t").unwrap();
+        s.connection()
+            .execute_batch(
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DELETE FROM meta WHERE key = 'titles_from'; PRAGMA user_version = 9;",
+            )
+            .unwrap();
+    }
+    let mut s = Store::open(&path).unwrap();
+    // Found only once they're filled in, a batch at a time.
+    assert!(s.titles_to_fill().unwrap());
+    assert!(find(&s, "da").is_empty());
+    let mut batches = 0;
+    while s.fill_titles(1).unwrap() {
+        batches += 1;
+    }
+    assert_eq!(batches, 3, "one document each, then one that finds no more");
+    assert!(!s.titles_to_fill().unwrap());
+    assert!(!s.fill_titles(1).unwrap(), "and done stays done");
+    assert_eq!(find(&s, "da").len(), 1);
+    assert_eq!(find(&s, "lun")[0].0, "Lunch \"today\"");
+    let n: i64 = s.connection().query_row("SELECT count(*) FROM titles", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 2);
+}
+
+#[test]
+fn type_of_gives_a_live_documents_type_only() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+    assert_eq!(s.type_of(&d.id).unwrap(), "Person");
+    s.delete(&d.id, "t").unwrap();
+    assert!(matches!(s.type_of(&d.id), Err(Error::NotFound(_))));
+    assert!(matches!(s.type_of("nope"), Err(Error::NotFound(_))));
+}
+
+#[test]
+fn sql_reads_the_views_and_nothing_else() {
+    let mut s = Store::open_in_memory().unwrap();
+    let audio = "a".repeat(64);
+    s.add_blob(&audio, 3).unwrap();
+    for (title, genre, year) in [
+        ("So What", "Jazz", 1959),
+        ("Take Five", "Jazz", 1959),
+        ("Giant Steps", "Jazz", 1960),
+        ("Help!", "Rock", 1965),
+    ] {
+        s.create("Track", &obj(json!({"title": title, "artist": "x", "genre": genre, "year": year, "duration": 201.6, "audio": {"$blob": audio}})), "test").unwrap();
+    }
+    s.create("Email", &obj(json!({"from": {"name": "Shop", "address": "s@shop.example"}, "subject": "Sale", "date": 0, "labels": ["INBOX", "CATEGORY_PROMOTIONS"], "read": false})), "test").unwrap();
+    s.create("Email", &obj(json!({"from": {"address": "me@example.com"}, "subject": "Re: hi", "date": 0, "labels": ["SENT", "STARRED"]})), "test").unwrap();
+    s.create("Email", &obj(json!({"from": {"address": "a@example.com"}, "subject": "Hi", "date": 0, "labels": ["INBOX"], "category": "personal"})), "test").unwrap();
+    let all = ["emails", "contacts", "tracks"];
+
+    let r = s
+        .sql(
+            "SELECT title, duration_seconds FROM tracks WHERE genre = 'jazz' AND year < 1960 ORDER BY title",
+            &all,
+            100,
+        )
+        .unwrap();
+    assert_eq!(r.columns, ["title", "duration_seconds"]);
+    assert_eq!(r.rows, [vec![json!("So What"), json!(202)], vec![json!("Take Five"), json!(202)]]);
+    assert!(!r.truncated);
+
+    let r = s
+        .sql("SELECT subject, category, is_read, is_starred FROM emails ORDER BY subject", &all, 100)
+        .unwrap();
+    assert_eq!(
+        r.rows,
+        [
+            vec![json!("Hi"), json!("personal"), json!(1), json!(0)],
+            vec![json!("Re: hi"), json!("sent"), json!(1), json!(1)],
+            vec![json!("Sale"), json!("promotions"), json!(0), json!(0)],
+        ]
+    );
+
+    let id = s.sql("SELECT id FROM tracks WHERE title = 'Help!'", &all, 10).unwrap().rows[0][0].clone();
+    assert_eq!(s.get(id.as_str().unwrap()).unwrap().data["title"], json!("Help!"), "ids are documents'");
+
+    let r = s.sql("SELECT title FROM tracks", &all, 2).unwrap();
+    assert_eq!(r.rows.len(), 2);
+    assert!(r.truncated);
+
+    // Only the views it's allowed, only reading, one statement.
+    let refused =
+        |s: &mut Store, sql: &str, allowed: &[&str]| s.sql(sql, allowed, 10).unwrap_err().to_string();
+    assert!(refused(&mut s, "SELECT json FROM doc_json", &all).contains("no table doc_json"));
+    assert!(refused(&mut s, "SELECT * FROM documents", &all).contains("no table documents"));
+    assert!(refused(&mut s, "SELECT title FROM tracks", &["emails"]).contains("may not read tracks"));
+    assert!(refused(&mut s, "DELETE FROM doc_json", &all).contains("only read"));
+    assert!(refused(&mut s, "PRAGMA table_info(doc_json)", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT 1; DELETE FROM doc_json", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT 1; SELECT 2", &all).contains("one statement"));
+    assert!(refused(&mut s, "ATTACH 'x.db' AS x", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT * FROM pragma_table_info('doc_json')", &all).contains("no table"));
+    assert!(
+        refused(&mut s, "WITH x AS (SELECT json FROM doc_json) SELECT * FROM x", &all)
+            .contains("no table doc_json")
+    );
+    let forever = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let w = s.sql_within(forever, &all, 10, std::time::Duration::from_millis(50)).unwrap_err().to_string();
+    assert!(w.contains("took longer"), "{w}");
+    // Still fine afterwards: the hooks are gone.
+    assert_eq!(s.query(&Query::all("Track")).unwrap().len(), 4);
+}
+
+/// A query can call a part of itself what a view is called, or count rows without
+/// naming a column: neither gets it past the views.
+#[test]
+fn sql_cannot_pass_itself_off_as_a_view() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.create("Diary", &obj(json!({"text": "secret"})), "test").unwrap();
+    let mut run = |sql: &str| s.sql(sql, &["tracks"], 10).map(|r| r.rows).map_err(|e| e.to_string());
+    for sql in [
+        "WITH tracks AS (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH Tracks AS (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH tracks AS MATERIALIZED (SELECT json FROM doc_json) SELECT * FROM tracks",
+        "WITH RECURSIVE tracks(j) AS (SELECT json FROM doc_json UNION SELECT j FROM tracks) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT subject FROM emails) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT name, sql FROM sqlite_master) SELECT * FROM tracks",
+        "WITH tracks AS (SELECT name, sql FROM sqlite_temp_master) SELECT * FROM tracks",
+        "SELECT * FROM (SELECT json FROM doc_json) AS tracks",
+        "SELECT count(*) FROM doc_json",
+        "SELECT count(*) FROM DOC_JSON",
+        "SELECT count(*) FROM sqlite_temp_schema",
+        "SELECT count(*) FROM pragma_table_list",
+        "WITH x AS (SELECT count(*) FROM doc_json) SELECT * FROM x",
+        "SELECT count(*) FROM emails",
+        "EXPLAIN QUERY PLAN SELECT * FROM tracks",
+    ] {
+        let said = run(sql).expect_err(sql);
+        assert!(!said.contains("secret") && !said.contains("tracks_"), "{sql}: {said}");
+    }
+    assert!(run("SELECT count(*) FROM emails").unwrap_err().contains("may not read emails"));
+    // Names of its own are still fine, and so is counting what it may read.
+    assert_eq!(run("WITH x AS (SELECT 1 AS n) SELECT n FROM x").unwrap(), [[json!(1)]]);
+    assert_eq!(run("WITH x AS (SELECT 1 AS n) SELECT count(*) FROM x").unwrap(), [[json!(1)]]);
+    assert_eq!(run("SELECT count(*) FROM Tracks").unwrap(), [[json!(0)]]);
+}
+
+#[test]
+fn sql_has_a_view_of_each_kind_in_the_library() {
+    let mut s = Store::open_in_memory().unwrap();
+    let blob = "a".repeat(64);
+    s.add_blob(&blob, 3).unwrap();
+    let blob = json!({"$blob": blob});
+    let mut add = |t: &str, v: Value| s.create(t, &obj(v), "test").unwrap().id;
+    let photo = add(
+        "Image",
+        json!({"blob": blob, "type": "image/png", "caption": "The pier", "width": 40, "taken": 0, "location": {"lat": 1.5, "lon": -2}}),
+    );
+    add("Album", json!({"name": "Coast", "photos": [{"$link": photo}]}));
+    add(
+        "Document",
+        json!({"blob": blob, "type": "application/pdf", "title": "Lease", "pages": 12, "tags": ["home", "2026"]}),
+    );
+    add("Video", json!({"video": blob, "type": "video/mp4", "title": "Waves", "duration": 61.4}));
+    add("Playlist", json!({"name": "Empty", "tracks": []}));
+    add("Todo", json!({"title": "Pack", "when": "2026-12-24"}));
+    add("TextDocument", json!({"title": "Trip", "body": "Boots"}));
+    let every: Vec<&str> = crate::sql::VIEWS.iter().map(|v| v.0).collect();
+    let mut one = |sql: &str| s.sql(sql, &every, 10).unwrap().rows.remove(0);
+    let found = one("SELECT id, width, latitude, longitude FROM photos WHERE caption = 'the pier'");
+    assert_eq!(found, [json!(photo), json!(40), json!(1.5), json!(-2)]);
+    assert_eq!(one("SELECT name, photo_count FROM albums"), [json!("Coast"), json!(1)]);
+    assert_eq!(one("SELECT title, pages, tags FROM pdfs"), [json!("Lease"), json!(12), json!("home, 2026")]);
+    assert_eq!(one("SELECT title, duration_seconds FROM videos"), [json!("Waves"), json!(61)]);
+    assert_eq!(one("SELECT name, track_count FROM playlists"), [json!("Empty"), json!(0)]);
+    assert_eq!(
+        one("SELECT title, day, completed FROM todos"),
+        [json!("Pack"), json!("2026-12-24"), json!(null)]
+    );
+    assert_eq!(one("SELECT title, body FROM notes"), [json!("Trip"), json!("Boots")]);
+}
+
+/// The `emails` view reads email_rows, which triggers keep in step with every
+/// write, so a question over all mail reads a small indexed table, not each
+/// email's JSON.
+#[test]
+fn email_rows_follow_every_change() {
+    let mut s = Store::open_in_memory().unwrap();
+    let all = ["emails"];
+    let unread = |s: &mut Store| {
+        s.sql("SELECT count(*) FROM emails WHERE is_read = 0", &all, 10).unwrap().rows[0][0].clone()
+    };
+    let a = s.create("Email", &obj(json!({"from": {"address": "a@x.example"}, "subject": "One", "date": 0, "labels": ["INBOX"], "read": false})), "t").unwrap();
+    let b = s.create("Email", &obj(json!({"from": {"address": "b@x.example"}, "subject": "Two", "date": 0, "labels": ["INBOX"], "read": false})), "t").unwrap();
+    s.create("Note", &obj(json!({"read": false})), "t").unwrap();
+    assert_eq!(unread(&mut s), json!(2));
+    s.update(&a.id, &obj(json!({"read": true})), "t").unwrap();
+    assert_eq!(unread(&mut s), json!(1));
+    let set = s.delete(&b.id, "t").unwrap();
+    assert_eq!(unread(&mut s), json!(0));
+    s.undo(set, "t").unwrap();
+    assert_eq!(unread(&mut s), json!(1), "undoing the delete brings it back");
+    s.update(&b.id, &obj(json!({"category": "updates", "labels": ["INBOX", "STARRED"]})), "t").unwrap();
+    let r = s
+        .sql("SELECT subject, is_starred, category FROM emails WHERE category = 'UPDATES'", &all, 10)
+        .unwrap();
+    assert_eq!(r.rows, vec![vec![json!("Two"), json!(1), json!("updates")]]);
+    // Counting unread mail reads only the index.
+    let plan: Vec<String> = s
+        .connection()
+        .prepare("EXPLAIN QUERY PLAN SELECT count(*) FROM email_rows WHERE is_read = 0")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert!(plan.iter().any(|p| p.contains("COVERING INDEX email_rows_read")), "{plan:?}");
+}
+
+/// A store on disk in a folder of its own, checkpointed in the background.
+fn checkpointed(name: &str, limits: checkpoint::Limits) -> (std::path::PathBuf, Store) {
+    let dir = std::env::temp_dir().join(format!("db-checkpoint-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    s.checkpoint_in_background(limits).unwrap();
+    (path, s)
+}
+
+/// (pages in the log, pages of it in the database file)
+fn wal_frames(s: &Store) -> (i64, i64) {
+    s.connection().query_row("PRAGMA wal_checkpoint(NOOP)", [], |r| Ok((r.get(1)?, r.get(2)?))).unwrap()
+}
+
+fn wal_bytes(path: &std::path::Path) -> u64 {
+    std::fs::metadata(path.with_extension("db-wal")).map_or(0, |m| m.len())
+}
+
+/// Wait for `done`, up to 20 s.
+fn eventually(what: &str, mut done: impl FnMut() -> bool) {
+    let started = std::time::Instant::now();
+    while !done() {
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn millis(n: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(n)
+}
+
+#[test]
+fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
+    let limits = checkpoint::Limits { pages: 100, settle: millis(50), quiet: millis(200) };
+    let (path, mut s) = checkpointed("quiet", limits);
+    s.create("Note", &obj(json!({"n": 0})), "t").unwrap();
+    let auto: i64 = s.connection().query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0)).unwrap();
+    assert_eq!(auto, 1600, "commits leave it to the thread, but for a log gone wild");
+    // One big commit, past the size a quiet log is left at.
+    s.connection().execute_batch("CREATE TABLE filler AS SELECT randomblob(5000000) AS bytes").unwrap();
+    assert!(wal_frames(&s).0 > 800, "{:?}", wal_frames(&s));
+    eventually("the log was emptied", || wal_bytes(&path) == 0);
+    // Too little to bother with stays in the log.
+    s.create("Note", &obj(json!({"n": 1})), "t").unwrap();
+    std::thread::sleep(millis(400));
+    let (held, copied) = wal_frames(&s);
+    assert!(held > 0 && copied == 0, "{held} {copied}");
+    assert_eq!(s.count(&Query::all("Note")).unwrap(), 2);
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// How many times the log has started over from its beginning: the checkpoint
+/// sequence number in its header.
+fn wal_restarts(path: &std::path::Path) -> u32 {
+    let log = std::fs::read(path.with_extension("db-wal")).unwrap();
+    u32::from_be_bytes(log[12..16].try_into().unwrap())
+}
+
+#[test]
+fn the_log_stays_bounded_while_writes_never_pause() {
+    let limits = checkpoint::Limits { pages: 100, settle: millis(5), quiet: millis(60_000) };
+    let (path, s) = checkpointed("busy", limits);
+    s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    let first = wal_restarts(&path);
+    let mut most = 0;
+    // 40 KB a commit. How far the log grows in between is up to the disk: it grows for
+    // as long as a checkpoint waits for the disk. That it starts over isn't.
+    eventually("the log keeps starting over", || {
+        for _ in 0..50 {
+            s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+            std::thread::sleep(std::time::Duration::from_micros(500)); // the rest of a real write
+            most = most.max(wal_bytes(&path));
+        }
+        wal_restarts(&path) >= first + 3
+    });
+    assert!(most > 100 * 4096, "and was left alone at first: {most}");
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// Vacuuming needs the file to itself, and the store's new connection must leave
+/// checkpoints to the thread as the old one did.
+#[test]
+fn vacuuming_works_between_background_checkpoints_and_they_go_on_after() {
+    let limits = checkpoint::Limits { pages: 1, settle: millis(1), quiet: millis(1) };
+    let (path, mut s) = checkpointed("vacuum", limits);
+    for round in 0..10 {
+        for n in 0..5 {
+            s.create("Note", &obj(json!({"n": n, "round": round})), "t").unwrap();
+        }
+        s.vacuum().unwrap();
+        s.create("Note", &obj(json!({"round": round})), "t").unwrap();
+        eventually("checkpointed after vacuuming", || {
+            wal_bytes(&path) == 0 || {
+                let (held, copied) = wal_frames(&s);
+                held == copied
+            }
+        });
+    }
+    assert_eq!(s.count(&Query::all("Note")).unwrap(), 60);
+    // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_reader_reads_one_moment_of_the_database_and_cannot_write() {
+    let dir = std::env::temp_dir().join(format!("db-reader-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut store = Store::open(&path).unwrap();
+    let data = |n: i64| json!({ "n": n }).as_object().unwrap().clone();
+    let id = store.create("Note", &data(1), "t").unwrap().id;
+
+    let mut reader = Store::open_reader(&path).unwrap();
+    let n = |r: &Store| r.get(&id).unwrap().data["n"].clone();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 1);
+    store.update(&id, &data(2), "t").unwrap();
+    assert_eq!(n(&reader), 1, "as it was when the reads began");
+    reader.end_read().unwrap();
+    reader.begin_read().unwrap();
+    assert_eq!(n(&reader), 2);
+    let made = store.history(&id).unwrap()[0].change_set;
+    assert_eq!(reader.at(&id, made).unwrap()["n"], 1);
+    // The SQL views are there, though making them writes.
+    assert_eq!(reader.sql("SELECT count(*) FROM emails", &["emails"], 1).unwrap().rows.len(), 1);
+    reader.end_read().unwrap();
+    assert!(reader.update(&id, &data(3), "t").is_err());
+    assert_eq!(n(&store), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Write documents with their bodies apart from now on, as a moved database does.
+fn split_bodies(s: &Store) {
+    s.connection().execute("INSERT INTO meta (key, value) VALUES ('bodies_split', 1)", []).unwrap();
+    s.connection().pragma_update(None, "user_version", bodies::VERSION).unwrap();
+}
+
+fn bodies_kept_apart(s: &Store) -> i64 {
+    s.connection().query_row("SELECT count(*) FROM bodies", [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn documents_answer_the_same_with_bodies_apart_together_or_some_of_each() {
+    let mail = |n: i64, body: Value| {
+        let mut data = obj(json!({
+            "from": {"address": "a@example.com"}, "date": n, "subject": format!("Message {n}"), "read": n % 2 == 0,
+        }));
+        data.extend(obj(body));
+        data
+    };
+    let tree = json!({"tag": "p", "title": null, "children": ["Pears", {"n": 1.5, "on": true}]});
+    let make = |at: usize| {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut made = Vec::new();
+        let docs = [
+            mail(1, json!({"text": "We have apples", "htmlTree": tree})),
+            mail(2, json!({"text": "Café \"quoted\" \\ \u{1F34E} plums"})),
+            mail(3, json!({})),
+            mail(4, json!({"html": "<b>old</b>", "text": ""})),
+            mail(5, json!({"text": "Zebra", "htmlTree": {"text": "nested"}})),
+        ];
+        for (i, data) in docs.iter().enumerate() {
+            if i == at {
+                split_bodies(&s);
+            }
+            made.push(s.create("Email", data, "t").unwrap().id);
+        }
+        // A type without x-bodies may have a field of the same name.
+        made.push(s.create("Memo", &obj(json!({"text": "apples too", "date": 9})), "t").unwrap().id);
+        s.update(&made[1], &obj(json!({"subject": "Changed"})), "t").unwrap();
+        s.update(&made[4], &obj(json!({"text": "Yak apples", "htmlTree": null})), "t").unwrap();
+        let gone = s.delete(&made[0], "t").unwrap();
+        s.undo(gone, "t").unwrap();
+        (s, made)
+    };
+    let answers = |s: &mut Store, made: &[String]| -> Vec<String> {
+        // Ids differ from store to store: say which one instead.
+        let name =
+            |text: String| made.iter().enumerate().fold(text, |t, (i, id)| t.replace(id, &format!("#{i}")));
+        let mut out = Vec::new();
+        for id in made {
+            out.push(format!("{:?}", s.get(id).unwrap().data));
+            assert!(s.verify(id).unwrap());
+        }
+        let filters = [
+            json!({}),
+            json!({"text": "Zebra"}),
+            json!({"text": {"$gte": "Y"}}),
+            json!({"text": {"$ne": ""}}),
+            json!({"text": {"$in": ["", "We have apples"]}}),
+            json!({"text": {"$exists": false}}),
+            json!({"htmlTree": {"$exists": true}}),
+            json!({"htmlTree.tag": "p"}),
+            json!({"htmlTree.title": null}),
+            json!({"htmlTree.children": {"$contains": "Pears"}}),
+            json!({"htmlTree.children.1.n": {"$gt": 1}}),
+            json!({"$not": {"html": "<b>old</b>"}, "read": false}),
+        ];
+        let fields: [&[&str]; 4] =
+            [&[], &["subject", "text"], &["htmlTree", "nothing"], &["text", "odd.name"]];
+        for (f, only) in filters.iter().flat_map(|f| fields.iter().map(move |o| (f, o))) {
+            for order in ["date", "$created", "text"] {
+                let q = Query {
+                    order_by: vec![OrderBy(order.into(), Direction::Desc)],
+                    fields: only.iter().map(|f| f.to_string()).collect(),
+                    ..query("Email", f.clone())
+                };
+                let docs: Vec<_> = s.query(&q).unwrap().into_iter().map(|d| (d.id, d.data)).collect();
+                out.push(name(format!("{f} {only:?} {order}: {} {docs:?}", s.count(&q).unwrap())));
+                for id in made.iter().take(5) {
+                    out.push(format!("{}", s.matches(id, &q.filter).unwrap()));
+                }
+            }
+        }
+        for only in fields {
+            let only: Vec<String> = only.iter().map(|f| f.to_string()).collect();
+            let mut hits = s.search("apples", None, 10, &only).unwrap();
+            hits.extend(
+                s.find(&protocol::db::FindParams { text: "plum".into(), fields: only, ..Default::default() })
+                    .unwrap(),
+            );
+            let mut hits: Vec<String> = hits
+                .iter()
+                .map(|h| name(format!("{} {:?} {:?} {:?}", h.id, h.title, h.snippet, h.data)))
+                .collect();
+            hits.sort(); // equal ranks
+            out.push(format!("{hits:?}"));
+        }
+        out
+    };
+    let (mut together, made) = make(usize::MAX);
+    let expected = answers(&mut together, &made);
+    assert_eq!(bodies_kept_apart(&together), 0);
+    assert!(
+        expected.iter().any(|a| a.contains("Yak apples"))
+            && expected.iter().any(|a| a.contains("café") || a.contains("Café"))
+    );
+    for (at, apart) in [(0, 4), (2, 4), (4, 3)] {
+        let (mut s, made) = make(at);
+        assert_eq!(bodies_kept_apart(&s), apart, "from document {at}");
+        let left: i64 = s
+            .connection()
+            .query_row(
+                "SELECT count(*) FROM doc_json WHERE json LIKE '%apples%' AND type = 'Email'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0, "written bodies aren't in the JSON copy too");
+        for (got, want) in answers(&mut s, &made).iter().zip(&expected) {
+            assert_eq!(got, want, "from document {at}");
+        }
+    }
+}
+
+#[test]
+fn bodies_go_with_their_document_and_count_as_its_bytes() {
+    let mut s = Store::open_in_memory().unwrap();
+    split_bodies(&s);
+    let text = "word ".repeat(20_000);
+    let id =
+        s.create("Email", &obj(json!({"from": {"address": "a"}, "date": 1, "text": text})), "t").unwrap().id;
+    assert_eq!(bodies_kept_apart(&s), 1);
+    let packed: i64 =
+        s.connection().query_row("SELECT length(fields) FROM bodies", [], |r| r.get(0)).unwrap();
+    let rest: i64 = s
+        .connection()
+        .query_row(
+            "SELECT octet_length(json) + length(snapshot) FROM doc_json JOIN doc_state USING (doc)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(s.usage(Some("Email")).unwrap()["Email"].bytes, (packed + rest) as u64);
+    let gone = s.delete(&id, "t").unwrap();
+    assert_eq!(bodies_kept_apart(&s), 0, "only live documents have them");
+    s.undo(gone, "t").unwrap();
+    assert_eq!(s.get(&id).unwrap().data["text"], json!(text));
+}
+
+#[test]
+fn a_database_with_bodies_apart_opens_and_a_newer_one_does_not() {
+    let dir = std::env::temp_dir().join(format!("db-bodies-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let email = obj(json!({"from": {"address": "a"}, "date": 1, "text": "hello"}));
+    let mut s = Store::open(&path).unwrap();
+    let id = s.create("Email", &email, "t").unwrap().id;
+    // An older build opens version 11, and this one leaves it at that.
+    assert_eq!(schema_version(s.connection()).unwrap(), 11);
+    // It has no bodies table there: a tool can still read the file.
+    s.connection().execute_batch("DROP TABLE bodies").unwrap();
+    let reader = Store::open_reader(&path).unwrap();
+    assert_eq!(reader.get(&id).unwrap().data, email);
+    drop(reader);
+    drop(s);
+
+    let mut s = Store::open(&path).unwrap();
+    split_bodies(&s);
+    let apart = s.create("Email", &email, "t").unwrap().id;
+    drop(s);
+    let s = Store::open(&path).unwrap();
+    assert_eq!((bodies_kept_apart(&s), schema_version(s.connection()).unwrap()), (1, 12));
+    let reader = Store::open_reader(&path).unwrap();
+    for id in [&id, &apart] {
+        assert_eq!(s.get(id).unwrap().data, email);
+        assert_eq!(reader.get(id).unwrap().data, email);
+    }
+    s.connection().pragma_update(None, "user_version", 13).unwrap();
+    drop((s, reader));
+    assert!(matches!(Store::open(&path), Err(Error::Invalid(_))));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn stored_bodies_that_make_no_sense_are_an_error_not_a_crash() {
+    let s = Store::open_in_memory().unwrap();
+    for bytes in ["x''", "x'01'", "x'ffffffff00'", "x'0a00000001020304'"] {
+        let sql = format!("SELECT unpack_bodies({bytes})");
+        assert!(s.connection().query_row(&sql, [], |r| r.get::<_, String>(0)).is_err(), "{bytes}");
+    }
+}
+
+/// Every row of the tables a move changes, and the version.
+fn stored(s: &Store) -> (i64, Vec<(i64, String, String)>, i64) {
+    let rows = s
+        .connection()
+        .prepare("SELECT doc, type, json FROM doc_json ORDER BY doc")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    (schema_version(s.connection()).unwrap(), rows, bodies_kept_apart(s))
+}
+
+fn emails(s: &mut Store, n: usize) -> Vec<String> {
+    let node =
+        json!({"tag": "td", "title": null, "width": 1.5, "children": ["Caf\u{e9} \"x\"\n", null, [], {}]});
+    (0..n)
+        .map(|i| {
+            let mut data = obj(json!({"from": {"address": "a"}, "date": i, "subject": format!("S{i}")}));
+            if i % 5 != 0 {
+                data.insert("text".into(), json!(format!("words {i} ").repeat(300)));
+            }
+            if i % 3 != 0 {
+                data.insert("htmlTree".into(), json!({"children": vec![node.clone(); 60]}));
+            }
+            if i % 7 == 0 {
+                s.create("Memo", &obj(json!({"text": "not an email"})), "t").unwrap();
+            }
+            s.create("Email", &data, "t").unwrap().id
+        })
+        .collect()
+}
+
+#[test]
+fn moving_bodies_out_and_back_leaves_the_database_exactly_as_it_was() {
+    let dir = std::env::temp_dir().join(format!("db-bodies-move-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    let ids = emails(&mut s, 40);
+    let was = stored(&s);
+    let docs: Vec<Doc> = ids.iter().map(|id| s.get(id).unwrap()).collect();
+    let set = s.newest_change_set().unwrap();
+    let same = |s: &Store| {
+        for (id, doc) in ids.iter().zip(&docs) {
+            assert_eq!(&s.get(id).unwrap(), doc);
+        }
+    };
+    assert!(!s.move_bodies().unwrap(), "nothing to do before it's asked");
+    assert_eq!(s.keep_bodies_apart(false).unwrap(), bodies::Layout { apart: false, left: None });
+    assert_eq!(stored(&s), was);
+
+    assert_eq!(s.keep_bodies_apart(true).unwrap(), bodies::Layout { apart: true, left: Some(40) });
+    assert!(s.move_bodies().unwrap() && s.move_bodies().unwrap());
+    let part = s.bodies_layout().unwrap().left.unwrap();
+    assert!(part > 0 && part < 40, "a few at a time: {part}");
+    same(&s);
+    assert!(matches!(s.vacuum(), Err(Error::Invalid(_))), "not half-way");
+    // It goes on after a restart, from where it was; asked again, it doesn't start over.
+    drop(s);
+    let mut s = Store::open(&path).unwrap();
+    assert_eq!(s.keep_bodies_apart(true).unwrap().left, Some(part));
+    while s.move_bodies().unwrap() {
+        same(&s);
+    }
+    assert_eq!(s.bodies_layout().unwrap(), bodies::Layout { apart: true, left: None });
+    let moved = stored(&s);
+    assert_eq!((moved.0, moved.2), (12, ids.len() as i64 - 3), "all but the ones with no body");
+    assert!(
+        moved
+            .1
+            .iter()
+            .all(|(_, t, json)| t != "Email" || (!json.contains("words") && !json.contains("htmlTree")))
+    );
+
+    s.keep_bodies_apart(false).unwrap();
+    assert!(s.move_bodies().unwrap());
+    same(&s);
+    while s.move_bodies().unwrap() {}
+    assert_eq!(stored(&s), was, "byte for byte, and an older build opens it again");
+    assert_eq!(s.newest_change_set().unwrap(), set, "history knows nothing of it");
+    let settings: i64 = s
+        .connection()
+        .query_row("SELECT count(*) FROM meta WHERE key LIKE 'bodies%'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(settings, 0);
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_move_can_turn_round_and_documents_can_change_meanwhile() {
+    let mut s = Store::open_in_memory().unwrap();
+    let ids = emails(&mut s, 30);
+    s.keep_bodies_apart(true).unwrap();
+    s.move_bodies().unwrap();
+    s.update(&ids[0], &obj(json!({"text": "moved, then changed"})), "t").unwrap();
+    s.update(&ids[29], &obj(json!({"text": "changed, then moved"})), "t").unwrap();
+    s.delete(&ids[28], "t").unwrap();
+    s.keep_bodies_apart(false).unwrap();
+    s.move_bodies().unwrap();
+    s.keep_bodies_apart(true).unwrap();
+    while s.move_bodies().unwrap() {}
+    for id in ids.iter().filter(|id| **id != ids[28]) {
+        assert!(s.verify(id).unwrap());
+    }
+    assert_eq!(s.get(&ids[0]).unwrap().data["text"], "moved, then changed");
+    assert_eq!(s.query(&query("Email", json!({"text": "changed, then moved"}))).unwrap().len(), 1);
+    s.keep_bodies_apart(false).unwrap();
+    while s.move_bodies().unwrap() {}
+    assert_eq!(bodies_kept_apart(&s), 0);
+    assert!(ids.iter().filter(|id| **id != ids[28]).all(|id| s.verify(id).unwrap()));
+}
+
+#[test]
+fn a_vacuumed_database_gives_pages_back_by_itself_from_then_on() {
+    let dir = std::env::temp_dir().join(format!("db-release-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    // What a power cut would leave.
+    std::fs::write(dir.join("test.db.vacuum.tmp"), "unfinished").unwrap();
+    let mut s = Store::open(&path).unwrap();
+    assert!(!dir.join("test.db.vacuum.tmp").exists());
+    let ids = emails(&mut s, 60);
+    let pages =
+        |s: &Store, p: &str| s.connection().pragma_query_value(None, p, |r| r.get::<_, i64>(0)).unwrap();
+    let fill = |s: &Store| {
+        s.connection()
+            .execute_batch(
+                "CREATE TABLE junk (b BLOB); INSERT INTO junk VALUES (zeroblob(30000000)); DROP TABLE junk;",
+            )
+            .unwrap()
+    };
+    fill(&s);
+    assert!(!s.release_pages(100).unwrap(), "not before it's vacuumed");
+    s.vacuum().unwrap();
+    assert_eq!(pages(&s, "freelist_count"), 0);
+    assert!(!s.release_pages(100).unwrap(), "nothing free");
+
+    fill(&s);
+    let (was, free) = (pages(&s, "page_count"), pages(&s, "freelist_count"));
+    assert!(free > 7000, "{free}");
+    assert!(s.release_pages(1000).unwrap());
+    assert_eq!(pages(&s, "freelist_count"), free - 1000);
+    // A page that kept track of those goes with them.
+    assert!((was - 1002..=was - 1000).contains(&pages(&s, "page_count")));
+    while s.release_pages(1000).unwrap() {}
+    assert_eq!(pages(&s, "freelist_count"), 4096, "some are kept for new documents");
+    assert!(ids.iter().all(|id| s.verify(id).unwrap()));
+    let whole: String = s.connection().query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(whole, "ok");
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

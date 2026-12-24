@@ -1,11 +1,16 @@
 // Web pages, through the `web` service (it needs the `service:web` grant). Open
 // a page, then show it with a `surface` node: browser-host draws it and the
 // compositor sends it the pointer and keys, so the app only steers it (where to
-// go, back, forward) and hears where it went.
+// go, back, forward) and hears where it went. It can also fill the page's
+// sign-in form from the password vault: `logins` says which saved logins are
+// for the page's site (no passwords), and `fill` puts the one picked in.
 
 import { request, stream } from "./bus.ts";
 import type { RequestError } from "./bus.ts";
-import type { PageEvent } from "./protocol.ts";
+import type { Filled, PageEvent, PageLogins } from "./protocol.ts";
+
+/** How long `logins({ unlock: true })` waits for the passphrase to be typed. */
+const UNLOCK_WAIT_MS = 5 * 60 * 1000;
 
 /** What a page tells its app. Each is optional. */
 export interface PageListener {
@@ -28,6 +33,17 @@ export interface Page {
   back(): Promise<void>;
   forward(): Promise<void>;
   reload(): Promise<void>;
+  /**
+   * The saved logins for the page's site, and whether it has a form to fill.
+   * With `unlock`, a locked vault asks for its passphrase first.
+   */
+  logins(options?: { unlock?: boolean }): Promise<PageLogins>;
+  /**
+   * Fill the page's sign-in form with saved login `login` (from `logins`). One with
+   * a `site` was saved for another address of the page's site: ask the person
+   * first, and say `related` once they agree.
+   */
+  fill(login: string, options?: { related?: boolean }): Promise<Filled>;
   close(): void;
 }
 
@@ -55,6 +71,9 @@ export function open(url?: string, listener: PageListener = {}): Promise<Page> {
               back: () => call("back"),
               forward: () => call("forward"),
               reload: () => call("reload"),
+              logins: (o = {}) =>
+                request<PageLogins>("web", "logins", { id, unlock: !!o.unlock }, o.unlock ? { timeoutMs: UNLOCK_WAIT_MS } : undefined),
+              fill: (login, o = {}) => request<Filled>("web", "fill", { id, login, related: !!o.related }),
               close: () => {
                 close();
                 done();

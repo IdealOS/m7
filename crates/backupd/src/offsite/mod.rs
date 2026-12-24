@@ -12,12 +12,17 @@
 //!   default ([`MAIL_TYPES`]): Gmail still holds it, and it's most of the database.
 //! - [`state`] remembers what's uploaded, so a backup asks the server nothing about
 //!   pieces it has sent, and a backup cut short carries on where it stopped.
+//! - [`files`] lets the vault's devices find and download the files of synced documents.
+//! - [`restore`] rebuilds a database and its blobs from a backup, and tests one by
+//!   doing that in a scratch directory and comparing it with the live database.
 //!
 //! Blocking work throughout (HTTP, SQLite, files); the service runs it on a blocking
 //! thread.
 
 pub mod client;
+pub mod files;
 pub mod format;
+pub mod restore;
 pub mod run;
 pub mod state;
 pub mod sync;
@@ -32,7 +37,7 @@ use zeroize::Zeroizing;
 use client::Client;
 
 /// The document types that are mail, left out unless asked for: Gmail holds them.
-pub const MAIL_TYPES: [&str; 4] = ["Email", "Thread", "Label", "MailAccount"];
+pub use protocol::mail::TYPES as MAIL_TYPES;
 /// How often an automatic offsite backup runs.
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// After a failed automatic backup, how long until the next try.
@@ -56,6 +61,9 @@ pub enum Error {
     Full(String),
     /// The server answered something unexpected.
     Server(String),
+    /// Part of a backup on the server, the object `object`, is missing or isn't what was
+    /// sent.
+    Damaged { object: String, why: String },
     /// Something on the device: reading the database or a blob, the record.
     Local(String),
 }
@@ -63,9 +71,12 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::Network(m) | Error::Refused(m) | Error::Full(m) | Error::Server(m) | Error::Local(m) => {
-                f.write_str(m)
-            }
+            Error::Network(m)
+            | Error::Refused(m)
+            | Error::Full(m)
+            | Error::Server(m)
+            | Error::Damaged { why: m, .. }
+            | Error::Local(m) => f.write_str(m),
         }
     }
 }
@@ -161,6 +172,21 @@ pub fn join(server: &str, invite: &str, recovery: &str, name: &str, allow_http: 
         .and_then(|f| f.open(&code))
         .map_err(|e| Error::Local(format!("opening the vault key: {e}")))?;
     Ok(Keys { server, signing, vault })
+}
+
+/// Check that `typed` is the recovery code of the vault `keys` are for: that it opens the
+/// key file on the server. Returns the code.
+pub fn check_code(keys: &Keys, typed: &str) -> Result<RecoveryCode> {
+    let code = RecoveryCode::parse(typed).map_err(|e| Error::Local(e.to_string()))?;
+    let wrong = || Error::Local("that's a recovery code, but not the one for these backups".into());
+    let file = keys.client(0).get("manifests", &code.key_file_name(), 1 << 20)?.ok_or_else(wrong)?;
+    let vault = KeyFile::from_json(&file)
+        .and_then(|f| f.open(&code))
+        .map_err(|e| Error::Local(format!("opening the vault key: {e}")))?;
+    if *vault.to_bytes() != *keys.vault.to_bytes() {
+        return Err(wrong());
+    }
+    Ok(code)
 }
 
 /// The server's address, trimmed, if it's `https://` (or `http://` in tests).

@@ -6,6 +6,8 @@ struct VertexInput {
     @location(3) color: u32,
     @location(4) content_type_with_srgb: u32,
     @location(5) depth: f32,
+    // m7: which paint colours it, plus one (0 for none).
+    @location(6) paint: u32,
 }
 
 struct VertexOutput {
@@ -13,6 +15,9 @@ struct VertexOutput {
     @location(0) color: vec4<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) @interpolate(flat) content_type: u32,
+    // m7: its paint, and where the pixel is (viewport px) for the paint.
+    @location(3) @interpolate(flat) paint: u32,
+    @location(4) frame: vec2<f32>,
 };
 
 struct Params {
@@ -68,6 +73,8 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
     );
 
     vert_output.position.y *= -1.0;
+    vert_output.paint = in_vert.paint;
+    vert_output.frame = vec2<f32>(pos);
 
     let content_type = in_vert.content_type_with_srgb & 0xffffu;
     let srgb = (in_vert.content_type_with_srgb & 0xffff0000u) >> 16u;
@@ -119,10 +126,16 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4<f32> {
             return textureSampleLevel(color_atlas_texture, atlas_sampler, in_frag.uv, 0.0);
         }
         case 1u: {
-            return vec4<f32>(in_frag.color.rgb, in_frag.color.a * textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x);
+            // m7: a paint under its colour.
+            var color = in_frag.color;
+            if (in_frag.paint != 0u) {
+                color = painted(color, in_frag.paint - 1u, in_frag.frame);
+            }
+            return vec4<f32>(color.rgb, color.a * textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x);
         }
         default: {
             return vec4<f32>(0.0);
         }
     }
 }
+

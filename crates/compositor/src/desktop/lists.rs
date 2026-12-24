@@ -3,7 +3,8 @@
 use super::*;
 
 impl Desktop {
-    /// How far table `id` can scroll sideways (its columns past its width).
+    /// How far list `id` can scroll sideways (its columns, or its
+    /// `content_width`, past its width).
     pub(super) fn scroll_x_extent(&self, id: NodeId) -> f32 {
         if self.kind(id) != Some(NodeKind::Vlist) {
             return 0.0;
@@ -12,7 +13,7 @@ impl Desktop {
         table::scroll_x_extent(&self.scene.node(id).expect("has a rect").props, view.w)
     }
 
-    /// Scroll table `id` `dx` pixels sideways, within what it can (0 just
+    /// Scroll list `id` `dx` pixels sideways, within what it can (0 just
     /// brings it back within that, after it got wider).
     pub(super) fn scroll_x_by(&mut self, id: NodeId, dx: f32) {
         let extent = self.scroll_x_extent(id);
@@ -40,7 +41,7 @@ impl Desktop {
                 let text =
                     p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
                 let font = self.font_of(id);
-                let (pad_l, pad_r) = field_pad(&self.scene.style(id));
+                let (pad_l, pad_r) = self.text_pad(id);
                 // Exact through a view past what shows, which covers a scroll step;
                 // estimated below that, so a long text isn't all laid out to scroll.
                 let through = num(p, "_scroll", 0.0) + 2.0 * view.h;
@@ -59,12 +60,15 @@ impl Desktop {
         if to != now {
             self.set(id, json!({"_scroll": to}));
         }
-        if self.kind(id) == Some(NodeKind::Vlist) {
-            self.vlist_range(id);
+        match self.kind(id) {
+            Some(NodeKind::Vlist) => self.vlist_range(id),
+            Some(NodeKind::TextArea) => self.show_gutter(id),
+            _ => {}
         }
     }
 
-    /// Tell a virtual list's app which rows are visible, when that changes.
+    /// Tell a virtual list's app which rows are visible, and whether it's
+    /// scrolled to its end, when that changes.
     pub(super) fn vlist_range(&mut self, id: NodeId) {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return };
         let p = &self.scene.node(id).expect("exists").props;
@@ -76,7 +80,11 @@ impl Desktop {
         }
         let first = ((scrolled / row).floor() as i64).clamp(0, count - 1);
         let last = (((scrolled + view.h) / row).ceil() as i64 - 1).clamp(first, count - 1);
-        let range = json!([first, last]);
+        // Whether it's scrolled to its end (one that scrolls at all): then the
+        // last row is the one being read, though the row before it starts
+        // higher up.
+        let end = count as f32 * row - view.h;
+        let range = json!([first, last, end > 0.0 && scrolled >= end - 0.5]);
         if p.get("_range") != Some(&range) {
             self.set(id, json!({"_range": range.clone()}));
             self.event(id, "range", range);
@@ -118,7 +126,7 @@ impl Desktop {
         let mods = self.seat.mods();
         let Some((s, ..)) = self.list_selection(list) else { return false };
         let several = s.ranges.iter().map(|&(a, b)| b - a + 1).sum::<usize>() > 1;
-        !mods.shift && !mods.primary() && several && selection::contains(&s.ranges, row)
+        !mods.shift && !self.command_held(mods) && several && selection::contains(&s.ranges, row)
     }
 
     /// Another list in the same window as `source` that takes drops on the row
@@ -294,7 +302,7 @@ impl Desktop {
     pub(super) fn press_row(&mut self, list: NodeId, row: Option<usize>) {
         let now = Instant::now();
         let mods = self.seat.mods();
-        let plain = !mods.shift && !mods.primary();
+        let plain = !mods.shift && !self.command_held(mods);
         if let (Some(r), Some((l, last, at))) = (row, self.last_click)
             && plain
             && l == list
@@ -307,7 +315,7 @@ impl Desktop {
         }
         self.last_click = row.filter(|_| plain).map(|r| (list, r, now));
         let Some((s, count, mode)) = self.list_selection(list) else { return };
-        let click = selection::Click { extend: mods.shift, toggle: mods.primary() };
+        let click = selection::Click { extend: mods.shift, toggle: self.command_held(mods) };
         // A list that picks one thing (a sidebar) reports every click on a row,
         // the one chosen already too: clicking it again goes back to its page.
         let always = mode == selection::Mode::Single && row.is_some_and(|r| r < count);
@@ -318,7 +326,7 @@ impl Desktop {
     /// move through it (with Shift, selecting as they go), Command-A selects
     /// every row, and Enter activates the row the keyboard is on. In a `tree`
     /// list, Left and Right ask the app to close or open that row.
-    pub(super) fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
+    pub(super) fn list_key(&mut self, list: NodeId, key: Key, typing: Typing) {
         use selection::Nav;
         if self.scroll_keys(list) {
             return self.scroll_key(list, key);
@@ -351,17 +359,13 @@ impl Desktop {
                 }
                 return;
             }
-            Key::Char('a' | 'A') if mods.primary() && mode == selection::Mode::Multiple => {
-                self.set_selection(list, s.all(count), false);
-                return;
-            }
             _ => return,
         };
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let p = &self.scene.node(list).expect("has a rect").props;
         let row = num(p, "row_height", 28.0).max(1.0);
         let page = (table::body(view, p, self.scene.table_metrics(list)).h / row).floor().max(1.0) as usize;
-        if let Some(next) = s.key(nav, count, page, mode, mods.shift) {
+        if let Some(next) = s.key(nav, count, page, mode, typing.extend) {
             let cursor = next.cursor;
             self.set_selection(list, next, false);
             if let Some(c) = cursor {
@@ -370,9 +374,17 @@ impl Desktop {
         }
     }
 
+    /// Select every row of list `list`. False if it doesn't select several.
+    pub(super) fn select_all_rows(&mut self, list: NodeId) -> bool {
+        let Some((s, count, selection::Mode::Multiple)) = self.list_selection(list) else { return false };
+        self.set_selection(list, s.all(count), false);
+        true
+    }
+
     /// A key for focused list `list`, which has no selection: arrows scroll a
-    /// little, Page Up and Down (and Space, Shift-Space) a view's height, Home
-    /// and End to either end.
+    /// little (Left and Right sideways, if its rows are wider than it), Page Up
+    /// and Down (and Space, Shift-Space) a view's height, Home and End to either
+    /// end.
     pub(super) fn scroll_key(&mut self, list: NodeId, key: Key) {
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let page = table::body(
@@ -384,6 +396,9 @@ impl Desktop {
         .max(1.0);
         let extent = self.scroll_extent(list);
         let dy = match key {
+            Key::Left | Key::Right => {
+                return self.scroll_x_by(list, if key == Key::Right { SCROLL_STEP } else { -SCROLL_STEP });
+            }
             Key::Up => -SCROLL_STEP,
             Key::Down => SCROLL_STEP,
             Key::PageUp => -page,

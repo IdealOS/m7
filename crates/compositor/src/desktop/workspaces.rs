@@ -26,8 +26,10 @@ impl Desktop {
             .collect();
         for id in frames {
             let ws = self.prop(id, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
-            // Minimized windows stay hidden on every workspace.
-            let hidden = ws != self.workspace || self.wm.is_minimized(id);
+            // Minimized windows stay hidden on every workspace; desktop widgets
+            // show on all of them.
+            let widget = wm::is_desktop_widget(&self.scene, id);
+            let hidden = (ws != self.workspace && !widget) || self.wm.is_minimized(id);
             if self.prop(id, "hidden").and_then(Value::as_bool).unwrap_or(false) != hidden {
                 self.set(id, json!({"hidden": hidden}));
                 // The windows that appear slide in from the side being moved to.
@@ -61,6 +63,10 @@ impl Desktop {
             let a = crate::winanim::open(self.scene.reduce_motion());
             self.scene.animate_window(frame, a);
         }
+        // The assistant, shown as it opened, is typed into at once.
+        if self.apps.is_floating(frame) && !self.wm.is_minimized(frame) {
+            self.focus_first_field(frame);
+        }
     }
 
     /// Minimize window `frame`: it leaves the screen, input and the focus order at
@@ -80,7 +86,7 @@ impl Desktop {
         self.show_minimized();
         if ghost {
             let entry = shell::minimized_rect(&self.scene, frame);
-            let a = crate::winanim::minimize(self.scene.reduce_motion(), entry);
+            let a = crate::winanim::minimize(self.scene.reduce_motion(), self.minimize_effect, entry);
             self.scene.animate_window(frame, a);
         }
         if self.focus.is_some_and(|f| self.scene.is_within(f, frame)) {
@@ -119,7 +125,7 @@ impl Desktop {
         self.scene.drop_ghost(frame);
         self.restack();
         self.show_minimized();
-        let a = crate::winanim::restore(self.scene.reduce_motion(), entry);
+        let a = crate::winanim::restore(self.scene.reduce_motion(), self.minimize_effect, entry);
         self.scene.animate_window(frame, a);
         self.mark_active();
         if let Some(w) = self.apps.window_of(frame) {
@@ -153,19 +159,46 @@ impl Desktop {
         }
     }
 
-    /// Show the Music app: its window if it has one (on its workspace, raised),
-    /// or else start it. (session's `launch` would restart a running app.)
-    pub(super) fn open_music(&mut self) {
-        let Some(frame) = self.apps.frame_of_app(media::MUSIC_APP) else {
-            self.request(None, "session", "launch", json!({"app": media::MUSIC_APP}));
+    /// Show app `app`: its window if it has one (on its workspace, raised), or
+    /// else start it. (session's `launch` would restart a running app.)
+    pub(super) fn open_app(&mut self, app: &str) {
+        let Some(frame) = self.apps.frame_of_app(app) else {
+            self.request(None, "session", "launch", json!({"app": app}));
             return;
         };
+        if self.wm.is_minimized(frame) {
+            return self.restore(frame);
+        }
         let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
         if ws != self.workspace {
             self.switch_workspace(ws);
         }
         self.scene.raise(frame);
         self.restack();
+    }
+
+    /// Restore the window minimized last on this workspace.
+    pub(super) fn restore_last(&mut self) {
+        let last = self.wm.minimized().iter().rev().copied().find(|&f| self.wm.restorable(&self.scene, f));
+        if let Some(frame) = last {
+            self.restore(frame);
+        }
+    }
+
+    /// Raise the bottom-most window of the top window's app, so that repeating
+    /// this visits each of its windows.
+    pub(super) fn raise_next_of_app(&mut self) {
+        let app_of = |d: &Desktop, f: NodeId| d.apps.window_of(f).and_then(|w| d.apps.app_of_window(w));
+        let Some(app) = self.top_window().and_then(|f| app_of(self, f)) else { return };
+        let next = self.scene.top_level().iter().copied().find(|&f| {
+            wm::is_window(&self.scene, f)
+                && !wm::is_desktop_widget(&self.scene, f)
+                && app_of(self, f).as_ref() == Some(&app)
+        });
+        if let Some(frame) = next {
+            self.scene.raise(frame);
+            self.restack();
+        }
     }
 
     /// Send the topmost window to workspace `n`.
@@ -185,10 +218,23 @@ impl Desktop {
     /// before grows or shrinks into its new place, crossfading into it laid out
     /// at its new size.
     pub(super) fn toggle_maximize(&mut self, window: u64) {
+        self.zoom_to(window, |apps, scene| apps.toggle_maximize(scene, window));
+    }
+
+    /// Tile or center the topmost window.
+    pub(super) fn place_top(&mut self, place: crate::apps::Place) {
+        let top = self.top_window().filter(|&f| !self.apps.is_floating(f));
+        if let Some(window) = top.and_then(|f| self.apps.window_of(f)) {
+            self.zoom_to(window, |apps, scene| apps.tile(scene, window, place));
+        }
+    }
+
+    /// Change app window `window`'s place and size with `change`, zooming.
+    fn zoom_to(&mut self, window: u64, change: impl FnOnce(&mut Apps, &mut Scene) -> Option<Reply>) {
         let Some(frame) = self.apps.frame_of(window) else { return };
         let before = self.scene.local_rect(frame);
         let snapshot = self.scene.snapshot(frame);
-        let reply = self.apps.toggle_maximize(&mut self.scene, window);
+        let reply = change(&mut self.apps, &mut self.scene);
         let after = self.scene.local_rect(frame);
         match (snapshot, before, after) {
             (Some((snap, from)), Some(b), Some(a)) if reply.is_some() => {
@@ -208,7 +254,6 @@ impl Desktop {
 
     /// Show the window switcher for a moment, with `raised` highlighted.
     pub(super) fn show_switcher(&mut self, raised: Option<NodeId>) {
-        let showing = self.switcher_until.is_some();
         let windows: Vec<(NodeId, String)> = self
             .scene
             .top_level()
@@ -216,6 +261,7 @@ impl Desktop {
             .rev()
             .copied()
             .filter(|&id| wm::is_window(&self.scene, id) || self.wm.restorable(&self.scene, id))
+            .filter(|&id| !wm::is_desktop_widget(&self.scene, id))
             .map(|id| {
                 let title = self.prop(id, "title").and_then(Value::as_str).unwrap_or("Window");
                 let title =
@@ -224,12 +270,24 @@ impl Desktop {
             })
             .take(8)
             .collect();
+        let chosen = windows.iter().position(|(id, _)| Some(*id) == raised);
+        self.show_list(windows.into_iter().map(|(_, title)| title).collect(), chosen);
+    }
+
+    /// Say `text` for a moment, where the window switcher shows.
+    pub(super) fn show_note(&mut self, text: &str) {
+        self.show_list(vec![text.to_owned()], None);
+    }
+
+    /// Show `rows` for a moment in the middle of the screen, the `chosen`th marked.
+    fn show_list(&mut self, rows: Vec<String>, chosen: Option<usize>) {
+        let showing = self.switcher_until.is_some();
         self.scene.apply(SceneOp::Destroy { id: SWITCHER });
-        if windows.is_empty() {
+        if rows.is_empty() {
             return;
         }
         let (sw, sh) = self.seat.bounds();
-        let (w, h) = (320.0, windows.len() as f32 * ROW + 16.0);
+        let (w, h) = (320.0, rows.len() as f32 * ROW + 16.0);
         let mut ops = vec![
             create(
                 SWITCHER,
@@ -244,14 +302,14 @@ impl Desktop {
             insert(SWITCHER, SWITCHER + 1),
             insert(ROOT, SWITCHER),
         ];
-        for (i, (id, title)) in windows.iter().enumerate() {
+        for (i, text) in rows.iter().enumerate() {
             let y = 8.0 + i as f32 * ROW;
-            if Some(*id) == raised {
+            if Some(i) == chosen {
                 ops.push(create(SWITCHER + 2, NodeKind::Rect, json!({"x": 8, "y": y, "w": w - 16.0, "h": ROW, "color": "$selection", "radius": theme::radius::S})));
                 ops.push(insert(SWITCHER, SWITCHER + 2));
             }
             let t = SWITCHER + 10 + i as NodeId;
-            ops.push(create(t, NodeKind::Text, json!({"x": 18, "y": y + 5.0, "w": w - 36.0, "h": 18, "text": title, "size": 14, "color": "$text"})));
+            ops.push(create(t, NodeKind::Text, json!({"x": 18, "y": y + 5.0, "w": w - 36.0, "h": 18, "text": text, "size": 14, "color": "$text"})));
             ops.push(insert(SWITCHER, t));
         }
         self.scene.apply_all(ops);

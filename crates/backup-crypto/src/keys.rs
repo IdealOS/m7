@@ -4,12 +4,14 @@
 //! recovery code (12 words, 128 bits)
 //!   ├─ HKDF ──────────────► signing key (Ed25519): the device's credential on the server
 //!   ├─ HKDF ──────────────► key file name ("keyfile-…"), a manifest on the server
+//!   ├─ HKDF ──────────────► reset key (X25519): opens the password vault's key (`reset.rs`)
 //!   └─ Argon2id (salt and settings in the key file) ─► wrapping key
 //!                                                        └─ unwraps ─► vault key (random, 32 bytes)
 //!                                                                        ├─ HKDF ─► pack key
 //!                                                                        ├─ HKDF ─► blob key
 //!                                                                        ├─ HKDF ─► manifest key
-//!                                                                        └─ HKDF ─► name key (HMAC object names)
+//!                                                                        ├─ HKDF ─► name key (HMAC object names)
+//!                                                                        └─ HKDF ─► computers key (connections between the vault's computers)
 //! ```
 //!
 //! The **vault key** encrypts everything and never changes, so a new recovery code
@@ -66,6 +68,12 @@ impl VaultKey {
 
     pub fn to_bytes(&self) -> Zeroizing<[u8; 32]> {
         self.0.clone()
+    }
+
+    /// The key this vault's computers share, to know each other by when they connect
+    /// directly (`crates/computer-link`).
+    pub fn computers_key(&self) -> Zeroizing<[u8; 32]> {
+        self.derive(b"computers key")
     }
 
     pub(crate) fn derive(&self, label: &[u8]) -> Zeroizing<[u8; 32]> {

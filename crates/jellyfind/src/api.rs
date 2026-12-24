@@ -11,6 +11,7 @@
 use std::io::Read;
 use std::time::Duration;
 
+use protocol::jellyfin::Track;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -111,6 +112,8 @@ pub struct Page {
 pub struct PlaybackInfo {
     pub media_sources: Vec<MediaSource>,
     pub play_session_id: Option<String>,
+    /// Why the server has nothing to play, such as `NotAllowed`.
+    pub error_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -121,6 +124,9 @@ pub struct MediaSource {
     pub container: Option<String>,
     pub media_streams: Vec<MediaStream>,
     pub default_audio_stream_index: Option<i64>,
+    /// Where it can be had converted, on the server (its path, with the token),
+    /// when that was asked for.
+    pub transcoding_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -132,8 +138,13 @@ pub struct MediaStream {
     pub codec: Option<String>,
     pub width: Option<i64>,
     pub height: Option<i64>,
+    pub bit_depth: Option<i64>,
     pub index: i64,
     pub is_default: bool,
+    /// What it is, in words: `English - AC3 - 5.1`.
+    pub display_title: Option<String>,
+    pub title: Option<String>,
+    pub language: Option<String>,
 }
 
 /// What playing is at, for the server's `/Sessions/Playing...`.
@@ -149,6 +160,9 @@ pub const ITEM_TYPES: &str = "Movie,Series,Season,Episode,Video";
 /// The fields asked for beyond the usual ones.
 pub const FIELDS: &str = "Overview,SortName,DateCreated,Width,Height";
 
+/// The most episodes asked for in Next up.
+pub const NEXT_UP: u32 = 50;
+
 /// The calls jellyfind makes. Blocking: run them off the bus's thread.
 pub trait Api: Send + Sync {
     /// The server's own name (`/System/Info/Public`), which also says it's Jellyfin.
@@ -159,6 +173,9 @@ pub trait Api: Send + Sync {
     fn views(&self, s: &Session) -> Result<Vec<Item>>;
     /// Items in `library`, from `start`, at most `limit`.
     fn items(&self, s: &Session, library: &str, start: u32, limit: u32) -> Result<Page>;
+    /// The episodes to watch next, one for each show under way, the show watched
+    /// last first. Ones already started are left out: they're to carry on with.
+    fn next_up(&self, s: &Session) -> Result<Vec<Item>>;
     /// An item's poster, `tag` being the one the item named, as a JPEG at most
     /// `height` pixels tall.
     fn poster(&self, s: &Session, id: &str, tag: &str, height: u32) -> Result<Vec<u8>>;
@@ -166,6 +183,8 @@ pub trait Api: Send + Sync {
     fn logout(&self, s: &Session) -> Result<()>;
     /// An item's files, for playing it.
     fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo>;
+    /// The same, asking for it converted: its source has a `transcoding_url`.
+    fn convert(&self, s: &Session, id: &str, c: &Convert) -> Result<PlaybackInfo>;
     /// The address of an item's file as it is, which takes Range requests.
     /// It carries the token: it goes only to videod and audiod.
     fn stream_url(&self, s: &Session, id: &str, media_source: &str, play_session: &str) -> String {
@@ -406,6 +425,16 @@ impl Api for Http {
         self.get_json(s, &format!("/Items?userId={u}&{q}"), &format!("/Users/{u}/Items?{q}"))
     }
 
+    fn next_up(&self, s: &Session) -> Result<Vec<Item>> {
+        // The same path on every version; one that doesn't know EnableResumable ignores it.
+        let p = format!(
+            "/Shows/NextUp?userId={}&Limit={NEXT_UP}&EnableResumable=false&EnableImages=false",
+            enc(&s.user_id)
+        );
+        let page: Page = self.get_json(s, &p, &p)?;
+        Ok(page.items)
+    }
+
     fn poster(&self, s: &Session, id: &str, tag: &str, height: u32) -> Result<Vec<u8>> {
         let url = format!(
             "{}/Items/{}/Images/Primary?tag={}&fillHeight={height}&quality=85&format=Jpg",
@@ -429,6 +458,15 @@ impl Api for Http {
         self.get_json(s, &p, &p)
     }
 
+    fn convert(&self, s: &Session, id: &str, c: &Convert) -> Result<PlaybackInfo> {
+        let url = format!("{}/Items/{}/PlaybackInfo?userId={}", s.address, enc(id), enc(&s.user_id));
+        let auth = authorization(&s.device_id, Some(&s.token));
+        let (status, body) = self.post(&url, &auth, &convert_body(&s.user_id, c))?;
+        checked(status, &body)?;
+        serde_json::from_slice(&body)
+            .map_err(|e| Error::Unreachable(format!("the server answered oddly: {e}")))
+    }
+
     fn report(&self, s: &Session, what: Report, body: &Value) -> Result<()> {
         let path = match what {
             Report::Started => "/Sessions/Playing",
@@ -443,66 +481,168 @@ impl Api for Http {
 
 /// Codecs audiod decodes (symphonia's), as Jellyfin names them.
 const SOUND_CODECS: &[&str] = &["aac", "mp3", "flac", "vorbis", "alac"];
+/// The largest picture the Pi 4 decodes (1080p's lines are stored as 1088).
+const MAX_WIDTH: i64 = 1920;
+const MAX_HEIGHT: i64 = 1088;
+/// The most a converted film may be, in bits a second: good 1080p, and well
+/// within what Wi-Fi carries.
+const MAX_BITRATE: i64 = 15_000_000;
 
-/// How to play an item: which of its files, and if its sound can't be played
-/// as it is, the audio stream for the server to convert.
-#[derive(Debug, PartialEq)]
-pub struct Playable<'a> {
-    pub source: &'a MediaSource,
-    pub convert: Option<i64>,
+impl MediaStream {
+    fn is(&self, kind: &str) -> bool {
+        self.kind.as_deref() == Some(kind)
+    }
+
+    fn codec(&self) -> String {
+        self.codec.as_deref().unwrap_or("").to_ascii_lowercase()
+    }
+
+    /// What it is, for the user.
+    fn label(&self) -> String {
+        let said =
+            |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        said(&self.display_title)
+            .or_else(|| said(&self.title))
+            .or_else(|| said(&self.language))
+            .unwrap_or_else(|| format!("Track {}", self.index))
+    }
 }
 
-/// How to play an item; or why it can't be, in words for the user.
-pub fn playable(info: &PlaybackInfo) -> std::result::Result<Playable<'_>, String> {
-    let mut why = String::from("The server has no file for it.");
-    for source in &info.media_sources {
-        let container = source.container.as_deref().unwrap_or("").to_ascii_lowercase();
-        let video = source.media_streams.iter().find(|m| m.kind.as_deref() == Some("Video"));
-        let Some(video) = video else {
-            why = "It has no picture.".into();
-            continue;
-        };
-        let codec = video.codec.as_deref().unwrap_or("").to_ascii_lowercase();
-        if !container.split(',').any(|c| matches!(c, "mp4" | "mov" | "m4v" | "mkv" | "matroska")) {
-            why = format!(
-                "It's in a {} file, and this device plays only MP4 and Matroska from the server so far.",
-                container.split(',').next().unwrap_or("?").to_uppercase()
-            );
-            continue;
-        }
-        if codec != "h264" {
-            let name = match codec.as_str() {
-                "hevc" | "h265" => "HEVC (H.265)".to_owned(),
-                "mpeg2video" => "MPEG-2".to_owned(),
-                "" => "a format the server doesn't name".to_owned(),
-                other => other.to_uppercase(),
-            };
-            why = format!(
-                "It's {name}, and this device decodes only H.264 itself. Having the server convert it isn't supported yet."
-            );
-            continue;
-        }
-        let (w, h) = (video.width.unwrap_or(0), video.height.unwrap_or(0));
-        if w > 1920 || h > 1088 {
-            why = format!("It's {w}×{h}, and this device decodes H.264 only up to 1920×1080.");
-            continue;
-        }
-        let audio: Vec<&MediaStream> =
-            source.media_streams.iter().filter(|m| m.kind.as_deref() == Some("Audio")).collect();
-        let sound = source
-            .default_audio_stream_index
-            .and_then(|i| audio.iter().find(|m| m.index == i))
-            .or_else(|| audio.iter().find(|m| m.is_default))
-            .or_else(|| audio.first());
-        let convert = sound
-            .filter(|m| {
-                let c = m.codec.as_deref().unwrap_or("").to_ascii_lowercase();
-                !SOUND_CODECS.contains(&c.as_str()) && !c.starts_with("pcm")
-            })
-            .map(|m| m.index);
-        return Ok(Playable { source, convert });
+impl MediaSource {
+    /// Its tracks of `kind`, for the user to choose from.
+    pub fn tracks(&self, kind: &str) -> Vec<Track> {
+        let of_kind = self.media_streams.iter().filter(|m| m.is(kind));
+        of_kind.map(|m| Track { index: m.index, label: m.label() }).collect()
     }
-    Err(why)
+}
+
+/// How to play an item.
+#[derive(Debug, PartialEq)]
+pub struct Playable<'a> {
+    /// Which of its files.
+    pub source: &'a MediaSource,
+    /// The server is to convert the picture: this device can't decode it, or
+    /// subtitles are to be drawn into it.
+    pub convert: bool,
+    /// The sound track to play, if it has any.
+    pub audio: Option<i64>,
+    /// The sound can't be played from the file: the server is to convert it.
+    pub convert_sound: bool,
+    pub subtitle: Option<i64>,
+}
+
+/// How to play an item with sound track `audio` (the server's choice if `None`)
+/// and `subtitle` drawn into it; or why it can't be, in words for the user. A file
+/// that plays as it is comes before one to convert.
+pub fn playable(
+    info: &PlaybackInfo,
+    audio: Option<i64>,
+    subtitle: Option<i64>,
+) -> std::result::Result<Playable<'_>, String> {
+    let films = || info.media_sources.iter().filter(|s| s.media_streams.iter().any(|m| m.is("Video")));
+    let direct = films().find(|s| subtitle.is_none() && decodable(s));
+    let Some(source) = direct.or_else(|| films().next()) else {
+        let none = info.media_sources.is_empty();
+        return Err(if none { "The server has no file for it." } else { "It has no picture." }.into());
+    };
+    let has = |kind: &str, index: i64| source.media_streams.iter().any(|m| m.is(kind) && m.index == index);
+    if let Some(i) = subtitle.filter(|&i| !has("Subtitle", i)) {
+        return Err(format!("It has no subtitles numbered {i}."));
+    }
+    let sounds: Vec<&MediaStream> = source.media_streams.iter().filter(|m| m.is("Audio")).collect();
+    // The one audiod finds in the file.
+    let own = sounds.iter().find(|m| m.is_default).or(sounds.first());
+    let sound = match audio {
+        Some(i) => {
+            Some(sounds.iter().find(|m| m.index == i).ok_or_else(|| format!("It has no sound track {i}."))?)
+        }
+        None => {
+            let servers = source.default_audio_stream_index;
+            servers.and_then(|i| sounds.iter().find(|m| m.index == i)).or(own)
+        }
+    };
+    let convert = direct.is_none();
+    let playable =
+        |m: &MediaStream| SOUND_CODECS.contains(&m.codec().as_str()) || m.codec().starts_with("pcm");
+    Ok(Playable {
+        source,
+        convert,
+        audio: sound.map(|m| m.index),
+        convert_sound: sound
+            .is_some_and(|m| convert || !playable(m) || own.is_some_and(|own| own.index != m.index)),
+        subtitle,
+    })
+}
+
+/// Whether this device can play `source`'s picture from the file as it is.
+fn decodable(source: &MediaSource) -> bool {
+    let container = source.container.as_deref().unwrap_or("").to_ascii_lowercase();
+    let Some(video) = source.media_streams.iter().find(|m| m.is("Video")) else { return false };
+    container.split(',').any(|c| matches!(c, "mp4" | "mov" | "m4v" | "mkv" | "matroska"))
+        && video.codec() == "h264"
+        // Ten bits a sample (High 10) the hardware can't do.
+        && video.bit_depth.is_none_or(|b| b <= 8)
+        && video.width.unwrap_or(0) <= MAX_WIDTH
+        && video.height.unwrap_or(0) <= MAX_HEIGHT
+}
+
+/// What to ask the server for an item converted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Convert {
+    pub media_source: String,
+    pub audio: Option<i64>,
+    pub subtitle: Option<i64>,
+    /// Seconds in.
+    pub start: f64,
+}
+
+/// The body asking for `c`: what this device plays, as Jellyfin's device profiles
+/// say it. H.264 in MPEG-TS segments; a picture that already is what's wanted
+/// (H.264 in an AVI, say) is only moved over. With no kinds of subtitle listed as
+/// shown here, chosen ones are drawn into the picture.
+pub fn convert_body(user_id: &str, c: &Convert) -> Value {
+    let most = |property: &str, value: String| json!({"Condition": "LessThanEqual", "Property": property, "Value": value, "IsRequired": false});
+    json!({
+        "UserId": user_id,
+        "MediaSourceId": c.media_source,
+        "AudioStreamIndex": c.audio,
+        // -1 is none; leaving it out has the server choose for the user.
+        "SubtitleStreamIndex": c.subtitle.unwrap_or(-1),
+        "StartTimeTicks": (c.start.max(0.0) * 1e7) as i64,
+        "MaxStreamingBitrate": MAX_BITRATE,
+        "EnableDirectPlay": false,
+        "EnableDirectStream": false,
+        "EnableTranscoding": true,
+        "AllowVideoStreamCopy": c.subtitle.is_none(),
+        "AllowAudioStreamCopy": true,
+        "DeviceProfile": {
+            "Name": CLIENT,
+            "MaxStreamingBitrate": MAX_BITRATE,
+            "DirectPlayProfiles": [],
+            "TranscodingProfiles": [{
+                "Type": "Video",
+                "Context": "Streaming",
+                "Protocol": "hls",
+                "Container": "ts",
+                "VideoCodec": "h264",
+                "AudioCodec": "aac",
+                "MaxAudioChannels": "2",
+                "MinSegments": 1,
+                "BreakOnNonKeyFrames": false,
+            }],
+            "CodecProfiles": [{
+                "Type": "Video",
+                "Codec": "h264",
+                "Conditions": [
+                    most("Width", MAX_WIDTH.to_string()),
+                    most("Height", MAX_HEIGHT.to_string()),
+                    most("VideoLevel", "42".into()),
+                    most("VideoBitDepth", "8".into()),
+                ],
+            }],
+            "SubtitleProfiles": [],
+        },
+    })
 }
 
 #[cfg(test)]

@@ -77,7 +77,7 @@ impl PlanarBuffer for YuvBuffer {
 }
 
 /// The user and system CPU time this process has used.
-fn cpu_time() -> (Duration, Duration) {
+pub fn cpu_time() -> (Duration, Duration) {
     // SAFETY: a zeroed rusage for getrusage to fill.
     let mut u: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: as above.
@@ -87,7 +87,7 @@ fn cpu_time() -> (Duration, Duration) {
 }
 
 /// CMA (contiguous memory, which the codec and the display allocate from), free of total.
-fn cma() -> String {
+pub fn cma() -> String {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let field = |name: &str| {
         info.lines().find_map(|l| l.strip_prefix(name)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
@@ -276,7 +276,7 @@ struct Stats {
 }
 
 /// Wait up to `timeout` for the decoder to have something.
-fn wait(fd: i32, want_output: bool, timeout: Duration) {
+pub fn wait(fd: i32, want_output: bool, timeout: Duration) {
     let mut events = libc::POLLIN | libc::POLLPRI;
     if want_output {
         events |= libc::POLLOUT;

@@ -58,6 +58,13 @@ Pi: dbd <-> syncd ──┐                        ┌── React Todo (Mac): L
   Rust crate compiled to WASM so both sides share one implementation. It runs
   as a local page installed to the Dock from Safari or Chrome; a desktop shell
   can wrap it later if it should be a real app.
+
+  *As built (`clients/todo-mac`):* a Tauri app instead, so the Mac runs
+  IdealOS's own Rust for everything but the window: `db::Store` for the
+  documents, backupd's `sync_once` for the round and `backup-crypto` for the
+  keys, which sit in the Keychain. That drops `loro-crdt`, the browser crypto
+  library and IndexedDB, and the two sides can't drift apart. The window
+  imports `apps/todo/src/todo.ts` from the repo, which covers step 4 for now.
 - **One Todo model.** The list rules, days and ordering in
   `apps/todo/src/todo.ts` have no widgets in them. They move to a shared
   package that both the IdealOS app and the React app import, so "Today" means

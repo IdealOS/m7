@@ -17,7 +17,8 @@
 //! handed the document's bytes. A page that crashes the worker, takes too long or
 //! needs too much memory fails alone (a [`DocEvent::Failed`] part): the worker
 //! starts again for the next page. Only a worker that keeps failing closes the
-//! document ([`DocEvent::Crashed`]).
+//! document ([`DocEvent::Crashed`]). A page that's merely slow is said to be
+//! ([`DocEvent::Slow`]), so the app can show that it's coming.
 //!
 //! A document is opened as the app: pdfd reads it from `db` with `"as"` the app's
 //! id, so an app may open only a document it may read. A session belongs to the
@@ -42,8 +43,47 @@ pub const MAX_SIZE_RUNS: usize = 4096;
 /// | method | params         | result |
 /// |--------|----------------|--------|
 /// | `open` | [`OpenDocParams`] | streamed [`DocEvent`]s |
+/// | `text` | [`TextParams`] | [`TextResult`]: a page's text and where it is, to select |
 pub mod method {
     pub const OPEN: &str = "open";
+    pub const TEXT: &str = "text";
+}
+
+/// Most characters of one page's text `text` gives; lines past them are left out.
+pub const MAX_TEXT_CHARS: usize = 60_000;
+
+/// Params of `text`: page `page` (from 1) of the document open as `id` (the
+/// session's id from [`DocEvent::Opened`]). Only the app that opened it may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextParams {
+    pub id: String,
+    pub page: u32,
+}
+
+/// Result of `text`: the page's lines in reading order, each with its box in
+/// points (1/72 inch) from the page's top left as it's shown. A turned page
+/// (`/Rotate`) gives none yet, and says so.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextResult {
+    pub lines: Vec<TextLine>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
+}
+
+/// A line of a page's text and where it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextLine {
+    pub text: String,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    /// Where each character of `text` starts across the page (one for each
+    /// Unicode scalar value, in order); each ends where the next starts, the last at `x1`.
+    pub xs: Vec<f32>,
 }
 
 /// Error codes of `open`, beside the bus's own.
@@ -81,6 +121,13 @@ pub enum DocEvent {
     Opened { id: String, pages: u32, sizes: Vec<PageSizes> },
     /// Page `page` (from 1) couldn't be drawn; its surface gets no frame.
     Failed { page: u32, reason: String },
+    /// Page `page` (from 1) is on screen with nothing in it yet, and has been for a
+    /// moment: it's still being drawn, or waiting its turn. [`DocEvent::Drawn`] or
+    /// [`DocEvent::Failed`] follows, unless the document closes first.
+    Slow { page: u32 },
+    /// Page `page`, said to be slow, isn't waited for any more: it's been drawn, or
+    /// it's off the screen.
+    Drawn { page: u32 },
     /// The document's worker kept failing; the stream ends after this.
     Crashed { reason: String },
 }

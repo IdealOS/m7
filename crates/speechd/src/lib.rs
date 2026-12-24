@@ -1,30 +1,49 @@
-//! The `speech` service (see `protocol::speech`): text to speech on the device.
+//! The `speech` service (see `protocol::speech`): text to speech on the device,
+//! and speech to text.
 //!
-//! [`voices`] knows the voices and the runtime's arguments for each; [`synth`]
-//! runs the runtime (sherpa-onnx), sandboxed, once per utterance; [`Speechd`]
-//! answers the bus, one utterance at a time, and has a [`Player`] (audiod, in
-//! [`AudiodPlayer`]) play what was made.
+//! [`voices`] knows the voices and their files; [`synth`] makes speech with the
+//! [`engine`], a sandboxed process that keeps a voice's model loaded, in
+//! sherpa-onnx or (the voice built in) [`heart`], and runs sherpa-onnx's programs; [`listen`]
+//! knows the recognizers and sample clips, and hears speech with the runtime's
+//! recognizer; [`Speechd`] answers the bus, one utterance at a time, and has a
+//! [`Player`] (audiod, in [`AudiodPlayer`]) play what was made, a piece at a
+//! time (cut by [`pieces`]) when it's asked to `stream`. [`install`]
+//! fetches the runtime, voices and recognizers into the voices directory.
 
+pub mod engine;
+mod heart;
+pub mod install;
+pub mod listen;
+pub mod pieces;
 pub mod synth;
 pub mod voices;
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::fs::File;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use bus_client::service::{error, parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::audio::{self, SoundEvent, SoundSetParams};
 use protocol::bus::code as bus_code;
-use protocol::speech::{MAX_TEXT, SpeakParams, SpeakPart, SpeakResult, Timing, VoicesResult, code, method};
+use protocol::speech::{
+    ListenParams, ListenPart, ListenResult, ListenSource, MAX_TEXT, Piece, RecognitionTiming,
+    RecognizersResult, SpeakParams, SpeakPart, SpeakResult, Timing, VoicesResult, code, method,
+};
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-use synth::{Failed, Synth};
+use listen::Listener;
+use synth::{Failed, Made, Synth};
+
+/// How long a voice not spoken with stays loaded: it can take about 200 MB.
+pub const KEEP_VOICE: Duration = Duration::from_secs(5 * 60);
 
 /// Plays speech. A trait so tests can play it without audiod.
 pub trait Player {
@@ -81,12 +100,26 @@ struct Current {
     cancel: oneshot::Sender<()>,
 }
 
+/// The install under way.
+struct Installing {
+    /// The request that asked for it.
+    request: u64,
+    /// Set to stop it.
+    stop: Arc<AtomicBool>,
+}
+
 pub struct Speechd<P: Player> {
     voices: PathBuf,
     synth: Arc<dyn Synth>,
+    listener: Arc<dyn Listener>,
     player: P,
     current: RefCell<Option<Current>>,
     count: Cell<u64>,
+    /// Where `install` fetches from, and what (none on a machine sherpa-onnx
+    /// makes no runtime for).
+    source: Arc<dyn install::Source>,
+    archives: Option<Vec<install::Archive>>,
+    installing: RefCell<Option<Installing>>,
 }
 
 /// What a request is answered with, and the parts sent first (a streamed
@@ -115,8 +148,29 @@ impl Reply for BusParts {
 }
 
 impl<P: Player> Speechd<P> {
-    pub fn new(voices: PathBuf, synth: Arc<dyn Synth>, player: P) -> Speechd<P> {
-        Speechd { voices, synth, player, current: RefCell::new(None), count: Cell::new(0) }
+    pub fn new(voices: PathBuf, synth: Arc<dyn Synth>, listener: Arc<dyn Listener>, player: P) -> Speechd<P> {
+        Speechd {
+            voices,
+            synth,
+            listener,
+            player,
+            current: RefCell::new(None),
+            count: Cell::new(0),
+            source: Arc::new(install::Web::default()),
+            archives: install::archives(),
+            installing: RefCell::new(None),
+        }
+    }
+
+    /// The same, installing `archives` from `source` (for tests).
+    pub fn installing_from(
+        mut self,
+        source: Arc<dyn install::Source>,
+        archives: Vec<install::Archive>,
+    ) -> Self {
+        self.source = source;
+        self.archives = Some(archives);
+        self
     }
 
     /// Answer `method` for request `request`, sending any parts to `reply`.
@@ -137,6 +191,12 @@ impl<P: Player> Speechd<P> {
                 Ok(Value::Null)
             }
             method::SPEAK => self.speak(request, parse(params)?, reply).await,
+            method::RECOGNIZERS => Ok(to_value(RecognizersResult {
+                recognizers: listen::RECOGNIZERS.iter().map(|r| r.describe(&self.voices)).collect(),
+                clips: listen::CLIPS.iter().map(|c| c.describe(&self.voices)).collect(),
+            })),
+            method::LISTEN => self.listen(request, parse(params)?, reply).await,
+            method::INSTALL => self.install(request, reply).await,
             other => Err(error(bus_code::BAD_REQUEST, format!("speech has no method {other:?}"))),
         }
     }
@@ -154,65 +214,317 @@ impl<P: Player> Speechd<P> {
         if self.current.borrow().as_ref().is_some_and(|c| c.request == request) {
             self.stop();
         }
+        if let Some(i) = self.installing.borrow().as_ref().filter(|i| i.request == request) {
+            i.stop.store(true, Ordering::Relaxed);
+        }
     }
 
-    async fn speak(&self, request: u64, p: SpeakParams, reply: &impl Reply) -> Result<Value, BusError> {
-        let voice = voices::find(&p.voice)
-            .ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no voice {:?}", p.voice)))?;
-        if p.text.trim().is_empty() || p.text.len() > MAX_TEXT {
+    /// Fetch the voices, recognizers and runtime into the voices directory on
+    /// a blocking thread, sending its progress as parts.
+    async fn install(&self, request: u64, reply: &impl Reply) -> Result<Value, BusError> {
+        let Some(archives) = self.archives.clone() else {
+            return Err(error(code::FAILED, "sherpa-onnx makes no speech runtime for this machine"));
+        };
+        if self.installing.borrow().is_some() {
+            return Err(error(code::BUSY, "the voices are already being installed"));
+        }
+        let stop = synth::stop_flag();
+        *self.installing.borrow_mut() = Some(Installing { request, stop: stop.clone() });
+        log::info!("speechd: installing the voices in {}", self.voices.display());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (source, voices) = (self.source.clone(), self.voices.clone());
+        let work = tokio::task::spawn_blocking(move || {
+            let mut reporter = protocol::progress::Reporter::new(|p| {
+                let _ = tx.send(p);
+            });
+            let done =
+                install::install(source.as_ref(), &archives, &voices, &stop, &mut |p| reporter.tell(p));
+            reporter.finish();
+            done
+        });
+        // The sender goes when the work ends, and with it this loop.
+        while let Some(p) = rx.recv().await {
+            reply.part(to_value(protocol::progress::Part { progress: p })).await;
+        }
+        let done = work.await;
+        *self.installing.borrow_mut() = None;
+        match done {
+            Ok(Ok(())) => {
+                // The one loaded is from the old directory.
+                self.synth.rest(Duration::ZERO);
+                log::info!("speechd: the voices are in {}", self.voices.display());
+                Ok(Value::Null)
+            }
+            Ok(Err(install::Failed::Stopped)) => Err(stopped()),
+            Ok(Err(install::Failed::Error(why))) => {
+                log::warn!("speechd: installing the voices failed: {why}");
+                Err(error(code::FAILED, why))
+            }
+            Err(e) => Err(error(code::FAILED, format!("installing stopped: {e}"))),
+        }
+    }
+
+    /// The voice to say `text` with, once it's checked that it can.
+    fn voice_for(&self, voice: &str, text: &str) -> Result<&'static voices::Known, BusError> {
+        let voice =
+            voices::find(voice).ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no voice {voice:?}")))?;
+        if text.trim().is_empty() || text.len() > MAX_TEXT {
             return Err(error(
                 bus_code::BAD_REQUEST,
                 format!("the text is 1 to {MAX_TEXT} bytes, not all space"),
             ));
         }
         if !voice.installed(&self.voices) {
-            return Err(error(
-                code::NOT_INSTALLED,
-                format!("{} isn't installed in {} (tools/install-voices)", voice.name, self.voices.display()),
-            ));
+            return Err(not_installed(voice.name, &self.voices));
         }
-        // A new utterance stops the one before.
+        Ok(voice)
+    }
+
+    /// Start a new utterance for `request`, stopping the one before: its
+    /// number, its stop flag, and what says it was cancelled.
+    fn begin(&self, request: u64) -> (u64, Arc<AtomicBool>, oneshot::Receiver<()>) {
         self.stop();
         let n = self.count.get() + 1;
         self.count.set(n);
         let stop = synth::stop_flag();
-        let (cancel, mut cancelled) = oneshot::channel();
+        let (cancel, cancelled) = oneshot::channel();
         *self.current.borrow_mut() = Some(Current { n, request, stop: stop.clone(), cancel });
-        let answer = async {
-            reply.part(to_value(SpeakPart::Synthesizing)).await;
-            let synth = self.synth.clone();
-            let text = p.text.clone();
-            let made = tokio::task::spawn_blocking(move || synth.make(voice, &text, &stop))
-                .await
-                .map_err(|e| error(code::FAILED, format!("making it stopped: {e}")))?;
-            let made = match made {
-                Ok(m) => m,
-                Err(Failed::Stopped) => return Err(stopped()),
-                Err(Failed::Runtime(why)) => return Err(error(code::FAILED, why)),
-            };
-            let rtf = if made.audio > 0.0 { made.generate / made.audio } else { 0.0 };
-            let timing = Timing { total: made.total, generate: made.generate, audio: made.audio, rtf };
-            log::info!(
-                "speechd: {} made {:.2} s of speech in {:.2} s ({:.2} s with loading; RTF {rtf:.2})",
-                voice.id,
-                made.audio,
-                made.generate,
-                made.total
-            );
-            reply.part(to_value(SpeakPart::Speaking { timing: timing.clone() })).await;
-            tokio::select! {
-                played = self.player.play(made.wav) => played.map_err(|e| error(code::FAILED, e))?,
-                _ = &mut cancelled => return Err(stopped()),
-            }
-            Ok(to_value(SpeakResult { timing }))
-        }
-        .await;
-        // It's done: no longer the one under way (unless a newer one is).
+        (n, stop, cancelled)
+    }
+
+    /// Utterance `n` is done: no longer the one under way (unless a newer one is).
+    fn end(&self, n: u64) {
         let mut current = self.current.borrow_mut();
         if current.as_ref().is_some_and(|c| c.n == n) {
             *current = None;
         }
+    }
+
+    /// Make `text` in `voice` on a blocking thread.
+    async fn make(
+        &self,
+        voice: &'static voices::Known,
+        text: &str,
+        stop: Arc<AtomicBool>,
+    ) -> Result<(Made, Timing), BusError> {
+        let synth = self.synth.clone();
+        let text = text.to_string();
+        let made = tokio::task::spawn_blocking(move || synth.make(voice, &text, &stop))
+            .await
+            .map_err(|e| error(code::FAILED, format!("making it stopped: {e}")))?
+            .map_err(failed)?;
+        let rtf = if made.audio > 0.0 { made.generate / made.audio } else { 0.0 };
+        let timing = Timing { total: made.total, generate: made.generate, audio: made.audio, rtf };
+        log::info!(
+            "speechd: {} made {:.2} s of speech in {:.2} s ({:.2} s with loading; RTF {rtf:.2})",
+            voice.id,
+            made.audio,
+            made.generate,
+            made.total
+        );
+        Ok((made, timing))
+    }
+
+    async fn speak(&self, request: u64, p: SpeakParams, reply: &impl Reply) -> Result<Value, BusError> {
+        let voice = self.voice_for(&p.voice, &p.text)?;
+        let started = Instant::now();
+        let (n, stop, mut cancelled) = self.begin(request);
+        let answer = async {
+            reply.part(to_value(SpeakPart::Synthesizing)).await;
+            if p.stream {
+                return self.speak_in_pieces(voice, &p.text, stop, started, reply).await;
+            }
+            let (made, timing) = self.make(voice, &p.text, stop).await?;
+            let first_sound = started.elapsed().as_secs_f64();
+            reply.part(to_value(SpeakPart::Speaking { timing: timing.clone(), piece: None })).await;
+            self.player.play(made.wav).await.map_err(|e| error(code::FAILED, e))?;
+            Ok(to_value(SpeakResult { timing, first_sound, pieces: 1 }))
+        };
+        // A stop or a cancel drops the playing (and the making, whose stop flag
+        // is set too).
+        let answer = tokio::select! {
+            answer = answer => answer,
+            _ = &mut cancelled => Err(stopped()),
+        };
+        self.end(n);
         answer
+    }
+
+    /// Say `text` a piece at a time: make the pieces one after another, and play
+    /// them one after another, starting as soon as the rest can be expected to be
+    /// made in time (see [`wait_to_start`]).
+    async fn speak_in_pieces(
+        &self,
+        voice: &'static voices::Known,
+        text: &str,
+        stop: Arc<AtomicBool>,
+        started: Instant,
+        reply: &impl Reply,
+    ) -> Result<Value, BusError> {
+        let pieces = pieces::pieces(text);
+        let count = pieces.len() as u32;
+        // Unbounded: at most MAX_TEXT's worth of speech, a few megabytes.
+        let (made_tx, mut made_rx) = tokio::sync::mpsc::unbounded_channel();
+        let make_all = async {
+            // Owned here, so the player hears that there are no more.
+            let made_tx = made_tx;
+            for piece in &pieces {
+                let made = self.make(voice, piece, stop.clone()).await;
+                let failed = made.is_err();
+                let _ = made_tx.send(made);
+                if failed {
+                    break;
+                }
+            }
+        };
+        let play_all = async {
+            let mut ready = VecDeque::new();
+            // Wait for a head start.
+            let mut pace = Vec::new();
+            let mut latest = Instant::now();
+            while ready.len() < pieces.len() && ready.back().is_none_or(Result::is_ok) {
+                let made = match wait_to_start(&pieces, &pace) {
+                    None => made_rx.recv().await,
+                    Some(wait) => {
+                        let until = latest + Duration::from_secs_f64(wait);
+                        match tokio::time::timeout_at(until.into(), made_rx.recv()).await {
+                            Ok(made) => made,
+                            Err(_) => break,
+                        }
+                    }
+                };
+                let Some(made) = made else { break };
+                latest = Instant::now();
+                if let Ok((_, timing)) = &made {
+                    pace.push((timing.generate, timing.audio));
+                }
+                ready.push_back(made);
+            }
+            let mut sum = Timing { total: 0.0, generate: 0.0, audio: 0.0, rtf: 0.0 };
+            let mut first_sound = None;
+            for index in 0..count {
+                let made = match ready.pop_front() {
+                    Some(made) => Some(made),
+                    None => made_rx.recv().await,
+                };
+                let Some(made) = made else { break };
+                let (made, timing) = made?;
+                first_sound.get_or_insert_with(|| started.elapsed().as_secs_f64());
+                sum.total += timing.total;
+                sum.generate += timing.generate;
+                sum.audio += timing.audio;
+                let piece = Some(Piece { index, count });
+                reply.part(to_value(SpeakPart::Speaking { timing, piece })).await;
+                if let Err(e) = self.player.play(made.wav).await {
+                    // Stop making the rest: nothing will play it.
+                    stop.store(true, Ordering::Relaxed);
+                    return Err(error(code::FAILED, e));
+                }
+            }
+            sum.rtf = if sum.audio > 0.0 { sum.generate / sum.audio } else { 0.0 };
+            let first_sound = first_sound.unwrap_or_default();
+            log::info!(
+                "speechd: {} spoke {:.2} s of speech in {count} pieces, the first heard after {first_sound:.2} s",
+                voice.id,
+                sum.audio,
+            );
+            Ok(to_value(SpeakResult { timing: sum, first_sound, pieces: count }))
+        };
+        let ((), answer) = tokio::join!(make_all, play_all);
+        answer
+    }
+
+    async fn listen(&self, request: u64, p: ListenParams, reply: &impl Reply) -> Result<Value, BusError> {
+        let recognizer = listen::find(&p.recognizer)
+            .ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no recognizer {:?}", p.recognizer)))?;
+        if !recognizer.installed(&self.voices) {
+            return Err(not_installed(recognizer.name, &self.voices));
+        }
+        // Check everything before stopping the utterance under way.
+        enum Source {
+            Clip(File),
+            Speech(&'static voices::Known, String),
+        }
+        let source = match p.source {
+            ListenSource::Clip { id } => {
+                let clip = listen::find_clip(&id)
+                    .ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no clip {id:?}")))?;
+                let path = clip.path(&self.voices);
+                Source::Clip(File::open(&path).map_err(|_| not_installed(clip.name, &self.voices))?)
+            }
+            ListenSource::Speech { voice, text } => Source::Speech(self.voice_for(&voice, &text)?, text),
+        };
+        let (n, stop, _cancelled) = self.begin(request);
+        let answer = async {
+            let (mut wav, speech) = match source {
+                Source::Clip(f) => (f, None),
+                Source::Speech(voice, text) => {
+                    reply.part(to_value(ListenPart::Synthesizing)).await;
+                    let (made, timing) = self.make(voice, &text, stop.clone()).await?;
+                    (made.wav, Some(timing))
+                }
+            };
+            reply.part(to_value(ListenPart::Recognizing { speech: speech.clone() })).await;
+            let listener = self.listener.clone();
+            let heard = tokio::task::spawn_blocking(move || listener.hear(recognizer, &mut wav, &stop))
+                .await
+                .map_err(|e| error(code::FAILED, format!("listening stopped: {e}")))?
+                .map_err(failed)?;
+            let rtf = if heard.audio > 0.0 { heard.decode / heard.audio } else { 0.0 };
+            log::info!(
+                "speechd: {} heard {:.2} s of speech in {:.2} s ({:.2} s with loading; RTF {rtf:.2})",
+                recognizer.id,
+                heard.audio,
+                heard.decode,
+                heard.total
+            );
+            let timing =
+                RecognitionTiming { total: heard.total, decode: heard.decode, audio: heard.audio, rtf };
+            Ok(to_value(ListenResult { text: heard.text, timing, speech }))
+        }
+        .await;
+        self.end(n);
+        answer
+    }
+}
+
+/// How much longer than it's expected to take making a piece may take without
+/// the speech pausing for it.
+const MARGIN: f64 = 1.15;
+
+/// How long to wait, in seconds from when the latest of them was made, before
+/// playing `pieces`, so that each of the rest is made by the time the one before
+/// has been heard. `made` is how long each made so far took to make and takes to
+/// hear; the rest are expected to go as they did, by their length. None before
+/// any is made.
+///
+/// A voice faster than it's spoken starts almost at once, unless a short piece
+/// comes before a long one; a slower one waits until it can keep ahead to the end.
+fn wait_to_start(pieces: &[String], made: &[(f64, f64)]) -> Option<f64> {
+    let (done, rest) = pieces.split_at(made.len().min(pieces.len()));
+    let bytes = done.iter().map(String::len).sum::<usize>() as f64;
+    let (generate, audio) = made.iter().fold((0.0, 0.0), |(g, a), m| (g + m.0, a + m.1));
+    if bytes == 0.0 {
+        return None;
+    }
+    let (mut made_at, mut heard_at, mut wait) = (0.0, audio, 0.0_f64);
+    for piece in rest {
+        let share = piece.len() as f64 / bytes;
+        made_at += generate * share * MARGIN;
+        wait = wait.max(made_at - heard_at);
+        heard_at += audio * share;
+    }
+    Some(wait)
+}
+
+fn not_installed(name: &str, voices: &std::path::Path) -> BusError {
+    error(code::NOT_INSTALLED, format!("{name} isn't installed in {} (install the voices)", voices.display()))
+}
+
+fn failed(f: Failed) -> BusError {
+    match f {
+        Failed::Stopped => stopped(),
+        Failed::Runtime(why) => error(code::FAILED, why),
     }
 }
 
@@ -225,7 +537,16 @@ fn stopped() -> BusError {
 pub async fn serve(bus: Client, speechd: Speechd<AudiodPlayer>) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let speechd = Rc::new(speechd);
-    while let Some(incoming) = requests.next().await {
+    let mut tick = tokio::time::interval(Duration::from_secs(30));
+    loop {
+        let incoming = tokio::select! {
+            incoming = requests.next() => incoming,
+            _ = tick.tick() => {
+                speechd.synth.rest(KEEP_VOICE);
+                continue;
+            }
+        };
+        let Some(incoming) = incoming else { break };
         match incoming {
             Incoming::Request { id, method, params, stream, .. } => {
                 let (s, bus) = (speechd.clone(), bus.clone());
@@ -247,7 +568,6 @@ pub async fn serve(bus: Client, speechd: Speechd<AudiodPlayer>) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     /// Plays for `secs`, and counts what it played.
     struct Pretend {
@@ -273,15 +593,19 @@ mod tests {
         }
     }
 
-    /// A voices directory with every voice "installed" (empty files), and a WAV.
+    /// A voices directory with every voice and recognizer "installed" (empty
+    /// files) and the clips, and a WAV.
     fn setup(name: &str) -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("speechd-{name}-{}", std::process::id()));
         let voices = dir.join("voices");
-        for v in voices::VOICES {
-            for f in v.files(&voices) {
-                std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-                std::fs::write(&f, b"").unwrap();
-            }
+        let files = voices::VOICES
+            .iter()
+            .flat_map(|v| v.files(&voices))
+            .chain(listen::RECOGNIZERS.iter().flat_map(|r| r.files(&voices)))
+            .chain(listen::CLIPS.iter().map(|c| c.path(&voices)));
+        for f in files {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(&f, b"").unwrap();
         }
         let wav = dir.join("a.wav");
         std::fs::write(&wav, b"RIFF").unwrap();
@@ -296,8 +620,9 @@ mod tests {
     ) -> (Rc<Speechd<Pretend>>, Rc<Cell<u32>>) {
         let played = Rc::new(Cell::new(0));
         let synth = Arc::new(synth::Fake::new(wav, Duration::from_millis(delay_ms)));
+        let listener = Arc::new(listen::FakeListener::new("heard it", Duration::from_millis(delay_ms)));
         let player = Pretend { secs: play_secs, played: played.clone() };
-        (Rc::new(Speechd::new(voices, synth, player)), played)
+        (Rc::new(Speechd::new(voices, synth, listener, player)), played)
     }
 
     fn run<T>(f: impl Future<Output = T>) -> T {
@@ -388,6 +713,315 @@ mod tests {
         });
         assert_eq!(played.get(), 0, "none was heard to its end");
         assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What happened when, in a streamed speak: the maker's and player's events.
+    #[derive(Default)]
+    struct Events(std::sync::Mutex<Vec<(Instant, String)>>);
+
+    impl Events {
+        fn log(&self, what: String) {
+            self.0.lock().unwrap().push((Instant::now(), what));
+        }
+        fn names(&self) -> Vec<String> {
+            self.0.lock().unwrap().iter().map(|(_, w)| w.clone()).collect()
+        }
+    }
+
+    /// Makes each piece after `delay`, logging it, and fails on the `fail_at`th.
+    struct Logged {
+        inner: synth::Fake,
+        events: Arc<Events>,
+        fail_at: Option<usize>,
+        made: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Synth for Logged {
+        fn make(&self, voice: &voices::Known, text: &str, stop: &AtomicBool) -> Result<Made, Failed> {
+            let i = self.made.fetch_add(1, Ordering::Relaxed);
+            self.events.log(format!("make {text}"));
+            if self.fail_at == Some(i) {
+                return Err(Failed::Runtime("no lexicon".into()));
+            }
+            self.inner.make(voice, text, stop)
+        }
+    }
+
+    /// Plays for `secs`, logging when each starts and ends.
+    struct LoggedPlayer {
+        secs: f64,
+        events: Arc<Events>,
+    }
+
+    impl Player for LoggedPlayer {
+        async fn play(&self, _wav: File) -> Result<(), String> {
+            self.events.log("play".into());
+            tokio::time::sleep(Duration::from_secs_f64(self.secs)).await;
+            self.events.log("played".into());
+            Ok(())
+        }
+    }
+
+    fn streaming(
+        name: &str,
+        make_ms: u64,
+        play_secs: f64,
+        fail_at: Option<usize>,
+    ) -> (PathBuf, Rc<Speechd<LoggedPlayer>>, Arc<Events>) {
+        let (dir, wav) = setup(name);
+        let events = Arc::new(Events::default());
+        let synth = Arc::new(Logged {
+            inner: synth::Fake::new(wav, Duration::from_millis(make_ms)),
+            events: events.clone(),
+            fail_at,
+            made: Default::default(),
+        });
+        let listener = Arc::new(listen::FakeListener::new("", Duration::ZERO));
+        let player = LoggedPlayer { secs: play_secs, events: events.clone() };
+        (dir.clone(), Rc::new(Speechd::new(dir.join("voices"), synth, listener, player)), events)
+    }
+
+    #[test]
+    fn starts_once_the_rest_will_be_made_in_time() {
+        let pieces: Vec<String> = [10, 10, 10].iter().map(|n| "x".repeat(*n)).collect();
+        assert_eq!(wait_to_start(&pieces, &[]), None, "nothing to go by yet");
+        // Twice as fast as it's spoken: at once.
+        assert_eq!(wait_to_start(&pieces, &[(0.5, 1.0)]), Some(0.0));
+        // Half as fast: the last is made 4 s (and the margin) on, and wanted after
+        // the first two have been heard.
+        let wait = wait_to_start(&pieces, &[(2.0, 1.0)]).unwrap();
+        assert!((wait - (4.0 * MARGIN - 2.0)).abs() < 1e-9, "{wait}");
+        // With two made, only the last is waited for.
+        let wait = wait_to_start(&pieces, &[(2.0, 1.0), (2.0, 1.0)]).unwrap();
+        assert!((wait - (2.0 * MARGIN - 2.0)).abs() < 1e-9, "{wait}");
+        assert_eq!(wait_to_start(&pieces, &[(2.0, 1.0); 3]), Some(0.0));
+        // A short piece before a long one waits, though it's made faster than spoken.
+        let pieces = ["x".repeat(10), "x".repeat(60)];
+        assert!(wait_to_start(&pieces, &[(0.6, 1.0)]).unwrap() > 2.0);
+    }
+
+    /// Three pieces: a short first sentence, then two long enough to stand alone.
+    const THREE: &str = "Hello. This second sentence is long enough, at well over eighty bytes, to be a piece alone. \
+        And this third one is long enough to be a piece of its own as well, being longer than the second.";
+
+    fn stream_say(text: &str) -> Value {
+        serde_json::json!({ "voice": "kitten-nano", "text": text, "stream": true })
+    }
+
+    #[test]
+    fn a_streamed_speak_plays_each_piece_while_making_the_next() {
+        assert_eq!(pieces::pieces(THREE).len(), 3);
+        let (dir, s, events) = streaming("stream", 30, 0.2, None);
+        let parts = Parts::default();
+        let answer = run(s.handle(1, "speak", stream_say(THREE), &parts)).unwrap();
+        let names = events.names();
+        assert_eq!(names[0], "make Hello.");
+        // Every piece is made before the first has been heard: the rest are
+        // made while it plays, not after.
+        let first_heard = names.iter().position(|e| e == "played").unwrap();
+        assert_eq!(names[..first_heard].iter().filter(|e| e.starts_with("make")).count(), 3, "{names:?}");
+        assert_eq!(names.iter().filter(|e| *e == "play").count(), 3);
+        // And they play one after another, never over each other.
+        let plays: Vec<&str> = names.iter().filter(|e| !e.starts_with("make")).map(String::as_str).collect();
+        assert_eq!(plays, ["play", "played", "play", "played", "play", "played"]);
+        let parts = parts.0.into_inner();
+        assert_eq!(parts[0]["state"], "synthesizing");
+        for i in 0..3 {
+            assert_eq!(parts[1 + i]["state"], "speaking");
+            assert_eq!(parts[1 + i]["piece"], serde_json::json!({"index": i, "count": 3}));
+        }
+        assert_eq!(answer["pieces"], 3);
+        assert_eq!(answer["timing"]["audio"], 3.0, "the pieces' timings added up");
+        let first = answer["firstSound"].as_f64().unwrap();
+        assert!(first > 0.02 && first < 0.2, "heard after the first piece is made: {first}");
+        assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn without_stream_it_plays_once_all_is_made() {
+        let (dir, s, events) = streaming("whole", 30, 0.01, None);
+        let answer = run(s.handle(1, "speak", say("kitten-nano", THREE), &NoParts)).unwrap();
+        assert_eq!(events.names().len(), 3, "one make, one play: {:?}", events.names());
+        assert_eq!(answer["pieces"], 1);
+        assert!(answer["firstSound"].as_f64().unwrap() >= 0.03);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_stop_ends_a_streamed_speak_and_its_making() {
+        // The first piece is made by 60 ms and plays; the second is being made
+        // when the stop comes.
+        let (dir, s, events) = streaming("stream-stop", 60, 10.0, None);
+        run(async {
+            let speaking = tokio::task::spawn_local({
+                let s = s.clone();
+                async move { s.handle(1, "speak", stream_say(THREE), &NoParts).await }
+            });
+            tokio::time::sleep(Duration::from_millis(90)).await;
+            s.handle(2, "stop", Value::Null, &NoParts).await.unwrap();
+            assert_eq!(speaking.await.unwrap().unwrap_err().code, code::STOPPED);
+            // Long enough for a third piece to have been started, were it going to be.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        });
+        let names = events.names();
+        assert_eq!(names.iter().filter(|e| *e == "play").count(), 1, "{names:?}");
+        assert!(!names.contains(&"played".to_string()));
+        assert_eq!(names.iter().filter(|e| e.starts_with("make")).count(), 2, "{names:?}");
+        assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_piece_that_fails_ends_it_after_the_ones_before_are_heard() {
+        let (dir, s, events) = streaming("stream-fail", 5, 0.05, Some(1));
+        let e = run(s.handle(1, "speak", stream_say(THREE), &NoParts)).unwrap_err();
+        assert_eq!(e.code, code::FAILED);
+        assert!(e.message.contains("no lexicon"), "{}", e.message);
+        let names = events.names();
+        assert_eq!(names.iter().filter(|e| *e == "play").count(), 1, "{names:?}");
+        assert_eq!(
+            names.iter().filter(|e| e.starts_with("make")).count(),
+            2,
+            "the third isn't made: {names:?}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An archive that comes a byte every few milliseconds: a .tar.bz2 of a
+    /// megabyte that doesn't compress, so it takes over an hour.
+    struct Slow;
+
+    impl install::Source for Slow {
+        fn open(&self, _: &install::Archive) -> Result<Box<dyn std::io::Read + Send>, String> {
+            struct Drip(std::io::Cursor<Vec<u8>>);
+            impl std::io::Read for Drip {
+                fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                    std::thread::sleep(Duration::from_millis(5));
+                    self.0.read(&mut buf[..1])
+                }
+            }
+            let mut x: u32 = 1;
+            let noise: Vec<u8> = (0..1 << 20)
+                .map(|_| {
+                    x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (x >> 24) as u8
+                })
+                .collect();
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut h = tar::Header::new_gnu();
+            h.set_size(noise.len() as u64);
+            h.set_cksum();
+            tar.append_data(&mut h, "top/noise", &noise[..]).unwrap();
+            let raw = tar.into_inner().unwrap();
+            let mut bz = Vec::new();
+            std::io::Read::read_to_end(
+                &mut bzip2::read::BzEncoder::new(&raw[..], bzip2::Compression::fast()),
+                &mut bz,
+            )
+            .unwrap();
+            Ok(Box::new(Drip(std::io::Cursor::new(bz))))
+        }
+    }
+
+    #[test]
+    fn installs_one_at_a_time_and_a_cancel_stops_it() {
+        let (dir, wav) = setup("install");
+        let (s, _) = speechd(dir.join("fresh"), wav, 0, 0.0);
+        let archive = install::Archive { name: "slow", path: "slow", sha256: "", size: 1 << 30, keep: &[] };
+        let s = Rc::new(Rc::into_inner(s).unwrap().installing_from(Arc::new(Slow), vec![archive]));
+        run(async {
+            let parts = Rc::new(Parts::default());
+            let first = tokio::task::spawn_local({
+                let (s, parts) = (s.clone(), parts.clone());
+                async move { s.handle(1, "install", Value::Null, parts.as_ref()).await }
+            });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let e = s.handle(2, "install", Value::Null, &NoParts).await.unwrap_err();
+            assert_eq!(e.code, code::BUSY);
+            s.cancelled(1);
+            assert_eq!(first.await.unwrap().unwrap_err().code, code::STOPPED);
+            let parts = parts.0.borrow();
+            assert_eq!(parts[0]["progress"]["step"], "Fetching slow");
+            assert_eq!(parts[0]["progress"]["total"], 1u64 << 30);
+        });
+        assert!(s.installing.borrow().is_none());
+        assert!(!dir.join("fresh").exists() && !dir.join("fresh.new").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn hear(recognizer: &str, source: Value) -> Value {
+        serde_json::json!({ "recognizer": recognizer, "source": source })
+    }
+
+    #[test]
+    fn lists_the_recognizers_and_clips() {
+        let (dir, wav) = setup("recognizers");
+        let (s, _) = speechd(dir.join("voices"), wav.clone(), 0, 0.0);
+        let v = run(s.handle(1, "recognizers", Value::Null, &NoParts)).unwrap();
+        assert_eq!(v["recognizers"][0]["id"], "moonshine-v2-tiny");
+        assert_eq!(v["recognizers"][0]["installed"], true);
+        assert_eq!(v["clips"][0]["id"], "jfk");
+        assert_eq!(v["clips"][0]["installed"], true);
+        let (s, _) = speechd(dir.join("elsewhere"), wav, 0, 0.0);
+        let v = run(s.handle(1, "recognizers", Value::Null, &NoParts)).unwrap();
+        assert_eq!(v["recognizers"][1]["installed"], false);
+        let clip = serde_json::json!({"kind": "clip", "id": "jfk"});
+        let e = run(s.handle(2, "listen", hear("moonshine-v2-tiny", clip), &NoParts)).unwrap_err();
+        assert_eq!(e.code, code::NOT_INSTALLED);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn listens_to_a_clip_or_to_speech_it_makes_without_playing_it() {
+        let (dir, wav) = setup("listen");
+        let (s, played) = speechd(dir.join("voices"), wav, 10, 0.05);
+        let parts = Parts::default();
+        let clip = serde_json::json!({"kind": "clip", "id": "jfk"});
+        let answer = run(s.handle(1, "listen", hear("moonshine-v2-base", clip), &parts)).unwrap();
+        assert_eq!(answer["text"], "heard it");
+        assert_eq!(answer["timing"]["audio"], 1.0);
+        assert!(answer.get("speech").is_none());
+        assert_eq!(parts.0.take(), vec![serde_json::json!({"state": "recognizing"})]);
+        let speech = serde_json::json!({"kind": "speech", "voice": "kitten-nano", "text": "Hello"});
+        let answer = run(s.handle(2, "listen", hear("moonshine-v2-tiny", speech), &parts)).unwrap();
+        assert_eq!(answer["speech"]["audio"], 1.0);
+        let parts = parts.0.into_inner();
+        assert_eq!(parts[0]["state"], "synthesizing");
+        assert_eq!(parts[1]["state"], "recognizing");
+        assert_eq!(parts[1]["speech"]["audio"], 1.0);
+        assert_eq!(played.get(), 0, "a round trip isn't played");
+        assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_what_it_cant_listen_to_and_a_stop_stops_it() {
+        let (dir, wav) = setup("listen-refuse");
+        let (s, _) = speechd(dir.join("voices"), wav, 2_000, 0.0);
+        let clip = serde_json::json!({"kind": "clip", "id": "jfk"});
+        for params in [
+            hear("nope", clip.clone()),
+            hear("moonshine-v2-tiny", serde_json::json!({"kind": "clip", "id": "nope"})),
+            hear(
+                "moonshine-v2-tiny",
+                serde_json::json!({"kind": "speech", "voice": "kitten-nano", "text": " "}),
+            ),
+            hear("moonshine-v2-tiny", serde_json::json!({"kind": "microphone"})),
+        ] {
+            let e = run(s.handle(1, "listen", params, &NoParts)).unwrap_err();
+            assert_eq!(e.code, bus_code::BAD_REQUEST);
+        }
+        run(async {
+            let listening = tokio::task::spawn_local({
+                let s = s.clone();
+                async move { s.handle(1, "listen", hear("moonshine-v2-tiny", clip), &NoParts).await }
+            });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            s.handle(2, "stop", Value::Null, &NoParts).await.unwrap();
+            assert_eq!(listening.await.unwrap().unwrap_err().code, code::STOPPED);
+        });
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

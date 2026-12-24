@@ -14,7 +14,7 @@ and dragging.
 
 - **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
 - **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader)
-- **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [group](#group), [canvas](#canvas), [dialog](#dialog)
+- **Layout**: [vstack](#vstack), [hstack](#hstack), [pressable](#pressable), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
 - **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
 - **Content from services**: [html](#html), [terminal](#terminal), [surface](#surface)
@@ -76,7 +76,7 @@ export default () =>
 | --- | --- | --- |
 | `label` | `Prop<string>` | The text. A button with an `icon` may leave it out to be just the icon. |
 | `icon` | `Prop<IconName>` | An icon drawn before the label. |
-| `onClick` | `() => void` | It was clicked, or pressed with Space or Return while it had the focus. |
+| `onClick` | `(e: ClickEvent) => void` | It was clicked, or pressed with Space or Return while it had the focus; `mod` says a click had Mod held. |
 | `size` | `Prop<number>` | The font size of its label, in pixels. |
 | `color` | `Prop<string>` | Its background, as CSS writes a colour or a theme token: better a class in the style sheet. |
 | `text_color` | `Prop<string>` | Its label's colour, as `color`. |
@@ -106,6 +106,7 @@ export default () => {
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### checkbox
 
@@ -225,7 +226,7 @@ export default () =>
 
 ### textField
 
-One line of text. `secret` hides it, for a password.
+One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag.
 
 ![textField](widgets/textField.png)
 
@@ -234,9 +235,11 @@ import { label, signal, textField, vstack } from "@idealos/sdk";
 
 export default () => {
   const [name, setName] = signal("Ada");
+  const [size, setSize] = signal("12px");
   return vstack({ padding: 16, gap: 8 },
     textField({ value: name, placeholder: "Your name", onChange: setName, onSubmit: (v) => console.log("hello", v) }),
     textField({ placeholder: "Password", secret: true }),
+    textField({ value: size, scrub: { min: 8, max: 72 }, onScrub: setSize, onSubmit: setSize }),
     label({ text: () => `Hello, ${name() || "stranger"}`, color: "$muted" }));
 };
 ```
@@ -252,6 +255,8 @@ export default () => {
 | `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
 | `onSubmit` | `(value: string) => void` | Return was pressed, with the text. |
 | `secret` | `boolean` | Show bullets instead of the text (a password), and keep it off the clipboard. |
+| `scrub` | `Prop<ScrubRange \| null>` | Its text is a number, with or without a unit (`12`, `1.5rem`), to change by dragging across it: a step every few pixels, kept within this range. Up and Down step it too while it has the focus (with Shift, ten at a time), and a click edits it as text. Null, or text that isn't a number, makes it a field like any other. |
+| `onScrub` | `(value: string) => void` | It was dragged or stepped, with the text as it is now: each step, as it's made. |
 
 ### textArea
 
@@ -274,6 +279,12 @@ export default () =>
 | prop | type | what it does |
 | --- | --- | --- |
 | `syntax` | `Prop<Syntax \| null>` | Style the text as it's typed: Markdown (headings, emphasis, code, links, quotes, lists, and fenced code in its language), or code in a language. The compositor does it, so it keeps up with typing. `null`: plain text. |
+| `marks` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to mark as mistakes, each `[from, to]` in characters (code points, as `onSelect` counts them): tinted and underlined in the theme's `--danger`. A checker sets them as the text changes; `[]` clears. |
+| `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `marks` gives them, tinted in the theme's `--accent`: what something outside the text just changed, say. (A selection shows only while the area has the focus.) `[]` clears. |
+| `lineNumbers` | `Prop<boolean>` | Number the lines, in a gutter left of the text: each line once, however many rows it wraps onto, the caret's brighter, and a faint band across the caret's row while it has the focus. For code. |
+| `tabs` | `Prop<string \| boolean>` | Type indents, for code: what Tab types, a level of indent (`"\t"`, or spaces such as `"    "`; `true` is a tab). Tab and Shift-Tab indent and outdent the selected lines, Enter keeps the line's indent (a level more after `{`, `(`, `[`, or a colon in Python), and Backspace in an indent of spaces goes back a level. The focus then moves on with the keymap's other keys for `next-control` (Sys-Tab). Unset, Tab moves the focus. |
+| `pasteHtml` | `Prop<boolean>` | A paste with styled text (its `html`, copied from a page, say) goes to `onPaste` here, rather than its plain text into the area: for an app that keeps styles in its text, as the Editor does in Markdown. Text alone still pastes as usual. |
+| `readOnly` | `Prop<boolean>` | Only show the text: it can be selected, copied and scrolled, but typing, pasting and cutting do nothing. The app still sets `value`. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
@@ -335,6 +346,7 @@ export default () =>
 | `gradient_shape` | `Prop<"linear" \| "circle" \| "ellipse">` | The gradient's shape: straight bands (`"linear"`, the default), or rings round `gradient_center` as in CSS's `radial-gradient()`, `"circle"` or `"ellipse"`. Its stops are then placed out from the centre: 0 at it, 1 at `gradient_size`. |
 | `gradient_center` | `Prop<[number, number]>` | A radial gradient's centre, `[x, y]` as fractions of the rect: `[0.5, 0.5]`, its middle, by default. Outside the rect is allowed. |
 | `gradient_size` | `Prop<"closest-side" \| "farthest-side" \| "closest-corner" \| "farthest-corner" \| number \| [number, number]>` | How far a radial gradient reaches, as in CSS: to the closest or farthest side or corner of the rect (`"farthest-corner"` by default), a radius in px, or for an ellipse its `[x, y]` radii in px. An ellipse sized to a corner keeps the shape the side would give it. |
+| `gradient_grain` | `Prop<number>` | Still, film-like grain over its fill, 0 (none) to 1 (the most): a flat `color` or a gradient. It moves with the rect. Beats a style sheet's `background-grain`. |
 | `border_gradient` | `Prop<string \| string[]>` | Shade the border (`border_width` wide) with a gradient instead of `border_color`: from `border_color` to one colour, or through a list, as `gradient` does. It's laid out across the whole rect, as CSS lays out a `border-box` background, and lies under the fill, which covers it inside the border: a translucent fill shows it through, and a fill's `gradient` is laid out across the inside of the border. The other `border_gradient_` props are as the fill's. A style sheet's `border-image` or gradient-border background gives one too; a rect's own beats it. |
 | `border_gradient_stops` | `Prop<number[]>` | Where each of `border_gradient`'s colours is, 0 to 1, as `gradient_stops`. |
 | `border_gradient_angle` | `Prop<number>` | `border_gradient`'s angle, as `gradient_angle`. |
@@ -366,9 +378,9 @@ export default () =>
 | `d` | `Prop<string>` | SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, and their relative forms), at most 256 KB. Data that isn't valid, or makes more than 50,000 curves, is refused: the commit fails, saying why. |
 | `blob` | `Prop<string>` | For big artwork instead of `d`: a blob of SVG path data (at most 4 MB), by its SHA-256. If it isn't valid, `onError` hears why. |
 | `view_box` | `Prop<readonly [number, number, number, number]>` | The part of path space to show, `[x, y, w, h]`, scaled to fit the node keeping its shape, and centred, as SVG's `viewBox` does. Without it, a path unit is a px from the node's top left. |
-| `fill` | `Prop<string>` | Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour), or `none`. A path with a `stroke` and no `fill` is only stroked. |
+| `fill` | `Prop<string>` | Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour), or `none`. A path with a `stroke` and no `fill` is only stroked. Or a CSS gradient, `linear-gradient(45deg, red, var(--accent))`, or `radial-`, `conic-` or `repeating-` ones, laid out across the shape's own box, its px path units; one that isn't valid is refused, as `d` is. |
 | `fill_rule` | `Prop<"nonzero" \| "evenodd">` | Which parts of a shape that crosses itself, or has holes, are inside: `nonzero` (the default) or `evenodd`. |
-| `stroke` | `Prop<string>` | An outline along it, in this colour. |
+| `stroke` | `Prop<string>` | An outline along it, in this colour, or a gradient as `fill` takes, across the same box. |
 | `stroke_width` | `Prop<number>` | The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. |
 | `stroke_cap` | `Prop<"butt" \| "round" \| "square">` | How open ends finish: `butt` (the default), `round` or `square`. |
 | `stroke_join` | `Prop<"miter" \| "round" \| "bevel">` | How corners are drawn: `miter` (the default), `round` or `bevel`. |
@@ -390,6 +402,7 @@ No picture: It shows a picture from a blob: an asset (`asset("logo.png")`) or a 
 | `blob` (required) | `Prop<string>` | The blob holding the image (a PNG or JPEG), by its SHA-256. |
 | `radius` | `Prop<number>` | Its corners' radius in pixels: the picture is clipped to them. |
 | `fit` | `Prop<"cover" \| "contain">` | How the picture fills a box of another shape (given `w` and `h`): `cover` fills the box and crops what overflows, `contain` fits all of it inside, centred. Left out, it's stretched to the box. |
+| `turn` | `Prop<number>` | Quarter turns clockwise to draw it turned by (`1` is a quarter turn right, `-1` or `3` left); its own size turns with it. The blob is unchanged. |
 | `onClick` | `() => void` | The pointer clicked it. An image takes no keyboard focus, so offer the same action another way too (a button, or a list's Enter). |
 | `onState` | `(state: "shown" \| "failed") => void` | Its picture is drawn (`shown`), or can't be (`failed`: not there, or not a picture). Until then it's a placeholder box; a big photo takes a moment to read and decode. Told again for each new `blob`. |
 
@@ -443,6 +456,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### progress
 
@@ -507,6 +521,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### hstack
 
@@ -526,6 +541,42 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
+
+### pressable
+
+A card that's one control: click it, or Tab to it and press Enter or Space.
+
+![pressable](widgets/pressable.png)
+
+```ts
+import { label, pressable, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [opened, setOpened] = signal("Nothing opened yet");
+  const card = (title: string, detail: string) =>
+    pressable(
+      { label: `${title}, ${detail}`, onClick: () => setOpened(`Opened ${title}`), padding: 12, gap: 4, w: 200 },
+      label({ text: title, weight: "bold" }),
+      label({ text: detail, size: 12, color: "$muted" }),
+    );
+  return vstack({ padding: 16, gap: 12 },
+    card("Lisbon trip", "Dec 4 – 6"),
+    card("Design review", "Tue 3:00 PM"),
+    label({ text: opened, color: "$muted" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `onClick` (required) | `() => void` | It was clicked, or pressed with Enter or Space while it had the focus. |
+| `label` (required) | `Prop<string>` | Its name, said for it as a button's label is (`"Wednesday, December 2, 3 events"`): what its children show may not say what pressing it does. |
+| `row` | `boolean` | Its children in a row, not a column. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
@@ -555,6 +606,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 | `columns` (required) | `Prop<number>` | How many columns. |
 
 ### toolbar
@@ -582,6 +634,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### split
 
@@ -621,11 +674,40 @@ export default () =>
 | prop | type | what it does |
 | --- | --- | --- |
 | `control` | `ScrollControl` | Scrolls it from the app: see {@link scrollControl}. |
+| `place` | `Prop<string>` | A name for what it shows now, for a view that shows one thing after another (a browser's pages). When it changes, the view remembers how far the old one was scrolled, and goes to where the new one was left, or to its top if it hasn't shown it. Change it together with the content, from the same signal, so the place isn't cut to the old content's length. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
+
+### details
+
+A section that opens and closes under its summary; those with the same `name` open one at a time.
+
+![details](widgets/details.png)
+
+```ts
+import { details, label, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 8 },
+    details({ summary: "Ingredients", name: "recipe", open: true, padding: [4, 0, 4, 22], gap: 4 },
+      label({ text: "Flour, butter, two eggs" }),
+      label({ text: "A pinch of salt", color: "$muted" })),
+    details({ summary: "Method", name: "recipe", padding: [4, 0, 4, 22] },
+      label({ text: "Rub the butter into the flour." })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `summary` (required) | `Prop<string> \| UiNode` | What's always shown, beside the chevron: text, or a node of your own. |
+| `open` | `Prop<boolean>` | Whether the body shows (closed unless given). The user's clicks change it too; a signal that changes sets it again. |
+| `name` | `Prop<string \| undefined>` | Those of a window with the same name have at most one open: opening one closes the others, and of several already open the first stays. It may follow a signal; undefined for no group. |
+| `onToggle` | `(open: boolean) => void` | It was opened or closed, by the user or by another of its name opening. |
+| `gap` | `Prop<number>` | Pixels between the body's nodes. |
+| `padding` | `Prop<number \| number[]>` | Room round the body, as a stack's `padding`. |
 
 ### group
 
@@ -656,6 +738,11 @@ export default () =>
 | `skew_y` | `Prop<number>` | Slant its horizontals, in degrees. |
 | `origin_x` | `Prop<number>` | The point it turns and scales about, as a fraction of its size: the middle (0.5) unless set. |
 | `origin_y` | `Prop<number>` | The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). |
+| `opacity` | `Prop<number>` | Fade the group, 0 to 1, as one thing: what overlaps in it doesn't show through itself. A group with this or any effect below is drawn into a texture first, kept until something in it changes. |
+| `clip_path` | `Prop<string \| null>` | Show the group only inside this shape: SVG path data, from the group's top left. |
+| `clip_rule` | `Prop<"nonzero" \| "evenodd">` | What's inside a `clip_path` that crosses itself: `nonzero` unless set. |
+| `mask` | `Prop<"none" \| "alpha" \| "luminance">` | Make the group's first child its mask, which isn't drawn: the rest show as much as it's opaque (`alpha`), or as it's light (`luminance`). |
+| `blend` | `Prop<"normal" \| "multiply" \| "screen" \| "overlay" \| "darken" \| "lighten">` | Mix the group's colours with what's under it, as CSS's `mix-blend-mode`: with what's drawn before it in the nearest group with an effect, canvas or window. That's drawn into a texture too, so a canvas is cheaper to blend in than a whole window. |
 
 ### canvas
 
@@ -678,9 +765,16 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
+| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it. Shift constrains a drag and Alt drags a copy, unless the user's keymap has other keys for them. A double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
+| `selected` | `Prop<readonly string[]>` | The names of the objects selected. The user changes them without asking, and `onObjects` hears. |
+| `points` | `Prop<string \| null>` | The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. |
+| `onObjects` | `(selected: string[]) => void` | The user selected other objects: these. |
+| `onEdit` | `(e: CanvasEditEvent) => void` | The user changed objects. Set these props on them, in the order heard: until the app does, what's shown is only the compositor's, and goes back. Each `end` is one step to undo. |
+| `onPoints` | `(name: string \| null) => void` | The user opened object `name`'s path to edit its points, or closed it (null). |
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
 | `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
+| `pan` | `Prop<boolean>` | The hand tool: a drag anywhere on it moves the view, and nothing on it hears the press, or is selected by it with `edit`. Turned off mid-drag, the drag ends. For a key that pans while it's held, turn it on and off from an action's `hold`. |
 | `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
 | `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
 
@@ -709,11 +803,13 @@ export default () => {
 | prop | type | what it does |
 | --- | --- | --- |
 | `onCancel` | `() => void` | Escape was pressed. |
+| `actions` | `Prop<readonly AppAction[]>` | What can be asked for while it's open, as `openWindow`'s `actions`: the window's own wait until it closes. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ## Lists
 
@@ -749,7 +845,8 @@ export default () => {
 | --- | --- | --- |
 | `count` (required) | `Prop<number>` | How many rows there are. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
@@ -815,7 +912,8 @@ export default () => {
 | `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
 | `count` (required) | `Prop<number>` | How many rows there are. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
@@ -849,7 +947,8 @@ No picture: It needs a tree model (`treeModel`, `loadChildren`); Files and the I
 | `onSort` | `(key: string) => void` | A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). |
 | `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `striped` | `Prop<boolean>` | Every other row shaded, as a table's are. |
@@ -884,6 +983,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ## Ready-made dialogs
 
@@ -963,6 +1063,7 @@ export default () => {
 | --- | --- | --- |
 | `swatches` | `readonly string[]` | Colours to offer as swatches under the sliders. |
 | `title` | `string` | The dialog's title (default "Choose a colour"). |
+| `named` | `{ title: string; colors: () => readonly NamedColor[] }` | Colours to choose by name, in a tab of their own with this title. |
 
 ## Content from services
 
@@ -980,6 +1081,16 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `onLoadImage` | `(picture: { src: string }) => void` | The button on a `largeImages` picture's box was pressed: fetch it (by its URL, as `largeImages` gives it) and put it in `images`. |
 | `onLink` | `(link: HtmlLink) => void` | A link was clicked, or Enter pressed on the one Tab moved to. Links to a `#name` in the page scroll there instead; the app decides what to do with the rest (open a browser, ask first). |
 | `source` | `Prop<string>` | Where the page came from, such as `mail 1234` for a message: named in the compositor's log if the page can't be laid out (it panicked, ran out of layout fuel or went too deep), so a bad page can be found again. |
+| `firstParty` | `boolean` | The page comes with the app (its help, made by `helpPage`), so it may use what first-party pages may: see simplehtml's `Profile`. Without it, every page is taken as untrusted, whatever made it says. Never set it for mail, feed items or anything else from outside the app. |
+| `webPage` | `boolean` | The page is a website's, shown as a page of its own (Web Lite), made by simplehtml's `normalize_web`: it's laid out with flexbox, grid and positioning too. Without it, such a page is laid out as mail is. It gets nothing else that first-party pages do, and wins over `firstParty`. |
+| `followTheme` | `boolean` | The page from outside the app follows the theme anyway: in a dark one its colours are turned dark, as a help page's are, instead of it being shown on white as a browser would. For pages that are mostly plain text (Feeds' articles), not for ones styled for a white page (mail). It changes only colours, never what the page may do. |
+| `textScale` | `Prop<number>` | How big the page's text is, as a share of the size it asks for (default 1, from 0.5 to 3). Its boxes and pictures keep their sizes, so the text wraps again in them. |
+| `find` | `Prop<HtmlFind \| null>` | Find in page: every match of `text` (ignoring case; a space matches any space or line break) is highlighted, match `at` (from 0) more strongly and scrolled into view. `null` or an empty `text` stops. |
+| `onFound` | `(found: HtmlFound) => void` | How many matches `find` found, and which is current (past the last is the last); told again when the page changes or is laid out anew. |
+| `onCommand` | `(command: HtmlCommand) => void` | A button with a custom command (`command="--name"`) was chosen, in a `firstParty` page only: the app carries it out. |
+| `onSelect` | `(selection: HtmlSelection \| null) => void` | What's selected in the page, once the selection settles (the pointer let go, Command-A, Shift and an arrow key), or `null` when it's dropped. Told only when it changes. |
+| `hosts` | `Record<string, UiNode \| UiNode[]>` | The app's own widgets for the page's host elements (`data-host="name"`, in a `firstParty` page only), by name: each is placed in its host's box, which the page lays out, and the page's own content there isn't drawn. Several widgets for a name go in its hosts in the page's order. |
+| `onSubmit` | `(form: HtmlSubmit) => void` | A form in the page was sent: its submit button was chosen, in a `firstParty` page only. Given this, the page's forms' fields, boxes and selects are drawn as the app's own widgets, starting as the page's markup does, and what the user changes in them is sent here, not to `onCommand`. The page's `doc` should be fixed, not a signal. |
 
 ### terminal
 
@@ -994,14 +1105,14 @@ No picture: It shows a session from `pty.open()`.
 
 ### surface
 
-Pixels another process draws: a web page, say.
+Pixels a service draws: a web page, say.
 
 No picture: It shows frames a service draws: a web page (`web.open`), a PDF page or a video.
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `service` (required) | `string` | The service drawing it (`"web"`). |
-| `id` (required) | `string` | The app's session there (a page's id, from `web.open`). |
+| `service` | `string` | The service drawing it (`"web"`). None if the app draws it itself (`ownSurface`). |
+| `id` (required) | `string` | The app's session there (a page's id, from `web.open`), or its own surface's name. |
 | `input` | `boolean` | `false` for pixels to look at only, such as a PDF page: the pointer, the wheel and the keys go to what's under it (the list of pages, which then scrolls) instead of to the service, and Tab passes it by. |
 
 ## Common props
@@ -1021,15 +1132,21 @@ Every node takes these, as well as its own.
 | `max_h` | `Prop<number>` | The tallest it may be laid out. |
 | `hidden` | `Prop<boolean>` | Leave it out: not drawn, and taking no room. |
 | `class` | `Prop<string>` | Style classes, separated by spaces, for the app's style sheet (`.primary`). |
+| `force_state` | `Prop<WidgetState \| null>` | Draw it as if it were in this state, to show what a style sheet gives it there. Only its style changes: it isn't hovered, pressed or focused, has no focus ring, and works as ever. A check mark is `checked`'s to draw. |
+| `style` | `Prop<string \| null>` | A style sheet for this node and everything in it, over the window's: its rules win where both match, and colours and fonts start again from its `:root`, as at the top of a window. Null takes it away. Mistakes are left out and logged, as for `openWindow`'s `style`. At most 64 nodes of a window may have one; for the look of one node, a class in the window's sheet does. |
 | `transition` | `Prop<Partial<Record<"x" \| "y" \| "color" \| "text_color" \| "border_color" \| "gradient" \| "border_gradient" \| TransformProp, Transition>>>` | Props the compositor moves to their new value instead of jumping, with how long in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`. `x` and `y` (for nodes placed by them, not by a stack), the colour props, and a group's transform props (`rotate`, `scale`, ...). |
-| `contextMenu` | `Prop<readonly string[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. |
-| `onContextMenu` | `(item: string) => void` | An item of `contextMenu` was chosen. |
+| `contextMenu` | `Prop<readonly MenuItem[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. An item that's an action (`{ action: "delete" }`) runs the window's action of that name. |
+| `onContextMenu` | `(item: string) => void` | A label in `contextMenu` was chosen. |
 | `onKey` | `(e: KeyEvent) => void` | A key the focused widget didn't use: heard by the nearest node with `onKey` that is the focused node or holds it, or with nothing focused, the window's first. Text fields, lists and pressed buttons keep the keys they use, Tab moves the focus, and an open dialog keeps keys from what's behind it. |
 | `onCopy` | `(e: CopyEvent) => void` | Command-C (Ctrl+C off a Mac) where the focus isn't text: heard by the nearest node with `onCopy` that is the focused node or holds it, or with nothing focused, the window's first, as for `onKey`. Put the selection on the clipboard with `setClipboard`. Text fields, text areas and terminals copy their own text. |
 | `onCut` | `(e: CopyEvent) => void` | Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. |
 | `onPaste` | `(e: PasteEvent) => void` | Command-V (Ctrl+V), heard as `onCopy` is, with what's on the clipboard. The app needs no `clipboard` capability for this: the user pasted. |
+| `onTrack` | `(e: TrackEvent) => void` | The pointer pressed the node and, until it's let go, where it goes: to make a control of your own that's dragged, such as a dial. The node holds the pointer meanwhile, off its edges too. A node over it that takes clicks keeps its own presses; other widgets in it don't get theirs. Dragging needs a pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the node focuses it), or offer a field for the same value. |
+| `onSecondaryClick` | `(e: ClickPlace) => void` | A secondary click on the node (the right button, a two-finger click, Control-click on a Mac), and where: for a quick second thing a click can do, such as putting a flag on a game's board. A node with a `contextMenu` opens that instead, and most apps want one: it says what it offers. Offer the same from the keyboard. |
+| `onHover` | `(over: boolean) => void` | The pointer came onto the node (true) or left it (false). Of nodes over each other that listen, only the topmost hears. For a widget's own look, a style sheet's `:hover` does, without asking the app. |
 | `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
 | `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |
+| `object` | `Prop<string \| null>` | On a canvas with `edit`: this node, with what's in it, is an object the user can select and change, known to `selected` and `onEdit` by this name, its own on the canvas. A `group` with a `w` and `h` moves, scales and turns; any other node moves and is resized. |
 | `dropTarget` | `Prop<string>` | What dropping dragged nodes on this node (or inside it) drops them on. |
 | `onDragDrop` | `(target: string \| null) => void` | The dragged nodes were let go: on the `dropTarget` named, or null if none. Set their new `x` and `y` to move them; nodes left as they were slide back. |
 | `debug` | `string \| false` | The name the layout inspector shows for the node. Left out, it's the app's function that made the node, the nearest named one (`const threadRow = (i) => hstack(...)` names its nodes `threadRow`); `false` gives it none. |

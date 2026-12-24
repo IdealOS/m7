@@ -1,0 +1,10 @@
+{
+  "sound": {
+    "nodes": [
+      {"node": "oscillator", "type": "triangle", "frequency": 1800},
+      {"node": "filter", "type": "highpass", "frequency": 800, "q": 1},
+      {"node": "gain", "gain": 0.3, "envelope": {"attack": 0.001, "decay": 0.015, "sustain": 0.0, "release": 0.005}}
+    ],
+    "length": 0
+  }
+}

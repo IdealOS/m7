@@ -1,0 +1,22 @@
+{
+  "name": "@idealos/app-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.assistant",
+    "name": "Assistant",
+    "autostart": true,
+    "permissions": [
+      { "type": "*", "access": ["read"] },
+      { "capability": "service:session" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

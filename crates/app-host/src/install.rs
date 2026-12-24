@@ -1,7 +1,10 @@
 //! Installing apps: what `osctl app install` and `app-host --install` share.
 //!
 //! An installed app is an `App` document (see `schemas/App.json`) whose `bundle`
-//! is the blob holding its JavaScript. Installing stores the bundle with
+//! is the blob holding its code, and whose `entry` says which kind of code that
+//! is: `sources.json`, the app's TypeScript sources as `tools/build-app.ts` packs
+//! them (see [`crate::modules`]), `app.wasm`, a WebAssembly component (see
+//! `sdk/wit/app.wit`), or `app.js`, one JavaScript bundle. Installing stores the bundle with
 //! `put_blob`, then creates the document or updates the one with the same app id;
 //! session's `launch` then starts it, or restarts it if it was running.
 //!
@@ -15,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult};
+use protocol::keymap::Bindings;
 use protocol::perm::{self, Grant, GrantsResult, Rule};
 use protocol::session;
 use serde::Deserialize;
@@ -39,15 +43,33 @@ pub struct Manifest {
     /// of these in it, granting it read access to that document alone.
     #[serde(default)]
     pub opens: Vec<String>,
-    /// The URL schemes it shows (`https`, `http`): session's `open_url`
-    /// opens an address with one of these in it.
+    /// The URL schemes it shows (`https`, `http`; `settings` for Settings
+    /// alone): session's `open_url` opens an address with one of these in it.
     #[serde(default)]
     pub schemes: Vec<String>,
     /// The Apps menu's submenu it's listed in, such as `Games`; at the top level
     /// without one.
     #[serde(default)]
     pub category: Option<String>,
+    /// The keys its actions have to begin with (its package's `keymap.json`).
+    /// The compositor reads them; the app never sees a key.
+    #[serde(default)]
+    pub keymap: Option<Bindings>,
+    /// The desktop widgets it offers, listed in the Apps menu's Widgets submenu.
+    #[serde(default)]
+    pub widgets: Vec<WidgetKind>,
 }
+
+/// A desktop widget an app offers (`widgets` in its manifest): `id` is the
+/// `kind` of the `Widget` documents placed, `name` what the menu calls it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WidgetKind {
+    pub id: String,
+    pub name: String,
+}
+
+/// Settings: the one app that may show `settings:` addresses.
+const SETTINGS_ID: &str = "org.idealos.settings";
 
 impl Manifest {
     /// Read `manifest.json`, or the `idealos` section of a `package.json`.
@@ -66,11 +88,17 @@ impl Manifest {
         if let Some(bad) = m.opens.iter().find(|t| !protocol::db::valid_type(t)) {
             return Err(format!("{}: opens {bad:?}, which is not a document type", path.display()));
         }
-        if let Some(bad) = m.schemes.iter().find(|s| !matches!(s.as_str(), "https" | "http")) {
+        // `settings:` (help pages' links to Settings sections) is Settings'
+        // alone, as tools/build-app.ts says too.
+        let allowed = |s: &str| matches!(s, "https" | "http") || (s == "settings" && m.id == SETTINGS_ID);
+        if let Some(bad) = m.schemes.iter().find(|s| !allowed(s)) {
             return Err(format!(
-                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened",
+                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened (\"settings\" by Settings)",
                 path.display()
             ));
+        }
+        if let Some(keys) = &m.keymap {
+            keys.check_app(&m.id).map_err(|e| format!("{}: keymap: {e}", path.display()))?;
         }
         Ok(m)
     }
@@ -101,8 +129,22 @@ pub struct Scan {
     pub skipped: Vec<String>,
 }
 
-/// Find the apps under `dir`: each folder with a `manifest.json` and an
-/// `app.js`. Folders whose names aren't plain (see [`plain_folder_name`]) and
+/// The packed sources an app's built folder holds.
+pub const SOURCES_FILE: &str = "sources.json";
+/// The bundle an app's built folder may hold instead (an app bundled with
+/// esbuild, as every app was before they ran from their sources).
+pub const BUNDLE_FILE: &str = "app.js";
+/// The WebAssembly component a compiled app's built folder holds.
+pub const WASM_FILE: &str = "app.wasm";
+
+/// The app's code in built folder `dir`: its `sources.json`, or else its
+/// `app.wasm`, or else its `app.js`.
+pub fn code_file(dir: &Path) -> Option<PathBuf> {
+    [SOURCES_FILE, WASM_FILE, BUNDLE_FILE].iter().map(|f| dir.join(f)).find(|p| p.is_file())
+}
+
+/// Find the apps under `dir`: each folder with a `manifest.json` and its code
+/// (see [`code_file`]). Folders whose names aren't plain (see [`plain_folder_name`]) and
 /// unreadable manifests are skipped. When two folders give the same app id,
 /// the first by name wins and the other is skipped, since installing both
 /// would leave whichever came last in the database.
@@ -110,7 +152,7 @@ pub fn scan(dir: &Path) -> Result<Scan, String> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join("manifest.json").is_file() && p.join("app.js").is_file())
+        .filter(|p| p.join("manifest.json").is_file() && code_file(p).is_some())
         .collect();
     entries.sort();
     let mut scan = Scan::default();
@@ -152,8 +194,25 @@ pub struct Installed {
     pub changed: bool,
 }
 
-/// Install the bundle at `bundle` as the app `manifest` describes.
+/// Install the code at `bundle` (see [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
+    let mut style = None;
+    let entry = match bundle.file_name().and_then(|n| n.to_str()) {
+        Some(SOURCES_FILE) => {
+            // Refused here, not when the app starts.
+            let text =
+                std::fs::read_to_string(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            let sources = crate::modules::Sources::parse(&text)
+                .map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            style = sources.style().map(str::to_owned);
+            SOURCES_FILE
+        }
+        Some(WASM_FILE) => {
+            check_wasm(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            WASM_FILE
+        }
+        _ => BUNDLE_FILE,
+    };
     let hash = put_blob(bus, bundle).await?;
     let mut assets = serde_json::Map::new();
     if let Some(dir) = bundle.parent() {
@@ -165,7 +224,7 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
         "id": manifest.id,
         "name": manifest.name,
         "version": manifest.version,
-        "entry": "app.js",
+        "entry": entry,
         "bundle": {"$blob": hash},
         "autostart": manifest.autostart,
         "permissions": manifest.permissions,
@@ -179,6 +238,18 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     if let Some(c) = &manifest.category {
         data["category"] = json!(c);
     }
+    // Likewise the widgets of apps that offer some.
+    if !manifest.widgets.is_empty() {
+        data["widgets"] = json!(manifest.widgets);
+    }
+    // Likewise the keys of apps that have some.
+    if let Some(keys) = &manifest.keymap {
+        data["keymap"] = json!(keys);
+    }
+    // Likewise the sheet of apps that came with one, for the Style Editor.
+    if let Some(css) = style {
+        data["style"] = json!(css);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);
@@ -188,6 +259,11 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
             let changed = doc.data.iter().any(|(k, v)| data.get(k) != Some(v))
                 || data.as_object().is_some_and(|d| d.keys().any(|k| !doc.data.contains_key(k)));
             if changed {
+                drop_old_keys(&mut data, doc.data.get("keymap"));
+                // A sheet it no longer comes with goes too.
+                if data.get("style").is_none() && doc.data.contains_key("style") {
+                    data["style"] = Value::Null;
+                }
                 bus.request(db::SERVICE, db::method::UPDATE, json!({"id": doc.id, "patch": data})).await?;
             }
             Ok(Installed { doc: doc.id, hash, changed })
@@ -199,6 +275,29 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
             Ok(Installed { doc, hash, changed: true })
         }
     }
+}
+
+/// Have the patch `data` take out the keys in `old` that it no longer has: an
+/// object in a patch merges into the one there.
+fn drop_old_keys(data: &mut Value, old: Option<&Value>) {
+    let Some(old) = old.and_then(Value::as_object) else { return };
+    match data.get_mut("keymap").and_then(Value::as_object_mut) {
+        Some(new) => old.keys().for_each(|k| {
+            new.entry(k).or_insert(Value::Null);
+        }),
+        None => data["keymap"] = Value::Null,
+    }
+}
+
+/// Refuse an `app.wasm` that isn't WebAssembly. A compiled one most of all: it would
+/// be machine code from who knows where.
+fn check_wasm(path: &Path) -> std::io::Result<()> {
+    let mut magic = [0; crate::wasm::MAGIC.len()];
+    std::io::Read::read_exact(&mut std::fs::File::open(path)?, &mut magic)?;
+    if magic != crate::wasm::MAGIC {
+        return Err(std::io::Error::other("not a WebAssembly file"));
+    }
+    Ok(())
 }
 
 /// Store the file at `path` as a blob, giving its hash.
@@ -248,13 +347,12 @@ fn plain_asset_name(name: &str) -> bool {
 }
 
 /// Grant app `manifest` the permissions it lists, through permd, returning what
-/// was newly granted. Installing from the system image or with `osctl` (both
+/// was newly granted. They replace those an earlier version was installed with:
+/// kept, each version's rules would add to the filter every write is checked
+/// against, until the database refuses it as too long. Installing from the system image or with `osctl` (both
 /// trusted) grants them without a prompt.
 pub async fn grant(bus: &Client, manifest: &Manifest) -> Result<Vec<Grant>, CallError> {
-    if manifest.permissions.is_empty() {
-        return Ok(Vec::new());
-    }
-    let params = json!({"app": manifest.id, "rules": manifest.permissions});
+    let params = json!({"app": manifest.id, "rules": manifest.permissions, "replace": true});
     let made = bus.request(perm::SERVICE, perm::method::GRANT, params).await?;
     let made: GrantsResult = serde_json::from_value(made).map_err(|e| local(e.to_string()))?;
     Ok(made.grants)
@@ -276,18 +374,26 @@ pub async fn installed(bus: &Client) -> Result<Vec<Doc>, CallError> {
     Ok(docs.docs)
 }
 
-/// The JavaScript of installed app `id`.
-pub async fn fetch_bundle(bus: &Client, id: &str) -> Result<String, CallError> {
+/// Installed app `id`'s code, to run.
+pub async fn fetch_program(bus: &Client, id: &str) -> Result<crate::runtime::Program, CallError> {
     let doc = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
+    let sources = doc.data.get("entry").and_then(Value::as_str) == Some(SOURCES_FILE);
+    let code = fetch_code(bus, id, &doc).await?;
+    let name = if sources { format!("app {id}") } else { format!("{id}/app.js") };
+    crate::runtime::Program::of(name, code, sources).map_err(local)
+}
+
+/// The code blob of installed app `id`, whose document is `doc`.
+async fn fetch_code(bus: &Client, id: &str, doc: &Doc) -> Result<Vec<u8>, CallError> {
     let hash = doc.data.get("bundle").and_then(|b| b.get("$blob")).and_then(Value::as_str);
     let hash = hash.ok_or_else(|| local(format!("app {id} has no bundle")))?;
     let reply =
         bus.request_with(db::SERVICE, db::method::GET_BLOB, json!({"hash": hash}), Vec::new(), None).await?;
     let fd = reply.fds.into_iter().next().ok_or_else(|| local("get_blob sent no descriptor".into()))?;
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut std::fs::File::from(fd), &mut text)
-        .map_err(|e| local(format!("reading app {id}'s bundle: {e}")))?;
-    Ok(text)
+    let mut code = Vec::new();
+    std::io::Read::read_to_end(&mut std::fs::File::from(fd), &mut code)
+        .map_err(|e| local(format!("reading app {id}'s code: {e}")))?;
+    Ok(code)
 }
 
 /// Ask session to start app `id` (or restart it).
@@ -302,6 +408,54 @@ fn local(message: String) -> CallError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Settings' own manifest lists `settings`, for help pages' links to its
+    /// sections; any other app's that does is refused, like any other scheme.
+    #[test]
+    fn only_settings_may_show_settings_addresses() {
+        let dir = std::env::temp_dir().join(format!("app-host-schemes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |id: &str, schemes: &str| {
+            let path = dir.join("manifest.json");
+            std::fs::write(&path, format!(r#"{{"id": "{id}", "name": "X", "schemes": {schemes}}}"#)).unwrap();
+            Manifest::read(&path)
+        };
+        assert_eq!(read("org.idealos.settings", r#"["settings"]"#).unwrap().schemes, ["settings"]);
+        assert_eq!(read("org.idealos.web", r#"["https", "http"]"#).unwrap().schemes, ["https", "http"]);
+        for (id, schemes) in [
+            ("org.idealos.web", r#"["settings"]"#),
+            ("org.example.settings", r#"["settings"]"#),
+            ("org.idealos.settings", r#"["file"]"#),
+        ] {
+            assert!(read(id, schemes).is_err(), "{id} {schemes}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_apps_keymap_is_checked() {
+        let dir = std::env::temp_dir().join(format!("app-host-keymap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("manifest.json");
+        let read = |keymap: &str| {
+            std::fs::write(&path, format!(r#"{{"id": "a.b", "name": "X", "keymap": {keymap}}}"#)).unwrap();
+            Manifest::read(&path)
+        };
+        let keys = read(r#"{"mod+shift+a": "x.archive"}"#).unwrap().keymap.unwrap();
+        assert_eq!(json!(keys), json!({"Mod+Shift+A": "x.archive"}), "as chords are written");
+        // An update takes out the ones it had before, and all of them once it has none.
+        let old = json!({"Mod+J": "x.jump", "Mod+Shift+A": "x.archive"});
+        let mut data = json!({"keymap": keys});
+        drop_old_keys(&mut data, Some(&old));
+        assert_eq!(data, json!({"keymap": {"Mod+J": null, "Mod+Shift+A": "x.archive"}}));
+        let mut data = json!({"id": "a.b"});
+        drop_old_keys(&mut data, Some(&old));
+        assert_eq!(data, json!({"id": "a.b", "keymap": null}));
+        for bad in [r#"{"Mod+Q": "x.archive"}"#, r#"{"A": "x.archive"}"#, r#"{"Mod+J": "jump"}"#] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn assets_are_the_plain_files_in_the_folder_in_name_order() {

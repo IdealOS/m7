@@ -14,9 +14,22 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bus_client::{Client, Incoming};
+use protocol::keymap::{Bindings, Profile};
 use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
+
+/// The most one part of the selected text takes to say: 2,000 bytes are about two
+/// minutes, and the voice may have to be loaded first.
+const SPEECH_ENDS: Duration = Duration::from_secs(600);
+
+/// Why a request failed, as the bus says it.
+fn bus_error(e: bus_client::CallError) -> protocol::BusError {
+    match e {
+        bus_client::CallError::Bus(b) => b,
+        other => protocol::BusError { code: other.code().into(), message: other.to_string() },
+    }
+}
 
 /// The frame loop's end of the bridge.
 pub struct Bridge {
@@ -77,10 +90,16 @@ pub fn connect_with(
                 tokio::spawn(follow_grants(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_theme(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_app_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(ask_saved_windows(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
                 let woken = wake.clone();
+                // Held while a screenshot is written.
+                let writing = Arc::new(tokio::sync::Mutex::new(()));
                 // Terminal attachments in flight, by node.
                 let mut attached: std::collections::HashMap<protocol::NodeId, tokio::task::JoinHandle<()>> =
                     std::collections::HashMap::new();
@@ -99,6 +118,47 @@ pub fn connect_with(
                                     let result = fetch_blob(&bus, &hash, app.as_deref()).await;
                                     if replies.send(Call::Blob { hash, app, result }).is_ok() {
                                         woken();
+                                    }
+                                });
+                                Ok(())
+                            }
+                            Out::Export { id, job } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    let result = export(&bus, job).await;
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer an export: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
+                            Out::Screenshot { id, job } => {
+                                let (bus, writing) = (sender.clone(), writing.clone());
+                                tokio::spawn(async move {
+                                    // One at a time, in the order they were taken.
+                                    let _turn = writing.lock().await;
+                                    let result = tokio::task::spawn_blocking(move || job.run())
+                                        .await
+                                        .unwrap_or_else(|e| {
+                                            Err(protocol::bus::BusError {
+                                                code: "unavailable".into(),
+                                                message: format!("writing the PNG failed: {e}"),
+                                            })
+                                        });
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer a screenshot: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
+                            Out::ReadSource { id, app, file } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    let result = crate::source::read(&bus, &app, file.as_deref()).await;
+                                    if let Err(e) =
+                                        bus.respond(id, result.map(|r| serde_json::json!(r))).await
+                                    {
+                                        log::warn!("bus: couldn't answer with an app's source: {e}");
                                     }
                                 });
                                 Ok(())
@@ -196,19 +256,25 @@ pub fn connect_with(
                                 }
                                 Ok(())
                             }
+                            Out::Speak { token, params } => {
+                                let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    use protocol::speech::{SERVICE, method::SPEAK};
+                                    let result =
+                                        bus.request_timeout(SERVICE, SPEAK, params, SPEECH_ENDS).await;
+                                    let result = result.map_err(bus_error);
+                                    if replies.send(Call::Reply { token, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Request { token, to, method, params } => {
                                 // Answered in its own task, so a slow service doesn't
                                 // hold up answers to apps.
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 tokio::spawn(async move {
-                                    let result =
-                                        bus.request(&to, &method, params).await.map_err(|e| match e {
-                                            bus_client::CallError::Bus(b) => b,
-                                            other => protocol::BusError {
-                                                code: other.code().into(),
-                                                message: other.to_string(),
-                                            },
-                                        });
+                                    let result = bus.request(&to, &method, params).await.map_err(bus_error);
                                     if replies.send(Call::Reply { token, result }).is_ok() {
                                         woken();
                                     }
@@ -232,6 +298,11 @@ pub fn connect_with(
                             if method == protocol::scene::method::SCREENSHOT =>
                         {
                             Call::Screenshot { id, from, params, fd: fds.into_iter().next() }
+                        }
+                        Incoming::Request { id, from, method, params, fds, .. }
+                            if method == protocol::scene::method::DRAW_SURFACE =>
+                        {
+                            Call::DrawSurface { id, from, params, fds }
                         }
                         Incoming::Request { id, from, method, params, stream, .. } => {
                             Call::Request { id, from, method, params, stream }
@@ -260,6 +331,26 @@ pub fn connect_with(
             log::warn!("bus: no answer from the broker; running without app windows");
             None
         }
+    }
+}
+
+/// Ask session for the windows that were open before a restart, for the frame loop
+/// to put back as their apps open them. Asking also tells session the compositor is
+/// up, so it starts those apps. Without an answer (no session, or an older one)
+/// nothing comes back, and the frame loop reports no windows.
+async fn ask_saved_windows(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::session::{SERVICE as SESSION, WindowLayout, method};
+    let layout = match bus.request(SESSION, method::SAVED_WINDOWS, serde_json::Value::Null).await {
+        Ok(v) => serde_json::from_value::<WindowLayout>(v).map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    match layout {
+        Ok(layout) => {
+            if calls.send(Call::SavedWindows { layout }).is_ok() {
+                wake();
+            }
+        }
+        Err(e) => log::info!("bus: session isn't keeping windows across restarts: {e}"),
     }
 }
 
@@ -312,12 +403,33 @@ pub const BUFFERED_OPAQUE_KEY: &str = "display.buffered_opaque";
 /// While buffered, draw a window being resized straight onto the screen: `true` or
 /// `false`.
 pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
+/// The setting that lets the next frame's CPU work overlap this one's GPU work: the
+/// KMS backend flips to a frame once it's submitted, and the kernel waits for the
+/// frame's fence. `true` or `false`; on without it, and only where the GPU's driver
+/// makes fences and the display takes them (see [`crate::backend::Options::gpu_overlap`]).
+pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
+/// The setting that has frames start as late as they can ([`crate::pacing`]).
+pub const LATE_INPUT_KEY: &str = "display.late_input";
+/// The setting that shows the desktop frame on an overlay plane, over the
+/// background on the primary plane (KMS only, #108): `true` or `false`; on
+/// without it (where the display can't, frames stay on the primary plane).
+pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
+/// The setting that shows sRGB's colours right on a monitor whose own are others (see
+/// [`crate::monitor`]): `true` or `false`. Off without it, as it keeps video, dragged
+/// windows and the background off their display planes.
+pub const COLOR_CORRECTION_KEY: &str = "display.color_correction";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
+/// The setting for how windows minimize: `"genie"` pours them into their entry
+/// in the top bar, anything else shrinks them (see [`crate::winanim::MinimizeEffect`]).
+pub const MINIMIZE_EFFECT_KEY: &str = "appearance.minimize_effect";
 /// The setting that draws window title bars as candy canes (red and white
 /// stripes): `true` or `false`. Off without it.
 pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
+/// The setting that opens the desktop's Apps menu as a pie menu (see
+/// [`crate::pie`]) rather than a list: `true` or `false`. Off without it.
+pub const PIE_MENU_KEY: &str = "desktop.pie_menu";
 /// The setting that tints text by how it's drawn, to check the curve text
 /// renderer (see [`crate::curves`]): atlas text blue, curve text orange. `true`
 /// or `false`; off without it. Type Lab writes it.
@@ -329,16 +441,38 @@ pub const CURVE_FROM_KEY: &str = "display.curve_text_from";
 /// The setting that turns the scroll wheel around (scrolling down moves the
 /// content down, as on a touchpad): `true` or `false`. Off without it.
 pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
+/// The setting for how long an app has to answer when it's asked to close a window
+/// or quit, in milliseconds, before the system does it (see
+/// [`crate::desktop::close_grace_from`]).
+pub const CLOSE_GRACE_KEY: &str = "window.close_grace_ms";
 /// The setting for how far the scroll wheel scrolls, as a multiple of its usual
 /// step: a number from [`crate::input::SCROLL_SPEEDS`]'s least to its most. 1 without it.
 pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
+
 /// The setting that makes Caps Lock another Control key: `true` or `false`. Off
 /// without it. On a device only (the hosted window gets its keys from the OS).
 pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
+/// The setting for how long a key is held before it repeats, in milliseconds
+/// (see [`crate::key_repeat`]). On a device only, as Caps Lock's is.
+pub const KEY_REPEAT_DELAY_KEY: &str = "input.key_repeat_delay";
+/// The setting for how many times a second a held key repeats.
+pub const KEY_REPEAT_RATE_KEY: &str = "input.key_repeat_rate";
+/// The setting for how fast a mouse moves the pointer: a number from
+/// [`crate::input::POINTER_SPEEDS`]'s least to its most, 0 being usual. Each
+/// device's own without it. On a device only (the OS moves the hosted window's
+/// pointer).
+pub const POINTER_SPEED_KEY: &str = "input.pointer_speed";
+/// The setting for whether moving a mouse faster moves the pointer further:
+/// `"adaptive"` (it does) or `"flat"`. Each device's own without it. On a device
+/// only, as the pointer's speed is.
+pub const POINTER_ACCELERATION_KEY: &str = "input.pointer_acceleration";
 /// The setting for the time zone the clock shows: an IANA name, such as
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
 pub const TIME_ZONE_KEY: &str = "time.zone";
+/// The setting for where the device is (Settings > Location, for the weather):
+/// `{"name", "latitude", "longitude", ...}`. The globe background faces it.
+pub const LOCATION_KEY: &str = "location.place";
 /// The setting for the language apps format dates and numbers, and sort text,
 /// in: a BCP 47 tag, such as `"de-DE"`. `en-US` without it. Passed on to
 /// session, so the apps it starts from then on see it as `LANG`.
@@ -351,22 +485,34 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 9] = [
+const SWITCHES: [Switch; 14] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
+    (GPU_OVERLAP_KEY, |on| Call::GpuOverlap { on }),
+    (LATE_INPUT_KEY, |on| Call::LateInput { on }),
+    (COLOR_CORRECTION_KEY, |on| Call::ColorCorrection { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
+    (PIE_MENU_KEY, |on| Call::PieMenu { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
+    (BACKGROUND_PLANE_KEY, |on| Call::BackgroundPlane { on }),
 ];
 
 /// A name setting's value (`time.zone`'s zone, `language.locale`'s tag): a
 /// non-empty string, or `None` (the default) for anything else.
 fn name_setting(value: Option<&serde_json::Value>) -> Option<String> {
     value.and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// The `location.place` setting's latitude and longitude, if it holds a place.
+fn place_setting(value: Option<&serde_json::Value>) -> Option<(f32, f32)> {
+    let v = value?;
+    let deg = |k: &str, max: f64| v.get(k)?.as_f64().filter(|d| d.is_finite() && d.abs() <= max);
+    Some((deg("latitude", 90.0)? as f32, deg("longitude", 180.0)? as f32))
 }
 
 /// Follow the appearance and display settings (the theme, reduce motion, buffered
@@ -380,9 +526,17 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         crate::background::KEY,
         crate::background::GRAIN_KEY,
         SLEEP_AFTER_KEY,
+        crate::night::KEY,
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
+        KEY_REPEAT_DELAY_KEY,
+        KEY_REPEAT_RATE_KEY,
+        POINTER_SPEED_KEY,
+        POINTER_ACCELERATION_KEY,
+        CLOSE_GRACE_KEY,
+        MINIMIZE_EFFECT_KEY,
         TIME_ZONE_KEY,
+        LOCATION_KEY,
         LANGUAGE_KEY,
     ]
     .into_iter()
@@ -411,7 +565,13 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
+        let mut last_close_grace = None;
+        let mut last_minimize = None;
+        let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
+        let mut last_pointer_motion: Option<crate::input::PointerMotion> = None;
         let mut last_zone: Option<Option<String>> = None;
+        let mut last_place: Option<Option<(f32, f32)>> = None;
+        let mut last_night: Option<crate::night::Setting> = None;
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
@@ -477,6 +637,35 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
             }
+            let repeat = (
+                crate::key_repeat::delay_from(latest(KEY_REPEAT_DELAY_KEY).and_then(|d| d.data.get("value"))),
+                crate::key_repeat::rate_from(latest(KEY_REPEAT_RATE_KEY).and_then(|d| d.data.get("value"))),
+            );
+            if last_key_repeat != Some(repeat) {
+                last_key_repeat = Some(repeat);
+                sent.push(Call::KeyRepeat { delay: repeat.0, rate: repeat.1 });
+            }
+            let motion = crate::input::PointerMotion::from_settings(
+                latest(POINTER_SPEED_KEY).and_then(|d| d.data.get("value")),
+                latest(POINTER_ACCELERATION_KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_pointer_motion != Some(motion) {
+                last_pointer_motion = Some(motion);
+                sent.push(Call::PointerMotion { motion });
+            }
+            let grace =
+                crate::desktop::close_grace_from(latest(CLOSE_GRACE_KEY).and_then(|d| d.data.get("value")));
+            if last_close_grace != Some(grace) {
+                last_close_grace = Some(grace);
+                sent.push(Call::CloseGrace { grace });
+            }
+            let how = crate::winanim::MinimizeEffect::from_setting(
+                latest(MINIMIZE_EFFECT_KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_minimize != Some(how) {
+                last_minimize = Some(how);
+                sent.push(Call::MinimizeEffect { how });
+            }
             let zone = name_setting(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
             if last_zone.as_ref() != Some(&zone) {
                 last_zone = Some(zone.clone());
@@ -489,6 +678,19 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                     log::warn!("bus: cannot tell session the time zone: {e}");
                 }
                 sent.push(Call::TimeZone { name: zone });
+            }
+            let place = place_setting(latest(LOCATION_KEY).and_then(|d| d.data.get("value")));
+            if last_place != Some(place) {
+                last_place = Some(place);
+                sent.push(Call::Location { at: place });
+            }
+            // After the zone and the place, which its schedule goes by.
+            let night = crate::night::Setting::from_value(
+                latest(crate::night::KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_night != Some(night) {
+                last_night = Some(night);
+                sent.push(Call::NightShift { setting: night });
             }
             // Only session needs this one.
             let language = name_setting(latest(LANGUAGE_KEY).and_then(|d| d.data.get("value")));
@@ -572,6 +774,145 @@ async fn follow_style_sheets(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<d
     }
 }
 
+/// Follow the keys installed apps' packages give their actions (an `App`
+/// document's `keymap`), passing them all to the frame loop whenever they change.
+async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::db::{Doc, WatchEvent};
+    let query = serde_json::json!({"type": "App", "fields": ["id", "keymap"], "limit": 1000});
+    loop {
+        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
+        let mut last: Option<Vec<(String, Bindings)>> = None;
+        while let Some(Ok(part)) = stream.next().await {
+            match serde_json::from_value::<WatchEvent>(part) {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
+                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
+                }
+                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
+                    for id in removed {
+                        docs.remove(&id);
+                    }
+                    for d in added.into_iter().chain(changed) {
+                        docs.insert(d.id.clone(), d);
+                    }
+                }
+                Err(_) => continue,
+            }
+            let mut keymaps: Vec<(String, Bindings)> = docs.values().filter_map(app_keymap).collect();
+            keymaps.sort_by(|a, b| a.0.cmp(&b.0));
+            if last.as_ref() != Some(&keymaps) {
+                last = Some(keymaps.clone());
+                if calls.send(Call::AppKeymaps { keymaps }).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// Follow the user's keymap profiles, which one is in use, and what they set for
+/// each keyboard and macro pad, passing them all to the frame loop whenever they
+/// change.
+async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use crate::desktop::{DEVICE_PREFIX, KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+    use protocol::db::{Doc, WatchEvent};
+    // Everything that starts with a prefix: '0' comes after '/'.
+    let starts = |prefix: &str| serde_json::json!({"$gte": prefix, "$lt": prefix.replace('/', "0")});
+    let query = serde_json::json!({"type": "Setting", "limit": 1000, "where": {"$or": [
+        {"key": KEYMAP_CHOSEN_KEY},
+        {"key": starts(KEYMAP_PROFILE_PREFIX)},
+        {"key": starts(DEVICE_PREFIX)},
+    ]}});
+    loop {
+        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
+        while let Some(Ok(part)) = stream.next().await {
+            match serde_json::from_value::<WatchEvent>(part) {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
+                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
+                }
+                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
+                    for id in removed {
+                        docs.remove(&id);
+                    }
+                    for d in added.into_iter().chain(changed) {
+                        docs.insert(d.id.clone(), d);
+                    }
+                }
+                Err(_) => continue,
+            }
+            for call in keymaps(docs.values()) {
+                if calls.send(call).is_err() {
+                    return;
+                }
+            }
+            wake();
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// What keymap settings say, the newest of any that are there twice.
+fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> [Call; 2] {
+    use crate::desktop::{DEVICE_PREFIX, KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+    let mut newest: std::collections::BTreeMap<&str, &protocol::db::Doc> = std::collections::BTreeMap::new();
+    for d in docs {
+        let Some(key) = d.data.get("key").and_then(serde_json::Value::as_str) else { continue };
+        if newest.get(key).is_none_or(|o| o.updated < d.updated) {
+            newest.insert(key, d);
+        }
+    }
+    let chosen = newest.remove(KEYMAP_CHOSEN_KEY);
+    let devices = newest.iter().filter_map(|(key, d)| {
+        let id = key.strip_prefix(DEVICE_PREFIX)?;
+        let (keys, problems) = protocol::pad::DeviceKeys::read(d.data.get("value")?);
+        for p in problems {
+            log::warn!("bus: the keys of {id}: left out: {p}");
+        }
+        Some((id.to_owned(), keys))
+    });
+    let devices = Call::DeviceKeys { keys: devices.collect() };
+    let profiles = newest.iter().filter_map(|(key, d)| {
+        let name = key.strip_prefix(KEYMAP_PROFILE_PREFIX).filter(|n| protocol::keymap::profile_name(n))?;
+        let (profile, problems) = Profile::read(name, d.data.get("value")?);
+        for p in problems {
+            log::warn!("bus: the {name} keymap: left out: {p}");
+        }
+        Some(profile)
+    });
+    let keymaps = Call::Keymaps {
+        profiles: profiles.collect(),
+        chosen: chosen.and_then(|d| Some(d.data.get("value")?.as_str()?.to_owned())),
+        doc: chosen.map(|d| d.id.clone()),
+    };
+    [keymaps, devices]
+}
+
+/// The keys an `App` document has, by its app's id. Ones an app may not have
+/// are refused when it's installed, and again here.
+fn app_keymap(doc: &protocol::db::Doc) -> Option<(String, Bindings)> {
+    let id = doc.data.get("id")?.as_str()?;
+    let keymap = doc.data.get("keymap").filter(|v| !v.is_null())?;
+    let checked = serde_json::from_value::<Bindings>(keymap.clone())
+        .map_err(|e| e.to_string())
+        .and_then(|b| b.check_app(id).map(|()| b));
+    match checked {
+        Ok(b) => Some((id.to_owned(), b)),
+        Err(e) => {
+            log::warn!("bus: {id}'s keymap is left out: {e}");
+            None
+        }
+    }
+}
+
 /// Follow what audiod is playing, for the top bar's media control: each part of
 /// its `watch` stream goes to the frame loop, and `None` when the stream ends
 /// (audiod stopped or restarted), so the control hides until it's back. If audiod
@@ -606,9 +947,54 @@ async fn follow_audio(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
     }
 }
 
+/// Follow whether backups need looking at, for the top bar's notice: what backupd says
+/// of the places they go. While it isn't there, what it last said stands.
+async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::backup::{self, BackupStatus};
+    let mut told = false;
+    loop {
+        if let Ok(mut parts) =
+            bus.request_stream(backup::SERVICE, backup::method::WATCH, serde_json::json!({})).await
+        {
+            while let Some(Ok(part)) = parts.next().await {
+                let Ok(status) = serde_json::from_value::<BackupStatus>(part) else { continue };
+                let problem = status.places.iter().any(|p| p.problem.is_some());
+                // Its status also changes with every bit of progress.
+                if problem == told {
+                    continue;
+                }
+                told = problem;
+                if calls.send(Call::BackupProblem(problem)).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    }
+}
+
 /// Blob `hash`'s bytes, read from the descriptor `get_blob` answers with. For
 /// an app's image, `db` checks the app may read it.
-async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
+async fn export(
+    bus: &Client,
+    job: Box<crate::desktop::ExportJob>,
+) -> Result<serde_json::Value, protocol::bus::BusError> {
+    let failed =
+        |message: String| protocol::bus::BusError { code: protocol::bus::code::BAD_REQUEST.into(), message };
+    let made = tokio::task::spawn_blocking(move || job.run()).await.map_err(|e| failed(e.to_string()))?;
+    let made = made.map_err(failed)?;
+    let bytes = made.bytes.len() as u64;
+    let blob = bus_client::service::put_blob(bus, made.bytes).await.map_err(failed)?;
+    let left_out = made
+        .left_out
+        .into_iter()
+        .map(|(what, count)| protocol::scene::LeftOut { what: what.to_owned(), count })
+        .collect();
+    Ok(serde_json::json!(protocol::scene::ExportCanvasResult { blob, bytes, left_out }))
+}
+
+pub(crate) async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
     let mut params = serde_json::json!({"hash": hash});
     if let Some(app) = app {
         params["as"] = app.into();
@@ -624,7 +1010,7 @@ async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
         if bytes.len() as u64 > crate::image::MAX_BYTES {
-            return Err("the image is too big".into());
+            return Err("the file is too big".into());
         }
         Ok(bytes)
     })
@@ -640,4 +1026,19 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
     .map_err(|e| e.to_string())?;
     bus.claim(SERVICE).await.map_err(|e| format!("cannot claim {SERVICE}: {e}"))?;
     Ok(bus)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_place_setting_gives_its_latitude_and_longitude() {
+        let eugene = json!({"name": "Eugene", "latitude": 44.05207, "longitude": -123.08675, "zone": "America/Los_Angeles"});
+        assert_eq!(place_setting(Some(&eugene)), Some((44.05207, -123.08675)));
+        assert_eq!(place_setting(None), None);
+        assert_eq!(place_setting(Some(&json!({"name": "Nowhere"}))), None);
+        assert_eq!(place_setting(Some(&json!({"latitude": 95, "longitude": 0}))), None);
+    }
 }

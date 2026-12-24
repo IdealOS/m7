@@ -1,23 +1,24 @@
 // Sets up the private desktop tools/run-hosted runs under session, as the device
 // does, so the top bar's app menu can list and launch apps:
 //
-//   node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]
+//   node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]
 //
 // It builds every app in apps/ whose bundle is older than its sources or the SDK,
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd, weatherd, speechd, sociald --fake and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, weblited, speechd, synthd, schedd, remoted, computersd, modeld, secretsd, passwordsd, sociald, importd,
+// browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
 // session then answers the menu's `launch` by running `app-host --app ID`.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build, type Manifest } from "./build-app.ts";
+import { build, codeFile, type Manifest } from "./build-app.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -28,9 +29,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * devd runs ui-save with `node`, this Node unless told otherwise, since session's
  * PATH may not find one.
  */
-export function sessionConf(repo: string, dir: string, node: string = process.execPath, demo?: string): string {
+export function sessionConf(repo: string, dir: string, node: string = process.execPath, demo?: string, web?: string): string {
   const bin = join(repo, "target", "debug");
-  for (const path of [bin, dir, node, ...(demo ? [demo] : [])]) {
+  for (const path of [bin, dir, node, ...(demo ? [demo] : []), ...(web ? [web] : [])]) {
     if (/\s/.test(path)) throw new Error(`session.conf can't hold a path with spaces: ${path}`);
   }
   return [
@@ -48,19 +49,53 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.
     `pdf         always  bus=system  ${bin}/pdfd`,
+    // Printing on the network's printers, drawn by the same pdf-worker;
+    // page-worker, beside it, makes PDFs of apps' pages.
+    `print       always  bus=system  ${bin}/printd`,
     // Feeds, fetched from the web by its net-fetch, beside it.
     `feed        always  bus=system  ${bin}/feedd`,
     // The weather, fetched by the same net-fetch.
     `weather     always  bus=system  ${bin}/weatherd`,
+    // Offline wikis: the ZIM archives put in ~/.local/share/idealos/zim (with
+    // none there, the Wiki app says how to add one).
+    `zim         always  bus=system  ${bin}/zimd`,
+    // Simple web pages, for the Web Lite app.
+    `weblite     always  bus=system  ${bin}/weblited`,
     // Text to speech, with the voices tools/install-voices --local put in
     // ~/.local/share/idealos/voices (it lists none installed without them).
     `speech      always  bus=system  ${bin}/speechd`,
-    // Social accounts, with a pretend Bluesky: nothing is posted from a Mac.
-    `social      always  bus=system  ${bin}/sociald --fake`,
-    // Demo mode: imports from the demo library's folder only. Its scratch
-    // files (thumbnails on their way to the database) go in DIR: the default,
-    // /run/idealos/import, can't be made on a Mac.
-    ...(demo ? [`import      always  bus=system  ${bin}/importd --dir ${demo} --mounts ${join(dir, "import")}`] : []),
+    // Synthesized sounds, played through audiod.
+    `synth       always  bus=system  ${bin}/synthd`,
+    // Wakeups for apps, kept in DIR/sched.
+    `sched       always  bus=system  ${bin}/schedd --state ${join(dir, "sched")}`,
+    // Files on other machines over SSH; servers kept in DIR/remote.
+    `remote      always  bus=system  ${bin}/remoted --state ${join(dir, "remote")}`,
+    // Other computers' mouse and keyboard: off, and there's no backup service here for
+    // turning it on with. Kept in DIR/computers.
+    `computers   always  bus=system  ${bin}/computersd --state ${join(dir, "computers")}`,
+    // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
+    // models tools/install-ocr-models --local put in ~/.local/share/idealos/models
+    // (without them, scans wait); chat with the language model in its llm/
+    // directory, through llm-worker and the libidealos-llm run-hosted builds.
+    `model       always  bus=system  ${bin}/modeld`,
+    // Secrets, sealed in DIR/secrets (not the user's ~/.local/share, which a
+    // fresh hosted directory shouldn't share), for sociald's sign-ins.
+    `secrets     always  bus=system  ${bin}/secretsd --dir ${join(dir, "secrets")}`,
+    // The password vault, likewise in DIR/passwords.
+    `passwords   always  bus=system  ${bin}/passwordsd --dir ${join(dir, "passwords")}`,
+    // Social accounts on the real Bluesky, signed in with secretsd as on the device.
+    `social      always  bus=system  ${bin}/sociald`,
+    // The web service (Servo), for the Web app: browser-host built for this Mac,
+    // outside the workspace. Without it the Web app can't open a page.
+    ...(web ? [`web         always  bus=system  ${web}`] : []),
+    // Imports, and the computers and shares Files shows, mounted with this
+    // Mac's own SMB client. Shares and scratch files (thumbnails on their way
+    // to the database) go in DIR: the default, /run/idealos/import, can't be
+    // made on a Mac. Demo mode also imports from the demo library's folder;
+    // its music is made up, so no covers are looked up online.
+    demo
+      ? `import      always  bus=system  ${bin}/importd --dir ${demo} --mounts ${join(dir, "import")} --covers off`
+      : `import      always  bus=system  ${bin}/importd --mounts ${join(dir, "import")}`,
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,
@@ -86,11 +121,11 @@ function newest(path: string): number {
   return latest;
 }
 
-/** Whether the app in `dir` needs building: no bundle, or sources newer than it. */
+/** Whether the app in `dir` needs building: not built, or sources newer than the build. */
 export function stale(dir: string, sdk: string): boolean {
-  const built = Math.min(newest(join(dir, "dist", "app.js")), newest(join(dir, "dist", "manifest.json")));
+  const built = Math.min(newest(codeFile(dir) ?? ""), newest(join(dir, "dist", "manifest.json")));
   if (built === 0) return true;
-  return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(sdk)) > built;
+  return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(join(dir, "Cargo.toml")), newest(sdk)) > built;
 }
 
 /** Every app folder in `apps` (one with a package.json), sorted. */
@@ -108,22 +143,29 @@ export interface Args {
   autostart: boolean;
   /** The demo library's folder, for importd (--demo). */
   demo?: string;
+  /** browser-host, the web service (--web). */
+  web?: string;
 }
 
-/** `DIR [--no-autostart] [--demo LIBRARY] [APP...]`, or undefined for a bad command line. */
+/** `DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]`, or undefined for a bad command line. */
 export function parseArgs(argv: string[]): Args | undefined {
   const rest = [...argv];
-  let demo: string | undefined;
-  const at = rest.indexOf("--demo");
-  if (at >= 0) {
-    demo = rest[at + 1];
-    if (!demo || demo.startsWith("-")) return undefined;
+  /** The value of `flag` taken out of `rest`: undefined if absent, null if it has none. */
+  const option = (flag: string): string | undefined | null => {
+    const at = rest.indexOf(flag);
+    if (at < 0) return undefined;
+    const value = rest[at + 1];
+    if (!value || value.startsWith("-")) return null;
     rest.splice(at, 2);
-  }
+    return value;
+  };
+  const demo = option("--demo");
+  const web = option("--web");
+  if (demo === null || web === null) return undefined;
   const autostart = !rest.includes("--no-autostart");
   const [dir, ...named] = rest.filter((a) => a !== "--no-autostart");
   if (!dir || dir.startsWith("-") || named.some((a) => a.startsWith("-"))) return undefined;
-  return demo === undefined ? { dir, named, autostart } : { dir, named, autostart, demo };
+  return { dir, named, autostart, ...(demo === undefined ? {} : { demo }), ...(web === undefined ? {} : { web }) };
 }
 
 /** Builds what's stale and stages every app under `dir/apps`, autostarting those `named` if `autostart`. */
@@ -144,7 +186,8 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
     const m = JSON.parse(readFileSync(join(src, "dist", "manifest.json"), "utf8")) as Manifest;
     mkdirSync(join(out, name), { recursive: true });
     writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, autostart && named.includes(name)), null, 2) + "\n");
-    symlinkSync(join(src, "dist", "app.js"), join(out, name, "app.js"));
+    const code = codeFile(src)!;
+    symlinkSync(code, join(out, name, basename(code)));
     // The images it ships with, which installing stores as blobs.
     if (existsSync(join(src, "dist", "assets"))) symlinkSync(join(src, "dist", "assets"), join(out, name, "assets"));
   }
@@ -153,13 +196,13 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
-    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]");
+    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]");
     process.exit(2);
   }
   try {
     const out = resolve(args.dir);
     mkdirSync(out, { recursive: true });
-    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out, process.execPath, args.demo && resolve(args.demo)));
+    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out, process.execPath, args.demo && resolve(args.demo), args.web && resolve(args.web)));
     stageApps(out, args.named, args.autostart);
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);

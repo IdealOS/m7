@@ -3,12 +3,12 @@
 //! The window grows until its scroll views show all their content, so the picture
 //! holds the whole window, and it's cropped to the window.
 //!
-//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]
+//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME] [--border PX]
 //!
-//! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
+//! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
-//! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
+//! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
+//! import service with a USB drive if the setup puts files on one, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) chat from chatd-dummy, and mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
@@ -19,7 +19,7 @@
 //! is a changed app (CI commits them, as a record): seeded documents get fixed
 //! ids and times, the system monitor answers with the same minute of samples,
 //! the app's clock stands still at [`NOW`], and nothing shown depends on this
-//! machine (the USB drive has no size).
+//! machine (but the USB drive's size is this disk's: don't show it).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,8 @@ use compositor::scene::Rect;
 use compositor::{bus, demo, headless};
 use serde_json::{Map, Value};
 
-/// The desktop around the window, in logical pixels, kept in the picture.
+/// The desktop around the window, in logical pixels, kept in the picture
+/// unless `--border` says otherwise (more shows all of its shadow).
 const BORDER: f32 = 16.0;
 /// How long nothing has to happen before the window counts as drawn.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -60,6 +61,8 @@ struct Args {
     /// Crop to the node the app named this with its `debug` prop, alone,
     /// without the frame and the desktop round it (the SDK's widget pictures).
     crop_to: Option<String>,
+    /// The desktop kept round the window, logical px: [`BORDER`] by default.
+    border: f32,
 }
 
 /// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true, "chat": true}`.
@@ -75,17 +78,43 @@ struct Args {
 ///
 /// `steps` are done once the window is drawn, in order, waiting for the app to
 /// settle after each: a string clicks the text that says it (a document's title,
-/// to open it), and `{"type": "..."}` types into what has the focus.
+/// to open it), `{"type": "..."}` types into what has the focus, and
+/// `{"key": "right"}` presses a key (`up`, `down`, `left`, `right`, `enter`,
+/// `escape`, `tab`), `{"paste": {...}}` puts that on the clipboard and presses
+/// Command-V (a clipboard item, but a picture's or a file's `"file": "a.jpg"`,
+/// beside the setup file, stands for `"blob"`, its hash: a document in `docs` must hold
+/// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
+/// says it, last of all; `{"menu": "..."}` right-clicks the text that says it, opening
+/// its context menu, whose items the next steps can click;
+/// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
+/// select's menu) open.
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
 /// `chat` runs chatd-dummy, still (its friends neither chat unprompted nor
 /// come and go), on the same clock.
+///
+/// `wakeups` are set with schedd before the app starts, as other apps would
+/// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
+/// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
+///
+/// `drive` lists files on the USB drive (empty ones, by path: a camera's card
+/// is `["DCIM/100CANON/IMG_0001.JPG", ...]`), or `{"path": "a.csv", "file": "b.csv"}`
+/// for one that holds what `file`, beside the setup file, does; with none, no drive is
+/// plugged in.
+///
+/// The password vault always holds a few made-up logins, unlocked;
+/// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
+    wakeups: Vec<Value>,
+    /// Files on the USB drive, by path, each with the file it holds the contents of
+    /// (else it's empty); none: unplugged.
+    drive: Vec<(String, Option<String>)>,
     steps: Vec<Step>,
     mail: bool,
     chat: bool,
+    vault: Vault,
     /// Which window to capture: the first the app opened, or (`"window":
     /// "last"`) the last, such as a document opened from a list.
     last_window: bool,
@@ -97,13 +126,24 @@ struct Setup {
     dir: PathBuf,
 }
 
+/// How the password vault starts.
+#[derive(Clone, Copy, PartialEq)]
+enum Vault {
+    Unlocked,
+    Locked,
+    Empty,
+}
+
 impl Default for Setup {
     fn default() -> Setup {
         Setup {
             docs: Vec::new(),
+            wakeups: Vec::new(),
+            drive: Vec::new(),
             steps: Vec::new(),
             mail: false,
             chat: false,
+            vault: Vault::Unlocked,
             last_window: false,
             fit: true,
             dir: PathBuf::from("."),
@@ -115,6 +155,17 @@ impl Default for Setup {
 enum Step {
     Click(String),
     Type(String),
+    /// Press a key that types nothing (an arrow key, Enter).
+    Press(Key),
+    /// Right-click the text that says it.
+    Menu(String),
+    /// Put this on the clipboard, and paste it.
+    Paste(protocol::Clipboard),
+    /// Leave the pointer over the text that says it, to show a hover look.
+    Hover(String),
+    /// Click the text that says it once the window has its final size, leaving
+    /// what that opens open.
+    Open(String),
 }
 
 impl Setup {
@@ -127,12 +178,58 @@ impl Setup {
             Some(Value::Array(items)) => Ok(items.clone()),
             Some(_) => Err(at(&format!("{key:?} is an array"))),
         };
+        let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let steps = list("steps")?
             .into_iter()
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
+                _ if v.get("paste").is_some() => {
+                    let mut clip = v["paste"].clone();
+                    let by_hash = |item: &mut Value| -> Result<(), String> {
+                        let Some(f) = item.get("file").and_then(Value::as_str).map(str::to_owned) else {
+                            return Ok(());
+                        };
+                        let bytes = std::fs::read(dir.join(&f)).map_err(|e| at(&format!("{f}: {e}")))?;
+                        item["blob"] = db::sha256::hex(&bytes).into();
+                        item.as_object_mut().map(|i| i.remove("file"));
+                        Ok(())
+                    };
+                    if let Some(i) = clip.get_mut("image") {
+                        by_hash(i)?;
+                    }
+                    if let Some(Value::Array(files)) = clip.get_mut("files") {
+                        files.iter_mut().try_for_each(by_hash)?;
+                    }
+                    let clip: protocol::Clipboard =
+                        serde_json::from_value(clip).map_err(|e| at(&format!("a paste: {e}")))?;
+                    clip.check().map_err(|e| at(&format!("a paste: {e}")))?;
+                    Ok(Step::Paste(clip))
+                }
                 (Value::String(s), _) => Ok(Step::Click(s.clone())),
                 (_, Some(t)) => Ok(Step::Type(t.to_owned())),
-                _ => Err(at(&"a step is text to click or {\"type\": \"...\"}")),
+                _ if v.get("key").and_then(Value::as_str).is_some() => {
+                    let name = v["key"].as_str().unwrap_or_default();
+                    let key = match name {
+                        "up" => Key::Up,
+                        "down" => Key::Down,
+                        "left" => Key::Left,
+                        "right" => Key::Right,
+                        "enter" => Key::Enter,
+                        "escape" => Key::Escape,
+                        "tab" => Key::Tab,
+                        _ => return Err(at(&format!("no key {name:?}: up, down, left, right, enter, escape or tab"))),
+                    };
+                    Ok(Step::Press(key))
+                }
+                _ if v.get("hover").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
+                }
+                _ if v.get("menu").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Menu(v["menu"].as_str().unwrap_or_default().to_owned()))
+                }
+                _ if v.get("open").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
+                }
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"menu\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -145,6 +242,12 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"chat\" is true or false")),
         };
+        let vault = match file.get("vault").map(Value::as_str) {
+            None | Some(Some("unlocked")) => Vault::Unlocked,
+            Some(Some("locked")) => Vault::Locked,
+            Some(Some("empty")) => Vault::Empty,
+            Some(_) => return Err(at(&"\"vault\" is \"unlocked\", \"locked\" or \"empty\"")),
+        };
         let last_window = match file.get("window").map(Value::as_str) {
             None | Some(Some("first")) => false,
             Some(Some("last")) => true,
@@ -155,15 +258,25 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"fit\" is true or false")),
         };
-        Ok(Setup {
-            docs: list("docs")?,
-            steps,
-            mail,
-            chat,
-            last_window,
-            fit,
-            dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
-        })
+        let wakeups = list("wakeups")?;
+        for w in &wakeups {
+            let ok = w.get("app").is_some_and(Value::is_string)
+                && w.get("key").is_some_and(Value::is_string)
+                && w.get("in").is_some_and(Value::is_i64);
+            if !ok {
+                return Err(at(&"a wakeup is {\"app\": \"...\", \"key\": \"...\", \"in\": ms}"));
+            }
+        }
+        let drive = list("drive")?
+            .into_iter()
+            .map(|f| match f.as_str().or_else(|| f["path"].as_str()) {
+                Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => {
+                    Ok((p.to_owned(), f["file"].as_str().map(str::to_owned)))
+                }
+                _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, chat, vault, last_window, fit, dir })
     }
 }
 
@@ -173,7 +286,7 @@ fn main() -> ExitCode {
         Ok(a) => a,
         Err(e) => {
             eprintln!(
-                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]"
+                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME] [--border PX]"
             );
             return ExitCode::from(2);
         }
@@ -196,7 +309,7 @@ fn main() -> ExitCode {
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut files = Vec::new();
-    let (mut scale, mut dark, mut setup, mut crop_to) = (1.0, false, None, None);
+    let (mut scale, mut dark, mut setup, mut crop_to, mut border) = (1.0, false, None, None, BORDER);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--scale" => {
@@ -215,37 +328,59 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--setup" => setup = Some(PathBuf::from(it.next().ok_or("--setup needs a file")?)),
             "--crop-to" => crop_to = Some(it.next().ok_or("--crop-to needs a node's debug name")?),
+            "--border" => {
+                border = it
+                    .next()
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .filter(|b| (0.0..=200.0).contains(b))
+                    .ok_or("--border needs a size in px, 0 to 200")?
+            }
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => files.push(PathBuf::from(a)),
         }
     }
     let [bundle, out] = <[PathBuf; 2]>::try_from(files).map_err(|_| "give a bundle and an output file")?;
-    Ok(Args { bundle, out, scale, dark, setup, crop_to })
+    Ok(Args { bundle, out, scale, dark, setup, crop_to, border })
 }
 
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let source =
-        std::fs::read_to_string(&args.bundle).map_err(|e| format!("{}: {e}", args.bundle.display()))?;
+    let program = app_host::runtime::Program::read(&args.bundle)?;
     // The app's clock stands still, so what it shows of the time (dates said
     // relative to today) is the same every time.
-    let source = format!(
+    let preamble = format!(
         "{{ const Real = Date; globalThis.Date = class extends Real {{ \
-           constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n{source}"
+           constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n"
     );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
+    for (file, holds) in &setup.drive {
+        let path = dir.join("drive").join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
+        let bytes = match holds {
+            Some(f) => {
+                let from = setup.dir.join(f);
+                std::fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?
+            }
+            None => Vec::new(),
+        };
+        std::fs::write(path, bytes)?;
+    }
     let socket = dir.join("bus.sock");
 
     // The broker and the services, on their own thread, all in the temporary
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, docs_dir, mail, chat) = (setup.docs, setup.dir, setup.mail, setup.chat);
+    let (docs, docs_dir, mail, chat, vault) = (setup.docs, setup.dir, setup.mail, setup.chat, setup.vault);
+    let wakeups = setup.wakeups;
+    // The images the app ships with, beside its bundle, as installing stores them.
+    let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir, mail, chat).await;
+            let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
+            let started = start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -270,13 +405,12 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     desktop.set_frame_stats(FRAMES);
 
     // The app, in app-host's runtime on its own thread.
-    let name = args.bundle.display().to_string();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         let ended = local.block_on(&rt, async move {
             let client = Client::connect(&socket).await.map_err(|e| e.to_string())?;
-            app_host::runtime::run(client, &name, &source).await
+            app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
         });
         log::info!("the app ended: {ended:?}");
     });
@@ -286,24 +420,37 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // and serve until it's quiet again.
     let started = Instant::now();
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    // A floating window (the assistant's) opens hidden until the launch key.
+    desktop.show_floating_windows();
+    serve_until_quiet(&mut desktop, &bridge, started)?;
+    let (mut hover, mut open) = (None, None);
     for step in &setup.steps {
         match step {
             Step::Click(label) => {
-                // The topmost text that says it (a dialog's, over what's behind it),
-                // waited for while the app keeps working: on a slow machine what's
-                // to click (a list from the database) can come after a quiet spell.
-                let deadline = Instant::now() + TIMEOUT;
-                let r = loop {
-                    let list = desktop.draw_list();
-                    if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label) {
-                        break t.rect;
-                    }
-                    if Instant::now() > deadline {
-                        return Err(format!("nothing says {label:?} to click").into());
-                    }
-                    serve_for(&mut desktop, &bridge, Duration::from_millis(50));
-                };
+                let r = find_text(&mut desktop, &bridge, label)?;
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+            }
+            Step::Menu(label) => {
+                let r = find_text(&mut desktop, &bridge, label)?;
+                let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                for input in [
+                    Input::MotionTo { x, y },
+                    Input::Secondary { pressed: true },
+                    Input::Secondary { pressed: false },
+                ] {
+                    bridge.send(desktop.input(input).1);
+                }
+            }
+            // Last of all, once the window has its final size.
+            Step::Hover(label) => hover = Some(label),
+            Step::Open(label) => open = Some(label),
+            Step::Press(key) => {
+                bridge.send(desktop.input(Input::Key { key: *key, mods: Mods::default() }).1);
+            }
+            Step::Paste(clip) => {
+                desktop.clipboard = clip.clone();
+                let cmd = Mods { logo: true, ..Mods::default() };
+                bridge.send(desktop.input(Input::Key { key: Key::Char('v'), mods: cmd }).1);
             }
             Step::Type(text) => {
                 for c in text.chars() {
@@ -325,14 +472,34 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if setup.fit {
         bridge.send(desktop.fit_window_to_content(window));
     }
+    // Drawn once, it restyles for the click (a list that had the focus loses
+    // it) and starts its fades, which then finish while it settles.
+    desktop.draw_list();
     serve_until_quiet(&mut desktop, &bridge, started)?;
-
-    // Render a screen big enough for the window and crop to it.
+    // A screen big enough for the window, before any hover: the pointer stays
+    // on the screen, so text below its first size couldn't be hovered.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-    let (sw, sh) = (w.max(r.x + r.w + BORDER), h.max(r.y + r.h + BORDER));
+    let border = args.border;
+    let (sw, sh) = (w.max(r.x + r.w + border), h.max(r.y + r.h + border));
     desktop.scene.apply_all(demo::resize(sw, sh));
     desktop.set_screen(sw, sh);
+    if let Some(label) = open {
+        let r = find_text(&mut desktop, &bridge, label)?;
+        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+        desktop.draw_list();
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
+    if let Some(label) = hover {
+        let r = find_text(&mut desktop, &bridge, label)?;
+        bridge.send(desktop.input(Input::MotionTo { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }).1);
+        // Drawn once, it restyles for the hover and starts its fades, which
+        // then finish while it settles.
+        desktop.draw_list();
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
+
+    // Render that screen and crop to the window.
     let img = headless::render(&desktop.draw_list(), sw as u32, sh as u32, args.scale)?;
     let s = args.scale;
     if let Some(name) = &args.crop_to {
@@ -345,28 +512,37 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         img.crop(Rect { x: c.x * s, y: c.y * s, w: c.w * s, h: c.h * s }).save_png(&args.out)?;
         return Ok(());
     }
-    let around = Rect {
-        x: (r.x - BORDER) * s,
-        y: (r.y - BORDER) * s,
-        w: (r.w + 2.0 * BORDER) * s,
-        h: (r.h + 2.0 * BORDER) * s,
-    };
+    // As much of `border` round it as the screen has.
+    let (x0, y0) = ((r.x - border).max(0.0), (r.y - border).max(0.0));
+    let around =
+        Rect { x: x0 * s, y: y0 * s, w: (r.x + r.w + border - x0) * s, h: (r.y + r.h + border - y0) * s };
     img.crop(around).save_png(&args.out)?;
     Ok(())
 }
 
+/// What the services start holding, from the setup file (see [`Setup`]).
+struct Seeds<'a> {
+    /// The database's documents.
+    docs: &'a [Value],
+    /// Where their `{"file": ...}` blobs are.
+    docs_dir: &'a Path,
+    /// schedd's wakeups.
+    wakeups: &'a [Value],
+}
+
 /// Start the broker on `socket` and the services, with their files in `dir`
-/// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
-/// in `docs_dir`), with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the calling
-/// runtime's local set.
+/// and holding `seeds`, and with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the
+/// calling runtime's local set.
 async fn start_services(
     socket: &Path,
     dir: &Path,
-    docs: &[Value],
-    docs_dir: &Path,
+    seeds: Seeds<'_>,
+    assets: &Path,
     mail: bool,
     chat: bool,
+    vault: Vault,
 ) -> Result<(), String> {
+    let Seeds { docs, docs_dir, wakeups } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
@@ -379,6 +555,7 @@ async fn start_services(
     let config = dbd::Config::beside(&db_path);
     let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
     seed(&mut store, &config.blobs, docs, docs_dir)?;
+    store_assets(&mut store, &config.blobs, assets)?;
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
     let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
@@ -387,17 +564,56 @@ async fn start_services(
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
     tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
+    tokio::spawn(serve_computers(claim(protocol::computers::SERVICE).await?));
+    tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
-    // Speech: both voices "installed" (empty files where speechd looks), each
-    // utterance a moment's silence that says it took as long as Piper on a Pi 4.
+    // Offline wikis: the demo archive, its articles made into trees here.
+    let zim_dir =
+        std::env::var_os("APPSHOT_ZIM_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| dir.join("zim"));
+    if std::env::var_os("APPSHOT_ZIM_DIR").is_none() {
+        zimd::fake::write_demo(&zim_dir).map_err(|e| e.to_string())?;
+    }
+    let tree: zimd::Tree =
+        std::sync::Arc::new(|html| serde_json::to_value(zimd::worker::work(html)).map_err(|e| e.to_string()));
+    tokio::task::spawn_local(zimd::serve(
+        claim(protocol::zim::SERVICE).await?,
+        zimd::Zimd::new(zim_dir, tree),
+    ));
+    // Simple web pages: one made-up site, its pages made into trees here. With
+    // APPSHOT_WEBLITE_BIN (a folder with net-fetch and weblite-worker), the real web.
+    let web: weblited::Fetcher = match std::env::var_os("APPSHOT_WEBLITE_BIN") {
+        Some(bin) => std::sync::Arc::new(fetch::helper::NetFetch {
+            program: Path::new(&bin).join("net-fetch"),
+            sandboxed: false,
+        }),
+        None => std::sync::Arc::new(weblited::fake::Site),
+    };
+    let web_lite =
+        weblited::Weblited::new(web, std::sync::Arc::new(|job, body| Ok(weblited::worker::work(job, body))));
+    tokio::task::spawn_local(weblited::serve(claim(protocol::weblite::SERVICE).await?, web_lite));
+    // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
+    let sched = schedd::Config { now: std::rc::Rc::new(|| NOW), ..Default::default() };
+    let mut sched_store = schedd::Store::in_memory();
+    for w in wakeups {
+        let (app, key) = (w["app"].as_str().unwrap_or_default(), w["key"].as_str().unwrap_or_default());
+        let at = NOW + w["in"].as_i64().unwrap_or_default();
+        sched_store.set(app, key, at, w.get("note").cloned().unwrap_or_default()).map_err(|r| r.message())?;
+    }
+    tokio::task::spawn_local(schedd::serve(claim(protocol::sched::SERVICE).await?, sched_store, sched));
+    // Speech: both voices and the recognizers "installed" (empty files where
+    // speechd looks), each utterance a moment's silence that says it took as
+    // long as Piper on a Pi 4, and each listen hearing the sample clip's words
+    // as fast as Moonshine v2 tiny on a Pi 4.
     let voices = dir.join("voices");
-    for v in speechd::voices::VOICES {
-        for f in v.files(&voices) {
-            std::fs::create_dir_all(f.parent().expect("in the voices directory"))
-                .map_err(|e| e.to_string())?;
-            std::fs::write(&f, b"").map_err(|e| e.to_string())?;
-        }
+    let files = speechd::voices::VOICES
+        .iter()
+        .flat_map(|v| v.files(&voices))
+        .chain(speechd::listen::RECOGNIZERS.iter().flat_map(|r| r.files(&voices)))
+        .chain(speechd::listen::CLIPS.iter().map(|c| c.path(&voices)));
+    for f in files {
+        std::fs::create_dir_all(f.parent().expect("in the voices directory")).map_err(|e| e.to_string())?;
+        std::fs::write(&f, b"").map_err(|e| e.to_string())?;
     }
     let silence = dir.join("speech.wav");
     speechd::synth::write_silence(&silence, 22_050, 0.2).map_err(|e| e.to_string())?;
@@ -408,26 +624,40 @@ async fn start_services(
         generate: 5.81,
         audio: 9.31,
     };
+    let listener = speechd::listen::FakeListener {
+        text: "Ask not what your country can do for you. Ask what you can do for your country.".into(),
+        delay: Duration::from_millis(50),
+        total: 2.12,
+        decode: 0.69,
+        audio: 3.85,
+    };
     let speech_bus = claim(protocol::speech::SERVICE).await?;
     let speech = speechd::Speechd::new(
         voices,
         std::sync::Arc::new(synth),
+        std::sync::Arc::new(listener),
         speechd::AudiodPlayer { bus: speech_bus.clone() },
     );
     tokio::task::spawn_local(speechd::serve(speech_bus, speech));
     let social: std::sync::Arc<dyn sociald::http::Http> = std::sync::Arc::new(sociald::fake::Fake::default());
     tokio::task::spawn_local(sociald::serve(claim(protocol::social::SERVICE).await?, social, true));
-    let network = netd::Backend::Fake(Default::default());
+    // The app connects without an identity here, so it's let in as the Passwords app.
+    let passwords = passwordsd::Service::for_screenshots(sample_vault(vault)?);
+    tokio::task::spawn_local(passwordsd::serve(claim(protocol::passwords::SERVICE).await?, passwords));
+    let network = netd::Backend::Fake(netd::fake::Fake::at_home());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {
         mounts: dir.join("mounts"),
-        // A folder that isn't there: a drive with no size, the same everywhere.
-        drives: drives::Drives::Dir(dir.join("no-drive")),
+        // A folder that's there only when the setup puts files on the drive.
+        drives: drives::Drives::Dir(dir.join("drive")),
         dir_root: None,
         reader: dir.join("no-reader"),
         zone: importd::photo::Zone::Fixed(0),
+        covers: None,
+        archive: None,
+        cover_pause: std::time::Duration::ZERO,
     };
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
@@ -448,6 +678,7 @@ async fn start_services(
             maild::html::set_worker(worker);
         }
         let fake = maild::fake::Fake::sample();
+        fake.deliver_sample_invite();
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
@@ -481,6 +712,19 @@ fn shell(home: &Path) -> Result<Vec<String>, String> {
 
 /// Create the setup's `docs` in `store`, in order, with their blobs in
 /// `blobs` (see [`Setup`]).
+/// Store each of the app's asset files (`assets`, its `assets` folder) as a
+/// blob, as installing it does, so its images show: the SDK's `asset(name)`
+/// names them by hash.
+fn store_assets(store: &mut db::Store, blobs: &Path, assets: &Path) -> Result<(), String> {
+    let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
+    for (_, path) in app_host::install::asset_files(assets)? {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (hash, size) = blobs.write(&mut bytes.as_slice(), u64::MAX).map_err(|e| e.to_string())?;
+        store.add_blob(&hash, size).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> Result<(), String> {
     let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
     let mut ids: HashMap<String, String> = HashMap::new();
@@ -560,6 +804,60 @@ fn settle(store: &db::Store, id: &str, new: &str, at: i64) -> rusqlite::Result<(
 /// Stand in for sysmond: every `watch` gets a minute of the pretend device's
 /// samples a second apart, at once, and stays open; a `sample` gets the last.
 /// sysmond's own readings follow the clock, so they'd differ from run to run.
+/// A password vault of made-up logins, changed and used at fixed times before
+/// [`NOW`], in the state `how` asks for.
+fn sample_vault(how: Vault) -> Result<passwordsd::Vault, String> {
+    let mut v = passwordsd::Vault::open_in_memory(passwordsd::Kdf::TEST).map_err(|e| e.to_string())?;
+    if how == Vault::Empty {
+        return Ok(v);
+    }
+    v.setup("app-shot passphrase").map_err(|e| e.to_string())?;
+    let day = 86_400_000;
+    let logins = [
+        ("Bluesky", &["https://bsky.app"][..], "rosa.example.com", "tidal-ferns-40-quiet", "", 2, Some(0)),
+        (
+            "Google",
+            &["https://accounts.google.com"][..],
+            "rosa@example.com",
+            "Kx7#pWq2!vLm9zRt",
+            "Recovery codes are in the safe.",
+            40,
+            Some(1),
+        ),
+        ("GitHub", &["https://github.com"][..], "rosamendes", "orbit-lantern-cobalt-88", "", 12, Some(5)),
+        ("Library card", &[][..], "29900 1234 5678", "4417", "Lisbon city libraries.", 200, None),
+        ("Jellyfin", &["http://192.168.1.20:8096"][..], "rosa", "popcorn-sunday", "", 90, Some(3)),
+        (
+            "Wikipedia",
+            &["https://en.wikipedia.org", "https://www.wikipedia.org"][..],
+            "RosaM",
+            "mosaic-river-1907",
+            "",
+            300,
+            Some(60),
+        ),
+    ];
+    for (i, (title, origins, username, password, notes, changed, used)) in logins.into_iter().enumerate() {
+        let entry = protocol::passwords::SavedLogin {
+            id: format!("0000000000000000000000000000000{}", i + 1),
+            title: title.into(),
+            origins: origins.iter().map(|o| o.to_string()).collect(),
+            username: username.into(),
+            password: password.into(),
+            notes: notes.into(),
+            otp: None,
+            created: NOW - (changed + 30) * day,
+            modified: NOW - changed * day,
+            last_used: used.map(|d| NOW - d * day),
+        };
+        v.save(&entry).map_err(|e| e.to_string())?;
+    }
+    if how == Vault::Locked {
+        v.lock();
+    }
+    Ok(v)
+}
+
 async fn serve_sysmon(bus: Client) {
     use protocol::sysmon::{SampleParams, method};
     let Some(mut requests) = bus.take_requests() else { return };
@@ -697,14 +995,167 @@ async fn serve_session(bus: Client) {
 
 /// A stand-in backupd: no drive, offsite backup set up with a backup done this
 /// morning, and to-dos syncing. It answers `status` and `watch`, and nothing else.
+/// A stand-in remoted: the same key, two servers and one folder every time,
+/// with the second seeded document's file in conflict and the rest saved, so
+/// pictures of Settings' Servers and the Editor's remote files don't change
+/// from run to run.
+async fn serve_remote(bus: Client) {
+    use protocol::remote::{RemoteKeyResult, RemoteServer, RemoteServersResult, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let server = |id: &str, name: &str, host: &str, port: u16, user: &str, fingerprint: &str| RemoteServer {
+        id: id.into(),
+        name: name.into(),
+        host: host.into(),
+        port,
+        user: user.into(),
+        host_key: String::new(),
+        fingerprint: fingerprint.into(),
+    };
+    // A server added here (josh.earth) doesn't take the device's key until
+    // it's signed in to with a password.
+    let added = server(
+        "c3",
+        "josh.earth",
+        "josh.earth",
+        22,
+        "josh",
+        "SHA256:4hiJ4uqKG8Taqhhx73WqRnKAP/7nZK80BQ32XiisL/E",
+    );
+    let (mut signed_in, mut servers) = (
+        false,
+        RemoteServersResult {
+            servers: vec![
+                server(
+                    "a1",
+                    "Home server",
+                    "nas.local",
+                    22,
+                    "josh",
+                    "SHA256:q3m0kF2xY9oV7tLr8bN1cZ5wHs4dE6gJ0aPiUe7fK2c",
+                ),
+                server(
+                    "b2",
+                    "Web box",
+                    "web.example.com",
+                    2222,
+                    "deploy",
+                    "SHA256:Zt8nW1pQ4sX7vB2mR6yH9cL3kF5jD0gA8eUoI1wN4qE",
+                ),
+            ],
+        },
+    );
+    let key = RemoteKeyResult {
+        public_key:
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s idealos".into(),
+    };
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        // A document's writing state: the second seeded document's file changed
+        // on the server too, and every other one is saved.
+        if method == method::STATUS && stream {
+            let doc = params.get("doc").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let state = if doc.ends_with("000000000002") { "conflict" } else { "saved" };
+            let _ = bus.stream(id, serde_json::json!({"state": state})).await;
+            continue;
+        }
+        let answer = match method.as_str() {
+            method::KEY => Ok(serde_json::to_value(&key).expect("serializes")),
+            method::ADD => {
+                if !servers.servers.contains(&added) {
+                    servers.servers.push(added.clone());
+                }
+                Ok(serde_json::to_value(&added).expect("serializes"))
+            }
+            method::LIST
+                if params.get("server").and_then(serde_json::Value::as_str) == Some("c3") && !signed_in =>
+            {
+                Err(protocol::bus::BusError {
+                    code: protocol::remote::code::AUTH_FAILED.into(),
+                    message: "josh.earth:22 doesn't accept this device's key for josh yet".into(),
+                })
+            }
+            method::SIGN_IN => {
+                signed_in = true;
+                Ok(serde_json::json!({"key_added": true}))
+            }
+            // The home folder, and the same few files in any folder inside it.
+            method::LIST => {
+                let path = params.get("path").and_then(serde_json::Value::as_str);
+                let home = if params.get("server").and_then(serde_json::Value::as_str) == Some("b2") {
+                    "/home/deploy"
+                } else {
+                    "/home/josh"
+                };
+                let entries = match path {
+                    Some(p) if p != home => serde_json::json!([
+                        {"name": "index.html", "size": 5120, "mtime": SEEDED / 1000},
+                        {"name": "site.css", "size": 2048, "mtime": SEEDED / 1000},
+                    ]),
+                    _ => serde_json::json!([
+                        {"name": "site", "dir": true, "mtime": SEEDED / 1000},
+                        {"name": "scripts", "dir": true, "mtime": SEEDED / 1000},
+                        {"name": ".profile", "size": 807, "mtime": SEEDED / 1000},
+                        {"name": "deploy.sh", "size": 1460, "mtime": SEEDED / 1000},
+                        {"name": "nginx.conf", "size": 3172, "mtime": SEEDED / 1000},
+                        {"name": "README.md", "size": 2210, "mtime": SEEDED / 1000},
+                    ]),
+                };
+                Ok(serde_json::json!({"path": path.unwrap_or(home), "entries": entries}))
+            }
+            method::THEIRS => Ok(serde_json::json!({"text": "body { margin: 0; }\n"})),
+            method::RESOLVE => Ok(serde_json::json!({})),
+            method::SERVERS => Ok(serde_json::to_value(&servers).expect("serializes")),
+            method::PROBE => Ok(serde_json::json!({
+                "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0nV3tR7wY2zB5mC8hJ1fK4dE6aU9oL3sX7pQ2kN5r",
+                "fingerprint": "SHA256:Hn4wE8tY2pL6vR0sK9mZ3cB7xJ1fD5gA2qUoI8eW6kT",
+            })),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in remote has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
+    }
+}
+
+/// A stand-in computersd: on, with one computer allowed and one waiting.
+async fn serve_computers(bus: Client) {
+    use protocol::computers::{ComputersStatus, LendingComputer, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let computer = |key: &str, name: &str, allowed| LendingComputer {
+        key: key.into(),
+        name: name.into(),
+        allowed,
+        controlling: false,
+        seen: NOW - 60_000,
+    };
+    let status = ComputersStatus {
+        on: true,
+        problem: None,
+        computers: vec![computer("a1", "Studio Mac", true), computer("b2", "MacBook Air", false)],
+    };
+    let value = serde_json::to_value(&status).expect("serializes");
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, stream, .. } = incoming else { continue };
+        if method == method::WATCH && stream {
+            let _ = bus.stream(id, value.clone()).await;
+        } else {
+            let _ = bus.respond(id, Ok(value.clone())).await;
+        }
+    }
+}
+
 async fn serve_backup(bus: Client) {
-    use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteStatus, SyncRun, SyncStatus, method};
+    use protocol::backup::{
+        BackupPlace, BackupStatus, OffsiteBackedUp, OffsiteStatus, Place, SyncRun, SyncStatus, method,
+    };
     let Some(mut requests) = bus.take_requests() else { return };
     let status = BackupStatus {
         drives: Vec::new(),
         busy: None,
         error: None,
         offsite: OffsiteStatus {
+            resets_passwords: true,
             set_up: true,
             server: Some("https://backup.example.com".into()),
             leave_out_mail: true,
@@ -722,15 +1173,32 @@ async fn serve_backup(bus: Client) {
                 objects_uploaded: 3,
             }),
             busy: None,
+            testing: None,
+            last_test: None,
             error: None,
         },
         sync: SyncStatus {
             on: true,
-            types: vec!["Todo".into()],
+            types: ["Todo", "Project", "Area", "TextDocument"].map(String::from).to_vec(),
             last: Some(SyncRun { at: NOW - 60_000, sent: 2, received: 5, changed: 3, skipped: 0 }),
             busy: false,
             error: None,
         },
+        went_back: None,
+        places: vec![
+            BackupPlace {
+                place: Place::Drive,
+                good: Some(NOW - 2 * 86_400_000),
+                restored: None,
+                problem: None,
+            },
+            BackupPlace {
+                place: Place::Server,
+                good: Some(SEEDED),
+                restored: Some(NOW - 3 * 86_400_000),
+                problem: None,
+            },
+        ],
     };
     let value = serde_json::to_value(&status).expect("serializes");
     while let Some(incoming) = requests.next().await {
@@ -775,6 +1243,23 @@ fn serve_for(desktop: &mut Desktop, bridge: &bus::Bridge, time: Duration) {
     }
 }
 
+/// Where the topmost text that says `label` is (a dialog's, over what's behind
+/// it), waited for while the app keeps working: on a slow machine it (a list
+/// from the database) can come after a quiet spell.
+fn find_text(desktop: &mut Desktop, bridge: &bus::Bridge, label: &str) -> Result<Rect, String> {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let list = desktop.draw_list();
+        if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| t.text == label) {
+            return Ok(t.rect);
+        }
+        if Instant::now() > deadline {
+            return Err(format!("nothing says {label:?}"));
+        }
+        serve_for(desktop, bridge, Duration::from_millis(50));
+    }
+}
+
 /// Click at (`x`, `y`) on the desktop.
 fn click(desktop: &mut Desktop, bridge: &bus::Bridge, x: f32, y: f32) {
     for input in [Input::MotionTo { x, y }, Input::Button { pressed: true }, Input::Button { pressed: false }]
@@ -786,6 +1271,11 @@ fn click(desktop: &mut Desktop, bridge: &bus::Bridge, x: f32, y: f32) {
 /// Serve the app until its window is open and nothing has happened for
 /// [`SETTLE`].
 fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Instant) -> Result<(), String> {
+    // The real web takes longer to answer than the stand-ins do.
+    let (settle, timeout) = match std::env::var_os("APPSHOT_WEBLITE_BIN") {
+        Some(_) => (Duration::from_secs(3), 3 * TIMEOUT),
+        None => (SETTLE, TIMEOUT),
+    };
     let mut last = Instant::now();
     loop {
         let calls: Vec<_> = bridge.calls().collect();
@@ -797,11 +1287,11 @@ fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Insta
         }
         desktop.tick(Instant::now());
         // Images still decoding would show as placeholders.
-        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE && !desktop.decoding_images() {
+        if !desktop.apps.is_empty() && last.elapsed() >= settle && !desktop.decoding_images() {
             return Ok(());
         }
-        if started.elapsed() > TIMEOUT {
-            return Err(format!("no window from the app in {TIMEOUT:?}"));
+        if started.elapsed() > timeout {
+            return Err(format!("no window from the app in {timeout:?}"));
         }
         std::thread::sleep(Duration::from_millis(5));
     }

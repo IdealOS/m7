@@ -30,7 +30,7 @@ use protocol::bus::{Message, TAP_TOPIC, encode_frame};
 use protocol::unix::MAX_FDS_PER_SEND;
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::{AbortHandle, JoinSet};
 
 use crate::router::{Action, ConnId, Event, Policy, Router, Trust};
@@ -133,7 +133,9 @@ pub async fn serve(
     }
 }
 
-/// Start a connection's reader and writer tasks and register it with the router.
+/// Start a connection's reader and writer tasks and register it with the router,
+/// which hears of the connection before anything read from it: it drops messages
+/// from connections it doesn't know, unanswered.
 async fn start(
     conn: ConnId,
     trust: Trust,
@@ -145,10 +147,19 @@ async fn start(
     let (read, write) = stream.into_split();
     let (frames, queue) = mpsc::channel(OUTBOX_FRAMES);
     let queued = Arc::new(Queued::default());
-    let reader = tasks.spawn(read_frames(conn, FrameReader::new(read), tx.clone()));
+    let (opened, registered) = oneshot::channel();
+    let input = tx.clone();
+    let reader = tasks.spawn(async move {
+        // On another thread, this could run before the `send` below.
+        if registered.await.is_ok() {
+            read_frames(conn, FrameReader::new(read), input).await;
+        }
+    });
     tasks.spawn(write_frames(conn, write, queue, queued.clone(), tx.clone()));
     let outbox = Outbox { frames, queued, reader };
-    let _ = tx.send(Input::Opened { conn, trust, outbox, adopted_for }).await;
+    if tx.send(Input::Opened { conn, trust, outbox, adopted_for }).await.is_ok() {
+        let _ = opened.send(());
+    }
 }
 
 async fn read_frames(conn: ConnId, mut reader: FrameReader, tx: mpsc::Sender<Input>) {
@@ -362,5 +373,35 @@ fn deliver(
             log::warn!("bus: dropping connection {conn}: it stopped reading (its queue is full)");
             events.push_back(Event::Closed { conn });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::task::coop;
+
+    /// A connection's reader runs as soon as the task opening it gives way: on
+    /// another thread at any time, and on this one when that task has used up its
+    /// turn, as here. The router must have heard of the connection by then, or it
+    /// drops what was read, and whoever sent it waits forever.
+    #[tokio::test]
+    async fn the_router_hears_of_a_connection_before_anything_read_from_it() {
+        let (tx, mut rx) = mpsc::channel(8);
+        let opening = tokio::spawn(async move {
+            let (client, broker) = UnixStream::pair().unwrap();
+            let hello = encode_frame(&Message::request(1, "bus", "hello", serde_json::Value::Null)).unwrap();
+            assert_eq!(client.try_write(&hello).unwrap(), hello.len());
+            broker.readable().await.unwrap();
+            while coop::has_budget_remaining() {
+                coop::consume_budget().await;
+            }
+            let mut tasks = JoinSet::new();
+            start(1, Trust::System, broker, None, &tx, &mut tasks).await;
+            (client, tasks)
+        });
+        assert!(matches!(rx.recv().await, Some(Input::Opened { conn: 1, .. })));
+        assert!(matches!(rx.recv().await, Some(Input::Message { conn: 1, .. })));
+        opening.await.unwrap();
     }
 }

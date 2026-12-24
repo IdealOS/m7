@@ -2,7 +2,9 @@
 // distance field. One instance per rect; four vertices per instance as a strip.
 // A rect's fill can be a linear or radial gradient through up to eight colours,
 // blended in premultiplied sRGB as CSS does. (A full-screen linear one is drawn by
-// backdrop.wgsl instead, much more cheaply.)
+// backdrop.wgsl instead, much more cheaply.) A gradient's fill can have grain over
+// it (noise.wgsl's, which the renderer puts before this file); a flat colour with
+// grain is drawn as a gradient of one colour.
 //
 // Three pipelines share this file, each with its own instance layout: vs_plain/
 // fs_plain for a single colour, which is nearly every quad, vs_main/fs_main
@@ -55,35 +57,41 @@ struct Instance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) color: vec4<f32>,        // linear rgba
     @location(2) border_color: vec4<f32>, // linear rgba
-    @location(3) params: vec4<f32>,       // radius, border width, blur (a shadow), unused
+    @location(3) params: vec4<f32>,       // radius, border width (-1: an inset shadow), blur (a shadow), unused
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
 };
 
-// A gradient quad, as the vertex shader reads it: the first five of its fifteen
-// vec4s. The fragment shader reads the rest, its colours and stops, from the
+// A gradient quad, as the vertex shader reads it: the first five of its
+// twenty-six vec4s. The fragment shader reads the rest, its colours and stops, from the
 // instance buffer (Gradient, below).
 struct GradientInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) border_color: vec4<f32>, // linear rgba
-    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear, 2 radial, +2 repeating)
+    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (KIND_* in render.rs)
     @location(3) clip: vec4<f32>,         // x, y, w, h (physical px)
     // Linear: direction x, y, length (px), unused. Radial: centre x, y from the
-    // rect's top left, radii x, y (px).
+    // rect's top left, radii x, y (px). Conic: centre x, y, where its turn starts
+    // (radians clockwise from straight up), unused.
     @location(4) line: vec4<f32>,
 };
 
 // A gradient quad whole, as the instance buffer holds it: GradientInstance, then
 // its colours, premultiplied sRGB (past its last, the last again; with no
 // gradient, its colour is the first), then where along it each colour is: 0 at
-// its start, 1 at its end, maybe past.
+// its start, 1 at its end, maybe past; then its effects: how much grain (0 to 1)
+// goes over its fill, and nothing yet.
 struct Gradient {
     rect: vec4<f32>,
     border_color: vec4<f32>,
     params: vec4<f32>,
     clip: vec4<f32>,
     line: vec4<f32>,
-    colors: array<vec4<f32>, 8>,
-    stops: array<vec4<f32>, 2>,
+    colors: array<vec4<f32>, 16>,
+    stops: array<vec4<f32>, 4>,
+    effects: vec4<f32>,
+    // Each corner's radii (across, down; physical px): top left and top right,
+    // then bottom right and bottom left. Read only where effects.y is 1.
+    corners: array<vec4<f32>, 2>,
 };
 
 @group(1) @binding(0) var<storage, read> gradients: array<Gradient>;
@@ -141,7 +149,19 @@ fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 // rect already reaches that far out, so the falloff ends at its edge. There's no
 // border. This is an approximation of a Gaussian blur of the shape (smoothstep of
 // the distance), which is close for a rounded box and needs no blur pass.
+//
+// A border width of -1 makes an inset shadow (see inset_shadow).
 fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
+    if (params.y < 0.0) {
+        return inset_shadow(local, size, fill, border_color.xyz, params);
+    }
+    return shade_outside(local, size, fill, border_color, params);
+}
+
+// shade() for a quad that's no inset shadow. Its own function for fs_main,
+// whose gradients are never inset shadows: with inset_shadow()'s code, the
+// Pi's GPU ran that shader on half the threads.
+fn shade_outside(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
     let blur = params.z;
     if (blur > 0.0) {
         let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
@@ -169,6 +189,30 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
         color = mix(border_color, color, inner);
     }
     return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// An inset shadow, as CSS draws one: inside the rect (a padding box), clipped to
+// its rounded shape, `fill` everywhere but a clear middle, which is the rect's
+// shape shrunk by the spread and moved by the offset (`inner`: x, y, spread). The
+// middle's edge fades over the blur either side of it, as an outer shadow's does,
+// or is a pixel wide with no blur. The rect's own edge is anti-aliased.
+fn inset_shadow(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, inner: vec3<f32>, params: vec3<f32>) -> vec4<f32> {
+    let half = size * 0.5;
+    let p = local - half;
+    let radius = min(corner_radius(params.x, p), min(half.x, half.y));
+    let coverage = clamp(0.5 - sd_round_box(p, half, radius) * globals.aa, 0.0, 1.0);
+    let middle = max(half - vec2<f32>(inner.z), vec2<f32>(0.0));
+    let q = p - inner.xy;
+    let r = min(max(corner_radius(params.x, q) - inner.z, 0.0), min(middle.x, middle.y));
+    let d = sd_round_box(q, middle, r);
+    let blur = params.z;
+    var shadow: f32;
+    if (blur > 0.0) {
+        shadow = smoothstep(-blur, blur, d);
+    } else {
+        shadow = clamp(0.5 + d * globals.aa, 0.0, 1.0);
+    }
+    return vec4<f32>(fill.rgb, fill.a * shadow * coverage);
 }
 
 // --- A single colour --------------------------------------------------------------
@@ -210,120 +254,104 @@ fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
 
 struct VOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) @interpolate(flat, either) rect: vec4<f32>,
-    // As GradientInstance's.
-    @location(1) @interpolate(flat, either) line: vec4<f32>,
-    // Radius, border width, blur, and the kind of gradient.
-    @location(2) @interpolate(flat, either) params: vec4<f32>,
-    // Which instance it is, in `gradients`. Only these few values are passed on:
-    // the Pi 4 loads every one at the start of the fragment shader and keeps it,
-    // and with all fifteen vec4s it had too few registers left to run four
-    // threads. The colours and stops are read when needed, and only the two
-    // colours a pixel blends.
-    @location(3) @interpolate(flat, either) instance: u32,
+    // Which instance it is, in `gradients`: the only value passed on. The Pi 4
+    // loads every varying at the start of the fragment shader and keeps it in a
+    // register throughout; with the rect, line and params passed too, fs_main had
+    // too few left for four threads (#374). They're read from `gradients` instead,
+    // as are the colours and stops, and only the two colours a pixel blends.
+    @location(0) @interpolate(flat, either) instance: u32,
 };
+
+// What the gradient fragment shaders work from: the instance's rect, line and
+// params, read from `gradients`.
+struct GIn {
+    pos: vec4<f32>,
+    rect: vec4<f32>,
+    line: vec4<f32>,
+    params: vec4<f32>,
+    instance: u32,
+};
+
+fn gin(v: VOut) -> GIn {
+    return GIn(v.pos, gradients[v.instance].rect, gradients[v.instance].line, gradients[v.instance].params, v.instance);
+}
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: GradientInstance) -> VOut {
     var out: VOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
-    out.rect = inst.rect;
-    out.line = inst.line;
-    out.params = inst.params;
     out.instance = ii;
     return out;
 }
 
-// Interleaved gradient noise: a fixed pattern in [0, 1) by screen pixel, so a
-// partial frame redraws the very same pixels a full one would.
-fn noise(p: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+// Stop `k` of gradient quad `n`'s stops, and of border quad `n`'s fill and border.
+fn gstop(n: u32, k: u32) -> f32 {
+    return gradients[n].stops[k >> 2u][k & 3u];
 }
 
-// How far along a gradient of `kind` (1 linear, 2 radial) with `line` (as
-// GradientInstance's) a pixel `local` from the top left of a rect `size` across
-// is: 0 at its start, 1 at its end.
-fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
-    if (shape_of(kind) > 1.5) {
-        // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
-        // CSS, a ring too small to see, so all of it is past the last stop.
-        return length((local - line.xy) / max(line.zw, vec2<f32>(1e-6)));
+fn fstop(n: u32, k: u32) -> f32 {
+    return borders[n].stops[k >> 2u][k & 3u];
+}
+
+fn bstop(n: u32, k: u32) -> f32 {
+    return borders[n].border_stops[k >> 2u][k & 3u];
+}
+
+fn gsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, gstop(n, i), gstop(n, i + 1u));
+}
+
+fn fsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, fstop(n, i), fstop(n, i + 1u));
+}
+
+fn bsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, bstop(n, i), bstop(n, i + 1u));
+}
+
+// Grain of `amount` over a quad at `rect` at fragment `pos`, in sRGB (see
+// noise.wgsl's grain_srgb). It's keyed to where the pixel is in the quad, from
+// its corner rounded to a whole pixel, not to where it is on the frame, so the
+// grain moves with the quad: a window dragged across the screen carries its
+// grain along rather than sliding over it. Within a transformed group, it's
+// where the pixel is before the transform.
+fn quad_grain(pos: vec4<f32>, rect: vec4<f32>, amount: f32) -> f32 {
+    if (amount <= 0.0) {
+        return 0.0;
     }
-    if (line.z > 0.0) {
-        return dot(local - size * 0.5, line.xy) / line.z + 0.5;
-    }
-    return 0.0;
-}
-
-// A kind's shape (1 linear, 2 radial) without its repeating: 3 is a repeating
-// linear gradient, 4 a repeating radial one (KIND_REPEATING in render.rs).
-fn shape_of(kind: f32) -> f32 {
-    return select(kind, kind - 2.0, kind > 2.5);
-}
-
-// `t` along a gradient of `kind` whose stops run from `first` to `last`: for a
-// repeating one, brought within that run, as it tiles the line; otherwise as is.
-// A run of no length doesn't repeat.
-fn repeated(t: f32, kind: f32, first: f32, last: f32) -> f32 {
-    let run = last - first;
-    if (kind < 2.5 || run <= 1e-6) {
-        return t;
-    }
-    let u = t - first;
-    return first + u - floor(u / run) * run;
-}
-
-// How far `t` is from stop `a` to stop `b`, 0 to 1. Two stops at the same place
-// make a hard edge: past it is all the way.
-fn between(t: f32, a: f32, b: f32) -> f32 {
-    return clamp((t - a) / max(b - a, 1e-6), 0.0, 1.0);
-}
-
-// Which of a gradient's seven segments `t` is in, given its stops `sa` and `sb`:
-// the last stop from the second on that it's past, or else the first segment.
-// Stops past the last repeat it, so they're never past. Its result is the
-// segment's index, 0 to 6, with the stops either end. Only that segment's two
-// colours are then blended, so a pixel costs one blend and one division, not
-// seven; the colour is exactly the one blending every segment in turn and keeping
-// the last it's past would give.
-struct Segment {
-    i: u32,
-    a: f32,
-    b: f32,
-};
-
-fn segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
-    var s = Segment(0u, sa.x, sa.y);
-    if (t > sa.y) { s = Segment(1u, sa.y, sa.z); }
-    if (t > sa.z) { s = Segment(2u, sa.z, sa.w); }
-    if (t > sa.w) { s = Segment(3u, sa.w, sb.x); }
-    if (t > sb.x) { s = Segment(4u, sb.x, sb.y); }
-    if (t > sb.y) { s = Segment(5u, sb.y, sb.z); }
-    if (t > sb.z) { s = Segment(6u, sb.z, sb.w); }
-    return s;
-}
-
-// sRGB to linear light, exactly. (The usual three-term polynomial is a few 8-bit
-// steps out in dark colours, which shows next to the same colour drawn plain.)
-fn to_linear(s: vec3<f32>) -> vec3<f32> {
-    let c = clamp(s, vec3<f32>(0.0), vec3<f32>(1.0));
-    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+    return grain_srgb(quad_pos(pos) - round(rect.xy), amount);
 }
 
 // The fill at this pixel, linear and not premultiplied, as shade() takes it. A
 // gradient blends the two colours either side of it, premultiplied sRGB as in CSS:
 // before the first stop is the first colour, past the last the last. It is then
 // dithered by up to half a step of the 8-bit target, which hides the bands a
-// smooth gradient otherwise shows; the target is sRGB, so the noise goes on before
-// the colour is made linear.
-fn fill(in: VOut) -> vec4<f32> {
+// smooth gradient otherwise shows, and grained if it has grain; the target is
+// sRGB, so the noise goes on before the colour is made linear.
+fn fill(in: GIn, full: bool) -> vec4<f32> {
     var c: vec4<f32>;
     var dither = 0.0;
     if (in.params.w > 0.5) {
-        let stops = gradients[in.instance].stops;
-        let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
-        let t = repeated(along_t, in.params.w, stops[0].x, stops[1].w);
-        let s = segment(t, stops[0], stops[1]);
+        let n = in.instance;
+        // The first eight stops read before anything else, so the reads are
+        // under way while along() works: on the Pi this order is a few percent
+        // faster.
+        let sa = gradients[n].stops[0];
+        let sb = gradients[n].stops[1];
+        let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line, full);
+        var t: f32;
+        var s: Segment;
+        if (full && many(in.params.w)) {
+            let stops = array<vec4<f32>, 4>(sa, sb, gradients[n].stops[2], gradients[n].stops[3]);
+            t = repeated(along_t, in.params.w, sa.x, stops[3].w, full);
+            s = gsegment(n, t, stops);
+        } else {
+            t = repeated(along_t, in.params.w, sa.x, sb.w, full);
+            s = few_segment(t, sa, sb);
+        }
         let lo = gradients[in.instance].colors[s.i];
         let hi = gradients[in.instance].colors[s.i + 1u];
         c = mix(lo, hi, between(t, s.a, s.b));
@@ -334,18 +362,338 @@ fn fill(in: VOut) -> vec4<f32> {
     if (c.a <= 0.0) {
         return vec4<f32>(0.0);
     }
-    return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(dither)), c.a);
+    let noisy = dither + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
+    return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
+}
+
+fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
+    // A border's colour only where there's a border, which a gradient quad has
+    // only while plain quads are off; or an inset shadow's middle.
+    var border_color = vec4<f32>(0.0);
+    if (in.params.y != 0.0) {
+        border_color = gradients[in.instance].border_color;
+    }
+    let local = quad_pos(in.pos) - in.rect.xy;
+    // Corners of their own (elliptical, or not all alike): only the full
+    // shader has this code, as `full` is a constant in each.
+    // Or a border in dashes or dots: one more, or two. `full` comes first, and
+    // effects is read again inside: read once before the test, fs_main (full
+    // a constant false) kept that read and its register, and the Pi's GPU ran
+    // it on two threads, not four.
+    if (full && gradients[in.instance].effects.y >= 1.0) {
+        let exact = gradients[in.instance].effects.y;
+        let c = gradients[in.instance].corners;
+        if (exact > 1.5) {
+            return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0, true);
+        }
+        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
+    }
+    // An inset shadow only in the full shader (see shade_outside()).
+    if (!full) {
+        return shade_outside(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
+    }
+    return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
+}
+
+// The radii (across, down) of the corner nearest `p` (from the rect's centre):
+// `top` holds the top left's and top right's, `bottom` the bottom right's and
+// bottom left's.
+fn exact_radii(p: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec2<f32> {
+    if (p.y < 0.0) {
+        return select(top.zw, top.xy, p.x < 0.0);
+    }
+    return select(bottom.xy, bottom.zw, p.x < 0.0);
+}
+
+// The distance from `p` (from the centre) to the edge of a box `half` its size
+// either way, its corner there elliptical, radii `r`: negative inside. In the
+// corner's quarter, the distance to its ellipse, estimated as its value over
+// its gradient (exact on a circle, close on a gentle ellipse); elsewhere, to
+// the box's sides. A radius of 0 either way is a square corner.
+fn sd_exact(p: vec2<f32>, half: vec2<f32>, r: vec2<f32>) -> f32 {
+    let r2 = min(max(r, vec2<f32>(0.0)), half);
+    let q = abs(p) - half + r2;
+    if (q.x > 0.0 && q.y > 0.0 && r2.x > 0.0 && r2.y > 0.0) {
+        let k0 = length(q / r2);
+        let k1 = length(q / (r2 * r2));
+        return k0 * (k0 - 1.0) / k1;
+    }
+    let d = abs(p) - half;
+    return max(d.x, d.y);
+}
+
+// A quarter of the ellipse with radii `r`'s length (Ramanujan's estimate,
+// exact for a circle).
+fn quarter(r: vec2<f32>) -> f32 {
+    return 0.25 * 3.14159265 * (3.0 * (r.x + r.y) - sqrt((3.0 * r.x + r.y) * (r.x + 3.0 * r.y)));
+}
+
+// How far along a border's middle `p` (from the centre) is: the middle is a box
+// `hm` from the centre either way, its corners' radii `tl`, `tr`, `br`, `bl`, and
+// it's measured clockwise from the end of the top-left corner, where
+// simplehtml's CPU painter starts the line it dashes. A pixel past a corner is
+// where its angle falls along the arc (exact on a circle).
+fn along_border(p: vec2<f32>, hm: vec2<f32>, tl: vec2<f32>, tr: vec2<f32>, br: vec2<f32>, bl: vec2<f32>) -> f32 {
+    let quarter_turn = 1.5707963;
+    let top = 2.0 * hm.x - tl.x - tr.x;
+    let to_right = top + quarter(tr);
+    let right = to_right + 2.0 * hm.y - tr.y - br.y;
+    let to_bottom = right + quarter(br);
+    let bottom = to_bottom + 2.0 * hm.x - br.x - bl.x;
+    let to_left = bottom + quarter(bl);
+    let left = to_left + 2.0 * hm.y - bl.y - tl.y;
+    // The corner of the quarter `p` is in, by its signs `s`: its radii, where
+    // its arc starts along the middle, its centre. Each corner's arc lies
+    // within its own quarter (its radii are at most `hm`), so only this one
+    // can hold `p`, and one atan2 does: the same to the bit as trying each
+    // corner in turn, as its arguments are the same up to their signs.
+    let s = select(vec2<f32>(-1.0), vec2<f32>(1.0), p > vec2<f32>(0.0));
+    let right_side = s.x > 0.0;
+    let r = select(select(tl, bl, s.y > 0.0), select(tr, br, s.y > 0.0), right_side);
+    let start = select(select(left, bottom, s.y > 0.0), select(top, right, s.y > 0.0), right_side);
+    let c = s * (hm - r);
+    if (s.x * (p.x - c.x) > 0.0 && s.y * (p.y - c.y) > 0.0 && r.x > 0.0 && r.y > 0.0) {
+        // Clockwise from where its arc starts: the quarter turned to the top
+        // right's, as the top right's and bottom left's are mirror images of
+        // the others across a diagonal.
+        let w = s * (p - c) / r;
+        let swap = s.x * s.y > 0.0;
+        let a = select(w.x, w.y, swap);
+        let b = select(w.y, w.x, swap);
+        return start + atan2(a, b) / quarter_turn * quarter(r);
+    }
+    // On a side: the nearer one.
+    let d = abs(p) - hm;
+    if (d.y > d.x) {
+        if (p.y < 0.0) {
+            return p.x - (tl.x - hm.x);
+        }
+        return to_bottom + (hm.x - br.x) - p.x;
+    }
+    if (p.x > 0.0) {
+        return to_right + p.y - (tr.y - hm.y);
+    }
+    return to_left + (hm.y - bl.y) - p.y;
+}
+
+// along_border() with square corners, the same to the bit, without the
+// corners' code: the compiler can't drop that by itself, as it can't tell
+// middle_radii() makes no corner of a radius of 0.
+fn along_square(p: vec2<f32>, hm: vec2<f32>) -> f32 {
+    let top = 2.0 * hm.x;
+    let right = top + 2.0 * hm.y;
+    let bottom = right + 2.0 * hm.x;
+    let d = abs(p) - hm;
+    if (d.y > d.x) {
+        if (p.y < 0.0) {
+            return p.x + hm.x;
+        }
+        return right + hm.x - p.x;
+    }
+    if (p.x > 0.0) {
+        return top + p.y + hm.y;
+    }
+    return bottom + hm.y - p.y;
+}
+
+// A corner's radii along a border's middle, `w` in from its edge: each in by
+// half the width, a corner square if either comes to nothing, at most `hm`.
+fn middle_radii(r: vec2<f32>, w: f32, hm: vec2<f32>) -> vec2<f32> {
+    let m = r - vec2<f32>(w * 0.5);
+    if (m.x <= 0.0 || m.y <= 0.0) {
+        return vec2<f32>(0.0);
+    }
+    return min(m, hm);
+}
+
+// How much of a border's colour shows at `p` for a border `w` wide in dashes
+// (`style` 1: three widths long, gaps as long, square ends) or dots (2: a width
+// across, two widths apart), `d` from its outer edge (negative inside). As
+// simplehtml's CPU painter strokes them, along the border's middle.
+fn dashed(p: vec2<f32>, half: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, w: f32, style: f32, d: f32, curved: bool) -> f32 {
+    let hm = max(half - vec2<f32>(w * 0.5), vec2<f32>(0.0));
+    var t = along_square(p, hm);
+    if (curved) {
+        t = along_border(
+            p,
+            hm,
+            middle_radii(top.xy, w, hm),
+            middle_radii(top.zw, w, hm),
+            middle_radii(bottom.xy, w, hm),
+            middle_radii(bottom.zw, w, hm),
+        );
+    }
+    if (style < 1.5) {
+        let period = 6.0 * w;
+        let m = t - floor(t / period) * period;
+        return clamp(0.5 + min(m, 3.0 * w - m) * globals.aa, 0.0, 1.0);
+    }
+    let period = 2.0 * w;
+    let along = t - round(t / period) * period;
+    let across = d + w * 0.5;
+    return clamp(0.5 - (length(vec2<f32>(along, across)) - w * 0.5) * globals.aa, 0.0, 1.0);
+}
+
+// How much of a bar's pixel at `local` (from its top left) is drawn: a side's
+// border on its own, `size` the bar's, in dashes (style 1) or dots (2) along
+// its longer side, from its start, as simplehtml's CPU painter draws one: its
+// width `w` the shorter side, dashes 3w long every 6w, the last cut by the
+// bar's end; dots w across, every 2w, while they fit.
+fn bar(local: vec2<f32>, size: vec2<f32>, style: f32) -> f32 {
+    let across = size.x >= size.y;
+    let w = select(size.x, size.y, across);
+    let long = select(size.y, size.x, across);
+    let t = select(local.y, local.x, across);
+    let off = select(local.x, local.y, across) - w * 0.5;
+    if (style < 1.5) {
+        let period = 6.0 * w;
+        let m = t - floor(t / period) * period;
+        // Within the dash, the bar's ends and its width (the quad is drawn
+        // a pixel wider all round, for its edge's anti-aliasing).
+        let inside = min(min(m, 3.0 * w - m), min(min(t, long - t), w * 0.5 - abs(off)));
+        return clamp(0.5 + inside * globals.aa, 0.0, 1.0);
+    }
+    let last = max(floor((long - w) / (2.0 * w)), 0.0);
+    let k = clamp(round((t - w * 0.5) / (2.0 * w)), 0.0, last);
+    let d = length(vec2<f32>(t - (2.0 * k + 0.5) * w, off));
+    return clamp(0.5 - (d - w * 0.5) * globals.aa, 0.0, 1.0);
+}
+
+// shade()'s fill, border and edge, and its outer shadow, for a quad whose
+// corners each have their own radii (`top`, `bottom`: see exact_radii).
+// `params` is the border's width and the blur.
+fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec4<f32> {
+    let half = size * 0.5;
+    let p = local - half;
+    let r = exact_radii(p, top, bottom);
+    let blur = params.y;
+    if (blur > 0.0) {
+        let inner = max(half - vec2<f32>(blur), vec2<f32>(0.0));
+        let d = sd_exact(p, inner, r);
+        return vec4<f32>(fill.rgb, fill.a * (1.0 - smoothstep(-blur, blur, d)));
+    }
+    // Well inside, clear of every corner, its border and a pixel of
+    // anti-aliasing, it's the fill, as shade()'s: most of a big box's pixels.
+    let most = max(max(max(top.x, top.y), max(top.z, top.w)), max(max(bottom.x, bottom.y), max(bottom.z, bottom.w)));
+    let inset = max(most, params.x) + 1.0 / globals.aa;
+    if (all(abs(p) < half - vec2<f32>(inset))) {
+        return fill;
+    }
+    let d = sd_exact(p, half, r) * globals.aa;
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    var color = fill;
+    let border = params.x;
+    if (border > 0.0) {
+        let inner = clamp(0.5 - (d + border * globals.aa), 0.0, 1.0);
+        color = mix(border_color, color, inner);
+    }
+    return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// shade_exact() for a border in dashes or dots (`style`, see dashed(): 1
+// dashes, 2 dots), its width `w`, or a bar: a side's border on its own, no
+// border of its own, its fill in dashes or dots (see bar()). Dashed borders
+// have no shadow, so no blur. Its own function, and fs_dashed its own shader,
+// as its code more than doubled fs_exact's and the Pi's GPU then ran that
+// shader on half as many threads: every quad with corners of its own got
+// slower, not only these.
+//
+// `curved`, a constant in each shader, is whether its corners may be round:
+// without, the radii are 0 and the corners' code folds away, which leaves
+// fs_dashed, for nearly every dashed border, small enough for the Pi's GPU to
+// run on four threads; fs_dashed_round has the rest.
+fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, corners_top: vec4<f32>, corners_bottom: vec4<f32>, style: f32, curved: bool) -> vec4<f32> {
+    let top = select(vec4<f32>(0.0), corners_top, curved);
+    let bottom = select(vec4<f32>(0.0), corners_bottom, curved);
+    if (w <= 0.0) {
+        return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
+    }
+    let half = size * 0.5;
+    let p = local - half;
+    let most = max(max(max(top.x, top.y), max(top.z, top.w)), max(max(bottom.x, bottom.y), max(bottom.z, bottom.w)));
+    let inset = max(most, w) + 1.0 / globals.aa;
+    if (all(abs(p) < half - vec2<f32>(inset))) {
+        return fill;
+    }
+    let edge = sd_exact(p, half, exact_radii(p, top, bottom));
+    let d = edge * globals.aa;
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let inner = clamp(0.5 - (d + w * globals.aa), 0.0, 1.0);
+    // Only in its dashes or dots; between them, the fill.
+    var shown = dashed(p, half, top, bottom, w, style, edge, curved);
+    if (style < 1.5) {
+        shown = shown * (1.0 - inner);
+    }
+    let color = mix(fill, border_color, shown);
+    return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// Two shaders from the one source: fs_main for gradients of eight stops or
+// fewer that aren't conic, nearly every one, and fs_full for the rest (render.rs
+// picks, by kind: full_kind()). `full` is a constant in each, so fs_main has
+// none of the conic or sixteen-stop code, and comes out as it did before them.
+// Measured on the Pi, a big gradient's pixels cost about 8% more for that code
+// even where they never ran it, and fs_main also reads its stops first, which
+// let along() overlap the reads: another 6%.
+@fragment
+fn fs_main(v: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(gin(v), false);
 }
 
 @fragment
-fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    // A border's colour only where there's a border, which a gradient quad has
-    // only while plain quads are off.
+fn fs_full(v: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(gin(v), true);
+}
+
+// A quad with corners of their own and no gradient, nearly every one an HTML
+// page has: shade_exact() and nothing else, so it isn't held to fs_full's
+// threads (that shader's gradient code needs registers the Pi has few of).
+@fragment
+fn fs_exact(v: VOut) -> @location(0) vec4<f32> {
+    let in = gin(v);
+    let n = in.instance;
     var border_color = vec4<f32>(0.0);
-    if (in.params.y > 0.0) {
-        border_color = gradients[in.instance].border_color;
+    if (in.params.y != 0.0) {
+        border_color = gradients[n].border_color;
     }
-    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), border_color, in.params.xyz);
+    let c = gradients[n].colors[0];
+    var fill = vec4<f32>(0.0);
+    if (c.a > 0.0) {
+        fill = vec4<f32>(to_linear(c.rgb / c.a), c.a);
+    }
+    let corners = gradients[n].corners;
+    let local = quad_pos(in.pos) - in.rect.xy;
+    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1]);
+}
+
+// A quad with a border in dashes or dots and no gradient, or a bar (a side's
+// border on its own): shade_dashed() and nothing else, its own shader so that
+// fs_exact keeps its threads (see shade_dashed()); fs_dashed for square
+// corners, fs_dashed_round for any round one.
+@fragment
+fn fs_dashed(v: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(gin(v), false);
+}
+
+@fragment
+fn fs_dashed_round(v: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(gin(v), true);
+}
+
+fn dashed_quad(in: GIn, curved: bool) -> vec4<f32> {
+    let n = in.instance;
+    var border_color = vec4<f32>(0.0);
+    if (in.params.y != 0.0) {
+        border_color = gradients[n].border_color;
+    }
+    let c = gradients[n].colors[0];
+    var fill = vec4<f32>(0.0);
+    if (c.a > 0.0) {
+        fill = vec4<f32>(to_linear(c.rgb / c.a), c.a);
+    }
+    let corners = gradients[n].corners;
+    let local = quad_pos(in.pos) - in.rect.xy;
+    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0, curved);
 }
 
 // --- A gradient border --------------------------------------------------------------
@@ -357,7 +705,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 struct BorderInstance {
     @location(0) rect: vec4<f32>,
     // Radius, border width, the fill's kind of gradient and the border's (0 none,
-    // 1 linear, 2 radial).
+    // see shape_of()).
     @location(1) params: vec4<f32>,
     @location(2) clip: vec4<f32>,
 };
@@ -365,7 +713,8 @@ struct BorderInstance {
 // A border quad whole, as the instance buffer holds it: BorderInstance, then the
 // fill's gradient (its line, colours and stops), then the border's, laid out
 // across the whole rect, then its mode: 0 layered, 1 an image, 2 tiled; for an
-// image, how far in it's sliced (px). As with gradients, the fragment shader
+// image, how far in it's sliced (px); and how much grain (0 to 1) goes over the
+// fill. As with gradients, the fragment shader
 // reads these from the buffer when it needs them, rather than having them all
 // passed from the vertex shader.
 struct Border {
@@ -373,11 +722,11 @@ struct Border {
     params: vec4<f32>,
     clip: vec4<f32>,
     line: vec4<f32>,
-    colors: array<u32, 8>,
-    stops: array<vec4<f32>, 2>,
+    colors: array<u32, 16>,
+    stops: array<vec4<f32>, 4>,
     border_line: vec4<f32>,
-    border_colors: array<u32, 8>,
-    border_stops: array<vec4<f32>, 2>,
+    border_colors: array<u32, 16>,
+    border_stops: array<vec4<f32>, 4>,
     mode: vec4<f32>,
 };
 
@@ -385,18 +734,22 @@ struct Border {
 
 struct BorderOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) @interpolate(flat, either) rect: vec4<f32>,
-    @location(1) @interpolate(flat, either) params: vec4<f32>,
-    // Which instance it is, in `borders`.
-    @location(2) @interpolate(flat, either) instance: u32,
+    // Which instance it is, in `borders`: the only value passed on, as VOut's.
+    @location(0) @interpolate(flat, either) instance: u32,
+};
+
+// What the border fragment shaders work from, as GIn: read from `borders`.
+struct BIn {
+    pos: vec4<f32>,
+    rect: vec4<f32>,
+    params: vec4<f32>,
+    instance: u32,
 };
 
 @vertex
 fn vs_border(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: BorderInstance) -> BorderOut {
     var out: BorderOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
-    out.rect = inst.rect;
-    out.params = inst.params;
     out.instance = ii;
     return out;
 }
@@ -407,32 +760,40 @@ fn unpack(c: u32) -> vec4<f32> {
     return vec4<f32>(v.rgb * v.a, v.a);
 }
 
-// The colour at `t` along a gradient whose stops are `stops`, as fill() blends
-// them, from the segment it's in; a repeating `kind` repeats it (see
-// repeated()). The segment's colours, packed, are then read and blended by
-// fill_ramp() or border_ramp(), so only those two are read.
-struct At {
-    // The segment, and how far along it.
-    i: u32,
-    f: f32,
-};
-
-fn segment_at(along_t: f32, kind: f32, stops: array<vec4<f32>, 2>) -> At {
-    let t = repeated(along_t, kind, stops[0].x, stops[1].w);
-    let s = segment(t, stops[0], stops[1]);
-    return At(s.i, between(t, s.a, s.b));
-}
-
-// The fill's gradient at `along_t`, premultiplied sRGB.
-fn fill_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
-    let s = segment_at(along_t, kind, borders[i].stops);
-    return mix(unpack(borders[i].colors[s.i]), unpack(borders[i].colors[s.i + 1u]), s.f);
+// The fill's gradient at `along_t`, premultiplied sRGB, as fill() blends a
+// gradient: a repeating `kind` repeated (see repeated()), then the two colours
+// of the segment it's in, packed, read and blended.
+fn fill_ramp(n: u32, along_t: f32, kind: f32, full: bool) -> vec4<f32> {
+    var t: f32;
+    var s: Segment;
+    if (full && many(kind)) {
+        let stops = borders[n].stops;
+        t = repeated(along_t, kind, stops[0].x, stops[3].w, full);
+        s = fsegment(n, t, stops);
+    } else {
+        let sa = borders[n].stops[0];
+        let sb = borders[n].stops[1];
+        t = repeated(along_t, kind, sa.x, sb.w, full);
+        s = few_segment(t, sa, sb);
+    }
+    return mix(unpack(borders[n].colors[s.i]), unpack(borders[n].colors[s.i + 1u]), between(t, s.a, s.b));
 }
 
 // The border's gradient at `along_t`, premultiplied sRGB.
-fn border_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
-    let s = segment_at(along_t, kind, borders[i].border_stops);
-    return mix(unpack(borders[i].border_colors[s.i]), unpack(borders[i].border_colors[s.i + 1u]), s.f);
+fn border_ramp(n: u32, along_t: f32, kind: f32, full: bool) -> vec4<f32> {
+    var t: f32;
+    var s: Segment;
+    if (full && many(kind)) {
+        let stops = borders[n].border_stops;
+        t = repeated(along_t, kind, stops[0].x, stops[3].w, full);
+        s = bsegment(n, t, stops);
+    } else {
+        let sa = borders[n].border_stops[0];
+        let sb = borders[n].border_stops[1];
+        t = repeated(along_t, kind, sa.x, sb.w, full);
+        s = few_segment(t, sa, sb);
+    }
+    return mix(unpack(borders[n].border_colors[s.i]), unpack(borders[n].border_colors[s.i + 1u]), between(t, s.a, s.b));
 }
 
 // Where `x`, across a side `size` long with a border `width` wide at each end,
@@ -461,8 +822,26 @@ fn tile(local: vec2<f32>, across: vec2<f32>, border: f32) -> vec2<f32> {
     return p - floor(p / across) * across;
 }
 
+// fs_border and fs_border_full, as fs_main and fs_full: fs_border_full for a
+// quad whose fill or border is conic or has more than eight stops. Image borders
+// have a shader of their own, fs_border_image: with that code in, fs_border ran
+// only two threads on the Pi (#374).
 @fragment
-fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
+fn fs_border(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), false, false);
+}
+
+@fragment
+fn fs_border_image(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), false, true);
+}
+
+@fragment
+fn fs_border_full(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), true, false);
+}
+
+fn border_quad(in: BIn, full: bool, image: bool) -> vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     let size = in.rect.zw;
     let half = size * 0.5;
@@ -475,8 +854,14 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
 
     // Tiled, both gradients are laid out across the padding box and repeat out
     // over the border; otherwise across the rect.
+    // fs_border_image draws only image borders and fs_border never does (render.rs
+    // picks, by mode), so each has only its own modes' code: `image` is a
+    // constant in each. fs_border_full, for the rare conic or many-stop
+    // gradients, draws every mode.
     let mode = borders[in.instance].mode.x;
-    let tiled = mode > 1.5;
+    let tiled = !image && mode > 1.5;
+    let layered = !image && mode < 0.5;
+    let as_image = image || (full && !tiled && !layered);
     var at = local;
     var across = size;
     if (tiled) {
@@ -485,19 +870,25 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     }
     var fill: vec4<f32>;
     if (in.params.z > 0.5) {
-        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line), in.params.z);
+        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line, full), in.params.z, full);
     } else {
         fill = unpack(borders[in.instance].colors[0]);
+    }
+    // Grain goes over the fill only, before the border's laid with it, so the
+    // border stays clean. Premultiplied, so it's scaled by the fill's alpha.
+    let grained = quad_grain(in.pos, in.rect, borders[in.instance].mode.w);
+    if (grained != 0.0) {
+        fill = vec4<f32>(clamp(fill.rgb + vec3<f32>(grained * fill.a), vec3<f32>(0.0), vec3<f32>(fill.a)), fill.a);
     }
     // The border's gradient, sampled once: where depends on the mode, as does
     // whether it's needed at all. `weight` scales it (an image's border band).
     var p = at;
     var needed = d + border > -1.0;
     var weight = 1.0;
-    if (!tiled && mode < 0.5) {
+    if (layered) {
         // Layered, it's needed under a fill it shows through, too.
         needed = needed || fill.a < 1.0;
-    } else if (!tiled) {
+    } else if (as_image) {
         // An image: the border is square whatever the radius, and lies over the
         // fill, which keeps it.
         let square = sd_round_box(local - half, half, 0.0);
@@ -511,7 +902,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     }
     var g = vec4<f32>(0.0);
     if (needed) {
-        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line), in.params.w);
+        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line, full), in.params.w, full);
     }
 
     var c = vec4<f32>(0.0);
@@ -520,7 +911,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         // gradient is the fill's with the border's colour over it.
         let top = fill * inner;
         c = (top + g * (1.0 - inner)) * coverage;
-    } else if (mode < 0.5) {
+    } else if (layered) {
         // Layered: the border's gradient under the whole rect, the fill over it
         // inside the border.
         let top = fill * inner;

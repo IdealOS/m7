@@ -13,6 +13,8 @@ pub struct Viewport {
     params: Params,
     params_buffer: Buffer,
     pub(crate) bind_group: BindGroup,
+    /// m7: the paints' bind group (group 2), for a [`Cache::with_paint`] cache.
+    pub(crate) paint: Option<BindGroup>,
 }
 
 impl Viewport {
@@ -39,7 +41,14 @@ impl Viewport {
             params,
             params_buffer,
             bind_group,
+            paint: None,
         }
+    }
+
+    /// m7: the paints text is drawn with from now on, made by
+    /// [`Cache::create_paint_bind_group`]: needed by a [`Cache::with_paint`] cache.
+    pub fn set_paint(&mut self, paint: BindGroup) {
+        self.paint = Some(paint);
     }
 
     /// Updates the `Viewport` with the given `resolution`.

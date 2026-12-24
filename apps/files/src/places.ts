@@ -1,7 +1,7 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
+import type { Computer, Entry, ImportStatus, Login, RemoteShare, Sort, Source, UsbDrive } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
@@ -187,6 +187,12 @@ export function importable(e: Entry): boolean {
   return e.kind !== "other";
 }
 
+/** Whether an entry can be opened from here: a PDF, which importd imports (once:
+ * it goes by the contents) and session opens in the Reader. */
+export function openable(e: Entry): boolean {
+  return e.kind === "pdf";
+}
+
 /** An entry's size for the Size column: "" for a folder. */
 export function sizeText(e: Entry): string {
   return e.kind === "folder" ? "" : size(e.size);
@@ -197,6 +203,30 @@ export function modifiedText(ms: number | null | undefined, now: number, locale?
   if (!ms || ms <= 0) return "";
   if (new Date(ms).toDateString() === new Date(now).toDateString()) return `${relativeDayText(0, locale)} ${timeText(ms, locale)}`;
   return whenText(ms, now, locale);
+}
+
+/**
+ * A folder's entries in the order of column `sort`, folders always first. Equal
+ * ones, and folders by a column they have nothing in (Type and Size), go by name.
+ */
+export function sortEntries<T>(items: readonly T[], entry: (item: T) => Entry, sort: Sort): T[] {
+  const dir = sort.dir === "desc" ? -1 : 1;
+  const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const order = (a: Entry, b: Entry): number => {
+    const folders = Number(b.kind === "folder") - Number(a.kind === "folder");
+    if (folders !== 0) return folders;
+    switch (sort.key) {
+      case "type":
+        return dir * fileType(a).localeCompare(fileType(b)) || byName(a, b);
+      case "size":
+        return (a.kind === "folder" ? 0 : dir * (a.size - b.size)) || byName(a, b);
+      case "modified":
+        return dir * ((a.modified ?? 0) - (b.modified ?? 0)) || byName(a, b);
+      default:
+        return dir * byName(a, b);
+    }
+  };
+  return [...items].sort((a, b) => order(entry(a), entry(b)));
 }
 
 /** Names a computer in the sidebar, the same from one look at the network to the next. */
@@ -270,4 +300,43 @@ export function progress(s: ImportStatus): string {
   if (s.ignored) parts.push(`${s.ignored} not imported`);
   const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${countText(s.total, "file", "files")}`;
   return `${head} · ${parts.join(", ")}`;
+}
+
+/** Most failures {@link failedText} tells of. */
+const MAX_FAILURES = 3;
+
+/** Why an import's files failed, once it's done: the last few, and how many more. */
+export function failedText(s: ImportStatus): string {
+  // A refresh (no source) reads pictures again: it doesn't import.
+  const errors = s.errors ?? [];
+  if (s.running || s.source === undefined || errors.length === 0) return "";
+  const told = errors.slice(-MAX_FAILURES);
+  const more = s.failed - told.length;
+  return `Couldn't import ${told.join("; ")}${more > 0 ? `; and ${more} more` : ""}`;
+}
+
+/** Why `item` couldn't be opened: importd's reason starts with its path, which is said once. */
+export function openFailed(item: { path: string; entry: Entry }, reason: string): string {
+  const path = `${item.path}: `;
+  return `${item.entry.name} couldn't be opened: ${reason.startsWith(path) ? reason.slice(path.length) : reason}`;
+}
+
+/** Most files one Copy takes. */
+export const MAX_COPY = 20;
+
+/**
+ * The files Copy puts on the clipboard, as paths: the ticked ones that are
+ * files (`entryOf` finds each, if it's listed), else the chosen row if it's a
+ * file. Folders aren't copied. At most {@link MAX_COPY}.
+ */
+export function copyPaths(ticked: Iterable<string>, chosen: { path: string; entry: Entry } | undefined, entryOf: (path: string) => Entry | undefined): string[] {
+  const t = [...ticked].filter((p) => entryOf(p)?.kind !== undefined && entryOf(p)?.kind !== "folder");
+  const paths = t.length > 0 ? t : chosen && chosen.entry.kind !== "folder" ? [chosen.path] : [];
+  return paths.slice(0, MAX_COPY);
+}
+
+/** What Copy says when it's done: `copied` files on the clipboard, and what failed. */
+export function copiedText(copied: number, failed: readonly string[]): string {
+  const done = copied > 0 ? `Copied ${countText(copied, "file", "files")}: paste ${copied === 1 ? "it" : "them"} into a message in Mail.` : "";
+  return failed.length > 0 ? `${done}${done ? " " : ""}Couldn't copy ${failed.join("; ")}` : done;
 }

@@ -16,7 +16,8 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::net::{
-    ConnectParams, NetState, NetStatus, NetworksParams, NetworksResult, SsidParams, WifiParams, code, method,
+    BandParams, ConnectParams, NetState, NetStatus, NetworksParams, NetworksResult, SsidParams, WifiParams,
+    code, method,
 };
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
@@ -117,6 +118,16 @@ impl Backend {
                     Backend::Fake(f) => f.set_wifi(p.enabled),
                     Backend::None => return Err(Error::unavailable("no NetworkManager").into()),
                 }
+                Ok(Value::Null)
+            }
+            method::SET_BAND => {
+                let p: BandParams = parse(params)?;
+                match self {
+                    Backend::Nm(nm) => nm.set_band(&p.ssid, p.band).await?,
+                    Backend::Fake(f) => f.set_band(&p.ssid, p.band)?,
+                    Backend::None => return Err(Error::unavailable("no NetworkManager").into()),
+                }
+                log::info!("netd: {:?} is joined by {:?}", p.ssid, p.band);
                 Ok(Value::Null)
             }
             other => Err(BusError {

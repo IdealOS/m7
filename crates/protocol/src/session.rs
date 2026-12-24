@@ -4,8 +4,12 @@
 //! session claims the name `session`. `launch` starts an installed app (an `App`
 //! document in the database) in its own `app-host` process, with a bus connection
 //! that identifies it by its app id, or restarts it if it's running. Only trusted
-//! connections (system services and tools) may call these. `info`, which says
-//! what's running, is for anyone that reaches session (apps need `service:session`).
+//! connections (system services and tools) may call these, except that an app with
+//! `service:session` may `launch` another: that starts it if it isn't running, and
+//! never restarts it. If it is running, session has the compositor bring its window
+//! forward (`raise_app`), which it does only while the asking app is on top. `info`,
+//! which says what's running, is for anyone that reaches session (apps need
+//! `service:session`).
 //!
 //! `open` shows a document in the app that opens its type (the `opens` of its
 //! manifest), starting the app if it isn't running. The app is granted read
@@ -27,6 +31,12 @@
 //! may read its own logs; another app's need the `inspect_logs` capability (the
 //! Inspector), and system services and tools may read any. Apps run by hand print
 //! to their own terminal, so session has nothing of theirs.
+//!
+//! `windows` and `saved_windows` are how the apps that were open come back after a
+//! restart. The compositor reports its windows as they change, session keeps the
+//! last report on disk, and a compositor that has just started asks for it back:
+//! session then starts those apps again, and the compositor opens their windows
+//! where they were. Only the compositor may call either.
 //!
 //! `shutdown` stops every app and service and ends session. On a device, where
 //! init started session, it then turns the device off; anywhere else (a Mac,
@@ -51,6 +61,9 @@ pub const SERVICE: &str = "session";
 /// | `open_url` | [`OpenUrlParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
+/// | `windows` | [`WindowLayout`] | null (the compositor only) |
+/// | `kept`    | none               | [`KeptResult`]: what the asking app's windows kept, once, after a restart |
+/// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 /// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
@@ -64,6 +77,9 @@ pub mod method {
     pub const OPEN_URL: &str = "open_url";
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
+    pub const WINDOWS: &str = "windows";
+    pub const SAVED_WINDOWS: &str = "saved_windows";
+    pub const KEPT: &str = "kept";
     pub const SHUTDOWN: &str = "shutdown";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
@@ -112,12 +128,13 @@ pub struct InfoResult {
 
 /// The system's binaries, which `about` describes: the ones tools/build-device-bins
 /// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
-pub const BINARIES: [&str; 29] = [
+pub const BINARIES: [&str; 40] = [
     "session",
     "busd",
     "dbd",
     "permd",
     "secretsd",
+    "passwordsd",
     "ptyd",
     "netd",
     "btd",
@@ -127,6 +144,8 @@ pub const BINARIES: [&str; 29] = [
     "import-reader",
     "pdfd",
     "pdf-worker",
+    "page-worker",
+    "printd",
     "videod",
     "audiod",
     "maild",
@@ -134,6 +153,14 @@ pub const BINARIES: [&str; 29] = [
     "feedd",
     "feed-worker",
     "weatherd",
+    "zimd",
+    "zim-worker",
+    "weblited",
+    "weblite-worker",
+    "schedd",
+    "remoted",
+    "computersd",
+    "remote-helper",
     "sociald",
     "net-fetch",
     "osctl",
@@ -236,6 +263,51 @@ pub struct AppParams {
     pub app: String,
 }
 
+/// The apps' windows as the compositor has them: params of `windows`, and result
+/// of `saved_windows`. Desktop widgets and floating windows aren't in it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowLayout {
+    /// The workspace shown, from 1.
+    pub workspace: u32,
+    /// Bottom to top.
+    pub windows: Vec<WindowPlace>,
+}
+
+/// Where one of an app's windows is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowPlace {
+    /// The app's id.
+    pub app: String,
+    /// Which of the app's windows it is, in the order they opened, from 0.
+    pub nth: u32,
+    /// Its frame's top left corner, in logical pixels: for a maximized window,
+    /// where it goes back to.
+    pub x: f32,
+    pub y: f32,
+    /// Its content area's size, likewise.
+    pub width: u32,
+    pub height: u32,
+    pub workspace: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub minimized: bool,
+    /// What the app keeps with it (`keep_window`), for `kept` to hand back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+/// Result of `kept`: what each window the asking app had before the restart was
+/// keeping, in the order they opened (`None` for one that kept nothing). Empty if
+/// the app was started any other way, or has asked already.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeptResult {
+    pub windows: Vec<Option<String>>,
+}
+
 /// Params of `time_zone`, which only system services and tools may send (the
 /// compositor does, following the `time.zone` setting).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -263,13 +335,27 @@ pub struct LanguageParams {
 pub struct OpenInAppParams {
     /// The document's id.
     pub doc: String,
+    /// Where in it to go, in a form its app understands (a link's fragment,
+    /// such as `page=3&text=Sow%20in%20March` for a PDF), at most [`MAX_AT`]
+    /// bytes. Handed to the app as it is, in [`OpenedDoc::at`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// The app to open it in, by id, when more than one opens its type ("Open
+    /// with"): it must list the document's type in its manifest's `opens`.
+    /// Without it, the first such app by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
+
+/// The longest place in a document (`at`) that `open` takes.
+pub const MAX_AT: usize = 2048;
 
 /// Params of `open_url`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenUrlParams {
-    /// An `https:` or `http:` address, at most [`MAX_URL`] bytes.
+    /// An `https:` or `http:` address, or a Settings section (`settings:` and
+    /// its name), at most [`MAX_URL`] bytes.
     pub url: String,
 }
 
@@ -284,7 +370,8 @@ pub struct OpenedIn {
 }
 
 /// A part of an app's `opens` stream: a document to show, or (from
-/// `open_url`) a web address, with `doc` and `type` empty.
+/// `open_url`) a web address or a Settings section, with `doc` and `type`
+/// empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenedDoc {
@@ -295,6 +382,9 @@ pub struct OpenedDoc {
     /// The web address opened, for `open_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Where in the document to go, as `open` was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 /// Result of `apps`: the apps session is running.

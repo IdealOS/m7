@@ -11,7 +11,7 @@
 
 /* The pages sit on a darker ground, like paper on a desk. */
 .pages { background: var(--surface-alt); }
-/* A page that couldn't be drawn. */
-.broken { background: var(--surface); border-color: var(--border); border-width: 1px; }
+/* A page that couldn't be drawn, and one that's still being drawn. */
+.broken, .drawing { background: var(--surface); border-color: var(--border); border-width: 1px; }
 
 .err { color: var(--danger); }

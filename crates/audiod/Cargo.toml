@@ -15,6 +15,7 @@ serde_json.workspace = true
 log.workspace = true
 tokio.workspace = true
 httpfile = { path = "../httpfile" }
+keyframes = { path = "../keyframes" }
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18"
 rtrb = "0.4"

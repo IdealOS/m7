@@ -10,7 +10,15 @@
 // and .github/workflows/pi-nightly.yml files it as a `pi-nightly` issue.
 //
 // Until there are 7 nights to compare with, nothing is reported: a median of
-// fewer would move with every night.
+// fewer would move with every night. A quad shader's threads on the GPU
+// (pi.shader.NAME.threads, see tools/shader-stats.ts) are compared with the
+// night before alone, and any fewer are reported: 2 threads, not 4, slows every
+// pixel the shader draws, and it's a change, not noise.
+//
+// Two kinds of number would report noise: those that follow how the Pi was used and
+// what mail came in (pi.used.*, and the newest emails' time and bytes) are recorded
+// but never reported, and the rare worst cases of waits (their p90, p99 and worst)
+// only past 50%.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -62,35 +70,67 @@ export function nights(jsonl: string): Metrics[] {
   return records.map((r) => r.metrics);
 }
 
+/** Numbers that change with the person's day rather than the code. */
+const FOLLOWS_USE = /^pi\.used\.|^pi\.db\.newest50_/;
+/** The slowest few of a wait, which one hiccup moves. */
+const RARE = /^pi\.(input|scroll|store|db|bus)\..*_(p90|p99|worst)_ms$/;
+const RARE_LIMIT = 0.5;
+
+const THREADS = /^pi\.shader\.\w+\.threads$/;
+
 /** Tonight's numbers more than `limit` from their median over the last `count`
- * nights that have them, biggest move first. */
+ * nights that have them, biggest move first. Shaders' threads are fewerThreads()'. */
 export function moved(tonight: Metrics, before: Metrics[], limit = LIMIT, count = NIGHTS): Moved[] {
   const out: Moved[] = [];
   for (const [key, value] of Object.entries(tonight)) {
+    if (THREADS.test(key) || FOLLOWS_USE.test(key)) continue;
     const past = before.map((m) => m[key]).filter((v): v is number => Number.isFinite(v));
     if (past.length < count) continue;
     const mid = median(past.slice(-count));
     if (mid === 0) continue;
     const change = value / mid - 1;
-    if (Math.abs(change) > limit) out.push({ key, tonight: value, median: mid, change });
+    if (Math.abs(change) > (RARE.test(key) ? Math.max(limit, RARE_LIMIT) : limit)) out.push({ key, tonight: value, median: mid, change });
   }
   return out.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
 
-/** The report: a table of what moved, or "" when nothing did. */
-export function report(list: Moved[], runUrl = ""): string {
-  if (list.length === 0) return "";
+/** The quad shaders on fewer threads tonight than on the last night that had
+ * them ("median" is that night's). */
+export function fewerThreads(tonight: Metrics, before: Metrics[]): Moved[] {
+  const out: Moved[] = [];
+  for (const [key, value] of Object.entries(tonight)) {
+    if (!THREADS.test(key)) continue;
+    const last = before.map((m) => m[key]).filter((v): v is number => Number.isFinite(v)).at(-1);
+    if (last !== undefined && value < last) out.push({ key, tonight: value, median: last, change: value / last - 1 });
+  }
+  return out;
+}
+
+/** The report: a table of what moved, and of shaders on fewer threads, or ""
+ * when nothing did. */
+export function report(list: Moved[], runUrl = "", threads: Moved[] = []): string {
+  const lines = threads.length
+    ? [
+        `${threads.length} of the quad shaders run on fewer threads on the Pi's GPU than the night before${runUrl ? ` (${runUrl})` : ""}: each pixel they draw is slower. html-bench.md's "Quad shaders on the GPU" has them all; a shader needing more registers than about 40 drops from 4 threads to 2 (#1073).`,
+        "",
+        "| shader | tonight | the night before |",
+        "|---|---:|---:|",
+        ...threads.map((m) => `| \`${m.key.split(".")[2]}\` | ${m.tonight} | ${m.median} |`),
+        "",
+      ]
+    : [];
+  if (list.length === 0) return lines.join("\n");
   const n = (v: number) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
-  const lines = [
+  lines.push(
     `${list.length} of the Pi's numbers moved more than ${LIMIT * 100}% from their median over the last ${NIGHTS} nights${runUrl ? ` (${runUrl})` : ""}.`,
     "",
     "| number | tonight | median | change |",
     "|---|---:|---:|---:|",
     ...list.map((m) => `| \`${m.key}\` | ${n(m.tonight)} | ${n(m.median)} | ${m.change >= 0 ? "+" : "−"}${Math.abs(m.change * 100).toFixed(1)}% |`),
     "",
-    "Times are milliseconds and memory KiB unless the name says otherwise; the history is charted at https://idealos.github.io/m7/metrics/.",
+    `Times are milliseconds and memory KiB unless the name says otherwise; a wait's p90, p99 and worst count from ${RARE_LIMIT * 100}%. The history is charted at https://idealos.github.io/m7/metrics/.`,
     "",
-  ];
+  );
   return lines.join("\n");
 }
 
@@ -110,5 +150,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : "";
   const past = nights(historyFile ? readFileSync(historyFile, "utf8") : history());
-  process.stdout.write(report(moved(parseMetrics(readFileSync(file, "utf8")), past), runUrl));
+  const tonight = parseMetrics(readFileSync(file, "utf8"));
+  process.stdout.write(report(moved(tonight, past), runUrl, fewerThreads(tonight, past)));
 }

@@ -4,7 +4,7 @@
 //! An offsite backup is per document, not a copy of the file: each live document's
 //! Loro state, as dbd stores it (its snapshot and the updates logged since,
 //! [`DocParts`]), with the blobs its data refers to. Types can be left out (mail,
-//! which Gmail still holds), which a copy of the file's pages couldn't do: every
+//! which Gmail still holds, but for emails still to be sent), which a copy of the file's pages couldn't do: every
 //! table mixes every type. Importing the parts in order into a `LoroDoc` gives the
 //! document back with its history.
 //!
@@ -18,7 +18,9 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-use crate::Result;
+use protocol::db::{MAX_QUERY_LIMIT, Query};
+
+use crate::{Result, query};
 
 /// One live document as dbd stores it.
 #[derive(Debug, Clone, PartialEq)]
@@ -91,32 +93,57 @@ impl Read<'_> {
             .optional()?)
     }
 
+    /// Whether document `id` was changed here after `at` (ms). Its `updated` may be
+    /// earlier: a change that synced in keeps the time it was made on its own device.
+    pub fn changed_after(&self, id: &str, at: i64) -> Result<bool> {
+        Ok(self
+            .tx
+            .prepare_cached(
+                "SELECT 1 FROM documents d JOIN doc_versions v ON v.doc = d.doc
+                 JOIN change_sets cs ON cs.id = v.change_set
+                 WHERE d.id = ?1 AND (d.updated > ?2 OR cs.at > ?2)",
+            )?
+            .exists(rusqlite::params![id, at])?)
+    }
+
     /// Call `f` with each live document not of a type in `left_out`, in the order
     /// they were made. Returns what was left out, counted without reading it: the Pi's
     /// 1.3 GB of email would otherwise be read on every backup.
     pub fn for_each_doc(
         &self,
         left_out: &[String],
-        mut f: impl FnMut(DocParts) -> Result<()>,
+        f: impl FnMut(DocParts) -> Result<()>,
     ) -> Result<LeftOut> {
         let types = serde_json::to_string(left_out).expect("strings serialize");
+        let unsent = serde_json::to_string(&self.unsent()?).expect("strings serialize");
         // length() of a blob is in its record header: SQLite doesn't read the blob.
         let skipped = self.tx.query_row(
             "SELECT count(*), IFNULL(sum(length(s.snapshot)), 0)
                  + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = d.doc)), 0)
              FROM documents d JOIN doc_state s ON s.doc = d.doc
-             WHERE d.deleted IS NULL AND d.type IN (SELECT value FROM json_each(?1))",
-            [&types],
+             WHERE d.deleted IS NULL AND d.type IN (SELECT value FROM json_each(?1))
+               AND d.id NOT IN (SELECT value FROM json_each(?2))",
+            [&types, &unsent],
             |r| Ok(LeftOut { docs: r.get::<_, i64>(0)? as u64, bytes: r.get::<_, i64>(1)? as u64 }),
         )?;
+        self.each_doc(left_out, f)?;
+        Ok(skipped)
+    }
+
+    /// [`Read::for_each_doc`] without counting what's left out, which looks up every
+    /// mail document's size.
+    pub fn each_doc(&self, left_out: &[String], mut f: impl FnMut(DocParts) -> Result<()>) -> Result<()> {
+        let types = serde_json::to_string(left_out).expect("strings serialize");
+        let unsent = serde_json::to_string(&self.unsent()?).expect("strings serialize");
         let mut docs = self.tx.prepare(
             "SELECT d.doc, d.id, d.type, d.created, d.updated, d.creator, s.snapshot
              FROM documents d JOIN doc_state s ON s.doc = d.doc
-             WHERE d.deleted IS NULL AND d.type NOT IN (SELECT value FROM json_each(?1))
+             WHERE d.deleted IS NULL AND (d.type NOT IN (SELECT value FROM json_each(?1))
+                                          OR d.id IN (SELECT value FROM json_each(?2)))
              ORDER BY d.doc",
         )?;
         let mut changes = self.tx.prepare("SELECT bytes FROM changes WHERE doc = ?1 ORDER BY seq")?;
-        let mut rows = docs.query([&types])?;
+        let mut rows = docs.query([&types, &unsent])?;
         while let Some(r) = rows.next()? {
             let row: i64 = r.get(0)?;
             f(DocParts {
@@ -129,7 +156,17 @@ impl Read<'_> {
                 changes: changes.query_map([row], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?,
             })?;
         }
-        Ok(skipped)
+        Ok(())
+    }
+
+    /// Emails still to be sent, by id: never left out, as only this device has them.
+    fn unsent(&self) -> Result<Vec<String>> {
+        let filter = serde_json::json!({"outbox": true}).as_object().cloned().expect("an object");
+        let q = Query { filter, limit: Some(MAX_QUERY_LIMIT), ..Query::all("Email") };
+        let compiled = query::compile(&q)?;
+        let mut stmt = self.tx.prepare_cached(&compiled.sql)?;
+        let ids = stmt.query_map(rusqlite::params_from_iter(&compiled.params), |r| r.get(0))?;
+        Ok(ids.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The blobs live documents not of a type in `left_out` refer to, as (SHA-256
@@ -141,9 +178,10 @@ impl Read<'_> {
              WHERE d.deleted IS NULL ORDER BY b.hash",
         )?;
         let mut types = self.tx.prepare(
-            "SELECT DISTINCT d.type FROM blob_refs r JOIN documents d ON d.doc = r.doc
+            "SELECT DISTINCT d.type, d.id FROM blob_refs r JOIN documents d ON d.doc = r.doc
              WHERE r.hash = ?1 AND d.deleted IS NULL",
         )?;
+        let unsent = self.unsent()?;
         let mut out = Vec::new();
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
@@ -151,15 +189,28 @@ impl Read<'_> {
             // Kept if any kept document refers to it: a photo attached to an email and
             // saved to Photos too goes up.
             let kept = types
-                .query_map([&hash], |r| r.get::<_, String>(0))?
+                .query_map([&hash], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()?
                 .iter()
-                .any(|t| !left_out.contains(t));
+                .any(|(t, id)| !left_out.contains(t) || unsent.contains(id));
             if kept {
                 out.push((hash, r.get::<_, i64>(1)? as u64));
             }
         }
         Ok(out)
+    }
+    /// The blobs that live documents of the synced types refer to, as (SHA-256 hex,
+    /// size), smallest first.
+    pub fn synced_blobs(&self) -> Result<Vec<(String, u64)>> {
+        let types = serde_json::to_string(&crate::sync::read_types(self.tx)?).expect("strings serialize");
+        let mut stmt = self.tx.prepare(
+            "SELECT DISTINCT b.hash, b.size FROM documents d
+             JOIN blob_refs r ON r.doc = d.doc JOIN blobs b ON b.hash = r.hash
+             WHERE d.deleted IS NULL AND d.type IN (SELECT value FROM json_each(?1))
+             ORDER BY b.size, b.hash",
+        )?;
+        let blobs = stmt.query_map([types], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
+        Ok(blobs.collect::<rusqlite::Result<_>>()?)
     }
 }
 

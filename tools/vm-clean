@@ -1,0 +1,90 @@
+#!/bin/sh
+# Free space in the build VM: list what it can delete, with sizes, and delete it
+# with --yes. Only what rebuilds itself:
+#   ~/src/NAME and ~/deploy-out/NAME whose worktree NAME is gone (the copies
+#     tools/lint-device and tools/deploy-one make of each checkout),
+#   with --lint-target, ~/lint-target (tools/lint-device's shared cargo target;
+#     the next lint builds the dependencies again, slowly, once),
+#   with --apt, apt's package cache.
+# Never ~/out (the images), ~/br-dl (Buildroot's downloads), ~/.cargo, ~/.rustup
+# or ~/toolchains. Anything a running process names in its command line is
+# skipped, and ~/lint-target while a build holds its lock. So is a copy changed
+# in the last day: it may be another clone's, whose worktrees this one's git
+# doesn't list.
+# Usage: tools/vm-clean [--lint-target] [--apt] [--yes]
+set -eu
+. "$(dirname "$0")/_vm.sh"
+
+yes=0
+lint=0
+apt=0
+for arg in "$@"; do
+	case "$arg" in
+	--yes) yes=1 ;;
+	--lint-target) lint=1 ;;
+	--apt) apt=1 ;;
+	*)
+		echo "usage: tools/vm-clean [--lint-target] [--apt] [--yes]" >&2
+		exit 2
+		;;
+	esac
+done
+
+vm_require
+# The worktrees of this repository that still exist, by folder name: the names
+# their copies in the VM go by.
+live=$(git -C "$REPO" worktree list --porcelain | sed -n 's|^worktree ||p' | xargs -n1 basename | tr '\n' ' ')
+
+limactl shell "$VM" bash -s -- "$yes" "$lint" "$apt" "$live" <<'EOF'
+set -eu
+yes=$1 lint=$2 apt=$3 live=" $4 "
+running=$(ps -eo args= 2>/dev/null)
+total=0
+# say SIZE_KB PATH WHY
+say() { printf '%8s  %s  (%s)\n' "$(numfmt --to=iec --from-unit=1024 "$1")" "$2" "$3"; }
+consider() { # consider PATH WHY
+	[ -e "$1" ] || return 0
+	if printf '%s\n' "$running" | grep -qF -- "$1"; then
+		echo "    skip  $1  (a running process uses it)"
+		return 0
+	fi
+	kb=$(du -xsk "$1" | cut -f1)
+	total=$((total + kb))
+	say "$kb" "$1" "$2"
+	if [ "$yes" = 1 ]; then rm -rf -- "$1"; fi
+}
+for dir in "$HOME/src" "$HOME/deploy-out"; do
+	[ -d "$dir" ] || continue
+	for d in "$dir"/*/; do
+		[ -d "$d" ] || continue
+		name=$(basename "$d")
+		case "$live" in *" $name "*) continue ;; esac
+		if [ -n "$(find "$d" -maxdepth 0 -mmin -1440)" ]; then
+			echo "    skip  ${d%/}  (changed in the last day)"
+			continue
+		fi
+		consider "${d%/}" "no worktree $name"
+	done
+done
+if [ "$lint" = 1 ] && [ -d "$HOME/lint-target" ]; then
+	# A lint holds the lock from its first clean to its last copy.
+	if exec 9>"$HOME/lint-target/.checkout.lock" && flock -n 9; then
+		consider "$HOME/lint-target" "lint-device's shared target"
+		exec 9>&-
+	else
+		echo "    skip  $HOME/lint-target  (a lint is building in it)"
+	fi
+fi
+if [ "$apt" = 1 ]; then
+	kb=$(sudo du -xsk /var/cache/apt | cut -f1)
+	total=$((total + kb))
+	say "$kb" /var/cache/apt "apt's package cache"
+	if [ "$yes" = 1 ]; then sudo apt-get -qq clean; fi
+fi
+if [ "$yes" = 1 ]; then
+	echo "Deleted $(numfmt --to=iec --from-unit=1024 "$total")."
+else
+	echo "Would delete $(numfmt --to=iec --from-unit=1024 "$total"). Run again with --yes to delete it."
+fi
+df -h / | tail -1
+EOF
