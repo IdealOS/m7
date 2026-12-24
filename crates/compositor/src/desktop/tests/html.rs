@@ -216,6 +216,64 @@ fn a_pages_pictures_load_from_the_blobs_its_images_name() {
     assert_eq!(prop(&d, node, "_sizes"), json!({}));
 }
 
+/// Decoded pictures are kept while a node shows them, however long, and for a
+/// minute after none does: then their pixels are dropped.
+#[test]
+fn pictures_no_node_shows_are_dropped_after_a_minute() {
+    use std::time::{Duration, Instant};
+    let mut d = desk();
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 30, 20);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[200u8; 30 * 20 * 3]).unwrap();
+    }
+    let hash = "ef".repeat(32);
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(r#"<img src="cid:a">"#), "images": {"a": hash}}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.call(Call::Blob { hash: hash.clone(), app: Some("org.example.test".to_owned()), result: Ok(png) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let held = d.decoded_image_bytes();
+    assert!(held >= 30 * 20 * 3, "{held}");
+    // Shown: kept, an hour on.
+    let start = Instant::now();
+    d.tick(start);
+    d.tick(start + Duration::from_secs(3600));
+    assert_eq!(d.decoded_image_bytes(), held);
+    // The page lets go of it: kept for a minute from when that's first seen...
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    let t = start + Duration::from_secs(3700);
+    d.tick(t);
+    assert_eq!(d.decoded_image_bytes(), held);
+    // ... and looked at again by then, with nothing else to wake for.
+    assert!(d.next_wake(t) <= t + Duration::from_secs(15));
+    d.tick(t + Duration::from_secs(45));
+    assert_eq!(d.decoded_image_bytes(), held, "not a minute yet");
+    // Shown again in that minute, it starts over.
+    commit(&mut d, 3, w, json!([{"op": "set", "id": 2, "props": {"images": {"a": hash}}}]));
+    d.tick(t + Duration::from_secs(70));
+    commit(&mut d, 4, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    d.tick(t + Duration::from_secs(90));
+    d.tick(t + Duration::from_secs(140));
+    assert_eq!(d.decoded_image_bytes(), held, "50 s after it was let go again");
+    // Then dropped, and nothing more to wake for.
+    d.tick(t + Duration::from_secs(155));
+    assert_eq!(d.decoded_image_bytes(), 0);
+    // Wanted again, it's fetched and decoded again.
+    let ops = json!([{"op": "set", "id": 2, "props": {"images": {"a": hash}}}]);
+    let out = d.call(request(5, "commit", json!({"window": w, "ops": ops}), false));
+    assert!(out.iter().any(|o| matches!(o, Out::FetchBlob { hash: h, .. } if *h == hash)), "{out:?}");
+}
+
 const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 #[test]

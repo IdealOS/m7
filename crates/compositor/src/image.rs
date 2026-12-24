@@ -15,6 +15,18 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// Hand the memory of freed pixels back to the system. glibc keeps freed
+/// buffers in its heap for the next ones, and decoded pictures are most of
+/// what the compositor allocates: without this, dropping them frees nothing
+/// anyone else can use.
+pub fn release_freed() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // Safety: malloc_trim only releases free memory.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 /// Largest image side the compositor shows.
 pub const MAX_SIDE: u32 = 4096;
 /// Largest blob it reads as an image.
