@@ -13429,6 +13429,13 @@
     "WebLitePage": {
       "description": "A page, ready to show.",
       "properties": {
+        "embedded": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The pictures it carries in itself (`data:` pictures, and its SVG\ndrawings as PNGs): the blob of each, by its name in the tree. Kept\nfor about a day, as the others are.",
+          "type": "object"
+        },
         "htmlTree": {
           "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
         },

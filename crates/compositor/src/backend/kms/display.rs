@@ -18,11 +18,12 @@ use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use super::canvas_plane::{CanvasShow, Choice};
+use super::canvas_plane::CanvasShow;
 use super::plane::{self, Atomic};
 use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
 use crate::overlay::Placement;
+use crate::pictures::Choice;
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
@@ -1306,7 +1307,8 @@ impl Display {
     /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
     /// out of the frame), and say how the plane shows it and whether it drew; or
     /// `None` if the GPU should draw it this frame (zooming out). It never draws
-    /// into a buffer on screen, or one a pending flip has yet to take off.
+    /// into a buffer on screen, or one a pending flip has yet to take off, but for a
+    /// scroll view's strip, past the part of it that's shown.
     pub fn prepare_canvas(
         &mut self,
         target: &mut crate::headless::Offscreen,
@@ -1325,6 +1327,26 @@ impl Display {
         };
         let Some(show) = c.show(i, lift, scale, mode) else { return Ok(None) };
         Ok(c.fits(&self.card, &show).then_some((show, drew)))
+    }
+
+    /// Once the frame showing scroll view `lift` is handed over: get what the canvas
+    /// plane shows next ready ([`super::canvas_plane::CanvasPlane::get_ready`]).
+    pub fn ready_canvas(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<(), String> {
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        c.get_ready(&self.card, target, lift, scale, self.pending)
+    }
+
+    /// Whether the canvas plane's buffers have gone unused for a while: freed, if
+    /// nothing shows them.
+    pub fn canvas_idle(&mut self) -> bool {
+        let Some(c) = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()) else { return false };
+        c.free_idle(&self.card, self.pending);
+        c.idle()
     }
 
     /// Whether showing `canvas` (or nothing) on the canvas plane would change it.

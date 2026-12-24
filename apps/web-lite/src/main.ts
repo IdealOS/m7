@@ -137,7 +137,8 @@ await openWindow(
         (page) => {
           if (mine !== asked) return;
           dispatch({ kind: "arrived", url: page.url });
-          show({ visit: currentVisit(hist()), page, images: {} });
+          // The pictures it carries in itself are here already.
+          show({ visit: currentVisit(hist()), page, images: { ...page.embedded } });
           if (visit && comparable(page.url) !== visited) {
             visited = comparable(page.url);
             keepVisit(page.url, page.title ?? undefined);

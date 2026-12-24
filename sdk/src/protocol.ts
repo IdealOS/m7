@@ -5242,6 +5242,12 @@ export type WebLitePage = {
   htmlTree: unknown;
   /** The pictures it shows, in order, each once: what to ask `picture` for. */
   pictures: string[];
+  /**
+   * The pictures it carries in itself (`data:` pictures, and its SVG
+   * drawings as PNGs): the blob of each, by its name in the tree. Kept
+   * for about a day, as the others are.
+   */
+  embedded?: Record<string, string>;
   title?: string | null;
 };
 

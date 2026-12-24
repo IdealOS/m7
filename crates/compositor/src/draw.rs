@@ -450,24 +450,55 @@ pub fn scroll_geometry(rect: Rect, p: &Props, m: crate::table::Metrics) -> (Rect
     }
 }
 
+/// Which of a list's rows are drawn, and where.
+#[derive(Clone, Copy)]
+struct RowsView {
+    /// The part of the list that shows rows.
+    body: Rect,
+    /// How far down its rows `body`'s top is.
+    scrolled: f32,
+    /// What clips them.
+    shown: Rect,
+}
+
+impl RowsView {
+    /// The rows a list at `rect` shows, clipped to `clip`.
+    fn of(rect: Rect, clip: Rect, p: &Props, m: crate::table::Metrics) -> RowsView {
+        let body = crate::table::body(rect, p, m);
+        RowsView { body, scrolled: num(p, "_scroll", 0.0), shown: clip.intersect(&body) }
+    }
+}
+
+/// What list `node` (a virtual list) draws under its rows, `width` wide, within
+/// `wide`, both from its content's top left corner: for a picture of what scrolls
+/// in it (see [`crate::scroll_plane`]).
+pub fn rows_apart(
+    id: NodeId,
+    node: &Node,
+    width: f32,
+    wide: Rect,
+    style: &Style,
+    parts: Option<&Parts>,
+    layer: &mut Layer,
+) {
+    let parts = Parts::list(parts);
+    let mut o = Out { id, clip: wide, layer };
+    let body = Rect { x: 0.0, w: width, ..wide };
+    let view = RowsView { body, scrolled: wide.y, shown: wide };
+    draw_rows(&mut o, &node.props, view, style, parts);
+    if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
+        draw_grid(&mut o, &node.props, view, width, 0.0, style, grid);
+    }
+}
+
 /// A list's row backgrounds, under the rows themselves: a table's stripes (or
 /// a list's with `striped`), the selected rows, and, while the list has the
 /// focus, an outline on the row the keyboard is on.
-fn draw_rows(
-    o: &mut Out,
-    p: &Props,
-    rect: Rect,
-    clip: Rect,
-    style: &Style,
-    parts: Option<&ListParts>,
-    m: crate::table::Metrics,
-) {
+fn draw_rows(o: &mut Out, p: &Props, view: RowsView, style: &Style, parts: Option<&ListParts>) {
     let focused = flag(p, "_focus");
     use crate::selection;
-    let body = crate::table::body(rect, p, m);
-    let shown = clip.intersect(&body);
+    let RowsView { body, scrolled, shown } = view;
     let row = num(p, "row_height", 28.0).max(1.0);
-    let scrolled = num(p, "_scroll", 0.0);
     let count = num(p, "count", 0.0).max(0.0) as usize;
     let first = (scrolled / row).floor().max(0.0) as usize;
     let end = ((scrolled + body.h) / row).ceil().max(0.0) as usize;
@@ -520,30 +551,18 @@ fn draw_rows(
 /// A table's grid lines, as its `.table-grid` part says: `border-width` (or
 /// `border-bottom` for the lines between rows alone, `border-right` for those
 /// between columns) in its `border-color`. None unless the sheet sets a width.
-fn draw_grid(
-    o: &mut Out,
-    p: &Props,
-    rect: Rect,
-    clip: Rect,
-    style: &Style,
-    grid: &Style,
-    m: crate::table::Metrics,
-) {
+fn draw_grid(o: &mut Out, p: &Props, view: RowsView, width: f32, shift: f32, style: &Style, grid: &Style) {
     let (across, down) = match (grid.border_sides, grid.border_width) {
         (Some([_, right, bottom, _]), _) => (bottom, right),
         (None, Some(w)) => (w, w),
         (None, None) => return,
     };
     let line = grid.border.unwrap_or_else(|| style.var("border"));
-    let body = crate::table::body(rect, p, m);
-    let shown = clip.intersect(&body);
+    let RowsView { body, scrolled, shown } = view;
     let row = num(p, "row_height", 28.0).max(1.0);
-    let scrolled = num(p, "_scroll", 0.0);
     let count = num(p, "count", 0.0).max(0.0) as usize;
     let first = (scrolled / row).floor().max(0.0) as usize;
     let end = (((scrolled + body.h) / row).ceil().max(0.0) as usize).min(count);
-    let width = crate::table::content_width(p, rect.w);
-    let shift = crate::table::scroll_x(p, rect);
     if across > 0.0 {
         // Under each row there is.
         for i in first..end {
@@ -558,7 +577,7 @@ fn draw_grid(
         let cols = crate::table::columns(p);
         let spans = crate::table::spans(&cols, width);
         for (x, w) in spans.iter().take(spans.len().saturating_sub(1)) {
-            let at = Rect { x: rect.x + x + w - shift - down, y: body.y, w: down, h: rows_h };
+            let at = Rect { x: body.x + x + w - shift - down, y: body.y, w: down, h: rows_h };
             o.quad_clipped(at, line, Rgba::TRANSPARENT, 0.0, 0.0, shown);
         }
     }
@@ -637,6 +656,39 @@ pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<R
     let y = rect.y + (rect.h - h) * (scrolled / (content - rect.h)).clamp(0.0, 1.0);
     let w = if p.contains_key("_thumb") && !p["_thumb"].is_null() { m.bar_wide } else { m.bar };
     Some(Rect { x: rect.x + rect.w - w - 2.0, y, w, h })
+}
+
+/// A scroll view's scrollbar, drawn after what the view holds so that an
+/// opaque page doesn't cover it: thin when the content is taller than the
+/// view, wider and darker while hovered or dragged (`_thumb`). Nothing when
+/// the content fits.
+pub fn scroll_bar(
+    id: NodeId,
+    node: &Node,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    parts: Option<&Parts>,
+    layer: &mut Layer,
+) {
+    let p = &node.props;
+    let m = scroll_metrics(parts);
+    let Some(bar) = scroll_thumb(rect, p, m) else { return };
+    let ink = match p.get("_thumb").and_then(Value::as_str) {
+        Some("active") => style.var("scrollbar-active"),
+        Some(_) => style.var("scrollbar-hover"),
+        None => style.var("scrollbar"),
+    };
+    let mut o = Out { id, clip, layer };
+    o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
+}
+
+/// A scroll view's scrollbar sizes, from its parts.
+pub fn scroll_metrics(parts: Option<&Parts>) -> crate::table::Metrics {
+    match parts {
+        Some(Parts::Scroll(m)) => *m,
+        _ => crate::table::Metrics::default(),
+    }
 }
 
 /// One line of text at `size`, vertically centered in `rect`.
@@ -1500,9 +1552,11 @@ pub fn draw(
             let parts = Parts::list(parts);
             let header = parts.and_then(|l| l.header.as_ref());
             let m = parts.map(|l| l.metrics).unwrap_or_default();
-            draw_rows(&mut o, p, rect, clip, style, parts, m);
+            let view = RowsView::of(rect, clip, p, m);
+            draw_rows(&mut o, p, view, style, parts);
             if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
-                draw_grid(&mut o, p, rect, clip, style, grid, m);
+                let width = crate::table::content_width(p, rect.w);
+                draw_grid(&mut o, p, view, width, crate::table::scroll_x(p, rect), style, grid);
             }
             if crate::table::is_table(p) {
                 draw_header(&mut o, p, rect, clip, style, header.unwrap_or(style), m);
@@ -1525,20 +1579,7 @@ pub fn draw(
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            // A thin scrollbar when the content is taller than the view, wider and
-            // darker while hovered or dragged (`_thumb`).
-            let m = match parts {
-                Some(Parts::Scroll(m)) => *m,
-                _ => crate::table::Metrics::default(),
-            };
-            if let Some(bar) = scroll_thumb(rect, p, m) {
-                let ink = match p.get("_thumb").and_then(Value::as_str) {
-                    Some("active") => style.var("scrollbar-active"),
-                    Some(_) => style.var("scrollbar-hover"),
-                    None => style.var("scrollbar"),
-                };
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
-            }
+            // Its scrollbar goes over what it holds: [`scroll_bar`].
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.
         NodeKind::Group

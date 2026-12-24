@@ -51,6 +51,10 @@ pub struct Options {
     /// [`crate::canvas_plane`], #97). On by default; `--canvas-plane off` draws it
     /// on the GPU, to compare.
     pub canvas_plane: bool,
+    /// The KMS backend shows the scroll view or list scrolled last on that plane
+    /// too, while nothing covers it (see [`crate::scroll_plane`], #1240). Off by
+    /// default until it's been watched on the Pi; `--scroll-plane on` tries it.
+    pub scroll_plane: bool,
     /// Start with the KMS backend flipping to a frame as soon as it's submitted,
     /// with a fence the kernel waits for, so the next frame's CPU work
     /// overlaps this one's GPU work (on by default; `--gpu-overlap off`). The
@@ -118,6 +122,7 @@ impl Default for Options {
             video_plane: true,
             overlay_windows: true,
             canvas_plane: true,
+            scroll_plane: false,
             gpu_overlap: true,
             late_input: false,
             background_plane: true,

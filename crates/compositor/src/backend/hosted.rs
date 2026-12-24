@@ -108,6 +108,7 @@ impl App {
                 Shape::ResizeNesw => CursorIcon::NeswResize,
                 Shape::Text => CursorIcon::Text,
                 Shape::Hand => CursorIcon::Grab,
+                Shape::Link => CursorIcon::Pointer,
             });
             self.cursor = shape;
         }
