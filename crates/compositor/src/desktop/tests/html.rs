@@ -216,6 +216,56 @@ fn a_pages_pictures_load_from_the_blobs_its_images_name() {
     assert_eq!(prop(&d, node, "_sizes"), json!({}));
 }
 
+/// A CSS mask: the page's box shows its picture's shape in the box's own
+/// colour, from a copy of the picture made once and kept.
+#[test]
+fn a_masks_picture_is_drawn_in_the_boxs_colour() {
+    let mut d = desk();
+    // A white dot on nothing: two pixels, the second see-through.
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 2, 1);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[255, 255, 255, 255, 0, 0, 0, 0]).unwrap();
+    }
+    let hash = "cd".repeat(32);
+    let page = r#"<div style="width:16px;height:16px;background-color:#3366cc;mask-image:url(https://icons.example/menu.png);mask-size:16px;mask-repeat:no-repeat"></div>
+        <div style="width:16px;height:16px;background-color:#3366cc;mask-image:url(https://icons.example/menu.png);mask-size:16px;mask-repeat:no-repeat"></div>
+        <div style="width:16px;height:16px;background:url(https://icons.example/menu.png) no-repeat"></div>"#;
+    let tree = serde_json::to_value(simplehtml::normalize_profile(page, simplehtml::Profile::Web)).unwrap();
+    // A web page: only one (or an app's own) may have a mask.
+    open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": tree, "webPage": true, "images": {"https://icons.example/menu.png": hash}}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.call(Call::Blob { hash: hash.clone(), app: Some("org.example.test".to_owned()), result: Ok(png) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let pictures = |d: &mut Desktop| -> Vec<crate::scene::ImageItem> {
+        d.relayout();
+        d.draw_list().layers.iter().flat_map(|l| l.images.clone()).collect()
+    };
+    let drawn = pictures(&mut d);
+    assert_eq!(drawn.len(), 3, "{drawn:?}");
+    // The masks: a picture of their own by name, all the box's blue.
+    let tinted = crate::image::tinted_blob(&hash, [0x33, 0x66, 0xcc, 0xff]);
+    assert_eq!(drawn[0].blob, tinted);
+    let pixels = drawn[0].pixels.as_ref().expect("the tinted copy");
+    assert_eq!(pixels.rgba, [0x33, 0x66, 0xcc, 255, 0x33, 0x66, 0xcc, 0]);
+    // One copy, shared by both boxes and kept from frame to frame.
+    assert!(std::sync::Arc::ptr_eq(pixels, drawn[1].pixels.as_ref().unwrap()));
+    assert!(std::sync::Arc::ptr_eq(pixels, pictures(&mut d)[0].pixels.as_ref().unwrap()));
+    // An ordinary background of the same picture is the picture itself.
+    assert_eq!(drawn[2].blob, hash);
+    assert_eq!(drawn[2].pixels.as_ref().unwrap().rgba[..4], [255, 255, 255, 255]);
+}
+
 const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 #[test]

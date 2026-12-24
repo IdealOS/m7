@@ -645,7 +645,11 @@ mod tests {
         assert!(tree.contains("embedded:1") && !tree.contains("<svg"), "no markup in the tree");
         assert_eq!(p.url, "https://harbour.example/");
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
-        assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
+        // Its photo, and the picture an icon's mask is cut from.
+        assert_eq!(
+            p.pictures,
+            ["https://harbour.example/lighthouse.png", "https://harbour.example/ferry.svg"]
+        );
         let unstyled = worker::work(
             &Job {
                 url: p.url.clone(),

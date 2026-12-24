@@ -8,3 +8,5 @@ th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #dde3e0; 
 th { background-color: #e8efec; }
 .icon { width: 18px; height: 18px; fill: currentColor; margin-right: 8px; vertical-align: -3px; }
 .tram { color: #c2410c; }
+.mask { display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; background-color: #14506b; }
+.ferry { -webkit-mask: url(/ferry.svg) center / contain no-repeat; mask: url(/ferry.svg) center / contain no-repeat; }

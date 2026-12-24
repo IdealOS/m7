@@ -75,7 +75,7 @@ idealos/
 │   ├── ptyd/               # PTYs and terminal grids for the terminal app
 │   ├── audiod/             # music playback through ALSA, its own mixing; the queue
 │   ├── maild/              # Gmail API sync (planned, M10)
-│   ├── chatd-dummy/        # fake chat service (planned, M12)
+│   ├── chatd-dummy/        # pretend chat service, made-up friends (M12)
 │   ├── importd/            # file importers (and import-reader, the sandboxed decoder)
 │   ├── backupd/            # backups to a USB drive, and restoring them
 │   ├── browser-host/       # Servo with no window, drawing pages into surfaces (own workspace)
@@ -83,7 +83,7 @@ idealos/
 ├── sdk/                    # @idealos/sdk: bus, db, signals, widgets, permissions
 ├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen, pdf-bench, share-probe (Spikes A–E, H, I)
 ├── apps/                   # counter, notes, gallery, settings, browser (Documents), terminal,
-│                           #   editor, files, styles, music, web, monitor; mail and chat to come
+│                           #   editor, files, styles, music, web, monitor, mail, chat
 ├── schemas/                # system schemas: Contact, Email, Message, Track, ...
 ├── image/                  # Buildroot external tree
 │   ├── configs/            # qemu_aarch64, rpi3 and rpi4 defconfigs (and the shared toolchain's)
@@ -419,12 +419,12 @@ Later:
 
 ### M12: Chat (dummy service)
 
-- [ ] Define the chat service interface: the bus API every chat service implements (conversations, messages, send, presence).
-- [ ] `chatd-dummy`: simulated contacts who reply after a delay, with presence changes.
-- [ ] `Conversation` and `Message` schemas.
-- [ ] Chat app built against the interface, not the dummy service.
+- [x] Define the chat service interface: written up in `docs/chat-service.md`, with the types in `crates/protocol/src/chat.rs`. As with Mail, documents are the interface: a `ChatAccount` per signed-in account, a `Conversation` per room summed up for lists (last message, unread and mention counts, network, space, members), and a `Message` per message (sender, text, a sanitized `formatted` tree, replies, reactions summed by emoji, attachments). Apps act by changing documents: an outbox `Message` (with its own `txnId`, so one cut short isn't sent twice) to send, `pending` on a message to react, edit or delete, and `readUpTo` and `pending` on a conversation to read it; a refused send gets `sendError`, a refused change is put back with `syncError`. The service's bus methods (it claims `chat`) are for tools and Settings (`status`, `watch`, `sign_in`, `sign_out`, `sync`) and for what isn't kept: a `presence` stream with presence and typing, and `typing`. One chat service runs at a time; `chatd-matrix` will implement the same interface.
+- [x] `chatd-dummy`: simulated contacts who reply after a delay (typing first), with presence changes, now and then a message out of the blue, and refused sends (any that says `/fail`, and every tenth) and refused edits of other people's messages, to exercise the app's error paths. A made-up account with direct chats, groups and two channels in a space, some "bridged" from WhatsApp, Signal, Telegram, iMessage and Discord, one bridge needing a new sign-in. `--still` keeps it from changing on its own; app-shot runs it that way (`"chat": true`). Tested on its own and with busd and dbd.
+- [x] `Conversation` and `Message` schemas (and `ChatAccount`). `Message.conversation` is now a link, and its attachments carry names and sizes.
+- [x] Chat app (`apps/chat`) built against the interface, not the dummy service: a rail of all chats, direct messages and each space with unread counts, conversations newest first from one live query (search, network badges, unread and mention counts, encrypted and muted marks, Mark as read, Mute), the timeline (bubbles, formatted messages through the `html` node, replies quoted, reactions to toggle, Reply, Edit and Delete for the user's own, Try again and Discard for refused sends, who's typing), and a banner when an account is signed out or a bridge disconnected. It holds `ChatAccount` read, `Conversation` read and write (reading, muting), `Message` read, write and create, and `service:chat`. Its picture is in the app shots.
 
-**Done when:** the chat app works against the dummy service, and the interface is documented for real services.
+**Done when:** the chat app works against the dummy service, and the interface is documented for real services. Next: `chatd-matrix` (see `docs/chat-app-plan.md`).
 
 ### M13: Browser (Servo)
 

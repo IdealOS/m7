@@ -510,6 +510,44 @@ pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
 /// the height per width those give (see [`crate::html::fixed_pictures`]).
 type FixedPictures = (std::sync::Arc<simplehtml::Doc>, std::sync::Arc<HashMap<String, f32>>);
 
+/// The most tinted pictures kept, and the most bytes of them: past either
+/// they're all dropped, and made again as they're drawn.
+const MOST_TINTED: usize = 256;
+const MOST_TINTED_BYTES: usize = 8 * 1024 * 1024;
+
+/// Gives a picture item its pixels, if they're decoded. One named as a
+/// tinted copy ([`crate::image::tinted_blob`]) gets that copy, made the first
+/// time and kept while the picture it's made from is the same.
+fn fill_pixels(
+    images: &HashMap<String, Cached>,
+    tinted: &mut HashMap<String, (std::sync::Arc<crate::image::Image>, std::sync::Arc<crate::image::Image>)>,
+    item: &mut crate::scene::ImageItem,
+) {
+    let Some((blob, tint)) = crate::image::tint_of(&item.blob) else {
+        if let Some(c) = images.get(&item.blob) {
+            (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
+        }
+        return;
+    };
+    let Some(from) = images.get(blob).and_then(|c| c.image.as_ref()) else { return };
+    if let Some((of, copy)) = tinted.get(&item.blob)
+        && std::sync::Arc::ptr_eq(of, from)
+    {
+        item.pixels = Some(copy.clone());
+        return;
+    }
+    let bytes: usize = tinted.values().map(|(_, copy)| copy.rgba.len()).sum();
+    if tinted.len() >= MOST_TINTED || bytes + from.rgba.len() > MOST_TINTED_BYTES {
+        tinted.clear();
+    }
+    // One too big to be an icon isn't drawn: a mask that size cuts a
+    // picture or a gradient, which a tint can't stand for.
+    if let Some(copy) = crate::image::tinted(from, tint).map(std::sync::Arc::new) {
+        tinted.insert(item.blob.clone(), (from.clone(), copy.clone()));
+        item.pixels = Some(copy);
+    }
+}
+
 /// A decoded image, and when it was last wanted, for evicting.
 struct Cached {
     image: Option<std::sync::Arc<crate::image::Image>>,
@@ -1067,6 +1105,10 @@ pub struct Desktop {
     captures: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
+    /// Pictures drawn all in one colour (a page's mask icons), by their
+    /// [`crate::image::tinted_blob`] names: the picture each was made from,
+    /// to make it again when that one changes, and the copy.
+    tinted: HashMap<String, (std::sync::Arc<crate::image::Image>, std::sync::Arc<crate::image::Image>)>,
     /// When shader nodes' clock (`seconds()`) started.
     shader_epoch: Instant,
     /// The time held still (see [`Desktop::hold_time`]): what the menu bar's
@@ -1331,6 +1373,7 @@ impl Desktop {
             shot_places: shots::Place::default(),
             captures: false,
             images: HashMap::new(),
+            tinted: HashMap::new(),
             shader_epoch: Instant::now(),
             held_time: None,
             last_press: None,
@@ -2009,9 +2052,7 @@ impl Desktop {
         let (now, cursor) = (Instant::now(), self.seat.cursor());
         let mut live = false;
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
-            if let Some(c) = self.images.get(&item.blob) {
-                (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
-            }
+            fill_pixels(&self.images, &mut self.tinted, item);
             if let Some(spec) = item.shader.as_mut() {
                 live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
             }
@@ -2020,9 +2061,7 @@ impl Desktop {
                 && group.any_image(&|i| i.group.is_none())
             {
                 std::sync::Arc::make_mut(group).each_image(&mut |i| {
-                    if let Some(c) = self.images.get(&i.blob) {
-                        (i.pixels, i.shared) = (c.image.clone(), c.shared.clone());
-                    }
+                    fill_pixels(&self.images, &mut self.tinted, i);
                     if let Some(spec) = i.shader.as_mut() {
                         live |= self.fill_shader(std::sync::Arc::make_mut(spec), i.rect, cursor, now);
                     }
@@ -2036,9 +2075,7 @@ impl Desktop {
             if part.picture.iter().any(|l| !l.images.is_empty()) {
                 for item in std::sync::Arc::make_mut(&mut part.picture).iter_mut().flat_map(|l| &mut l.images)
                 {
-                    if let Some(c) = self.images.get(&item.blob) {
-                        (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
-                    }
+                    fill_pixels(&self.images, &mut self.tinted, item);
                 }
             }
         }

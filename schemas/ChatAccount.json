@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/ChatAccount",
+  "title": "ChatAccount",
+  "description": "A chat account a chat service keeps in sync: who it is, and what the service is doing. See docs/chat-service.md.",
+  "type": "object",
+  "required": ["service", "user"],
+  "properties": {
+    "service": { "type": "string", "minLength": 1, "maxLength": 32, "description": "Which kind of chat service keeps it: dummy, matrix, ..." },
+    "user": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The account's own id on its network, such as @josh:matrix.org." },
+    "name": { "type": "string", "maxLength": 256, "description": "The account's display name." },
+    "server": { "type": "string", "maxLength": 2048, "description": "The server it signs in to, such as a Matrix homeserver's URL." },
+    "syncing": { "type": "boolean", "description": "A sync is running." },
+    "error": { "type": "string", "maxLength": 1024, "description": "Why the last sync failed; none once one works." },
+    "signedOut": { "type": "boolean", "description": "Its sign-in was forgotten or refused: sign in again." },
+    "lastSync": { "type": "integer", "description": "When a sync last finished, in milliseconds since the Unix epoch." },
+    "stored": {
+      "type": "object",
+      "properties": {
+        "messages": { "type": "integer", "minimum": 0 },
+        "bytes": { "type": "integer", "minimum": 0 }
+      },
+      "description": "How many messages are stored here, and the bytes they take (data, editing state and blobs)."
+    },
+    "bridges": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["network", "status"],
+        "properties": {
+          "network": { "type": "string", "minLength": 1, "maxLength": 32, "description": "The bridged network: whatsapp, signal, telegram, ..." },
+          "status": { "enum": ["connected", "disconnected", "needsLogin"] },
+          "error": { "type": "string", "maxLength": 1024, "description": "What the bridge last said went wrong." }
+        }
+      },
+      "description": "The networks bridged into this account, and how each is."
+    }
+  },
+  "x-indexes": ["service", "user"]
+}
