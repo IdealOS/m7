@@ -148,6 +148,7 @@ impl Attending {
                 Ok(())
             }
             Request::Input { .. } => unreachable!("goes to `input`"),
+            Request::Messages { .. } => Err("it asked to show messages here, which can't be done yet".into()),
         }
     }
 
