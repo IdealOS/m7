@@ -11,6 +11,7 @@ use weblited::Weblited;
 const USAGE: &str = "usage: weblited [--socket PATH]";
 
 fn main() {
+    weblited::malloc::tune();
     service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
