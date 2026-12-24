@@ -160,6 +160,10 @@ impl Desktop {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
                 self.set_candy_cane(on);
             }
+            Call::PieMenu { on } => {
+                log::info!("desktop: the Apps menu is a {}", if on { "pie" } else { "list" });
+                self.pie_menu = on;
+            }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
                 if self.terms.remove(&node).is_some() && self.scene.node(node).is_some() {

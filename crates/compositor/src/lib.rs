@@ -62,6 +62,7 @@ pub mod pacing;
 pub mod paragraphs;
 pub mod paths;
 pub mod pictures;
+pub mod pie;
 pub mod plane_load;
 pub mod printing;
 pub mod prompt;

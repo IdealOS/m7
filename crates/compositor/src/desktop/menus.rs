@@ -61,6 +61,11 @@ impl Desktop {
             // On the desktop (below the top bar): the Apps menu, at the pointer.
             if y >= shell::BAR_HEIGHT {
                 self.list_apps(Some((x, y)));
+                // A pie menu's slice can be chosen in one stroke: pressed, moved
+                // toward it and let go.
+                if self.pie_menu {
+                    self.drag = Some(Drag::Menu { from: (x, y) });
+                }
             }
             return Effect::default();
         };
@@ -258,7 +263,7 @@ impl Desktop {
         // An app menu's right edge stays under its button's, however wide it is.
         let x = if matches!(purpose, MenuFor::App(_)) { at.x + at.w - w } else { at.x };
         let rect = self.fit_menu(x.max(0.0), at.y, w, labels.len());
-        self.menu = Some(Menu { labels, values, subs, highlight, rect, purpose, sub: None });
+        self.menu = Some(Menu { labels, values, subs, highlight, rect, purpose, sub: None, pie: None });
         self.draw_menu();
         self.fade_in(MENU);
     }
@@ -315,7 +320,7 @@ impl Desktop {
         self.fade_in(SUBMENU);
     }
 
-    fn close_submenu(&mut self) {
+    pub(super) fn close_submenu(&mut self) {
         if let Some(m) = &mut self.menu
             && m.sub.take().is_some()
         {
@@ -332,6 +337,9 @@ impl Desktop {
 
     pub(super) fn draw_menu(&mut self) {
         let Some(m) = &self.menu else { return };
+        if m.pie.is_some() {
+            return self.draw_pie();
+        }
         let chevrons: Vec<bool> = m.subs.iter().map(|s| !s.is_empty()).collect();
         // An item with a submenu is never dimmed: it opens the submenu.
         let dims: Vec<bool> =
@@ -387,6 +395,9 @@ impl Desktop {
     /// highlighted one (the highlight glides there), and an item with a submenu
     /// opens it.
     pub(super) fn menu_hover(&mut self, x: f32, y: f32) {
+        if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+            return self.pie_hover(x, y);
+        }
         let Some(m) = &mut self.menu else { return };
         if let Some(s) = &mut m.sub
             && s.rect.contains(x, y)
@@ -418,6 +429,9 @@ impl Desktop {
     }
 
     pub(super) fn menu_press(&mut self, x: f32, y: f32) {
+        if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+            return self.pie_press(x, y);
+        }
         let Some(m) = &mut self.menu else { return };
         if let Some(s) = &mut m.sub
             && s.rect.contains(x, y)
@@ -446,6 +460,9 @@ impl Desktop {
     }
 
     pub(super) fn menu_key(&mut self, key: Key) {
+        if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+            return self.pie_key(key);
+        }
         let Some(m) = &mut self.menu else { return };
         if let Some(s) = m.sub.as_mut().filter(|s| s.active) {
             match key {

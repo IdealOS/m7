@@ -633,6 +633,10 @@ impl Desktop {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
                 let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
+                if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+                    self.pie_release(from, x, y);
+                    return Effect::default();
+                }
                 if moved && self.menu_contains(x, y) {
                     self.menu_press(x, y);
                 }

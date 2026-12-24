@@ -7,6 +7,7 @@ import {
   COLOR_CORRECTION_KEY,
   correctionNote,
   CANDY_CANE_KEY,
+  PIE_MENU_KEY,
   GPU_OVERLAP_KEY,
   gpuOverlapOn,
   BACKGROUND_PLANE_KEY,
@@ -76,6 +77,7 @@ test("the background plane is on until a setting turns it off", () => {
 
 test("the candy-cane title bar key is the one the compositor follows", () => {
   assert.equal(CANDY_CANE_KEY, "appearance.candy_cane_title_bars");
+  assert.equal(PIE_MENU_KEY, "desktop.pie_menu");
 });
 
 test("the display sleeps after ten minutes until a setting says otherwise", () => {
@@ -100,7 +102,7 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
