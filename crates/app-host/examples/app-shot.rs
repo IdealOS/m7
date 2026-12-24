@@ -1121,19 +1121,23 @@ async fn serve_remote(bus: Client) {
     }
 }
 
-/// A stand-in computersd: on, with one computer allowed and one waiting.
+/// A stand-in computersd: all of it on, with one computer allowed and one waiting for
+/// control, and one whose messages are shown.
 async fn serve_computers(bus: Client) {
     use protocol::computers::{ComputersStatus, LendingComputer, method};
     let Some(mut requests) = bus.take_requests() else { return };
     let computer = |key: &str, name: &str, allowed| LendingComputer {
         key: key.into(),
         name: name.into(),
-        allowed,
+        control: Some(allowed),
         controlling: false,
+        messages: (key == "a1").then_some(true),
+        sharing: key == "a1",
         seen: NOW - 60_000,
     };
     let status = ComputersStatus {
         on: true,
+        messages: true,
         problem: None,
         computers: vec![computer("a1", "Studio Mac", true), computer("b2", "MacBook Air", false)],
     };

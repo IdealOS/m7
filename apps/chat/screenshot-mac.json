@@ -1,0 +1,247 @@
+{
+  "docs": [
+    {
+      "type": "ChatAccount",
+      "as": "mac",
+      "data": {
+        "service": "imessage",
+        "user": "a1b2c3",
+        "name": "Studio Mac",
+        "lastSync": 1796040000000
+      }
+    },
+    {
+      "type": "Conversation",
+      "as": "lena",
+      "data": {
+        "account": {
+          "$link": "@mac"
+        },
+        "service": "imessage",
+        "remoteId": "lena",
+        "name": "Lena Ortiz",
+        "kind": "direct",
+        "network": "imessage",
+        "members": [
+          {
+            "id": "lena@example.com",
+            "name": "Lena Ortiz"
+          }
+        ],
+        "memberCount": 2,
+        "lastMessage": {
+          "text": "Perfect. I'll bring the bread",
+          "sender": "Lena Ortiz",
+          "sent": 1796039760000
+        },
+        "unread": 0,
+        "readUpTo": 1796040000000,
+        "readOnly": true
+      }
+    },
+    {
+      "type": "Conversation",
+      "as": "trail",
+      "data": {
+        "account": {
+          "$link": "@mac"
+        },
+        "service": "imessage",
+        "remoteId": "trail",
+        "name": "Trail crew",
+        "kind": "group",
+        "network": "imessage",
+        "members": [
+          {
+            "id": "+15550100",
+            "name": "Sam Reed"
+          },
+          {
+            "id": "+15550101",
+            "name": "Priya Nair"
+          }
+        ],
+        "memberCount": 3,
+        "lastMessage": {
+          "text": "Gate opens at 7",
+          "sender": "Priya Nair",
+          "sent": 1796037000000
+        },
+        "unread": 2,
+        "readUpTo": 1796040000000,
+        "readOnly": true
+      }
+    },
+    {
+      "type": "Conversation",
+      "as": "dentist",
+      "data": {
+        "account": {
+          "$link": "@mac"
+        },
+        "service": "imessage",
+        "remoteId": "dentist",
+        "name": "+1 555 0142",
+        "kind": "direct",
+        "network": "sms",
+        "members": [
+          {
+            "id": "+15550142",
+            "name": "+1 555 0142"
+          }
+        ],
+        "memberCount": 2,
+        "lastMessage": {
+          "text": "Reminder: your visit is on Tuesday at 9:30.",
+          "sender": "+1 555 0142",
+          "sent": 1795946400000
+        },
+        "unread": 0,
+        "readUpTo": 1796040000000,
+        "readOnly": true
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m1",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m1",
+        "kind": "text",
+        "sender": {
+          "id": "lena@example.com",
+          "name": "Lena Ortiz"
+        },
+        "text": "Are you still on for dinner on Saturday?",
+        "sent": 1796034300000
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m2",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m2",
+        "kind": "text",
+        "sender": {
+          "id": "me",
+          "name": "You",
+          "me": true
+        },
+        "text": "Yes! What can I bring?",
+        "sent": 1796034420000
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m3",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m3",
+        "kind": "text",
+        "sender": {
+          "id": "lena@example.com",
+          "name": "Lena Ortiz"
+        },
+        "text": "Just yourselves. I found that soup recipe",
+        "sent": 1796034480000,
+        "attachments": [
+          {
+            "name": "soup.jpg",
+            "type": "image/jpeg",
+            "size": 482000
+          }
+        ]
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m4",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m4",
+        "kind": "text",
+        "sender": {
+          "id": "me",
+          "name": "You",
+          "me": true
+        },
+        "text": "That looks great",
+        "sent": 1796034600000,
+        "reactions": [
+          {
+            "emoji": "❤️",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m5",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m5",
+        "kind": "notice",
+        "sender": {
+          "id": "lena@example.com",
+          "name": "Lena Ortiz"
+        },
+        "text": "A sign-in code, which stays on your Mac",
+        "sent": 1796038800000
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m6",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m6",
+        "kind": "text",
+        "sender": {
+          "id": "me",
+          "name": "You",
+          "me": true
+        },
+        "text": "We'll be there at 6:30, if that works",
+        "sent": 1796039640000,
+        "edited": 1796039640000
+      }
+    },
+    {
+      "type": "Message",
+      "as": "m7",
+      "data": {
+        "conversation": {
+          "$link": "@lena"
+        },
+        "remoteId": "m7",
+        "kind": "text",
+        "sender": {
+          "id": "lena@example.com",
+          "name": "Lena Ortiz"
+        },
+        "text": "Perfect. I'll bring the bread",
+        "sent": 1796039760000,
+        "replyTo": {
+          "$link": "@m6"
+        }
+      }
+    }
+  ],
+  "steps": [
+    "Lena Ortiz"
+  ]
+}

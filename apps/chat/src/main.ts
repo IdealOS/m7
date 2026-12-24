@@ -7,7 +7,8 @@
 // interface, not any one service: it reads documents and changes them to act.
 // Sending makes an outbox Message; reacting, editing and deleting change a
 // message and mark it pending; reading a conversation sets its readUpTo. The
-// service (chatd-dummy now, chatd-matrix later) tells the network. Presence and
+// service tells the network: chatd-imessage on the device, for reading a Mac's
+// messages only, and chatd-dummy, with made-up friends, under `make mac`. Presence and
 // typing come on the service's `presence` stream.
 
 import style from "./style.css";
@@ -25,6 +26,7 @@ import {
   memo,
   menu,
   onCleanup,
+  opens,
   openWindow,
   rect,
   request,
@@ -52,17 +54,21 @@ import {
   deletePatch,
   EDIT,
   editPatch,
+  firstSteps,
   formattedRuns,
   inView,
   loadProblem,
   matches,
   messageActions,
   messageOf,
+  MAC,
+  MESSAGES_SETTINGS,
   networkName,
   outboxMessage,
   previewText,
   quoteText,
   reactionOf,
+  READ_ONLY,
   readPatch,
   REPLY,
   statusLine,
@@ -170,7 +176,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       viewRow,
     ),
     label({ text: () => account()?.name || account()?.user || "", size: 12, color: "$muted", truncate: true }),
-    label({ text: () => account()?.user ?? "", size: 12, color: "$muted", truncate: true, hidden: () => !account()?.name }),
+    label({ text: () => account()?.user ?? "", size: 12, color: "$muted", truncate: true, hidden: () => !account()?.name || account()?.service === MAC }),
   );
 
   // --- The conversations ---------------------------------------------------------
@@ -203,7 +209,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   };
   const emptiness = () => {
     if (!convoDocs.ready()) return "";
-    if (convos().length === 0) return accounts().length ? "No conversations yet." : "No chat account is signed in.";
+    if (convos().length === 0) return "No conversations yet.";
     if (shown().length === 0) return search().trim() ? "No conversations match." : `Nothing in ${viewName(view())}.`;
     return "";
   };
@@ -274,7 +280,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     const [deleting, setDeleting] = signal<Message | null>(null);
     const field = textControl();
     // Opening a conversation is to write in it.
-    setTimeout(() => field.focus(), 0);
+    if (!c.readOnly) setTimeout(() => field.focus(), 0);
     let lastTyped = 0;
     const sayTyping = (yes: boolean) => {
       request(SERVICE, "typing", { conversation: c.id, typing: yes }).catch(() => {});
@@ -333,7 +339,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       const page = () => (tree() !== undefined && runs() === null ? tree() : undefined);
       const reactions = () => m()?.reactions ?? [];
       return vstack(
-        { gap: 4, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!) : []), onContextMenu: (a) => m() && act(m()!, a) },
+        { gap: 4, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!, current().readOnly) : []), onContextMenu: (a) => m() && act(m()!, a) },
         label({ text: () => m()?.sender.name ?? "", size: 12, weight: "bold", color: "$muted", hidden: () => mine() || !group() }),
         vstack(
           { gap: 4, padding: [8, 12], max_w: 520, class: () => (mine() ? "bubble-mine" : m()?.mentionsMe ? "bubble-mention" : "bubble") },
@@ -359,7 +365,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
                 label: () => `${r().emoji} ${r().count}`,
                 size: 12,
                 class: () => (r().mine ? "reaction-mine" : ""),
-                onClick: () => m() && act(m()!, `React ${r().emoji}`),
+                onClick: () => m() && !current().readOnly && act(m()!, `React ${r().emoji}`),
               }),
             {},
           ),
@@ -371,7 +377,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
           label({ text: () => (m() ? statusLine(m()!) : ""), size: 11, class: () => (m()?.sendError || m()?.syncError ? "err" : ""), color: "$muted", hidden: () => !m() || statusLine(m()!) === "" }),
           button({ label: "Try again", size: 12, hidden: () => !m()?.sendError, onClick: () => m() && db.update(m()!.id, { sendError: null }).catch(fail) }),
           button({ label: "Discard", size: 12, hidden: () => !m()?.sendError, onClick: () => m() && db.remove(m()!.id).catch(fail) }),
-          menu({ icon: "ellipsis", options: () => (m() ? messageActions(m()!) : []), hidden: () => !m() || messageActions(m()!).length === 0, onChoose: (a) => m() && act(m()!, a) }),
+          menu({ icon: "ellipsis", options: () => (m() ? messageActions(m()!, current().readOnly) : []), hidden: () => !m() || messageActions(m()!, current().readOnly).length === 0, onChoose: (a) => m() && act(m()!, a) }),
         ),
       );
     };
@@ -406,10 +412,11 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       ),
       hstack({ padding: [0, 14], hidden: () => composeProblem() === "" }, label({ text: composeProblem, class: "err" })),
       hstack(
-        { gap: 8, padding: [8, 14, 14, 14], align: "center" },
+        { gap: 8, padding: [8, 14, 14, 14], align: "center", hidden: () => current().readOnly },
         textField({ control: field, placeholder: () => `Message ${titleOf(current())}`, value: text, onChange: onType, onSubmit: send, grow: 1 }),
         button({ icon: "send", label: () => (editing() ? "Save" : "Send"), class: "primary", onClick: send }),
       ),
+      hstack({ padding: [8, 14, 14, 14], hidden: () => !current().readOnly }, label({ text: READ_ONLY, size: 12, color: "$muted" })),
       dialog(
         { hidden: () => deleting() === null, onCancel: () => setDeleting(null), gap: 12, padding: 20, w: 420 },
         label({ text: "Delete this message?", size: 18, weight: "bold" }),
@@ -431,9 +438,16 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     );
   };
 
+  const first = () => firstSteps(convoDocs.ready() && accountDocs.ready(), accounts(), convos());
   const right = vstack(
     { grow: 1 },
-    vstack({ padding: 20, hidden: () => opened() !== null }, label({ text: "No conversation open.", color: "$muted" })),
+    vstack({ padding: 20, hidden: () => opened() !== null || first() !== null }, label({ text: "No conversation open.", color: "$muted" })),
+    vstack(
+      { gap: 10, padding: 20, hidden: () => first() === null },
+      label({ text: () => first()?.title ?? "", size: 18, weight: "bold" }),
+      label({ text: () => first()?.text ?? "", color: "$muted" }),
+      hstack({ hidden: () => accounts().length > 0 }, button({ label: "Open Settings", class: "primary", onClick: () => void opens.openUrl(MESSAGES_SETTINGS).catch(fail) })),
+    ),
     each(
       () => (opened() ? [opened()!.id] : []),
       (id) => id,
