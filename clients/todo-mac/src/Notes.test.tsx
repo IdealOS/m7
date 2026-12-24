@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { redo, undo } from "@codemirror/commands";
+import { EditorView } from "@codemirror/view";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
@@ -8,13 +10,38 @@ import type { Doc } from "./sdk-types.ts";
 
 const NOW = Date.UTC(2026, 11, 11, 12);
 
-const note = (id: string, title: string, body: string, updated = NOW - 60_000): Doc => ({
+const note = (id: string, title: string, body: string, updated = NOW - 60_000, more = {}): Doc => ({
   id,
   type: "TextDocument",
   created: updated,
   updated,
-  data: { title, body, format: "plain", tags: [] },
+  data: { title, body, format: "plain", tags: [], ...more },
 });
+
+/** The open note's text, as someone at the keyboard has it. */
+function textOf(field: HTMLElement) {
+  const view = EditorView.findFromDOM(field);
+  if (!view) throw new Error("no editor there");
+  return {
+    field,
+    view,
+    value: () => view.state.doc.toString(),
+    selected: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
+    caret: () => view.state.selection.main.head,
+    /** Put the caret at `from`, or select from there to `to`. */
+    select: (from: number, to = from) =>
+      act(() => {
+        view.focus();
+        view.dispatch({ selection: { anchor: from, head: to } });
+      }),
+    type: async (text: string) => {
+      for (const c of text)
+        await act(async () => view.dispatch({ ...view.state.replaceSelection(c), userEvent: "input.type" }));
+    },
+    undo: () => act(async () => void undo(view)),
+    redo: () => act(async () => void redo(view)),
+  };
+}
 
 async function setup(seed: Doc[], backend: MemoryBackend = memoryBackend(seed, () => NOW)) {
   const user = userEvent.setup();
@@ -23,7 +50,7 @@ async function setup(seed: Doc[], backend: MemoryBackend = memoryBackend(seed, (
   const list = await screen.findByRole("grid", { name: "Notes" });
   const open = async (title: string) => {
     await user.click(within(list).getByText(title));
-    return screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Text" });
+    return textOf(screen.getByRole("textbox", { name: "Text" }));
   };
   const saved = async (id: string) => (await backend.notes()).find((d) => d.id === id)?.data;
   return { backend, user, list, open, saved };
@@ -71,12 +98,12 @@ describe("the notes", () => {
     const title = await screen.findByRole("textbox", { name: "Title" });
     expect(title).toHaveFocus();
     await user.keyboard("Trip");
-    await user.type(screen.getByRole("textbox", { name: "Text" }), "Pack\nsocks");
+    await textOf(screen.getByRole("textbox", { name: "Text" })).type("Pack\nsocks");
     await waitFor(async () =>
       expect((await backend.notes())[0]?.data).toEqual({
         title: "Trip",
         body: "Pack\nsocks",
-        format: "plain",
+        format: "markdown",
         tags: [],
       }),
     );
@@ -90,42 +117,43 @@ describe("the notes", () => {
   it("sends typing as small splices, their positions in characters", async () => {
     const backend = memoryBackend([note("a", "Trip", "🧦🌊 socks")], () => NOW);
     const splice = vi.spyOn(backend, "splice");
-    const { user, open, saved } = await setup([], backend);
+    const { open, saved } = await setup([], backend);
     const body = await open("Trip");
     // After the two emoji and the space: 5 UTF-16 units, 3 characters.
-    await user.type(body, "red ", { initialSelectionStart: 5, initialSelectionEnd: 5 });
+    body.select(5);
+    await body.type("red ");
     await waitFor(async () => expect((await saved("a"))?.body).toBe("🧦🌊 red socks"));
     expect(splice.mock.calls[0][0]).toMatchObject({ field: "body", base: "🧦🌊 socks", at: 3, delete: 0, insert: "r" });
     expect(splice.mock.calls.map(([e]) => e.insert).join("")).toBe("red ");
-    expect(body.selectionStart).toBe(9);
+    expect(body.caret()).toBe(9);
   });
 
   it("keeps the caret by its text when a change syncs in", async () => {
     const { backend, open } = await setup([note("a", "Trip", "Pack 🧦 socks\nBook a train")]);
     const body = await open("Trip");
-    body.focus();
     // Around "🧦": 5 to 7 in UTF-16 units.
-    body.setSelectionRange(5, 7);
+    body.select(5, 7);
     act(() => backend.receive("a", { title: "Trip north", body: "🌊 To do:\nPack 🧦 socks\nBook a ferry" }));
-    await waitFor(() => expect(body).toHaveValue("🌊 To do:\nPack 🧦 socks\nBook a ferry"));
-    expect(body.value.slice(body.selectionStart, body.selectionEnd)).toBe("🧦");
+    await waitFor(() => expect(body.value()).toBe("🌊 To do:\nPack 🧦 socks\nBook a ferry"));
+    expect(body.selected()).toBe("🧦");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Trip north");
   });
 
   it("merges a change that syncs in with typing that hasn't been sent", async () => {
     const memory = memoryBackend([note("a", "Trip", "one two")], () => NOW);
     const { backend, splice, release } = slow(memory);
-    const { user, open, saved } = await setup([], backend);
+    const { open, saved } = await setup([], backend);
     const body = await open("Trip");
-    await user.type(body, " three", { initialSelectionStart: 7, initialSelectionEnd: 7 });
+    body.select(7);
+    await body.type(" three");
     // The first letter is on its way when another device's change gets there first.
     act(() => memory.receive("a", { body: "zero one two!" }));
     await release();
-    await waitFor(() => expect(body).toHaveValue("zero one two three!"));
-    expect(body.selectionStart).toBe("zero one two three".length);
-    await user.keyboard(" 🧦");
+    await waitFor(() => expect(body.value()).toBe("zero one two three!"));
+    expect(body.caret()).toBe("zero one two three".length);
+    await body.type(" 🧦");
     while ((await saved("a"))?.body !== "zero one two three 🧦!") await release();
-    expect(body).toHaveValue("zero one two three 🧦!");
+    expect(body.value()).toBe("zero one two three 🧦!");
     // The one that came too late did nothing, and was worked out again.
     expect(splice.mock.calls[0][0]).toMatchObject({ base: "one two", at: 7 });
     expect(splice.mock.calls[1][0]).toMatchObject({ base: "zero one two!", at: 12 });
@@ -134,16 +162,17 @@ describe("the notes", () => {
   it("leaves the field alone while an input method is composing", async () => {
     const { backend, open, saved } = await setup([note("a", "Trip", "one")]);
     const body = await open("Trip");
-    body.focus();
-    fireEvent.compositionStart(body);
-    fireEvent.change(body, { target: { value: "onek" } });
+    body.select(3);
+    fireEvent.compositionStart(body.field);
+    await body.type("k");
     act(() => backend.receive("a", { body: "zero one" }));
     await act(async () => {});
-    expect(body).toHaveValue("onek");
+    expect(body.value()).toBe("onek");
     expect((await saved("a"))?.body).toBe("zero one");
-    fireEvent.change(body, { target: { value: "oneか" } });
-    fireEvent.compositionEnd(body);
-    await waitFor(() => expect(body).toHaveValue("zero oneか"));
+    body.select(3, 4);
+    await body.type("か");
+    fireEvent.compositionEnd(body.field);
+    await waitFor(() => expect(body.value()).toBe("zero oneか"));
     await waitFor(async () => expect((await saved("a"))?.body).toBe("zero oneか"));
   });
 
@@ -157,12 +186,13 @@ describe("the notes", () => {
   it("says why a change couldn't be saved, and keeps what was typed", async () => {
     const backend = memoryBackend([note("a", "Trip", "one")], () => NOW);
     vi.spyOn(backend, "splice").mockRejectedValueOnce(new Error("the disk is full"));
-    const { user, open, saved } = await setup([], backend);
+    const { open, saved } = await setup([], backend);
     const body = await open("Trip");
-    await user.type(body, "!");
+    body.select(3);
+    await body.type("!");
     expect(await screen.findByRole("alert")).toHaveTextContent("the disk is full");
-    expect(body).toHaveValue("one!");
-    await user.type(body, "?");
+    expect(body.value()).toBe("one!");
+    await body.type("?");
     await waitFor(async () => expect((await saved("a"))?.body).toBe("one!?"));
   });
 
@@ -172,5 +202,187 @@ describe("the notes", () => {
     expect(await screen.findByRole("button", { name: /Inbox/ })).toBeInTheDocument();
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Notes" })).toBeNull();
+  });
+
+  it("undoes what was typed here, never what synced in", async () => {
+    const { backend, open, saved } = await setup([note("a", "Trip", "one two", undefined, { format: "markdown" })]);
+    const body = await open("Trip");
+    body.select(7);
+    await body.type(" three");
+    act(() => backend.receive("a", { body: "zero one two three" }));
+    await waitFor(() => expect(body.value()).toBe("zero one two three"));
+    await body.undo();
+    expect(body.value()).toBe("zero one two");
+    await body.undo();
+    expect(body.value()).toBe("zero one two");
+    await waitFor(async () => expect((await saved("a"))?.body).toBe("zero one two"));
+    await body.redo();
+    await waitFor(async () => expect((await saved("a"))?.body).toBe("zero one two three"));
+  });
+
+  it("keeps the line breaks another device made", async () => {
+    const { open, saved } = await setup([note("a", "Trip", "one\r\ntwo\r\n")]);
+    const body = await open("Trip");
+    expect(body.value()).toBe("one\ntwo\n");
+    body.select(7);
+    await body.type("!");
+    body.select(0);
+    await body.type("zero\n");
+    await waitFor(async () => expect((await saved("a"))?.body).toBe("zero\none\r\ntwo!\r\n"));
+  });
+
+  it("lets Tab go on from the text", async () => {
+    const { user, open, saved } = await setup([note("a", "Trip", "one")]);
+    const body = await open("Trip");
+    body.select(3);
+    await user.tab({ shift: true });
+    expect(body.field).not.toHaveFocus();
+    body.select(3);
+    await user.tab();
+    expect(body.field).not.toHaveFocus();
+    expect((await saved("a"))?.body).toBe("one");
+  });
+});
+
+describe("a note's format", () => {
+  const styled = (field: HTMLElement, text: string) =>
+    [...field.querySelectorAll("span")].some((s) => s.textContent === text && s.className !== "");
+
+  it("styles Markdown and leaves plain text as it is, and can be changed", async () => {
+    const body = "# Trip\n\n**bold**\n\n```rust\nfn main() {}\n```";
+    const { user, open, saved } = await setup([
+      note("a", "Marked", body, undefined, { format: "markdown" }),
+      note("b", "Plain", body),
+    ]);
+    const plain = await open("Plain");
+    expect(plain.field.querySelector(".cm-line span")).toBeNull();
+    const marked = await open("Marked");
+    expect(["Trip", "bold", "fn"].map((t) => styled(marked.field, t) || styled(marked.field, ` ${t}`))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(marked.field.querySelector(".code-line")).toHaveTextContent("fn main() {}");
+
+    await user.click(screen.getByRole("button", { name: /Format/ }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Plain text", "Markdown"]);
+    await user.click(screen.getByRole("option", { name: "Plain text" }));
+    await waitFor(async () => expect((await saved("a"))?.format).toBe("plain"));
+    // The same editor, its text and undo as they were.
+    expect(marked.field).toBeInTheDocument();
+    expect(marked.field.querySelector(".cm-line span")).toBeNull();
+    expect((await saved("a"))?.body).toBe(body);
+  });
+
+  it("keeps another format when the text is edited", async () => {
+    const { user, open, saved } = await setup([note("a", "main.rs", "fn main() {}", undefined, { format: "rust" })]);
+    const body = await open("main.rs");
+    expect(styled(body.field, "fn")).toBe(true);
+    body.select(12);
+    await body.type("\n");
+    await waitFor(async () => expect(await saved("a")).toMatchObject({ body: "fn main() {}\n", format: "rust" }));
+    await user.click(screen.getByRole("button", { name: /Format/ }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Plain text", "Markdown", "Rust"]);
+  });
+});
+
+describe("a note's tags", () => {
+  const tagged = (id: string, title: string, tags: string[], ago = 0) => note(id, title, "", NOW - ago, { tags });
+  const field = () => screen.getByRole("combobox", { name: "Add a tag" });
+
+  it("adds them with Return, a comma or on leaving the field, and takes them off", async () => {
+    const { user, open, saved } = await setup([tagged("a", "Trip", [])]);
+    const tags = async () => (await saved("a"))?.tags;
+    await open("Trip");
+    await user.type(field(), "travel{Enter}");
+    await waitFor(async () => expect(await tags()).toEqual(["travel"]));
+    expect(field()).toHaveValue("");
+    await user.type(field(), "by the sea, travel, food");
+    await waitFor(async () => expect(await tags()).toEqual(["travel", "by the sea"]));
+    expect(field()).toHaveValue("food");
+    await user.click(screen.getByRole("textbox", { name: "Title" }));
+    await waitFor(async () => expect(await tags()).toEqual(["travel", "by the sea", "food"]));
+    expect(field()).toHaveValue("");
+
+    await user.click(await screen.findByRole("button", { name: "Remove by the sea" }));
+    await waitFor(async () => expect(await tags()).toEqual(["travel", "food"]));
+    // By keyboard too.
+    act(() =>
+      within(screen.getByRole("grid", { name: "Tags" }))
+        .getAllByRole("row")[0]
+        .focus(),
+    );
+    await user.keyboard("{Delete}");
+    await waitFor(async () => expect(await tags()).toEqual(["food"]));
+  });
+
+  it("suggests the tags other notes have", async () => {
+    const { user, open, saved } = await setup([
+      tagged("a", "Trip", ["travel"]),
+      tagged("b", "Beds", ["garden", "travel"]),
+      tagged("c", "Bread", ["recipes"]),
+    ]);
+    await open("Trip");
+    await user.type(field(), "r");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["garden", "recipes"]);
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await waitFor(async () => expect((await saved("a"))?.tags).toEqual(["travel", "recipes"]));
+    expect(field()).toHaveValue("");
+    await user.type(field(), "gar");
+    await user.click(screen.getByRole("option", { name: "garden" }));
+    await waitFor(async () => expect((await saved("a"))?.tags).toEqual(["travel", "recipes", "garden"]));
+    expect(field()).toHaveValue("");
+  });
+
+  it("leaves a tag that has just synced in, and shows one there twice once", async () => {
+    const memory = memoryBackend([tagged("a", "Trip", ["travel", "both", "both"])], () => NOW);
+    const { user, open, saved } = await setup([], memory);
+    await open("Trip");
+    expect(screen.getAllByRole("button", { name: /^Remove/ })).toHaveLength(2);
+    // In the database, but the window hasn't been told yet.
+    const update = memory.update;
+    await memory.update("a", { tags: ["travel", "both", "both", "theirs"] });
+    vi.spyOn(memory, "update").mockImplementation(update);
+    await user.type(field(), "mine{Enter}");
+    await waitFor(async () => expect((await saved("a"))?.tags).toEqual(["travel", "both", "theirs", "mine"]));
+    expect(await screen.findByRole("button", { name: "Remove theirs" })).toBeInTheDocument();
+  });
+
+  it("keeps what was typed when it couldn't be saved", async () => {
+    const backend = memoryBackend([tagged("a", "Trip", [])], () => NOW);
+    vi.spyOn(backend, "update").mockRejectedValueOnce(new Error("the disk is full"));
+    const { user, open } = await setup([], backend);
+    await open("Trip");
+    await user.type(field(), "travel{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("the disk is full");
+    expect(field()).toHaveValue("travel");
+  });
+
+  it("shows them in the list, which can show only one tag's notes, and search finds them", async () => {
+    const { user, list } = await setup([
+      tagged("a", "Trip", ["travel", "lists"], 1),
+      tagged("b", "Beds", ["garden"], 2),
+      tagged("c", "Cabin", ["travel"], 3),
+    ]);
+    const names = () =>
+      within(list)
+        .getAllByRole("row")
+        .map((r) => r.textContent?.match(/Trip|Beds|Cabin/)?.[0]);
+    expect(within(list).getByText("#travel #lists")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Show tag/ }));
+    await user.click(screen.getByRole("option", { name: "travel" }));
+    expect(names()).toEqual(["Trip", "Cabin"]);
+    await user.click(screen.getByRole("button", { name: /Show tag/ }));
+    await user.click(screen.getByRole("option", { name: "Any tag" }));
+    expect(names()).toHaveLength(3);
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "#GARD");
+    expect(names()).toEqual(["Beds"]);
+  });
+
+  it("changes nothing else of a note, and no file on a server", async () => {
+    const backend = memoryBackend([tagged("a", "Trip", []), note("b", "hosts", "", NOW, { remote: { server: "s" } })]);
+    await expect(backend.update("a", { body: "x" })).rejects.toThrow("doesn't set a note's body");
+    await expect(backend.update("b", { tags: ["x"] })).rejects.toThrow("on a server");
+    expect((await backend.notes()).map((d) => d.id)).toEqual(["a"]);
   });
 });

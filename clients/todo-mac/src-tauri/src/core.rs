@@ -34,6 +34,8 @@ pub const NOTE: &str = "TextDocument";
 pub const SENT_FILE: &str = "SentFile";
 /// A note's fields that [`Core::splice`] edits: collaborative text in its schema.
 pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
+/// A note's fields that [`Core::update`] sets.
+pub const NOTE_FIELDS: [&str; 2] = ["tags", "format"];
 /// The document types this app shows and syncs.
 #[cfg(not(target_os = "ios"))]
 pub const TYPES: &[&str] = &[
@@ -314,12 +316,19 @@ impl Core {
         self.store.lock().expect("store lock").create(doc_type, data, ORIGIN).map_err(|e| e.to_string())
     }
 
-    /// Change a to-do, project or area. A note's text is edited with
-    /// [`Core::splice`] instead, so it merges with edits made elsewhere.
+    /// Change a to-do, project or area, or a note's [`NOTE_FIELDS`]. A note's text is
+    /// edited with [`Core::splice`] instead, so it merges with edits made elsewhere.
     pub fn update(&self, id: &str, patch: &Map<String, Value>) -> Result<Doc, String> {
         let mut store = self.store.lock().expect("store lock");
         let doc = store.get(id).map_err(|e| e.to_string())?;
-        if !TODO_TYPES.contains(&doc.doc_type.as_str()) {
+        if doc.doc_type == NOTE && TYPES.contains(&NOTE) {
+            if is_server_file(&doc) {
+                return Err("this app doesn't change files on a server".into());
+            }
+            if let Some(field) = patch.keys().find(|k| !NOTE_FIELDS.contains(&k.as_str())) {
+                return Err(format!("this app doesn't set a note's {field}"));
+            }
+        } else if !TODO_TYPES.contains(&doc.doc_type.as_str()) {
             return Err(format!("this app doesn't change {} documents", doc.doc_type));
         }
         store.update(id, patch, ORIGIN).map_err(|e| e.to_string())

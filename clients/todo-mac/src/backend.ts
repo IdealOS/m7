@@ -148,6 +148,7 @@ export interface Backend {
   notes(): Promise<Doc[]>;
   splice(edit: Splice): Promise<Spliced>;
   create(type: string, data: Patch): Promise<Doc>;
+  /** Change a to-do, project or area, or a note's tags and format. */
   update(id: string, patch: Patch): Promise<Doc>;
   remove(id: string): Promise<void>;
   status(): Promise<SyncStatus>;
@@ -257,6 +258,8 @@ const NOTE = "TextDocument";
 /** What says a file is on its way to the device. */
 export const SENT_FILE = "SentFile";
 const TODO_TYPES = ["Todo", "Project", "Area"];
+/** A note's fields that `update` sets. */
+const NOTE_FIELDS = ["tags", "format"];
 
 /** What the library needs besides documents, when they're in memory. */
 export interface MemoryLibrary {
@@ -361,7 +364,7 @@ export function memoryBackend(
       for (const f of dragListeners) f(d);
     },
     docs: async () => every((d) => TODO_TYPES.includes(d.type)),
-    notes: async () => every((d) => d.type === NOTE),
+    notes: async () => every((d) => d.type === NOTE && !("remote" in d.data)),
     splice: async ({ id, field, base, at, delete: del, insert }) => {
       const d = docs.get(id);
       if (!d) throw new Error(`no document ${id}`);
@@ -383,7 +386,11 @@ export function memoryBackend(
     update: async (docId, patch) => {
       const d = docs.get(docId);
       if (!d) throw new Error(`no document ${docId}`);
-      if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
+      if (d.type === NOTE) {
+        if ("remote" in d.data) throw new Error("this app doesn't change files on a server");
+        const other = Object.keys(patch).find((k) => !NOTE_FIELDS.includes(k));
+        if (other) throw new Error(`this app doesn't set a note's ${other}`);
+      } else if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
       return change(d, patch);
     },
     remove: async (docId) => {

@@ -227,6 +227,26 @@ fn a_file_from_a_server_is_not_a_note() {
     assert_eq!(mac.sync().unwrap().changed, 1);
     assert!(mac.notes().unwrap().is_empty());
     assert!(splice(&mac, (&id, "body"), "127.0.0.1", (0, 0), "x").is_err());
+    assert!(mac.update(&id, &obj(json!({"tags": ["a"]}))).is_err());
+}
+
+#[test]
+fn tags_changed_on_both_sides_while_apart_are_all_changed() {
+    let dir = temp("tags");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let note = obj(json!({"title": "Trip", "body": "", "tags": ["home", "travel"]}));
+    let id = pi.store.create("TextDocument", &note, "test").unwrap().id;
+    pi.sync();
+    mac.sync().unwrap();
+
+    mac.update(&id, &obj(json!({"tags": ["home", "travel", "lisbon"]}))).unwrap();
+    pi.store.update(&id, &obj(json!({"tags": ["travel"]})), "test").unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    assert_eq!(pi.store.get(&id).unwrap().data["tags"], json!(["travel", "lisbon"]));
+    assert_eq!(mac.notes().unwrap()[0].data["tags"], json!(["travel", "lisbon"]));
 }
 
 #[test]
@@ -238,8 +258,13 @@ fn only_a_notes_title_and_body_are_edited_as_text() {
     assert!(splice(&mac, (&note, "format"), "", (0, 0), "x").is_err());
     assert!(splice(&mac, (&todo, "title"), "Milk", (0, 0), "x").is_err());
     assert!(splice(&mac, (&note, "body"), "", (1, 0), "x").is_err(), "past the end");
-    // Setting a note's text whole isn't offered.
-    assert!(mac.update(&note, &obj(json!({"body": "x"}))).is_err());
+    // Setting a note's text whole isn't offered, nor what the Editor keeps with it.
+    for patch in [json!({"body": "x"}), json!({"title": "x"}), json!({"tags": ["a"], "pins": {}})] {
+        assert!(mac.update(&note, &obj(patch)).is_err());
+    }
+    assert!(mac.update(&note, &obj(json!({"format": "rtf"}))).is_err(), "not a format there is");
+    let done = mac.update(&note, &obj(json!({"tags": ["a"], "format": "markdown"}))).unwrap();
+    assert_eq!(done.data, obj(json!({"title": "", "body": "", "tags": ["a"], "format": "markdown"})));
     // Notes stay out of the to-dos.
     assert!(mac.docs().unwrap().iter().all(|d| d.doc_type == "Todo"));
 }
