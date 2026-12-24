@@ -65,6 +65,22 @@ export function useTodos(backend: Backend): TodoState {
   };
 }
 
+/** The document types the app syncs; none until it has said. */
+export function useTypes(backend: Backend): string[] {
+  const [types, setTypes] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    backend.types().then(
+      (t) => live && setTypes(t),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [backend]);
+  return types;
+}
+
 export function useSyncStatus(backend: Backend): SyncStatus | null {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   useEffect(() => {

@@ -184,7 +184,7 @@ describe("syncLine", () => {
   it("says what the last round did", () => {
     expect(syncLine({ joined: true, busy: true }, NOW)).toBe("Syncing…");
     expect(syncLine({ joined: true, busy: false, error: "offline" }, NOW)).toBe("Sync failed: offline");
-    const last = { at: NOW - 10_000, sent: 2, received: 3, changed: 3, skipped: 1 };
+    const last = { at: NOW - 10_000, sent: 2, received: 3, changed: 3, skipped: 1, files: 0 };
     expect(syncLine({ joined: true, busy: false, last }, NOW)).toBe(
       "Synced just now: 2 sent, 3 received, 1 couldn't be read.",
     );

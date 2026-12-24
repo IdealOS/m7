@@ -6,10 +6,16 @@ import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { usePhone, useStillPage } from "./device.ts";
-import { useSyncStatus, useTodos } from "./hooks.ts";
+import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
+import { LIBRARY_TYPES } from "./library.ts";
+import type { Section } from "./library.ts";
+import { Library } from "./Library.tsx";
 import { Notes } from "./Notes.tsx";
-import { useNotes } from "./noteStore.ts";
+import { NOTE, useNotes } from "./noteStore.ts";
+import { Query } from "./Query.tsx";
+import { useQuery } from "./query.ts";
+import type { Doc } from "./sdk-types.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SyncBar } from "./SyncBar.tsx";
 import { TodoList } from "./TodoList.tsx";
@@ -21,10 +27,24 @@ interface Props {
   now?: () => number;
 }
 
+/** What the window shows beside the sidebar. */
+type Place =
+  | { at: "todos" }
+  | { at: "notes" }
+  /** Part of the library, perhaps only an album or playlist, with a document showing. */
+  | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
+  | { at: "query" };
+
+/** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
+const sectionOf = (d: Doc) => (d.type === "Image" ? "photos" : "everything");
+
 export function App({ backend, now = Date.now }: Props) {
   const s = useTodos(backend);
   const notes = useNotes(backend);
-  const [inNotes, setInNotes] = useState(false);
+  const types = useTypes(backend);
+  const query = useQuery(backend);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [place, setPlace] = useState<Place>({ at: "todos" });
   const [note, setNote] = useState<string | null>(null);
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
@@ -35,9 +55,14 @@ export function App({ backend, now = Date.now }: Props) {
   const phone = usePhone();
   useStillPage(phone);
   const [browsing, setBrowsing] = useState(false);
-  // Notes need the Mac window's room for a list and a note.
+  // Notes and the library need the Mac window's room for a list and what's picked from it.
   const hasNotes = notes.available && !phone;
-  const showNotes = hasNotes && inNotes;
+  const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
+  const shown: Place =
+    (place.at === "notes" && !hasNotes) || ((place.at === "library" || place.at === "query") && !hasLibrary)
+      ? { at: "todos" }
+      : place;
+  const inTodos = shown.at === "todos";
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
@@ -47,7 +72,30 @@ export function App({ backend, now = Date.now }: Props) {
     setView(v);
     setSelected(null);
     setBrowsing(false);
-    setInNotes(false);
+    setPlace({ at: "todos" });
+  };
+  const showSection = (section: Section) => {
+    setProblem(null);
+    setPlace(section === "query" ? { at: "query" } : { at: "library", section, within: null, doc: null });
+  };
+  /** Show a document wherever its kind is shown. */
+  const showDoc = async (id: string) => {
+    setProblem(null);
+    try {
+      const doc = await backend.libraryDoc(id);
+      if (!doc) setProblem("That document isn't here any more.");
+      else if (doc.type === NOTE) {
+        setNote(id);
+        setPlace({ at: "notes" });
+      } else if (LIBRARY_TYPES.includes(doc.type)) {
+        setPlace({ at: "library", section: sectionOf(doc), within: null, doc });
+      } else {
+        show({ kind: "anytime" });
+        setSelected(id);
+      }
+    } catch (e) {
+      setProblem(errorText(e));
+    }
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -75,9 +123,11 @@ export function App({ backend, now = Date.now }: Props) {
     <div className={phone ? "app phone" : "app"}>
       {(!phone || browsing) && (
         <Sidebar
-          view={showNotes ? null : view}
+          view={inTodos ? view : null}
           onView={show}
-          onNotes={hasNotes ? () => setInNotes(true) : undefined}
+          onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
+          section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
+          onSection={hasLibrary ? showSection : undefined}
           todos={s.todos}
           projects={s.projects}
           areas={s.areas}
@@ -85,12 +135,33 @@ export function App({ backend, now = Date.now }: Props) {
           onNewProject={() => void newProject()}
         />
       )}
-      {showNotes && (
+      {shown.at === "notes" && (
         <Notes {...notes} selected={note} onSelect={setNote} now={now()}>
           {syncBar}
         </Notes>
       )}
-      <main className="main" hidden={showNotes || (phone && browsing)} inert={phone && selectedTodo !== null}>
+      {shown.at === "library" && (
+        <Library
+          key={`${shown.section} ${shown.within ?? ""}`}
+          backend={backend}
+          section={shown.section}
+          within={shown.within}
+          selected={shown.doc}
+          onSelect={(doc) => setPlace({ ...shown, doc })}
+          onOpenGathered={(d) =>
+            setPlace({ at: "library", section: d.type === "Album" ? "photos" : "music", within: d.id, doc: null })
+          }
+          tries={sync?.last?.at ?? 0}
+        >
+          {syncBar}
+        </Library>
+      )}
+      {shown.at === "query" && (
+        <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)}>
+          {syncBar}
+        </Query>
+      )}
+      <main className="main" hidden={!inTodos || (phone && browsing)} inert={phone && selectedTodo !== null}>
         {phone && (
           <Button className="back-button" onPress={() => setBrowsing(true)}>
             <ChevronLeft size={22} aria-hidden /> Lists
@@ -142,7 +213,7 @@ export function App({ backend, now = Date.now }: Props) {
         )}
         {syncBar}
       </main>
-      {selectedTodo && !showNotes && (
+      {selectedTodo && inTodos && (
         <Detail
           key={selectedTodo.id}
           todo={selectedTodo}

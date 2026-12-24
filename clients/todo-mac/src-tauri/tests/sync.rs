@@ -1,121 +1,22 @@
 //! The app's core against a real backup server: it joins the vault an IdealOS
 //! device set up, and to-dos and notes go both ways, as they do between the Pi and this Mac.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+mod common;
 
-use backup_crypto::sync::SyncKeys;
-use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
-use backup_server::server::{self, Config, Server};
-use backupd::offsite::sync::sync_once;
-use backupd::offsite::{Keys, set_up};
+use backupd::offsite::set_up;
+use common::{BackupServer, Device, FAST_KDF, joined, obj, open_mac, temp};
 use protocol::db::Query;
-use serde_json::{Map, Value, json};
-use todo_mac::core::{Core, MemorySecrets, Secrets, Splice, Spliced};
+use serde_json::{Value, json};
+use todo_mac::core::{Core, MemorySecrets, Secrets, Splice, Spliced, TYPES};
 
-const FAST_KDF: backup_crypto::KdfParams =
-    backup_crypto::KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 };
-
-struct TempDir(PathBuf);
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+/// What the tests here do on the device.
+trait Pi {
+    fn todos(&self) -> Vec<protocol::db::Doc>;
+    fn splice(&mut self, id: &str, at: usize, delete: usize, insert: &str);
+    fn body(&self, id: &str) -> Value;
 }
 
-fn temp(name: &str) -> TempDir {
-    let dir = std::env::temp_dir().join(format!("todo-mac-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    TempDir(dir)
-}
-
-/// A backup server on a free port, on its own thread.
-struct BackupServer {
-    url: String,
-    data: PathBuf,
-    stop: Option<tokio::sync::oneshot::Sender<()>>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl BackupServer {
-    fn start(data: PathBuf) -> BackupServer {
-        let server = Arc::new(Server::open(Config::new(data.clone())).unwrap());
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let thread = std::thread::spawn(move || {
-            let runtime =
-                tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-            runtime.block_on(async {
-                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                server::run(listener, server, async {
-                    let _ = stopped.await;
-                })
-                .await;
-            });
-        });
-        BackupServer { url, data, stop: Some(stop), thread: Some(thread) }
-    }
-
-    fn vault(&self) -> String {
-        let id = registry::new_id();
-        RegistryFile::new(&self.data)
-            .update(backup_server::now(), |r| {
-                r.vaults.insert(id.clone(), Vault { name: "test".into(), quota: 1 << 30, created: 0 });
-                Ok(())
-            })
-            .unwrap();
-        id
-    }
-
-    fn invite(&self, vault: &str) -> String {
-        let code = registry::new_code();
-        RegistryFile::new(&self.data)
-            .update(backup_server::now(), |r| {
-                r.invites.push(Invite {
-                    code_sha256: registry::code_sha256(&code),
-                    vault: vault.into(),
-                    role: Role::Device,
-                    name: "device".into(),
-                    expires: backup_server::now() + 3600,
-                });
-                Ok(())
-            })
-            .unwrap();
-        code
-    }
-}
-
-impl Drop for BackupServer {
-    fn drop(&mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-        let _ = std::fs::remove_dir_all(&self.data);
-    }
-}
-
-/// The IdealOS device: its database, syncing with backupd's round.
-struct Device {
-    store: db::Store,
-    keys: Keys,
-    cursor: u64,
-}
-
-impl Device {
-    fn sync(&mut self) {
-        let done =
-            sync_once(&self.keys.client(0), &SyncKeys::new(&self.keys.vault), &mut self.store, self.cursor)
-                .unwrap();
-        self.cursor = done.cursor;
-    }
-
+impl Pi for Device {
     fn todos(&self) -> Vec<protocol::db::Doc> {
         self.store.query(&Query::all("Todo")).unwrap()
     }
@@ -128,17 +29,6 @@ impl Device {
     fn body(&self, id: &str) -> Value {
         self.store.get(id).unwrap().data["body"].clone()
     }
-}
-
-/// A vault the device set up, syncing `types`, and the Mac's app joined to it.
-fn joined(dir: &TempDir, server: &BackupServer, types: &[&str]) -> (Device, Core) {
-    let vault = server.vault();
-    let (keys, code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
-    let mut store = db::Store::open(&dir.0.join("pi.db")).unwrap();
-    store.set_sync_types(types).unwrap();
-    let mac = Core::open(&dir.0.join("mac"), Box::new(MemorySecrets::default()), true).unwrap();
-    mac.join(&server.url, &server.invite(&vault), &code.display(), "mac").unwrap();
-    (Device { store, keys, cursor: 0 }, mac)
 }
 
 /// Edit note `id` on the Mac, where its `field` is `base`.
@@ -157,10 +47,6 @@ fn mac_body(mac: &Core) -> Value {
     mac.notes().unwrap()[0].data["body"].clone()
 }
 
-fn obj(v: Value) -> Map<String, Value> {
-    v.as_object().unwrap().clone()
-}
-
 #[test]
 fn the_mac_joins_the_devices_vault_and_todos_go_both_ways() {
     let dir = temp("both-ways");
@@ -176,7 +62,7 @@ fn the_mac_joins_the_devices_vault_and_todos_go_both_ways() {
     pi.sync();
 
     // The Mac: not joined, so it can't sync; a wrong code doesn't join.
-    let mac = Core::open(&dir.0.join("mac"), Box::new(MemorySecrets::default()), true).unwrap();
+    let mac = open_mac(&dir, Box::new(MemorySecrets::default())).unwrap();
     assert!(!mac.status().joined);
     assert!(mac.sync().is_err());
     assert!(mac.join(&server.url, &server.invite(&vault), "not a recovery code", "mac").is_err());
@@ -216,7 +102,7 @@ fn the_mac_joins_the_devices_vault_and_todos_go_both_ways() {
 fn it_keeps_only_todo_documents_and_refuses_damaged_keys() {
     let dir = temp("types");
     let secrets = MemorySecrets::default();
-    let mac = Core::open(&dir.0.join("mac"), Box::new(MemorySecrets::default()), true).unwrap();
+    let mac = open_mac(&dir, Box::new(MemorySecrets::default())).unwrap();
     assert!(mac.create("Email", &obj(json!({"subject": "no"}))).is_err());
     let p = mac.create("Project", &obj(json!({"title": "House", "order": 1}))).unwrap();
     mac.update(&p.id, &obj(json!({"title": "Home"}))).unwrap();
@@ -225,7 +111,7 @@ fn it_keeps_only_todo_documents_and_refuses_damaged_keys() {
 
     // Keys in the Keychain are damaged: it says so rather than starting unjoined.
     secrets.save("{\"not\": \"keys\"}").unwrap();
-    assert!(Core::open(&dir.0.join("mac"), Box::new(secrets), true).is_err());
+    assert!(open_mac(&dir, Box::new(secrets)).is_err());
 }
 
 #[test]
@@ -304,7 +190,7 @@ fn an_app_from_before_notes_gets_the_notes_sent_earlier() {
 
     // Now the file does, so the next round doesn't start again.
     let saved: Value = serde_json::from_slice(&std::fs::read(&sync_json).unwrap()).unwrap();
-    assert_eq!(saved["types"], json!(["Todo", "Project", "Area", "TextDocument"]));
+    assert_eq!(saved["types"], json!(TYPES.iter().chain(&["$files"]).collect::<Vec<_>>()));
     assert!(saved["cursor"].as_u64().unwrap() > 0);
     assert_eq!(mac.sync().unwrap().received, 0);
 }
@@ -346,7 +232,7 @@ fn a_file_from_a_server_is_not_a_note() {
 #[test]
 fn only_a_notes_title_and_body_are_edited_as_text() {
     let dir = temp("fields");
-    let mac = Core::open(&dir.0.join("mac"), Box::new(MemorySecrets::default()), true).unwrap();
+    let mac = open_mac(&dir, Box::new(MemorySecrets::default())).unwrap();
     let note = mac.create("TextDocument", &obj(json!({"title": "", "body": ""}))).unwrap().id;
     let todo = mac.create("Todo", &obj(json!({"title": "Milk", "order": 1}))).unwrap().id;
     assert!(splice(&mac, (&note, "format"), "", (0, 0), "x").is_err());

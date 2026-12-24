@@ -33,3 +33,5 @@ security-framework = "3"
 [dev-dependencies]
 backup-server = { path = "../../../crates/backup-server" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
+# The throwaway vault's made-up pictures.
+png = "0.18"

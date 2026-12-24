@@ -7,17 +7,23 @@
 //! with backupd's own round ([`sync_once`]): this app is one more device in the
 //! vault. It joins with an invite and the vault's recovery code
 //! ([`offsite::join`]); the keys go in the Keychain ([`Secrets`]).
+//!
+//! On a Mac it also has the device's photos, PDFs, music and videos, to look at but
+//! not change ([`crate::library`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use backup_crypto::sync::SyncKeys;
+use backupd::offsite::state::State;
 use backupd::offsite::sync::{Replica, cursor_for, sync_once};
-use backupd::offsite::{self, Keys};
+use backupd::offsite::{self, Keys, files};
 use db::{Record, Store};
 use protocol::db::{Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::cache::FileCache;
 
 /// What the to-do lists are made of.
 pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
@@ -27,10 +33,13 @@ pub const NOTE: &str = "TextDocument";
 pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// The document types this app shows and syncs.
 #[cfg(not(target_os = "ios"))]
-pub const TYPES: &[&str] = &["Todo", "Project", "Area", NOTE];
-/// The iPhone has to-dos only, until notes have been tried on the Mac.
+pub const TYPES: &[&str] =
+    &["Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"];
+/// The iPhone has to-dos only, until the rest has been tried on the Mac.
 #[cfg(target_os = "ios")]
 pub const TYPES: &[&str] = &TODO_TYPES;
+/// Whether this build has the library: its documents sync, and where their files are.
+pub const HAS_LIBRARY: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
@@ -108,6 +117,8 @@ pub struct LastSync {
     pub received: usize,
     pub changed: usize,
     pub skipped: usize,
+    /// Files it learned the whereabouts of.
+    pub files: usize,
 }
 
 /// Kept beside the database: how far through the vault's records this app is, and
@@ -135,7 +146,7 @@ pub struct Splice {
 
 /// Whether `doc` is a file the device's Editor opened from a server. It has a
 /// note's type, but editing it here would have the device write it to the server.
-fn is_server_file(doc: &Doc) -> bool {
+pub(crate) fn is_server_file(doc: &Doc) -> bool {
     doc.doc_type == NOTE && doc.data.contains_key("remote")
 }
 
@@ -149,11 +160,19 @@ pub struct Spliced {
     pub doc: Doc,
 }
 
+/// Whether this app makes, changes and deletes documents of `doc_type`. The library's
+/// it only shows.
+fn is_ours(doc_type: &str) -> bool {
+    TYPES.contains(&doc_type) && (TODO_TYPES.contains(&doc_type) || doc_type == NOTE)
+}
+
 pub struct Core {
-    store: Mutex<Store>,
+    pub(crate) store: Mutex<Store>,
     dir: PathBuf,
+    /// The library's files that have been downloaded.
+    pub(crate) files: FileCache,
     secrets: Box<dyn Secrets>,
-    keys: Mutex<Option<Keys>>,
+    pub(crate) keys: Mutex<Option<Keys>>,
     status: Mutex<Status>,
     /// Held during a round.
     syncing: Mutex<()>,
@@ -162,8 +181,14 @@ pub struct Core {
 }
 
 impl Core {
-    /// Open (or make) the database in `dir`, and the keys in `secrets` if joined.
-    pub fn open(dir: &Path, secrets: Box<dyn Secrets>, allow_http: bool) -> Result<Core, String> {
+    /// Open (or make) the database in `dir`, and the keys in `secrets` if joined. The
+    /// library's files are kept in `cache`, up to about `cache_bytes` of them.
+    pub fn open(
+        dir: &Path,
+        (cache, cache_bytes): (&Path, u64),
+        secrets: Box<dyn Secrets>,
+        allow_http: bool,
+    ) -> Result<Core, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut store = Store::open(&dir.join("todo.db")).map_err(|e| e.to_string())?;
         let have = store.sync_types().map_err(|e| e.to_string())?;
@@ -186,6 +211,7 @@ impl Core {
         };
         Ok(Core {
             store: Mutex::new(store),
+            files: FileCache::open(cache, cache_bytes)?,
             dir: dir.to_owned(),
             secrets,
             keys: Mutex::new(keys),
@@ -193,6 +219,15 @@ impl Core {
             syncing: Mutex::new(()),
             allow_http,
         })
+    }
+
+    pub(crate) fn database(&self) -> PathBuf {
+        self.dir.join("todo.db")
+    }
+
+    /// Where the vault's files are, as its devices told ([`files`]).
+    pub(crate) fn file_record(&self) -> PathBuf {
+        self.dir.join("files.db")
     }
 
     pub fn status(&self) -> Status {
@@ -253,7 +288,7 @@ impl Core {
     }
 
     pub fn create(&self, doc_type: &str, data: &Map<String, Value>) -> Result<Doc, String> {
-        if !TYPES.contains(&doc_type) {
+        if !is_ours(doc_type) {
             return Err(format!("this app doesn't make {doc_type} documents"));
         }
         self.store.lock().expect("store lock").create(doc_type, data, ORIGIN).map_err(|e| e.to_string())
@@ -295,7 +330,7 @@ impl Core {
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let mut store = self.store.lock().expect("store lock");
         let doc = store.get(id).map_err(|e| e.to_string())?;
-        if !TYPES.contains(&doc.doc_type.as_str()) {
+        if !is_ours(&doc.doc_type) {
             return Err(format!("this app doesn't delete {} documents", doc.doc_type));
         }
         store.delete(id, ORIGIN).map(|_| ()).map_err(|e| e.to_string())
@@ -316,11 +351,19 @@ impl Core {
             .ok()
             .and_then(|b| serde_json::from_slice::<Cursor>(&b).ok())
             .unwrap_or_default();
-        let types: Vec<String> = TYPES.iter().map(ToString::to_string).collect();
+        // Where files are counts as a type: an app from before the library passed those over.
+        let files = HAS_LIBRARY.then_some(files::TYPE);
+        let types: Vec<String> = TYPES.iter().copied().chain(files).map(str::to_owned).collect();
         let cursor = cursor_for(last.cursor, &last.types, &types);
         let result = sync_once(&client, &keys, &mut Locked(&self.store), cursor)
             .map_err(|e| e.to_string())
             .and_then(|done| {
+                if HAS_LIBRARY && !done.files.is_empty() {
+                    // Before the cursor, which says they've been read.
+                    State::open(&self.file_record())
+                        .and_then(|mut s| s.add_files(&done.files))
+                        .map_err(|e| e.to_string())?;
+                }
                 let bytes = serde_json::to_vec(&Cursor { cursor: done.cursor, types }).expect("serializes");
                 std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
                 Ok(LastSync {
@@ -329,6 +372,7 @@ impl Core {
                     received: done.received,
                     changed: done.changed,
                     skipped: done.skipped,
+                    files: done.files.len(),
                 })
             });
         let mut status = self.status.lock().expect("status lock");

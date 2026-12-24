@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Songs by artist",
+    "sql": "SELECT artist, count(*) AS songs, sum(duration_seconds) / 60 AS minutes\nFROM tracks\nGROUP BY artist\nORDER BY songs DESC, artist\nLIMIT 20"
+  },
+  {
+    "name": "Longest songs",
+    "sql": "SELECT id, title, artist, duration_seconds\nFROM tracks\nORDER BY duration_seconds DESC\nLIMIT 20"
+  },
+  {
+    "name": "Photos by month",
+    "sql": "SELECT substr(taken, 1, 7) AS month, count(*) AS photos\nFROM photos\nGROUP BY month\nORDER BY month DESC"
+  },
+  {
+    "name": "Longest PDFs",
+    "sql": "SELECT id, title, author, pages\nFROM pdfs\nORDER BY pages DESC\nLIMIT 20"
+  },
+  {
+    "name": "To-dos done this week",
+    "sql": "SELECT id, title, completed\nFROM todos\nWHERE completed > date('now', 'localtime', '-7 days')\nORDER BY completed DESC"
+  }
+]

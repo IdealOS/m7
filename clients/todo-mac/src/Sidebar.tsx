@@ -1,8 +1,26 @@
-import { BookCheck, CalendarDays, Cloud, FolderClosed, Inbox, Layers, NotebookPen, Plus, Sun } from "lucide-react";
+import {
+  BookCheck,
+  CalendarDays,
+  Clapperboard,
+  Cloud,
+  DatabaseSearch,
+  FileText,
+  FolderClosed,
+  Images,
+  Inbox,
+  Layers,
+  LibraryBig,
+  Music,
+  NotebookPen,
+  Plus,
+  Sun,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "react-aria-components";
 import { LISTS, byOrder, counts, sameView, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Area, Day, ListKind, Project, Todo, View } from "../../../apps/todo/src/todo.ts";
+import { SECTIONS } from "./library.ts";
+import type { Section } from "./library.ts";
 
 const ICONS: Record<ListKind, LucideIcon> = {
   inbox: Inbox,
@@ -12,13 +30,25 @@ const ICONS: Record<ListKind, LucideIcon> = {
   someday: Cloud,
   logbook: BookCheck,
 };
+const LIBRARY_ICONS: Record<Section, LucideIcon> = {
+  everything: LibraryBig,
+  photos: Images,
+  documents: FileText,
+  music: Music,
+  videos: Clapperboard,
+  query: DatabaseSearch,
+};
 
 interface Props {
-  /** The to-do list showing, or null when it's the notes. */
+  /** The to-do list showing, or null when it's the notes or the library. */
   view: View | null;
   onView(v: View): void;
   /** Shows the notes, where there are any to show. */
   onNotes?: () => void;
+  /** The part of the library showing, if it is. */
+  section: Section | null;
+  /** Shows part of the library, where there is one. */
+  onSection?: (s: Section) => void;
   todos: Todo[];
   projects: Project[];
   areas: Area[];
@@ -26,8 +56,9 @@ interface Props {
   onNewProject(): void;
 }
 
-/** The built-in lists and the notes, then the open projects, by area. */
-export function Sidebar({ view, onView, onNotes, todos, projects, areas, today, onNewProject }: Props) {
+/** The built-in lists, the notes and the library, then the open projects, by area. */
+export function Sidebar(props: Props) {
+  const { view, onView, onNotes, section, onSection, todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -49,7 +80,17 @@ export function Sidebar({ view, onView, onNotes, todos, projects, areas, today, 
   return (
     <nav className="sidebar" aria-label="Lists">
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
-      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, view === null, onNotes)}</ul>}
+      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, view === null && section === null, onNotes)}</ul>}
+      {onSection && (
+        <section aria-label="Library">
+          <h2 className="nav-heading">Library</h2>
+          <ul>
+            {SECTIONS.map(({ section: s, name }) =>
+              entry(s, name, LIBRARY_ICONS[s], section === s, () => onSection(s)),
+            )}
+          </ul>
+        </section>
+      )}
       {groups.map(({ area, projects: ps }) =>
         area === null && ps.length === 0 ? null : (
           <section key={area?.id ?? "projects"} aria-label={area?.title ?? "Projects"}>
