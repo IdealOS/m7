@@ -14,6 +14,8 @@ import { JoinDialog } from "./Join.tsx";
 import { LIBRARY_TYPES } from "./library.ts";
 import type { Section } from "./library.ts";
 import { Library } from "./Library.tsx";
+import { MessageSharing } from "./MessageSharing.tsx";
+import { useMessageSharing } from "./messageSharing.ts";
 import { Notes } from "./Notes.tsx";
 import { NOTE, useNotes } from "./noteStore.ts";
 import { Query } from "./Query.tsx";
@@ -40,6 +42,7 @@ type Place =
   | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
   | { at: "query" }
   | { at: "devices" }
+  | { at: "messages" }
   | { at: "send" };
 
 /** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
@@ -53,6 +56,7 @@ export function App({ backend, now = Date.now }: Props) {
   const control = useControl(backend);
   const [problem, setProblem] = useState<string | null>(null);
   const [place, setPlace] = useState<Place>({ at: "todos" });
+  const messages = useMessageSharing(backend, place.at === "messages");
   const [note, setNote] = useState<string | null>(null);
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
@@ -67,10 +71,12 @@ export function App({ backend, now = Date.now }: Props) {
   const hasNotes = notes.available && !phone;
   const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
   const hasDevices = !phone && control.status !== null;
+  const hasMessages = !phone && messages.status !== null;
   const shown: Place =
     (place.at === "notes" && !hasNotes) ||
     ((place.at === "library" || place.at === "query") && !hasLibrary) ||
-    (place.at === "devices" && !hasDevices)
+    (place.at === "devices" && !hasDevices) ||
+    (place.at === "messages" && !hasMessages)
       ? { at: "todos" }
       : place;
   const canSend = !phone && types.includes(SENT_FILE);
@@ -142,6 +148,8 @@ export function App({ backend, now = Date.now }: Props) {
           onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
           devices={shown.at === "devices"}
           onDevices={hasDevices ? () => setPlace({ at: "devices" }) : undefined}
+          messages={shown.at === "messages"}
+          onMessages={hasMessages ? () => setPlace({ at: "messages" }) : undefined}
           section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
           onSection={hasLibrary ? showSection : undefined}
           sending={
@@ -186,6 +194,11 @@ export function App({ backend, now = Date.now }: Props) {
         <Devices control={control} status={control.status} onJoin={() => setJoining(true)}>
           {syncBar}
         </Devices>
+      )}
+      {shown.at === "messages" && messages.status && (
+        <MessageSharing sharing={messages} status={messages.status} now={now()}>
+          {syncBar}
+        </MessageSharing>
       )}
       {shown.at === "send" && (
         <SendFiles sending={sending} joined={sync?.joined ?? true}>

@@ -112,6 +112,9 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
   Disk Access. Nothing is written there, and System Integrity Protection stays on.
   *Built:* `clients/todo-mac/src-tauri/src/messages` reads the list of conversations and the
   recent messages of the chosen ones, with their reactions, edits and what was unsent.
+  In Messages in the sidebar the user turns it on, and picks the conversations (up to 100).
+  While it's off, the database isn't opened. The choice is kept in `messages.json` beside
+  the app's own database.
 - Apple doesn't document that database. What isn't understood is shown as such, and
   columns that only some versions of macOS have are asked for only where they are.
 - What looks like a one-time login code is left out. That there was one is said.

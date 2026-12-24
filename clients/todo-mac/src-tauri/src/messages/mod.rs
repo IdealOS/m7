@@ -19,12 +19,13 @@
 pub mod text;
 
 mod seen;
+pub mod share;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
 pub use seen::{Changes, Gone, Seen};
@@ -249,6 +250,38 @@ impl Messages {
 
     /// The messages in `window` of each of `conversations`, oldest first.
     pub fn read(&self, conversations: &[String], window: Window) -> Result<Vec<Message>> {
+        let mut all = Vec::new();
+        for (id, chats) in self.chats(conversations)? {
+            all.extend(self.read_one(&id, &chats, window)?);
+        }
+        Ok(all)
+    }
+
+    /// Up to when the user has read each of `conversations`, in ms since the Unix epoch: the
+    /// newest message they opened, on any of their devices, or sent. Those with neither
+    /// aren't there.
+    pub fn read_until(&self, conversations: &[String]) -> Result<BTreeMap<String, i64>> {
+        // Newest first, so it seldom has to look far.
+        let mut st = self.db.prepare(&format!(
+            "SELECT j.message_date FROM chat_message_join j JOIN message m ON m.ROWID = j.message_id
+             WHERE j.chat_id = ?1 AND (m.is_from_me = 1 OR {} = 1)
+             ORDER BY j.message_date DESC LIMIT 1",
+            self.column("is_read"),
+        ))?;
+        let mut all = BTreeMap::new();
+        for (id, chats) in self.chats(conversations)? {
+            for chat in chats {
+                if let Some(ns) = st.query_row([chat], |r| r.get(0)).optional()? {
+                    let until = all.entry(id.clone()).or_insert(0);
+                    *until = unix_ms(ns).max(*until);
+                }
+            }
+        }
+        Ok(all)
+    }
+
+    /// The rows of `chat` that each of `conversations` is made of.
+    fn chats(&self, conversations: &[String]) -> Result<BTreeMap<String, Vec<i64>>> {
         let wanted: HashSet<&str> = conversations.iter().map(String::as_str).collect();
         let mut chats: BTreeMap<String, Vec<i64>> = BTreeMap::new();
         let mut st = self.db.prepare("SELECT ROWID, guid, chat_identifier, style FROM chat")?;
@@ -260,11 +293,7 @@ impl Messages {
                 chats.entry(id).or_default().push(r.get(0)?);
             }
         }
-        let mut all = Vec::new();
-        for (id, chats) in chats {
-            all.extend(self.read_one(&id, &chats, window)?);
-        }
-        Ok(all)
+        Ok(chats)
     }
 
     fn read_one(&self, conversation: &str, chats: &[i64], window: Window) -> Result<Vec<Message>> {

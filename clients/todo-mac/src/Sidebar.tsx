@@ -10,6 +10,7 @@ import {
   Inbox,
   Layers,
   LibraryBig,
+  MessagesSquare,
   MonitorSmartphone,
   Music,
   NotebookPen,
@@ -56,6 +57,9 @@ interface Props {
   devices: boolean;
   /** Shows the devices, where the mouse and keyboard can be shared with one. */
   onDevices?: () => void;
+  messages: boolean;
+  /** Shows the conversations to share, where there are messages. */
+  onMessages?: () => void;
   /** Shows the files being sent, where files can be; whether it's showing, and how many are on their way. */
   sending?: { open(): void; current: boolean; count: number };
   todos: Todo[];
@@ -67,7 +71,7 @@ interface Props {
 
 /** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
 export function Sidebar(props: Props) {
-  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, sending } = props;
+  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, messages, onMessages, sending } = props;
   const { todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
@@ -116,7 +120,12 @@ export function Sidebar(props: Props) {
           </section>
         ),
       )}
-      {onDevices && <ul>{entry("devices", "Devices", MonitorSmartphone, devices, onDevices)}</ul>}
+      {(onDevices || onMessages) && (
+        <ul>
+          {onDevices && entry("devices", "Devices", MonitorSmartphone, devices, onDevices)}
+          {onMessages && entry("messages", "Messages", MessagesSquare, messages, onMessages)}
+        </ul>
+      )}
       <Button className="nav-add" onPress={onNewProject}>
         <Plus size={16} aria-hidden /> New Project
       </Button>

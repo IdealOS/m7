@@ -2,7 +2,7 @@
 // there's something to look at without the app's database.
 
 import { addDays, dayOf } from "../../../apps/todo/src/todo.ts";
-import type { Device, MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
+import type { Conversation, Device, MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
 import { EXAMPLES } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
 
@@ -277,4 +277,22 @@ export function sampleOutbox(now: number): Outbox {
     ],
     refused: [],
   };
+}
+
+/** Conversations to choose from. */
+export function sampleConversations(now: number): Conversation[] {
+  const MINUTE = 60_000;
+  const with_ = (id: string, minutes: number, more: Partial<Conversation> = {}): Conversation => ({
+    ...{ id, name: null, group: false, people: [id], service: "iMessage", last: now - minutes * MINUTE, shared: false },
+    ...more,
+  });
+  const [ada, ben, cleo, dan] = ["+15550100001", "ben@example.com", "+15550100003", "+15550100004"];
+  return [
+    with_(ada, 12, { shared: true }),
+    with_("any;+;chat1", 95, { group: true, name: "Climbing", people: [ada, ben, cleo] }),
+    with_(ben, 60 * 20),
+    with_("any;+;chat2", 60 * 50, { group: true, people: [ada, ben, cleo, dan] }),
+    with_(cleo, 60 * 24 * 6, { service: "SMS" }),
+    with_(dan, 60 * 24 * 40),
+  ];
 }
