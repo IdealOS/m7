@@ -52,6 +52,7 @@ pub mod inspect;
 pub mod key_repeat;
 pub mod layout;
 pub mod media;
+pub mod memory;
 pub mod monitor;
 pub mod night;
 pub mod node_drag;

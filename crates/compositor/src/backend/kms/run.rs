@@ -101,6 +101,7 @@ fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Displa
 pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // First, before wgpu starts any threads; see Signals::block.
     let signals = Signals::block()?;
+    crate::memory::lock();
     let mut display = Display::open_mode(opts.card.as_deref(), BUFFERS, opts.mode)?;
     display.set_plane_limit(opts.plane_limit);
     let mode = display.size();

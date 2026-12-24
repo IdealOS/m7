@@ -1,0 +1,28 @@
+#!/bin/sh
+# Compressed swap in memory (zram), for when memory runs short: programs' memory that
+# hasn't been used lately is packed to under half its size, rather than the kernel
+# dropping programs' code and reading it from the SD card again. There's never swap
+# on the card. The compositor locks its own memory, so frames don't wait for it.
+
+case "$1" in
+start)
+	# A kernel without zram (QEMU's) does without.
+	modprobe -q zram 2>/dev/null
+	[ -e /sys/block/zram0/disksize ] || exit 0
+	grep -q '^/dev/zram0 ' /proc/swaps && exit 0
+	# lz4 unpacks a page several times faster than the default, zstd.
+	echo lz4 >/sys/block/zram0/comp_algorithm
+	# How much can be swapped out, and the most memory it may take packed.
+	echo 512M >/sys/block/zram0/disksize
+	echo 256M >/sys/block/zram0/mem_limit
+	mkswap /dev/zram0 >/dev/null && swapon -p 100 /dev/zram0 || exit 1
+	# Bring back only the page asked for: reading ahead helps disks, not memory.
+	echo 0 >/proc/sys/vm/page-cluster
+	# Rather drop cached files than swap, until those are few.
+	echo 10 >/proc/sys/vm/swappiness
+	;;
+stop)
+	swapoff /dev/zram0 2>/dev/null
+	;;
+esac
+exit 0

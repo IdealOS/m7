@@ -427,7 +427,7 @@ impl Desktop {
             self.tinted.retain(|name, _| {
                 crate::image::tint_of(name).is_some_and(|(blob, _)| images.contains_key(blob))
             });
-            crate::image::release_freed();
+            crate::memory::release_freed();
         }
         dropped
     }
