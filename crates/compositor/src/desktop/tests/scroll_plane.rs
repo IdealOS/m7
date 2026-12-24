@@ -383,6 +383,165 @@ fn rows_made_and_dropped_out_of_sight_draw_nothing() {
     assert_eq!((f.differ, f.plane, f.drawn), (0, Ok((false, 0.0)), 0.0));
 }
 
+/// Mail's list as the SDK's `virtualList` keeps it: rows are made three past each end
+/// of what shows and dropped past that, a commit after the wheel step that moved it,
+/// and a new row goes in before the others.
+struct MailList {
+    window: u64,
+    made: std::collections::BTreeSet<u64>,
+    /// The next commit's request id.
+    request: u64,
+}
+
+const MAIL_ROW: f32 = 56.0;
+
+impl MailList {
+    /// The list, with `more` props.
+    fn open(d: &mut Desktop, plane: bool, more: Value) -> (MailList, NodeId) {
+        let mut p = json!({"count": 400, "row_height": MAIL_ROW, "grow": 1, "selectable": "multiple"});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "vlist", "props": p},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"w": 940, "h": 700}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]);
+        let (window, view) = big_window(d, ops);
+        d.scene.set_scroll_plane(plane);
+        let mut list = MailList { window, made: Default::default(), request: 100 };
+        list.make_rows(d, view);
+        (list, view)
+    }
+
+    /// Make and drop rows for where the list is. Returns whether it had to.
+    fn make_rows(&mut self, d: &mut Desktop, view: NodeId) -> bool {
+        let first = (prop(d, view, "_scroll").as_f64().unwrap_or(0.0) as f32 / MAIL_ROW) as u64;
+        let shows = (VIEW / MAIL_ROW).ceil() as u64 + 1;
+        let want: std::collections::BTreeSet<u64> =
+            (first.saturating_sub(3)..=(first + shows + 3).min(399)).collect();
+        let id = |i: u64| 1000 + i * 10;
+        let mut ops: Vec<Value> =
+            self.made.difference(&want).map(|&i| json!({"op": "destroy", "id": id(i)})).collect();
+        for &i in want.difference(&self.made) {
+            let row = id(i);
+            let kids = [
+                json!({"op": "create", "id": row + 1, "type": "rect", "props": {
+                    "w": 32, "h": 32, "radius": 16, "color": "#1d4ed8"}}),
+                json!({"op": "create", "id": row + 2, "type": "label", "props": {"text": format!("Sender {i}"), "w": 180}}),
+                json!({"op": "create", "id": row + 3, "type": "label", "props": {"text": format!("About matter {i}")}}),
+            ];
+            ops.push(json!({"op": "create", "id": row, "type": "hstack", "props": {"gap": 10, "padding": 8, "index": i}}));
+            for (n, kid) in kids.into_iter().enumerate() {
+                ops.push(json!({"op": "insert", "parent": row, "child": kid["id"], "index": n}));
+                let at = ops.len() - 1;
+                ops.insert(at, kid);
+            }
+            ops.push(json!({"op": "insert", "parent": 2, "child": row, "index": 0}));
+        }
+        if ops.is_empty() {
+            return false;
+        }
+        self.made = want;
+        self.request += 1;
+        commit(d, self.request, self.window, Value::Array(ops));
+        d.relayout();
+        true
+    }
+}
+
+/// Drawn on the GPU or on the plane, the app making and dropping rows out of sight
+/// after a wheel step draws nothing more (#1306), and what does change still shows.
+#[test]
+fn rows_made_and_dropped_past_a_mail_lists_ends_draw_nothing() {
+    for plane in [false, true] {
+        let mut d = desk();
+        let (mut list, view) = MailList::open(&mut d, plane, json!({}));
+        let Some(mut s) = Screen::new() else { return };
+        s.frame(&mut d);
+        let (mut commits, mut redraws) = (0, 0);
+        for (i, dy) in [48.0; 40].into_iter().chain([-48.0; 32]).enumerate() {
+            wheel(&mut d, dy);
+            let f = s.frame(&mut d);
+            assert_eq!((f.differ, f.plane.is_ok()), (0, plane), "step {i}: {f:?}");
+            if list.make_rows(&mut d, view) {
+                let f = s.frame(&mut d);
+                assert_eq!(f.differ, 0, "step {i}'s rows: {f:?}");
+                commits += 1;
+                redraws += usize::from(f.drawn > 0.0);
+            }
+        }
+        assert!(commits > 50, "{commits} commits");
+        assert_eq!(redraws, 0, "of {commits} commits past the ends (plane: {plane})");
+    }
+}
+
+/// With rows made and dropped out of sight in the same frame, what changed in sight
+/// is drawn: a row's text, the selection, the header, and the scrollbar when the list
+/// gets shorter.
+#[test]
+fn changes_in_sight_are_drawn_with_rows_made_out_of_it() {
+    fn columns(title: &str) -> Value {
+        json!([{"key": "a", "title": "", "width": 60}, {"key": "b", "title": "From", "width": 200},
+            {"key": "c", "title": title, "grow": 1}])
+    }
+    for plane in [false, true] {
+        let mut d = desk();
+        let (mut list, view) = MailList::open(&mut d, plane, json!({"columns": columns("Subject")}));
+        let Some(mut s) = Screen::new() else { return };
+        s.frame(&mut d);
+        for _ in 0..12 {
+            wheel(&mut d, 48.0);
+            list.make_rows(&mut d, view);
+            let f = s.frame(&mut d);
+            assert_eq!(f.differ, 0, "{f:?}");
+        }
+        let at = d.scene.screen_rects()[&view].0;
+        // An unseen row goes and another comes with each change.
+        let swap = |d: &mut Desktop, list: &mut MailList, n: u64| {
+            let gone = list.made.pop_first().unwrap();
+            commit(
+                d,
+                900 + n,
+                list.window,
+                json!([
+                    {"op": "destroy", "id": 1000 + gone * 10},
+                    {"op": "create", "id": 9000 + n, "type": "label", "props": {"text": "Unseen", "index": 300 + n}},
+                    {"op": "insert", "parent": 2, "child": 9000 + n, "index": 0},
+                ]),
+            );
+            d.relayout();
+        };
+        type Change = fn(&mut Desktop, u64, NodeId, Rect);
+        let changes: [(&str, Change); 4] = [
+            ("text", |d, w, _, _| {
+                commit(d, 950, w, json!([{"op": "set", "id": 1152, "props": {"text": "Someone else"}}]))
+            }),
+            ("selection", |d, _, _, at| {
+                click(d, (at.x + 300.0, at.y + 300.0));
+            }),
+            ("header", |d, w, _, _| {
+                commit(d, 951, w, json!([{"op": "set", "id": 2, "props": {"columns": columns("Matter")}}]));
+                d.relayout();
+            }),
+            ("scrollbar", |d, _, view, _| {
+                d.scene.apply(SceneOp::Set { id: view, props: props(json!({"count": 60})) });
+                d.relayout();
+            }),
+        ];
+        for (n, (what, change)) in changes.into_iter().enumerate() {
+            swap(&mut d, &mut list, n as u64);
+            change(&mut d, list.window, view, at);
+            let f = s.frame(&mut d);
+            assert_eq!(f.differ, 0, "{what} (plane: {plane}): {f:?}");
+            let into_picture = f.plane.map_or(0.0, |(_, area)| area);
+            let drawn = f.drawn + into_picture;
+            assert!(drawn > 0.0, "{what} (plane: {plane}) drew nothing");
+            // Nothing near a whole redraw for one row's text.
+            assert!(n > 0 || drawn < 940.0 * VIEW * 0.2, "{what} (plane: {plane}) drew {drawn} px");
+        }
+    }
+}
+
 #[test]
 fn a_tables_header_stays_in_the_frame() {
     let mut d = desk();
