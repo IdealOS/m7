@@ -380,7 +380,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
-            let started = start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
+            let started =
+                start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
