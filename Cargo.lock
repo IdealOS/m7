@@ -10072,6 +10072,7 @@ dependencies = [
  "dbd",
  "encoding_rs",
  "fetch",
+ "libc",
  "log",
  "png",
  "protocol",
