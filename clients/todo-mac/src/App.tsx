@@ -1,13 +1,17 @@
-import { RefreshCw } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
 import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
-import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
+import { usePhone, useStillPage } from "./device.ts";
+import { useSyncStatus, useTodos } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
+import { Notes } from "./Notes.tsx";
+import { useNotes } from "./noteStore.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { SyncBar } from "./SyncBar.tsx";
 import { TodoList } from "./TodoList.tsx";
 import { useToday } from "./today.ts";
 
@@ -19,11 +23,21 @@ interface Props {
 
 export function App({ backend, now = Date.now }: Props) {
   const s = useTodos(backend);
+  const notes = useNotes(backend);
+  const [inNotes, setInNotes] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
   const [selected, setSelected] = useState<string | null>(null);
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
+  // A phone shows one screen at a time: the lists, a list, or a to-do over its list.
+  const phone = usePhone();
+  useStillPage(phone);
+  const [browsing, setBrowsing] = useState(false);
+  // Notes need the Mac window's room for a list and a note.
+  const hasNotes = notes.available && !phone;
+  const showNotes = hasNotes && inNotes;
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
@@ -32,6 +46,8 @@ export function App({ backend, now = Date.now }: Props) {
   const show = (v: View) => {
     setView(v);
     setSelected(null);
+    setBrowsing(false);
+    setInNotes(false);
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -39,7 +55,8 @@ export function App({ backend, now = Date.now }: Props) {
     const doc = await s.create(TODO, data);
     if (doc) {
       setEntry("");
-      setSelected(doc.id);
+      // On a phone it would cover the list, and the next to-do to add.
+      if (!phone) setSelected(doc.id);
     }
   };
   const done = (t: Todo, isDone: boolean) => {
@@ -50,18 +67,35 @@ export function App({ backend, now = Date.now }: Props) {
     if (doc) show({ kind: "project", id: doc.id });
   };
 
+  const syncBar = (
+    <SyncBar sync={sync} now={now()} onJoin={() => setJoining(true)} onSync={() => void backend.syncNow()} />
+  );
+
   return (
-    <div className="app">
-      <Sidebar
-        view={view}
-        onView={show}
-        todos={s.todos}
-        projects={s.projects}
-        areas={s.areas}
-        today={today}
-        onNewProject={() => void newProject()}
-      />
-      <main className="main">
+    <div className={phone ? "app phone" : "app"}>
+      {(!phone || browsing) && (
+        <Sidebar
+          view={showNotes ? null : view}
+          onView={show}
+          onNotes={hasNotes ? () => setInNotes(true) : undefined}
+          todos={s.todos}
+          projects={s.projects}
+          areas={s.areas}
+          today={today}
+          onNewProject={() => void newProject()}
+        />
+      )}
+      {showNotes && (
+        <Notes {...notes} selected={note} onSelect={setNote} now={now()}>
+          {syncBar}
+        </Notes>
+      )}
+      <main className="main" hidden={showNotes || (phone && browsing)} inert={phone && selectedTodo !== null}>
+        {phone && (
+          <Button className="back-button" onPress={() => setBrowsing(true)}>
+            <ChevronLeft size={22} aria-hidden /> Lists
+          </Button>
+        )}
         <header className="main-header">
           {project ? (
             <TextField
@@ -82,7 +116,8 @@ export function App({ backend, now = Date.now }: Props) {
         {view.kind !== "logbook" && (
           <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
             <Input
-              placeholder="New To-Do (Enter to add; #tags work)"
+              placeholder={phone ? "New To-Do" : "New To-Do (Enter to add; #tags work)"}
+              enterKeyHint="done"
               onKeyDown={(e) => e.key === "Enter" && void add()}
             />
           </TextField>
@@ -105,22 +140,15 @@ export function App({ backend, now = Date.now }: Props) {
             onDone={done}
           />
         )}
-        <footer className="sync-bar">
-          <span className={sync?.error ? "sync-text error" : "sync-text"}>{sync ? syncLine(sync, now()) : ""}</span>
-          {sync && !sync.joined && <Button onPress={() => setJoining(true)}>Join your vault…</Button>}
-          {sync?.joined && (
-            <Button className="icon-button" aria-label="Sync now" onPress={() => void backend.syncNow()}>
-              <RefreshCw size={14} aria-hidden />
-            </Button>
-          )}
-        </footer>
+        {syncBar}
       </main>
-      {selectedTodo && (
+      {selectedTodo && !showNotes && (
         <Detail
           key={selectedTodo.id}
           todo={selectedTodo}
           projects={s.projects}
           today={today}
+          backTo={phone ? title : undefined}
           onChange={(patch) => void s.update(selectedTodo.id, patch)}
           onDelete={() => {
             setSelected(null);

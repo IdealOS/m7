@@ -1,9 +1,9 @@
 //! The app's state and what its commands do, apart from Tauri so it can be tested
 //! against a real backup server.
 //!
-//! The to-dos live in an IdealOS database ([`db::Store`], SQLite and Loro), the
-//! same code the device runs, in the app's data folder. It syncs `Todo`, `Project`
-//! and `Area` documents with the vault's other devices through the backup server,
+//! The to-dos and notes live in an IdealOS database ([`db::Store`], SQLite and
+//! Loro), the same code the device runs, in the app's data folder. It syncs
+//! documents of [`TYPES`] with the vault's other devices through the backup server,
 //! with backupd's own round ([`sync_once`]): this app is one more device in the
 //! vault. It joins with an invite and the vault's recovery code
 //! ([`offsite::join`]); the keys go in the Keychain ([`Secrets`]).
@@ -12,15 +12,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use backup_crypto::sync::SyncKeys;
-use backupd::offsite::sync::{Replica, sync_once};
+use backupd::offsite::sync::{Replica, cursor_for, sync_once};
 use backupd::offsite::{self, Keys};
 use db::{Record, Store};
 use protocol::db::{Doc, MAX_QUERY_LIMIT, Query, SYNC_BATCH_BYTES, SyncImported};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// What the to-do lists are made of.
+pub const TODO_TYPES: [&str; 3] = ["Todo", "Project", "Area"];
+/// A note.
+pub const NOTE: &str = "TextDocument";
+/// A note's fields that [`Core::splice`] edits: collaborative text in its schema.
+pub const NOTE_TEXTS: [&str; 2] = ["title", "body"];
 /// The document types this app shows and syncs.
-pub const TYPES: [&str; 3] = ["Todo", "Project", "Area"];
+#[cfg(not(target_os = "ios"))]
+pub const TYPES: &[&str] = &["Todo", "Project", "Area", NOTE];
+/// The iPhone has to-dos only, until notes have been tried on the Mac.
+#[cfg(target_os = "ios")]
+pub const TYPES: &[&str] = &TODO_TYPES;
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
@@ -59,7 +69,7 @@ impl Secrets for Keychain {
     }
 }
 
-/// Secrets in memory, for tests.
+/// Secrets in memory, for tests and for trying the app on a throwaway database.
 #[derive(Default)]
 pub struct MemorySecrets(Mutex<Option<String>>);
 
@@ -100,10 +110,43 @@ pub struct LastSync {
     pub skipped: usize,
 }
 
-/// Kept beside the database: how far through the vault's records this app is.
+/// Kept beside the database: how far through the vault's records this app is, and
+/// the types it was syncing on the way there. It passed over records of any other.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Cursor {
     cursor: u64,
+    /// Missing from files written before notes: then it's as if there were none.
+    #[serde(default)]
+    types: Vec<String>,
+}
+
+/// An edit to a note's title or body. Positions count characters (code points).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Splice {
+    pub id: String,
+    /// One of [`NOTE_TEXTS`].
+    pub field: String,
+    /// The text the positions are in, as the database last gave it.
+    pub base: String,
+    pub at: usize,
+    pub delete: usize,
+    pub insert: String,
+}
+
+/// Whether `doc` is a file the device's Editor opened from a server. It has a
+/// note's type, but editing it here would have the device write it to the server.
+fn is_server_file(doc: &Doc) -> bool {
+    doc.doc_type == NOTE && doc.data.contains_key("remote")
+}
+
+/// What became of a [`Splice`].
+#[derive(Debug, Clone, Serialize)]
+pub struct Spliced {
+    /// False if the text was no longer `base`, as when sync had just changed it:
+    /// nothing was edited, and the edit's positions must be worked out again.
+    pub applied: bool,
+    /// The note as it is now.
+    pub doc: Doc,
 }
 
 pub struct Core {
@@ -125,7 +168,7 @@ impl Core {
         let mut store = Store::open(&dir.join("todo.db")).map_err(|e| e.to_string())?;
         let have = store.sync_types().map_err(|e| e.to_string())?;
         if TYPES.iter().any(|t| !have.iter().any(|h| h == t)) {
-            store.set_sync_types(&TYPES).map_err(|e| e.to_string())?;
+            store.set_sync_types(TYPES).map_err(|e| e.to_string())?;
         }
         let keys = match secrets.load()? {
             Some(s) => Some(
@@ -166,7 +209,7 @@ impl Core {
         name: &str,
     ) -> Result<Status, String> {
         if self.keys.lock().expect("keys lock").is_some() {
-            return Err("this Mac has joined a vault already".into());
+            return Err("this device has joined a vault already".into());
         }
         let keys =
             offsite::join(server, invite, recovery_code, name, self.allow_http).map_err(|e| e.to_string())?;
@@ -180,9 +223,20 @@ impl Core {
 
     /// Every to-do, project and area.
     pub fn docs(&self) -> Result<Vec<Doc>, String> {
+        self.all(&TODO_TYPES)
+    }
+
+    /// Every note. Files opened from a server aren't notes (see [`is_server_file`]).
+    pub fn notes(&self) -> Result<Vec<Doc>, String> {
+        let mut notes = self.all(&[NOTE])?;
+        notes.retain(|d| !is_server_file(d));
+        Ok(notes)
+    }
+
+    fn all(&self, types: &[&str]) -> Result<Vec<Doc>, String> {
         let store = self.store.lock().expect("store lock");
         let mut all = Vec::new();
-        for t in TYPES {
+        for &t in types {
             let mut offset = 0u32;
             loop {
                 let q = Query { limit: Some(MAX_QUERY_LIMIT), offset: Some(offset), ..Query::all(t) };
@@ -205,13 +259,37 @@ impl Core {
         self.store.lock().expect("store lock").create(doc_type, data, ORIGIN).map_err(|e| e.to_string())
     }
 
+    /// Change a to-do, project or area. A note's text is edited with
+    /// [`Core::splice`] instead, so it merges with edits made elsewhere.
     pub fn update(&self, id: &str, patch: &Map<String, Value>) -> Result<Doc, String> {
         let mut store = self.store.lock().expect("store lock");
         let doc = store.get(id).map_err(|e| e.to_string())?;
-        if !TYPES.contains(&doc.doc_type.as_str()) {
+        if !TODO_TYPES.contains(&doc.doc_type.as_str()) {
             return Err(format!("this app doesn't change {} documents", doc.doc_type));
         }
         store.update(id, patch, ORIGIN).map_err(|e| e.to_string())
+    }
+
+    /// Edit a note's title or body, if it's still the text the edit was made to.
+    pub fn splice(&self, edit: &Splice) -> Result<Spliced, String> {
+        let Splice { id, field, base, at, delete, insert } = edit;
+        if !NOTE_TEXTS.contains(&field.as_str()) {
+            return Err(format!("this app doesn't edit a note's {field}"));
+        }
+        // Held throughout, so sync can't change the text between the check and the edit.
+        let mut store = self.store.lock().expect("store lock");
+        let doc = store.get(id).map_err(|e| e.to_string())?;
+        if doc.doc_type != NOTE || !TYPES.contains(&NOTE) {
+            return Err(format!("this app doesn't edit the text of {} documents", doc.doc_type));
+        }
+        if is_server_file(&doc) {
+            return Err("this app doesn't edit files on a server".into());
+        }
+        if doc.data.get(field).and_then(Value::as_str).unwrap_or("") != base {
+            return Ok(Spliced { applied: false, doc });
+        }
+        store.splice(id, field, *at, *delete, insert, ORIGIN).map_err(|e| e.to_string())?;
+        Ok(Spliced { applied: true, doc: store.get(id).map_err(|e| e.to_string())? })
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
@@ -234,15 +312,16 @@ impl Core {
         };
         self.status.lock().expect("status lock").busy = true;
         let path = self.dir.join("sync.json");
-        let cursor = std::fs::read(&path)
+        let last = std::fs::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Cursor>(&b).ok())
-            .unwrap_or_default()
-            .cursor;
+            .unwrap_or_default();
+        let types: Vec<String> = TYPES.iter().map(ToString::to_string).collect();
+        let cursor = cursor_for(last.cursor, &last.types, &types);
         let result = sync_once(&client, &keys, &mut Locked(&self.store), cursor)
             .map_err(|e| e.to_string())
             .and_then(|done| {
-                let bytes = serde_json::to_vec(&Cursor { cursor: done.cursor }).expect("serializes");
+                let bytes = serde_json::to_vec(&Cursor { cursor: done.cursor, types }).expect("serializes");
                 std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
                 Ok(LastSync {
                     at: now_ms(),
