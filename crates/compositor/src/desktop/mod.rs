@@ -505,6 +505,12 @@ pub struct ReplacedFrame {
 /// Most bytes of decoded images kept that no image node shows. Shown ones are
 /// always kept (each is at most 4096 by 4096).
 pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
+/// How long a decoded image no node shows is kept, in case one shows it again
+/// (a window closed and opened, a list scrolled away and back). After it the
+/// pixels are dropped, and decoded again from the blob if they're wanted.
+pub const IDLE_IMAGE_KEEP: Duration = Duration::from_secs(60);
+/// How often idle images are looked for.
+const IDLE_IMAGE_SWEEP: Duration = Duration::from_secs(15);
 
 /// An html node's doc, and the pictures its size attributes fix in it, with
 /// the height per width those give (see [`crate::html::fixed_pictures`]).
@@ -560,6 +566,9 @@ struct Cached {
     /// Whether the blob could be decoded bigger than `image` (a JPEG scaled
     /// down while decoding), should an image node showing it grow.
     can_grow: bool,
+    /// When no node was first seen to show it, since one last did
+    /// ([`Desktop::expire_idle_images`]).
+    idle_since: Option<Instant>,
 }
 
 impl Cached {
@@ -570,7 +579,7 @@ impl Cached {
         (w, h): (u32, u32),
         used: u64,
     ) -> Cached {
-        Cached { image, shared, used, natural: (w, h), can_grow: false }
+        Cached { image, shared, used, natural: (w, h), can_grow: false, idle_since: None }
     }
 
     /// Whether these pixels look sharp at `need` (or can't get any sharper).
@@ -1148,6 +1157,9 @@ pub struct Desktop {
     strip_uploads: Option<usize>,
     held: Vec<crate::decode::Ready>,
     uses: u64,
+    /// When idle images were last looked for, and whether any were waiting
+    /// out their minute then ([`Desktop::expire_idle_images`]).
+    images_swept: Option<(Instant, bool)>,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
     grants_version: i64,
@@ -1391,6 +1403,7 @@ impl Desktop {
             strip_uploads: None,
             held: Vec::new(),
             uses: 0,
+            images_swept: None,
             grants: HashMap::new(),
             grants_version: -1,
             prompts: Default::default(),

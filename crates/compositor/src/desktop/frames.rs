@@ -8,6 +8,7 @@ impl Desktop {
     /// The KMS backend passes when the frame will reach the screen (the next vblank).
     pub fn tick(&mut self, now: Instant) -> bool {
         self.take_decoded();
+        self.expire_idle_images(now);
         // A size the resizing app hasn't heard yet, held back by LIVE_RESIZE: the
         // pointer may have stopped, so send it now it's due ([`Desktop::take_outs`]).
         if let Some(Drag::Resize { last, told, .. }) = &mut self.drag
@@ -182,6 +183,7 @@ impl Desktop {
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
         let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
+        let wake = self.idle_images_due().map_or(wake, |t| t.min(wake));
         let wake = self.returning.next_report().map_or(wake, |t| t.min(wake));
         let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
