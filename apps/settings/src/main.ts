@@ -179,7 +179,7 @@ import {
   weatherLine,
   zoneNamed,
 } from "./datetime.ts";
-import { computersPart } from "./computers-part.ts";
+import { computersPart, messagesPart } from "./computers-part.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -202,6 +202,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Language: "languages",
   Location: "map-pin",
   Mail: "mail",
+  Messages: "messages-square",
   Storage: "hard-drive",
   Backup: "archive",
   Servers: "server",
@@ -2189,6 +2190,7 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 520, me
     languageSection(pane("Language")),
     locationSection(pane("Location")),
     mailSection(pane("Mail")),
+    vstack({ gap: 10, hidden: () => section() !== "Messages" }, heading("Messages"), messagesPart()),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
     serversSection(pane("Servers")),

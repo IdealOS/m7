@@ -88,10 +88,14 @@ impl Store {
     }
 
     /// Sync these types, and only these. A type added is looked through from the
-    /// start, so documents it already has go out; what was sent stays sent.
+    /// start, so documents it already has go out; what was sent stays sent. Chat can't be
+    /// synced ([`protocol::chat::TYPES`]).
     pub fn set_sync_types(&mut self, types: &[&str]) -> Result<()> {
         if let Some(bad) = types.iter().find(|t| !valid_type(t)) {
             return invalid(format!("not a document type: {bad:?}"));
+        }
+        if let Some(chat) = types.iter().find(|t| protocol::chat::TYPES.contains(t)) {
+            return invalid(format!("{chat} documents stay on this device"));
         }
         let mut new: Vec<String> = types.iter().map(|t| t.to_string()).collect();
         new.sort();

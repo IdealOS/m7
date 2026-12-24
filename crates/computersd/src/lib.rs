@@ -8,11 +8,16 @@
 //! through it. And one that does is only listed, until the user allows it in Settings.
 //! Then the compositor puts it in control ([`protocol::scene`]'s `control_start`), shows
 //! that, and lets the user end it.
+//!
+//! A Mac may also pass on its messages, to be shown here ([`share`]). That's off, and
+//! allowed, on its own. chatd-imessage keeps them, and is told which computers' it may.
 
 mod attend;
 mod known;
+mod share;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -20,12 +25,13 @@ use std::time::Duration;
 
 use bus_client::service::{bad_request, error, parse, to_value, wait_for_service};
 use bus_client::{CallError, Client, Incoming};
+use computer_link::relay::{self, Allowed};
 use computer_link::{Identity, MDNS_SERVICE, PORT};
 use known::Known;
 use mdns::offer::{Offer, Offering};
 use protocol::backup::{self, ComputersKey};
 use protocol::bus::BusError;
-use protocol::computers::{ComputerParams, ComputersStatus, SetParams, code, method};
+use protocol::computers::{ComputerParams, ComputersStatus, Permission, SetParams, code, method};
 use protocol::secrets;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -36,6 +42,9 @@ use zeroize::Zeroizing;
 const MAX_CONNECTIONS: usize = 16;
 /// How long until listening is tried again when it couldn't be.
 const RETRY: Duration = Duration::from_secs(5);
+/// How long until chatd-imessage is told again whose messages it may keep, if it wasn't
+/// there to hear it.
+const TELL_AGAIN: Duration = Duration::from_secs(10);
 /// The secret this computer's key pair is kept as.
 const IDENTITY: &str = "identity";
 
@@ -65,6 +74,8 @@ pub(crate) struct Service {
     pub known: RefCell<Known>,
     /// The key of the computer in control.
     controlling: RefCell<Option<String>>,
+    /// How many connections each computer, by key, has for its messages.
+    sharing: RefCell<HashMap<String, usize>>,
     /// Why it isn't listening although it's on.
     problem: RefCell<Option<String>>,
     /// Bumped whenever any of that changes.
@@ -76,9 +87,11 @@ impl Service {
     pub fn status(&self) -> ComputersStatus {
         let known = self.known.borrow();
         ComputersStatus {
-            on: known.on(),
+            on: known.on(Permission::Control),
+            messages: known.on(Permission::Messages),
             problem: self.problem.borrow().clone(),
-            computers: known.list(self.controlling.borrow().as_deref()),
+            computers: known
+                .list(self.controlling.borrow().as_deref(), |key| self.sharing.borrow().contains_key(key)),
         }
     }
 
@@ -97,6 +110,13 @@ impl Service {
 
     pub fn is_controlling(&self, key: &str) -> bool {
         self.controlling.borrow().as_deref() == Some(key)
+    }
+
+    /// `key` is connected for its messages until what this returns is dropped.
+    pub fn sharing(self: &Rc<Self>, key: &str) -> Sharing {
+        *self.sharing.borrow_mut().entry(key.into()).or_default() += 1;
+        self.change();
+        Sharing { service: self.clone(), key: key.into() }
     }
 
     fn set_problem(&self, problem: Option<String>) {
@@ -133,25 +153,27 @@ impl Service {
         match method {
             method::STATUS => {}
             method::SET => {
-                let SetParams { on } = parse(params)?;
-                if on {
+                let SetParams { on, messages } = parse(params)?;
+                if on == Some(true) || messages == Some(true) {
                     self.shared().await?;
                 }
-                if self.known.borrow().on() != on {
-                    self.known.borrow_mut().set_on(on);
-                    self.change();
+                for (what, on) in [(Permission::Control, on), (Permission::Messages, messages)] {
+                    if on.is_some_and(|on| self.known.borrow().on(what) != on) {
+                        self.known.borrow_mut().set_on(what, on == Some(true));
+                        self.change();
+                    }
                 }
             }
             method::ALLOW => {
-                let ComputerParams { key } = parse(params)?;
-                if !self.known.borrow_mut().allow(&key) {
+                let ComputerParams { key, permission } = parse(params)?;
+                if !self.known.borrow_mut().allow(&key, permission) {
                     return Err(no_such());
                 }
                 self.change();
             }
             method::REMOVE => {
-                let ComputerParams { key } = parse(params)?;
-                if !self.known.borrow_mut().remove(&key) {
+                let ComputerParams { key, permission } = parse(params)?;
+                if !self.known.borrow_mut().remove(&key, permission) {
                     return Err(no_such());
                 }
                 self.change();
@@ -160,6 +182,25 @@ impl Service {
             other => return Err(bad_request(format!("computers has no method {other:?}"))),
         }
         Ok(to_value(self.status()))
+    }
+}
+
+pub(crate) struct Sharing {
+    service: Rc<Service>,
+    key: String,
+}
+
+impl Drop for Sharing {
+    fn drop(&mut self) {
+        let mut sharing = self.service.sharing.borrow_mut();
+        if let Some(n) = sharing.get_mut(&self.key) {
+            *n -= 1;
+            if *n == 0 {
+                sharing.remove(&self.key);
+            }
+        }
+        drop(sharing);
+        self.service.change();
     }
 }
 
@@ -174,12 +215,14 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         known: RefCell::new(Known::load(&config.state_dir.join("computers.json"))),
         config,
         controlling: RefCell::default(),
+        sharing: RefCell::default(),
         problem: RefCell::default(),
         changed: watch::Sender::new(0),
         connections: Cell::new(0),
     });
     let watchers: Rc<RefCell<Vec<u64>>> = Rc::default();
     let listening = tokio::task::spawn_local(listen(service.clone()));
+    let keeping = tokio::task::spawn_local(tell_allowed(service.clone()));
     let telling = {
         let (service, watchers) = (service.clone(), watchers.clone());
         tokio::task::spawn_local(async move {
@@ -210,6 +253,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         }
     }
     listening.abort();
+    keeping.abort();
     telling.abort();
     Ok(())
 }
@@ -234,13 +278,38 @@ async fn identity(bus: &Client) -> Result<Identity, String> {
     Ok(me)
 }
 
+/// Keep chatd-imessage told of whose messages it may keep, so that the others' go: from
+/// the start, since one may have been removed while it wasn't there.
+async fn tell_allowed(service: Rc<Service>) {
+    let mut changes = service.changes();
+    let mut told = None;
+    loop {
+        changes.mark_unchanged();
+        let computers = service.known.borrow().all_allowed(Permission::Messages);
+        if told.as_ref() != Some(&computers) {
+            let allowed = Allowed { computers: computers.clone() };
+            match share::relay(&service.bus, relay::method::ALLOWED, allowed).await {
+                Ok(_) => told = Some(computers),
+                Err(e) => {
+                    log::debug!("computersd: {e}");
+                    let _ = tokio::time::timeout(TELL_AGAIN, changes.changed()).await;
+                }
+            }
+            continue;
+        }
+        if changes.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 /// Listen whenever it's on.
 async fn listen(service: Rc<Service>) {
     let mut changes = service.changes();
     loop {
         // Whatever changes from here on is heard of below.
         changes.mark_unchanged();
-        if !service.known.borrow().on() {
+        if !service.known.borrow().listening() {
             service.set_problem(None);
             if changes.changed().await.is_err() {
                 return;
@@ -281,7 +350,7 @@ async fn accept(service: &Rc<Service>, listener: TcpListener, changes: &mut watc
     loop {
         tokio::select! {
             changed = changes.changed() => {
-                if changed.is_err() || !service.known.borrow().on() {
+                if changed.is_err() || !service.known.borrow().listening() {
                     log::info!("computersd: not listening any more");
                     return;
                 }

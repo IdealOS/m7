@@ -45,6 +45,15 @@ export const BLUETOOTH_SERVICE = "bluetooth";
  */
 export const BROKER = "bus";
 
+/** Largest Message.text a chat service keeps, in bytes. */
+export const CHAT_MAX_TEXT_BYTES = 65536;
+
+/** The name the running chat service claims. */
+export const CHAT_SERVICE = "chat";
+
+/** Longest Conversation.lastMessage.text, in characters. */
+export const CHAT_SNIPPET_CHARS = 200;
+
 /** How many items clipboard history keeps; the oldest go as new ones come. */
 export const CLIP_HISTORY = 200;
 
@@ -919,6 +928,45 @@ export type ChangesParams = {
 /** Result of `changes`, newest first. */
 export type ChangesResult = { change_sets: ChangeSetInfo[] };
 
+/** Params of `sign_out`: the `ChatAccount` document's id. */
+export type ChatAccountParams = { account: string };
+
+/** One account's status. */
+export type ChatAccountStatus = {
+  /** The `ChatAccount` document's id. */
+  account: string;
+  /** The account's own id on its network. */
+  user: string;
+  state: ChatState;
+  /** When the last sync finished, in milliseconds since the Unix epoch. */
+  last_sync?: number | null;
+  /** What went wrong, in the `error` state. */
+  message?: string | null;
+};
+
+/**
+ * Params of `sign_in`. What each service needs differs: the dummy service
+ * takes any user, a Matrix one a homeserver (`server`), a user and a password.
+ */
+export type ChatSignInParams = { user: string; password?: string | null; server?: string | null };
+
+/** What a chat service is doing with an account. */
+export type ChatState =
+  | "syncing"
+  /** Its sign-in was forgotten or refused. */
+  | "signed_out"
+  /** Up to date, following the network. */
+  | "idle"
+  /** The last sync failed; `message` says why. It tries again later. */
+  | "error";
+
+/** Result of `status`, and each part of `watch`. */
+export type ChatStatus = {
+  /** Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ... */
+  service: string;
+  accounts: ChatAccountStatus[];
+};
+
 /** Params of `check_style`: a style sheet to check, as the compositor parses them. */
 export type CheckStyleParams = { css: string };
 
@@ -1132,18 +1180,34 @@ export type Computer = {
 };
 
 /** Params of `allow` and `remove`. */
-export type ComputerParams = { key: string };
+export type ComputerParams = {
+  key: string;
+  /** What to allow, or to take back. Control if it isn't said. */
+  permission?: ComputerPermission;
+};
+
+/** What a computer may do here. */
+export type ComputerPermission =
+  /** Control this one with its mouse and keyboard. */
+  | "control"
+  /** Show its messages. */
+  | "messages";
 
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
 
 /** Result of `status`, and each part of `watch`. */
 export type ComputersStatus = {
-  /** Whether it's on, which it stays when the device restarts. */
+  /**
+   * Whether the allowed computers may control this one. It stays so when the device
+   * restarts.
+   */
   on: boolean;
   /** Those allowed, and those waiting to be, oldest first. */
   computers: LendingComputer[];
-  /** Why it isn't listening although it's on. */
+  /** Whether the allowed computers' messages are shown here, which stays too. */
+  messages?: boolean;
+  /** Why it isn't listening although one of them is on. */
   problem?: string | null;
 };
 
@@ -2342,17 +2406,22 @@ export type LanguageParams = {
 /** Something an exported file doesn't have as it is on screen, and how many. */
 export type LeftOut = { what: string; count: number };
 
-/** A computer that has asked for control. */
+/** A computer that has asked for something. */
 export type LendingComputer = {
   /** Its public key, in hex. */
   key: string;
   /** What it calls itself. */
   name: string;
-  allowed: boolean;
   /** When it last connected, in milliseconds since the Unix epoch. */
   seen: number;
+  /** Whether it may control this one. None if it hasn't asked. */
+  control?: boolean | null;
   /** It's in control now. */
   controlling?: boolean;
+  /** Whether its messages may be shown here. None if it hasn't asked. */
+  messages?: boolean | null;
+  /** It's connected to pass on its messages. */
+  sharing?: boolean;
 };
 
 /**
@@ -3370,6 +3439,18 @@ export type Posted = {
 /** Params of `power`. */
 export type PowerParams = { on: boolean };
 
+/** Whether someone is around. */
+export type Presence =
+  | "online" | "offline"
+  /** Signed in but away. */
+  | "unavailable";
+
+/**
+ * One part of `presence`: `{"presence": {...}}` or `{"typing": {...}}`. A
+ * new stream gets everyone's presence now first, then each change.
+ */
+export type PresenceEvent = { presence: UserPresence } | { typing: Typing };
+
 /** A print job. */
 export type PrintJob = {
   id: number;
@@ -4218,10 +4299,12 @@ export type SessionEvent =
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
 
-/** Params of `set`. */
+/** Params of `set`: what isn't there stays as it is. */
 export type SetParams = {
-  /** Whether to listen. */
-  on: boolean;
+  /** Whether the allowed computers' messages are shown here. */
+  messages?: boolean | null;
+  /** Whether the allowed computers may control this one. */
+  on?: boolean | null;
 };
 
 /**
@@ -4939,6 +5022,21 @@ export type TypeUsage = {
  */
 export type TypesResult = { types: Record<string, number> };
 
+/** Who is typing in a conversation now (none: nobody is). */
+export type Typing = {
+  /** The `Conversation` document's id. */
+  conversation: string;
+  /** Their names, as the conversation shows them. */
+  users: string[];
+};
+
+/**
+ * Params of `typing`: the user is typing in a conversation (its document's
+ * id), or stopped. Say it again every few seconds while typing goes on; the
+ * network forgets it after a while.
+ */
+export type TypingParams = { conversation: string; typing: boolean };
+
 /** What became of one changed prop. */
 export type UiSaveItem = {
   /** Written into the source (or, with `dry_run`, would be). */
@@ -5020,6 +5118,15 @@ export type UsbDrive = {
   bytes: number;
   /** Its name, if it has one importd can read (FAT drives usually do). */
   label?: string | null;
+};
+
+/** Someone's presence changed. */
+export type UserPresence = {
+  /** Their id on the network, as in `Conversation.members[].id`. */
+  user: string;
+  state: Presence;
+  /** When they were last active, in milliseconds since the Unix epoch. */
+  last_active?: number | null;
 };
 
 /**

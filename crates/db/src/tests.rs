@@ -1827,7 +1827,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 28);
+    assert_eq!(all.len(), 30);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1877,6 +1877,28 @@ fn system_schemas_load_and_check_writes() {
     s.create(
         "FeedItem",
         &obj(json!({"feed": link(&feed.id), "key": "g1", "title": "Hi", "read": false})),
+        "t",
+    )
+    .unwrap();
+    // Chat: a message links to its conversation, which links to its account.
+    let account = s.create("ChatAccount", &obj(json!({"service": "dummy", "user": "@me:x"})), "t").unwrap();
+    assert!(
+        err(s.create(
+            "Conversation",
+            &obj(json!({"account": link(&account.id), "remoteId": "!r", "kind": "dm"})),
+            "t"
+        ))
+        .contains("kind must be one of")
+    );
+    let room =
+        s.create("Conversation", &obj(json!({"account": link(&account.id), "remoteId": "!r"})), "t").unwrap();
+    assert!(
+        err(s.create("Message", &obj(json!({"conversation": "!r", "sent": 1})), "t"))
+            .contains("must be a link")
+    );
+    s.create(
+        "Message",
+        &obj(json!({"conversation": link(&room.id), "sent": 1, "text": "hi", "reactions": [{"emoji": "👍", "count": 1, "mine": true}]})),
         "t",
     )
     .unwrap();
@@ -2749,6 +2771,17 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
 /// checks what still refers to it through indexes, not by reading every row of
 /// `changes` and `change_sets`. Without them, the Pi's compaction after trimming
 /// 18,000 emails took 9 minutes, time growing with the square of the count.
+#[test]
+fn chat_is_never_synced() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_sync_types(&["Note"]).unwrap();
+    for t in protocol::chat::TYPES {
+        assert!(schemas::get(t).is_some(), "{t} is a type");
+        assert!(matches!(s.set_sync_types(&["Note", t]), Err(Error::Invalid(_))), "{t}");
+    }
+    assert_eq!(s.sync_types().unwrap(), ["Note"]);
+}
+
 #[test]
 fn deleting_a_change_set_looks_up_what_refers_to_it_by_index() {
     let s = Store::open_in_memory().unwrap();

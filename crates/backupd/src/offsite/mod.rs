@@ -9,7 +9,7 @@
 //!   opens the vault key with the recovery code, so the devices can sync ([`sync`]).
 //! - [`run::back_up`] sends what changed since the last backup: new documents' and
 //!   edits' pieces and new blobs ([`format`]), then a manifest. Mail is left out by
-//!   default ([`MAIL_TYPES`]): Gmail still holds it, and it's most of the database.
+//!   default ([`left_out`]): Gmail still holds it, and it's most of the database.
 //! - [`state`] remembers what's uploaded, so a backup asks the server nothing about
 //!   pieces it has sent, and a backup cut short carries on where it stopped.
 //! - [`files`] lets the vault's devices find and download the files of synced documents.
@@ -36,8 +36,12 @@ use zeroize::Zeroizing;
 
 use client::Client;
 
-/// The document types that are mail, left out unless asked for: Gmail holds them.
-pub use protocol::mail::TYPES as MAIL_TYPES;
+/// The document types a backup leaves out: chat, always, and mail unless asked for, which
+/// Gmail holds.
+pub fn left_out(mail: bool) -> Vec<String> {
+    let mail = if mail { &protocol::mail::TYPES[..] } else { &[] };
+    [mail, &protocol::chat::TYPES].concat().into_iter().map(String::from).collect()
+}
 /// How often an automatic offsite backup runs.
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// After a failed automatic backup, how long until the next try.

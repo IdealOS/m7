@@ -204,6 +204,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
         hashes.1 = add_blob(store, blobs, "Note", json!({"title": "Video"}), &big);
         let email = json!({"from": {"address": "a@example.com"}, "date": 1, "subject": "Hello"});
         add_blob(store, blobs, "Email", email, &attachment);
+        store.create("ChatAccount", &obj(json!({"service": "imessage", "user": "Mac"})), "chat").unwrap();
     })
     .await;
 
@@ -255,7 +256,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
 
     // The first backup: the notes and their blobs; the email and its attachment stay.
     let first = back_up(&c).await;
-    assert_eq!((first.docs, first.blobs, first.left_out_docs), (3, 2, 1), "{first:?}");
+    assert_eq!((first.docs, first.blobs, first.left_out_docs), (3, 2, 2), "{first:?}");
     assert!(first.left_out_bytes > 0);
     // One pack (three notes' snapshots, the small blob), the big blob's two parts.
     assert_eq!(first.objects_uploaded, 3, "{first:?}");
@@ -335,10 +336,10 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     assert!(restored.blobs.iter().any(|(h, b)| *h == hashes.1 && *b == big));
     assert_eq!(restored.blobs.len(), 2);
 
-    // Mail in: the next backup takes the email and its attachment too.
+    // Mail in: the next backup takes the email and its attachment too, but never chat.
     call(&c, "offsite_settings", json!({"leave_out_mail": false})).await.unwrap();
     let with_mail = back_up(&c).await;
-    assert_eq!((with_mail.docs, with_mail.blobs, with_mail.left_out_docs), (4, 3, 0), "{with_mail:?}");
+    assert_eq!((with_mail.docs, with_mail.blobs, with_mail.left_out_docs), (4, 3, 1), "{with_mail:?}");
 }
 
 /// What a fresh card gets back: the newest manifest, each document's Loro state (as

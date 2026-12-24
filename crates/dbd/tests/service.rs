@@ -608,6 +608,9 @@ async fn going_back_to_a_restore_point_over_the_bus() {
     let first =
         call(&c, "take_restore_point", Value::Null).await.unwrap()["taken"]["taken"].as_i64().unwrap();
     assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "nothing changed");
+    let chat = json!({"type": "ChatAccount", "data": {"service": "imessage", "user": "Mac"}});
+    call(&c, "create", chat).await.unwrap();
+    assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "chat isn't in them");
 
     call(&c, "update", json!({"id": note.id, "patch": {"n": 2}})).await.unwrap();
     let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
