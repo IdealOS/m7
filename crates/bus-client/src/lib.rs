@@ -623,6 +623,9 @@ async fn write_frames(write: OwnedWriteHalf, mut frames: mpsc::Receiver<Outgoing
             return;
         }
         if next.is_none() {
+            // What was written isn't kept while waiting, which may be for hours.
+            drop((borrowed, bytes, held));
+            drop(fds);
             next = frames.recv().await;
         }
     }

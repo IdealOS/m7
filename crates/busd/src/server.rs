@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use bus_client::wire::{FrameReader, write_with_fds};
+use bus_client::wire::{FrameReader, KEEP_BYTES, write_with_fds};
 use protocol::bus::{Message, TAP_TOPIC, encode_frame};
 use protocol::unix::MAX_FDS_PER_SEND;
 use tokio::net::unix::OwnedWriteHalf;
@@ -217,6 +217,10 @@ async fn write_frames(
             return;
         }
         if next.is_none() {
+            // Nothing written is kept while waiting, which may be for hours.
+            held.clear();
+            bytes.clear();
+            bytes.shrink_to(KEEP_BYTES);
             next = frames.recv().await;
         }
     }
