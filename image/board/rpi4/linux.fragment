@@ -42,3 +42,9 @@ CONFIG_BT_BCM=m
 # unless a program asks, so the 2 GB board doesn't lose memory to huge pages.
 CONFIG_TRANSPARENT_HUGEPAGE=y
 CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
+
+# Compressed swap in memory (etc/init.d/S06swap), which packs with lz4.
+# bcm2711_defconfig has these already (seen on the Pi); listed like the codec above.
+CONFIG_SWAP=y
+CONFIG_ZRAM=m
+CONFIG_ZRAM_BACKEND_LZ4=y

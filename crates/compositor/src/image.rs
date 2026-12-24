@@ -15,18 +15,6 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
-/// Hand the memory of freed pixels back to the system. glibc keeps freed
-/// buffers in its heap for the next ones, and decoded pictures are most of
-/// what the compositor allocates: without this, dropping them frees nothing
-/// anyone else can use.
-pub fn release_freed() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    // Safety: malloc_trim only releases free memory.
-    unsafe {
-        libc::malloc_trim(0);
-    }
-}
-
 /// What follows a blob's hash in the name of a tinted copy of it.
 const TINT_MARK: &str = "#tint=";
 /// The largest picture, in pixels, a tinted copy is made of: masks are icons.
