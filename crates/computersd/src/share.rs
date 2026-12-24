@@ -81,6 +81,7 @@ impl Attending {
                 },
                 done = async { asked.as_mut().expect("there's one").await }, if asked.is_some() => {
                     asked = None;
+                    heard = Instant::now();
                     match done {
                         Ok(reply) => {
                             ready = true;
@@ -89,7 +90,8 @@ impl Attending {
                         Err(e) => return self.end(&e).await,
                     }
                 }
-                () = sleep_until(heard + SILENCE) => return Err("it fell silent".into()),
+                // It may say nothing while it waits for an answer.
+                () = sleep_until(heard + SILENCE), if asked.is_none() => return Err("it fell silent".into()),
             }
         }
     }

@@ -304,7 +304,7 @@ async fn hear(listener: &std::sync::Arc<std::sync::Mutex<Listener>>) -> std::io:
     let next = tokio::task::spawn_blocking(move || {
         let mut l = l.lock().unwrap();
         loop {
-            match l.hear() {
+            match l.hear_messages() {
                 Ok(messages::Reply::Pong) => {}
                 other => return other,
             }

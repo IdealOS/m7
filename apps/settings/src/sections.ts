@@ -16,6 +16,7 @@ export const SECTIONS = [
   "Language",
   "Location",
   "Mail",
+  "Messages",
   "Storage",
   "Backup",
   "Servers",

@@ -33,6 +33,8 @@ export interface Conversation {
   readUpTo: number;
   pending: boolean;
   syncError: string;
+  /** It can only be read and muted here: a Mac's messages. */
+  readOnly: boolean;
 }
 
 export interface Reaction {
@@ -117,6 +119,7 @@ export function conversationOf(d: Doc): Conversation {
     readUpTo: num(x.readUpTo),
     pending: x.pending === true,
     syncError: str(x.syncError),
+    readOnly: x.readOnly === true,
   };
 }
 
@@ -220,6 +223,7 @@ const NETWORKS: Record<string, string> = {
   instagram: "Instagram",
   messenger: "Messenger",
   sms: "SMS",
+  rcs: "RCS",
   discord: "Discord",
   slack: "Slack",
   linkedin: "LinkedIn",
@@ -254,9 +258,29 @@ export function clockText(ms: number, locale?: string): string {
   return timeText(ms, locale);
 }
 
-/** What's wrong with the account and its bridges, to show above everything; "" if nothing. */
+/** What to do when there's no conversation at all; null if there is one, or they aren't loaded. */
+export function firstSteps(ready: boolean, accounts: readonly Account[], convs: readonly Conversation[]): { title: string; text: string } | null {
+  if (!ready || convs.length > 0) return null;
+  if (accounts.length > 0) {
+    return { title: "No conversations yet", text: "In the Companion app on your Mac, open Messages and choose which conversations to read here." };
+  }
+  return {
+    title: "Read your Mac's messages here",
+    text: "Turn on Messages in Settings. Then open Messages in the Companion app on your Mac, and choose which iMessage and SMS conversations to share.",
+  };
+}
+
+/** `ChatAccount.service` for a Mac's messages, whose `user` is a key, for no one to read. */
+export const MAC = "imessage";
+
+/** The Settings section where they're turned on. */
+export const MESSAGES_SETTINGS = "settings:messages";
+
+/** Why nothing can be typed in a conversation that's read-only. */
+export const READ_ONLY = "Answer on your Mac or phone. Messages can only be read here.";
+
+/** What's wrong with the accounts and their bridges, to show above everything; "" if nothing. */
 export function bannerText(accounts: readonly Account[]): string {
-  if (accounts.length === 0) return "No chat account is signed in.";
   const lines: string[] = [];
   for (const a of accounts) {
     if (a.signedOut) lines.push(`${a.name || a.user} is signed out.`);
@@ -338,10 +362,10 @@ export const EDIT = "Edit";
 export const DELETE = "Delete";
 export const COPY = "Copy text";
 
-/** What a message's menu offers. */
-export function messageActions(m: Message): string[] {
+/** What a message's menu offers, in a conversation that's `readOnly` or not. */
+export function messageActions(m: Message, readOnly = false): string[] {
   if (m.redacted) return [];
-  if (m.outbox) return [COPY];
+  if (m.outbox || readOnly) return m.text ? [COPY] : [];
   const own = m.sender.me ? [EDIT, DELETE] : [];
   return [...QUICK_REACTIONS.map((e) => `React ${e}`), REPLY, COPY, ...own];
 }
