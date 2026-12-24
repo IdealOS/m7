@@ -21,6 +21,7 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
   and [the detailed map](architecture-diagram.png) (every service and app, by layer).
 - **[App SDK guide](sdk/README.md)**: writing apps, from getting started to
   shipping, with a tutorial.
+- **[Settings](settings.md)**: every panel of the Settings app, with a picture of each.
 - **[Actions and the keymap](keymap.md)**: the named actions, and the keys that ask for them.
 - **[API reference](api.md)**: every service on the bus, windows and widgets,
   style sheets, transitions, and the app SDK.
