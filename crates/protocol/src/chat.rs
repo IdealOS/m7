@@ -1,6 +1,6 @@
 //! Chat: a chat service keeps chat accounts in sync as documents.
 //!
-//! Every chat service (`chatd-dummy`, later `chatd-matrix`) implements the same
+//! Every chat service (`chatd-imessage`, `chatd-dummy`, later `chatd-matrix`) implements the same
 //! interface, and the Chat app is built against it rather than any one of them.
 //! The whole of it is written up in `docs/chat-service.md`; in short:
 //!
