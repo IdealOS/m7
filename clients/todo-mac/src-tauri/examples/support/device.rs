@@ -107,7 +107,7 @@ async fn run(config: Config, shared: [u8; 32], mut done: mpsc::UnboundedReceiver
             part = watch.next() => {
                 let Some(Ok(part)) = part else { return };
                 now = serde_json::from_value(part).expect("computersd's status");
-                let list = now.computers.iter().map(|c| (c.name.clone(), c.allowed));
+                let list = now.computers.iter().filter_map(|c| Some((c.name.clone(), c.control?)));
                 let _ = tell.send(Seen::Computers(list.collect()));
             }
             does = done.recv() => {
@@ -125,6 +125,10 @@ async fn run(config: Config, shared: [u8; 32], mut done: mpsc::UnboundedReceiver
                     Does::TakeBack => _ = press.send(()),
                     Does::Allow | Does::Remove => {
                         let method = if does == Does::Allow { "allow" } else { "remove" };
+                        // What was watched may not have come yet.
+                        if let Ok(status) = settings.request(SERVICE, "status", Value::Null).await {
+                            now = serde_json::from_value(status).expect("computersd's status");
+                        }
                         for c in &now.computers {
                             ask(method, json!({"key": c.key})).await;
                         }

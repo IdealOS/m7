@@ -2,107 +2,14 @@
 //! used. Nothing here touches the Mac's own.
 #![cfg(target_os = "macos")]
 
+#[path = "common/chat_db.rs"]
+mod chat_db;
 mod common;
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use common::{TempDir, temp};
-use rusqlite::{Connection, params};
-use todo_mac::messages::{Error, Kind, Message, Messages, Seen, Window};
-
-const TABLES: &str = "
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT, service TEXT);
-    CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, guid TEXT UNIQUE, style INTEGER, chat_identifier TEXT,
-        service_name TEXT, display_name TEXT);
-    CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, text TEXT,
-        attributedBody BLOB, handle_id INTEGER DEFAULT 0, service TEXT, error INTEGER DEFAULT 0, date INTEGER,
-        is_read INTEGER DEFAULT 0,
-        is_from_me INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, other_handle INTEGER DEFAULT 0,
-        group_title TEXT, group_action_type INTEGER DEFAULT 0, associated_message_guid TEXT,
-        associated_message_type INTEGER DEFAULT 0, associated_message_emoji TEXT, thread_originator_guid TEXT,
-        date_edited INTEGER DEFAULT 0, date_retracted INTEGER DEFAULT 0, message_summary_info BLOB,
-        destination_caller_id TEXT);
-    CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT,
-        total_bytes INTEGER);
-    CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER, UNIQUE(chat_id, handle_id));
-    CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER, message_date INTEGER DEFAULT 0,
-        PRIMARY KEY (chat_id, message_id));
-    CREATE INDEX chat_message_join_idx ON chat_message_join (chat_id, message_date, message_id);
-    CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);";
-
-/// Handle 1 and chats 1 and 2 are Ada's, handle 2 is Ben, chat 3 a group of both, and
-/// handle 3 and chat 4 the user's own number.
-const PEOPLE: &str = "
-    INSERT INTO handle VALUES (1, '+15550100001', 'iMessage'), (2, 'ben@example.com', 'iMessage'),
-        (3, '+15550100009', 'iMessage');
-    INSERT INTO chat VALUES (1, 'any;-;+15550100001', 45, '+15550100001', 'iMessage', ''),
-        (2, 'SMS;-;+15550100001', 45, '+15550100001', 'SMS', NULL),
-        (3, 'any;+;chat77', 43, 'chat77', 'iMessage', 'Climbing'),
-        (4, 'any;-;+15550100009', 45, '+15550100009', 'iMessage', '');
-    INSERT INTO chat_handle_join VALUES (1, 1), (2, 1), (3, 1), (3, 2), (4, 3);";
-
-const ADA: &str = "+15550100001";
-const GROUP: &str = "any;+;chat77";
-const ME: &str = "+15550100009";
-/// 2026-12-24, noon UTC, in ms.
-const NOON: i64 = 1_798_113_600_000;
-const ALL: Window = Window { since: 0, most: 100 };
-
-struct Mac {
-    db: Connection,
-    path: PathBuf,
-    _dir: TempDir,
-}
-
-fn mac() -> Mac {
-    static MADE: AtomicUsize = AtomicUsize::new(0);
-    let dir = temp(&format!("messages-{}", MADE.fetch_add(1, Ordering::Relaxed)));
-    let path = dir.0.join("chat #1?.db");
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch(TABLES).unwrap();
-    db.execute_batch(PEOPLE).unwrap();
-    Mac { db, path, _dir: dir }
-}
-
-fn apple(ms: i64) -> i64 {
-    (ms - 978_307_200_000) * 1_000_000
-}
-
-impl Mac {
-    /// A message in `chat` from `handle` (0 is the user), `s` seconds after noon.
-    fn say(&self, chat: i64, handle: i64, s: i64, id: &str, text: &str) {
-        let date = apple(NOON + s * 1000);
-        self.db
-            .execute(
-                "INSERT INTO message (guid, text, handle_id, is_from_me, date, destination_caller_id)
-                 VALUES (?1, nullif(?2, ''), ?3, ?3 = 0, ?4, ?5)",
-                params![id, text, handle, date, ME],
-            )
-            .unwrap();
-        let row = self.db.last_insert_rowid();
-        self.db.execute("INSERT INTO chat_message_join VALUES (?1, ?2, ?3)", [chat, row, date]).unwrap();
-    }
-
-    fn react(&self, chat: i64, handle: i64, s: i64, to: &str, kind: i64, emoji: Option<&str>) {
-        let id = format!("r{s}");
-        self.say(chat, handle, s, &id, "Loved “something”");
-        self.set(&id, "associated_message_guid = ?2", format!("p:0/{to}"));
-        self.set(&id, "associated_message_type = ?2", kind);
-        self.set(&id, "associated_message_emoji = ?2", emoji);
-    }
-
-    fn set(&self, id: &str, what: &str, value: impl rusqlite::ToSql) {
-        let done = self.db.execute(&format!("UPDATE message SET {what} WHERE guid = ?1"), params![id, value]);
-        assert_eq!(done.unwrap(), 1);
-    }
-
-    fn read(&self, conversations: &[&str], window: Window) -> Vec<Message> {
-        let ids: Vec<String> = conversations.iter().map(|c| c.to_string()).collect();
-        Messages::open(&self.path).unwrap().read(&ids, window).unwrap()
-    }
-}
+use chat_db::*;
+use common::temp;
+use rusqlite::params;
+use todo_mac::messages::{Error, Kind, Message, Messages, Window};
 
 fn texts(messages: &[Message]) -> Vec<&str> {
     messages.iter().map(|m| m.text.as_str()).collect()
@@ -269,43 +176,11 @@ fn what_isnt_plain_text_is_said_sensibly() {
     assert!(by("edited").edited && !by("unsent").edited);
     assert_eq!(by("reply").reply_to.as_deref(), Some("edited"));
     assert!(by("failed").failed && !by("reply").failed);
-    let photo = &by("photo").attachments[0];
+    let photo = &by("photo").files[0];
     assert_eq!(
         (photo.name.as_str(), photo.mime.as_deref(), photo.size),
         ("IMG_1.HEIC", Some("image/heic"), 1234)
     );
-}
-
-#[test]
-fn changes_are_told_once() {
-    let mac = mac();
-    mac.say(1, 1, 0, "a", "one");
-    mac.say(1, 1, 1, "b", "two");
-    let mut seen = Seen::default();
-    let mut round = |what: &str, chosen: &[&str]| {
-        let changes = seen.changes(&mac.read(chosen, ALL));
-        assert_eq!(seen.changes(&mac.read(chosen, ALL)), changes, "until they're passed on");
-        seen.passed_on(&changes);
-        // As it's kept between runs.
-        seen = serde_json::from_str(&serde_json::to_string(&seen).unwrap()).unwrap();
-        assert!(seen.changes(&mac.read(chosen, ALL)).is_empty(), "{what}");
-        let ids = |v: Vec<String>| v.join(" ");
-        (
-            ids(changes.changed.iter().map(|m| m.id.clone()).collect()),
-            ids(changes.gone.iter().map(|g| g.id.clone()).collect()),
-        )
-    };
-    let is = |a: &str, b: &str| (a.to_owned(), b.to_owned());
-    assert_eq!(round("the first time", &[ADA]), is("a b", ""));
-    mac.say(1, 0, 2, "c", "three");
-    assert_eq!(round("a new one", &[ADA]), is("c", ""));
-    mac.set("a", "text = ?2, date_edited = 5", "one, edited");
-    assert_eq!(round("an edit", &[ADA]), is("a", ""));
-    mac.react(1, 1, 3, "c", 2000, None);
-    assert_eq!(round("a reaction", &[ADA]), is("c", ""));
-    mac.db.execute("DELETE FROM chat_message_join WHERE message_id = 2", []).unwrap();
-    assert_eq!(round("a deletion", &[ADA]), is("", "b"));
-    assert_eq!(round("no longer chosen", &[]), is("", "a c"));
 }
 
 #[test]
@@ -370,7 +245,7 @@ mod sharing {
     use todo_mac::messages::share::{Access, Change, Sharing, SharingStatus};
 
     fn open(mac: &Mac) -> Sharing {
-        Sharing::open(Some(mac.path.clone()), &mac._dir.0)
+        Sharing::open(Some(mac.path.clone()), &mac.dir.0)
     }
 
     fn shared(status: &SharingStatus) -> Vec<(&str, bool)> {
@@ -383,7 +258,8 @@ mod sharing {
         mac.say(1, 1, 0, "a", "one");
         mac.say(3, 2, 1, "b", "two");
         let sharing = open(&mac);
-        let off = SharingStatus { on: false, access: Access::Unknown, conversations: Vec::new() };
+        let off =
+            SharingStatus { on: false, access: Access::Unknown, device: None, conversations: Vec::new() };
         assert_eq!(sharing.status(), off);
         sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
         assert_eq!(sharing.status().access, Access::Allowed);
@@ -393,7 +269,7 @@ mod sharing {
 
         // As it was, the next time the app runs, and only the user can read it.
         assert_eq!(open(&mac).status(), sharing.status());
-        let kept = std::fs::metadata(mac._dir.0.join("messages.json")).unwrap();
+        let kept = std::fs::metadata(mac.dir.0.join("messages.json")).unwrap();
         assert_eq!(kept.permissions().mode() & 0o777, 0o600);
 
         // Turned off and on again, the choice stands.
@@ -436,7 +312,7 @@ mod sharing {
         assert_eq!((status.access, status.conversations.len()), (Access::Denied, 0));
         mode(0o600);
         assert_eq!(shared(&sharing.status()), [(ADA, true)], "the choice wasn't lost");
-        let none = Sharing::open(None, &mac._dir.0);
+        let none = Sharing::open(None, &mac.dir.0);
         assert_eq!(none.status().access, Access::Missing);
     }
 
@@ -455,7 +331,7 @@ mod sharing {
     #[test]
     fn a_damaged_choice_shares_nothing() {
         let mac = mac();
-        std::fs::write(mac._dir.0.join("messages.json"), "{\"on\": true, \"chosen\"").unwrap();
+        std::fs::write(mac.dir.0.join("messages.json"), "{\"on\": true, \"chosen\"").unwrap();
         assert!(!open(&mac).status().on);
     }
 }

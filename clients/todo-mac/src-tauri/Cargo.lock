@@ -662,6 +662,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "chatd-imessage"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "computer-link",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1090,6 +1103,21 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "dbd"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "db",
+ "hex",
+ "libc",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -2452,11 +2480,13 @@ dependencies = [
  "backupd",
  "bus-client",
  "busd",
+ "chatd-imessage",
  "computer-link",
  "computersd",
  "core-foundation",
  "core-graphics",
  "db",
+ "dbd",
  "log",
  "mdns",
  "objc2-foundation",

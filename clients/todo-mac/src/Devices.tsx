@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Button, Label, Radio, RadioGroup, Switch } from "react-aria-components";
-import type { ControlStatus, Device, Edge } from "./backend.ts";
+import type { ControlStatus, Edge } from "./backend.ts";
 import { EDGES, controlLine } from "./control.ts";
 import type { ControlState } from "./control.ts";
+import { DeviceChoice } from "./DeviceChoice.tsx";
 
 interface Props {
   control: ControlState;
@@ -54,7 +55,7 @@ export function Devices({ control, status, onJoin, children }: Props) {
                 </Button>
               )}
             </div>
-            <DeviceChoice status={status} onChoose={(device) => void control.set({ device })} />
+            <DeviceChoice {...status} onChoose={({ key }) => void control.set({ device: key })} />
             <RadioGroup
               className="choices across"
               value={edge}
@@ -78,31 +79,5 @@ export function Devices({ control, status, onJoin, children }: Props) {
       </div>
       {children}
     </main>
-  );
-}
-
-interface ChoiceProps {
-  status: ControlStatus;
-  onChoose(key: string): void;
-}
-
-/** Those on the network, and the one chosen though it isn't. */
-function DeviceChoice({ status: { device, found }, onChoose }: ChoiceProps) {
-  const missing = device && !found.some((d) => d.key === device.key) ? device : null;
-  if (found.length === 0 && !missing) return null;
-  const option = (d: Device, note = "") => (
-    <Radio key={d.key} value={d.key} isDisabled={d === missing}>
-      {d.name}
-      {note && <span className="muted">{note}</span>}
-    </Radio>
-  );
-  return (
-    <RadioGroup className="choices" value={device?.key ?? null} onChange={onChoose}>
-      <Label>Device</Label>
-      <div className="options">
-        {missing && option(missing, "not found")}
-        {found.map((d) => option(d, missing?.name === d.name ? "has a different key" : ""))}
-      </div>
-    </RadioGroup>
   );
 }

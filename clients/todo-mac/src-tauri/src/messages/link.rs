@@ -1,0 +1,589 @@
+//! Passing the chosen conversations to a device of the same vault, over the home network
+//! (#1339, `computer_link::messages`).
+//!
+//! [`Relay`] is what the window sees and sets. Its one thread finds the chosen device,
+//! connects to it, and says what it lacks: first everything recent, then whatever changes in
+//! the Mac's Messages database, which it looks at twice a second.
+//!
+//! What's no longer shared is taken back. Turned off, or with another device chosen, the
+//! device that has some is told to forget them as soon as it's on the network.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use computer_link::client::{Listener, Speaker, connect};
+use computer_link::messages::{
+    Change as Said, Conversation, DAYS, MAX_MESSAGES, OFF, Person, Reply, Request, VERSION, batches,
+};
+use computer_link::{PING_EVERY, SILENCE};
+use serde::Serialize;
+
+use super::passed::{Now, Passed};
+use super::share::{self, Change, Sharing, SharingStatus};
+use super::{Error, Messages, Window};
+use crate::control::{Device, Find, Near, identity};
+use crate::core::Core;
+
+/// How often to look for new messages.
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+/// How often to look even if there are none, as those there grow old.
+const GROWN_OLD: Duration = Duration::from_secs(3600);
+/// How long the device may take to keep a batch.
+const KEEPING: Duration = Duration::from_secs(30);
+/// How long to leave it before trying again: to pass messages on, and to take them back.
+const AGAIN: Duration = Duration::from_secs(3);
+const BACK_AGAIN: Duration = Duration::from_secs(60);
+/// The longest, as it grows with each connection that comes to nothing.
+const AT_MOST: Duration = Duration::from_secs(60);
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// How far it has got.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    #[default]
+    Off,
+    /// This Mac hasn't joined a vault, which is how a device knows it.
+    Join,
+    /// The messages can't be read. [`SharingStatus::access`] says why.
+    Unread,
+    /// Looking for the chosen device, or for any.
+    Looking,
+    /// There are devices, and none is chosen.
+    Choose,
+    Connecting,
+    /// The user must allow this Mac's messages on the device.
+    Waiting,
+    /// Messages are on their way.
+    Passing,
+    /// The device has them all.
+    Ready,
+    /// The device's key isn't the one it had when it was chosen.
+    Changed,
+    /// The device isn't of this vault.
+    Refused,
+    /// The device can't show messages: it needs a newer version.
+    Old,
+}
+
+/// All there is to show.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Status {
+    #[serde(flatten)]
+    pub sharing: SharingStatus,
+    pub stage: Stage,
+    /// The devices on the network.
+    pub found: Vec<Device>,
+    /// The names of those that still have what's no longer shared with them.
+    pub holding: Vec<String>,
+    /// What went wrong last.
+    pub why: Option<String>,
+}
+
+#[derive(Default)]
+struct View {
+    near: Vec<Near>,
+    stage: Stage,
+    why: Option<String>,
+}
+
+struct Inner {
+    core: Arc<Core>,
+    sharing: Sharing,
+    find: Find,
+    /// This Mac's name, for the device's list.
+    name: String,
+    /// By the device's key; kept in `messages-passed.json`.
+    passed: Mutex<BTreeMap<String, Passed>>,
+    passed_path: PathBuf,
+    view: Mutex<View>,
+    /// Counts changes of the settings, and is told of the end.
+    turn: Mutex<Turn>,
+    turned: Condvar,
+    /// The connection there is, to end it.
+    line: Mutex<Option<Speaker>>,
+    tell: Box<dyn Fn() + Send + Sync>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+struct Turn {
+    count: u64,
+    over: bool,
+}
+
+/// See the module's own words. Dropping it, or [`Relay::stop`], ends it.
+pub struct Relay {
+    inner: Arc<Inner>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Relay {
+    /// Start, as the user left it. `tell` is called when [`Relay::status`] may have changed.
+    pub fn start(
+        core: Arc<Core>,
+        sharing: Sharing,
+        find: Find,
+        name: String,
+        tell: impl Fn() + Send + Sync + 'static,
+    ) -> Relay {
+        let passed_path = core.dir.join("messages-passed.json");
+        let passed = std::fs::read(&passed_path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let inner = Arc::new(Inner {
+            core,
+            sharing,
+            find,
+            name,
+            passed: Mutex::new(passed.unwrap_or_default()),
+            passed_path,
+            view: Mutex::default(),
+            turn: Mutex::default(),
+            turned: Condvar::new(),
+            line: Mutex::default(),
+            tell: Box::new(tell),
+        });
+        let running = inner.clone();
+        let thread = std::thread::spawn(move || running.run());
+        Relay { inner, thread: Mutex::new(Some(thread)) }
+    }
+
+    pub fn status(&self) -> Status {
+        let sharing = self.inner.sharing.status();
+        let holding = self.inner.holding().into_iter().map(|(_, name)| name).collect();
+        let view = locked(&self.inner.view);
+        let stage = if sharing.on { view.stage } else { Stage::Off };
+        let found = view.near.iter().map(|n| n.device.clone()).collect();
+        Status { stage, found, holding, why: view.why.clone().filter(|_| sharing.on), sharing }
+    }
+
+    pub fn set(&self, change: Change) -> Result<(), String> {
+        self.inner.sharing.set(change)?;
+        self.inner.turn(false);
+        Ok(())
+    }
+
+    /// End, without forgetting what was chosen.
+    pub fn stop(&self) {
+        self.inner.turn(true);
+        if let Some(line) = locked(&self.inner.line).take() {
+            line.close();
+        }
+        // A device being looked for or connected to isn't waited for.
+        let until = Instant::now() + Duration::from_secs(1);
+        if let Some(t) = locked(&self.thread).take() {
+            while !t.is_finished() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Why a connection was of no use.
+enum Trouble {
+    /// As the network has it.
+    Lost(io::Error),
+    /// Something to tell the user.
+    Stage(Stage),
+    Why(String),
+}
+
+impl From<io::Error> for Trouble {
+    fn from(e: io::Error) -> Trouble {
+        Trouble::Lost(e)
+    }
+}
+
+impl From<Error> for Trouble {
+    fn from(e: Error) -> Trouble {
+        log::warn!("messages: {e}");
+        Trouble::Stage(Stage::Unread)
+    }
+}
+
+/// A connection to a device, on which each thing said is answered.
+struct Line {
+    speaker: Speaker,
+    listener: Listener,
+    number: u64,
+}
+
+impl Line {
+    fn hear(&mut self) -> Result<Reply, Trouble> {
+        match self.listener.hear_messages()? {
+            Reply::Ended { reason } => Err(Trouble::Why(reason)),
+            Reply::Unsupported { .. } => Err(Trouble::Stage(Stage::Old)),
+            reply => Ok(reply),
+        }
+    }
+
+    /// Returns once the device has it in its database.
+    fn batch(&mut self, shared: Option<Vec<String>>, changes: Vec<Said>) -> Result<(), Trouble> {
+        self.number += 1;
+        self.speaker.send(&Request::Batch { number: self.number, shared, changes })?;
+        self.listener.wait_up_to(KEEPING)?;
+        while self.hear()? != (Reply::Stored { number: self.number }) {}
+        self.listener.wait_up_to(SILENCE)?;
+        Ok(())
+    }
+
+    fn ping(&mut self) -> Result<(), Trouble> {
+        self.speaker.send(&Request::Ping)?;
+        while self.hear()? != Reply::Pong {}
+        Ok(())
+    }
+}
+
+impl Inner {
+    /// The settings changed, or it's over.
+    fn turn(&self, over: bool) {
+        let mut turn = locked(&self.turn);
+        turn.count += 1;
+        turn.over |= over;
+        self.turned.notify_all();
+    }
+
+    /// Wait until the settings change after `seen`, or `at_most` this long.
+    fn wait(&self, seen: Turn, at_most: Duration) -> Turn {
+        let turn = locked(&self.turn);
+        let waited = self.turned.wait_timeout_while(turn, at_most, |t| *t == seen);
+        *waited.unwrap_or_else(|e| e.into_inner()).0
+    }
+
+    fn stand(&self, stage: Stage, why: Option<String>) {
+        let mut view = locked(&self.view);
+        let same = view.stage == stage && view.why == why;
+        (view.stage, view.why) = (stage, why);
+        drop(view);
+        if !same {
+            (self.tell)();
+        }
+    }
+
+    /// The devices that have what's no longer shared with them: their keys and names.
+    fn holding(&self) -> Vec<(String, String)> {
+        let chosen = self.sharing.device();
+        let passed = locked(&self.passed);
+        let holding =
+            passed.iter().filter(|(key, p)| p.holds && chosen.as_ref().is_none_or(|d| d.key != **key));
+        holding.map(|(key, p)| (key.clone(), p.name.clone())).collect()
+    }
+
+    /// Change what's known of the device `key`, and keep it.
+    fn passed(&self, key: &str, f: impl FnOnce(&mut Passed)) -> Result<(), Trouble> {
+        let mut all = locked(&self.passed);
+        f(all.entry(key.to_owned()).or_default());
+        share::save(&self.passed_path, &*all)
+            .map_err(|e| Trouble::Why(format!("Couldn't keep track of what was sent: {e}")))
+    }
+
+    fn run(&self) {
+        let mut last = Turn::default();
+        let mut pause = AGAIN;
+        loop {
+            let seen = *locked(&self.turn);
+            if seen.over {
+                return;
+            }
+            // The user did something, so it's worth trying soon.
+            if std::mem::replace(&mut last, seen) != seen {
+                pause = AGAIN;
+            }
+            let rest = self.round(seen, &mut pause);
+            locked(&self.line).take();
+            self.wait(seen, rest);
+        }
+    }
+
+    /// Get as far as can be. Returns how long to leave it before trying again.
+    fn round(&self, seen: Turn, pause: &mut Duration) -> Duration {
+        let chosen = self.sharing.device();
+        let on = self.sharing.on();
+        if !on && self.holding().is_empty() {
+            self.stand(Stage::Off, None);
+            return GROWN_OLD;
+        }
+        let vault = locked(&self.core.keys).as_ref().map(|k| k.vault.computers_key());
+        let Some(vault) = vault else {
+            self.stand(Stage::Join, None);
+            return AGAIN;
+        };
+        if on && matches!(locked(&self.view).stage, Stage::Off | Stage::Join) {
+            self.stand(Stage::Looking, None);
+        }
+        let mut near = (self.find)();
+        near.sort_by(|a, b| (&a.device.name, &a.device.key).cmp(&(&b.device.name, &b.device.key)));
+        let was = std::mem::replace(&mut locked(&self.view).near, near.clone());
+        if was != near {
+            (self.tell)();
+        }
+
+        for (key, name) in self.holding() {
+            let Some(device) = near.iter().find(|n| n.device.key == key) else { continue };
+            match self.connect(device, &vault).and_then(|line| self.take_back(&key, line)) {
+                Ok(()) => log::info!("messages: a device has forgotten what was shared"),
+                Err(e) => log::info!("messages: taking them back from {name}: {}", self.explain(e, &name).1),
+            }
+            (self.tell)();
+        }
+        if !on {
+            self.stand(Stage::Off, None);
+            return if self.holding().is_empty() { GROWN_OLD } else { BACK_AGAIN };
+        }
+
+        let Some(chosen) = chosen else {
+            self.stand(if near.is_empty() { Stage::Looking } else { Stage::Choose }, None);
+            return AGAIN;
+        };
+        let Some(device) = near.iter().find(|n| n.device.key == chosen.key) else {
+            let renewed = near.iter().any(|n| n.device.name == chosen.name);
+            self.stand(if renewed { Stage::Changed } else { Stage::Looking }, None);
+            return AGAIN;
+        };
+        let messages = match self.sharing.messages() {
+            Ok(m) => m,
+            Err(_) => {
+                self.stand(Stage::Unread, None);
+                return AGAIN;
+            }
+        };
+        // What went wrong before stays in sight until this goes well.
+        let why = locked(&self.view).why.clone();
+        self.stand(Stage::Connecting, why);
+        match self.connect(device, &vault).and_then(|line| self.pass(seen, &chosen, line, &messages, pause)) {
+            Ok(()) => Duration::ZERO,
+            Err(e) => {
+                // It may not listen from here on, so there's no asking later.
+                if matches!(&e, Trouble::Why(why) if why == OFF) {
+                    let _ = self.passed(&chosen.key, |p| p.only(&BTreeSet::new()));
+                }
+                let (stage, why) = self.explain(e, &chosen.name);
+                self.stand(stage, Some(why).filter(|w| !w.is_empty()));
+                let rest = *pause;
+                *pause = (rest * 2).min(AT_MOST);
+                rest
+            }
+        }
+    }
+
+    fn explain(&self, e: Trouble, name: &str) -> (Stage, String) {
+        match e {
+            Trouble::Stage(stage) => (stage, String::new()),
+            Trouble::Why(why) => (Stage::Looking, format!("{name}: {why}")),
+            Trouble::Lost(e) => {
+                log::info!("messages: {e}");
+                (Stage::Looking, format!("The connection to {name} was lost."))
+            }
+        }
+    }
+
+    fn connect(&self, to: &Near, vault: &[u8; 32]) -> Result<Line, Trouble> {
+        let me = identity(&self.core).map_err(Trouble::Why)?;
+        let (speaker, listener, peer) = connect(to.at, &me, vault, &self.name).map_err(|e| {
+            log::info!("messages: {}: {e}", to.at);
+            match e.kind() {
+                io::ErrorKind::PermissionDenied => Trouble::Stage(Stage::Refused),
+                _ => Trouble::Why("couldn't connect".into()),
+            }
+        })?;
+        // What it says on the network is anyone's to say. This it has proved.
+        if peer.key != to.device.key {
+            speaker.close();
+            return Err(Trouble::Stage(Stage::Changed));
+        }
+        *locked(&self.line) = Some(speaker.clone());
+        speaker.send(&computer_link::Request::Messages { version: VERSION })?;
+        Ok(Line { speaker, listener, number: 0 })
+    }
+
+    /// The device's first answer. One from before there were messages hangs up instead.
+    fn first(&self, line: &mut Line) -> Result<Reply, Trouble> {
+        line.hear().map_err(|e| match e {
+            Trouble::Lost(e)
+                if matches!(e.kind(), io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset) =>
+            {
+                Trouble::Stage(Stage::Old)
+            }
+            e => e,
+        })
+    }
+
+    /// Have a device forget all it was passed.
+    fn take_back(&self, key: &str, mut line: Line) -> Result<(), Trouble> {
+        let answer = self.first(&mut line).and_then(|answer| match answer {
+            Reply::Ready { .. } => line.batch(Some(Vec::new()), Vec::new()),
+            // The user has turned this Mac away there, and that forgets them too.
+            Reply::Waiting => Ok(()),
+            other => Err(Trouble::Why(format!("it answered {other:?}"))),
+        });
+        match answer {
+            // So does turning all messages off there.
+            Err(Trouble::Why(why)) if why == OFF => {}
+            answer => answer?,
+        }
+        line.speaker.close();
+        self.passed(key, |p| p.only(&BTreeSet::new()))
+    }
+
+    /// End a connection. If the device isn't wanted any more, it's told to forget first: now
+    /// is when it's surely there.
+    fn leave(&self, key: &str, mut line: Line) -> Result<(), Trouble> {
+        if locked(&self.turn).over {
+            return Ok(());
+        }
+        line.batch(Some(Vec::new()), Vec::new())?;
+        line.speaker.close();
+        self.passed(key, |p| p.only(&BTreeSet::new()))
+    }
+
+    /// Pass on what's shared, and then what's new, until the settings want otherwise.
+    fn pass(
+        &self,
+        mut seen: Turn,
+        to: &Device,
+        mut line: Line,
+        messages: &Messages,
+        pause: &mut Duration,
+    ) -> Result<(), Trouble> {
+        let wanted = || self.sharing.on() && self.sharing.device().is_some_and(|d| d.key == to.key);
+        let mut reply = self.first(&mut line)?;
+        let mut pinging = false;
+        let store = 'ready: loop {
+            // All it has to say, up to the answer to the last ping.
+            while reply != Reply::Pong {
+                match reply {
+                    Reply::Ready { store } => break 'ready store,
+                    Reply::Waiting => {
+                        // Whatever it had went when this Mac was turned away.
+                        if locked(&self.passed).get(&to.key).is_some_and(|p| p.holds) {
+                            self.passed(&to.key, |p| p.only(&BTreeSet::new()))?;
+                        }
+                        self.stand(Stage::Waiting, None);
+                    }
+                    _ => {}
+                }
+                if !pinging {
+                    break;
+                }
+                reply = line.hear()?;
+            }
+            seen = self.wait(seen, PING_EVERY);
+            if seen.over || !wanted() {
+                return Ok(());
+            }
+            line.speaker.send(&Request::Ping)?;
+            pinging = true;
+            reply = line.hear()?;
+        };
+        self.passed(&to.key, |p| {
+            to.name.clone_into(&mut p.name);
+            p.at(&store);
+        })?;
+
+        let mut told: Option<BTreeSet<String>> = None;
+        let mut version = None;
+        let (mut looked, mut pinged, mut sought) = (Instant::now(), Instant::now(), Instant::now());
+        loop {
+            let shared = self.sharing.chosen();
+            // Asked before reading, so that what's written meanwhile is read the next time.
+            let newest = Some(messages.version()?);
+            let listed = told.as_ref() != Some(&shared);
+            if listed || newest != version || looked.elapsed() > GROWN_OLD {
+                let now = Now::new(shared.clone(), recent(messages, &shared)?);
+                let lacks = locked(&self.passed).get(&to.key).map(|p| p.lacks(&now)).unwrap_or_default();
+                let mut all = batches(lacks);
+                if listed && all.is_empty() {
+                    all.push(Vec::new());
+                }
+                if !shared.is_empty() && listed {
+                    self.passed(&to.key, |p| p.holds = true)?;
+                }
+                if !all.is_empty() {
+                    self.stand(Stage::Passing, None);
+                }
+                let (count, mut told_it) = (all.len(), !listed);
+                for (i, changes) in all.into_iter().enumerate() {
+                    let list = (!told_it).then(|| shared.iter().cloned().collect());
+                    line.batch(list, changes.clone())?;
+                    let mut passed = locked(&self.passed);
+                    let device = passed.entry(to.key.clone()).or_default();
+                    if !told_it {
+                        device.only(&shared);
+                        told_it = true;
+                    }
+                    device.stored(&changes, &now);
+                    drop(passed);
+                    // It's kept when all is there, and now and then on the way. What's sent
+                    // twice does no harm.
+                    if i + 1 == count || i % 50 == 49 {
+                        self.passed(&to.key, |_| {})?;
+                    }
+                    if locked(&self.turn).over || !wanted() {
+                        self.passed(&to.key, |_| {})?;
+                        return self.leave(&to.key, line);
+                    }
+                }
+                (told, version, looked, pinged) = (Some(shared), newest, Instant::now(), Instant::now());
+            }
+            self.stand(Stage::Ready, None);
+            *pause = AGAIN;
+            if pinged.elapsed() >= PING_EVERY {
+                line.ping()?;
+                pinged = Instant::now();
+            }
+            seen = self.wait(seen, LOOK_EVERY);
+            if seen.over || !wanted() {
+                return self.leave(&to.key, line);
+            }
+            // Another device that must forget may be back. The next round sees to it.
+            if sought.elapsed() > BACK_AGAIN {
+                sought = Instant::now();
+                let holding = self.holding();
+                if !holding.is_empty()
+                    && (self.find)().iter().any(|n| holding.iter().any(|(key, _)| *key == n.device.key))
+                {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// All that's shared: each conversation, then their recent messages.
+fn recent(messages: &Messages, shared: &BTreeSet<String>) -> super::Result<Vec<Said>> {
+    let ids: Vec<String> = shared.iter().cloned().collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let read = messages.read_until(&ids)?;
+    let conversations = messages.conversations(usize::MAX)?.into_iter().filter(|c| shared.contains(&c.id));
+    let mut all: Vec<Said> = conversations
+        .map(|c| {
+            let people = c.people.into_iter().map(|address| Person { address, name: None }).collect();
+            let read = read.get(&c.id).copied().unwrap_or(0);
+            Said::Conversation(Conversation {
+                id: c.id,
+                name: c.name,
+                group: c.group,
+                people,
+                service: c.service,
+                read,
+            })
+        })
+        .collect();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
+    let window = Window { since: now - DAYS * 24 * 3600 * 1000, most: MAX_MESSAGES };
+    all.extend(messages.read(&ids, window)?.into_iter().map(Said::Message));
+    Ok(all)
+}

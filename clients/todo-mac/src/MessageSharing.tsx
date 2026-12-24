@@ -3,22 +3,26 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Input, SearchField, Switch } from "react-aria-components";
 import type { Conversation, MessageSharing as Status } from "./backend.ts";
-import { accessLine, conversationNote, conversationTitle, matching } from "./messageSharing.ts";
+import { conversationNote, conversationTitle, matching, sharingLine } from "./messageSharing.ts";
 import type { MessageSharingState } from "./messageSharing.ts";
+import { DeviceChoice } from "./DeviceChoice.tsx";
 
 interface Props {
   sharing: MessageSharingState;
   status: Status;
   now: number;
+  /** Opens the form for joining the vault. */
+  onJoin(): void;
   /** What goes along the bottom. */
   children: ReactNode;
 }
 
 /** Choosing the conversations in the Mac's Messages to read on a device. */
-export function MessageSharing({ sharing, status: { on, access, conversations }, now, children }: Props) {
+export function MessageSharing({ sharing, status, now, onJoin, children }: Props) {
   const [query, setQuery] = useState("");
-  const line = accessLine(access);
-  const found = matching(conversations, query);
+  const { on, access, conversations, device, found, stage, holding, why } = status;
+  const line = sharingLine(status);
+  const listed = matching(conversations, query);
   const count = conversations.filter((c) => c.shared).length;
   return (
     <main className="main">
@@ -30,7 +34,6 @@ export function MessageSharing({ sharing, status: { on, access, conversations },
           Read conversations from this Mac's Messages on a device running Ideal OS. Only the ones you choose are shared,
           and only over your home network: never through your vault or a backup. One-time login codes are left out.
         </p>
-        <p className="muted">You can choose them now. Reading them on the device comes in a later version.</p>
         <Switch className="switch" isSelected={on} onChange={(on) => void sharing.set({ on })}>
           <span className="track" aria-hidden />
           Share messages from this Mac
@@ -40,10 +43,17 @@ export function MessageSharing({ sharing, status: { on, access, conversations },
             {sharing.error}
           </p>
         )}
-        {on && line && (
+        {holding.length > 0 && (
+          <p>
+            {holding.join(" and ")} may still have messages you shared before. They're removed as soon as{" "}
+            {holding.length === 1 ? "it's" : "they're"} on this network.
+          </p>
+        )}
+        {on && (
           <div className="control-state" role="status">
             <strong>{line.title}</strong>
-            <p>{line.text}</p>
+            {line.text && <p>{line.text}</p>}
+            {why && <p className="muted">{why}</p>}
             {access === "denied" && (
               <>
                 <p className="muted">
@@ -55,14 +65,20 @@ export function MessageSharing({ sharing, status: { on, access, conversations },
                 </Button>
               </>
             )}
+            {access === "allowed" && stage === "join" && (
+              <Button className="primary-button" onPress={onJoin}>
+                Join your vault…
+              </Button>
+            )}
           </div>
+        )}
+        {on && access === "allowed" && (
+          <DeviceChoice device={device} found={found} onChoose={(device) => void sharing.set({ device })} />
         )}
         {on && access === "allowed" && (
           <section className="conversations" aria-label="Conversations">
             <h2>Conversations to share</h2>
-            <p className="muted" role="status">
-              {count === 0 ? "None yet" : `${count} shared`}
-            </p>
+            <p className="muted">{count === 0 ? "None yet" : `${count} shared`}</p>
             <SearchField className="notes-search" aria-label="Search conversations" value={query} onChange={setQuery}>
               <Input placeholder="Search" />
               <Button className="icon-button" aria-label="Clear search">
@@ -70,7 +86,7 @@ export function MessageSharing({ sharing, status: { on, access, conversations },
               </Button>
             </SearchField>
             <ul>
-              {found.map((c) => (
+              {listed.map((c) => (
                 <li key={c.id}>
                   <Row
                     conversation={c}
@@ -80,7 +96,9 @@ export function MessageSharing({ sharing, status: { on, access, conversations },
                 </li>
               ))}
             </ul>
-            {found.length === 0 && <p className="muted">{query ? "None match." : "There are no conversations yet."}</p>}
+            {listed.length === 0 && (
+              <p className="muted">{query ? "None match." : "There are no conversations yet."}</p>
+            )}
           </section>
         )}
       </div>

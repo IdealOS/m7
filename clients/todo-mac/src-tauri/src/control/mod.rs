@@ -390,7 +390,7 @@ impl Inner {
             self.stand(if renewed { Stage::Changed } else { Stage::Looking }, None);
             return AGAIN;
         };
-        let me = match self.identity() {
+        let me = match identity(&self.core) {
             Ok(me) => me,
             Err(e) => {
                 self.stand(Stage::Looking, Some(e));
@@ -520,15 +520,18 @@ impl Inner {
             }
         }
     }
+}
 
-    /// What this Mac is known by, made the first time.
-    fn identity(&self) -> Result<Identity, String> {
-        let secrets = &self.core.secrets;
-        if let Some(kept) = secrets.load(IDENTITY_SECRET)? {
-            return Identity::from_hex(&kept).ok_or("this Mac's key in the Keychain is damaged".into());
-        }
-        let me = Identity::generate();
-        secrets.save(IDENTITY_SECRET, &me.to_hex())?;
-        Ok(me)
+/// What this Mac is known by, made the first time.
+pub fn identity(core: &Core) -> Result<Identity, String> {
+    // Sharing messages asks too, and there must be only one.
+    static MAKING: Mutex<()> = Mutex::new(());
+    let _making = locked(&MAKING);
+    let secrets = &core.secrets;
+    if let Some(kept) = secrets.load(IDENTITY_SECRET)? {
+        return Identity::from_hex(&kept).ok_or("this Mac's key in the Keychain is damaged".into());
     }
+    let me = Identity::generate();
+    secrets.save(IDENTITY_SECRET, &me.to_hex())?;
+    Ok(me)
 }

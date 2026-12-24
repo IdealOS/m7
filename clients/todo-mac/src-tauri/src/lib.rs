@@ -50,7 +50,9 @@ use crate::control::{Change, Control, ControlStatus, Hands};
 use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
 #[cfg(target_os = "macos")]
-use crate::messages::share::{self, Sharing, SharingStatus};
+use crate::messages::link::{Relay, Status as MessagesStatus};
+#[cfg(target_os = "macos")]
+use crate::messages::share::{self, Sharing};
 use crate::send::Outbox;
 
 /// How often it syncs.
@@ -261,15 +263,15 @@ fn ask_for_control(control: State<Control>) {
 /// Mac has these.
 #[cfg(target_os = "macos")]
 #[tauri::command]
-async fn message_sharing(sharing: State<'_, Arc<Sharing>>) -> Result<SharingStatus, String> {
-    let sharing = sharing.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || sharing.status()).await.map_err(|e| e.to_string())
+async fn message_sharing(relay: State<'_, Arc<Relay>>) -> Result<MessagesStatus, String> {
+    let relay = relay.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || relay.status()).await.map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-fn set_message_sharing(sharing: State<Arc<Sharing>>, change: share::Change) -> Result<(), String> {
-    sharing.set(change)
+fn set_message_sharing(relay: State<Arc<Relay>>, change: share::Change) -> Result<(), String> {
+    relay.set(change)
 }
 
 /// Show the user where macOS lets this app read them.
@@ -492,7 +494,16 @@ pub fn run() {
                     Some(dir) => Some(dir.join("chat.db")),
                     None => messages::default_path(),
                 };
-                app.manage(Arc::new(Sharing::open(messages, &dir)));
+                let window = app.handle().clone();
+                app.manage(Arc::new(Relay::start(
+                    core.clone(),
+                    Sharing::open(messages, &dir),
+                    Box::new(control::find),
+                    send::this_mac(),
+                    move || {
+                        let _ = window.emit("message-sharing", ());
+                    },
+                )));
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || syncing(handle, core, rx));

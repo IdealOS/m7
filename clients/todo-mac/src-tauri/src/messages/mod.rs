@@ -12,13 +12,14 @@
 //! - A reaction is a row of its own that names a message. It's given with the message.
 //! - An edit, an unsending or a deletion changes or removes the row that's there. So what's
 //!   new isn't found by a row's number: a conversation's recent messages are read whole, and
-//!   compared with what was seen before ([`Seen`]).
+//!   compared with what was seen before ([`passed`]).
 //! - What looks like a one-time login code is left out: that there was one is all that's
 //!   said ([`Kind::Code`]).
 
 pub mod text;
 
-mod seen;
+pub mod link;
+mod passed;
 pub mod share;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -28,7 +29,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
-pub use seen::{Changes, Gone, Seen};
+pub use computer_link::messages::{File, Kind, Message, Reaction};
 
 /// The most time between the two rows of a text to oneself.
 const TWIN_MS: i64 = 60_000;
@@ -87,60 +88,6 @@ pub struct Conversation {
     pub service: String,
     /// When its last message was sent, in ms since the Unix epoch.
     pub last: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Text,
-    /// Something happened to the group. `text` says what.
-    Event,
-    /// It was unsent.
-    Unsent,
-    /// It looks like a one-time login code, so it's left out.
-    Code,
-    /// Nothing here can show it: a game's move, say, or an edited message whose text
-    /// wasn't found.
-    Other,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Reaction {
-    pub emoji: String,
-    pub count: u32,
-    /// The user is one of them.
-    pub mine: bool,
-}
-
-/// A file sent with a message. Only what it's called is read, not the file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Attachment {
-    pub name: String,
-    /// Its MIME type, if that's known.
-    pub mime: Option<String>,
-    pub size: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Message {
-    pub id: String,
-    /// Its [`Conversation::id`].
-    pub conversation: String,
-    pub kind: Kind,
-    /// The user sent it.
-    pub mine: bool,
-    /// Whose it is, if it isn't the user's: a number or an address.
-    pub from: Option<String>,
-    /// In ms since the Unix epoch.
-    pub sent: i64,
-    pub text: String,
-    pub edited: bool,
-    /// The user's, and it couldn't be sent.
-    pub failed: bool,
-    /// The id of the message it answers.
-    pub reply_to: Option<String>,
-    pub reactions: Vec<Reaction>,
-    pub attachments: Vec<Attachment>,
 }
 
 /// Which messages of a conversation to read.
@@ -320,18 +267,18 @@ impl Messages {
             if m.kind == Kind::Unsent || m.kind == Kind::Event {
                 continue;
             }
-            m.attachments = attached
+            m.files = attached
                 .query_map([&m.id], |r| {
                     let path: Option<String> = r.get(1)?;
                     let name = r.get::<_, Option<String>>(0)?.or(path).unwrap_or_default();
-                    Ok(Attachment {
+                    Ok(File {
                         name: name.rsplit('/').next().unwrap_or_default().to_owned(),
                         mime: r.get(2)?,
                         size: r.get::<_, Option<i64>>(3)?.unwrap_or(0).max(0) as u64,
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
-            if m.kind == Kind::Other && !m.attachments.is_empty() {
+            if m.kind == Kind::Other && !m.files.is_empty() {
                 m.kind = Kind::Text;
             }
             if let Some(by) = reactions.remove(&m.id) {
@@ -407,7 +354,8 @@ impl Messages {
                 failed: mine && number(5)? != 0,
                 reply_to: r.get::<_, Option<String>>(12)?.filter(|id| !id.is_empty()),
                 reactions: Vec::new(),
-                attachments: Vec::new(),
+                files: Vec::new(),
+                cut: false,
             };
             raws.push(Raw { message, own: r.get(13)? });
         }

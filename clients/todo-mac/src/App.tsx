@@ -196,7 +196,7 @@ export function App({ backend, now = Date.now }: Props) {
         </Devices>
       )}
       {shown.at === "messages" && messages.status && (
-        <MessageSharing sharing={messages} status={messages.status} now={now()}>
+        <MessageSharing sharing={messages} status={messages.status} now={now()} onJoin={() => setJoining(true)}>
           {syncBar}
         </MessageSharing>
       )}
