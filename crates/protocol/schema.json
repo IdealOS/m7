@@ -2194,12 +2194,32 @@
       "properties": {
         "key": {
           "type": "string"
+        },
+        "permission": {
+          "$ref": "#/$defs/ComputerPermission",
+          "default": "control",
+          "description": "What to allow, or to take back. Control if it isn't said."
         }
       },
       "required": [
         "key"
       ],
       "type": "object"
+    },
+    "ComputerPermission": {
+      "description": "What a computer may do here.",
+      "oneOf": [
+        {
+          "const": "control",
+          "description": "Control this one with its mouse and keyboard.",
+          "type": "string"
+        },
+        {
+          "const": "messages",
+          "description": "Show its messages.",
+          "type": "string"
+        }
+      ]
     },
     "ComputersResult": {
       "description": "Result of `computers`: the ones that answered within a second or two, by name.",
@@ -2226,12 +2246,17 @@
           },
           "type": "array"
         },
+        "messages": {
+          "default": false,
+          "description": "Whether the allowed computers' messages are shown here, which stays too.",
+          "type": "boolean"
+        },
         "on": {
-          "description": "Whether it's on, which it stays when the device restarts.",
+          "description": "Whether the allowed computers may control this one. It stays so when the device\nrestarts.",
           "type": "boolean"
         },
         "problem": {
-          "description": "Why it isn't listening although it's on.",
+          "description": "Why it isn't listening although one of them is on.",
           "type": [
             "string",
             "null"
@@ -5536,10 +5561,14 @@
       "type": "object"
     },
     "LendingComputer": {
-      "description": "A computer that has asked for control.",
+      "description": "A computer that has asked for something.",
       "properties": {
-        "allowed": {
-          "type": "boolean"
+        "control": {
+          "description": "Whether it may control this one. None if it hasn't asked.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "controlling": {
           "default": false,
@@ -5550,6 +5579,13 @@
           "description": "Its public key, in hex.",
           "type": "string"
         },
+        "messages": {
+          "description": "Whether its messages may be shown here. None if it hasn't asked.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "name": {
           "description": "What it calls itself.",
           "type": "string"
@@ -5558,12 +5594,16 @@
           "description": "When it last connected, in milliseconds since the Unix epoch.",
           "format": "int64",
           "type": "integer"
+        },
+        "sharing": {
+          "default": false,
+          "description": "It's connected to pass on its messages.",
+          "type": "boolean"
         }
       },
       "required": [
         "key",
         "name",
-        "allowed",
         "seen"
       ],
       "type": "object"
@@ -10675,16 +10715,23 @@
       "type": "object"
     },
     "SetParams": {
-      "description": "Params of `set`.",
+      "description": "Params of `set`: what isn't there stays as it is.",
       "properties": {
+        "messages": {
+          "description": "Whether the allowed computers' messages are shown here.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "on": {
-          "description": "Whether to listen.",
-          "type": "boolean"
+          "description": "Whether the allowed computers may control this one.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
-      "required": [
-        "on"
-      ],
       "type": "object"
     },
     "SetResetKeyParams": {
@@ -13663,8 +13710,16 @@
           "description": "The pictures it carries in itself (`data:` pictures, and its SVG\ndrawings as PNGs): the blob of each, by its name in the tree. Kept\nfor about a day, as the others are.",
           "type": "object"
         },
+        "htmlHeld": {
+          "description": "The tree is held in weblited under this name, if the page was asked\nfor with `held`: an `html` node's `docFrom` is\n`{\"service\": \"weblite\", \"id\": …}`. The last dozen or so are held; one\nthat's gone is an `error` to the node, and the page is asked for again.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "htmlTree": {
-          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
+          "default": null,
+          "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses. Null if it's held (`htmlHeld`)."
         },
         "partial": {
           "description": "This is only the top of the page, sent ahead of the whole of it (a\nstream's part): `pictures` is empty, as the whole page names them.",
@@ -13690,7 +13745,6 @@
       },
       "required": [
         "url",
-        "htmlTree",
         "pictures"
       ],
       "type": "object"
@@ -13698,6 +13752,10 @@
     "WebLiteParams": {
       "description": "What to fetch.",
       "properties": {
+        "held": {
+          "description": "For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`\nnode's `docFrom`) rather than giving it in the answer.",
+          "type": "boolean"
+        },
         "url": {
           "description": "An `https:` address; an `http:` one is fetched as `https:`.",
           "type": "string"

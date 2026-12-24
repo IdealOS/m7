@@ -69,6 +69,10 @@ test("the last few pages are kept, newest shown last to go", () => {
   assert.ok(recent.get("a"));
   assert.equal(recent.get("b"), undefined);
   assert.ok(recent.get("c"));
+  // One whose tree isn't held any more is fetched again.
+  recent.forget("c");
+  assert.equal(recent.get("c"), undefined);
+  assert.ok(recent.get("a"));
 });
 
 test("small things", () => {

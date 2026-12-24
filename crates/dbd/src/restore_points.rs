@@ -21,8 +21,8 @@ pub const EVERY: Duration = Duration::from_secs(60 * 60);
 pub const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The types points don't hold.
-pub fn left_out() -> [String; protocol::mail::TYPES.len()] {
-    protocol::mail::TYPES.map(String::from)
+pub fn left_out() -> Vec<String> {
+    [&protocol::mail::TYPES[..], &protocol::chat::TYPES].concat().into_iter().map(String::from).collect()
 }
 
 /// The restore points of the database file at `db`.

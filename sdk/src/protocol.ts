@@ -1180,18 +1180,34 @@ export type Computer = {
 };
 
 /** Params of `allow` and `remove`. */
-export type ComputerParams = { key: string };
+export type ComputerParams = {
+  key: string;
+  /** What to allow, or to take back. Control if it isn't said. */
+  permission?: ComputerPermission;
+};
+
+/** What a computer may do here. */
+export type ComputerPermission =
+  /** Control this one with its mouse and keyboard. */
+  | "control"
+  /** Show its messages. */
+  | "messages";
 
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
 
 /** Result of `status`, and each part of `watch`. */
 export type ComputersStatus = {
-  /** Whether it's on, which it stays when the device restarts. */
+  /**
+   * Whether the allowed computers may control this one. It stays so when the device
+   * restarts.
+   */
   on: boolean;
   /** Those allowed, and those waiting to be, oldest first. */
   computers: LendingComputer[];
-  /** Why it isn't listening although it's on. */
+  /** Whether the allowed computers' messages are shown here, which stays too. */
+  messages?: boolean;
+  /** Why it isn't listening although one of them is on. */
   problem?: string | null;
 };
 
@@ -2390,17 +2406,22 @@ export type LanguageParams = {
 /** Something an exported file doesn't have as it is on screen, and how many. */
 export type LeftOut = { what: string; count: number };
 
-/** A computer that has asked for control. */
+/** A computer that has asked for something. */
 export type LendingComputer = {
   /** Its public key, in hex. */
   key: string;
   /** What it calls itself. */
   name: string;
-  allowed: boolean;
   /** When it last connected, in milliseconds since the Unix epoch. */
   seen: number;
+  /** Whether it may control this one. None if it hasn't asked. */
+  control?: boolean | null;
   /** It's in control now. */
   controlling?: boolean;
+  /** Whether its messages may be shown here. None if it hasn't asked. */
+  messages?: boolean | null;
+  /** It's connected to pass on its messages. */
+  sharing?: boolean;
 };
 
 /**
@@ -4278,10 +4299,12 @@ export type SessionEvent =
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
 
-/** Params of `set`. */
+/** Params of `set`: what isn't there stays as it is. */
 export type SetParams = {
-  /** Whether to listen. */
-  on: boolean;
+  /** Whether the allowed computers' messages are shown here. */
+  messages?: boolean | null;
+  /** Whether the allowed computers may control this one. */
+  on?: boolean | null;
 };
 
 /**
@@ -5319,11 +5342,6 @@ export type WeatherParams = {
 export type WebLitePage = {
   /** Where it came from, redirects followed. */
   url: string;
-  /**
-   * The page as a simple HTML tree, for an `html` node, its links and
-   * pictures as whole addresses.
-   */
-  htmlTree: unknown;
   /** The pictures it shows, in order, each once: what to ask `picture` for. */
   pictures: string[];
   /**
@@ -5332,6 +5350,18 @@ export type WebLitePage = {
    * for about a day, as the others are.
    */
   embedded?: Record<string, string>;
+  /**
+   * The tree is held in weblited under this name, if the page was asked
+   * for with `held`: an `html` node's `docFrom` is
+   * `{"service": "weblite", "id": …}`. The last dozen or so are held; one
+   * that's gone is an `error` to the node, and the page is asked for again.
+   */
+  htmlHeld?: string | null;
+  /**
+   * The page as a simple HTML tree, for an `html` node, its links and
+   * pictures as whole addresses. Null if it's held (`htmlHeld`).
+   */
+  htmlTree?: unknown;
   /**
    * This is only the top of the page, sent ahead of the whole of it (a
    * stream's part): `pictures` is empty, as the whole page names them.
@@ -5344,6 +5374,11 @@ export type WebLitePage = {
 export type WebLiteParams = {
   /** An `https:` address; an `http:` one is fetched as `https:`. */
   url: string;
+  /**
+   * For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`
+   * node's `docFrom`) rather than giving it in the answer.
+   */
+  held?: boolean;
 };
 
 /** A page's picture, kept for about a day. */

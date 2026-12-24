@@ -48,6 +48,7 @@
     "muted": { "type": "boolean" },
     "encrypted": { "type": "boolean", "description": "Its messages are end-to-end encrypted." },
     "readUpTo": { "type": "integer", "description": "Messages sent up to this time (ms since the epoch) are read. An app sets it, with pending, to mark the conversation read." },
+    "readOnly": { "type": "boolean", "description": "Nothing can be sent, or changed, in it from here: only read and muted." },
     "pending": { "type": "boolean", "description": "An app changed readUpTo or muted, and the service hasn't told the network yet." },
     "syncError": { "type": "string", "maxLength": 1024, "description": "Why the network refused the last change an app made." }
   },

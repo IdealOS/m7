@@ -589,7 +589,8 @@ crates/pdf          reading PDFs with hayro: metadata, outline, each page's text
 crates/mdns         Bonjour: looking up .local names, and finding file servers and printers
 crates/print        talking to AirPrint printers: finding them, IPP, page placement and PWG raster
 crates/printd       the print service: printers, the default one, and a queue of jobs for each
-crates/computersd   the computers service: other computers' mouse and keyboard control this one
+crates/computersd   the computers service: other computers' mouse and keyboard control this one, and a Mac's messages come through it
+crates/chatd-imessage the chat service on the device: conversations a Mac shares, kept as documents, to read
 crates/computer-link the encrypted connection between two of the user's computers
 crates/remoted      the remote service: files on other machines over SSH, as documents written back as they change
 crates/schedd       the sched service: wakes apps at times they set, launching them if they aren't running

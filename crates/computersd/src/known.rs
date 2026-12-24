@@ -1,14 +1,18 @@
-//! What's kept: whether it's on, and the computers that have asked for control.
+//! What's kept: what's on, and the computers that have asked for something.
 
 use std::path::{Path, PathBuf};
 
 use computer_link::Peer;
-use protocol::computers::{LendingComputer, MAX_COMPUTERS};
+use protocol::computers::{LendingComputer, MAX_COMPUTERS, Permission};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Kept {
+    /// Whether computers may control this one.
     on: bool,
+    /// Whether they may show their messages here.
+    #[serde(default)]
+    messages: bool,
     computers: Vec<KeptComputer>,
 }
 
@@ -16,8 +20,22 @@ struct Kept {
 struct KeptComputer {
     key: String,
     name: String,
-    allowed: bool,
+    /// Whether it may, or None if it hasn't asked. `allowed` before there was anything
+    /// else to allow.
+    #[serde(default, alias = "allowed", skip_serializing_if = "Option::is_none")]
+    control: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    messages: Option<bool>,
     seen: i64,
+}
+
+impl KeptComputer {
+    fn may(&mut self, what: Permission) -> &mut Option<bool> {
+        match what {
+            Permission::Control => &mut self.control,
+            Permission::Messages => &mut self.messages,
+        }
+    }
 }
 
 /// `computers.json`, written at each change.
@@ -39,70 +57,105 @@ impl Known {
         Known { path: path.to_owned(), kept }
     }
 
-    pub fn on(&self) -> bool {
-        self.kept.on
+    /// Whether computers may do `what` here at all.
+    pub fn on(&self, what: Permission) -> bool {
+        match what {
+            Permission::Control => self.kept.on,
+            Permission::Messages => self.kept.messages,
+        }
     }
 
-    pub fn set_on(&mut self, on: bool) {
-        self.kept.on = on;
+    /// Whether there's anything to listen for.
+    pub fn listening(&self) -> bool {
+        self.kept.on || self.kept.messages
+    }
+
+    pub fn set_on(&mut self, what: Permission, on: bool) {
+        match what {
+            Permission::Control => self.kept.on = on,
+            Permission::Messages => self.kept.messages = on,
+        }
         self.save();
     }
 
-    /// Whether `key` is allowed, or None if it isn't listed.
-    pub fn allowed(&self, key: &str) -> Option<bool> {
-        self.kept.computers.iter().find(|c| c.key == key).map(|c| c.allowed)
+    /// Whether `key` may do `what` now: None if that's off, or it hasn't asked.
+    pub fn allowed(&self, key: &str, what: Permission) -> Option<bool> {
+        let c = self.kept.computers.iter().find(|c| c.key == key).filter(|_| self.on(what))?;
+        match what {
+            Permission::Control => c.control,
+            Permission::Messages => c.messages,
+        }
     }
 
-    /// `peer` connected at `now`: list it, or note it was here. When the list is full
-    /// the one waiting longest makes room; false if all of them are allowed.
-    pub fn met(&mut self, peer: &Peer, now: i64) -> bool {
+    /// The computers that may do `what` now.
+    pub fn all_allowed(&self, what: Permission) -> Vec<String> {
+        let keys = self.kept.computers.iter().map(|c| c.key.clone());
+        keys.filter(|k| self.allowed(k, what) == Some(true)).collect()
+    }
+
+    /// `peer` asked at `now` to do `what`: list it, or note it was here. When the list is
+    /// full the one waiting longest makes room; false if all of them are allowed something.
+    pub fn met(&mut self, peer: &Peer, what: Permission, now: i64) -> bool {
         let list = &mut self.kept.computers;
         if let Some(c) = list.iter_mut().find(|c| c.key == peer.key) {
             c.name.clone_from(&peer.name);
             c.seen = now;
+            c.may(what).get_or_insert(false);
         } else {
             if list.len() >= MAX_COMPUTERS {
-                let waiting = list.iter().enumerate().filter(|(_, c)| !c.allowed);
+                let waiting = list
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.control != Some(true) && c.messages != Some(true));
                 let Some(i) = waiting.min_by_key(|(_, c)| c.seen).map(|(i, _)| i) else { return false };
                 list.remove(i);
             }
-            list.push(KeptComputer {
+            let mut c = KeptComputer {
                 key: peer.key.clone(),
                 name: peer.name.clone(),
-                allowed: false,
+                control: None,
+                messages: None,
                 seen: now,
-            });
+            };
+            *c.may(what) = Some(false);
+            list.push(c);
         }
         self.save();
         true
     }
 
-    /// False if there's no such computer.
-    pub fn allow(&mut self, key: &str) -> bool {
-        let Some(c) = self.kept.computers.iter_mut().find(|c| c.key == key) else { return false };
-        c.allowed = true;
+    /// What was asked for, by a computer that has.
+    fn asked(&mut self, key: &str, what: Permission) -> Option<&mut Option<bool>> {
+        let c = self.kept.computers.iter_mut().find(|c| c.key == key)?;
+        Some(c.may(what)).filter(|may| may.is_some())
+    }
+
+    /// False if no such computer has asked.
+    pub fn allow(&mut self, key: &str, what: Permission) -> bool {
+        let Some(may) = self.asked(key, what) else { return false };
+        *may = Some(true);
         self.save();
         true
     }
 
-    /// False if there's no such computer.
-    pub fn remove(&mut self, key: &str) -> bool {
-        let before = self.kept.computers.len();
-        self.kept.computers.retain(|c| c.key != key);
-        let removed = self.kept.computers.len() < before;
-        if removed {
-            self.save();
-        }
-        removed
+    /// Take it back, and forget that it asked. False if no such computer has.
+    pub fn remove(&mut self, key: &str, what: Permission) -> bool {
+        let Some(may) = self.asked(key, what) else { return false };
+        *may = None;
+        self.kept.computers.retain(|c| c.control.is_some() || c.messages.is_some());
+        self.save();
+        true
     }
 
-    /// The list, with the one whose key is `controlling` marked.
-    pub fn list(&self, controlling: Option<&str>) -> Vec<LendingComputer> {
+    /// The list, with the one whose key is `controlling` marked, and those `sharing`.
+    pub fn list(&self, controlling: Option<&str>, sharing: impl Fn(&str) -> bool) -> Vec<LendingComputer> {
         let show = |c: &KeptComputer| LendingComputer {
             key: c.key.clone(),
             name: c.name.clone(),
-            allowed: c.allowed,
+            control: c.control,
             controlling: controlling == Some(&c.key),
+            messages: c.messages,
+            sharing: sharing(&c.key),
             seen: c.seen,
         };
         self.kept.computers.iter().map(show).collect()
@@ -127,33 +180,54 @@ mod tests {
 
     #[test]
     fn it_keeps_what_was_allowed_and_drops_who_waited_longest() {
+        use Permission::{Control, Messages};
         let dir = std::env::temp_dir().join(format!("computersd-known-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("computers.json");
         let _ = std::fs::remove_file(&path);
         let mut k = Known::load(&path);
-        assert!(!k.on() && k.list(None).is_empty());
-        k.set_on(true);
+        let list = |k: &Known| k.list(Some("k0"), |_| false);
+        assert!(!k.on(Control) && list(&k).is_empty());
+        k.set_on(Control, true);
         for n in 0..MAX_COMPUTERS {
-            assert!(k.met(&peer(n), n as i64));
+            assert!(k.met(&peer(n), Control, n as i64));
         }
-        assert!(k.allow("k0") && !k.allow("other"));
+        assert!(k.allow("k0", Control) && !k.allow("other", Control));
         // k1 has waited longest of those not allowed.
-        assert!(k.met(&peer(50), 50));
+        assert!(k.met(&peer(50), Control, 50));
         let k2 = Known::load(&path);
-        assert!(k2.on());
-        assert_eq!((k2.allowed("k0"), k2.allowed("k1"), k2.allowed("k50")), (Some(true), None, Some(false)));
+        let may = |key| k2.allowed(key, Control);
+        assert_eq!((may("k0"), may("k1"), may("k50")), (Some(true), None, Some(false)));
         // Coming back changes the name, not whether it's allowed.
-        k.met(&Peer { key: "k0".into(), name: "Studio".into() }, 60);
-        let first = &k.list(Some("k0"))[0];
-        assert_eq!((first.name.as_str(), first.allowed, first.controlling), ("Studio", true, true));
-        for c in k.list(None) {
-            k.allow(&c.key);
+        k.met(&Peer { key: "k0".into(), name: "Studio".into() }, Control, 60);
+        let first = &list(&k)[0];
+        assert_eq!((first.name.as_str(), first.control, first.controlling), ("Studio", Some(true), true));
+        for c in list(&k) {
+            k.allow(&c.key, Control);
         }
-        assert!(!k.met(&peer(51), 70), "nobody allowed is dropped");
-        assert!(k.remove("k0") && !k.remove("k0"));
+        assert!(!k.met(&peer(51), Control, 70), "nobody allowed is dropped");
+        assert!(k.remove("k0", Control) && !k.remove("k0", Control));
+
+        // Control gives nothing else, nor is taken back with it.
+        assert!(!k.allow("k2", Messages), "it hasn't asked");
+        assert!(k.met(&peer(2), Messages, 80) && k.allow("k2", Messages));
+        assert_eq!(k.allowed("k2", Messages), None, "that's off");
+        k.set_on(Messages, true);
+        assert_eq!(k.all_allowed(Messages), ["k2"]);
+        assert!(k.remove("k2", Messages));
+        assert_eq!((k.allowed("k2", Messages), k.allowed("k2", Control)), (None, Some(true)));
+
+        // As it was written before there were messages.
+        std::fs::write(
+            &path,
+            r#"{"on":true,"computers":[{"key":"k","name":"Mac","allowed":true,"seen":1}]}"#,
+        )
+        .unwrap();
+        let k = Known::load(&path);
+        assert_eq!((k.allowed("k", Control), k.on(Messages)), (Some(true), false));
+        assert_eq!(list(&k)[0].messages, None);
         std::fs::write(&path, "{").unwrap();
-        assert!(!Known::load(&path).on());
+        assert!(!Known::load(&path).on(Control));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

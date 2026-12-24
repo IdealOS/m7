@@ -1271,6 +1271,91 @@ fn a_scroll_views_scrollbar_is_drawn_over_the_page_in_it() {
     assert!(!text_after, "the page's text is under it");
 }
 
+#[test]
+fn a_page_comes_from_the_tree_a_service_holds() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": null, "webPage": true, "onError": true}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let me = Some("org.example.test".to_owned());
+    let mut n = 10;
+    let mut set = |d: &mut Desktop, from: Value| {
+        n += 1;
+        let ops = json!([{"op": "set", "id": 2, "props": {"docFrom": from}}]);
+        d.call(request(n, "commit", json!({"window": w, "ops": ops}), false))
+    };
+    let asked = |out: &[Out]| -> Vec<(String, String, Option<String>)> {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::FetchTree { service, id, app } => Some((service.clone(), id.clone(), app.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let tree = |html: &str| Box::new(simplehtml::normalize(html));
+    let arrive = |d: &mut Desktop, id: &str, result: Result<Box<simplehtml::Doc>, String>| {
+        let out = d.call(Call::Tree { service: "weblite".into(), id: id.into(), app: me.clone(), result });
+        d.relayout();
+        out
+    };
+    let text = |d: &Desktop| -> String {
+        let Some(laid) = d.scene.html_laid(node) else { return String::new() };
+        laid.items
+            .iter()
+            .filter_map(|i| match i {
+                crate::html::Item::Text { text, .. } => Some(text.to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+
+    // Named: asked for as the app, once, and nothing's shown until it comes.
+    let out = set(&mut d, json!({"service": "weblite", "id": "one"}));
+    assert_eq!(asked(&out), [("weblite".to_owned(), "one".to_owned(), me.clone())]);
+    assert!(asked(&set(&mut d, json!({"service": "weblite", "id": "one"}))).is_empty(), "already asked for");
+    d.relayout();
+    assert_eq!(text(&d), "");
+    arrive(&mut d, "one", Ok(tree("<p>Tide times</p>")));
+    assert!(text(&d).contains("Tide times"), "{:?}", text(&d));
+    assert!(
+        asked(&set(&mut d, json!({"service": "weblite", "id": "one"}))).is_empty(),
+        "it's the page shown"
+    );
+
+    // The next page: the one shown stays until it comes.
+    let out = set(&mut d, json!({"service": "weblite", "id": "two"}));
+    assert_eq!(asked(&out).len(), 1);
+    d.relayout();
+    assert!(text(&d).contains("Tide times"));
+    arrive(&mut d, "two", Ok(tree("<p>Ferry times</p>")));
+    assert!(text(&d).contains("Ferry times") && !text(&d).contains("Tide"));
+
+    // One the service doesn't hold any more: the app hears, to ask again.
+    set(&mut d, json!({"service": "weblite", "id": "gone"}));
+    let out = arrive(&mut d, "gone", Err("gone: that page's tree isn't held any more".into()));
+    assert!(events(&out).iter().any(|(n, e, _)| (*n, e.as_str()) == (2, "error")), "{out:?}");
+    assert!(text(&d).contains("Ferry times"));
+
+    // Only services that hold pages are asked.
+    let out = set(&mut d, json!({"service": "db", "id": "one"}));
+    assert!(asked(&out).is_empty());
+    assert!(events(&out).iter().any(|(n, e, _)| (*n, e.as_str()) == (2, "error")), "{out:?}");
+
+    // No tree named any more: no page.
+    set(&mut d, Value::Null);
+    d.relayout();
+    assert_eq!(text(&d), "");
+}
+
 /// Decoded pictures are kept while a node shows them, however long, and for a
 /// minute after none does: then their pixels are dropped.
 #[test]

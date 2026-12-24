@@ -5,12 +5,14 @@ import type { Doc } from "@idealos/sdk";
 import {
   accountOf,
   bannerText,
+  COPY,
   byActivity,
   conversationOf,
   DELETE,
   deletePatch,
   EDIT,
   editPatch,
+  firstSteps,
   formattedRuns,
   inView,
   matches,
@@ -106,7 +108,7 @@ test("opening marks read up to the newest message, once", () => {
 test("the banner says what's wrong with accounts and bridges", () => {
   const ok = accountOf(doc("ChatAccount", { service: "dummy", user: "@me:x", bridges: [{ network: "signal", status: "connected" }] }));
   assert.equal(bannerText([ok]), "");
-  assert.equal(bannerText([]), "No chat account is signed in.");
+  assert.equal(bannerText([]), "", "what to do about none is said elsewhere");
   const broken = accountOf(
     doc("ChatAccount", {
       service: "matrix",
@@ -119,6 +121,14 @@ test("the banner says what's wrong with accounts and bridges", () => {
     }),
   );
   assert.equal(bannerText([broken]), "@me:x is signed out. iMessage needs you to sign in again. Phone offline");
+});
+
+test("without conversations it says how to get some", () => {
+  const mac = accountOf(doc("ChatAccount", { service: "imessage", user: "a1", name: "Mac" }));
+  assert.match(firstSteps(true, [], [])!.text, /Turn on Messages in Settings/);
+  assert.match(firstSteps(true, [mac], [])!.text, /choose which conversations/);
+  assert.equal(firstSteps(true, [mac], [ada]), null);
+  assert.equal(firstSteps(false, [], []), null);
 });
 
 const message = (data: Record<string, unknown>, id = "m1") =>
@@ -147,6 +157,8 @@ test("only the user's own sent messages can be edited or deleted", () => {
   assert.ok(messageActions(mine).includes(EDIT) && messageActions(mine).includes(DELETE));
   assert.ok(!messageActions(theirs).includes(EDIT));
   assert.deepEqual(messageActions(message({ redacted: true })), []);
+  assert.deepEqual(messageActions(mine, true), [COPY], "read-only");
+  assert.deepEqual(messageActions(message({}), true), []);
   const edit = editPatch(mine, "hello");
   assert.ok("patch" in edit && edit.patch.pending === true);
   assert.ok("problem" in editPatch(theirs, "hello"));

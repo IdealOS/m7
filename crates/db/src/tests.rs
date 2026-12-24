@@ -2772,6 +2772,17 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
 /// `changes` and `change_sets`. Without them, the Pi's compaction after trimming
 /// 18,000 emails took 9 minutes, time growing with the square of the count.
 #[test]
+fn chat_is_never_synced() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_sync_types(&["Note"]).unwrap();
+    for t in protocol::chat::TYPES {
+        assert!(schemas::get(t).is_some(), "{t} is a type");
+        assert!(matches!(s.set_sync_types(&["Note", t]), Err(Error::Invalid(_))), "{t}");
+    }
+    assert_eq!(s.sync_types().unwrap(), ["Note"]);
+}
+
+#[test]
 fn deleting_a_change_set_looks_up_what_refers_to_it_by_index() {
     let s = Store::open_in_memory().unwrap();
     let conn = s.connection();

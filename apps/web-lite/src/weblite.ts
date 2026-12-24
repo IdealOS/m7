@@ -101,6 +101,8 @@ export function recentPages(most = 5) {
   const pages = new Map<string, Shown>();
   return {
     get: (url: string): Shown | undefined => pages.get(url),
+    /** Its tree isn't held any more: it's to be fetched again. */
+    forget: (url: string) => void pages.delete(url),
     keep(shown: Shown) {
       // Put last, as the newest.
       pages.delete(shown.page.url);
