@@ -27,6 +27,7 @@
 
 import style from "./style.css";
 import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
+import { convertNotes } from "./convert.ts";
 import { formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { remoteOpener } from "./remote.ts";
@@ -421,3 +422,11 @@ opens.onOpen(
     if (error) console.error("Editor stopped hearing of documents:", error.message);
   },
 );
+
+// Once the windows have settled: the notes there were before notes were Markdown.
+setTimeout(() => {
+  convertNotes(db).then(
+    (n) => n > 0 && console.log(`Editor made ${n} plain-text notes Markdown.`),
+    (e: Error) => console.error("Editor couldn't make every plain-text note Markdown; it goes on next time:", e.message),
+  );
+}, SETTLING_MS);
