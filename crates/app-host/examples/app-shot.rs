@@ -532,7 +532,7 @@ struct Seeds<'a> {
 }
 
 /// Start the broker on `socket` and the services, with their files in `dir`
-/// and holding `seeds`, and with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the
+/// and holding `seeds`, with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the
 /// calling runtime's local set.
 async fn start_services(
     socket: &Path,
