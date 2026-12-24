@@ -50,14 +50,14 @@ impl ReadSel {
     }
 }
 
-/// The last press on read-only text, for double and triple clicks: the node,
-/// where, how many presses in a row, and when.
+/// The last press on text (read-only, or a text field's or area's), for double
+/// and triple clicks: the node, where, how many presses in a row, and when.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ReadClick {
+pub(super) struct TextClick {
     node: NodeId,
     at: (f32, f32),
     count: u8,
-    when: Instant,
+    pub when: Instant,
 }
 
 impl Desktop {
@@ -292,6 +292,28 @@ impl Desktop {
         self.set(node, json!({"_sel": rects, "_sel_for": shape}));
     }
 
+    /// What a press at (`x`, `y`) on text `node` selects by: words if it's the
+    /// second there in a row, paragraphs if it's the third, else characters.
+    pub(super) fn click_unit(&mut self, node: NodeId, x: f32, y: f32) -> Unit {
+        let now = Instant::now();
+        let count = match self.text_click {
+            Some(c)
+                if c.node == node
+                    && now.duration_since(c.when) < DOUBLE_CLICK
+                    && (c.at.0 - x).abs().max((c.at.1 - y).abs()) < SELECT_FROM_LINK =>
+            {
+                c.count % 3 + 1
+            }
+            _ => 1,
+        };
+        self.text_click = Some(TextClick { node, at: (x, y), count, when: now });
+        match count {
+            2 => Unit::Word,
+            3 => Unit::Paragraph,
+            _ => Unit::Char,
+        }
+    }
+
     /// A press at (`x`, `y`) on read-only text `node`, drawn at `rect`, on
     /// link `link` if it's on one: it puts the keyboard there and starts
     /// selecting (by words after a double click, paragraphs after a triple).
@@ -303,24 +325,8 @@ impl Desktop {
             self.set(node, json!({"_link": link}));
         }
         let Some(spot) = self.spot_at(node, rect, x, y) else { return };
-        let now = Instant::now();
-        let count = match self.read_click {
-            Some(c)
-                if c.node == node
-                    && now.duration_since(c.when) < DOUBLE_CLICK
-                    && (c.at.0 - x).abs().max((c.at.1 - y).abs()) < SELECT_FROM_LINK =>
-            {
-                c.count % 3 + 1
-            }
-            _ => 1,
-        };
-        self.read_click = Some(ReadClick { node, at: (x, y), count, when: now });
+        let unit = self.click_unit(node, x, y);
         self.read_goal = None;
-        let unit = match count {
-            2 => Unit::Word,
-            3 => Unit::Paragraph,
-            _ => Unit::Char,
-        };
         let held = self.read_sel(node).filter(|_| self.seat.mods().shift && unit == Unit::Char);
         let origin = match held {
             Some(s) => {
@@ -333,8 +339,13 @@ impl Desktop {
                 (a, b)
             }
         };
-        self.drag =
-            Some(Drag::ReadText { node, link: link.filter(|_| count == 1), from: (x, y), unit, origin });
+        self.drag = Some(Drag::ReadText {
+            node,
+            link: link.filter(|_| unit == Unit::Char),
+            from: (x, y),
+            unit,
+            origin,
+        });
     }
 
     /// The pointer moved to (`x`, `y`) while selecting read-only text `node`.
@@ -343,7 +354,7 @@ impl Desktop {
         let (x, y) = self.local(node, x, y);
         let Some(spot) = self.spot_at(node, rect, x, y) else { return };
         // A drag isn't a click: a press after it starts afresh.
-        self.read_click = None;
+        self.text_click = None;
         let (a, b) = self.unit_around(node, spot, unit);
         if spot < origin.0 {
             self.set_read_sel(node, origin.1, a);
@@ -683,7 +694,7 @@ fn word_back(text: &[char], at: usize) -> usize {
 
 /// The word round character `at` of `text`: letters and digits together, a
 /// run of spaces together, or one other character.
-fn word_around(text: &[char], at: usize) -> (usize, usize) {
+pub(super) fn word_around(text: &[char], at: usize) -> (usize, usize) {
     if text.is_empty() {
         return (0, 0);
     }
@@ -713,7 +724,7 @@ fn word_around(text: &[char], at: usize) -> (usize, usize) {
 }
 
 /// The line (between new lines) round character `at` of `text`.
-fn line_around(text: &[char], at: usize) -> (usize, usize) {
+pub(super) fn line_around(text: &[char], at: usize) -> (usize, usize) {
     let at = at.min(text.len());
     let a = text[..at].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
     let b = text[at..].iter().position(|&c| c == '\n').map_or(text.len(), |i| at + i);
