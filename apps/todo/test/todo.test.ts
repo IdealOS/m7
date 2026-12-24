@@ -57,7 +57,7 @@ test("documents are read defensively: links, days, starts and checklists", () =>
       deadline: "2026-12-04",
       project: { $link: "p1" },
       area: "a1",
-      tags: ["home", 3, " "],
+      tags: ["home", 3, " ", "home"],
       checklist: [{ text: "Tape", done: true }, "junk", { id: "x", text: "Roll" }],
     }),
   );

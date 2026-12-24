@@ -127,7 +127,8 @@ export function todoOf(d: Doc): Todo {
     title: str(x.title),
     notes: str(x.notes),
     checklist: checklistOf(x.checklist),
-    tags: Array.isArray(x.tags) ? x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== "") : [],
+    // Added on two devices at once, a tag is there twice.
+    tags: Array.isArray(x.tags) ? [...new Set(x.tags.filter((t): t is string => typeof t === "string" && t.trim() !== ""))] : [],
     start,
     when: day(x.when),
     deadline: day(x.deadline),
