@@ -35,8 +35,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::Value;
 
 use crate::{
-    Before, Kind, Result, Store, change_set, checked_json, delete_row, invalid, load, log_change, log_state,
-    loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx, write_views,
+    Before, Kind, Result, Store, body_refs, change_set, checked_json, delete_row, invalid, load, log_change,
+    log_state, loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx,
+    write_views,
 };
 
 /// The Loro root map for the store's own fields, apart from `data`.
@@ -239,7 +240,13 @@ impl Store {
                     // document that says the same time as before is taken for unchanged.
                     let at = made.max(updated + 1);
                     match (was_deleted, is_deleted(&doc)) {
-                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, at)?,
+                        (false, false) => {
+                            // More than one last change: edits made apart.
+                            if doc.oplog_frontiers().len() > 1 {
+                                body_refs::follow(&tx, &record.id, &doc_type, &doc)?;
+                            }
+                            log_change(&tx, row, &doc_type, &doc, &before, set, at)?
+                        }
                         (false, true) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
                             delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;

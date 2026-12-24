@@ -3260,8 +3260,9 @@ fn a_note_with_a_picture_syncs_before_the_picture_does() {
     let (mut a, mut b) = note_stores();
     let hash = sha256::hex(b"a picture");
     a.add_blob(&hash, 9).unwrap();
-    let note =
-        a.create("TextDocument", &obj(json!({"body": "look", "images": [{"$blob": hash}]})), "t").unwrap();
+    let look = format!("look ![a picture](blob:{hash})");
+    let note = a.create("TextDocument", &obj(json!({ "body": look })), "t").unwrap();
+    assert_eq!(note.data["images"], json!([{ "$blob": hash }]));
     exchange(&mut a, &mut b);
     assert_eq!(data(&b, &note.id), data(&a, &note.id));
     // It can be edited, deleted and brought back there without the picture.
@@ -3269,7 +3270,7 @@ fn a_note_with_a_picture_syncs_before_the_picture_does() {
     let gone = b.delete(&note.id, "t").unwrap();
     b.undo(gone, "t").unwrap();
     exchange(&mut a, &mut b);
-    assert_eq!(body(&a, &note.id), "look!");
+    assert_eq!(body(&a, &note.id), look.replace("look", "look!"));
     // A blob nobody has mentioned is still refused.
     let other = json!({"images": [{"$blob": sha256::hex(b"another")}]});
     assert!(matches!(b.update(&note.id, &obj(other), "t"), Err(Error::Invalid(_))));

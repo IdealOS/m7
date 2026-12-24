@@ -14,7 +14,7 @@ import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
 import { formatName, formatNamed, formatOf, FORMATS, isCode, syntaxOf, titleOf } from "./library.ts";
 import { parseTags, retagged, sameTags, tagsOf } from "./tags.ts";
-import { blobImages, blobRefs, docLinks, htmlToMarkdown, imageLine, saysTitle } from "./markdown.ts";
+import { blobImages, htmlToMarkdown, imageLine, saysTitle } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
 import { remoteStatus } from "./remote.ts";
 import { page, preview } from "./preview.ts";
@@ -66,7 +66,6 @@ type TypedTags =
   | { state: "saved"; text: string };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export function documentPane(p: PaneProps): UiNode {
   const { id, fail } = p;
@@ -159,25 +158,6 @@ export function documentPane(p: PaneProps): UiNode {
     body.addUndo(sets);
     return sets;
   };
-
-  // Keep the document's links and images in step with what the body refers to,
-  // a moment after typing settles, so backlinks work and the blobs are kept.
-  let refsTimer = -1;
-  effect(() => {
-    const t = text();
-    clearTimeout(refsTimer);
-    refsTimer = setTimeout(() => {
-      const d = untrack(p.doc);
-      if (!d) return;
-      const links = docLinks(t).filter((l) => l !== id);
-      const blobs = blobRefs(t);
-      const had = (key: string, inner: string) =>
-        (Array.isArray(d.data[key]) ? (d.data[key] as Record<string, unknown>[]) : []).map((x) => str(x?.[inner]));
-      if (same(links, had("links", "$link")) && same(blobs, had("images", "$blob"))) return;
-      db.update(id, { links: links.map((l) => ({ $link: l })), images: blobs.map((h) => ({ $blob: h })) }).catch(fail);
-    }, 800);
-  });
-  onCleanup(() => clearTimeout(refsTimer));
 
   // Counts a moment after typing settles; the caret's place at once.
   const [count, setCount] = signal(counts(untrack(text)));

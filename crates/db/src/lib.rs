@@ -17,6 +17,7 @@
 pub mod access;
 pub mod blobs;
 pub mod bodies;
+mod body_refs;
 mod cache;
 pub mod checkpoint;
 mod erase;
@@ -514,11 +515,12 @@ impl Store {
         let doc = self.new_loro()?;
         loro_json::create(&doc, data, schemas::text_fields(doc_type))?;
         doc.commit();
-        let json = checked_json(&doc)?;
 
         let tx = write_tx(&mut self.conn)?;
         let now = now_ms();
         let id = uuid::Uuid::now_v7().to_string();
+        body_refs::follow(&tx, &id, doc_type, &doc)?;
+        let json = checked_json(&doc)?;
         tx.execute(
             "INSERT INTO documents (id, type, created, updated, creator) VALUES (?1, ?2, ?3, ?3, ?4)",
             params![id, doc_type, now, origin],
@@ -574,6 +576,7 @@ impl Store {
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
         if doc.oplog_vv() != before.vv {
             updated = now_ms();
+            body_refs::follow(&tx, id, &doc_type, &doc)?;
             let set = match join {
                 Some(set) => joinable(&tx, set, origin)?,
                 None => change_set(&tx, updated, origin, None)?,
@@ -612,6 +615,7 @@ impl Store {
         if doc.oplog_frontiers() == before.frontiers {
             return Ok(0);
         }
+        body_refs::follow(&tx, id, &doc_type, &doc)?;
         let now = now_ms();
         let set = change_set(&tx, now, origin, None)?;
         log_change(&tx, row, &doc_type, &doc, &before, set, now)?;
