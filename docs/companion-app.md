@@ -7,6 +7,9 @@ Mac's mouse and keyboard. It lands as five pull requests, in this order.
 The Mac comes first. The iPhone build of the same app (PR 1210) keeps to-dos
 only until notes have been tried on the Mac.
 
+Reading the Mac's iMessages on the device has a plan of its own:
+[imessage-relay-plan.md](imessage-relay-plan.md).
+
 ## 1. Notes merge between devices
 
 Done in the pull request that adds this plan.
