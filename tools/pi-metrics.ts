@@ -21,6 +21,8 @@
 //                  list's rows cost out of sight.
 //   slow-frames.txt  a line "since TIME" (when the last night ended), then the
 //                  compositor's slow-frame lines: how many since, and the worst.
+//   weblite.txt    tools/pi-weblite's report: Web Lite's processes with a fixed page
+//                  open, how much the compositor grew for it, and how long it took.
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
 //                  process: memory in use, and each service's and app's resident set.
 //
@@ -302,6 +304,33 @@ export function scrollBench(text: string): Metrics {
   return m;
 }
 
+/** tools/pi-weblite's report: what Web Lite holds with its test page open. A
+ * run that failed part way (no network, say) adds nothing: half its numbers
+ * would read as a drop. */
+export function webLite(text: string): Metrics {
+  const kib = new Map([...text.matchAll(/^KIB (\w+) (\d+)$/gm)].map((l) => [l[1], Number(l[2])]));
+  const [app, weblited, worker, compositor, before] = ["app", "weblited", "worker", "compositor", "compositor_before"].map((k) => kib.get(k));
+  if (app === undefined || weblited === undefined || worker === undefined || compositor === undefined || before === undefined) return {};
+  // No app process means the page was never shown.
+  if (app === 0) return {};
+  // The compositor's share: the laid-out page and its pictures' textures. It
+  // can come out below zero if something else gave memory back meanwhile.
+  const grew = Math.max(0, compositor - before);
+  const m: Metrics = {
+    "pi.weblite.app_kib": app,
+    "pi.weblite.weblited_kib": weblited,
+    "pi.weblite.worker_kib": worker,
+    "pi.weblite.compositor_grew_kib": grew,
+    "pi.weblite.total_kib": app + weblited + worker + grew,
+  };
+  // What stays once the window is closed: memory not given back.
+  const closed = kib.get("compositor_closed");
+  if (closed !== undefined) m["pi.weblite.compositor_kept_kib"] = Math.max(0, closed - before);
+  const [shown] = numbers(text, /^S shown (\d+)$/gm);
+  if (shown !== undefined) m["pi.weblite.shown_s"] = shown;
+  return m;
+}
+
 /** The slow frames since the last night: how many, and the longest. */
 export function slowFrames(text: string): Metrics {
   const since = /^since (\S+)$/m.exec(text)?.[1];
@@ -320,6 +349,7 @@ export function collect(dir: string): Metrics {
     ...latency(read("latency.txt")),
     ...scrollBench(read("scroll-bench.md")),
     ...slowFrames(read("slow-frames.txt")),
+    ...webLite(read("weblite.txt")),
     ...memory(read("memory.txt")),
   };
 }

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Measure what Web Lite holds with a page open on a dev image: its app process,
+# weblited, the worker, and how much the compositor grew (the laid-out page and
+# its picture textures). Saves the report under image/output/reports;
+# tools/pi-metrics.ts turns it into numbers for tools/pi-nightly.
+#
+# Usage: tools/pi-weblite HOST [PORT] [URL]
+#   tools/pi-weblite 192.168.86.51
+#
+# The page is one fixed revision of a Wikipedia article unless URL says another:
+# its text never changes, so a number that moves is ours (the site's own style
+# sheets can still change under it). It needs the network. Nothing is built or
+# restarted; Web Lite is opened and closed, so on a real device it needs this
+# checkout's lease (tools/pi-claim). About half a minute.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: tools/pi-weblite HOST [PORT] [URL]}"
+shift
+PORT=22
+URL='https://en.wikipedia.org/w/index.php?title=Raspberry_Pi&oldid=1392521656'
+for arg in "$@"; do
+	case "$arg" in
+	https://*) URL="$arg" ;;
+	*[!0-9]* | "") echo "pi-weblite: unknown argument $arg"; exit 2 ;;
+	*) PORT="$arg" ;;
+	esac
+done
+case "$URL" in *[\'\"\\\ ]*) echo "pi-weblite: an address without quotes or spaces, please"; exit 2 ;; esac
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+
+mkdir -p "$REPO/image/output/reports"
+REPORT="$REPO/image/output/reports/weblite-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$(date +%Y%m%d-%H%M%S).txt"
+# Copied over first: piped into sh, what it starts could read the rest from stdin.
+{ remote "cat >/tmp/pi-weblite.sh && sh /tmp/pi-weblite.sh '$URL'" <"$REPO/tools/pi-weblite.remote.sh"; echo $? >"$REPORT.status"; } | tee "$REPORT"
+status=$(cat "$REPORT.status")
+rm -f "$REPORT.status"
+echo "Saved $REPORT"
+exit "$status"
