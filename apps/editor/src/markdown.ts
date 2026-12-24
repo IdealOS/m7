@@ -189,13 +189,6 @@ export function toHtml(md: string, places: string[] = []): string {
   return out.join("\n");
 }
 
-/** The ids of the documents `md` links to, each once, in order. */
-export function docLinks(md: string): string[] {
-  // A link to a place in one (a PDF's page and text) links to it too.
-  const ids = [...md.matchAll(/\]\(doc:([0-9a-f-]{36})(?:#[^)\s]*)?\)/g)].map((m) => m[1]);
-  return [...new Set(ids)];
-}
-
 /** The blobs `md` shows as images, each once, in order. */
 export function blobRefs(md: string): string[] {
   const hashes = [...md.matchAll(/\]\(blob:([0-9a-f]{64})\)/g)].map((m) => m[1]);

@@ -150,6 +150,27 @@ fn a_note_edited_on_both_sides_while_apart_keeps_both_edits() {
 }
 
 #[test]
+fn a_link_added_or_removed_on_the_mac_is_in_the_notes_list_on_the_device() {
+    let dir = temp("links");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let other = pi.store.create("TextDocument", &obj(json!({"title": "Plan"})), "test").unwrap().id;
+    let made = mac.create("TextDocument", &obj(json!({"title": "Trip", "body": "See "}))).unwrap();
+    let link = format!("[the plan](doc:{other})");
+    splice(&mac, (&made.id, "body"), "See ", (4, 0), &link).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&made.id).unwrap().data["links"], json!([{ "$link": other }]));
+    assert_eq!(pi.store.links(&other).unwrap().1[0].id, made.id, "the plan shows a backlink");
+
+    splice(&mac, (&made.id, "body"), &format!("See {link}"), (4, link.len()), "").unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&made.id).unwrap().data["links"], json!([]));
+    assert!(pi.store.links(&other).unwrap().1.is_empty());
+}
+
+#[test]
 fn a_splice_made_to_text_that_has_changed_since_does_nothing() {
     let dir = temp("stale");
     let server = BackupServer::start(dir.0.join("server"));

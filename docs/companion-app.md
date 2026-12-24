@@ -32,6 +32,8 @@ Done in the pull request that adds this plan.
 - A note is styled as Markdown while it's typed, as in the Editor, unless its format is
   something else. New notes are Markdown on both. Here the whole of a Markdown note is
   monospaced; the Editor has a choice of font.
+- A note's lists of what it links to and shows follow its body wherever it's edited: the
+  database keeps them (`crates/db/src/body_refs.rs`), not the Editor.
 - Notes have tags, with a filter for the list. Tags changed on two devices at once
   are all kept (`docs/sync-protocol.md`).
 - `Core` re-reads the vault from the start when it syncs a new type, as backupd

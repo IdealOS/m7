@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { blobImages, blobRefs, docLinks, htmlToMarkdown, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
+import { blobImages, blobRefs, htmlToMarkdown, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
 import { docTarget, followIn } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
@@ -72,7 +72,6 @@ test("tasks show their boxes", () => {
 
 test("document links and images are found once each", () => {
   const md = `[a](doc:${ID}) and [b](doc:${ID}#page=2&text=x) ![x](blob:${HASH}) [c](doc:nope)`;
-  assert.deepEqual(docLinks(md), [ID]);
   assert.deepEqual(blobRefs(md), [HASH]);
   assert.deepEqual(docTarget(`doc:${ID}`), { id: ID });
   assert.deepEqual(docTarget(`doc:${ID}#page=3&text=Sow%20in`), { id: ID, at: "page=3&text=Sow%20in" });

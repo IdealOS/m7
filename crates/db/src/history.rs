@@ -191,6 +191,7 @@ impl Store {
                     // Reverting can write ops that set keys to the values they already
                     // have (a later change got there first); those aren't a change.
                     if loro_json::read(&doc) != was {
+                        crate::body_refs::follow(&tx, &id, &doc_type, &doc)?;
                         log_change(&tx, row, &doc_type, &doc, &start, set, now)?;
                     }
                 }

@@ -256,7 +256,7 @@ fn strip_nulls(v: &Value) -> Value {
 }
 
 /// The JSON for one value or container.
-fn to_json(v: &ValueOrContainer) -> Value {
+pub fn to_json(v: &ValueOrContainer) -> Value {
     value_json(&v.get_deep_value())
 }
 
