@@ -13666,6 +13666,10 @@
         "htmlTree": {
           "description": "The page as a simple HTML tree, for an `html` node, its links and\npictures as whole addresses."
         },
+        "partial": {
+          "description": "This is only the top of the page, sent ahead of the whole of it (a\nstream's part): `pictures` is empty, as the whole page names them.",
+          "type": "boolean"
+        },
         "pictures": {
           "description": "The pictures it shows, in order, each once: what to ask `picture` for.",
           "items": {

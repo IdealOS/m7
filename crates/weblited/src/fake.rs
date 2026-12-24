@@ -8,6 +8,17 @@ pub const HOME: &str = include_str!("fake/home.html");
 const STYLE: &str = include_str!("fake/style.css");
 const PICTURE: &[u8] = include_bytes!("fake/lighthouse.png");
 
+/// A long page: the harbour's log, some 400 KB of it.
+static LOG: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+    let mut page = String::from(
+        "<!doctype html><title>Harbour log</title><link rel=stylesheet href=style.css><h1>Harbour log</h1>\n",
+    );
+    for n in 1..=6000 {
+        page += &format!("<p class=entry>Entry {n}: the ferry left on time, with {} aboard.</p>\n", n % 40);
+    }
+    page.into_bytes()
+});
+
 /// Serves `https://harbour.example/`, and nothing else.
 pub struct Site;
 
@@ -51,6 +62,7 @@ impl Fetch for Site {
             "/css/a.css" => (200, "text/css", &b"@import 'b.css' screen; @import url(/missing.css);"[..]),
             "/css/b.css" => (200, "text/css", &b"@import url(\"../deep.css\") layer(l);"[..]),
             "/deep.css" => (200, "text/css", &b"p { color: #ff0000 }"[..]),
+            "/log" => (200, "text/html", LOG.as_slice()),
             "/tides.zip" => (200, "application/zip", &b"PK"[..]),
             _ => (404, "text/html", &b"none"[..]),
         };
