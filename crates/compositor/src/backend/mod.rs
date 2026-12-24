@@ -42,6 +42,10 @@ pub struct Options {
     /// drawing it (see [`crate::overlay`]). On by default; `--video-plane off` draws
     /// every video on the GPU, to compare.
     pub video_plane: bool,
+    /// The most the planes may take of the Pi 4's display controller clock, in Hz
+    /// (`--plane-limit MHZ`): more than that is drawn on the GPU. `None`: what
+    /// [`crate::plane_load`] works out for the display's mode.
+    pub plane_limit: Option<f64>,
     /// The KMS backend shows the window being dragged, or one opening or closing, on
     /// an overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
@@ -120,6 +124,7 @@ impl Default for Options {
             cursor_sync: true,
             damage_alias: true,
             video_plane: true,
+            plane_limit: None,
             overlay_windows: true,
             canvas_plane: true,
             scroll_plane: false,

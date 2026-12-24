@@ -267,7 +267,8 @@ mod linux {
              1280x800 window on a fourth plane). Commit: the commit call's time. Flip: \
              time between page-flip events (16.7 ms at 60 Hz). Missed: vblanks between \
              flips beyond one. Log: new kernel lines mentioning vc4, hvs, underrun or \
-             fifo. **Nobody watched the screen.** Then TEST_ONLY commits find the biggest \
+             fifo (the Pi 4's kernel never logs an underrun: #1312). **Nobody watched the \
+             screen.** Then TEST_ONLY commits find the biggest \
              canvas buffer the driver shows.",
         );
         let (w, h) = (b.w, b.h);

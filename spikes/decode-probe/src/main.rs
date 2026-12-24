@@ -20,6 +20,8 @@
 //! `decode-probe FILE.h265` to play H.265 (hevc_play.rs).
 //! `decode-probe --guard COMMAND…` runs a command under the hardware watchdog, which
 //! reboots the machine if the command hangs it (guard.rs).
+//! `decode-probe --watch-display [SECONDS]` looks for the display controller running out
+//! of data while the desktop runs (watch.rs).
 //! `--dump` writes the 30th decoded frame as the decoder laid it out (pitch and
 //! padded rows as the report says), to check the pictures are right.
 //!
@@ -39,6 +41,8 @@ mod hevc;
 mod hevc_play;
 #[cfg(target_os = "linux")]
 mod run;
+#[cfg(target_os = "linux")]
+mod watch;
 
 /// The raw format the decoder writes and the overlay plane reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -229,6 +233,25 @@ fn main() {
         if let Err(e) = guard::run(&command) {
             eprintln!("decode-probe: {e}");
             std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).is_some_and(|a| a == "--watch-display") {
+        let seconds = match std::env::args().nth(2).map(|s| s.parse::<u64>()) {
+            None => 10,
+            Some(Ok(s)) => s,
+            Some(Err(e)) => {
+                eprintln!("decode-probe: --watch-display takes seconds: {e}");
+                std::process::exit(2);
+            }
+        };
+        match watch::run(Duration::from_secs(seconds)) {
+            Ok(lines) => println!("{}", lines.join("\n")),
+            Err(e) => {
+                eprintln!("decode-probe: {e}");
+                std::process::exit(1);
+            }
         }
         return;
     }

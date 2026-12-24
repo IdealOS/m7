@@ -131,6 +131,8 @@ measured. The remaining work and risk is in the compositor (steps 2 to 4).
    still ARGB frame with a hole and the background under it. Record commit
    times, missed vblanks, underruns at 3440x1440, and the largest buffer a
    TEST_ONLY commit accepts. This decides whether to go on.
+   (The kernel never logs these on the Pi 4: `decode-probe --watch-display` reads the
+   display's own flag instead, and someone should watch the monitor. #1312.)
 2. **Scene side:** `canvas_plane::take(list)`, modelled on
    `overlay::take_window`. It picks the canvas and its hole, and leaves the hole
    transparent in the frame.

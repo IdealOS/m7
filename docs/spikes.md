@@ -1448,19 +1448,27 @@ ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.
 **Question.** H.265 has a decoder of its own on the Pi 4 (`rpi-hevc-dec`, `/dev/video19`),
 which writes only column-tiled frames. Do the display and the GPU take them, 10-bit too?
 
-**Answer: the display planes take them all; the GPU can draw them, but 10-bit full screen
-is too slow.** The probe has the decoder allocate its own buffers, paints colour bars in
+**Correction (2026-12-23, #1312): 4K wasn't shown to work on a plane.** With a 4K film
+shrunk into a window, the whole monitor went black while the sound played. Three things
+hid it here: nobody watched the monitor, the screen was read back through the display's
+writeback, which has no monitor to keep up with, and the "underruns" came from the
+kernel's `hvs_underrun`, which this kernel never adds to. So the plane results below say
+only that the driver took the frames and the colours are right. The compositor now
+estimates the load first (`plane_load.rs`) and draws on the GPU what's too much.
+
+**Answer: the display's driver takes them all on its planes, though 4K is too much for
+the display to shrink; the GPU can draw them, but 10-bit full screen is too slow.** The probe has the decoder allocate its own buffers, paints colour bars in
 them, flips between 8 of them on an overlay plane 180 times, reads the screen back to
 check the colours, and times the GPU drawing one. Nothing is decoded yet.
 
 On the Pi (kernel 6.18.65, 2560x1440 of a 60 Hz display; a window is 1100x619):
 
-| Frames | Buffer | Plane, either size | GPU, window | GPU, full screen | GPU import |
+| Frames | Buffer | Plane, flips (not what the monitor showed) | GPU, window | GPU, full screen | GPU import |
 | --- | --- | --- | --- | --- | --- |
-| 1080p 8-bit | 3.1 MB | 60 a second, no underruns | 3.5 ms | 14.8 ms | 2.3 to 4.3 ms |
-| 1080p 10-bit | 4.2 MB | 60 a second, no underruns | 10.6 ms | 50.2 ms | 2.7 to 2.8 ms |
-| 4K 8-bit | 12.4 MB | 60 a second, no underruns | 4.2 ms | 15.7 ms | 4.1 to 8.1 ms |
-| 4K 10-bit | 16.6 MB | 60 a second, no underruns | 12.0 ms | 51.7 ms | 5.3 to 9.9 ms |
+| 1080p 8-bit | 3.1 MB | 60 a second | 3.5 ms | 14.8 ms | 2.3 to 4.3 ms |
+| 1080p 10-bit | 4.2 MB | 60 a second | 10.6 ms | 50.2 ms | 2.7 to 2.8 ms |
+| 4K 8-bit | 12.4 MB | 60 a second | 4.2 ms | 15.7 ms | 4.1 to 8.1 ms |
+| 4K 10-bit | 16.6 MB | 60 a second | 12.0 ms | 51.7 ms | 5.3 to 9.9 ms |
 
 GPU times are medians; the 99th percentile is within 1 ms. Bars came back at most 2 of
 255 off on the plane and 1 on the GPU.
@@ -1478,7 +1486,8 @@ The driver's `bytesperline` is a column's rows, not a pitch.
 
 **What it means for the player:**
 
-- Video on its plane is fine at any size and depth. Drawn (Night Shift, colour
+- Video on its plane is cheapest where the display keeps up with it: 1080p, unless
+  it's made very small, but not 4K in a window (#1312). Drawn (Night Shift, colour
   correction), 10-bit needs a smaller target scaled up, or a faster shader.
 - 8 buffers of 4K 10-bit take 133 MB of CMA. With the desktop up about 180 to 230 MB of
   the 512 is free.
@@ -1506,7 +1515,8 @@ reuses them, and the same clip ran 51 times without trouble. Use
 `decode-probe --guard COMMAND…` for anything that may hang: it has the hardware watchdog
 reboot the Pi.
 
-**On screen.** Videos, playing 24 pictures a second in its window, as a share of one core
+**On screen.** (Measured by logs and screenshots; nobody watched the monitor, and 4K on
+its plane turns it black in a window, #1312.) Videos, playing 24 pictures a second in its window, as a share of one core
 over 8 to 10 s, one run each. On its plane the decoder's picture goes straight to the
 display; with Night Shift on, the GPU draws it.
 
@@ -1519,7 +1529,7 @@ display; with Night Shift on, the GPU draws it.
 | 4K H.265 10-bit | 38% | 22% | 29% | 47% |
 
 videod skipped no pictures in any of these. Maximized on the 3440x1440 display, video on
-its plane is as smooth, but with Night Shift the compositor draws only 11 to 12 frames a
+its plane flips as often (4K there hasn't been watched), but with Night Shift the compositor draws only 11 to 12 frames a
 second, 8-bit or 10-bit, so about half the pictures aren't seen. (videod doesn't count
 those: it had sent them.) H.264 is drawn as slowly, and falls seconds behind its sound as
 well, since it has fewer buffers (#1228).
@@ -1534,6 +1544,32 @@ Posters work, and videod stopped by session while playing comes back with nothin
 by the kernel.
 
 The first 60 pictures of the 1080p and 4K clips, 8-bit and 10-bit, match ffmpeg's exactly.
+
+**What the display keeps up with (#1312).** An estimate from vc4's own rules, not a
+measurement (`crates/compositor/src/plane_load.rs`). The display reads the whole picture
+for every refresh, so one shrunk to a third of its height costs three lines for each on
+screen. On the 3440x1440 display, over the desktop's two planes, of a clock of 314 MHz
+(a plane comes on below 90% of it, and stays up to all of it):
+
+| Video | 491 rows high | 720 | 1080 | as tall as the screen |
+| --- | --- | --- | --- | --- |
+| 1920x1080 | 232 MHz | 203 | 194 | 228 |
+| 3840x1714 | 538: too much | 396: too much | 319: too much | 299: only if it's on already |
+| 3840x2160 | 654: too much | 475: too much | 347: too much | 313: only if it's on already |
+
+314 MHz is what the driver asks the firmware for at least; the clock can go up to 500 or
+more, but nothing asks it to for this. So 4K near full height may work in fact.
+`compositor --plane-limit MHZ` moves the limit to find out, with someone watching.
+
+What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
+second in a window. Cheaper ways looked at, none built:
+
+- **The GPU shrinks each picture once, into a buffer the plane shows.** The probe's times
+  (12 ms to draw, 5 to 10 to import) would leave room for 24 a second, if redrawing the
+  desktop's frame around the video is what costs the rest. That needs timing on the Pi.
+- **The ISP shrinks it.** Its driver reads the decoder's 8-bit columns but not 10-bit ones.
+- **Taking the background off its plane** saves about 46 MHz: not enough in a window.
+- **Skipping every other line** by doubling the pitch can't be done with columns.
 
 **A kernel warning.** Closing a 4K video logged this, once for each picture still queued
 with the decoder:
