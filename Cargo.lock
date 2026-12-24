@@ -239,6 +239,7 @@ dependencies = [
  "btd",
  "bus-client",
  "busd",
+ "chatd-dummy",
  "compositor",
  "db",
  "dbd",
@@ -979,6 +980,22 @@ dependencies = [
  "chacha20",
  "cipher",
  "poly1305",
+]
+
+[[package]]
+name = "chatd-dummy"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "simplehtml",
+ "tokio",
 ]
 
 [[package]]
@@ -7628,7 +7645,7 @@ dependencies = [
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=7ca180f6caa0d86067b11fe425a97bf49871e206#7ca180f6caa0d86067b11fe425a97bf49871e206"
+source = "git+https://github.com/IdealOS/simplehtml?rev=a84c459a452139727840aef7108e0fa23d871d21#a84c459a452139727840aef7108e0fa23d871d21"
 dependencies = [
  "html5ever",
  "rustc-hash 2.1.3",
@@ -7641,7 +7658,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=7ca180f6caa0d86067b11fe425a97bf49871e206#7ca180f6caa0d86067b11fe425a97bf49871e206"
+source = "git+https://github.com/IdealOS/simplehtml?rev=a84c459a452139727840aef7108e0fa23d871d21#a84c459a452139727840aef7108e0fa23d871d21"
 dependencies = [
  "simplehtml",
 ]
@@ -7649,7 +7666,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-paint"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=7ca180f6caa0d86067b11fe425a97bf49871e206#7ca180f6caa0d86067b11fe425a97bf49871e206"
+source = "git+https://github.com/IdealOS/simplehtml?rev=a84c459a452139727840aef7108e0fa23d871d21#a84c459a452139727840aef7108e0fa23d871d21"
 dependencies = [
  "cosmic-text",
  "png",
@@ -10072,6 +10089,7 @@ dependencies = [
  "dbd",
  "encoding_rs",
  "fetch",
+ "libc",
  "log",
  "png",
  "protocol",

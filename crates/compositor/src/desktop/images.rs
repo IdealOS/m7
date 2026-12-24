@@ -422,6 +422,11 @@ impl Desktop {
         if dropped {
             let images = &self.images;
             self.blob_ok.retain(|(_, h)| images.contains_key(h));
+            // A tinted copy (a mask's) holds the picture it was made from:
+            // it goes with it, or the picture's pixels would stay.
+            self.tinted.retain(|name, _| {
+                crate::image::tint_of(name).is_some_and(|(blob, _)| images.contains_key(blob))
+            });
             crate::image::release_freed();
         }
         dropped

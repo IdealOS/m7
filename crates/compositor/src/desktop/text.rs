@@ -1,6 +1,7 @@
 //! Text fields and areas: editing, undo, the caret, and their keys.
 
 use super::actions::By;
+use super::readtext::{line_around, word_around};
 use super::*;
 use crate::syntax::Syntax;
 use protocol::keymap::Standard;
@@ -76,20 +77,91 @@ impl Desktop {
     }
 
     /// A press in text widget `node`, which is at `rect`: it takes the focus,
-    /// with its caret where the press was.
-    pub(super) fn press_text(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) {
+    /// with its caret where the press was. A double click selects the word there,
+    /// and a triple click all of a field, or the paragraph in an area. Returns
+    /// what a drag from here selects by, and what it starts with.
+    pub(super) fn press_text(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) -> (Unit, (usize, usize)) {
+        let unit = self.click_unit(node, x, y);
         // Where that is, before focusing: focusing a field puts its caret at the
         // end and scrolls there, which in a long text would move what was
         // clicked on.
-        let at = self.index_at(node, rect, x, y);
+        let (from, to) = self.text_unit_at(node, rect, x, y, unit);
         let mut e = Edit::new(&self.text_value(node));
-        e.move_caret(Move::To(at), false);
+        e.select_range(from, to);
         self.edits.insert(node, e);
         self.set_focus(Some(node));
         self.edit(node, |e| {
-            e.move_caret(Move::To(at), false);
+            e.select_range(from, to);
             None
         });
+        (unit, (from, to))
+    }
+
+    /// The pointer moved to (`x`, `y`) while selecting in text widget `node`,
+    /// at `rect`, by `unit`, from `origin`.
+    pub(super) fn drag_text(
+        &mut self,
+        node: NodeId,
+        rect: Rect,
+        x: f32,
+        y: f32,
+        unit: Unit,
+        origin: (usize, usize),
+    ) {
+        let (a, b) = self.text_unit_at(node, rect, x, y, unit);
+        self.edit(node, |e| {
+            match unit {
+                Unit::Char => e.move_caret(Move::To(a), true),
+                _ if a < origin.0 => e.select_range(origin.1, a),
+                _ => e.select_range(origin.0, b.max(origin.1)),
+            }
+            None
+        });
+    }
+
+    /// The `unit` of text widget `node`'s text at (`x`, `y`), as a character
+    /// range: the place between two characters nearest there (an empty range),
+    /// the word there, or its paragraph. A field is one paragraph, and a secret
+    /// one is one word too, so as not to show where its words are.
+    fn text_unit_at(&mut self, node: NodeId, rect: Rect, x: f32, y: f32, unit: Unit) -> (usize, usize) {
+        let at = self.index_at(node, rect, x, y);
+        if unit == Unit::Char {
+            return (at, at);
+        }
+        let text: Vec<char> = self.text_value(node).chars().collect();
+        let secret = self.prop(node, "secret").and_then(Value::as_bool) == Some(true);
+        if secret || (unit == Unit::Paragraph && self.kind(node) == Some(NodeKind::TextField)) {
+            return (0, text.len());
+        }
+        // The character under the pointer, which is the one before the nearest
+        // place when that's on the character's far side.
+        let on = if unit == Unit::Word && self.before_index(node, rect, x, y, at) {
+            at.saturating_sub(1)
+        } else {
+            at
+        };
+        let (start, end) = line_around(&text, on);
+        if unit == Unit::Paragraph {
+            return (start, end);
+        }
+        let (a, b) = word_around(&text[start..end], on - start);
+        (start + a, start + b)
+    }
+
+    /// Whether (`x`, `y`) in text widget `node`, at `rect`, comes before where
+    /// character `index` is drawn: left of it, or on a row above.
+    fn before_index(&mut self, node: NodeId, rect: Rect, x: f32, y: f32, index: usize) -> bool {
+        let text = self.shown_text(node, &self.text_value(node));
+        let font = self.font_of(node);
+        let multiline = self.kind(node) == Some(NodeKind::TextArea);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = multiline.then_some((rect.w - pad_l - pad_r).max(1.0));
+        let p = &self.scene.node(node).expect("exists").props;
+        let (scroll_x, scroll_y) = (num(p, "_scroll_x", 0.0), num(p, "_scroll", 0.0));
+        let (cx, cy, _) = self.layout.caret_at(node, &text, &font, width, index);
+        // In the padding above or left of the text is on its first row or character.
+        let row_above = multiline && (y - (rect.y + 6.0 - scroll_y)).max(0.0) < cy;
+        row_above || (x - (rect.x + pad_l) + scroll_x).max(0.0) < cx
     }
 
     /// Whether a press on text field `node` drags its number (see `scrub`):

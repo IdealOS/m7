@@ -6,7 +6,10 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::{Error, Handshake, Identity, Link, Peer, Reply, Request, SILENCE};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::{Error, Handshake, Identity, Link, Peer, Reply, SILENCE, messages};
 
 /// How long connecting, and each step of the handshake, may take.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -57,7 +60,9 @@ fn refused(e: Error) -> io::Error {
 }
 
 impl Speaker {
-    pub fn send(&self, request: &Request) -> io::Result<()> {
+    /// Send a [`crate::Request`], or once it said it's here for that, a
+    /// [`crate::messages::Request`].
+    pub fn send(&self, request: &impl Serialize) -> io::Result<()> {
         // Held while writing, so frames go out in the order they were sealed.
         let mut link = self.link.lock().unwrap();
         let frame = link.seal(request).map_err(io::Error::other)?;
@@ -72,8 +77,22 @@ impl Speaker {
 
 impl Listener {
     /// The next thing the other computer says. Fails once it's gone, or silent for
-    /// [`SILENCE`]: send [`Request::Ping`] so that it isn't.
+    /// [`SILENCE`]: send [`crate::Request::Ping`] so that it isn't.
     pub fn hear(&mut self) -> io::Result<Reply> {
+        self.hear_any()
+    }
+
+    /// [`Listener::hear`], for a connection that's here for messages.
+    pub fn hear_messages(&mut self) -> io::Result<messages::Reply> {
+        self.hear_any()
+    }
+
+    /// Have it wait this long rather than [`SILENCE`], for an answer that takes work.
+    pub fn wait_up_to(&self, time: Duration) -> io::Result<()> {
+        self.socket.set_read_timeout(Some(time))
+    }
+
+    fn hear_any<T: DeserializeOwned>(&mut self) -> io::Result<T> {
         let frame = read_frame(&mut &*self.socket)?;
         self.link.lock().unwrap().open(&frame).map_err(io::Error::other)
     }

@@ -355,7 +355,9 @@ impl Drawer<'_> {
                     }
                     link(*node, *clip, seen[seen.len() - 1]);
                 }
-                Paint::Background { clip, rect, radius, repeat, node, opacity } if on(clip) => {
+                // A mask's picture (an icon) prints in its own colours, not
+                // the box's: nearly always black, as on paper it should be.
+                Paint::Background { clip, rect, radius, repeat, node, opacity, tint: _ } if on(clip) => {
                     let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, radius)) else {
                         continue;
                     };

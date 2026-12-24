@@ -7,6 +7,7 @@
 #
 # On its own it runs a private desktop under session, as the device does: its own
 # busd, permd, dbd, audiod, maild (with a pretend Gmail account, maild --fake),
+# chatd-dummy (made-up friends to chat with),
 # pdfd, feedd, devd (the Inspector's Save) and the compositor, with data in target/hosted, so services on the default bus
 # aren't touched. Every app in apps/ is installed, so the top bar's app menu lists
 # them all and launches the one chosen; the APPs named start with the desktop
@@ -68,7 +69,7 @@ else
 	APPS="${*:-music gallery}"
 fi
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p weatherd -p zimd -p weblited -p speechd -p synthd -p schedd -p remoted -p computersd -p modeld -p secretsd -p sociald -p fetch -p btd -p pdfd -p printd -p devd -p compositor -p app-host -p osctl -p importd \
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p chatd-dummy -p feedd -p weatherd -p zimd -p weblited -p speechd -p synthd -p schedd -p remoted -p computersd -p modeld -p secretsd -p sociald -p fetch -p btd -p pdfd -p printd -p devd -p compositor -p app-host -p osctl -p importd \
 	${demo:+-p demo-content}
 # modeld's language model (chat) opens libidealos-llm, built here over Homebrew's
 # llama.cpp (brew install llama.cpp) when it's there; without it chat says there's
@@ -181,6 +182,9 @@ if ! serves audio; then
 fi
 if ! serves mail; then
 	"$BIN/maild" 2>maild.log &
+fi
+if ! serves chat; then
+	"$BIN/chatd-dummy" 2>chatd-dummy.log &
 fi
 if ! serves feed; then
 	"$BIN/feedd" 2>feedd.log &

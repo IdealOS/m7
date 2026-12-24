@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dragBench, htmlBench, latency, memory, processName, quadShaders, scrollBench, servoBench, slowFrames, stepsToScreen } from "./pi-metrics.ts";
+import { dragBench, htmlBench, latency, memory, processName, quadShaders, scrollBench, servoBench, slowFrames, stepsToScreen, webLite } from "./pi-metrics.ts";
 
 // Trimmed from real reports on the Pi 4.
 const DRAG = `# Run 1 of 2
@@ -247,4 +247,38 @@ test("slowFrames: those since the last night", () => {
   assert.deepEqual(slowFrames(`since 2026-12-23T11:30:00Z\n${log}`), { "pi.used.slow_frames": 2, "pi.used.slow_frame_worst_ms": 74 });
   assert.deepEqual(slowFrames("since 0\n"), { "pi.used.slow_frames": 0, "pi.used.slow_frame_worst_ms": 0 });
   assert.deepEqual(slowFrames(""), {});
+});
+
+test("web lite: its processes with a page open, and what the compositor grew by", () => {
+  const report = [
+    "# Web Lite showing https://en.wikipedia.org/w/index.php?title=Raspberry_Pi&oldid=1392521656",
+    "S shown 7",
+    "KIB app 41200",
+    "KIB weblited 9800",
+    "KIB weblited_before 6100",
+    "KIB worker 0",
+    "KIB compositor 212000",
+    "KIB compositor_before 180500",
+    "KIB compositor_closed 200500",
+    "KIB weblited_closed 9800",
+    "Saved image/output/reports/weblite.txt",
+  ].join("\n");
+  assert.deepEqual(webLite(report), {
+    "pi.weblite.app_kib": 41200,
+    "pi.weblite.weblited_kib": 9800,
+    "pi.weblite.worker_kib": 0,
+    "pi.weblite.compositor_grew_kib": 31500,
+    "pi.weblite.total_kib": 82500,
+    "pi.weblite.compositor_kept_kib": 20000,
+    "pi.weblite.shown_s": 7,
+  });
+  // The compositor gave memory back meanwhile: no growth, not a negative one.
+  assert.equal(webLite(report.replace("compositor 212000", "compositor 170000"))["pi.weblite.compositor_grew_kib"], 0);
+});
+
+test("web lite: a run that failed adds nothing", () => {
+  assert.deepEqual(webLite(""), {});
+  assert.deepEqual(webLite("# Web Lite showing https://x.example/\npi-weblite: the page didn't finish loading\n"), {});
+  // The app never started.
+  assert.deepEqual(webLite("KIB app 0\nKIB weblited 9\nKIB worker 0\nKIB compositor 5\nKIB compositor_before 5\n"), {});
 });

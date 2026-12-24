@@ -27,6 +27,43 @@ pub fn release_freed() {
     }
 }
 
+/// What follows a blob's hash in the name of a tinted copy of it.
+const TINT_MARK: &str = "#tint=";
+/// The largest picture, in pixels, a tinted copy is made of: masks are icons.
+pub const MAX_TINTED: u32 = 512 * 512;
+
+/// The name of blob `blob`'s picture drawn all in `tint`, as opaque as the
+/// picture is at each point (a CSS mask): a picture of its own to whatever
+/// keeps pictures by name, made from the blob's with [`tinted`].
+pub fn tinted_blob(blob: &str, tint: [u8; 4]) -> String {
+    let [r, g, b, a] = tint;
+    format!("{blob}{TINT_MARK}{r:02x}{g:02x}{b:02x}{a:02x}")
+}
+
+/// The blob and the tint a [`tinted_blob`] name is made of.
+pub fn tint_of(name: &str) -> Option<(&str, [u8; 4])> {
+    let (blob, hex) = name.split_once(TINT_MARK)?;
+    let c = u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 8)?;
+    Some((blob, c.to_be_bytes()))
+}
+
+/// `image` with every pixel `tint`'s colour, as opaque as it was (times the
+/// tint's own alpha). None for one too big to be an icon.
+pub fn tinted(image: &Image, tint: [u8; 4]) -> Option<Image> {
+    if image.width.saturating_mul(image.height) > MAX_TINTED {
+        return None;
+    }
+    let [r, g, b, a] = tint;
+    let rgba = image
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [r, g, b, (u16::from(p[3]) * u16::from(a) / 255) as u8])
+        .collect();
+    Some(Image { width: image.width, height: image.height, rgba })
+}
+
 /// Largest image side the compositor shows.
 pub const MAX_SIDE: u32 = 4096;
 /// Largest blob it reads as an image.
@@ -453,5 +490,34 @@ mod tests {
         assert!(decode(&COLOR[..COLOR.len() / 2]).is_err(), "a cut-off JPEG");
         assert!(decode(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]).is_err());
         assert!(decode(b"").is_err());
+    }
+}
+
+#[cfg(test)]
+mod tint_tests {
+    use super::*;
+
+    #[test]
+    fn a_tinted_copy_has_a_name_of_its_own_that_says_what_its_made_of() {
+        let name = tinted_blob("abc123", [0x33, 0x66, 0xcc, 0xff]);
+        assert_eq!(name, "abc123#tint=3366ccff");
+        assert_eq!(tint_of(&name), Some(("abc123", [0x33, 0x66, 0xcc, 0xff])));
+        assert_eq!(tint_of("abc123"), None, "a plain blob");
+        assert_eq!(tint_of("abc123#tint=zz"), None);
+        assert_ne!(name, tinted_blob("abc123", [0, 0, 0, 0xff]), "another colour, another picture");
+    }
+
+    #[test]
+    fn a_tinted_copy_is_all_one_colour_as_opaque_as_the_picture_was() {
+        // Red, half see-through green, and nothing.
+        let mask = Image { width: 3, height: 1, rgba: vec![255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0] };
+        let blue = tinted(&mask, [0x33, 0x66, 0xcc, 255]).unwrap();
+        assert_eq!((blue.width, blue.height), (3, 1));
+        assert_eq!(blue.rgba, [0x33, 0x66, 0xcc, 255, 0x33, 0x66, 0xcc, 128, 0x33, 0x66, 0xcc, 0]);
+        // A see-through tint fades it all.
+        assert_eq!(tinted(&mask, [0, 0, 0, 128]).unwrap().rgba[3..8], [128, 0, 0, 0, 64]);
+        // Too big to be an icon.
+        let big = Image { width: 1024, height: 1024, rgba: Vec::new() };
+        assert_eq!(tinted(&big, [0, 0, 0, 255]), None);
     }
 }
