@@ -71,9 +71,14 @@ Beyond the benches and `V3D_DEBUG=shaderdb`:
   `/sys/kernel/debug/`. They count traffic from V3D, the HVS and the ISP, which
   tells you whether a scene is limited by memory bandwidth rather than shader
   time.
-- **GPU idle (runtime PM).** Since 6.18, v3d turns its clock off after 50 ms of
-  idle. The first frame after a pause pays a short wake-up cost, so time
-  first frames apart from steady-state frames.
+- **GPU idle (runtime PM).** Since 6.18, v3d powers the GPU off after 50 ms of
+  idle, and turning it on takes 13 to 23 ms (median 16): about six messages to
+  the firmware about its clock, at 2 to 2.5 ms each, sometimes queued behind a
+  CPU speed change. The compositor keeps it on while the display is on
+  (`backend/kms/gpu_power.rs`, #1238). A bench run without the compositor, or on
+  an older one, still pays it in the first frame after a pause, so time those
+  apart. `cat /sys/bus/platform/drivers/v3d/*/power/runtime_status` says whether
+  it's on, and the `rpm` trace events time each wake.
 
 ## Part A: runs with what exists today
 

@@ -47,7 +47,8 @@
 //!
 //! While the desktop sleeps ([`crate::sleep`]) the display is turned off, and over
 //! HDMI-CEC the TV is sent to standby, then turned back on when it wakes ([`cec`];
-//! `--cec off` leaves the TV alone).
+//! `--cec off` leaves the TV alone). While it's awake the GPU stays on too, so no frame
+//! waits for it to power up ([`gpu_power`]).
 //!
 //! [`display`] is shared with `spikes/kms-probe`, which measures the same path, and
 //! [`share`] with `spikes/share-probe`.
@@ -64,6 +65,9 @@ mod console;
 pub mod display;
 /// The frame on an overlay plane, the background on the primary under it (#108).
 mod frame_plane;
+/// Keeping the GPU awake while the display is on (#1238).
+#[cfg(any(target_os = "linux", test))]
+mod gpu_power;
 #[cfg(target_os = "linux")]
 pub mod input;
 #[cfg(target_os = "linux")]
