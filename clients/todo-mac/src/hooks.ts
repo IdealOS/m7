@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { AREA, PROJECT, TODO, areaOf, projectOf, todoOf } from "../../../apps/todo/src/todo.ts";
 import type { Area, Project, Todo } from "../../../apps/todo/src/todo.ts";
+import { deviceName } from "./device.ts";
 import type { Backend, Patch, SyncStatus } from "./backend.ts";
 import type { Doc } from "./sdk-types.ts";
 
@@ -64,6 +65,22 @@ export function useTodos(backend: Backend): TodoState {
   };
 }
 
+/** The document types the app syncs; none until it has said. */
+export function useTypes(backend: Backend): string[] {
+  const [types, setTypes] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    backend.types().then(
+      (t) => live && setTypes(t),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [backend]);
+  return types;
+}
+
 export function useSyncStatus(backend: Backend): SyncStatus | null {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   useEffect(() => {
@@ -93,7 +110,7 @@ export function since(ms: number, now: number): string {
 
 /** Sync's status in a line. */
 export function syncLine(s: SyncStatus, now: number): string {
-  if (!s.joined) return "Not syncing: this Mac hasn't joined your vault.";
+  if (!s.joined) return `Not syncing: this ${deviceName()} hasn't joined your vault.`;
   if (s.busy) return "Syncing…";
   if (s.error) return `Sync failed: ${s.error}`;
   if (!s.last) return "Waiting to sync…";

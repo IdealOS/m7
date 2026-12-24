@@ -44,12 +44,18 @@
 //! compositor --backend kms --video-plane off
 //!                                    # draw videos on the GPU, never on an overlay
 //!                                    # plane ("on", the default, when nothing covers one)
+//! compositor --backend kms --plane-limit 600
+//!                                    # let the planes take 600 MHz of the display
+//!                                    # controller's clock (what the mode is sure of,
+//!                                    # by default): too much turns the monitor black,
+//!                                    # so only with someone watching it
 //! compositor --backend kms --overlay-windows off
 //!                                    # draw the window being dragged, or one opening
 //!                                    # or closing, on the GPU, never on an overlay
 //!                                    # plane ("on", the default, while nothing
 //!                                    # covers it)
 //! compositor --backend kms --canvas-plane off
+//! compositor --backend kms --scroll-plane on
 //!                                    # draw a canvas with many children on the GPU,
 //!                                    # never on an overlay plane ("on", the default)
 //! compositor --buffered on           # draw each window into a buffer of its own and
@@ -183,11 +189,22 @@ fn main() -> ExitCode {
                     _ => usage("--overlay-windows is on or off"),
                 }
             }
+            "--plane-limit" => match value("--plane-limit").parse::<f64>() {
+                Ok(mhz) if mhz > 0.0 => opts.plane_limit = Some(mhz * 1e6),
+                _ => usage("--plane-limit is a clock in MHz"),
+            },
             "--canvas-plane" => {
                 opts.canvas_plane = match value("--canvas-plane").as_str() {
                     "on" => true,
                     "off" => false,
                     _ => usage("--canvas-plane is on or off"),
+                }
+            }
+            "--scroll-plane" => {
+                opts.scroll_plane = match value("--scroll-plane").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--scroll-plane is on or off"),
                 }
             }
             "--buffered" => {
@@ -502,7 +519,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--overlay-windows on|off] [--canvas-plane on|off] [--gpu-overlap on|off] [--late-input on|off] [--background-plane on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--plane-limit MHZ] [--overlay-windows on|off] [--canvas-plane on|off] [--scroll-plane on|off] [--gpu-overlap on|off] [--late-input on|off] [--background-plane on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

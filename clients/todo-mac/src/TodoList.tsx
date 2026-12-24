@@ -16,12 +16,15 @@ interface Props {
   onDone(t: Todo, done: boolean): void;
 }
 
-const key = (r: Row) =>
+/** The rows this app shows: it has no calendar, so never an event's. */
+type ShownRow = Exclude<Row, { kind: "event" }>;
+
+const key = (r: ShownRow) =>
   r.kind === "todo" ? r.todo.id : r.kind === "project" ? `project:${r.project.id}` : `day:${r.key}`;
 
 /** The view's rows: to-dos with a box to tick, a project to open, or a day's heading. */
 export function TodoList({ view, title, todos, projects, today, selected, onSelect, onOpenProject, onDone }: Props) {
-  const rows = rowsFor(view, todos, projects, today);
+  const rows = rowsFor(view, todos, projects, today).filter((r): r is ShownRow => r.kind !== "event");
   const headings = rows.filter((r) => r.kind === "heading").map(key);
   const select = (s: Selection) => {
     const k = s === "all" ? null : ([...s][0] ?? null);

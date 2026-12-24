@@ -1,22 +1,51 @@
-//! IdealOS To-Do for the Mac: a Tauri window over [`core::Core`], which keeps the
-//! to-dos in an IdealOS database and syncs them through the vault's backup server
-//! (`docs/todo-sync-proposal.md`, phase 4).
+//! Ideal OS Companion: a Tauri window over [`core::Core`], which keeps the to-dos
+//! and notes in an IdealOS database and syncs them through the vault's backup
+//! server (`docs/companion-app.md`).
 //!
 //! The window calls the commands below. A thread syncs every [`SYNC_EVERY`], and
 //! [`SETTLE`] after a change made here; it tells the window `sync-status` after
 //! each round, and `docs-changed` when one brought changes in.
+//!
+//! On a Mac, [`control`] lends the mouse and keyboard to a device.
+//!
+//! Files dropped on the window or the Dock icon, or picked, are sent to the device
+//! ([`send`]). Only this side sees where they are: the window can't name a file to send.
+//! It's told `files-dragged` as some are dragged over it or added, and `sending-changed` when the
+//! files on their way change.
+//!
+//! The library's commands run off the main thread, as a download or a query may take a
+//! while. Its pictures come through the `library:` scheme, which serves nothing but
+//! blobs, named by their hashes, that are pictures.
 
+pub mod cache;
+#[cfg(target_os = "macos")]
+pub mod control;
 pub mod core;
+pub mod library;
+pub mod media;
+pub mod send;
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use protocol::db::Doc;
+use protocol::db::{Doc, SqlResult};
 use serde_json::{Map, Value};
+use tauri::http::{Method, Request, Response, StatusCode, header};
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
+use tauri::{DragDropEvent, WindowEvent};
 
-use crate::core::{Core, Keychain, Status};
+use crate::cache::{CACHE_BYTES, Want};
+#[cfg(target_os = "macos")]
+use crate::control::mac::{HandsOff, Mac};
+#[cfg(target_os = "macos")]
+use crate::control::{Change, Control, ControlStatus, Hands};
+use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
+use crate::library::{Kind, Next, Page, ViewInfo};
+use crate::send::Outbox;
 
 /// How often it syncs.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
@@ -56,6 +85,26 @@ fn docs(core: State<Arc<Core>>) -> Result<Vec<Doc>, String> {
     core.docs()
 }
 
+/// The document types this build syncs: the window has no notes without theirs.
+#[tauri::command]
+fn types() -> &'static [&'static str] {
+    core::TYPES
+}
+
+#[tauri::command]
+fn notes(core: State<Arc<Core>>) -> Result<Vec<Doc>, String> {
+    core.notes()
+}
+
+#[tauri::command]
+fn splice(core: State<Arc<Core>>, kick: State<Kick>, edit: Splice) -> Result<Spliced, String> {
+    let done = core.splice(&edit)?;
+    if done.applied {
+        kick.send();
+    }
+    Ok(done)
+}
+
 #[tauri::command]
 fn create(
     core: State<Arc<Core>>,
@@ -92,6 +141,221 @@ fn sync_now(kick: State<Kick>) {
     kick.send();
 }
 
+/// Run `f` where it may take its time.
+async fn aside<T: Send + 'static>(
+    core: State<'_, Arc<Core>>,
+    f: impl FnOnce(&Core) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || f(&core)).await.map_err(|e| e.to_string())?
+}
+
+/// The library's documents of `kind`, a page at a time; with `within`, an album's photos
+/// or a playlist's songs.
+#[tauri::command]
+async fn library(
+    core: State<'_, Arc<Core>>,
+    kind: Kind,
+    within: Option<String>,
+    next: Option<Next>,
+) -> Result<Page, String> {
+    aside(core, move |c| c.library(kind, within.as_deref(), &next.unwrap_or_default())).await
+}
+
+#[tauri::command]
+async fn search_library(core: State<'_, Arc<Core>>, kind: Kind, text: String) -> Result<Vec<Doc>, String> {
+    aside(core, move |c| c.search_library(kind, &text)).await
+}
+
+/// One document, for a query's row.
+#[tauri::command]
+async fn library_doc(core: State<'_, Arc<Core>>, id: String) -> Result<Option<Doc>, String> {
+    aside(core, move |c| c.library_doc(&id)).await
+}
+
+#[tauri::command]
+async fn views(core: State<'_, Arc<Core>>) -> Result<Vec<ViewInfo>, String> {
+    aside(core, |c| c.views()).await
+}
+
+#[tauri::command]
+async fn query(core: State<'_, Arc<Core>>, sql: String) -> Result<SqlResult, String> {
+    aside(core, move |c| c.query(&sql)).await
+}
+
+/// How much of a document's file is here, as it downloads.
+#[derive(Clone, serde::Serialize)]
+struct FileProgress {
+    id: String,
+    done: u64,
+    total: u64,
+}
+
+fn telling(app: &AppHandle, id: &str) -> impl FnMut(u64, u64) + use<> {
+    let (app, id) = (app.clone(), id.to_owned());
+    move |done, total| {
+        let _ = app.emit("file-progress", FileProgress { id: id.clone(), done, total });
+    }
+}
+
+/// Download what the window shows of a photo, large.
+#[tauri::command]
+async fn fetch_picture(app: AppHandle, core: State<'_, Arc<Core>>, id: String) -> Result<(), String> {
+    aside(core, move |c| c.fetch_picture(&id, &mut telling(&app, &id))).await
+}
+
+/// Open a document's file in its Mac app, or show it in the Finder.
+#[tauri::command]
+async fn open_file(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    id: String,
+    in_finder: bool,
+) -> Result<(), String> {
+    aside(core, move |c| {
+        let path = c.file_to_open(&id, &mut telling(&app, &id))?;
+        // The path starts with a slash, so it can't be taken for an option.
+        let done = std::process::Command::new("/usr/bin/open")
+            .args(in_finder.then_some("-R"))
+            .arg(&path)
+            .output()
+            .map_err(|e| format!("Couldn't open the file: {e}"))?;
+        if done.status.success() {
+            return Ok(());
+        }
+        log::warn!("open: {}", String::from_utf8_lossy(&done.stderr));
+        let ext = path.extension().unwrap_or_default().to_string_lossy();
+        Err(format!("No app on this Mac opened it. It's a .{ext} file."))
+    })
+    .await
+}
+
+/// Sharing the mouse and keyboard with a device: how it stands. Only a Mac has these.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn control_status(control: State<Control>) -> ControlStatus {
+    control.status()
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn set_control(control: State<Control>, change: Change) -> Result<(), String> {
+    control.set(&change)
+}
+
+/// Show the user where macOS lets this app have the mouse and keyboard.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn ask_for_control(control: State<Control>) {
+    control.ask();
+}
+
+/// Lend the Mac's mouse and keyboard as the user left it, telling the window
+/// `control-status`.
+#[cfg(target_os = "macos")]
+fn start_control(app: &AppHandle, core: Arc<Core>) -> Control {
+    let (main, window) = (app.clone(), app.clone());
+    let hands: Box<dyn Hands> = match hands_off() {
+        true => Box::new(HandsOff),
+        false => Box::new(Mac::new(Box::new(move |f| {
+            let _ = main.run_on_main_thread(f);
+        }))),
+    };
+    Control::start(core, hands, Box::new(control::find), send::this_mac(), move |status| {
+        let _ = window.emit("control-status", status);
+    })
+}
+
+#[tauri::command]
+async fn sending(core: State<'_, Arc<Core>>) -> Result<Outbox, String> {
+    aside(core, |c| c.sending()).await
+}
+
+/// Stop sending a file, or put away one the device couldn't import.
+#[tauri::command]
+fn stop_sending(core: State<Arc<Core>>, kick: State<Kick>, id: String) -> Result<(), String> {
+    core.stop_sending(&id)?;
+    kick.send();
+    Ok(())
+}
+
+#[tauri::command]
+fn clear_refused(core: State<Arc<Core>>) {
+    core.clear_refused();
+}
+
+/// Ask which files to send, and send them.
+#[tauri::command]
+async fn pick_files(app: AppHandle) {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let every: Vec<&str> =
+            protocol::import::EXTENSIONS.iter().flat_map(|(_, all)| *all).copied().collect();
+        let (tx, rx) = mpsc::channel();
+        let asked = app.dialog().file().add_filter("Files your device imports", &every);
+        asked.pick_files(move |picked| drop(tx.send(picked)));
+        let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten()).await;
+        let picked = picked.ok().flatten().unwrap_or_default();
+        send_files(&app, picked.into_iter().filter_map(|p| p.into_path().ok()).collect());
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
+/// Files were added since the window last asked. It asks as it opens: files dropped on the
+/// Dock icon to start the app come before it hears `files-dragged`.
+#[derive(Default)]
+struct Added(AtomicBool);
+
+#[tauri::command]
+fn files_added(added: State<Added>) -> bool {
+    added.0.swap(false, Ordering::Relaxed)
+}
+
+/// Copy the files at `paths` into the outbox and send them, out of the way.
+#[cfg(desktop)]
+fn send_files(app: &AppHandle, paths: Vec<PathBuf>) {
+    if !paths.is_empty() {
+        app.state::<Added>().0.store(true, Ordering::Relaxed);
+    }
+    let _ = app.emit("files-dragged", if paths.is_empty() { "gone" } else { "added" });
+    if paths.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        app.state::<Arc<Core>>().send_files(&paths);
+        let _ = app.emit("sending-changed", ());
+        app.state::<Kick>().send();
+    });
+}
+
+/// Answer `library://localhost/HASH` with the picture.
+fn picture(core: &Core, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let refuse = |status: StatusCode| {
+        let answer = Response::builder().status(status).header(header::CACHE_CONTROL, "no-store");
+        answer.body(Vec::new()).expect("a response")
+    };
+    if request.method() != Method::GET {
+        return refuse(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let hash = request.uri().path().trim_start_matches('/');
+    match core.picture(hash, Want::Shown) {
+        Ok((mime, bytes)) => Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+            // A blob never changes.
+            .header(header::CACHE_CONTROL, "private, max-age=31536000, immutable")
+            .body(bytes)
+            .expect("a response"),
+        Err(e) => {
+            log::debug!("picture {hash}: {e}");
+            refuse(StatusCode::NOT_FOUND)
+        }
+    }
+}
+
 /// Sync every [`SYNC_EVERY`], and [`SETTLE`] after each kick, telling the window.
 fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
     loop {
@@ -109,32 +373,142 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
         }
         let _ = app.emit("sync-status", core.status());
         match core.sync() {
-            Ok(last) if last.changed > 0 => {
+            Ok(last) if last.changed > 0 || last.files > 0 => {
                 let _ = app.emit("docs-changed", ());
             }
             Ok(_) => {}
             Err(e) => log::warn!("sync: {e}"),
         }
         let _ = app.emit("sync-status", core.status());
+        if HAS_LIBRARY {
+            // Not in the way of the next round: a video may take minutes. Asked again by
+            // that round, an upload still going carries on alone.
+            let (app, core) = (app.clone(), core.clone());
+            std::thread::spawn(move || {
+                let _ = app.emit("sending-changed", ());
+                if let Err(e) = core.upload() {
+                    log::warn!("sending files: {e}");
+                }
+                let _ = app.emit("sending-changed", ());
+            });
+        }
     }
+}
+
+/// Whether an `http:` backup server is allowed: only in a debug build started with
+/// `IDEALOS_TODO_ALLOW_HTTP=1`, to try the app against `examples/test-vault.rs`.
+/// Release builds always refuse one.
+fn allow_http() -> bool {
+    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_ALLOW_HTTP").is_ok_and(|v| v == "1")
+}
+
+/// Leave the mouse and keyboard alone, and share nothing but the connection: only in a
+/// debug build started with `IDEALOS_TODO_HANDS_OFF=1`.
+#[cfg(target_os = "macos")]
+fn hands_off() -> bool {
+    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_HANDS_OFF").is_ok_and(|v| v == "1")
+}
+
+/// A folder to keep a throwaway database in, and no Keychain: only in a debug build
+/// started with `IDEALOS_TODO_DIR`, to try the app apart from your own data. The
+/// vault's keys are then in memory, so it forgets the vault when it quits.
+fn throwaway_dir() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var_os("IDEALOS_TODO_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init()).on_window_event(|window, event| {
+        let WindowEvent::DragDrop(event) = event else { return };
+        let app = window.app_handle();
+        match event {
+            DragDropEvent::Enter { .. } => drop(app.emit("files-dragged", "over")),
+            DragDropEvent::Drop { paths, .. } => send_files(app, paths.clone()),
+            DragDropEvent::Leave => drop(app.emit("files-dragged", "gone")),
+            _ => {}
+        }
+    });
+    // Dropped on the Dock icon to start the app: macOS tells of them before `setup`.
+    #[cfg(target_os = "macos")]
+    let mut early: Vec<PathBuf> = Vec::new();
+    builder
+        .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(picture(app.state::<Arc<Core>>().inner(), &request));
+            });
+        })
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
-            let core = Arc::new(Core::open(&dir, Box::new(Keychain), false)?);
+            let (dir, cache, secrets): (_, _, Box<dyn Secrets>) = match throwaway_dir() {
+                Some(dir) => (dir.clone(), dir.join("cache"), Box::new(MemorySecrets::default())),
+                None => (app.path().app_data_dir()?, app.path().app_cache_dir()?, Box::new(Keychain)),
+            };
+            let core =
+                Arc::new(Core::open(&dir, (&cache.join("library"), CACHE_BYTES), secrets, allow_http())?);
             let (tx, rx) = mpsc::channel();
             app.manage(core.clone());
+            app.manage(Added::default());
             app.manage(Kick(Mutex::new(tx.clone())));
+            #[cfg(target_os = "macos")]
+            app.manage(start_control(app.handle(), core.clone()));
             let handle = app.handle().clone();
             std::thread::spawn(move || syncing(handle, core, rx));
             // A round at start, to catch up.
             let _ = tx.send(());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, join, docs, create, update, delete, sync_now])
-        .run(tauri::generate_context!())
-        .expect("the To-Do app failed to start");
+        .invoke_handler(tauri::generate_handler![
+            status,
+            join,
+            types,
+            docs,
+            notes,
+            create,
+            update,
+            splice,
+            delete,
+            sync_now,
+            library,
+            search_library,
+            library_doc,
+            views,
+            query,
+            fetch_picture,
+            open_file,
+            #[cfg(target_os = "macos")]
+            control_status,
+            #[cfg(target_os = "macos")]
+            set_control,
+            #[cfg(target_os = "macos")]
+            ask_for_control,
+            sending,
+            stop_sending,
+            clear_refused,
+            pick_files,
+            files_added
+        ])
+        .build(tauri::generate_context!())
+        .expect("the Companion app failed to start")
+        .run(move |_app, _event| {
+            #[cfg(target_os = "macos")]
+            match _event {
+                // Dropped on the Dock icon.
+                tauri::RunEvent::Opened { urls } => {
+                    let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                    if _app.try_state::<Kick>().is_some() {
+                        send_files(_app, paths.collect());
+                    } else {
+                        early.extend(paths);
+                    }
+                }
+                tauri::RunEvent::Ready if !early.is_empty() => send_files(_app, std::mem::take(&mut early)),
+                tauri::RunEvent::Exit => _app.state::<Control>().stop(),
+                _ => {}
+            }
+        });
 }

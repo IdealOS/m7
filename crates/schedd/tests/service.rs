@@ -54,6 +54,20 @@ fn wakes_and_launches_apps() {
         tokio::task::spawn_local(schedd::serve(bus, store, config));
 
         let c = Client::connect(&socket).await.unwrap();
+        let list = async || {
+            let list = c.request(SERVICE, "list", json!({"as": APP})).await.unwrap();
+            let list: WakeupsResult = serde_json::from_value(list).unwrap();
+            list.wakeups.into_iter().map(|w| w.key).collect::<Vec<_>>()
+        };
+        // The next to come is first, and a cancelled one is gone. These are
+        // hours away, so that none comes due while they're looked at.
+        let now = schedd::now_ms();
+        c.request(SERVICE, "set", json!({"as": APP, "key": "alarm:2", "at": now + 7_200_000})).await.unwrap();
+        c.request(SERVICE, "set", json!({"as": APP, "key": "alarm:1", "at": now + 3_600_000})).await.unwrap();
+        assert_eq!(list().await, ["alarm:1", "alarm:2"]);
+        c.request(SERVICE, "cancel", json!({"as": APP, "key": "alarm:2"})).await.unwrap();
+        assert_eq!(list().await, ["alarm:1"]);
+
         let now = schedd::now_ms();
         c.request(
             SERVICE,
@@ -62,10 +76,6 @@ fn wakes_and_launches_apps() {
         )
         .await
         .unwrap();
-        c.request(SERVICE, "set", json!({"as": APP, "key": "alarm:1", "at": now + 3_600_000})).await.unwrap();
-        let list: WakeupsResult =
-            serde_json::from_value(c.request(SERVICE, "list", json!({"as": APP})).await.unwrap()).unwrap();
-        assert_eq!(list.wakeups.iter().map(|w| w.key.as_str()).collect::<Vec<_>>(), ["timer:1", "alarm:1"]);
 
         // Nobody's listening, so schedd starts the app...
         let app = tokio::time::timeout(Duration::from_secs(5), launched.recv()).await.unwrap().unwrap();
@@ -84,11 +94,7 @@ fn wakes_and_launches_apps() {
         assert_eq!(next_wakeup(&mut wakeups).await.key, "timer:2");
         assert!(launched.try_recv().is_err());
 
-        // A cancelled wakeup never comes; one in the past comes at once.
-        c.request(SERVICE, "set", json!({"as": APP, "key": "timer:3", "at": schedd::now_ms() + 100}))
-            .await
-            .unwrap();
-        c.request(SERVICE, "cancel", json!({"as": APP, "key": "timer:3"})).await.unwrap();
+        // One in the past comes at once.
         c.request(SERVICE, "set", json!({"as": APP, "key": "late", "at": 1000})).await.unwrap();
         assert_eq!(next_wakeup(&mut wakeups).await.key, "late");
 

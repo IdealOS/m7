@@ -18,11 +18,13 @@ use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use super::canvas_plane::{CanvasShow, Choice};
+use super::canvas_plane::CanvasShow;
 use super::plane::{self, Atomic};
 use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
 use crate::overlay::Placement;
+use crate::pictures::Choice;
+use crate::plane_load::{Load, Shown as Cost, Timing};
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
@@ -178,6 +180,19 @@ pub struct Display {
     /// commit took off screen is free once its event has come.
     flips_queued: u64,
     flips_done: u64,
+    /// The most the planes may take of the display controller's clock, instead of what
+    /// [`crate::plane_load`] works out for the mode.
+    plane_limit: Option<f64>,
+    /// Which planes were too much for it when last asked: said once, when it changes.
+    too_much: [bool; 3],
+}
+
+/// A plane over the desktop's, as asked of [`Display::keeps_up`].
+#[derive(Debug, Clone, Copy)]
+enum Over {
+    Video,
+    Window,
+    Canvas,
 }
 
 /// One KMS plane, from [`Display::planes`].
@@ -309,6 +324,8 @@ impl Display {
             atomic: None,
             flips_queued: 0,
             flips_done: 0,
+            plane_limit: None,
+            too_much: [false; 3],
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -989,14 +1006,62 @@ impl Display {
         (f64::from(mode.0) / f64::from(frame.0.max(1)), f64::from(mode.1) / f64::from(frame.1.max(1)))
     }
 
-    /// Whether `video` can go on the video plane: there is one, and the driver takes
-    /// the frame placed so (its scaler has limits). Asked once for each placement.
+    /// Set the most planes may take of the display controller's clock, in Hz
+    /// (`--plane-limit`), instead of what's worked out for the mode.
+    pub fn set_plane_limit(&mut self, limit: Option<f64>) {
+        self.plane_limit = limit;
+    }
+
+    /// Whether the display controller keeps up with `cost` on a plane over the
+    /// desktop's ([`crate::plane_load`]). The Pi's driver doesn't say, and shows black
+    /// where it doesn't (#1312). Other drivers are taken at their word. `on`: it's
+    /// showing already.
+    fn keeps_up(&mut self, over: Over, cost: Cost, on: bool) -> bool {
+        if !self.driver.starts_with("vc4 ") {
+            return true;
+        }
+        let mode = self.output.mode;
+        let timing = Timing {
+            clock_hz: f64::from(mode.clock()) * 1e3,
+            width: u32::from(mode.size().0),
+            total: u32::from(mode.hsync().2),
+        };
+        // The frame, and the background under it if that's a plane of its own.
+        let frame = Cost::rgb(self.render, self.mode_size());
+        let background = self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.on());
+        let planes = if background { vec![frame, frame, cost] } else { vec![frame, cost] };
+        let load = Load::of(timing, &planes, self.plane_limit);
+        let fits = load.fits(on);
+        let was = std::mem::replace(&mut self.too_much[over as usize], !fits);
+        if was == fits {
+            log::info!(
+                "kms: {over:?} of {:?} shown at {:?} needs {load}: {}",
+                cost.src,
+                cost.dest,
+                if fits { "it can go on its plane" } else { "it's drawn on the GPU" }
+            );
+        }
+        fits
+    }
+
+    /// Whether `video` can go on the video plane: there is one, the display controller
+    /// keeps up with it, and the driver takes the frame placed so (its scaler has
+    /// limits; asked once for each placement).
     pub fn video_fits(&mut self, video: &Placement) -> bool {
         let scale = self.video_scale();
-        match self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
-            Some(v) => v.fits(&self.card, video, scale),
-            None => false,
+        let Some(on) = self.atomic.as_ref().and_then(|a| a.video.as_ref()).map(|v| v.is_on()) else {
+            return false;
+        };
+        if !self.keeps_up(Over::Video, plane::VideoPlane::cost(video, scale), on) {
+            return false;
         }
+        let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return false };
+        let fits = v.fits(&self.card, video, scale);
+        if fits && !on {
+            let cost = plane::VideoPlane::cost(video, scale);
+            log::info!("kms: video of {:?} goes on its plane at {:?}", cost.src, cost.dest);
+        }
+        fits
     }
 
     /// Put `video` on the video plane (or take what's there off) without a new
@@ -1199,17 +1264,22 @@ impl Display {
         self.wait_for_flip()?;
         let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
         let show = w.prepare_ahead(&self.card, target, lifted, scale, mode)?;
-        let fits = w.fits(&self.card, &show);
+        let fits = w.fits(&self.card, &show) && self.keeps_up(Over::Window, show.cost(), false);
         if !fits {
+            let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
             w.take_fence(target)?;
             w.wait_drawn()?;
         }
         Ok(fits)
     }
 
-    /// Whether the driver takes `show` on the window plane (a test commit, asked
-    /// once for each size and place).
+    /// Whether the display controller keeps up with `show` on the window plane, and the
+    /// driver takes it (a test commit, asked once for each size and place).
     pub fn window_fits(&mut self, show: &WindowShow) -> bool {
+        let on = self.atomic.as_ref().and_then(|a| a.window.as_ref()).is_some_and(|w| w.is_on());
+        if !self.keeps_up(Over::Window, show.cost(), on) {
+            return false;
+        }
         match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
             Some(w) => w.fits(&self.card, show),
             None => false,
@@ -1306,7 +1376,8 @@ impl Display {
     /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
     /// out of the frame), and say how the plane shows it and whether it drew; or
     /// `None` if the GPU should draw it this frame (zooming out). It never draws
-    /// into a buffer on screen, or one a pending flip has yet to take off.
+    /// into a buffer on screen, or one a pending flip has yet to take off, but for a
+    /// scroll view's strip, past the part of it that's shown.
     pub fn prepare_canvas(
         &mut self,
         target: &mut crate::headless::Offscreen,
@@ -1324,7 +1395,32 @@ impl Display {
             }
         };
         let Some(show) = c.show(i, lift, scale, mode) else { return Ok(None) };
+        let on = c.is_on();
+        if !self.keeps_up(Over::Canvas, show.cost(), on) {
+            return Ok(None);
+        }
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
         Ok(c.fits(&self.card, &show).then_some((show, drew)))
+    }
+
+    /// Once the frame showing scroll view `lift` is handed over: get what the canvas
+    /// plane shows next ready ([`super::canvas_plane::CanvasPlane::get_ready`]).
+    pub fn ready_canvas(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<(), String> {
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        c.get_ready(&self.card, target, lift, scale, self.pending)
+    }
+
+    /// Whether the canvas plane's buffers have gone unused for a while: freed, if
+    /// nothing shows them.
+    pub fn canvas_idle(&mut self) -> bool {
+        let Some(c) = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()) else { return false };
+        c.free_idle(&self.card, self.pending);
+        c.idle()
     }
 
     /// Whether showing `canvas` (or nothing) on the canvas plane would change it.

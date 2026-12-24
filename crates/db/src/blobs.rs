@@ -38,6 +38,8 @@ pub struct BlobInfo {
 /// The directory blob files live in.
 pub struct Blobs {
     dir: PathBuf,
+    /// Files up to this many bytes aren't waited for to reach the disk.
+    unflushed: u64,
 }
 
 impl Blobs {
@@ -53,7 +55,14 @@ impl Blobs {
                 std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
             }
         }
-        Ok(Blobs { dir })
+        Ok(Blobs { dir, unflushed: 0 })
+    }
+
+    /// A store of blobs that can be had again from elsewhere. Those of at most `small`
+    /// bytes don't wait to reach the disk, which takes far longer than writing them; a
+    /// power cut may then leave one damaged, so check it before using it.
+    pub fn cache(dir: impl Into<PathBuf>, small: u64) -> Result<Blobs> {
+        Ok(Blobs { unflushed: small, ..Blobs::new(dir)? })
     }
 
     pub fn dir(&self) -> &Path {
@@ -96,7 +105,9 @@ impl Blobs {
             hasher.update(&buf[..n]);
             file.write_all(&buf[..n]).map_err(|e| io(tmp, e))?;
         }
-        file.sync_all().map_err(|e| io(tmp, e))?;
+        if self.unflushed == 0 || size > self.unflushed {
+            file.sync_all().map_err(|e| io(tmp, e))?;
+        }
         drop(file);
         let hash = hasher.hex();
         let path = self.path(&hash)?;

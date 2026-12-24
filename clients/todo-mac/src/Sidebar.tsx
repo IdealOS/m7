@@ -1,8 +1,28 @@
-import { BookCheck, CalendarDays, Cloud, FolderClosed, Inbox, Layers, Plus, Sun } from "lucide-react";
+import {
+  BookCheck,
+  CalendarDays,
+  Clapperboard,
+  Cloud,
+  DatabaseSearch,
+  FileText,
+  FolderClosed,
+  Images,
+  Inbox,
+  Layers,
+  LibraryBig,
+  MonitorSmartphone,
+  Music,
+  NotebookPen,
+  Plus,
+  Send,
+  Sun,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "react-aria-components";
 import { LISTS, byOrder, counts, sameView, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Area, Day, ListKind, Project, Todo, View } from "../../../apps/todo/src/todo.ts";
+import { SECTIONS } from "./library.ts";
+import type { Section } from "./library.ts";
 
 const ICONS: Record<ListKind, LucideIcon> = {
   inbox: Inbox,
@@ -12,10 +32,32 @@ const ICONS: Record<ListKind, LucideIcon> = {
   someday: Cloud,
   logbook: BookCheck,
 };
+const LIBRARY_ICONS: Record<Section, LucideIcon> = {
+  everything: LibraryBig,
+  photos: Images,
+  documents: FileText,
+  music: Music,
+  videos: Clapperboard,
+  query: DatabaseSearch,
+};
 
 interface Props {
-  view: View;
+  /** The to-do list showing, or null when it's something else. */
+  view: View | null;
   onView(v: View): void;
+  /** Whether the notes are showing. */
+  notes: boolean;
+  /** Shows the notes, where there are any to show. */
+  onNotes?: () => void;
+  /** The part of the library showing, if it is. */
+  section: Section | null;
+  /** Shows part of the library, where there is one. */
+  onSection?: (s: Section) => void;
+  devices: boolean;
+  /** Shows the devices, where the mouse and keyboard can be shared with one. */
+  onDevices?: () => void;
+  /** Shows the files being sent, where files can be; whether it's showing, and how many are on their way. */
+  sending?: { open(): void; current: boolean; count: number };
   todos: Todo[];
   projects: Project[];
   areas: Area[];
@@ -23,8 +65,10 @@ interface Props {
   onNewProject(): void;
 }
 
-/** The built-in lists, then the open projects, by area. */
-export function Sidebar({ view, onView, todos, projects, areas, today, onNewProject }: Props) {
+/** The built-in lists, the notes and the library, then the open projects, by area, and the devices. */
+export function Sidebar(props: Props) {
+  const { view, onView, notes, onNotes, section, onSection, devices, onDevices, sending } = props;
+  const { todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -32,18 +76,32 @@ export function Sidebar({ view, onView, todos, projects, areas, today, onNewProj
     { area: null, projects: open.filter((p) => p.area === null) },
     ...byOrder(areas).map((area) => ({ area, projects: open.filter((p) => p.area === area.id) })),
   ];
-  const item = (v: View, label: string, Icon: LucideIcon, badge = 0) => (
-    <li key={label + JSON.stringify(v)}>
-      <Button className="nav-item" aria-current={sameView(v, view) ? "page" : undefined} onPress={() => onView(v)}>
+  const entry = (key: string, label: string, Icon: LucideIcon, current: boolean, open: () => void, badge = 0) => (
+    <li key={key}>
+      <Button className="nav-item" aria-current={current ? "page" : undefined} onPress={open}>
         <Icon size={16} aria-hidden />
         <span className="nav-label">{label}</span>
         {badge > 0 && <span className="badge">{badge}</span>}
       </Button>
     </li>
   );
+  const item = (v: View, label: string, Icon: LucideIcon, badge = 0) =>
+    entry(label + JSON.stringify(v), label, Icon, view !== null && sameView(v, view), () => onView(v), badge);
   return (
     <nav className="sidebar" aria-label="Lists">
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
+      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, notes, onNotes)}</ul>}
+      {onSection && (
+        <section aria-label="Library">
+          <h2 className="nav-heading">Library</h2>
+          <ul>
+            {SECTIONS.map(({ section: s, name }) =>
+              entry(s, name, LIBRARY_ICONS[s], section === s, () => onSection(s)),
+            )}
+          </ul>
+        </section>
+      )}
+      {sending && <ul>{entry("send", "Send Files", Send, sending.current, () => sending.open(), sending.count)}</ul>}
       {groups.map(({ area, projects: ps }) =>
         area === null && ps.length === 0 ? null : (
           <section key={area?.id ?? "projects"} aria-label={area?.title ?? "Projects"}>
@@ -58,6 +116,7 @@ export function Sidebar({ view, onView, todos, projects, areas, today, onNewProj
           </section>
         ),
       )}
+      {onDevices && <ul>{entry("devices", "Devices", MonitorSmartphone, devices, onDevices)}</ul>}
       <Button className="nav-add" onPress={onNewProject}>
         <Plus size={16} aria-hidden /> New Project
       </Button>

@@ -59,6 +59,11 @@ pub struct WebLitePage {
     pub html_tree: Value,
     /// The pictures it shows, in order, each once: what to ask `picture` for.
     pub pictures: Vec<String>,
+    /// The pictures it carries in itself (`data:` pictures, and its SVG
+    /// drawings as PNGs): the blob of each, by its name in the tree. Kept
+    /// for about a day, as the others are.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub embedded: std::collections::BTreeMap<String, String>,
 }
 
 /// A page's picture, kept for about a day.

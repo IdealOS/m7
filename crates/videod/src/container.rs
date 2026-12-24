@@ -681,6 +681,18 @@ mod tests {
         }
     }
 
+    /// As x265 leaves it: a message with all its options in the file's settings, longer
+    /// than symphonia reads. `ffmpeg -f lavfi -i testsrc2=size=128x72:rate=30:duration=1
+    /// -f lavfi -i sine=440:duration=1 -c:v libx265 -x265-params keyint=10:min-keyint=10
+    /// -tag:v hvc1 -pix_fmt yuv420p -c:a aac -b:a 32k -movflags +faststart`.
+    #[test]
+    fn h265_with_a_long_message_in_its_settings_opens() {
+        let mut c = clip("clip-x265.mp4");
+        assert_eq!((c.codec(), c.frame_rate(), c.size()), (Codec::H265, 30.0, Some((128, 72))));
+        assert_eq!(all(&mut c).len(), 30);
+        assert_eq!(c.seek(25).unwrap(), 20);
+    }
+
     /// h265.mkv from its second keyframe on, so its first leading pictures can't be decoded.
     #[test]
     fn an_h265_file_cut_from_another_leaves_out_what_cant_be_decoded() {

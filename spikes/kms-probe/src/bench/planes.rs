@@ -354,7 +354,8 @@ pub(super) mod linux {
              waited for. Commit: the commit call's time. Missed: vblanks between flips \
              beyond one (from the flip events' frame counters). Log: new kernel lines \
              mentioning vc4, hvs, underrun or fifo. **Nobody watched the screen** (the \
-             bench ran remotely): an HVS underflow can flicker before the kernel logs it.",
+             bench ran remotely), and the Pi 4's kernel never logs an HVS underflow (#1312): \
+             no lines doesn't mean none.",
         );
         let (w, h) = (b.w, b.h);
         // A still desktop on the primary plane: drawn into the next buffer, flipped to.

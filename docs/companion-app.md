@@ -42,8 +42,10 @@ Done in the pull request that adds this plan.
   The vault has every blob already, from offsite backup. Devices tell each other
   where in it each file is (`docs/sync-protocol.md`), so none is uploaded twice.
 - A device that lacks a blob still backs its document up and restores it.
-- To measure first: how long the first sync of a full library takes, and how
-  much of the vault's quota it uses.
+- Measured on a Mac with the server on the same machine, for 3,000 made-up documents
+  with 12 KB thumbnails: a first sync takes 3 to 5 seconds. The documents use 1.7 MB of
+  the vault, and 39 MB with the thumbnails, which offsite backup sends anyway.
+- Text inside PDFs (`DocumentText`) isn't synced, so search finds only their details.
 
 ## 4. Quick file transfer
 
@@ -74,6 +76,23 @@ Done in the pull request that adds this plan.
   other by a key derived from the vault's, and the user allows each one in Settings,
   under Mouse.
 - On the Mac, reading the mouse and keyboard needs the Accessibility permission.
+  *Built:* `clients/todo-mac/src-tauri/src/control`, with a Devices section in the
+  window. It's off at first. `machine.rs` decides where the mouse and keyboard go, and
+  is tested without either. `mac.rs` is the event tap, there only while connected.
+- The pointer leaves when it's pushed 12 points past the chosen edge, unless a button is
+  held or another display is there. It comes back when it's pushed past the device's
+  edge, and also when control ends there, the connection is lost, the device says nothing
+  for 2.5 seconds, macOS turns the tap off, another app keeps the keyboard to itself
+  (password fields do, and the keys would go to them), the app quits, or on
+  Control-Option-Command-Escape, which is neither swallowed nor sent.
+- Keys: each modifier stays what it is. Command is the device's Command (`logo`), which
+  is `Mod` there unless the user chose PC-style keys, and Option and Control are its Alt
+  and Ctrl. So Command-C copies in both places, and Command-Tab and Command-Space go to
+  the device. Letters and signs are sent as the Mac's keyboard layout types them, accents
+  included; in a shortcut, as the key alone. Function and media keys, input methods,
+  the middle button and trackpad gestures aren't sent.
+- The Mac asks for control as it connects, to learn whether it's allowed, and gives it
+  straight back. The device's top bar says "Controlled" for that moment.
 
 ## Not covered
 

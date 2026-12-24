@@ -1,21 +1,7 @@
 //! What a file is, by its name, and what can be read from its first bytes: an
 //! image's size, and whether a PDF is one.
 
-use protocol::import::Kind;
-
-/// The kind of file `name` is, by its extension.
-pub fn kind_of(name: &str) -> Kind {
-    match extension(name).as_str() {
-        "txt" | "text" | "md" | "markdown" | "opml" => Kind::Text,
-        "png" | "jpg" | "jpeg" | "gif" | "heic" | "heif" | "webp" => Kind::Image,
-        "mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "aiff" | "aif" | "alac" => {
-            Kind::Audio
-        }
-        "pdf" => Kind::Pdf,
-        "mp4" | "m4v" | "mov" | "mkv" => Kind::Video,
-        _ => Kind::Other,
-    }
-}
+pub use protocol::import::kind_of;
 
 /// Whether a file starting with `head` is a PDF: `%PDF-` in its first 1,024
 /// bytes, where readers look for it (some writers put junk before it).
@@ -115,6 +101,8 @@ pub fn image_size(head: &[u8]) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use protocol::import::Kind;
+
     use super::*;
 
     #[test]
