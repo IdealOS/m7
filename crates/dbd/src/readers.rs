@@ -15,10 +15,10 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use db::{Blobs, Store};
 use protocol::db::method;
@@ -31,6 +31,10 @@ const READERS: usize = 2;
 
 /// Reads waiting, past which requests are left on the bus.
 const WAITING: usize = 256;
+
+/// How long without a read before what reads took is given back to the system:
+/// long enough that it isn't done between the reads of one app starting.
+const QUIET: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) };
 
 /// The methods that change nothing, besides `get_blob` and `watch`. Those of upkeep
 /// (`restore_points`, `sync_outgoing`) stay with the store's thread.
@@ -153,6 +157,8 @@ pub(crate) struct Readers {
     /// Goes up when query statistics are gathered: a connection plans its queries
     /// with those there were when it opened.
     statistics: AtomicU64,
+    /// Whether anything was read since memory was last given back.
+    used: AtomicBool,
 }
 
 impl Readers {
@@ -188,6 +194,7 @@ impl Readers {
             let mut slot = lock(&self.slots[n]);
             let _slow = SlowJob::start(&read.job, read.came);
             self.answer(&mut slot, read.job, &grants);
+            self.used.store(true, Ordering::SeqCst);
         }
     }
 
@@ -204,7 +211,20 @@ impl Readers {
             if queue.ended {
                 return None;
             }
-            queue = self.came.wait(queue).unwrap_or_else(PoisonError::into_inner);
+            if !self.used.load(Ordering::SeqCst) {
+                queue = self.came.wait(queue).unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            let (q, wait) = self.came.wait_timeout(queue, QUIET).unwrap_or_else(PoisonError::into_inner);
+            queue = q;
+            if wait.timed_out() && queue.reads.is_empty() && self.used.swap(false, Ordering::SeqCst) {
+                // Not with the queue held: reads go on coming meanwhile.
+                drop(queue);
+                let began = Instant::now();
+                bus_client::service::trim_memory();
+                log::debug!("dbd: gave memory back in {:?}", began.elapsed());
+                queue = lock(&self.queue);
+            }
         }
     }
 
@@ -269,6 +289,7 @@ impl Pool {
             room: Arc::new(Semaphore::new(WAITING)),
             slots: Default::default(),
             statistics: AtomicU64::new(0),
+            used: AtomicBool::new(false),
         });
         let mut pool = Pool { readers, threads: Vec::new() };
         for n in 0..READERS {
@@ -307,5 +328,46 @@ impl Pool {
 impl Drop for Pool {
     fn drop(&mut self) {
         self.end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether `is` comes true within ten seconds.
+    fn soon(is: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < until {
+            if is() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn memory_goes_back_once_the_reads_stop_and_reads_still_answer() {
+        let dir = std::env::temp_dir().join(format!("dbd-readers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("idealos.db");
+        let _store = Store::open(&path).unwrap();
+        let blobs = Arc::new(Blobs::new(dir.join("blobs")).unwrap());
+        let pool = Pool::start(path, blobs, Arc::default()).unwrap();
+        for _ in 0..2 {
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            pool.send(Job::Call {
+                caller: crate::Caller::System("test".into()),
+                method: method::TYPES.into(),
+                params: serde_json::json!({}),
+                reply,
+            })
+            .await;
+            assert!(answer.await.unwrap().is_ok());
+            assert!(soon(|| !pool.readers.used.load(Ordering::SeqCst)), "never quiet");
+        }
+        pool.finish();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

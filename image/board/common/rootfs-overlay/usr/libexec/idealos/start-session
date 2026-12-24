@@ -6,6 +6,10 @@
 # compiled shaders under here, so the compositor doesn't recompile them every start.
 export XDG_CACHE_HOME=/data/cache
 mkdir -p "$XDG_CACHE_HOME"
+# Ordinary process memory in 4 KB pages. Since 2.43, glibc's malloc asks for 2 MB ones
+# on ARM, so each heap of each service took 2 MB at the first byte. (GPU buffers keep
+# their big pages: the kernel gives those, see rpi4/linux.fragment.)
+export GLIBC_TUNABLES=glibc.malloc.hugetlb=0
 conf=/etc/idealos/session.conf
 [ -e /etc/idealos/dev-image ] && [ -f /data/session.conf ] && conf=/data/session.conf
 for dir in /opt/idealos/bin /usr/bin; do
