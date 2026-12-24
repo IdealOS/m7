@@ -18,6 +18,7 @@ const TABLES: &str = "
         service_name TEXT, display_name TEXT);
     CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, text TEXT,
         attributedBody BLOB, handle_id INTEGER DEFAULT 0, service TEXT, error INTEGER DEFAULT 0, date INTEGER,
+        is_read INTEGER DEFAULT 0,
         is_from_me INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, other_handle INTEGER DEFAULT 0,
         group_title TEXT, group_action_type INTEGER DEFAULT 0, associated_message_guid TEXT,
         associated_message_type INTEGER DEFAULT 0, associated_message_emoji TEXT, thread_originator_guid TEXT,
@@ -140,6 +141,28 @@ fn only_the_chosen_conversations_are_read_oldest_first_and_recent() {
     assert_eq!(texts(&mac.read(&[ADA], Window { since: 0, most: 1 })), ["three"]);
     assert!(mac.read(&[], ALL).is_empty());
     assert!(mac.read(&["nobody"], ALL).is_empty());
+}
+
+#[test]
+fn how_far_the_user_has_read_is_known() {
+    let mac = mac();
+    let until = |conversation: &str| {
+        let messages = Messages::open(&mac.path).unwrap();
+        messages.read_until(&[conversation.into()]).unwrap().get(conversation).copied()
+    };
+    mac.say(1, 1, 0, "a", "one");
+    assert_eq!(until(ADA), None);
+    mac.set("a", "is_read = ?2", 1);
+    mac.say(1, 1, 10, "b", "two");
+    mac.say(2, 1, 20, "c", "by SMS");
+    assert_eq!(until(ADA), Some(NOON));
+    mac.set("c", "is_read = ?2", 1);
+    assert_eq!(until(ADA), Some(NOON + 20_000), "in either of the person's chats");
+    mac.say(1, 0, 30, "d", "an answer");
+    mac.say(1, 1, 40, "e", "not read yet");
+    assert_eq!(until(ADA), Some(NOON + 30_000), "who answers has read");
+    mac.say(3, 2, 50, "f", "in the group");
+    assert_eq!(until(GROUP), None);
 }
 
 #[test]
@@ -314,7 +337,9 @@ fn it_reads_while_messages_writes_and_writes_nothing() {
 fn an_older_database_without_newer_columns_is_read() {
     let mac = mac();
     mac.say(1, 1, 0, "a", "one");
-    for column in ["associated_message_emoji", "date_edited", "date_retracted", "message_summary_info"] {
+    for column in
+        ["is_read", "associated_message_emoji", "date_edited", "date_retracted", "message_summary_info"]
+    {
         mac.db.execute_batch(&format!("ALTER TABLE message DROP COLUMN {column}")).unwrap();
     }
     assert_eq!(texts(&mac.read(&[ADA], ALL)), ["one"]);
@@ -337,4 +362,100 @@ fn a_big_database_is_read_quickly() {
     let window = Window { since: NOON, most: 500 };
     assert_eq!(messages.read(&[ADA.into(), GROUP.into()], window).unwrap().len(), 1000);
     println!("listed in {listed:?}, 2 read in {:?}", start.elapsed() - listed);
+}
+
+mod sharing {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use todo_mac::messages::share::{Access, Change, Sharing, SharingStatus};
+
+    fn open(mac: &Mac) -> Sharing {
+        Sharing::open(Some(mac.path.clone()), &mac._dir.0)
+    }
+
+    fn shared(status: &SharingStatus) -> Vec<(&str, bool)> {
+        status.conversations.iter().map(|c| (c.conversation.id.as_str(), c.shared)).collect()
+    }
+
+    #[test]
+    fn nothing_is_read_or_shared_until_the_user_says_so() {
+        let mac = mac();
+        mac.say(1, 1, 0, "a", "one");
+        mac.say(3, 2, 1, "b", "two");
+        let sharing = open(&mac);
+        let off = SharingStatus { on: false, access: Access::Unknown, conversations: Vec::new() };
+        assert_eq!(sharing.status(), off);
+        sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(sharing.status().access, Access::Allowed);
+        assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, false)]);
+        sharing.set(Change { share: vec![ADA.into()], ..Change::default() }).unwrap();
+        assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, true)]);
+
+        // As it was, the next time the app runs, and only the user can read it.
+        assert_eq!(open(&mac).status(), sharing.status());
+        let kept = std::fs::metadata(mac._dir.0.join("messages.json")).unwrap();
+        assert_eq!(kept.permissions().mode() & 0o777, 0o600);
+
+        // Turned off and on again, the choice stands.
+        sharing.set(Change { on: Some(false), ..Change::default() }).unwrap();
+        assert_eq!(sharing.status(), off);
+        sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, true)]);
+        sharing.set(Change { unshare: vec![ADA.into()], ..Change::default() }).unwrap();
+        assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, false)]);
+    }
+
+    #[test]
+    fn a_shared_conversation_is_listed_however_old() {
+        let mac = mac();
+        mac.say(1, 1, 0, "old", "long ago");
+        for i in 0..250 {
+            let chat = 100 + i;
+            let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+            mac.db.execute(row, params![chat, format!("person {i}")]).unwrap();
+            mac.say(chat, 1, 1 + i, &format!("m{i}"), "hello");
+        }
+        let sharing = open(&mac);
+        sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(sharing.status().conversations.len(), 200);
+        sharing.set(Change { share: vec![ADA.into()], ..Change::default() }).unwrap();
+        let status = sharing.status();
+        assert_eq!(status.conversations.len(), 201);
+        assert_eq!(shared(&status).last(), Some(&(ADA, true)));
+    }
+
+    #[test]
+    fn it_says_why_it_cant_read_them_and_notices_when_it_can() {
+        let mac = mac();
+        mac.say(1, 1, 0, "a", "one");
+        let sharing = open(&mac);
+        sharing.set(Change { on: Some(true), share: vec![ADA.into()], ..Change::default() }).unwrap();
+        let mode = |m| std::fs::set_permissions(&mac.path, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        let status = sharing.status();
+        assert_eq!((status.access, status.conversations.len()), (Access::Denied, 0));
+        mode(0o600);
+        assert_eq!(shared(&sharing.status()), [(ADA, true)], "the choice wasn't lost");
+        let none = Sharing::open(None, &mac._dir.0);
+        assert_eq!(none.status().access, Access::Missing);
+    }
+
+    #[test]
+    fn there_is_a_limit_to_how_many() {
+        let mac = mac();
+        let sharing = open(&mac);
+        let some = |n: std::ops::Range<usize>| n.map(|i| format!("c{i}")).collect();
+        sharing.set(Change { share: some(0..100), ..Change::default() }).unwrap();
+        assert!(
+            sharing.set(Change { share: some(100..101), ..Change::default() }).unwrap_err().contains("100")
+        );
+        sharing.set(Change { share: some(100..101), unshare: some(0..1), ..Change::default() }).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_choice_shares_nothing() {
+        let mac = mac();
+        std::fs::write(mac._dir.0.join("messages.json"), "{\"on\": true, \"chosen\"").unwrap();
+        assert!(!open(&mac).status().on);
+    }
 }

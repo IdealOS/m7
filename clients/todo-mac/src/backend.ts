@@ -119,6 +119,36 @@ export interface ControlChange {
   device?: string;
 }
 
+/** A conversation in the Mac's Messages (src-tauri/src/messages/mod.rs). */
+export interface Conversation {
+  /** The person's number or address, or the group's id. */
+  id: string;
+  /** What a group was named, if it was. */
+  name: string | null;
+  group: boolean;
+  /** The numbers and addresses of the others in it. */
+  people: string[];
+  /** iMessage, SMS or RCS. */
+  service: string;
+  /** When its last message was sent. */
+  last: number;
+  shared: boolean;
+}
+
+export interface MessageSharing {
+  on: boolean;
+  /** Whether macOS lets this app read them; unknown while it's off. */
+  access: "unknown" | "allowed" | "denied" | "missing" | "failed";
+  conversations: Conversation[];
+}
+
+export interface MessageChange {
+  on?: boolean;
+  /** The ids of conversations to share, or not to. */
+  share?: string[];
+  unshare?: string[];
+}
+
 /** A file on its way to the device. */
 export interface SendingFile {
   id: string;
@@ -194,6 +224,11 @@ export interface Backend {
   /** Show where macOS lets this app have the mouse and keyboard. */
   askForControl(): Promise<void>;
   onControlStatus(f: (s: ControlStatus) => void): () => void;
+  /** Sharing the Mac's messages; null where there are none, as on an iPhone. */
+  messageSharing(): Promise<MessageSharing | null>;
+  setMessageSharing(change: MessageChange): Promise<void>;
+  /** Show where macOS lets this app read them. */
+  askForMessages(): Promise<void>;
 }
 
 /** Under Tauri: the app's commands. */
@@ -256,6 +291,13 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("ask_for_control");
     },
     onControlStatus: (f) => subscribe<ControlStatus>("control-status", f),
+    messageSharing: () => invoke<MessageSharing>("message_sharing").catch(() => null),
+    setMessageSharing: async (change) => {
+      await invoke("set_message_sharing", { change });
+    },
+    askForMessages: async () => {
+      await invoke("ask_for_messages");
+    },
   };
 }
 
@@ -292,6 +334,8 @@ export interface MemoryBackend extends Backend {
   receive(id: string, patch: Patch | null): void;
   /** Sharing the mouse and keyboard has got here. */
   controlIs(s: Partial<ControlStatus>): void;
+  /** Whether macOS lets the app read messages, and the conversations there are. */
+  messagesAre(s: Partial<Pick<MessageSharing, "access" | "conversations">>): void;
   /** The files on their way are these now. */
   setOutbox(o: Outbox): void;
   drag(d: Dragged): void;
@@ -345,6 +389,7 @@ export function memoryBackend(
   let status: SyncStatus = { joined: false, busy: false };
   let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
   const watchers = new Set<(s: ControlStatus) => void>();
+  let messages: MessageSharing = { on: false, access: "allowed", conversations: [] };
   const controlIs = (s: Partial<ControlStatus>) => {
     control = { ...control, ...s };
     for (const f of watchers) f(control);
@@ -470,5 +515,21 @@ export function memoryBackend(
       return () => void watchers.delete(f);
     },
     controlIs: (s) => void controlIs(s),
+    messageSharing: async () => {
+      const { on, access, conversations } = structuredClone(messages);
+      if (!on) return { on, access: "unknown", conversations: [] };
+      return { on, access, conversations: access === "allowed" ? conversations : [] };
+    },
+    setMessageSharing: async ({ on = messages.on, share = [], unshare = [] }) => {
+      const conversations = messages.conversations.map((c) => ({
+        ...c,
+        shared: (c.shared || share.includes(c.id)) && !unshare.includes(c.id),
+      }));
+      messages = { ...messages, on, conversations };
+    },
+    askForMessages: async () => {},
+    messagesAre: (s) => {
+      messages = { ...messages, ...s };
+    },
   };
 }

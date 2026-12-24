@@ -6,7 +6,8 @@
 //! [`SETTLE`] after a change made here; it tells the window `sync-status` after
 //! each round, and `docs-changed` when one brought changes in.
 //!
-//! On a Mac, [`control`] lends the mouse and keyboard to a device.
+//! On a Mac, [`control`] lends the mouse and keyboard to a device, and [`messages`] reads the
+//! conversations in Messages that the user chooses.
 //!
 //! Files dropped on the window or the Dock icon, or picked, are sent to the device
 //! ([`send`]). Only this side sees where they are: the window can't name a file to send.
@@ -48,6 +49,8 @@ use crate::control::mac::{HandsOff, Mac};
 use crate::control::{Change, Control, ControlStatus, Hands};
 use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
+#[cfg(target_os = "macos")]
+use crate::messages::share::{self, Sharing, SharingStatus};
 use crate::send::Outbox;
 
 /// How often it syncs.
@@ -252,6 +255,28 @@ fn set_control(control: State<Control>, change: Change) -> Result<(), String> {
 #[tauri::command]
 fn ask_for_control(control: State<Control>) {
     control.ask();
+}
+
+/// Sharing the Mac's messages: how it stands, and the conversations to choose from. Only a
+/// Mac has these.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn message_sharing(sharing: State<'_, Arc<Sharing>>) -> Result<SharingStatus, String> {
+    let sharing = sharing.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sharing.status()).await.map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn set_message_sharing(sharing: State<Arc<Sharing>>, change: share::Change) -> Result<(), String> {
+    sharing.set(change)
+}
+
+/// Show the user where macOS lets this app read them.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn ask_for_messages() {
+    share::ask();
 }
 
 /// Lend the Mac's mouse and keyboard as the user left it, telling the window
@@ -460,6 +485,15 @@ pub fn run() {
             app.manage(Kick(Mutex::new(tx.clone())));
             #[cfg(target_os = "macos")]
             app.manage(start_control(app.handle(), core.clone()));
+            #[cfg(target_os = "macos")]
+            {
+                // A trial has messages of its own, or none: never the user's.
+                let messages = match throwaway_dir() {
+                    Some(dir) => Some(dir.join("chat.db")),
+                    None => messages::default_path(),
+                };
+                app.manage(Arc::new(Sharing::open(messages, &dir)));
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || syncing(handle, core, rx));
             // A round at start, to catch up.
@@ -490,6 +524,12 @@ pub fn run() {
             set_control,
             #[cfg(target_os = "macos")]
             ask_for_control,
+            #[cfg(target_os = "macos")]
+            message_sharing,
+            #[cfg(target_os = "macos")]
+            set_message_sharing,
+            #[cfg(target_os = "macos")]
+            ask_for_messages,
             sending,
             stop_sending,
             clear_refused,

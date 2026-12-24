@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { memoryBackend, tauriBackend } from "./backend.ts";
-import { sampleDevices, sampleDocs, sampleLibrary, sampleOutbox } from "./sample.ts";
+import { sampleConversations, sampleDevices, sampleDocs, sampleLibrary, sampleOutbox } from "./sample.ts";
 import "./styles.css";
 
 // The IdealOS rules use Temporal; WebKit may not have it yet.
@@ -15,6 +15,7 @@ if (!("Temporal" in globalThis)) {
 const samples = () => {
   const { docs, library } = sampleLibrary(Date.now());
   const memory = memoryBackend([...sampleDocs(Date.now()), ...docs], Date.now, library, sampleDevices);
+  memory.messagesAre({ conversations: sampleConversations(Date.now()) });
   memory.setOutbox(sampleOutbox(Date.now()));
   return memory;
 };
