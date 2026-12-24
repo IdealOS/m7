@@ -281,6 +281,18 @@ const DEVICE = [
     series: [{ key: "pi.drag.resize.frame_ms", label: "Median" }, { key: "pi.drag.resize.frame_p99_ms", label: "99th percentile" }], fmt: ms, zero: false },
   { title: "GPU time, moving a window", note: "The GPU's share of each frame.",
     series: [{ key: "pi.drag.move.gpu_ms", label: "Median" }, { key: "pi.drag.move.gpu_p99_ms", label: "99th percentile" }], fmt: ms, zero: false },
+  { title: "Input to screen", note: "From reading the pointer to the flip that shows it: a window moved and resized, and a wheel step after a second's stillness, by a virtual pointer (tools/pi-latency).",
+    series: [{ key: "pi.input.move_ms", label: "Move" }, { key: "pi.input.resize_ms", label: "Resize" }, { key: "pi.input.scroll_after_pause_ms", label: "Wheel, after a pause" }], fmt: ms },
+  { title: "Scrolling a screen-sized window", note: "scroll-bench: a wheel step with what scrolls on a display plane, mean.",
+    series: [{ key: "pi.scroll.tiles.step_ms", label: "Tiles" }, { key: "pi.scroll.list.step_ms", label: "List" }, { key: "pi.scroll.page.step_ms", label: "Page" }, { key: "pi.scroll.list.late_rows_ms", label: "Rows out of sight" }], fmt: ms },
+  { title: "Slow frames", note: "Frames of 50 ms or more logged since the night before, in whatever the Pi was used for.",
+    series: [{ key: "pi.used.slow_frames", label: "Slow frames" }], fmt: compact },
+  { title: "Database: writing", note: "store-bench with 2,000 emails: one change at a time, written to the card.",
+    series: [{ key: "pi.store.create_ms", label: "Create, median" }, { key: "pi.store.create_p99_ms", label: "Create, 99th" }, { key: "pi.store.update_ms", label: "Update, median" }, { key: "pi.store.update_p99_ms", label: "Update, 99th" }], fmt: ms },
+  { title: "Database: reading", note: "On the Pi's own database: the newest 50 emails, and the longest a small query waited while usage was counted. About 7 ms of each is starting osctl.",
+    series: [{ key: "pi.db.newest50_ms", label: "Newest 50 emails" }, { key: "pi.db.newest50_fields_ms", label: "Six fields of them" }, { key: "pi.db.behind_usage_worst_ms", label: "Behind usage, worst" }], fmt: ms },
+  { title: "Bus: a round trip", note: "osctl bus bench, medians.",
+    series: [{ key: "pi.bus.rtt_64b_ms", label: "64 bytes" }, { key: "pi.bus.rtt_32k_ms", label: "32 KB" }], fmt: ms },
   { title: "Memory in use", note: "MemTotal less MemAvailable, with the desktop and its apps settled after a deploy.",
     series: [{ key: "pi.mem.used_kib", label: "In use" }], fmt: kib },
   { title: "Our processes' memory", note: "Resident sets; every process is in the table below.",
@@ -301,7 +313,7 @@ const DEVICE = [
     series: [{ key: "pi.servo.article.rss_mb", label: "Open" }, { key: "pi.servo.article.closed_rss_mb", label: "Closed" }], fmt: (v) => compact(v) + " MB", zero: false },
 ];
 // Charted above, or too many to chart one by one (they're in the table).
-const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$|^pi\.(rss|drag|mem|html|servo)\./;
+const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$|^pi\.(rss|drag|mem|html|servo|input|scroll|used|store|db|bus)\./;
 const unit = (k) => /_bytes$/.test(k) ? bytes : /_kib$/.test(k) ? kib : /_ms$/.test(k) ? ms : compact;
 
 let ALL = [];

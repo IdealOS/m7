@@ -71,3 +71,9 @@ test("the report: shaders on fewer threads first, alone or with what moved", () 
   const both = report([{ key: "pi.rss.total_kib", tonight: 123456, median: 100000, change: 0.23456 }], "", threads);
   assert.ok(both.indexOf("fewer threads") < both.indexOf("from their median"));
 });
+
+test("moved: a wait's worst cases need 50%, and what follows the person's use is left out", () => {
+  const before = Array.from({ length: 7 }, () => ({ "pi.input.move_ms": 30, "pi.input.move_p99_ms": 50, "pi.store.update_p99_ms": 10, "pi.used.slow_frames": 10, "pi.db.newest50_bytes": 1000 }));
+  const tonight = { "pi.input.move_ms": 36, "pi.input.move_p99_ms": 70, "pi.store.update_p99_ms": 16, "pi.used.slow_frames": 90, "pi.db.newest50_bytes": 9000 };
+  assert.deepEqual(moved(tonight, before).map((m) => m.key), ["pi.store.update_p99_ms", "pi.input.move_ms"]);
+});
