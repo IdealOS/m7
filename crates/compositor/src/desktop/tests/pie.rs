@@ -275,3 +275,44 @@ fn whats_under_the_pointer_is_highlighted_in_both_rings() {
     move_to(&mut d, system);
     assert!(lit(&mut d, MENU + 2) && !lit(&mut d, SUBMENU + 2));
 }
+
+/// The Pi takes a curve's worth of work for every pixel of a path's box, and 20
+/// for a blurred one: a category of many apps took it half a second to open.
+#[test]
+fn a_big_categorys_ring_has_no_big_paths_and_no_ring_has_a_paths_shadow() {
+    use crate::scene::Paint;
+    for n in [2, 8, 25] {
+        let mut d = pie_desk();
+        d.set_screen(3440.0, 1440.0);
+        let at = (1720.0, 720.0);
+        let mut docs = apps(0);
+        for i in 0..n {
+            let id = format!("org.example.g{i}");
+            docs["docs"].as_array_mut().unwrap().push(json!({"id": id, "type": "App", "created": 1,
+                "updated": 1, "data": {"id": id, "name": format!("Game {i:02}"), "category": "Games"}}));
+        }
+        let out = right_click(&mut d, at);
+        answer_with(&mut d, &out, docs);
+        let games = label(&mut d, MENU, "Games");
+        move_to(&mut d, games);
+        assert_eq!(sub_labels(&d).expect("open").len(), n + 1);
+        let pie = d.menu.as_ref().unwrap().pie.as_ref().unwrap();
+        let of = d.menu.as_ref().unwrap().sub.as_ref().unwrap().of;
+        let ring = pie.subs[of].as_ref().unwrap().0.clone();
+        let list = d.draw_list();
+        let paths: Vec<_> = list.layers.iter().flat_map(|l| &l.paths).collect();
+        assert!(paths.iter().all(|p| !matches!(p.paint, Paint::Spread { .. })));
+        if ring.is_round() {
+            let deep = ring.outer - ring.inner;
+            for p in &paths {
+                assert!(p.rect.w <= 2.0 * deep && p.rect.h <= 2.0 * deep, "{:?} of {ring:?}", p.rect);
+            }
+        }
+        assert_eq!(ring.is_round(), n == 25);
+        // The second ring is behind the first, whatever else is restacked.
+        d.restack();
+        let top = d.scene.top_level();
+        let place = |id| top.iter().position(|&t| t == id).expect("shown");
+        assert!(place(SUBMENU) < place(MENU));
+    }
+}

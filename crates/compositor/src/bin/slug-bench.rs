@@ -29,6 +29,10 @@
 //! `slug-bench --groups` times groups with effects instead (see
 //! `compositor::groups`): faded, clipped, masked and blended.
 //!
+//! `slug-bench --pie` times the frames after a category of the Apps pie menu opens
+//! instead, for categories of a few to many apps (`compositor::pie`), and what they
+//! would take without parts of what it draws.
+//!
 //! `slug-bench --size 1280x720 --frames 30` changes the screen and how many
 //! frames each row times.
 
@@ -54,12 +58,14 @@ struct Args {
     probe: bool,
     /// Time groups with effects instead (`--groups`).
     groups: bool,
+    /// Time the Apps pie menu opening a category instead (`--pie`).
+    pie: bool,
     /// Save each canvas variant's first frame as a PNG here (`--shots DIR`).
     shots: Option<std::path::PathBuf>,
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false, groups: false, shots: None };
+    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false, groups: false, pie: false, shots: None };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -75,6 +81,7 @@ fn args() -> Args {
             }
             "--probe" => a.probe = true,
             "--groups" => a.groups = true,
+            "--pie" => a.pie = true,
             "--shots" => {
                 a.shots = Some(argv[i + 1].clone().into());
                 i += 1;
@@ -470,6 +477,10 @@ fn main() {
         groups(&mut gpu, &a);
         return;
     }
+    if a.pie {
+        pie(&a);
+        return;
+    }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
     let f = a.frames;
     // Every row but "kept" draws its curves again each frame (`compositor::stills`).
@@ -777,6 +788,95 @@ fn groups(gpu: &mut Offscreen, a: &Args) {
         }
     }
     println!("\n60 fps is 16.67 ms a frame.");
+}
+
+/// A desktop with the Apps pie menu open in the middle, and the pointer on it but
+/// on no slice: a category of `n` apps, two more, and what the menu always has.
+fn pie_desktop(a: &Args, n: usize) -> (Desktop, (f32, f32)) {
+    let (w, h) = (a.w as f32, a.h as f32);
+    let mut d = Desktop::with_fonts(w, h, compositor::fonts::ui_only());
+    d.scene.apply_all(compositor::demo::build(w, h, 0));
+    d.set_screen(w, h);
+    d.call(Call::PieMenu { on: true });
+    let app = |category: &str, i: usize| {
+        let id = format!("org.example.{category}{i}");
+        let name = format!("{} {i}", ["Cards", "Voice Lab", "Mahjong", "Activity Monitor"][i % 4]);
+        json!({"id": id, "type": "App", "created": 1, "updated": 1,
+            "data": {"id": id, "name": name, "category": category}})
+    };
+    let docs: Vec<Value> =
+        (0..n).map(|i| app("Games", i)).chain([app("System", 0), app("Utilities", 1)]).collect();
+    let at = (w * 0.5, h * 0.5);
+    let mut out = d.input(Input::MotionTo { x: at.0, y: at.1 }).1;
+    out.extend(d.input(Input::Secondary { pressed: true }).1);
+    out.extend(d.input(Input::Secondary { pressed: false }).1);
+    let token = out
+        .iter()
+        .find_map(|o| match o {
+            Out::Request { token, .. } => Some(*token),
+            _ => None,
+        })
+        .expect("asks db for the apps");
+    d.call(Call::Reply { token, result: Ok(json!({ "docs": docs })) });
+    (d, at)
+}
+
+/// Time the frames that open a category's ring: the first, the second (which may
+/// keep what the first drew: `compositor::stills`), the rest of the fade and
+/// after it.
+fn pie(a: &Args) {
+    println!("{:<10} {:<22} {:>9} {:>9} {:>9}", "apps", "drawn", "1st ms", "2nd ms", "then ms");
+    for n in [8, 14, 25] {
+        for (name, keep) in [
+            ("everything", (|_| true) as fn(&PathItem) -> bool),
+            ("no path shadows", |p| !matches!(p.paint, Paint::Spread { .. })),
+            ("no paths", |_| false),
+        ] {
+            // The middle one of a few, as opening it is only a frame or two.
+            let (mut firsts, mut seconds, mut rests) = (Vec::new(), Vec::new(), Vec::new());
+            for run in 0..3 {
+                // A new renderer, so nothing's kept from the time before.
+                let mut gpu = Offscreen::new(a.w, a.h, wgpu::TextureFormat::Rgba8UnormSrgb).expect("a GPU");
+                let (mut d, at) = pie_desktop(a, n);
+                let mut frame = |d: &mut Desktop, shot: Option<std::path::PathBuf>| {
+                    d.tick(Instant::now());
+                    let t = Instant::now();
+                    let mut list = d.draw_list();
+                    for l in &mut list.layers {
+                        l.paths.retain(keep);
+                    }
+                    gpu.draw(&list, 1.0, WHITE, None).expect("draws");
+                    let took = t.elapsed();
+                    if let Some(path) = shot {
+                        let img = compositor::headless::render(&list, a.w, a.h, 1.0).expect("renders");
+                        img.save_png(&path).expect("saves the shot");
+                    }
+                    took
+                };
+                // The first ring, settled: the pointer's in the hole.
+                let end = Instant::now() + Duration::from_millis(300);
+                while Instant::now() < end {
+                    frame(&mut d, None);
+                }
+                // The first slice is Games, straight up.
+                d.input(Input::MotionTo { x: at.0, y: at.1 - 50.0 });
+                let first = frame(&mut d, None);
+                let second = frame(&mut d, None);
+                let rest: Vec<Duration> = (0..a.frames).map(|_| frame(&mut d, None)).collect();
+                if let (Some(dir), "everything", 0) = (&a.shots, name, run) {
+                    frame(&mut d, Some(dir.join(format!("pie-{n}.png"))));
+                }
+                firsts.push(first);
+                seconds.push(second);
+                rests.push(rest.iter().sum::<Duration>() / rest.len().max(1) as u32);
+            }
+            let middle = |mut v: Vec<Duration>| {
+                v.sort();
+                ms(v[v.len() / 2])
+            };
+            println!("{n:<10} {name:<22} {:>9} {:>9} {:>9}", middle(firsts), middle(seconds), middle(rests));
+        }
+    }
 }
 
 fn row_probe(name: &str, variant: &str, (mean, worst): (Duration, Duration), note: &str) {

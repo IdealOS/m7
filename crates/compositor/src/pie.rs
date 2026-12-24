@@ -137,11 +137,11 @@ impl Ring {
         sector(c, self.inner, self.outer, a.min(b) - half, a.max(b) + half, 0.0)
     }
 
-    /// The lines between its wedges, as path data, about (`c`, `c`).
-    pub fn dividers(&self, c: f32) -> String {
+    /// The lines between its wedges, each as path data, about (`c`, `c`).
+    pub fn dividers(&self, c: f32) -> Vec<String> {
         let lines = if self.is_round() { self.count } else { self.count.saturating_sub(1) };
         if self.count < 2 {
-            return String::new();
+            return Vec::new();
         }
         (0..lines)
             .map(|i| {
@@ -273,8 +273,9 @@ mod tests {
                 for d in [r.outline(300.0), r.wedge(0, 300.0, 3.0)] {
                     assert!(crate::paths::inline(&d).is_ok_and(|g| g.outline.is_some()), "{d}");
                 }
-                if n > 1 {
-                    assert!(crate::paths::inline(&r.dividers(300.0)).is_ok());
+                assert_eq!(r.dividers(300.0).len(), if r.is_round() && n > 1 { n } else { n - 1 });
+                for d in r.dividers(300.0) {
+                    assert!(crate::paths::inline(&d).is_ok(), "{d}");
                 }
             }
         }
