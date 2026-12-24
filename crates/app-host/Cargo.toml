@@ -62,6 +62,7 @@ importd = { path = "../importd" }
 drives = { path = "../drives" }
 ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
+chatd-dummy = { path = "../chatd-dummy" }
 pdfd = { path = "../pdfd" }
 weatherd = { path = "../weatherd" }
 fetch = { path = "../fetch" }
