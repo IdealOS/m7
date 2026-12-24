@@ -53,6 +53,21 @@ pub struct Buffers<'a> {
     pub size: (u32, u32),
 }
 
+/// Which of `count` buffers may be drawn into, the first to use first: the one shown
+/// before `showing` ([`Buffers::free`]), then the oldest. Not `showing`, nor `leaving`,
+/// which a commit yet to flip takes off the screen. A flip is pending most of the
+/// time while scrolling, so `previous` mustn't count as busy for that alone: it's the
+/// picture to go back to.
+pub fn free(
+    count: usize,
+    showing: Option<usize>,
+    previous: Option<usize>,
+    leaving: Option<usize>,
+) -> Vec<usize> {
+    let ok = |i: &usize| Some(*i) != showing && Some(*i) != leaving;
+    previous.into_iter().chain((0..count).filter(|&i| Some(i) != previous)).filter(ok).collect()
+}
+
 /// What to do to show `lift` (drawn at `scale`): show the buffer on screen as it is,
 /// draw what's missing into it if that's out of sight, or bring another up to date.
 pub fn choose(b: &Buffers, lift: &Lift, scale: f32) -> Choice {
