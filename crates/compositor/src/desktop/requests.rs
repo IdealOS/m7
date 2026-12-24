@@ -256,7 +256,7 @@ impl Desktop {
             Drag::Slider(n)
             | Drag::Track { node: n, .. }
             | Drag::Scrub(Scrub { node: n, .. })
-            | Drag::Text(n)
+            | Drag::Text { node: n, .. }
             | Drag::Split(n)
             | Drag::Scroll { node: n, .. },
         ) = &self.drag

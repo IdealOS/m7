@@ -135,6 +135,11 @@ defaults:
       title: "API reference"
       nav_order: 3
   - scope:
+      path: "settings.md"
+    values:
+      title: "Settings"
+      nav_order: 3.5
+  - scope:
       path: "plans.md"
     values:
       title: "Plans"
