@@ -1153,7 +1153,10 @@ version = "0.1.0"
 dependencies = [
  "bus-client",
  "busd",
+ "chatd-imessage",
  "computer-link",
+ "db",
+ "dbd",
  "hex",
  "log",
  "mdns",

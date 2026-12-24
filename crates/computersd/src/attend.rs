@@ -1,12 +1,15 @@
 //! One connection: the handshake, then a computer that's waiting to be allowed, has
-//! control, or neither.
+//! control, or neither. One that comes to show its messages goes on in [`crate::share`].
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use bus_client::Stream;
 use computer_link::{Handshake, Link, Peer, Reply, Request, SILENCE};
+use protocol::computers::Permission;
 use protocol::scene::{self, ControlEvent, ControlInputParams, ControlState, MAX_CONTROL_EVENTS};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -20,6 +23,8 @@ use crate::{Service, now_ms};
 const HANDSHAKE: Duration = Duration::from_secs(5);
 /// How long one frame may take to send.
 const SEND: Duration = Duration::from_secs(4);
+/// Why a connection ends when what it's for is turned off here, or taken back.
+pub(crate) const OFF: &str = "Turned off there";
 /// Frames read ahead of being handled. Past these, the sender waits.
 const AHEAD: usize = 32;
 
@@ -30,11 +35,6 @@ pub async fn attend(service: &Rc<Service>, socket: TcpStream) -> Result<(), Stri
     let (link, peer) = timeout(HANDSHAKE, shake(service, &mut from, &mut to))
         .await
         .map_err(|_| "it took too long to say who it is")??;
-    // One that's removed while it's connected is gone from the list below.
-    if !service.known.borrow_mut().met(&peer, now_ms()) {
-        return Err("the list of computers is full".into());
-    }
-    service.change();
     log::info!("computersd: {} connected", peer.name);
 
     // Frames are read by a task of their own: giving up on half a frame would lose it.
@@ -46,7 +46,8 @@ pub async fn attend(service: &Rc<Service>, socket: TcpStream) -> Result<(), Stri
             }
         }
     });
-    let mut attending = Attending { service: service.clone(), link, peer, to, wants: false, control: None };
+    let mut attending =
+        Attending { service: service.clone(), link, peer, to, asked: false, wants: false, control: None };
     let result = attending.run(frames).await;
     reading.abort();
     attending.leave();
@@ -72,11 +73,13 @@ struct Control {
     id: u64,
 }
 
-struct Attending {
-    service: Rc<Service>,
+pub(crate) struct Attending {
+    pub service: Rc<Service>,
     link: Link,
-    peer: Peer,
+    pub peer: Peer,
     to: OwnedWriteHalf,
+    /// It has asked for control.
+    asked: bool,
     /// It asked for control, and hasn't got it because the user must allow it.
     wants: bool,
     control: Option<Control>,
@@ -94,6 +97,10 @@ impl Attending {
                     let mut next = Some(self.open(&frame)?);
                     while let Some(request) = next {
                         next = match request {
+                            Request::Messages { .. } if self.asked => {
+                                return Err("it asked to show messages while it's here for control".into());
+                            }
+                            Request::Messages { version } => return self.share(version, frames).await,
                             Request::Input { events } => self.input(events, &mut frames).await?,
                             request => {
                                 self.take(request).await?;
@@ -103,15 +110,17 @@ impl Attending {
                     }
                 }
                 _ = changes.changed() => {
-                    let allowed = {
+                    let (allowed, listening) = {
                         let known = self.service.known.borrow();
-                        if known.on() { known.allowed(&self.peer.key) } else { None }
+                        (known.allowed(&self.peer.key, Permission::Control), known.listening())
                     };
                     match allowed {
+                        // It hasn't said yet what it's here for.
+                        None if !self.asked && listening => {}
                         // Turned off, or removed.
                         None => {
                             self.leave();
-                            self.say(&Reply::Ended { reason: "Turned off there".into() }).await?;
+                            self.say(&Reply::Ended { reason: OFF.into() }).await?;
                             return Ok(());
                         }
                         Some(true) if self.wants => self.start().await?,
@@ -135,7 +144,12 @@ impl Attending {
             Request::Ping => self.say(&Reply::Pong).await,
             Request::Start if self.control.is_some() => Ok(()),
             Request::Start => {
-                let allowed = self.service.known.borrow().allowed(&self.peer.key);
+                if !self.service.known.borrow().on(Permission::Control) {
+                    return self.say(&Reply::Ended { reason: OFF.into() }).await;
+                }
+                self.meet(Permission::Control)?;
+                self.asked = true;
+                let allowed = self.service.known.borrow().allowed(&self.peer.key, Permission::Control);
                 if allowed == Some(true) {
                     return self.start().await;
                 }
@@ -148,7 +162,7 @@ impl Attending {
                 Ok(())
             }
             Request::Input { .. } => unreachable!("goes to `input`"),
-            Request::Messages { .. } => Err("it asked to show messages here, which can't be done yet".into()),
+            Request::Messages { .. } => unreachable!("goes to `share`"),
         }
     }
 
@@ -163,7 +177,7 @@ impl Attending {
     ) -> Result<Option<Request>, String> {
         let (mut requests, mut next) = (1, None);
         while let Ok(frame) = frames.try_recv() {
-            match self.open(&frame)? {
+            match self.open::<Request>(&frame)? {
                 Request::Input { events: more } if events.len() + more.len() <= MAX_CONTROL_EVENTS => {
                     events.extend(more);
                     requests += 1;
@@ -195,7 +209,17 @@ impl Attending {
         Ok(next)
     }
 
-    fn open(&mut self, frame: &[u8]) -> Result<Request, String> {
+    /// List it as one that asks to do `what`. One that's removed while it's connected is
+    /// listed again only when it asks again.
+    pub fn meet(&mut self, what: Permission) -> Result<(), String> {
+        if !self.service.known.borrow_mut().met(&self.peer, what, now_ms()) {
+            return Err("the list of computers is full".into());
+        }
+        self.service.change();
+        Ok(())
+    }
+
+    pub fn open<T: DeserializeOwned>(&mut self, frame: &[u8]) -> Result<T, String> {
         self.link.open(frame).map_err(|e| e.to_string())
     }
 
@@ -230,7 +254,7 @@ impl Attending {
         }
     }
 
-    async fn say(&mut self, reply: &Reply) -> Result<(), String> {
+    pub async fn say(&mut self, reply: &impl Serialize) -> Result<(), String> {
         let frame = self.link.seal(reply).map_err(|e| e.to_string())?;
         write_frame(&mut self.to, &frame).await
     }
