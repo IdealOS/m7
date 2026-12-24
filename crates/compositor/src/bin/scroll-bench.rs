@@ -14,6 +14,10 @@
 //! commit) isn't in it. Steps that drew a new picture are timed apart, and so is
 //! getting the next one ready, which is done once a step is on its way (`after`).
 //!
+//! `--late-rows` has the app make and drop a list's rows in a frame of their own, after
+//! the step's, as it does on a real desktop: it hears of the step first (#1306). Then
+//! it says what those frames cost, and how many drew anything.
+//!
 //! `--shots DIR` saves each scene's last frame as it's drawn whole.
 
 use std::collections::HashMap;
@@ -41,6 +45,7 @@ const AHEAD: f32 = 1.6;
 
 fn main() {
     let (mut size, mut frames, mut shots) = ((3440u32, 1440u32), 60usize, None::<std::path::PathBuf>);
+    let mut late = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| panic!("{a} needs a value"));
@@ -51,6 +56,7 @@ fn main() {
                 size = (w.parse().expect("width"), h.parse().expect("height"));
             }
             "--frames" => frames = value().parse().expect("--frames N"),
+            "--late-rows" => late = true,
             "--shots" => shots = Some(value().into()),
             other => panic!("unknown argument {other}"),
         }
@@ -71,10 +77,18 @@ fn main() {
                 d.scroll();
                 s.frame(&mut d.desktop, plane);
             }
-            let mut steps = Vec::new();
+            // The title bar's fade as the window came to the front is over.
+            std::thread::sleep(Duration::from_millis(500));
+            d.scroll();
+            s.frame(&mut d.desktop, plane);
+            d.late = late;
+            let (mut steps, mut rows) = (Vec::new(), Vec::new());
             for _ in 0..frames {
                 d.scroll();
                 steps.push(s.frame(&mut d.desktop, plane));
+                if late && d.make_rows() {
+                    rows.push(s.frame(&mut d.desktop, plane));
+                }
             }
             let fresh: Vec<f64> = steps.iter().filter(|s| s.fresh).map(|s| s.total).collect();
             let kept: Vec<&Step> = steps.iter().filter(|s| !s.fresh).collect();
@@ -99,6 +113,18 @@ fn main() {
                     format!("{}, mean {:.1}", fresh.len(), fresh.iter().sum::<f64>() / fresh.len() as f64)
                 }
             );
+            if !rows.is_empty() {
+                let n = rows.len() as f64;
+                println!(
+                    "{:<14} {:>6.2} mean of {} frames for rows out of sight, {} drew something, {:.1}% redrawn",
+                    "",
+                    rows.iter().map(|s| s.total).sum::<f64>() / n,
+                    rows.len(),
+                    rows.iter().filter(|s| s.area > 0.0).count(),
+                    rows.iter().map(|s| s.area).sum::<f64>() / n * 100.0
+                        / (f64::from(size.0) * f64::from(size.1)),
+                );
+            }
             if let (Some(dir), false) = (&shots, plane) {
                 let image = compositor::headless::render(&d.desktop.draw_list(), size.0, size.1, 1.0)
                     .expect("renders");
@@ -320,6 +346,8 @@ struct App {
     scrolled: f32,
     /// The rows made: from, to.
     rows: (u64, u64),
+    /// Scrolling leaves making rows for later.
+    late: bool,
 }
 
 fn sender() -> Option<Sender> {
@@ -343,7 +371,7 @@ fn desktop((w, h): (u32, u32), scene: Scene) -> App {
         _ => None,
     });
     let window = window.expect("a window");
-    let mut app = App { desktop: d, window, scene, size: (w, h), scrolled: 0.0, rows: (0, 0) };
+    let mut app = App { desktop: d, window, scene, size: (w, h), scrolled: 0.0, rows: (0, 0), late: false };
     let mut ops = Ops(Vec::new());
     // The body, filled by a column (room for the title bar), which node 3 fills.
     ops.add(1, 2, "vstack", json!({"w": w, "h": h.saturating_sub(40)}));
@@ -376,16 +404,19 @@ impl App {
         self.desktop.relayout();
     }
 
-    /// Scroll a notch, and have the app make and drop rows.
+    /// Scroll a notch, and have the app make and drop rows, unless it does that later.
     fn scroll(&mut self) {
         self.desktop.input(Input::Scroll { dx: 0.0, dy: NOTCH });
         self.scrolled += NOTCH;
-        self.make_rows();
+        if !self.late {
+            self.make_rows();
+        }
     }
 
-    fn make_rows(&mut self) {
+    /// Make and drop rows for where the list is. Returns whether any were.
+    fn make_rows(&mut self) -> bool {
         if self.scene == Scene::Page {
-            return;
+            return false;
         }
         let h = self.scene.row_height();
         let first = (self.scrolled / h) as u64;
@@ -401,9 +432,11 @@ impl App {
             }
         }
         self.rows = (from, to);
-        if !ops.0.is_empty() {
+        let any = !ops.0.is_empty();
+        if any {
             self.commit(ops);
         }
+        any
     }
 }
 

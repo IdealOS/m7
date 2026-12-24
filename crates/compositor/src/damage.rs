@@ -165,9 +165,9 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     layers_diff(old, new, false)
 }
 
-/// [`diff`]. With `close`, a layer that gained or lost items is compared closely
-/// ([`kinds_diff`]), rather than all of it being damage: scrolling a list does that
-/// all the time, and under a plane the rest of its window needn't be drawn.
+/// [`diff`]. With `close`, what changed in a layer is told apart by kind
+/// ([`kinds_diff`]) rather than boxed together: under a plane that's scrolling a list,
+/// the box round its rows and its scrollbar would take in more than the plane covers.
 fn layers_diff(old: &DrawList, new: &DrawList, close: bool) -> Option<Vec<Rect>> {
     let index = |list: &DrawList| -> Option<HashMap<(NodeId, u32), usize>> {
         let mut map = HashMap::new();
@@ -228,16 +228,42 @@ fn layers_diff(old: &DrawList, new: &DrawList, close: bool) -> Option<Vec<Rect>>
     Some(out)
 }
 
+/// What of `a` and `b`, a kind of item in a layer before and after, may draw
+/// differently: without the items they start and end with in common, and without
+/// those that draw nothing (clipped out of sight). An app makes and drops a list's
+/// rows past its ends as it scrolls, which moves all the others along in the layer
+/// but changes nothing seen (#1306).
+fn differing<'a, T>(
+    a: &'a [T],
+    b: &'a [T],
+    same: fn(&T, &T) -> bool,
+    bounds: fn(&T) -> Rect,
+) -> (Vec<&'a T>, Vec<&'a T>) {
+    // Mostly nothing changed: told without a look at what's in sight.
+    let start = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
+    let (a, b) = (&a[start..], &b[start..]);
+    if a.is_empty() && b.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let seen = |items: &'a [T]| -> Vec<&'a T> { items.iter().filter(|x| !bounds(x).is_empty()).collect() };
+    let (mut a, mut b) = (seen(a), seen(b));
+    let end = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| same(x, y)).count();
+    a.truncate(a.len() - end);
+    b.truncate(b.len() - end);
+    let start = a.iter().zip(&b).take_while(|(x, y)| same(x, y)).count();
+    a.drain(..start);
+    b.drain(..start);
+    (a, b)
+}
+
 /// Damage within a layer that kept its place, however many items it had and has:
 /// of each kind (a layer draws all of one, then the next), those between the
 /// first and the last that differ.
 fn kinds_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     fn kind<T>(a: &[T], b: &[T], same: fn(&T, &T) -> bool, bounds: fn(&T) -> Rect, out: &mut Vec<Rect>) {
-        let start = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
-        let (a, b) = (&a[start..], &b[start..]);
-        let end = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| same(x, y)).count();
+        let (a, b) = differing(a, b, same, bounds);
         let mut grown = None;
-        a[..a.len() - end].iter().chain(&b[..b.len() - end]).for_each(|x| grow(&mut grown, bounds(x)));
+        a.into_iter().chain(b).for_each(|x| grow(&mut grown, bounds(x)));
         out.extend(grown);
     }
     kind(&a.quads, &b.quads, |x, y| x == y, quad_bounds, out);
@@ -247,8 +273,9 @@ fn kinds_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
 }
 
 /// Damage within a layer that kept its place: the box around its changed items
-/// before, and the box around them after. With an effect, everywhere it's drawn,
-/// before and after, if anything changed.
+/// before, and the box around them after. When it shows more or fewer items of a
+/// kind than it did, those are all between the first and the last that differ. With
+/// an effect, everywhere it's drawn, before and after, if anything changed.
 pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     if a.effect.is_some() || b.effect.is_some() {
         if a != b {
@@ -257,46 +284,29 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
         }
         return;
     }
-    if a.transform != b.transform
-        || a.zooming != b.zooming
-        || a.quads.len() != b.quads.len()
-        || a.texts.len() != b.texts.len()
-        || a.images.len() != b.images.len()
-        || a.paths.len() != b.paths.len()
-    {
+    if a.transform != b.transform || a.zooming != b.zooming {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
         return;
     }
-    let (mut before, mut after) = (None, None);
-    let mut changed = |x: Rect, y: Rect| {
-        grow(&mut before, x);
-        grow(&mut after, y);
-    };
-    for (x, y) in a.quads.iter().zip(&b.quads) {
-        if x != y {
-            changed(quad_bounds(x), quad_bounds(y));
-        }
+    /// The boxes around what changed, before and after.
+    type Boxes = (Option<Rect>, Option<Rect>);
+    fn kind<T>(a: &[T], b: &[T], same: fn(&T, &T) -> bool, bounds: fn(&T) -> Rect, out: &mut Boxes) {
+        let (a, b) = differing(a, b, same, bounds);
+        let paired = a.len() == b.len();
+        let changed = |i: usize| !paired || !same(a[i], b[i]);
+        (0..a.len()).filter(|&i| changed(i)).for_each(|i| grow(&mut out.0, bounds(a[i])));
+        (0..b.len()).filter(|&i| changed(i)).for_each(|i| grow(&mut out.1, bounds(b[i])));
     }
-    for (x, y) in a.texts.iter().zip(&b.texts) {
-        if x != y {
-            changed(text_bounds(x), text_bounds(y));
-        }
-    }
-    for (x, y) in a.images.iter().zip(&b.images) {
-        if !same_image(x, y) {
-            changed(image_bounds(x), image_bounds(y));
-        }
-    }
-    for (x, y) in a.paths.iter().zip(&b.paths) {
-        if x != y {
-            changed(path_bounds(x), path_bounds(y));
-        }
-    }
+    let mut boxes = (None, None);
+    kind(&a.quads, &b.quads, |x, y| x == y, quad_bounds, &mut boxes);
+    kind(&a.texts, &b.texts, |x, y| x == y, text_bounds, &mut boxes);
+    kind(&a.images, &b.images, same_image, image_bounds, &mut boxes);
+    kind(&a.paths, &b.paths, |x, y| x == y, path_bounds, &mut boxes);
     // Inside a transform, the boxes round where the changes are drawn.
     let drawn = |r: Rect| a.transform.map_or(r, |t| t.bounds(r).expand(MARGIN));
-    out.extend(before.map(drawn));
-    out.extend(after.map(drawn));
+    out.extend(boxes.0.map(drawn));
+    out.extend(boxes.1.map(drawn));
 }
 
 /// Where `a` and `b`, two runs of layers without transforms or effects, draw
@@ -467,10 +477,13 @@ pub(crate) fn quad_bounds(q: &QuadItem) -> Rect {
 }
 
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
+/// Empty if that's nowhere.
 pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     let reach = t.reach();
-    area.expand(reach).intersect(&t.clip).expand(MARGIN)
+    let shown = area.expand(reach).intersect(&t.clip);
+    // Clipped out of sight it draws nothing, so it has no room around it either.
+    if shown.is_empty() { shown } else { shown.expand(MARGIN) }
 }
 
 pub(crate) fn image_bounds(i: &ImageItem) -> Rect {
@@ -616,6 +629,40 @@ mod tests {
         b.layers[1].quads[1].color = Rgba([0, 0, 255, 255]); // the title bar turns blue
         let mut t = tracker_after(&a);
         assert_eq!(t.next_frame(&b, SCREEN), Some(vec![rect(48.0, 48.0, 104.0, 24.0)]));
+    }
+
+    /// Rows dropped and made out of sight move those in sight along in the layer, which
+    /// draw as before; with as many made as dropped, too, when every item is another
+    /// than the one that was in its place.
+    #[test]
+    fn items_clipped_out_of_sight_are_no_damage() {
+        let view = rect(100.0, 100.0, 200.0, 300.0);
+        // Rows `from` to `to`, 50 high, the one at 4 at the view's top.
+        let rows = |from: i32, to: i32| {
+            let quads = (from..to).map(|i| {
+                let y = 100.0 + 50.0 * (i - 4) as f32;
+                let color = Rgba([i as u8, 0, 0, 255]);
+                QuadItem { clip: view, color, ..quad(rect(100.0, y, 200.0, 50.0)) }
+            });
+            list(vec![desktop(), Layer { key: (10, 0), quads: quads.collect(), ..Layer::default() }])
+        };
+        let shown = rows(2, 13);
+        for (from, to, what) in [(3, 13, "dropped"), (2, 15, "made"), (3, 14, "one of each"), (0, 11, "two")]
+        {
+            let mut t = tracker_after(&shown);
+            assert_eq!(t.next_frame(&rows(from, to), SCREEN), Some(vec![]), "{what}");
+            assert_eq!(layers_diff(&shown, &rows(from, to), true), Some(vec![]), "{what}, compared closely");
+        }
+        // A row in sight changed as well: only it.
+        let mut changed = rows(3, 14);
+        changed.layers[1].quads[3].color = GREY;
+        let mut t = tracker_after(&shown);
+        assert_eq!(t.next_frame(&changed, SCREEN), Some(vec![rect(100.0, 198.0, 200.0, 54.0)]));
+        // One in sight gone, and none made: where it was.
+        let mut gone = rows(3, 14);
+        gone.layers[1].quads.remove(3);
+        let mut t = tracker_after(&shown);
+        assert_eq!(t.next_frame(&gone, SCREEN), Some(vec![rect(100.0, 198.0, 200.0, 54.0)]));
     }
 
     #[test]
