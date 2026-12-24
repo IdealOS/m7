@@ -58,7 +58,7 @@ export function backupPlaceLine(p: BackupPlace, when: (ms: number) => string): s
 export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, size: (n: number) => string): string {
   const files = countText(last.blobs, "file", "files");
   const docs = countText(last.docs, "document", "documents");
-  const mail = last.left_out_docs > 0 ? ` Mail left out: ${last.left_out_docs} items, ${size(last.left_out_bytes)}.` : "";
+  const mail = last.left_out_docs > 0 ? ` Mail and messages left out: ${last.left_out_docs} items, ${size(last.left_out_bytes)}.` : "";
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
 }
 

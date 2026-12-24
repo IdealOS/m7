@@ -61,7 +61,7 @@ test("the last backup in a line, mail left out or not", () => {
   };
   assert.equal(
     lastLine(last, (ms) => `at ${ms}`, size),
-    "Last backup at 5: 120 documents and 1 file, 5000 B in all; 70 B sent. Mail left out: 3000 items, 900 B.",
+    "Last backup at 5: 120 documents and 1 file, 5000 B in all; 70 B sent. Mail and messages left out: 3000 items, 900 B.",
   );
   assert.equal(lastLine({ ...last, left_out_docs: 0, docs: 1, blobs: 2 }, (ms) => `at ${ms}`, size), "Last backup at 5: 1 document and 2 files, 5000 B in all; 70 B sent.");
 });

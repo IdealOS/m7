@@ -32,6 +32,11 @@ use serde::{Deserialize, Serialize};
 /// The name the running chat service claims.
 pub const SERVICE: &str = "chat";
 
+/// The document types a chat service keeps. They're what people wrote to the user, and
+/// their network has them too: no backup or restore point holds them, they can't be
+/// synced to other devices, and dbd erases deleted ones for good after a week.
+pub const TYPES: [&str; 3] = ["ChatAccount", "Conversation", "Message"];
+
 /// Largest `Message.text`, in bytes; longer ones are cut and marked `truncated`.
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
 /// Largest `Message.formatted` tree, in bytes of JSON; a bigger one is left out.
