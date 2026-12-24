@@ -5,9 +5,9 @@
 //!
 //! - `drag:X0,Y0,X1,Y1,MS`: press at the first point, go to the second and back in MS
 //!   milliseconds, a move every 8 ms, and let go.
-//! - `scroll:X,Y,N,PAUSE_MS`: N wheel steps at a point, PAUSE_MS apart, ten down then
-//!   ten up. Each is marked `input-bench: scroll` in the kernel's trace
-//!   (`trace_marker`), if that's there, just before it's sent.
+//! - `scroll:X,Y,N,PAUSE_MS`: N wheel steps at a point, PAUSE_MS apart, one down then
+//!   one up, so that each has somewhere to scroll. Each is marked `input-bench: scroll`
+//!   in the kernel's trace (`trace_marker`), if that's there, just before it's sent.
 //! - `wait:MS`
 //!
 //! It makes the device through `/dev/uinput`, so it needs root and that module, and the
@@ -96,8 +96,6 @@ mod device {
 
     /// How often a mouse reports, about.
     const EVERY: Duration = Duration::from_millis(8);
-    /// Wheel steps one way before turning back.
-    const TURN: u32 = 10;
 
     pub struct Pointer {
         dev: File,
@@ -163,7 +161,7 @@ mod device {
                         if let Some(m) = &mut self.marker {
                             m.write_all(b"input-bench: scroll\n")?;
                         }
-                        let down = (i / TURN).is_multiple_of(2);
+                        let down = i.is_multiple_of(2);
                         self.send(&[(EV_REL, REL_WHEEL, if down { -1 } else { 1 })])?;
                     }
                 }

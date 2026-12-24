@@ -120,7 +120,8 @@ input() {
 		"drag:$((X + W - 2)),$((Y + H - 2)),$((X + W - 250)),$((Y + H - 200)),2000" wait:1000
 	tail -n +$((lines + 1)) $LOG | grep -E 'drag \((move|resize)\)'
 	# A step of the wheel after a second's stillness, when the GPU may have gone to
-	# sleep (#1238), to the flip that shows it.
+	# sleep (#1238), to the flip that shows it. Not a whole second: something on the
+	# desktop redraws once a second, and would land at the same point of every step.
 	mount | grep -q " $TRACE " || mount -t tracefs nodev $TRACE
 	traced=1
 	echo 0 >$TRACE/tracing_on
@@ -129,7 +130,7 @@ input() {
 	echo >$TRACE/trace
 	echo 1 >$TRACE/events/drm/drm_vblank_event_delivered/enable
 	echo 1 >$TRACE/tracing_on
-	"$DIR/bin/input-bench" "$SCREEN" "scroll:$x,$((Y + H / 2)),20,1000" wait:500
+	"$DIR/bin/input-bench" "$SCREEN" "scroll:$x,$((Y + H / 2)),20,1070" wait:500
 	echo 0 >$TRACE/tracing_on
 	grep -E 'input-bench: scroll|drm_vblank_event_delivered' $TRACE/trace
 }
