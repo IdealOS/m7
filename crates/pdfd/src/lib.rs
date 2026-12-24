@@ -295,14 +295,17 @@ impl Pdfd {
                     self.cache.forget(&file);
                 }
             }
-            Event::Waited { session, page, req } => {
-                let Some(doc) = self.docs.get_mut(&session) else { return };
-                // Not if it's been drawn, or attached again, meanwhile.
-                if doc.surfaces.get_mut(&page).is_some_and(|s| s.req == req && s.slow()) {
-                    let open = doc.open;
-                    self.tell(open, DocEvent::Slow { page }).await;
-                }
-            }
+            Event::Waited { session, page, req } => self.waited(&session, page, req).await,
+        }
+    }
+
+    /// The page attached by request `req` has had [`Config::slow_after`]: say it's
+    /// slow, unless it's been drawn, or attached again, meanwhile.
+    async fn waited(&mut self, session: &str, page: u32, req: u64) {
+        let Some(doc) = self.docs.get_mut(session) else { return };
+        if doc.surfaces.get_mut(&page).is_some_and(|s| s.req == req && s.slow()) {
+            let open = doc.open;
+            self.tell(open, DocEvent::Slow { page }).await;
         }
     }
 
@@ -467,6 +470,12 @@ impl Pdfd {
         self.part(req, part, vec![fd]).await;
         self.want(&session, page).await;
         let (events, slow_after) = (self.events.clone(), self.config.slow_after);
+        if slow_after.is_zero() {
+            // Now, not from a task of its own: on a busy machine the page could be
+            // drawn before that ran, and never be said to be slow.
+            self.waited(&session, page, req).await;
+            return Ok(());
+        }
         tokio::spawn(async move {
             tokio::time::sleep(slow_after).await;
             let _ = events.send(Event::Waited { session, page, req });

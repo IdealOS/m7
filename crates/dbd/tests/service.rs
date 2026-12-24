@@ -234,10 +234,16 @@ async fn live_queries_over_the_bus() {
     assert_eq!(list, std::slice::from_ref(&first));
 
     // Another client's writes show up; a burst of them arrives in fewer parts.
-    let writer = s.client().await;
+    // Sent together: one after another, each could take longer than a batch.
+    let writer = std::sync::Arc::new(s.client().await);
+    let mut burst = tokio::task::JoinSet::new();
     for n in 0..20 {
-        call(&writer, "create", json!({"type": "Task", "data": {"n": n}})).await.unwrap();
+        let writer = writer.clone();
+        burst.spawn(async move {
+            call(&writer, "create", json!({"type": "Task", "data": {"n": n}})).await.unwrap();
+        });
     }
+    burst.join_all().await;
     call(&writer, "update", json!({"id": first.id, "patch": {"done": true}})).await.unwrap();
     // Changes to other types don't wake this query.
     call(&writer, "create", json!({"type": "Note", "data": {}})).await.unwrap();
