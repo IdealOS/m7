@@ -295,4 +295,19 @@ pub mod tests {
         // A plain file starts at 0.
         assert_eq!(Track::open(wav(8000, 1, 1.0)).unwrap().first(), 0.0);
     }
+
+    /// The MP4 clip x265 made, whose picture settings are longer than symphonia reads: a
+    /// second of a tone.
+    #[test]
+    fn a_films_sound_plays_whatever_its_pictures_settings() {
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../videod/testdata/clip-x265.mp4");
+        let mut t = Track::open(File::open(film).unwrap()).unwrap();
+        let (mut frames, mut loud) = (0, 0f32);
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+            loud = f.iter().fold(loud, |l, s| l.max(s.abs()));
+        }
+        assert!(frames as f64 > 0.95 * t.rate() as f64, "{frames}");
+        assert!(loud > 0.05, "{loud}");
+    }
 }
