@@ -25,6 +25,12 @@ impl Fetch for Site {
                 "image/svg+xml",
                 &b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><circle cx='8' cy='8' r='7' fill='red'/></svg>"[..],
             ),
+            // An icon's shape, for a mask: the page gives it its colour.
+            "/ferry.svg" => (
+                200,
+                "image/svg+xml",
+                &b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 14l8-9 8 9v2H4zM2 18h20l-3 4H5z'/></svg>"[..],
+            ),
             "/broken.svg" => (200, "image/svg+xml", &b"<svg"[..]),
             "/tides" => (
                 200,
