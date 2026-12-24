@@ -10,6 +10,15 @@
   --side: #f4f4f7;
   --hover: #ececf1;
   --danger: #c4312b;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* Notes' Markdown and code, as on the device (crates/compositor/src/system.css). */
+  --syntax-code: #be185d;
+  --syntax-keyword: #7c3aed;
+  --syntax-string: #15803d;
+  --syntax-comment: #6b7280;
+  --syntax-number: #c2410c;
+  --syntax-type: #0e7490;
+  --syntax-function: #1d4ed8;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -22,6 +31,13 @@
     --hover: #333336;
     --accent: #5b92f0;
     --danger: #ff6961;
+    --syntax-code: #f9a8d4;
+    --syntax-keyword: #c4b5fd;
+    --syntax-string: #86efac;
+    --syntax-comment: #94a3b8;
+    --syntax-number: #fdba74;
+    --syntax-type: #67e8f9;
+    --syntax-function: #93c5fd;
   }
 }
 * {
@@ -437,17 +453,91 @@ button {
   min-height: 0;
   display: flex;
 }
-.note-body textarea {
+.note-body .cm-editor {
   flex: 1;
-  border: 0;
+  min-width: 0;
   outline: none;
-  resize: none;
-  padding: 8px 28px 28px;
-  background: transparent;
-  color: inherit;
+}
+.note-body .cm-scroller {
   font: inherit;
   font-size: 14px;
   line-height: 1.55;
+}
+.note-body .cm-content {
+  padding: 8px 28px 28px;
+  outline: none;
+  caret-color: currentColor;
+}
+.note-body .cm-line {
+  padding: 0;
+}
+.note-body .cm-placeholder {
+  color: var(--muted);
+}
+.note-body .code,
+.note-body .code-line {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.note-header .select-button,
+.tag-filter .select-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.tag-filter {
+  margin: 0 16px 6px;
+}
+.tag-filter .select-button {
+  width: 100%;
+}
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 28px 6px;
+}
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: 12px;
+  cursor: default;
+}
+.tag button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+.tag button[data-hovered] {
+  color: inherit;
+}
+.tag-entry input {
+  width: 110px;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+.tag-popover:has([data-empty]) {
+  display: none;
 }
 .note-none {
   flex: 1 1 300px;

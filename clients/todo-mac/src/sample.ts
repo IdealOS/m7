@@ -17,9 +17,9 @@ export function sampleDocs(now: number): Doc[] {
     data,
   });
   const HOUR = 3_600_000;
-  const note = (title: string, body: string, hoursAgo: number): Doc => {
+  const note = (title: string, body: string, hoursAgo: number, tags: string[] = [], format = "markdown"): Doc => {
     const at = now - hoursAgo * HOUR;
-    return { ...doc("TextDocument", { title, body, format: "plain", tags: [] }), created: at, updated: at };
+    return { ...doc("TextDocument", { title, body, format, tags }), created: at, updated: at };
   };
   const home = doc("Area", { title: "Home", order: 1 });
   const garden = doc("Project", { title: "Spring garden", notes: "", area: { $link: home.id }, order: 1 });
@@ -43,22 +43,41 @@ export function sampleDocs(now: number): Doc[] {
     todo("Dentist appointment", { when: addDays(today, 3) }),
     note(
       "Packing for the coast 🌊",
-      `Three nights, so one bag each.
+      `# Three nights, one bag each
 
-- Rain jackets, even if it looks dry
-- 🧦 wool socks
-- The good thermos
-- Tide table (low tide Saturday is 9:40)
+It'll be *windy*, so **rain jackets**, even if it looks dry.
 
-Ask Sam whether the cabin has a kettle.
+## To pack
 
-Stop for smoked fish on the way back. The place by the bridge closes at four.`,
+- [x] 🧦 Wool socks
+- [ ] The good thermos
+- [ ] Tide table (low tide Saturday is \`9:40\`)
+
+> Ask Sam whether the cabin has a kettle.
+
+## What it costs
+
+\`\`\`python
+nights = 3
+def total(people):
+    return nights * 85 + people * 12  # cabin, ferry
+\`\`\`
+
+Stop for smoked fish on the way back: [the place by the bridge](https://example.com/fish) closes at four.`,
       0,
+      ["travel", "lists"],
     ),
-    note("Raised beds", "Two beds, 4 by 8 feet, a foot deep.\n\nCedar boards, and a cubic yard and a half of soil.", 5),
-    note("Bread, second try", "Less water this time: 340 g for 500 g of flour.\nProof overnight in the fridge.", 26),
+    note(
+      "Raised beds",
+      "Two beds, 4 by 8 feet, a foot deep.\n\nCedar boards, and a cubic yard and a half of soil.",
+      5,
+      ["garden"],
+    ),
+    note("Bread, second try", "Less water this time: 340 g for 500 g of flour.\nProof overnight in the fridge.", 26, [
+      "recipes",
+    ]),
     note("Book club questions", "Why does she go back to the house?\nIs the narrator telling the truth?", 74),
-    note("Wi-Fi at the cabin", "On the card by the door.", 200),
+    note("Wi-Fi at the cabin", "On the card by the door.", 200, ["travel"], "plain"),
   ];
 }
 

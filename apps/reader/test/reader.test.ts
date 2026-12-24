@@ -170,7 +170,7 @@ test("documents the same in a column go by title, then id, whichever way it's so
 test("tags are typed as a list separated by commas: trimmed, without # or repeats", () => {
   assert.deepEqual(tagsTyped(" travel, #Lisbon ,, travel, lisbon,  #2026 "), ["travel", "Lisbon", "2026"]);
   assert.deepEqual(tagsTyped(""), []);
-  assert.deepEqual(tagsOf({ tags: ["a", "", 3, " ", "b"] }), ["a", "b"]);
+  assert.deepEqual(tagsOf({ tags: ["a", "", 3, " ", "b", "a"] }), ["a", "b"]);
   assert.deepEqual(tagsOf({ tags: "a" }), []);
   assert.deepEqual(tagsOf(undefined), []);
 });

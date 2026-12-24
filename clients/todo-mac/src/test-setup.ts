@@ -13,3 +13,6 @@ window.matchMedia = (media) =>
     addListener: () => {},
     removeListener: () => {},
   }) as MediaQueryList;
+
+// Nor does it lay text out, which the notes' editor measures.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;

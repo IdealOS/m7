@@ -29,6 +29,10 @@ Done in the pull request that adds this plan.
 - A sidebar section for notes: a list, search, and an editor for the title and
   body. Typing goes to `db::Store::splice`, so the CRDT resolves conflicts.
 - Changes that sync in while a note is open keep the caret where it was.
+- A note is styled as Markdown while it's typed, as in the Editor, unless its format is
+  something else. New notes are Markdown on both.
+- Notes have tags, with a filter for the list. Tags changed on two devices at once
+  are all kept (`docs/sync-protocol.md`).
 - `Core` re-reads the vault from the start when it syncs a new type, as backupd
   does (`offsite::sync::cursor_for`).
 

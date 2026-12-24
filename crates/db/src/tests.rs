@@ -879,6 +879,68 @@ fn version_1_databases_migrate() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn undoing_an_edit_leaves_later_edits_to_the_list_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("T", &obj(json!({"tags": ["a", "b"]})), "t").unwrap();
+    let set = |s: &mut Store, tags: Value| {
+        s.update(&d.id, &obj(json!({ "tags": tags })), "t").unwrap();
+        s.history(&d.id).unwrap().last().unwrap().change_set
+    };
+    let tags = |s: &Store| s.get(&d.id).unwrap().data["tags"].clone();
+    let added = set(&mut s, json!(["a", "b", "mid", "end"]));
+    let removed = set(&mut s, json!(["b", "mid", "end"]));
+    set(&mut s, json!(["new", "b", "mid", "end"]));
+    let undo = s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    // Undone, redone, and undone again.
+    s.undo(undo, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b", "mid", "end"]));
+    s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    s.undo(removed, "t").unwrap();
+    let mut back: Vec<Value> = tags(&s).as_array().unwrap().clone();
+    back.sort_by_key(|v| v.to_string());
+    assert_eq!(back, [json!("a"), json!("b"), json!("new")]);
+    // Versions before it read as they were.
+    assert_eq!(s.at(&d.id, added).unwrap()["tags"], json!(["a", "b", "mid", "end"]));
+}
+
+/// Random lists of plain values, set and undone newest first, then undone back
+/// again: each undo gives exactly the list there was. `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn random_list_edits_undo_and_redo() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut s = Store::open_in_memory().unwrap();
+        let random = |rng: &mut Rng| -> Value { (0..rng.below(7)).map(|_| random_scalar(rng)).collect() };
+        let first = random(&mut rng);
+        let d = s.create("T", &obj(json!({ "list": first })), "t").unwrap();
+        // The lists there have been, and the change set that made each from the one before.
+        let mut were = vec![(0, first)];
+        for step in 0..60 {
+            if were.len() == 1 || rng.below(3) > 0 {
+                let list = random(&mut rng);
+                if list == were.last().unwrap().1 {
+                    continue;
+                }
+                s.update(&d.id, &obj(json!({ "list": list })), "t").unwrap();
+                were.push((s.history(&d.id).unwrap().last().unwrap().change_set, list));
+            } else {
+                let (set, list) = were.pop().unwrap();
+                let undo = s.undo(set, "t").unwrap();
+                if rng.below(2) == 0 {
+                    were.push((s.undo(undo, "t").unwrap(), list));
+                }
+            }
+            let data = obj(json!({ "list": were.last().unwrap().1 }));
+            assert_eq!(s.get(&d.id).unwrap().data, data, "seed {seed} step {step}");
+            assert_eq!(loro_json::read(&s.loro(&d.id).unwrap()), data, "seed {seed} step {step}: Loro");
+        }
+    }
+}
+
 /// A key a change touched: its name, value before and value after (None = absent).
 type KeyChange = (String, Option<Value>, Option<Value>);
 
@@ -2763,6 +2825,52 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert!(x["title"] == "Buy oat milk" || x["title"] == "Buy soy milk");
     // An import is a change set from the other device, in history.
     assert!(b.history(&todo.id).unwrap().iter().any(|v| v.origin == "sync:a"));
+}
+
+#[test]
+fn sync_merges_tags_added_and_removed_apart() {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    // One made before its type synced, and one after.
+    let note = || obj(json!({"title": "Trip", "body": "", "tags": ["home", "travel"]}));
+    let old = a.create("TextDocument", &note(), "test").unwrap().id;
+    for s in [&mut a, &mut b] {
+        s.set_sync_types(&["TextDocument"]).unwrap();
+    }
+    let new = a.create("TextDocument", &note(), "test").unwrap().id;
+    exchange(&mut a, &mut b);
+    let sorted = |s: &Store, id: &str| {
+        let mut tags: Vec<String> = serde_json::from_value(s.get(id).unwrap().data["tags"].clone()).unwrap();
+        tags.sort();
+        tags
+    };
+    for id in [&old, &new] {
+        a.update(id, &obj(json!({"tags": ["home", "travel", "lisbon"]})), "test").unwrap();
+        b.update(id, &obj(json!({"tags": ["draft", "travel"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&a, id), ["draft", "lisbon", "travel"]);
+
+        // Both add one tag: it's there twice, for whoever shows it to show once.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        for s in [&mut a, &mut b] {
+            s.update(id, &obj(json!({"tags": ["same", "both"]})), "test").unwrap();
+        }
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&b, id), ["both", "both", "same"]);
+
+        // Undoing an edit here leaves the other device's.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        a.update(id, &obj(json!({"tags": ["same", "mine"]})), "test").unwrap();
+        let mine = a.history(id).unwrap().last().unwrap().change_set;
+        exchange(&mut a, &mut b);
+        b.update(id, &obj(json!({"tags": ["theirs", "same", "mine"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        a.undo(mine, "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(sorted(&b, id), ["same", "theirs"]);
+    }
 }
 
 #[test]

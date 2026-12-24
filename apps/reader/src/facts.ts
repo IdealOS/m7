@@ -13,10 +13,11 @@ export function tagsTyped(text: string): string[] {
   return out;
 }
 
-/** A Document's tags, as stored: the strings of its `tags` list. */
+/** A Document's tags: the strings of its `tags` list, each once (one added on two
+ * devices at the same time is there twice). */
 export function tagsOf(data: Record<string, unknown> | undefined): string[] {
   const tags = data?.tags;
-  return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string" && t.trim() !== "") : [];
+  return Array.isArray(tags) ? [...new Set(tags.filter((t): t is string => typeof t === "string" && t.trim() !== ""))] : [];
 }
 
 /** What the file says about itself that isn't edited here: its page count,

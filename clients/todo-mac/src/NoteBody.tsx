@@ -1,0 +1,101 @@
+import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirror/commands";
+import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+import { useLayoutEffect, useRef } from "react";
+import type { Format } from "../../../apps/editor/src/library.ts";
+import { changes, charsOf } from "./merge.ts";
+
+import type { NoteText } from "./noteText.ts";
+import { noteStyle } from "./noteStyle.ts";
+
+/** Marks a change that came from the note's text, which has it already. */
+const fromText = Annotation.define<boolean>();
+
+/** Show what `text` has now, as when a change synced in. The caret stays by its text,
+ * and undo leaves the change alone: it isn't one made here. */
+function show(view: EditorView, text: NoteText) {
+  const { value, selection } = text.shown();
+  const now = view.state.doc.toString();
+  if (value === now) return;
+  const old = charsOf(now);
+  const units = [0];
+  for (const c of old) units.push(units[units.length - 1] + c.length);
+  const edits = changes(old, charsOf(value)).map((h) => ({
+    from: units[h.at],
+    to: units[h.at + h.del],
+    insert: h.insert.join(""),
+  }));
+  const { anchor, head } = view.state.selection.main;
+  const [start, end] = selection ?? [0, 0];
+  view.dispatch({
+    changes: edits,
+    selection: selection
+      ? anchor > head
+        ? EditorSelection.single(end, start)
+        : EditorSelection.single(start, end)
+      : undefined,
+    annotations: [fromText.of(true), Transaction.addToHistory.of(false)],
+  });
+}
+
+interface Props {
+  text: NoteText;
+  format: Format;
+}
+
+/** A note's text, to edit, styled as its format says. */
+export function NoteBody({ text, format }: Props) {
+  const parent = useRef<HTMLDivElement>(null);
+  const editor = useRef<{ view: EditorView; style: Compartment } | null>(null);
+  useLayoutEffect(() => {
+    if (!parent.current) return;
+    const style = new Compartment();
+    let composing = false;
+    const compose = (on: boolean) => {
+      composing = on;
+      text.composing(on);
+    };
+    const view = new EditorView({
+      parent: parent.current,
+      state: EditorState.create({
+        doc: text.shown().value,
+        extensions: [
+          style.of([]),
+          history(),
+          // Tab isn't here: it goes on to the next control. Return only ends the line.
+          keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }, ...historyKeymap, ...standardKeymap]),
+          EditorView.lineWrapping,
+          EditorView.contentAttributes.of({ "aria-label": "Text", spellcheck: "true" }),
+          placeholder("Write something"),
+          EditorView.updateListener.of((u) => {
+            const mine = u.transactions.some((tr) => tr.docChanged && !tr.annotation(fromText));
+            if (mine) text.typed(u.state.doc.toString());
+          }),
+          EditorView.domEventHandlers({
+            compositionstart: () => compose(true),
+            // The composed text itself may come just after this event.
+            compositionend: () => void setTimeout(() => compose(false)),
+          }),
+        ],
+      }),
+    });
+    editor.current = { view, style };
+    const unwatch = text.watchSelection(() => {
+      const { from, to } = view.state.selection.main;
+      return view.hasFocus ? [from, to] : null;
+    });
+    const unsubscribe = text.subscribe(() => show(view, text));
+    return () => {
+      unsubscribe();
+      unwatch();
+      view.destroy();
+      editor.current = null;
+      if (composing) text.composing(false);
+    };
+  }, [text]);
+  useLayoutEffect(() => {
+    const e = editor.current;
+    e?.view.dispatch({ effects: e.style.reconfigure(noteStyle(format)) });
+  }, [text, format]);
+  return <div className="note-body" ref={parent} />;
+}

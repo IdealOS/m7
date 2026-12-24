@@ -7,7 +7,9 @@
 //!
 //! Updates are JSON merge patches (RFC 7396): a key set to `null` is removed, an
 //! object merges into the object already there, and anything else replaces the old
-//! value. Only what changed is written, so an update logs a small Loro change.
+//! value. Only what changed is written, so an update logs a small Loro change. An
+//! array of plain values (tags, say) that takes the place of another edits the list
+//! that's there, so items added and removed apart merge too.
 
 use loro::{
     Container, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions, UpdateTimeoutError,
@@ -129,6 +131,62 @@ fn retext(text: &LoroText, s: &str) -> LoroResult<()> {
     }
 }
 
+/// Whether an array holds only plain values: no objects or arrays.
+fn is_plain(a: &[Value]) -> bool {
+    a.iter().all(|v| !matches!(v, Value::Object(_) | Value::Array(_)))
+}
+
+/// Whether a list holds only plain values.
+fn holds_plain(list: &LoroList) -> bool {
+    use LoroValue::{Binary, Container, List, Map};
+    list.to_vec().iter().all(|v| !matches!(v, Container(_) | List(_) | Map(_) | Binary(_)))
+}
+
+/// Past this many pairs to compare, the smallest edit between two lists isn't worth
+/// finding.
+const MAX_PAIRS: usize = 1_000_000;
+
+/// Edit `list` to hold `want`, with the fewest items put in and taken out, so what
+/// another device adds or removes meanwhile stays added or removed. Two that each
+/// add the same item leave it there twice. Both hold only plain values.
+fn relist(list: &LoroList, want: &[Value]) -> LoroResult<()> {
+    let old = list.to_vec();
+    let new: Vec<LoroValue> = want.iter().map(scalar).collect();
+    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let end = old[start..].iter().rev().zip(new[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let (old, new) = (&old[start..old.len() - end], &new[start..new.len() - end]);
+    let (n, m) = (old.len(), new.len());
+    if n.saturating_mul(m) > MAX_PAIRS {
+        list.delete(start, n)?;
+        return new.iter().enumerate().try_for_each(|(i, v)| list.insert(start + i, v.clone()));
+    }
+    // How many items `old[i..]` and `new[j..]` can share, in order.
+    let mut shared = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            shared[i][j] = if old[i] == new[j] {
+                shared[i + 1][j + 1] + 1
+            } else {
+                shared[i + 1][j].max(shared[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && old[i] == new[j] {
+            (i, j) = (i + 1, j + 1);
+        } else if j == m || (i < n && shared[i + 1][j] >= shared[i][j + 1]) {
+            // Everything before here is as wanted, up to `j`.
+            list.delete(start + j, 1)?;
+            i += 1;
+        } else {
+            list.insert(start + j, new[j].clone())?;
+            j += 1;
+        }
+    }
+    Ok(())
+}
+
 /// Apply a merge patch to `map`, writing only what changes. A string for a field
 /// that is text edits the text; one for a field in `texts` makes it text.
 pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
@@ -141,6 +199,11 @@ pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> Lor
                 merge(inner, o, &[])?
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(text, s)?,
+            (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
+                if is_plain(a) && holds_plain(list) =>
+            {
+                relist(list, a)?
+            }
             _ => {
                 // Replace, unless it's already equal.
                 if current.as_ref().map(to_json) != Some(strip_nulls(v)) {
@@ -168,6 +231,11 @@ pub fn replace(map: &LoroMap, want: &Map<String, Value>, texts: &[String]) -> Lo
                 replace(&inner, o, &[])?
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(&text, s)?,
+            (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
+                if is_plain(a) && holds_plain(&list) =>
+            {
+                relist(&list, a)?
+            }
             (_, current) if current.as_ref().map(to_json).as_ref() == Some(v) => {}
             (Value::String(s), _) if texts.contains(k) => new_text(map, k, s)?,
             _ => set(map, k, v)?,
@@ -286,6 +354,7 @@ pub fn strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loro::ContainerTrait;
     use serde_json::json;
 
     fn obj(v: Value) -> Map<String, Value> {
@@ -323,6 +392,42 @@ mod tests {
             Value::Object(read(&doc)),
             json!({"keep": "x", "obj": {"p": 1, "r": 3}, "list": [9], "new": {"n": 1}})
         );
+    }
+
+    #[test]
+    fn a_plain_list_is_edited_where_it_differs() {
+        let list = |doc: &LoroDoc| match data(doc).get("list") {
+            Some(ValueOrContainer::Container(Container::List(l))) => l,
+            other => panic!("not a list: {other:?}"),
+        };
+        let (long, longer): (Vec<u32>, Vec<u32>) = ((0..1500).collect(), (1000..2500).collect());
+        for (from, to) in [
+            (json!(["a", "b", "c"]), json!(["a", "x", "c", "d"])),
+            (json!([]), json!(["a"])),
+            (json!(["a", "b"]), json!([])),
+            (json!(["b", "a", "b"]), json!(["a", "b", "a"])),
+            (json!([1, null, true]), json!([1.0, null, "1", true])),
+            (json!(long), json!(longer)),
+        ] {
+            for whole in [false, true] {
+                let doc = doc_with(json!({ "list": from }));
+                let there = list(&doc).id();
+                let want = obj(json!({ "list": to }));
+                let edit = if whole { replace } else { merge };
+                edit(&data(&doc), &want, &[]).unwrap();
+                doc.commit();
+                assert_eq!(read(&doc), want);
+                assert_eq!(list(&doc).id(), there, "the same list, edited");
+            }
+        }
+        // One that holds objects, before or after, is replaced.
+        for (from, to) in [(json!([{"a": 1}]), json!(["a"])), (json!(["a"]), json!(["a", {"a": 1}]))] {
+            let doc = doc_with(json!({ "list": from }));
+            let there = list(&doc).id();
+            merge(&data(&doc), &obj(json!({ "list": to })), &[]).unwrap();
+            assert_eq!(read(&doc)["list"], to);
+            assert_ne!(list(&doc).id(), there);
+        }
     }
 
     #[test]
