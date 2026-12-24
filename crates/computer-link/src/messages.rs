@@ -29,6 +29,9 @@ use crate::{MAX_FRAME, TAG};
 /// What [`crate::Request::Messages`] says. A device that doesn't know a Mac's version
 /// answers [`Reply::Unsupported`].
 pub const VERSION: u32 = 1;
+/// The reason of a [`Reply::Ended`] when the user turned messages off on the device, or took
+/// back what the Mac may do. What it was sent has gone from there.
+pub const OFF: &str = "Turned off there";
 
 /// The most conversations that can be shared.
 pub const MAX_SHARED: usize = 100;
