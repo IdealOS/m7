@@ -38,6 +38,13 @@ core-foundation = "0.10"
 core-graphics = "0.25"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
 
+# Reading the Mac's Messages database.
+[target.'cfg(target_os = "macos")'.dependencies.rusqlite]
+version = "0.43"
+features = ["bundled"]
+[target.'cfg(target_os = "macos")'.dependencies.plist]
+version = "1"
+
 # Picking files to send. An iPhone has only to-dos.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 tauri-plugin-dialog = "2"

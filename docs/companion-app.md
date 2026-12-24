@@ -104,6 +104,23 @@ Done in the pull request that adds this plan.
 - The Mac asks for control as it connects, to learn whether it's allowed, and gives it
   straight back. The device's top bar says "Controlled" for that moment.
 
+## 6. The Mac's messages
+
+iMessage and SMS conversations the user chooses, to read on the device (#1335).
+
+- macOS keeps them in `~/Library/Messages/chat.db`, and lets an app read it only with Full
+  Disk Access. Nothing is written there, and System Integrity Protection stays on.
+  *Built:* `clients/todo-mac/src-tauri/src/messages` reads the list of conversations and the
+  recent messages of the chosen ones, with their reactions, edits and what was unsent.
+- Apple doesn't document that database. What isn't understood is shown as such, and
+  columns that only some versions of macOS have are asked for only where they are.
+- What looks like a one-time login code is left out. That there was one is said.
+- To find what's new, the recent messages are read again and compared with what was
+  passed on, so edits and deletions are found too. In a made-up database of 325,000
+  messages that takes less than 0.1 seconds for two conversations.
+- They'll go straight to the device over the home network, never through the vault, and
+  stay out of backups.
+
 ## Not covered
 
 - Tags and other lists are still replaced whole.

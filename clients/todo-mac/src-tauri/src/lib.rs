@@ -23,6 +23,8 @@ pub mod control;
 pub mod core;
 pub mod library;
 pub mod media;
+#[cfg(target_os = "macos")]
+pub mod messages;
 pub mod send;
 
 use std::collections::HashMap;
