@@ -24,6 +24,10 @@ pub const MAX_URL: usize = 4096;
 /// |-----------|---------------|--------|
 /// | `page`    | [`WebLiteParams`] | [`WebLitePage`] |
 /// | `picture` | [`WebLiteParams`] | [`WebLitePicture`] |
+///
+/// `page` asked for as a stream may send one part before its answer: the top
+/// of a long page (a [`WebLitePage`] with `partial` set), ready sooner than
+/// the whole, which the answer then replaces.
 pub mod method {
     pub const PAGE: &str = "page";
     pub const PICTURE: &str = "picture";
@@ -64,6 +68,10 @@ pub struct WebLitePage {
     /// for about a day, as the others are.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub embedded: std::collections::BTreeMap<String, String>,
+    /// This is only the top of the page, sent ahead of the whole of it (a
+    /// stream's part): `pictures` is empty, as the whole page names them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 /// A page's picture, kept for about a day.

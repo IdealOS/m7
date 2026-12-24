@@ -1,6 +1,6 @@
 # The chat service interface
 
-Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-dummy` (made-up friends, M12) implements it now; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
+Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-imessage` (a Mac's messages, for reading only) implements it on the device, and `chatd-dummy` (made-up friends, M12) under `make mac`; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
 
 It follows Mail's pattern. A service keeps documents in the database in sync with its network, whether any app is open or not. An app reads those documents with live queries and acts by changing them, and the service tells the network. Apps never talk to the network, and nothing secret goes into documents: a service keeps its sign-in in `secretsd`.
 
@@ -37,6 +37,7 @@ One per room or chat, summed up for lists, so a list of conversations is one liv
 | `unread`, `mentions` | How many messages after `readUpTo` are from others, and how many of those mention the user. |
 | `muted`, `encrypted` | Muted by the user; end-to-end encrypted. |
 | `readUpTo` | Messages sent up to this time (ms since the epoch) are read. |
+| `readOnly` | Nothing can be sent or changed in it from here, only read and muted. The app offers no more. |
 | `pending`, `syncError` | See [Acting](#acting). |
 
 ### Message
@@ -97,6 +98,19 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - Bulk queries ask db for only the fields they need, since a bus message is at most 4 MiB. The Chat app reads a timeline's `formatted` trees in a query of their own, at most 40 of them.
 - Link senders and members to `Contact` documents where a match is clear.
 - Keep protocol details inside the service: nothing outside `chatd-*` knows a network's own types.
+
+## chatd-imessage
+
+`crates/chatd-imessage` keeps the conversations a Mac shares (#1335). The Companion app on the Mac reads them from Messages, and passes them over the home network to `computersd`, which hands them on once the user has turned that on and allowed the Mac, in Settings under Messages. It never connects to anything itself, and takes them from `computersd` alone (`relay_allowed`, `relay_open` and `relay_batch`, in `crates/computer-link/src/relay.rs`).
+
+- There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Its conversations are `readOnly`: reading and muting stay on the device, and a message put in the outbox gets `sendError`.
+- At most 30 days of a conversation are kept, and 500 messages. A sign-in code is left out by the Mac, and so are the contents of attachments: only their names come.
+- What the Mac no longer shares is erased, with its history. So is everything of a Mac that's removed, or when it's turned off in Settings.
+- It takes nothing from the Mac for granted: it bounds every field, as the rules above say.
+
+## In no backup
+
+`ChatAccount`, `Conversation` and `Message` documents (`protocol::chat::TYPES`) are in no backup and no restore point, and db refuses to sync them to other devices. A chat service gets them from its network again.
 
 ## chatd-dummy
 

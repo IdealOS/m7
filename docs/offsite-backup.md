@@ -44,6 +44,8 @@ per document (decided 2026-12-06):
   When dbd folds a document's updates into a new snapshot, that snapshot goes up once.
 - **Blobs** the kept documents refer to go up too; one also referred to by an email
   (an attachment saved to Photos) goes up.
+- **Always left out:** chat (`ChatAccount`, `Conversation` and `Message` documents), which
+  its network has.
 - **Left out:** documents of the types Email, Thread, Label and MailAccount, unless
   `leave_out_mail` is off. Gmail still holds the mail, and maild fetches it again after
   a restore. Each backup reports how many documents it left out and their bytes.

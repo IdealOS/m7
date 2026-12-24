@@ -103,7 +103,7 @@ version of each day, and after a year, of each week. Creations and pinned
 versions always stay. dbd compacts once a day and then deletes blobs no live
 document and no kept version uses.
 
-**Restore points** hold every document but mail as it was at a moment, in a small
+**Restore points** hold every document but mail and chat as it was at a moment, in a small
 file beside the database. dbd takes one an hour when anything changed, and keeps
 them all for a day, the last of each day for 30 days and the last of each week for a
 year. `go_back` puts all of a point's documents, or only those named, back as they
@@ -540,7 +540,7 @@ bounded, error codes ones it knows. (A helper taken over by a hostile server
 could still use that one signature on a login it relays elsewhere; it gets one
 per connection.)
 
-## computers: another computer's mouse and keyboard
+## computers: another computer's mouse, keyboard and messages
 
 `computersd` lets the user's other computers control this one, as if their mouse
 and keyboard were plugged in here (#1284, epic #1279). Apps need
@@ -548,13 +548,17 @@ and keyboard were plugged in here (#1284, epic #1279). Apps need
 
 | method | params | result |
 |--------|--------|--------|
-| `status` | none | `{on, problem?, computers: [{key, name, allowed, controlling, seen}]}` |
+| `status` | none | `{on, messages, problem?, computers: [{key, name, control?, controlling, messages?, sharing, seen}]}` |
 | `watch` | none, streamed | the same, now and on each change |
-| `set` | `{on}` | the status; `not_set_up` if there's no vault (offsite backup isn't set up) |
-| `allow` | `{key}` | the status |
-| `remove` | `{key}` | the status; ends that computer's control |
+| `set` | `{on?, messages?}` | the status; `not_set_up` if there's no vault (offsite backup isn't set up) |
+| `allow` | `{key, permission?}` | the status; `not_found` if it hasn't asked for that |
+| `remove` | `{key, permission?}` | the status; ends that computer's control, or erases its messages here |
 
-While it's on it listens on TCP port 7381, to addresses of a home network only, and
+`on` lets computers control this one, and `messages` lets a Mac show its messages here.
+Each computer is allowed one or the other (`permission`: `control`, unless it says
+`messages`), and `control` and `messages` in the list say whether it is, if it asked.
+
+While either is on it listens on TCP port 7381, to addresses of a home network only, and
 answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
 `crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
 so a computer that doesn't sync with this one is refused at its first message. One
@@ -566,6 +570,12 @@ compositor (`control_start` and `control_input`, for this service alone). The to
 says "Controlled" meanwhile, and pressing that ends it. It ends too when the
 connection closes or is silent for 4 seconds, and held keys and buttons are let go.
 Shared input can't answer a permission prompt.
+
+A Mac shares conversations from its Messages the same way, on a connection of its own
+(#1335, `crates/computer-link/src/messages.rs`). computersd hands them to
+`chatd-imessage`, the device's chat service (see [chat-service.md](chat-service.md)),
+which keeps them for the Chat app. They're erased when the Mac stops sharing them, when
+it's removed here, and when `messages` is turned off.
 
 ## model: the on-device language model
 

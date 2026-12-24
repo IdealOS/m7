@@ -2135,7 +2135,7 @@ let windowId = 0;
 /** What the window does by name, set once it's built: a function, so it
  * follows the section shown. */
 let actions = (): AppAction[] => [];
-const opened = await openWindow({ title: "Settings", width: 760, height: 520, menu: [{ action: "find" }], actions: () => actions() }, () => {
+const opened = await openWindow({ title: "Settings", width: 760, height: 600, menu: [{ action: "find" }], actions: () => actions() }, () => {
   const [section, setSection] = signal<Section>("Network");
   // Two sections have a search.
   actions = () =>

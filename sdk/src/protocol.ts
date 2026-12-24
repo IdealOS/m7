@@ -5355,6 +5355,11 @@ export type WebLitePage = {
    * for about a day, as the others are.
    */
   embedded?: Record<string, string>;
+  /**
+   * This is only the top of the page, sent ahead of the whole of it (a
+   * stream's part): `pictures` is empty, as the whole page names them.
+   */
+  partial?: boolean;
   title?: string | null;
 };
 
