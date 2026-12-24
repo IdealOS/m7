@@ -8,10 +8,12 @@
 import style from "./style.css";
 import {
   button,
+  db,
   findAction,
   html,
   hstack,
   label,
+  onCleanup,
   opens,
   openWindow,
   request,
@@ -27,7 +29,7 @@ import {
   type WebLitePage,
   type WebLitePicture,
 } from "@idealos/sdk";
-import { comparable } from "../../web/src/bookmarks.ts";
+import { BOOKMARK, bookmarkOf, comparable } from "../../web/src/bookmarks.ts";
 import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
 import {
   addressOf,
@@ -221,6 +223,27 @@ await openWindow(
       visited = comparable(url);
       go(url);
     });
+
+    // A bookmark opened in the app, from another app or `osctl app open` (the
+    // one it was started for first): its page.
+    onCleanup(
+      opens.onOpen(
+        (doc, type) => {
+          if (type !== BOOKMARK) return;
+          db.get(doc).then(
+            (d) => {
+              const b = bookmarkOf(d);
+              if (b) go(b.url);
+              else setProblem("That bookmark has no address.");
+            },
+            (e: Error) => setProblem(`Couldn’t open the bookmark: ${e.message}`),
+          );
+        },
+        (error) => {
+          if (error) console.error("Web Lite stopped hearing of bookmarks:", error.message);
+        },
+      ),
+    );
 
     // --- The window -------------------------------------------------------------
 
