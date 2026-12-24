@@ -24,7 +24,9 @@ const HANDSHAKE: Duration = Duration::from_secs(5);
 /// How long one frame may take to send.
 const SEND: Duration = Duration::from_secs(4);
 /// Why a connection ends when what it's for is turned off here, or taken back.
-pub(crate) const OFF: &str = "Turned off there";
+pub(crate) use computer_link::messages::OFF;
+/// How long the other end has to hang up once this one is done.
+const LINGER: Duration = Duration::from_secs(1);
 /// Frames read ahead of being handled. Past these, the sender waits.
 const AHEAD: usize = 32;
 
@@ -39,18 +41,21 @@ pub async fn attend(service: &Rc<Service>, socket: TcpStream) -> Result<(), Stri
 
     // Frames are read by a task of their own: giving up on half a frame would lose it.
     let (frames_in, frames) = mpsc::channel(AHEAD);
-    let reading = tokio::task::spawn_local(async move {
+    let mut reading = tokio::task::spawn_local(async move {
         while let Ok(frame) = read_frame(&mut from).await {
-            if frames_in.send(frame).await.is_err() {
-                return;
-            }
+            // Read on when nobody wants them any more: see below.
+            let _ = frames_in.send(frame).await;
         }
     });
     let mut attending =
         Attending { service: service.clone(), link, peer, to, asked: false, wants: false, control: None };
     let result = attending.run(frames).await;
-    reading.abort();
     attending.leave();
+    // Closing a socket with something unread resets it, and then the other end may never
+    // hear why this ended. So it's the one to hang up, unless it doesn't.
+    let _ = attending.to.shutdown().await;
+    let _ = timeout(LINGER, &mut reading).await;
+    reading.abort();
     result
 }
 
