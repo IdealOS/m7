@@ -2,7 +2,7 @@
 // there's something to look at without the app's database.
 
 import { addDays, dayOf } from "../../../apps/todo/src/todo.ts";
-import type { MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
+import type { Device, MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
 import { EXAMPLES } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
 
@@ -233,6 +233,12 @@ export function sampleLibrary(now: number): { docs: Doc[]; library: MemoryLibrar
     },
   };
 }
+
+/** Made-up devices to share the mouse and keyboard with. */
+export const sampleDevices: Device[] = [
+  { key: "a1".repeat(32), name: "Kitchen" },
+  { key: "b2".repeat(32), name: "Workshop" },
+];
 
 /** Made-up files on their way. */
 export function sampleOutbox(now: number): Outbox {

@@ -187,7 +187,7 @@ impl Core {
 }
 
 /// What this Mac is called, for the documents its files become.
-fn this_mac() -> String {
+pub fn this_mac() -> String {
     let name = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output();
     let name = name.ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok());
     let name = name.map(|n| n.trim().chars().take(100).collect::<String>()).filter(|n| !n.is_empty());

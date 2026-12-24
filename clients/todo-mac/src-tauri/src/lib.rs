@@ -6,6 +6,8 @@
 //! [`SETTLE`] after a change made here; it tells the window `sync-status` after
 //! each round, and `docs-changed` when one brought changes in.
 //!
+//! On a Mac, [`control`] lends the mouse and keyboard to a device.
+//!
 //! Files dropped on the window or the Dock icon, or picked, are sent to the device
 //! ([`send`]). Only this side sees where they are: the window can't name a file to send.
 //! It's told `files-dragged` as some are dragged over it or added, and `sending-changed` when the
@@ -16,6 +18,8 @@
 //! blobs, named by their hashes, that are pictures.
 
 pub mod cache;
+#[cfg(target_os = "macos")]
+pub mod control;
 pub mod core;
 pub mod library;
 pub mod media;
@@ -35,6 +39,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri::{DragDropEvent, WindowEvent};
 
 use crate::cache::{CACHE_BYTES, Want};
+#[cfg(target_os = "macos")]
+use crate::control::mac::{HandsOff, Mac};
+#[cfg(target_os = "macos")]
+use crate::control::{Change, Control, ControlStatus, Hands};
 use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
 use crate::send::Outbox;
@@ -222,6 +230,42 @@ async fn open_file(
     .await
 }
 
+/// Sharing the mouse and keyboard with a device: how it stands. Only a Mac has these.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn control_status(control: State<Control>) -> ControlStatus {
+    control.status()
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn set_control(control: State<Control>, change: Change) -> Result<(), String> {
+    control.set(&change)
+}
+
+/// Show the user where macOS lets this app have the mouse and keyboard.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn ask_for_control(control: State<Control>) {
+    control.ask();
+}
+
+/// Lend the Mac's mouse and keyboard as the user left it, telling the window
+/// `control-status`.
+#[cfg(target_os = "macos")]
+fn start_control(app: &AppHandle, core: Arc<Core>) -> Control {
+    let (main, window) = (app.clone(), app.clone());
+    let hands: Box<dyn Hands> = match hands_off() {
+        true => Box::new(HandsOff),
+        false => Box::new(Mac::new(Box::new(move |f| {
+            let _ = main.run_on_main_thread(f);
+        }))),
+    };
+    Control::start(core, hands, Box::new(control::find), send::this_mac(), move |status| {
+        let _ = window.emit("control-status", status);
+    })
+}
+
 #[tauri::command]
 async fn sending(core: State<'_, Arc<Core>>) -> Result<Outbox, String> {
     aside(core, |c| c.sending()).await
@@ -358,6 +402,13 @@ fn allow_http() -> bool {
     cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_ALLOW_HTTP").is_ok_and(|v| v == "1")
 }
 
+/// Leave the mouse and keyboard alone, and share nothing but the connection: only in a
+/// debug build started with `IDEALOS_TODO_HANDS_OFF=1`.
+#[cfg(target_os = "macos")]
+fn hands_off() -> bool {
+    cfg!(debug_assertions) && std::env::var("IDEALOS_TODO_HANDS_OFF").is_ok_and(|v| v == "1")
+}
+
 /// A folder to keep a throwaway database in, and no Keychain: only in a debug build
 /// started with `IDEALOS_TODO_DIR`, to try the app apart from your own data. The
 /// vault's keys are then in memory, so it forgets the vault when it quits.
@@ -403,6 +454,8 @@ pub fn run() {
             app.manage(core.clone());
             app.manage(Added::default());
             app.manage(Kick(Mutex::new(tx.clone())));
+            #[cfg(target_os = "macos")]
+            app.manage(start_control(app.handle(), core.clone()));
             let handle = app.handle().clone();
             std::thread::spawn(move || syncing(handle, core, rx));
             // A round at start, to catch up.
@@ -427,6 +480,12 @@ pub fn run() {
             query,
             fetch_picture,
             open_file,
+            #[cfg(target_os = "macos")]
+            control_status,
+            #[cfg(target_os = "macos")]
+            set_control,
+            #[cfg(target_os = "macos")]
+            ask_for_control,
             sending,
             stop_sending,
             clear_refused,
@@ -448,6 +507,7 @@ pub fn run() {
                     }
                 }
                 tauri::RunEvent::Ready if !early.is_empty() => send_files(_app, std::mem::take(&mut early)),
+                tauri::RunEvent::Exit => _app.state::<Control>().stop(),
                 _ => {}
             }
         });

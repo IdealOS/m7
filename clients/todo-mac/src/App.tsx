@@ -7,6 +7,8 @@ import { SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { usePhone, useStillPage } from "./device.ts";
+import { useControl } from "./control.ts";
+import { Devices } from "./Devices.tsx";
 import { errorText, useSyncStatus, useTodos, useTypes } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
 import { LIBRARY_TYPES } from "./library.ts";
@@ -37,6 +39,7 @@ type Place =
   /** Part of the library, perhaps only an album or playlist, with a document showing. */
   | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
   | { at: "query" }
+  | { at: "devices" }
   | { at: "send" };
 
 /** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
@@ -47,6 +50,7 @@ export function App({ backend, now = Date.now }: Props) {
   const notes = useNotes(backend);
   const types = useTypes(backend);
   const query = useQuery(backend);
+  const control = useControl(backend);
   const [problem, setProblem] = useState<string | null>(null);
   const [place, setPlace] = useState<Place>({ at: "todos" });
   const [note, setNote] = useState<string | null>(null);
@@ -62,8 +66,11 @@ export function App({ backend, now = Date.now }: Props) {
   // Notes and the library need the Mac window's room for a list and what's picked from it.
   const hasNotes = notes.available && !phone;
   const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
+  const hasDevices = !phone && control.status !== null;
   const shown: Place =
-    (place.at === "notes" && !hasNotes) || ((place.at === "library" || place.at === "query") && !hasLibrary)
+    (place.at === "notes" && !hasNotes) ||
+    ((place.at === "library" || place.at === "query") && !hasLibrary) ||
+    (place.at === "devices" && !hasDevices)
       ? { at: "todos" }
       : place;
   const canSend = !phone && types.includes(SENT_FILE);
@@ -131,7 +138,10 @@ export function App({ backend, now = Date.now }: Props) {
         <Sidebar
           view={inTodos ? view : null}
           onView={show}
+          notes={shown.at === "notes"}
           onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
+          devices={shown.at === "devices"}
+          onDevices={hasDevices ? () => setPlace({ at: "devices" }) : undefined}
           section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
           onSection={hasLibrary ? showSection : undefined}
           sending={
@@ -171,6 +181,11 @@ export function App({ backend, now = Date.now }: Props) {
         <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)}>
           {syncBar}
         </Query>
+      )}
+      {shown.at === "devices" && control.status && (
+        <Devices control={control} status={control.status} onJoin={() => setJoining(true)}>
+          {syncBar}
+        </Devices>
       )}
       {shown.at === "send" && (
         <SendFiles sending={sending} joined={sync?.joined ?? true}>

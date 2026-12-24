@@ -11,6 +11,7 @@
 //! On a Mac it also has the device's photos, PDFs, music and videos, to look at but
 //! not change ([`crate::library`]).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -47,23 +48,25 @@ pub const HAS_LIBRARY: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
-/// Where the vault's keys are kept: the Keychain, or memory in tests.
+/// Where secrets are kept, each under a name: the Keychain, or memory in tests.
 pub trait Secrets: Send + Sync {
-    fn load(&self) -> Result<Option<String>, String>;
-    fn save(&self, value: &str) -> Result<(), String>;
+    fn load(&self, name: &str) -> Result<Option<String>, String>;
+    fn save(&self, name: &str, value: &str) -> Result<(), String>;
 }
 
-/// The login Keychain, as a generic password.
+/// The vault's keys.
+pub const VAULT_SECRET: &str = "vault";
+
+/// The login Keychain, as generic passwords whose account is the secret's name.
 pub struct Keychain;
 
 const KEYCHAIN_SERVICE: &str = "org.idealos.todo";
-const KEYCHAIN_ACCOUNT: &str = "vault";
 /// `errSecItemNotFound`.
 const NOT_FOUND: i32 = -25300;
 
 impl Secrets for Keychain {
-    fn load(&self) -> Result<Option<String>, String> {
-        match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+    fn load(&self, name: &str) -> Result<Option<String>, String> {
+        match security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, name) {
             Ok(bytes) => {
                 String::from_utf8(bytes).map(Some).map_err(|_| "the Keychain item is damaged".into())
             }
@@ -72,27 +75,23 @@ impl Secrets for Keychain {
         }
     }
 
-    fn save(&self, value: &str) -> Result<(), String> {
-        security_framework::passwords::set_generic_password(
-            KEYCHAIN_SERVICE,
-            KEYCHAIN_ACCOUNT,
-            value.as_bytes(),
-        )
-        .map_err(|e| format!("the Keychain: {e}"))
+    fn save(&self, name: &str, value: &str) -> Result<(), String> {
+        security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, name, value.as_bytes())
+            .map_err(|e| format!("the Keychain: {e}"))
     }
 }
 
 /// Secrets in memory, for tests and for trying the app on a throwaway database.
 #[derive(Default)]
-pub struct MemorySecrets(Mutex<Option<String>>);
+pub struct MemorySecrets(Mutex<HashMap<String, String>>);
 
 impl Secrets for MemorySecrets {
-    fn load(&self) -> Result<Option<String>, String> {
-        Ok(self.0.lock().expect("secrets lock").clone())
+    fn load(&self, name: &str) -> Result<Option<String>, String> {
+        Ok(self.0.lock().expect("secrets lock").get(name).cloned())
     }
 
-    fn save(&self, value: &str) -> Result<(), String> {
-        *self.0.lock().expect("secrets lock") = Some(value.to_owned());
+    fn save(&self, name: &str, value: &str) -> Result<(), String> {
+        self.0.lock().expect("secrets lock").insert(name.to_owned(), value.to_owned());
         Ok(())
     }
 }
@@ -172,10 +171,10 @@ fn is_ours(doc_type: &str) -> bool {
 
 pub struct Core {
     pub(crate) store: Mutex<Store>,
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     /// The library's files that have been downloaded.
     pub(crate) files: FileCache,
-    secrets: Box<dyn Secrets>,
+    pub(crate) secrets: Box<dyn Secrets>,
     pub(crate) keys: Mutex<Option<Keys>>,
     status: Mutex<Status>,
     /// Held during a round.
@@ -207,7 +206,7 @@ impl Core {
         if TYPES.iter().any(|t| !have.iter().any(|h| h == t)) {
             store.set_sync_types(TYPES).map_err(|e| e.to_string())?;
         }
-        let keys = match secrets.load()? {
+        let keys = match secrets.load(VAULT_SECRET)? {
             Some(s) => Some(
                 serde_json::from_str::<Value>(&s)
                     .ok()
@@ -269,7 +268,7 @@ impl Core {
         }
         let keys =
             offsite::join(server, invite, recovery_code, name, self.allow_http).map_err(|e| e.to_string())?;
-        self.secrets.save(&keys.to_secret().to_string())?;
+        self.secrets.save(VAULT_SECRET, &keys.to_secret().to_string())?;
         let server = keys.server.clone();
         *self.keys.lock().expect("keys lock") = Some(keys);
         let mut status = self.status.lock().expect("status lock");
