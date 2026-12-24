@@ -170,7 +170,7 @@ impl Container {
         c.frame_rate = frame_rate(&times)
             .or_else(|| {
                 let d = c.secs(Timestamp::from(dur.get() as i64));
-                (d > 0.0).then(|| 1.0 / d)
+                (d > 0.0).then_some(1.0 / d)
             })
             .filter(|r| (1.0..=120.0).contains(r))
             .ok_or("its frame rate can't be told")?;
