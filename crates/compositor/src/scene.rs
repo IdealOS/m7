@@ -66,6 +66,8 @@ pub struct Scene {
     /// `html` nodes' trees, parsed from their `doc` props when set (see
     /// [`crate::html`]).
     html_docs: HashMap<NodeId, Arc<simplehtml::Doc>>,
+    /// A tree read already, on its way into `set_doc` ([`Scene::give_html_doc`]).
+    given_doc: Option<simplehtml::Doc>,
     /// `html` nodes' trees as the last layout pass laid them out.
     html_laid: HashMap<NodeId, Arc<crate::html::Laid>>,
     styles: Styles,
@@ -1487,6 +1489,7 @@ impl Scene {
             last_laid: Vec::new(),
             content: HashMap::default(),
             html_docs: HashMap::default(),
+            given_doc: None,
             html_laid: HashMap::default(),
             styles: {
                 let builtin = Arc::new(Sheet::system());
@@ -2627,6 +2630,15 @@ impl Scene {
         self.html_docs.insert(id, doc);
     }
 
+    /// Gives html node `id` a page whose tree has been read already (one a
+    /// service held for it, `docFrom`): checked and kept as a `doc` set by
+    /// the app is.
+    pub fn give_html_doc(&mut self, id: NodeId, doc: simplehtml::Doc) {
+        self.given_doc = Some(doc);
+        self.apply(SceneOp::Set { id, props: Props::from_iter([("doc".to_owned(), Value::Bool(true))]) });
+        self.given_doc = None;
+    }
+
     /// Take an html node's `doc` out of `props` and keep it parsed: the tree
     /// can be large, and only layout reads it. One that isn't valid is
     /// dropped, and the node draws nothing. It's first-party only if the node
@@ -2634,9 +2646,10 @@ impl Scene {
     /// the doc or before it.
     fn set_doc(&mut self, id: NodeId, props: &mut Props) {
         let Some(doc) = props.remove("doc") else { return };
+        let given = self.given_doc.take();
         self.html_laid.remove(&id);
         let before = self.html_docs.get(&id).cloned();
-        if doc.is_null() {
+        if doc.is_null() && given.is_none() {
             // No page (yet): nothing to draw, and nothing wrong.
             self.html_docs.remove(&id);
             props.insert("_link".into(), Value::Null);
@@ -2657,7 +2670,11 @@ impl Scene {
         let api = props.get("api").or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("api")));
         let newer = crate::html::newer_api(api);
         let asked = if newer.is_some() { simplehtml::Profile::Untrusted } else { asked };
-        match crate::html::parse_as(doc, asked) {
+        let parsed = match given {
+            Some(doc) => crate::html::check_as(doc, asked),
+            None => crate::html::parse_as(doc, asked),
+        };
+        match parsed {
             Ok(doc) => {
                 let doc = match newer {
                     Some(v) => {

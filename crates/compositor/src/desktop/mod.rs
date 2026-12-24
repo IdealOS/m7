@@ -131,6 +131,14 @@ pub enum Call {
         app: Option<String>,
         result: Result<Vec<u8>, String>,
     },
+    /// The page tree `id` held by `service`, asked for with [`Out::FetchTree`]
+    /// for `app`: read and parsed off this thread, not yet checked.
+    Tree {
+        service: String,
+        id: String,
+        app: Option<String>,
+        result: Result<Box<simplehtml::Doc>, String>,
+    },
     /// permd published a new grant table.
     Grants(GrantsResult),
     /// The `appearance.theme` setting is now dark (or light).
@@ -459,6 +467,9 @@ pub enum Out {
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
+    /// Take the page tree `id` that `service` holds (its `tree` method), as
+    /// app `app` if given; it comes back as [`Call::Tree`].
+    FetchTree { service: String, id: String, app: Option<String> },
     /// Write a file off this thread, store it in `db`, and answer request `id` with
     /// where it is.
     Export { id: u64, job: Box<exports::Job> },
@@ -887,6 +898,10 @@ const WIDGETS_MENU: &str = "Widgets";
 const ABOUT_ITEM: &str = "\u{0}about";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
+/// The services an html node's `docFrom` may name: those that hold pages'
+/// trees for the compositor to take with their `tree` method.
+const TREE_SERVICES: [&str; 1] = [protocol::weblite::SERVICE];
+
 fn is_blob_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -1108,6 +1123,10 @@ pub struct Desktop {
     /// Which apps were allowed which blobs (`None` is a system window). An image
     /// node shows its blob only once its app was.
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
+    /// The held tree (service and id) each html node's page came from, for
+    /// those given a `docFrom`; and the ones being fetched, by app.
+    html_doc_from: HashMap<NodeId, (String, String)>,
+    fetching_trees: std::collections::HashSet<(Option<String>, String, String)>,
     /// Blob fetches in flight, by who they're for.
     fetching: std::collections::HashSet<(Option<String>, String)>,
     /// Html nodes' pictures fetched only once near the view, not yet wanted:
@@ -1361,6 +1380,8 @@ impl Desktop {
             shader_clicks: HashMap::new(),
             shader_live: false,
             blob_ok: Default::default(),
+            html_doc_from: Default::default(),
+            fetching_trees: Default::default(),
             fetching: Default::default(),
             lazy_pictures: HashMap::new(),
             fixed_pictures: HashMap::new(),

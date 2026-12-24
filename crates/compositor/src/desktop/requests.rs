@@ -204,6 +204,7 @@ impl Desktop {
                 self.blob_loaded(hash, app, result);
                 self.start_exports();
             }
+            Call::Tree { service, id, app, result } => self.html_tree_arrived(service, id, app, result),
             Call::Request { id, from, method, params, stream } => {
                 self.request_in(id, from, &method, params, stream)
             }

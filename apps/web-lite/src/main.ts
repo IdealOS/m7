@@ -100,6 +100,8 @@ await openWindow(
     let asked = 0;
     /** Gives up on the page still coming, if one is. */
     let stop = () => {};
+    /** The held tree last found gone, so it's asked for again only once. */
+    let refetched: string | undefined;
 
     const show = (s: Shown) => {
       setLoading(false);
@@ -143,7 +145,8 @@ await openWindow(
       stop = stream<WebLitePage, WebLitePage>(
         "weblite",
         "page",
-        { url },
+        // weblited holds the tree for the compositor: it doesn't come through here.
+        { url, held: true },
         // The top of a long page, to read while the rest is on its way: the
         // whole page takes its place, where it's been scrolled to. Its
         // pictures come with the whole.
@@ -341,6 +344,19 @@ await openWindow(
             { grow: 1, class: "page", control: pageScroll, place: () => shown()?.visit ?? "", hidden: () => shown() === null },
             html({
               doc: () => shown()?.page.htmlTree ?? null,
+              docFrom: () => {
+                const id = shown()?.page.htmlHeld;
+                return id ? { service: "weblite", id } : null;
+              },
+              // weblited holds only the last few trees: one that's gone
+              // (a page gone Back to, long after) is fetched again.
+              onError: () => {
+                const s = shown();
+                if (!s?.page.htmlHeld || refetched === s.page.htmlHeld) return;
+                refetched = s.page.htmlHeld;
+                recent.forget(s.page.url);
+                reload();
+              },
               webPage: true,
               images: () => ({ ...shown()?.images }),
               source: () => `web-lite ${shown()?.page.url ?? ""}`,

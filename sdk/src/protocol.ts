@@ -5342,11 +5342,6 @@ export type WeatherParams = {
 export type WebLitePage = {
   /** Where it came from, redirects followed. */
   url: string;
-  /**
-   * The page as a simple HTML tree, for an `html` node, its links and
-   * pictures as whole addresses.
-   */
-  htmlTree: unknown;
   /** The pictures it shows, in order, each once: what to ask `picture` for. */
   pictures: string[];
   /**
@@ -5355,6 +5350,18 @@ export type WebLitePage = {
    * for about a day, as the others are.
    */
   embedded?: Record<string, string>;
+  /**
+   * The tree is held in weblited under this name, if the page was asked
+   * for with `held`: an `html` node's `docFrom` is
+   * `{"service": "weblite", "id": …}`. The last dozen or so are held; one
+   * that's gone is an `error` to the node, and the page is asked for again.
+   */
+  htmlHeld?: string | null;
+  /**
+   * The page as a simple HTML tree, for an `html` node, its links and
+   * pictures as whole addresses. Null if it's held (`htmlHeld`).
+   */
+  htmlTree?: unknown;
   /**
    * This is only the top of the page, sent ahead of the whole of it (a
    * stream's part): `pictures` is empty, as the whole page names them.
@@ -5367,6 +5374,11 @@ export type WebLitePage = {
 export type WebLiteParams = {
   /** An `https:` address; an `http:` one is fetched as `https:`. */
   url: string;
+  /**
+   * For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`
+   * node's `docFrom`) rather than giving it in the answer.
+   */
+  held?: boolean;
 };
 
 /** A page's picture, kept for about a day. */

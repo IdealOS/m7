@@ -38,7 +38,11 @@ pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
 /// it's either, in Mail's node, is taken as untrusted, and held to the
 /// untrusted limits.
 pub fn parse_as(value: Value, asked: Profile) -> Result<Arc<Doc>, String> {
-    let mut doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
+    check_as(serde_json::from_value(value).map_err(|e| format!("html: {e}"))?, asked)
+}
+
+/// [`parse_as`] for a tree that's been read already.
+pub fn check_as(mut doc: Doc, asked: Profile) -> Result<Arc<Doc>, String> {
     if doc.version != simplehtml::VERSION {
         return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
     }
