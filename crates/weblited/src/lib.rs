@@ -9,6 +9,7 @@
 
 pub mod embedded;
 pub mod fake;
+pub mod malloc;
 pub mod sheets;
 pub mod svg;
 pub mod worker;
@@ -284,12 +285,20 @@ fn content_type(header: &str) -> (String, Option<String>) {
 pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let weblited = Rc::new(weblited);
+    // Requests being answered: when the last is done, a page and its
+    // pictures have gone through, and what they took is handed back.
+    let busy = Rc::new(std::cell::Cell::new(0usize));
     while let Some(incoming) = requests.next().await {
         if let Incoming::Request { id, from, method, params, .. } = incoming {
-            let (w, bus) = (weblited.clone(), bus.clone());
+            let (w, bus, busy) = (weblited.clone(), bus.clone(), busy.clone());
+            busy.set(busy.get() + 1);
             tokio::task::spawn_local(async move {
                 let answer = w.handle(&bus, from.as_ref(), &method, params).await;
                 let _ = bus.respond(id, answer).await;
+                busy.set(busy.get() - 1);
+                if busy.get() == 0 {
+                    malloc::trim();
+                }
             });
         }
     }
@@ -319,7 +328,11 @@ mod tests {
         assert!(tree.contains("embedded:1") && !tree.contains("<svg"), "no markup in the tree");
         assert_eq!(p.url, "https://harbour.example/");
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
-        assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
+        // Its photo, and the picture an icon's mask is cut from.
+        assert_eq!(
+            p.pictures,
+            ["https://harbour.example/lighthouse.png", "https://harbour.example/ferry.svg"]
+        );
         let unstyled = worker::work(
             &Job {
                 url: p.url.clone(),

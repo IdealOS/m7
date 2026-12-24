@@ -297,6 +297,8 @@ const DEVICE = [
     series: [{ key: "pi.mem.used_kib", label: "In use" }], fmt: kib },
   { title: "Our processes' memory", note: "Resident sets; every process is in the table below.",
     series: [{ key: "pi.rss.total_kib", label: "All ours" }, { key: "pi.rss.apps_kib", label: "Apps" }, { key: "pi.rss.compositor_kib", label: "Compositor" }], fmt: kib },
+  { title: "Web Lite: memory with a page open", note: "pi-weblite: one fixed revision of Wikipedia's Raspberry Pi article open in Web Lite. Resident sets of the app, weblited and its worker, and how much the compositor grew (the laid-out page and its picture textures).",
+    series: [{ key: "pi.weblite.total_kib", label: "All of it" }, { key: "pi.weblite.app_kib", label: "App" }, { key: "pi.weblite.compositor_grew_kib", label: "Compositor, grew by" }, { key: "pi.weblite.compositor_kept_kib", label: "Compositor, kept after closing" }, { key: "pi.weblite.weblited_kib", label: "weblited" }, { key: "pi.weblite.worker_kib", label: "Worker" }], fmt: kib },
   { title: "HTML: the largest page", note: "html-bench's 183 KB, 400-story page.",
     series: [{ key: "pi.html.big_page.normalize_ms", label: "Normalize" }, { key: "pi.html.big_page.layout_cold_ms", label: "Layout, cold" }, { key: "pi.html.big_page.draw_ms", label: "Draw" }], fmt: ms },
   { title: "HTML: a typical email", note: "The median page's cold layout.", series: [{ key: "pi.html.layout_cold_median_ms", label: "Layout, cold" }], fmt: ms, zero: false },
