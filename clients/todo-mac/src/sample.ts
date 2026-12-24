@@ -2,7 +2,7 @@
 // there's something to look at without the app's database.
 
 import { addDays, dayOf } from "../../../apps/todo/src/todo.ts";
-import type { MemoryLibrary, QueryResult } from "./backend.ts";
+import type { MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
 import { EXAMPLES } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
 
@@ -231,5 +231,25 @@ export function sampleLibrary(now: number): { docs: Doc[]; library: MemoryLibrar
       views: Object.entries(VIEWS).map(([name, columns]) => ({ name, columns: columns.split(", ") })),
       answer,
     },
+  };
+}
+
+/** Made-up files on their way. */
+export function sampleOutbox(now: number): Outbox {
+  const file = (id: string, name: string, size: number, uploaded: boolean, error?: string) => ({
+    id,
+    name,
+    size,
+    at: now,
+    uploaded,
+    error,
+  });
+  return {
+    files: [
+      file("1", "Harbour walk.mov", 412_000_000, false),
+      file("2", "Boarding pass.pdf", 218_000, true),
+      file("3", "Old recording.wav", 9_400_000, true, "it isn't a sound file that can be read"),
+    ],
+    refused: [],
   };
 }

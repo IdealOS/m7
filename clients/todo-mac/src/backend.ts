@@ -72,6 +72,31 @@ export interface FileProgress {
   total: number;
 }
 
+/** A file on its way to the device. */
+export interface SendingFile {
+  id: string;
+  name: string;
+  size: number;
+  /** When it was added. */
+  at: number;
+  /** It's on the backup server: the device's turn. */
+  uploaded: boolean;
+  /** Why the device couldn't import it. */
+  error?: string;
+}
+
+export interface Outbox {
+  /** The newest first. One the device has imported is gone. */
+  files: SendingFile[];
+  /** Why files just added weren't. */
+  refused: string[];
+  /** Why the last upload failed. */
+  problem?: string;
+}
+
+/** Files are over the window, went away again, or were added (dropped or picked). */
+export type Dragged = "over" | "gone" | "added";
+
 export interface Backend {
   /** The document types it syncs. An iPhone has no notes yet. */
   types(): Promise<string[]>;
@@ -100,6 +125,16 @@ export interface Backend {
   /** Open a document's file in its Mac app, or show it in the Finder. */
   openFile(id: string, inFinder: boolean): Promise<void>;
   onFileProgress(f: (p: FileProgress) => void): () => void;
+  sending(): Promise<Outbox>;
+  /** Ask which files to send, and send them. */
+  pickFiles(): Promise<void>;
+  /** Stop sending a file, or put away one the device couldn't import. */
+  stopSending(id: string): Promise<void>;
+  clearRefused(): Promise<void>;
+  onSendingChanged(f: () => void): () => void;
+  /** Whether files were added since this was last asked, as when they start the app. */
+  filesAdded(): Promise<boolean>;
+  onFilesDragged(f: (d: Dragged) => void): () => void;
   /** Calls `f` when sync brought changes in; returns a function that stops it. */
   onDocsChanged(f: () => void): () => void;
   onSyncStatus(f: (s: SyncStatus) => void): () => void;
@@ -141,12 +176,27 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("open_file", { id, inFinder });
     },
     onFileProgress: (f) => subscribe<FileProgress>("file-progress", f),
+    sending: () => invoke<Outbox>("sending"),
+    pickFiles: async () => {
+      await invoke("pick_files");
+    },
+    stopSending: async (id) => {
+      await invoke("stop_sending", { id });
+    },
+    clearRefused: async () => {
+      await invoke("clear_refused");
+    },
+    onSendingChanged: (f) => subscribe<null>("sending-changed", () => f()),
+    filesAdded: () => invoke<boolean>("files_added"),
+    onFilesDragged: (f) => subscribe<Dragged>("files-dragged", f),
     onDocsChanged: (f) => subscribe<null>("docs-changed", () => f()),
     onSyncStatus: (f) => subscribe<SyncStatus>("sync-status", f),
   };
 }
 
 const NOTE = "TextDocument";
+/** What says a file is on its way to the device. */
+export const SENT_FILE = "SentFile";
 const TODO_TYPES = ["Todo", "Project", "Area"];
 
 /** What the library needs besides documents, when they're in memory. */
@@ -173,6 +223,9 @@ const OF_KIND: Record<Kind, string[]> = {
 export interface MemoryBackend extends Backend {
   /** A change from another device: as if sync had just brought it in. */
   receive(id: string, patch: Patch | null): void;
+  /** The files on their way are these now. */
+  setOutbox(o: Outbox): void;
+  drag(d: Dragged): void;
 }
 
 /** Documents in memory: tests, and the window alone in a browser (`npm run dev`). */
@@ -182,6 +235,14 @@ export function memoryBackend(
   library: MemoryLibrary = {},
 ): MemoryBackend {
   const docs = new Map(seed.map((d) => [d.id, structuredClone(d)]));
+  let outbox: Outbox = { files: [], refused: [] };
+  const statusListeners = new Set<(s: SyncStatus) => void>();
+  const sendingListeners = new Set<() => void>();
+  const dragListeners = new Set<(d: Dragged) => void>();
+  const setOutbox = (o: Outbox) => {
+    outbox = o;
+    for (const f of sendingListeners) f();
+  };
   let n = 0;
   const id = () => `0193a0a0-0000-7000-8000-${String(++n).padStart(12, "0")}`;
   const merged = (data: Patch, patch: Patch) => {
@@ -213,7 +274,24 @@ export function memoryBackend(
   };
   let status: SyncStatus = { joined: false, busy: false };
   return {
-    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES],
+    types: async () => [...TODO_TYPES, NOTE, ...LIBRARY_TYPES, SENT_FILE],
+    sending: async () => structuredClone(outbox),
+    pickFiles: async () => {},
+    filesAdded: async () => false,
+    stopSending: async (id) => setOutbox({ ...outbox, files: outbox.files.filter((f) => f.id !== id) }),
+    clearRefused: async () => setOutbox({ ...outbox, refused: [] }),
+    onSendingChanged: (f) => {
+      sendingListeners.add(f);
+      return () => void sendingListeners.delete(f);
+    },
+    onFilesDragged: (f) => {
+      dragListeners.add(f);
+      return () => void dragListeners.delete(f);
+    },
+    setOutbox,
+    drag: (d) => {
+      for (const f of dragListeners) f(d);
+    },
     docs: async () => every((d) => TODO_TYPES.includes(d.type)),
     notes: async () => every((d) => d.type === NOTE),
     splice: async ({ id, field, base, at, delete: del, insert }) => {
@@ -283,6 +361,7 @@ export function memoryBackend(
     join: async (p) => {
       if (!p.server.startsWith("https://")) throw new Error("the backup server's address must start with https://");
       status = { joined: true, server: p.server, busy: false };
+      for (const f of statusListeners) f(status);
       return status;
     },
     syncNow: async () => {},
@@ -290,6 +369,9 @@ export function memoryBackend(
       listeners.add(f);
       return () => void listeners.delete(f);
     },
-    onSyncStatus: () => () => {},
+    onSyncStatus: (f) => {
+      statusListeners.add(f);
+      return () => void statusListeners.delete(f);
+    },
   };
 }

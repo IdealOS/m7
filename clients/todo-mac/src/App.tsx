@@ -1,8 +1,9 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Send } from "lucide-react";
 import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
 import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
+import { SENT_FILE } from "./backend.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { usePhone, useStillPage } from "./device.ts";
@@ -16,6 +17,8 @@ import { NOTE, useNotes } from "./noteStore.ts";
 import { Query } from "./Query.tsx";
 import { useQuery } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
+import { SendFiles } from "./SendFiles.tsx";
+import { useSending } from "./sending.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SyncBar } from "./SyncBar.tsx";
 import { TodoList } from "./TodoList.tsx";
@@ -33,7 +36,8 @@ type Place =
   | { at: "notes" }
   /** Part of the library, perhaps only an album or playlist, with a document showing. */
   | { at: "library"; section: Exclude<Section, "query">; within: string | null; doc: Doc | null }
-  | { at: "query" };
+  | { at: "query" }
+  | { at: "send" };
 
 /** Where in the library a document is shown. Only photos are a grid; the rest have a panel. */
 const sectionOf = (d: Doc) => (d.type === "Image" ? "photos" : "everything");
@@ -62,6 +66,8 @@ export function App({ backend, now = Date.now }: Props) {
     (place.at === "notes" && !hasNotes) || ((place.at === "library" || place.at === "query") && !hasLibrary)
       ? { at: "todos" }
       : place;
+  const canSend = !phone && types.includes(SENT_FILE);
+  const sending = useSending(backend, () => setPlace({ at: "send" }));
   const inTodos = shown.at === "todos";
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
@@ -128,6 +134,11 @@ export function App({ backend, now = Date.now }: Props) {
           onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
           section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
           onSection={hasLibrary ? showSection : undefined}
+          sending={
+            canSend
+              ? { open: () => setPlace({ at: "send" }), current: shown.at === "send", count: sending.waiting }
+              : undefined
+          }
           todos={s.todos}
           projects={s.projects}
           areas={s.areas}
@@ -160,6 +171,18 @@ export function App({ backend, now = Date.now }: Props) {
         <Query backend={backend} query={query} problem={problem} onOpen={(id) => void showDoc(id)}>
           {syncBar}
         </Query>
+      )}
+      {shown.at === "send" && (
+        <SendFiles sending={sending} joined={sync?.joined ?? true}>
+          {syncBar}
+        </SendFiles>
+      )}
+      {canSend && sending.over && (
+        <div className="drop-here">
+          <p>
+            <Send size={28} aria-hidden /> Drop to send to your Ideal OS device
+          </p>
+        </div>
       )}
       <main className="main" hidden={!inTodos || (phone && browsing)} inert={phone && selectedTodo !== null}>
         {phone && (

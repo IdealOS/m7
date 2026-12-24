@@ -13,6 +13,7 @@ import {
   Music,
   NotebookPen,
   Plus,
+  Send,
   Sun,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -49,6 +50,8 @@ interface Props {
   section: Section | null;
   /** Shows part of the library, where there is one. */
   onSection?: (s: Section) => void;
+  /** Shows the files being sent, where files can be; whether it's showing, and how many are on their way. */
+  sending?: { open(): void; current: boolean; count: number };
   todos: Todo[];
   projects: Project[];
   areas: Area[];
@@ -58,7 +61,7 @@ interface Props {
 
 /** The built-in lists, the notes and the library, then the open projects, by area. */
 export function Sidebar(props: Props) {
-  const { view, onView, onNotes, section, onSection, todos, projects, areas, today, onNewProject } = props;
+  const { view, onView, onNotes, section, onSection, sending, todos, projects, areas, today, onNewProject } = props;
   const n = counts(todos, today);
   const count = (k: ListKind) => (k === "inbox" ? n.inbox : k === "today" ? n.today : 0);
   const open = byOrder(projects.filter((p) => p.completed === null));
@@ -80,7 +83,9 @@ export function Sidebar(props: Props) {
   return (
     <nav className="sidebar" aria-label="Lists">
       <ul>{LISTS.map((l) => item({ kind: l.kind }, l.name, ICONS[l.kind], count(l.kind)))}</ul>
-      {onNotes && <ul>{entry("notes", "Notes", NotebookPen, view === null && section === null, onNotes)}</ul>}
+      {onNotes && (
+        <ul>{entry("notes", "Notes", NotebookPen, view === null && section === null && !sending?.current, onNotes)}</ul>
+      )}
       {onSection && (
         <section aria-label="Library">
           <h2 className="nav-heading">Library</h2>
@@ -91,6 +96,7 @@ export function Sidebar(props: Props) {
           </ul>
         </section>
       )}
+      {sending && <ul>{entry("send", "Send Files", Send, sending.current, () => sending.open(), sending.count)}</ul>}
       {groups.map(({ area, projects: ps }) =>
         area === null && ps.length === 0 ? null : (
           <section key={area?.id ?? "projects"} aria-label={area?.title ?? "Projects"}>

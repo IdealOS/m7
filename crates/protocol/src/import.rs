@@ -219,6 +219,21 @@ pub fn mime_of(name: &str) -> &'static str {
     }
 }
 
+/// The kinds of file importd imports, by the endings of their names.
+pub const EXTENSIONS: &[(Kind, &[&str])] = &[
+    (Kind::Text, &["txt", "text", "md", "markdown", "opml"]),
+    (Kind::Image, &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp"]),
+    (Kind::Audio, &["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "alac"]),
+    (Kind::Pdf, &["pdf"]),
+    (Kind::Video, &["mp4", "m4v", "mov", "mkv"]),
+];
+
+/// The kind of file `name` is, by its extension: [`Kind::Other`] isn't imported.
+pub fn kind_of(name: &str) -> Kind {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    EXTENSIONS.iter().find(|(_, all)| all.contains(&ext.as_str())).map_or(Kind::Other, |(kind, _)| *kind)
+}
+
 /// The largest file `open_file` takes, in bytes (Gmail's attachments are at
 /// most 25 MB).
 pub const MAX_OPEN_FILE_BYTES: u64 = 64 * 1024 * 1024;
