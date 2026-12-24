@@ -87,6 +87,12 @@ pub struct CanvasShow {
 }
 
 impl CanvasShow {
+    /// As the display controller sees it, for what it costs ([`crate::plane_load`]).
+    pub fn cost(&self) -> crate::plane_load::Shown {
+        let [_, _, w, h] = self.pixels();
+        crate::plane_load::Shown::rgb((w, h), (self.dest.2, self.dest.3))
+    }
+
     /// The part of the buffer it shows, on whole pixels.
     fn pixels(&self) -> PxRect {
         let [x, y, w, h] = self.src;
@@ -451,6 +457,11 @@ impl CanvasPlane {
     /// Say that `show` doesn't fit after all (a real commit with it failed).
     pub fn refuse(&mut self, show: &CanvasShow) {
         self.tested.insert((show.fb, (show.src[2], show.src[3]), show.dest), false);
+    }
+
+    /// Whether the latest commit had anything on the plane.
+    pub fn is_on(&self) -> bool {
+        self.committed.is_some()
     }
 
     /// Whether showing `show` (or nothing) changes what the plane shows.

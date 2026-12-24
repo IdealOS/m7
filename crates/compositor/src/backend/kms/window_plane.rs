@@ -97,6 +97,13 @@ pub struct WindowShow {
     alpha: u16,
 }
 
+impl WindowShow {
+    /// As the display controller sees it, for what it costs ([`crate::plane_load`]).
+    pub fn cost(&self) -> crate::plane_load::Shown {
+        crate::plane_load::Shown::rgb(self.src, (self.dest.2, self.dest.3))
+    }
+}
+
 /// A test commit's answer is the same for the same sizes and place.
 type Shape = ((u32, u32), (i32, i32, u32, u32));
 
@@ -380,6 +387,11 @@ impl WindowPlane {
     /// The plane.
     pub fn plane(&self) -> plane::Handle {
         self.plane
+    }
+
+    /// Whether the latest commit had anything on the plane.
+    pub fn is_on(&self) -> bool {
+        self.committed.is_some()
     }
 
     /// Whether showing `show` (or nothing) changes what the plane shows.

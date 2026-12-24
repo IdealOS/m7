@@ -131,14 +131,6 @@ pub fn framebuffer(card: &Card, l: &Layout, handle: GemHandle) -> Result<framebu
     Ok(framebuffer::Handle::from(NonZeroU32::new(c.fb_id).ok_or("framebuffer 0")?))
 }
 
-/// How often the display ran out of data to show, if the kernel says.
-fn underruns() -> Option<u64> {
-    std::fs::read_dir("/sys/kernel/debug/dri")
-        .ok()?
-        .flatten()
-        .find_map(|d| std::fs::read_to_string(d.path().join("hvs_underrun")).ok()?.trim().parse().ok())
-}
-
 pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let dev = v4l2::find(CARD)?;
     let names = |t| dev.formats(t).iter().map(|(c, _)| v4l2::fourcc_name(*c)).collect::<Vec<_>>().join(", ");
@@ -236,7 +228,7 @@ fn show(d: &mut Display, l: &Layout, fds: &[OwnedFd], dest: Dest) -> Result<Stri
             fbs.push(framebuffer(card, l, handle)?);
         }
         let src = (0, 0, l.width << 16, l.height << 16);
-        let before = underruns();
+        let before = crate::watch::underran();
         let (mut took, start) = (Vec::new(), Instant::now());
         for i in 0..180 {
             let t = Instant::now();
@@ -246,9 +238,10 @@ fn show(d: &mut Display, l: &Layout, fds: &[OwnedFd], dest: Dest) -> Result<Stri
         }
         let rate = took.len() as f64 / start.elapsed().as_secs_f64();
         card.set_plane(plane, crtc, Some(fbs[0]), 0, dest, src).map_err(|e| format!("set the plane: {e}"))?;
-        let under = match (before, underruns()) {
-            (Some(a), Some(b)) => format!("{} underruns", b - a),
-            _ => "underruns not reported".into(),
+        let under = match (before, crate::watch::underran()) {
+            (Some(false), Some(true)) => "UNDERRUN",
+            (Some(false), Some(false)) => "no underrun flagged",
+            _ => "underruns not known",
         };
         let seen = d.capture().map_err(|e| format!("read the screen back: {e}"))?;
         let mut off = 0;

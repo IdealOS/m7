@@ -224,6 +224,8 @@ Using the plane properties from A4:
 2. Move it 10 px a frame for 600 frames (10 s) with one atomic commit per
    vblank, drawing nothing on the GPU. Record commit time, missed vblanks, and
    any `vc4`/HVS underrun lines in `dmesg`.
+   (The kernel never logs these on the Pi 4: `decode-probe --watch-display` reads the
+   display's own flag instead, and someone should watch the monitor. #1312.)
 3. Repeat with plane `alpha` going from 0 to 1 and back, if it exists.
 4. Repeat with 2, 4 and 6 such planes, and with one scaled 0.95x (as a window
    opening). Use `TEST_ONLY` commits to find the most planes the driver accepts

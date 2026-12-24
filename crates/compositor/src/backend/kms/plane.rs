@@ -371,6 +371,17 @@ impl VideoPlane {
         }
     }
 
+    /// Whether the latest commit had a video on the plane.
+    pub fn is_on(&self) -> bool {
+        self.committed.is_some()
+    }
+
+    /// `p` as the display controller sees it, for what it costs ([`crate::plane_load`]).
+    pub fn cost(p: &Placement, scale: (f64, f64)) -> crate::plane_load::Shown {
+        let s = Self::shown(p, scale);
+        crate::plane_load::Shown { src: (s.src.2, s.src.3), dest: (s.dest.2, s.dest.3), video: true }
+    }
+
     /// Whether showing `p` (or nothing) would change what the plane shows.
     pub fn changes(&self, p: Option<&Placement>, scale: (f64, f64)) -> bool {
         self.committed != p.map(|p| Self::shown(p, scale))

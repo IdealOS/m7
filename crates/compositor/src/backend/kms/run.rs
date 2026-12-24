@@ -100,6 +100,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // First, before wgpu starts any threads; see Signals::block.
     let signals = Signals::block()?;
     let mut display = Display::open_mode(opts.card.as_deref(), BUFFERS, opts.mode)?;
+    display.set_plane_limit(opts.plane_limit);
     let mode = display.size();
     let mut target = Offscreen::new(mode.0, mode.1, RENDER_FORMAT)?;
     // Render fewer pixels and let the display scale them up, if asked.
