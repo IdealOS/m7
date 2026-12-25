@@ -30,6 +30,21 @@ export function addressOf(text: string): string | undefined {
 }
 
 /** An address as the window's title and status line say it. */
+/** The address a form sent with GET goes to: its `action` with the values as
+ * its query, written as a browser writes them (a space as `+`). Undefined
+ * for a form sent another way (POST), which Web Lite doesn't send. */
+export function formAddress(action: string, method: string, values: readonly (readonly [string, string])[]): string | undefined {
+  if (method !== "get") return undefined;
+  const part = (text: string) =>
+    encodeURIComponent(text.replace(/\r?\n/g, "\r\n"))
+      .replace(/%20/g, "+")
+      .replace(/[!'()~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  // A GET form's values replace the action's own query; nothing follows a #.
+  const base = action.split("#")[0].split("?")[0];
+  const query = values.map(([name, value]) => `${part(name)}=${part(value)}`).join("&");
+  return query === "" ? base : `${base}?${query}`;
+}
+
 export function shortAddress(url: string): string {
   return url.replace(/^https:\/\//, "").replace(/\/$/, "");
 }

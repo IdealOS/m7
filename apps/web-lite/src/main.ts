@@ -2,8 +2,9 @@
 // no browser engine. weblited fetches a page and gives it as a tree; the
 // pictures are asked for after it's shown, and each appears as it comes. The
 // top of a long page comes ahead of the whole of it, and is shown meanwhile.
-// Scripts don't run and forms aren't sent: "Open in Web" shows the page in the
-// Web app, which does both. The bookmarks and history are the Web app's own
+// Scripts don't run. A form sent with GET (a search) goes to its address as a
+// link does; one sent with POST isn't sent: "Open in Web" shows the page in
+// the Web app, which does all of it. The bookmarks and history are the Web app's own
 // (apps/web/src/saved.ts), so both apps show the same ones.
 
 import style from "./style.css";
@@ -40,6 +41,7 @@ import {
   canGoForward,
   current,
   emptyHistory,
+  formAddress,
   history,
   recentPages,
   shortAddress,
@@ -314,7 +316,7 @@ await openWindow(
       { grow: 1, gap: 10, padding: 32, hidden: () => !none() },
       label({ text: "Web Lite", size: 22, weight: "bold" }),
       label({
-        text: "A small, fast browser for simple pages. It doesn’t run scripts or send forms, so busier sites look plain or don’t work here. Open in Web shows those.",
+        text: "A small, fast browser for simple pages. It doesn’t run scripts and sends only search forms, so busier sites look plain or don’t work here. Open in Web shows those.",
         color: "$muted",
       }),
       ...STARTS.map((s) => hstack({}, button({ label: s.title, onClick: () => go(s.url) }))),
@@ -364,6 +366,13 @@ await openWindow(
               find: () => (finding() && query().trim() !== "" ? { text: query(), at: match() } : null),
               onFound: setFound,
               onLink: (l) => go(l.href),
+              // The page's forms: a search goes to its address, as a link does.
+              forms: () => shown()?.page.forms ?? null,
+              onSubmit: (f) => {
+                const url = formAddress(f.action, f.method ?? "get", f.values);
+                if (url) go(url);
+                else setProblem("Web Lite can’t send this kind of form yet. Open in Web shows the page with one that works.");
+              },
             }),
           ),
           // Holds the page's place while there's none.
