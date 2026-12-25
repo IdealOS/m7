@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 import { BACK_FILE, deck, faceFile } from "../src/cards.ts";
-import { all, HEIGHT, WIDTH } from "../tools/draw-cards.ts";
+import { all, PIXELS } from "../tools/draw-cards.ts";
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), "..", "assets");
 
@@ -45,6 +45,6 @@ test("every card has a face, and they're all PNGs of one size", () => {
   assert.ok(files.has(BACK_FILE));
   const png = readFileSync(join(ASSETS, "QH.png"));
   assert.equal(png.subarray(1, 4).toString(), "PNG");
-  assert.equal(png.readUInt32BE(16), WIDTH);
-  assert.equal(png.readUInt32BE(20), HEIGHT);
+  assert.equal(png.readUInt32BE(16), PIXELS.width);
+  assert.equal(png.readUInt32BE(20), PIXELS.height);
 });

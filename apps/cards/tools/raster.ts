@@ -151,31 +151,37 @@ export function stroke(points: readonly Point[], width: number): Shape {
 
 const SAMPLES = 4;
 
-/** An RGBA picture to paint shapes on, starting transparent. */
+/** An RGBA picture to paint shapes on, starting transparent. Shapes are in units
+ * of `zoom` pixels each, so one drawing can be made at any size. */
 export class Canvas {
+  /** Its size in pixels. */
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint8Array;
+  private readonly zoom: number;
 
-  constructor(width: number, height: number) {
-    this.width = width;
-    this.height = height;
-    this.pixels = new Uint8Array(width * height * 4);
+  /** A picture `width` by `height` units. */
+  constructor(width: number, height: number, zoom = 1) {
+    this.width = Math.round(width * zoom);
+    this.height = Math.round(height * zoom);
+    this.zoom = zoom;
+    this.pixels = new Uint8Array(this.width * this.height * 4);
   }
 
   /** Paint `shape` in `color`, over what's there. */
   fill(shape: Shape, color: Rgba): void {
     const b = shape.box;
-    const x0 = Math.max(0, Math.floor(b.x0));
-    const y0 = Math.max(0, Math.floor(b.y0));
-    const x1 = Math.min(this.width, Math.ceil(b.x1));
-    const y1 = Math.min(this.height, Math.ceil(b.y1));
+    const z = this.zoom;
+    const x0 = Math.max(0, Math.floor(b.x0 * z));
+    const y0 = Math.max(0, Math.floor(b.y0 * z));
+    const x1 = Math.min(this.width, Math.ceil(b.x1 * z));
+    const y1 = Math.min(this.height, Math.ceil(b.y1 * z));
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         let hits = 0;
         for (let sy = 0; sy < SAMPLES; sy++) {
           for (let sx = 0; sx < SAMPLES; sx++) {
-            if (shape.inside(x + (sx + 0.5) / SAMPLES, y + (sy + 0.5) / SAMPLES)) hits++;
+            if (shape.inside((x + (sx + 0.5) / SAMPLES) / z, (y + (sy + 0.5) / SAMPLES) / z)) hits++;
           }
         }
         if (hits > 0) this.blend(x, y, color, hits / (SAMPLES * SAMPLES));

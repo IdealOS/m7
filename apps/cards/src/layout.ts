@@ -11,8 +11,10 @@ export const ASPECT = 1.4;
 const MARGIN = 16;
 /** Space between columns and rows, as a share of a card's width. */
 const GAP = 0.14;
-/** The biggest a card gets, in logical pixels. */
-const MOST = 110;
+/** How many card heights tall the table is, unless a game says (`Rules.rows`):
+ * the top row and a tableau about two and a half cards deep. Cards grow with the
+ * window, so this, not their size, is what leaves long piles room to fan. */
+const ROWS = 3.45;
 
 export interface CardSpot {
   readonly card: Card;
@@ -36,6 +38,8 @@ export interface Table {
   /** A card's size. */
   readonly w: number;
   readonly h: number;
+  /** How thick outlines are, in proportion to the cards. */
+  readonly line: number;
   readonly piles: readonly PileSpot[];
   /** Every card, bottom to top in drawing order. */
   readonly cards: readonly CardSpot[];
@@ -53,11 +57,11 @@ export interface Box {
 }
 
 /** A card's width for a table `width` by `height` with `columns` columns, `rows`
- * card heights tall (by default the top row and a tableau about two cards deep). */
-export function cardWidth(columns: number, width: number, height: number, rows = 3): number {
+ * card heights tall: as big as fits both ways. */
+export function cardWidth(columns: number, width: number, height: number, rows = ROWS): number {
   const byWidth = (width - 2 * MARGIN) / (columns + GAP * (columns - 1));
   const byHeight = (height - 2 * MARGIN) / (ASPECT * rows + GAP);
-  return Math.max(24, Math.floor(Math.min(byWidth, byHeight, MOST)));
+  return Math.max(24, Math.floor(Math.min(byWidth, byHeight)));
 }
 
 export function layout(
@@ -67,12 +71,13 @@ export function layout(
   size: { width: number; height: number },
   selected: Selection | null,
   moved: readonly string[],
-  rows = 3,
+  rows = ROWS,
   cursorAt: Selection | null = null,
 ): Table {
   const w = cardWidth(columns, size.width, size.height, rows);
   const h = Math.round(w * ASPECT);
   const gap = Math.round(w * GAP);
+  const line = Math.max(3, Math.round(w * 0.027));
   // Centre the grid across the table.
   const left = Math.round((size.width - (columns * w + (columns - 1) * gap)) / 2);
   const piles: PileSpot[] = [];
@@ -86,7 +91,7 @@ export function layout(
     const y = MARGIN + Math.round(place.row * (h + gap));
     piles.push({ pile: i, x, y, slot: place.slot ?? true });
     const n = pile.cards.length;
-    if (cursorAt?.pile === i && n === 0) cursor = { x: x - 6, y: y - 6, w: w + 12, h: h + 12 };
+    if (cursorAt?.pile === i && n === 0) cursor = { x: x - 2 * line, y: y - 2 * line, w: w + 4 * line, h: h + 4 * line };
     // Fanned piles: face-down cards show a sliver, face-up ones their index;
     // both shrink together if the pile would pass the bottom.
     let downStep = 0;
@@ -124,12 +129,12 @@ export function layout(
       const bottom = spots[first + n - 1].y + h;
       return { x: from.x - out, y: from.y - out, w: w + 2 * out, h: bottom - from.y + 2 * out };
     };
-    if (selected?.pile === i && selected.index < n) highlight = around(selected.index, 3);
-    if (cursorAt?.pile === i && cursorAt.index < n) cursor = around(cursorAt.index, 6);
+    if (selected?.pile === i && selected.index < n) highlight = around(selected.index, line);
+    if (cursorAt?.pile === i && cursorAt.index < n) cursor = around(cursorAt.index, 2 * line);
   });
 
   // Cards that just moved are drawn last, so they pass over the others.
   const last = new Set(moved);
   const cards = [...spots.filter((s) => !last.has(s.card.id)), ...spots.filter((s) => last.has(s.card.id))];
-  return { w, h, piles, cards, highlight, cursor };
+  return { w, h, line, piles, cards, highlight, cursor };
 }

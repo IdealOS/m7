@@ -65,8 +65,8 @@ export interface Rules {
   readonly howTo: readonly string[];
   /** Columns in the table's grid. */
   readonly columns: number;
-  /** How many card heights tall the table needs to be; 3 if not given (the top
-   * row and a tableau about two cards deep). */
+  /** How many card heights tall the table needs to be; about 3.5 if not given (the
+   * top row and a tableau about two and a half cards deep; see layout.ts). */
   readonly rows?: number;
   readonly variants: readonly Variant[];
   /** A new game, number `seed`, of the variant named `variant`. */
