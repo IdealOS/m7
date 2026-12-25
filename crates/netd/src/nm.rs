@@ -79,6 +79,11 @@ fn text(v: &OwnedValue) -> Option<String> {
     v.try_clone().ok()?.try_into().ok()
 }
 
+/// Whether the network the device is on is kept to one band, and it's on the other.
+fn strayed(on: &WifiNetwork) -> bool {
+    on.band.is_some() && on.on_band.is_some() && on.band != on.on_band
+}
+
 /// The networks `aps` (strongest first) make up, one per SSID, the device being on `active`.
 fn group(aps: &[Ap], active: &str, known: &HashMap<String, Profile>) -> Vec<WifiNetwork> {
     let mut out: Vec<WifiNetwork> = Vec::new();
@@ -333,22 +338,26 @@ impl Nm {
 
     /// Join saved network `ssid` by `band` only (or any). If the device is on it,
     /// it joins again now; if it can't, the profile is put back and joined as it was.
+    /// Asked for the band it's kept to already, it joins again if it's on another.
     pub async fn set_band(&self, ssid: &str, band: Option<WifiBand>) -> Result<(), Error> {
         let profiles = self.profiles().await?;
         let profile =
             profiles.get(ssid).ok_or_else(|| Error::not_found(format!("{ssid:?} isn't a saved network")))?;
-        if profile.band == band {
-            return Ok(());
-        }
         // Asked before the change, since nothing is active once it fails.
-        let active = self.networks(false).await?.into_iter().any(|n| n.active && n.ssid == ssid);
+        let networks = self.networks(false).await?;
+        let on = networks.iter().find(|n| n.active && n.ssid == ssid);
+        let before = match (profile.band == band, on) {
+            (true, Some(on)) if strayed(on) => None, // any band: it was on another
+            (true, _) => return Ok(()),
+            (false, _) => profile.band,
+        };
         self.write_band(&profile.path, band).await?;
-        if !active {
+        if on.is_none() {
             return Ok(());
         }
         let Err(e) = self.connect_wifi(ssid, None).await else { return Ok(()) };
         log::warn!("netd: {ssid:?} by {band:?}: {}; going back", e.message);
-        self.write_band(&profile.path, profile.band).await?;
+        self.write_band(&profile.path, before).await?;
         self.connect_wifi(ssid, None).await?;
         Err(Error::failed(format!("couldn't join {ssid:?} on that band, so it's as it was")))
     }
@@ -427,6 +436,11 @@ mod tests {
         let signal = |band, strength| BandSignal { band, strength };
         assert_eq!(home.bands, [signal(WifiBand::Two, 63), signal(WifiBand::Five, 55)]);
         assert!(!nets[1].active && !nets[1].known && nets[1].on_band.is_none() && nets[1].bands.len() == 1);
+        assert!(!strayed(home));
+        // Moved to another access point of the name, on the band it isn't to use.
+        assert!(strayed(&group(&aps, "/1", &known)[0]));
+        assert!(!strayed(&group(&aps, "/1", &HashMap::new())[0]), "kept to no band");
+        assert!(!strayed(&group(&aps, "/", &known)[0]), "not on it");
         // 6 GHz is listed as a network, with no band to choose.
         assert!(group(&[ap("/5", "New", 50, 5975)], "/", &known)[0].bands.is_empty());
     }

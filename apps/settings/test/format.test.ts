@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, momentText, ffplayCommand, hostAddress } from "../src/format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, momentText, ffplayCommand, hostAddress, strayedFrom } from "../src/format.ts";
 
 test("counts group their thousands", () => {
   assert.equal(count(0, "en-US"), "0");
@@ -47,6 +47,14 @@ test("a saved network on both bands offers them, and Automatic", () => {
   assert.deepEqual(bandOptions({ ...home, bands: [two], band: "2.4" }), ["Automatic", "2.4 GHz", "5 GHz"], "kept to the only one heard: the other may be there");
   assert.deepEqual(bandOptions(both).map(bandOf), [null, "2.4", "5"]);
   assert.equal(bandName(null), "Automatic");
+});
+
+test("a network joined by the band it isn't kept to can be joined again by the one it is", () => {
+  const on5 = { ...home, active: true, band: "5" } as const;
+  assert.equal(strayedFrom({ ...on5, on_band: "2.4" }), "5");
+  assert.equal(strayedFrom({ ...on5, on_band: "5" }), null);
+  assert.equal(strayedFrom({ ...on5, on_band: "2.4", band: undefined }), null, "kept to neither");
+  assert.equal(strayedFrom({ ...on5, on_band: "2.4", active: false }), null, "not joined");
 });
 
 test("the address is said to be this computer's", () => {

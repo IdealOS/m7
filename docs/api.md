@@ -758,7 +758,8 @@ A network's `bands` are the ones it's heard on (`"2.4"` and `"5"`, in GHz), each
 with its `strength`; `on_band` is the one in use. `set_band` keeps a saved
 network to one band, its `band`, or lets NetworkManager choose (null). If the
 device is on that network it joins again, and if that fails it goes back to how
-it was.
+it was. Asked for the band it's kept to already, it joins again if it's on the
+other, and by any band if that fails.
 
 ## weather
 
