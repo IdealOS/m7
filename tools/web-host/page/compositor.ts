@@ -407,7 +407,15 @@ export class Win {
         input.addEventListener("keydown", (e) => {
           const ke = e as KeyboardEvent;
           if (n.kind === "text_field" && ke.key === "Enter") this.event(id, "submit", input.value);
-          if (ke.key === "Escape") this.event(id, "cancel");
+          if (ke.key === "Escape") {
+            // A search field is cleared first, as the compositor does it.
+            if (n.props.search && input.value) {
+              ke.preventDefault();
+              ke.stopPropagation();
+              input.value = "";
+              input.dispatchEvent(new Event("input"));
+            } else this.event(id, "cancel");
+          }
           if (ke.key === "Tab" && n.kind === "text_area" && n.props.tabs) {
             ke.preventDefault();
             const tab = n.props.tabs === true ? "\t" : String(n.props.tabs);

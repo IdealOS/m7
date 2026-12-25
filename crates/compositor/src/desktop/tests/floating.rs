@@ -112,6 +112,27 @@ fn a_floating_window_starts_hidden_and_the_launch_key_shows_and_hides_it() {
 }
 
 #[test]
+fn escape_clears_its_search_before_it_hides_it() {
+    let mut d = desk();
+    let (window, _, _) = open_assistant(&mut d);
+    launch_key(&mut d);
+    let field = d.focus.unwrap();
+    d.call(Call::Request {
+        id: 72,
+        from: assistant(),
+        method: "commit".into(),
+        params: json!({"window": window, "ops": [{"op": "set", "id": 3, "props": {"search": true}}]}),
+        stream: false,
+    });
+    key(&mut d, Key::Char('m'));
+    assert_eq!(d.text_value(field), "m");
+    let out = key(&mut d, Key::Escape);
+    assert_eq!(d.text_value(field), "");
+    assert!(visibility(&out).is_empty(), "still shown");
+    assert_eq!(visibility(&key(&mut d, Key::Escape)), [WindowEvent::Hidden]);
+}
+
+#[test]
 fn the_launch_key_shows_it_on_the_workspace_shown() {
     let mut d = desk();
     let (_, frame, _) = open_assistant(&mut d);

@@ -328,7 +328,7 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
     pointerModifier("Add to selection", "add-to-selection", "Clicks add to it, or take away."),
     pointerModifier("Drag a copy", "duplicate", "Leaves the original where it was."),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
-    hstack({ padding: [8, 0, 0, 0] }, textField({ control: shortcutSearch, placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
+    hstack({ padding: [8, 0, 0, 0] }, textField({ search: true, control: shortcutSearch, placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),
     muted(() => (waiting() === null ? "" : "Press the keys, or Escape to stop.")),
     each(
       list,

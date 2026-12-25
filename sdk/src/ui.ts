@@ -1046,6 +1046,11 @@ export function textField(
     /** Show bullets instead of the text (a password), and keep it off the clipboard. */
     secret?: boolean;
     /**
+     * It searches or filters: Escape clears it (`onChange` hears `""`), before it
+     * closes the dialog or floating window the field is in.
+     */
+    search?: boolean;
+    /**
      * Its text is a number, with or without a unit (`12`, `1.5rem`), to change
      * by dragging across it: a step every few pixels, kept within this range.
      * Up and Down step it too while it has the focus (with Shift, ten at a
@@ -1460,7 +1465,7 @@ function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) =>
         widget = textArea({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
         break;
       default:
-        widget = textField({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+        widget = textField({ search: c.kind === "search", value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
     }
     return node("hstack", { host: CONTROL_HOSTS[c.kind] }, [widget]);
   });

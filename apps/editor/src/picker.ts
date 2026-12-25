@@ -31,7 +31,7 @@ export function picker(p: PickerProps): UiNode {
   return dialog(
     { hidden: () => !p.shown(), onCancel: close, gap: 10, padding: 16, w: 420 },
     label({ text: p.title, size: 16, weight: "bold" }),
-    textField({ placeholder: "Filter", value: filter, onChange: setFilter }),
+    textField({ search: true, placeholder: "Filter", value: filter, onChange: setFilter }),
     scroll(
       { h: 260, gap: 4 },
       each(

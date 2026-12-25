@@ -1067,3 +1067,42 @@ fn read_only_text_is_selected_and_copied_but_not_changed() {
     typed(&mut d, "!");
     assert_ne!(d.text_value(area), "new");
 }
+
+#[test]
+fn escape_clears_a_search_field_and_no_other() {
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "two words", "search": true}));
+    d.set_focus(Some(field));
+    let out = key(&mut d, Key::Escape);
+    assert_eq!(events(&out), [(3, "change".to_owned(), json!(""))]);
+    assert_eq!(d.text_value(field), "");
+    assert_eq!(d.focus, Some(field), "still there to type in");
+    assert_eq!(events(&key(&mut d, Key::Escape)), [], "nothing left to clear");
+
+    let mut d = desk();
+    let field = text_widget(&mut d, "text_field", json!({"value": "a name"}));
+    d.set_focus(Some(field));
+    assert_eq!(events(&key(&mut d, Key::Escape)), []);
+    assert_eq!(d.text_value(field), "a name");
+}
+
+#[test]
+fn escape_clears_a_dialogs_search_before_it_cancels_the_dialog() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "dialog", "props": {"w": 200, "h": 100}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"value": "ab", "search": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let field = global(&d, w, 3);
+    d.set_focus(Some(field));
+    assert_eq!(events(&key(&mut d, Key::Escape)), [(3, "change".to_owned(), json!(""))]);
+    let out = events(&key(&mut d, Key::Escape));
+    assert_eq!(out.iter().map(|(n, e, _)| (*n, e.as_str())).collect::<Vec<_>>(), [(2, "cancel")]);
+}

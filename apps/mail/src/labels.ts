@@ -80,7 +80,7 @@ function picker(props: PickerProps, close: () => void): UiNode {
   return vstack(
     { gap: 10, grow: 1 },
     label({ text: () => (p()?.mode === "move" ? "Move to" : "Label as"), size: 18, weight: "bold" }),
-    textField({ control: field, placeholder: "Search labels", value: search, onChange: setSearch, onSubmit: () => choose(shown()[0]) }),
+    textField({ search: true, control: field, placeholder: "Search labels", value: search, onChange: setSearch, onSubmit: () => choose(shown()[0]) }),
     label({ text: "No label matches.", color: "$muted", hidden: () => shown().length > 0 }),
     virtualList(
       {

@@ -5,6 +5,6 @@ export default () =>
   vstack({},
     toolbar({ padding: 8, gap: 8 },
       button({ icon: "plus" }),
-      textField({ placeholder: "Search", grow: 1 }),
+      textField({ search: true, placeholder: "Search", grow: 1 }),
       button({ icon: "settings" })),
     hstack({ padding: 16 }, label({ text: "The rest of the window", color: "$muted" })));

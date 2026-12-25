@@ -154,6 +154,7 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
         button({ label: "Contents", onClick: () => go(start), hidden: () => history()[history().length - 1] === start }),
         hstack({ grow: 1 }),
         textField({
+          search: true,
           placeholder: "Find in page",
           w: 180,
           onChange: (text) => {

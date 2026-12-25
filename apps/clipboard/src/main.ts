@@ -160,7 +160,7 @@ await openWindow({ title: "Clipboard", width: 860, height: 600, style, menu: [{ 
       label({ text: "Clipboard", size: 20, weight: "bold", grow: 1 }),
       button({ icon: "trash-2", label: "Clear History", onClick: () => setConfirming(true), hidden: () => all().length === 0 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: clipDocs.loading, empty: emptiness, padding: [8, 12] }),
     virtualList(
       {
