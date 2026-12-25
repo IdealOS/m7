@@ -255,6 +255,7 @@ export default () => {
 | `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
 | `onSubmit` | `(value: string) => void` | Return was pressed, with the text. |
 | `secret` | `boolean` | Show bullets instead of the text (a password), and keep it off the clipboard. |
+| `search` | `boolean` | It searches or filters: Escape clears it (`onChange` hears `""`), before it closes the dialog or floating window the field is in. |
 | `scrub` | `Prop<ScrubRange \| null>` | Its text is a number, with or without a unit (`12`, `1.5rem`), to change by dragging across it: a step every few pixels, kept within this range. Up and Down step it too while it has the focus (with Shift, ten at a time), and a click edits it as text. Null, or text that isn't a number, makes it a field like any other. |
 | `onScrub` | `(value: string) => void` | It was dragged or stepped, with the text as it is now: each step, as it's made. |
 
@@ -622,7 +623,7 @@ export default () =>
   vstack({},
     toolbar({ padding: 8, gap: 8 },
       button({ icon: "plus" }),
-      textField({ placeholder: "Search", grow: 1 }),
+      textField({ search: true, placeholder: "Search", grow: 1 }),
       button({ icon: "settings" })),
     hstack({ padding: 16 }, label({ text: "The rest of the window", color: "$muted" })));
 ```
@@ -1076,6 +1077,8 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | prop | type | what it does |
 | --- | --- | --- |
 | `doc` (required) | `Prop<unknown>` | The page as a simple HTML tree, made from HTML by a sandboxed worker (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. |
+| `docFrom` | `Prop<{ service: string; id: string } \| null>` | A page whose tree a service holds for the compositor, in place of `doc` (which is then null): `weblite`'s `page` asked for with `held` gives the `id` as `htmlHeld`. The compositor takes the tree from the service, so a long page's megabyte of JSON doesn't pass through the app. The page shown stays until the new one has come. If the service doesn't hold it any more, `onError` hears, and the page is to be asked for again. |
+| `onError` | `(error: { message: string }) => void` | The page of `docFrom` couldn't be had. |
 | `images` | `Prop<Record<string, string>>` | The pictures the page names by `cid:` (an email's inline parts), by a relative path (a help page's) or by web URL (an article's or email's pictures a service fetched safely and kept as blobs): blob hashes by Content-ID, path or URL, matched ignoring case. The node fetches nothing itself; others draw as boxes. |
 | `largeImages` | `Prop<Record<string, string \| { label: string; progress: number }>>` | Pictures by web URL that are too big to have been fetched unasked: what the button on each one's box says, such as "Load picture (19 MB)", or while it loads, its label and how far along it is (0 to 1), which fills the button as a bar. Its box is a fixed size until the picture is in `images`. |
 | `onLoadImage` | `(picture: { src: string }) => void` | The button on a `largeImages` picture's box was pressed: fetch it (by its URL, as `largeImages` gives it) and put it in `images`. |
