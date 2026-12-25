@@ -11,7 +11,7 @@ use computer_link::relay::{Batch, NOT_OPEN, Open};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{AccountStatus, ChatStatus, State};
-use protocol::db::{self, CreateParams, Doc, DocsResult, EraseParams, UpdateParams};
+use protocol::db::{self, CreateAllParams, CreateParams, Doc, DocsResult, EraseParams, UpdateParams};
 use serde_json::{Map, Value, json};
 
 use crate::convert::{self, KIND, READ_ONLY, changes};
@@ -26,6 +26,9 @@ const MESSAGE: &str = "Message";
 const FORMAT: u32 = 1;
 /// The most messages read at once: with the longest texts, they fit a bus message.
 const AT_ONCE: usize = 50;
+/// The most messages made at once: together they write far less than one by one, and what
+/// other apps write needn't wait long.
+const CREATE_AT_ONCE: usize = 25;
 /// The most documents erased at once. Nothing else is written meanwhile, so what other
 /// apps write waits for no more than these.
 const ERASE_AT_ONCE: usize = 100;
@@ -318,15 +321,21 @@ impl Keeper {
             for ids in ids.chunks(AT_ONCE) {
                 known.extend(self.found(&conversation.id, ids).await?);
             }
+            let mut new = New::default();
             for said in list {
                 let m = match said {
                     Said::Message(m) => m,
                     Said::Gone(ids) => {
+                        self.create_all(&mut new, &mut known).await?;
                         let gone = ids.iter().filter_map(|id| known.remove(id)).map(|d| d.id);
                         self.erase(gone.collect()).await?;
                         continue;
                     }
                 };
+                // Those that this one is about, or answers, must be there first.
+                if new.has(&m.id) || m.reply_to.as_ref().is_some_and(|id| new.has(id)) {
+                    self.create_all(&mut new, &mut known).await?;
+                }
                 let mut want = convert::message(m, members, now_ms());
                 let answers = match &m.reply_to {
                     Some(id) if known.contains_key(id) => known.get(id).map(|d| link(&d.id)),
@@ -334,16 +343,36 @@ impl Keeper {
                     None => None,
                 };
                 want.insert("replyTo".into(), answers.unwrap_or(Value::Null));
-                let d = match known.remove(&m.id) {
-                    Some(d) => self.set(d, want).await?,
+                match known.remove(&m.id) {
+                    Some(d) => {
+                        let d = self.set(d, want).await?;
+                        known.insert(m.id.clone(), d);
+                    }
                     None => {
                         want.insert("conversation".into(), link(&conversation.id));
-                        self.create(MESSAGE, want).await?
+                        want.retain(|_, v| !v.is_null());
+                        new.ids.push(m.id.clone());
+                        new.docs.push(want);
+                        if new.docs.len() == CREATE_AT_ONCE {
+                            self.create_all(&mut new, &mut known).await?;
+                        }
                     }
-                };
-                known.insert(m.id.clone(), d);
+                }
             }
+            self.create_all(&mut new, &mut known).await?;
         }
+        Ok(())
+    }
+
+    /// Make the messages in `new`, which are `known` then.
+    async fn create_all(&self, new: &mut New, known: &mut HashMap<String, Doc>) -> Result<()> {
+        let New { ids, docs } = std::mem::take(new);
+        if docs.is_empty() {
+            return Ok(());
+        }
+        let p = CreateAllParams { doc_type: MESSAGE.into(), docs };
+        let made: DocsResult = self.ask(db::method::CREATE_ALL, to_value(p)).await?;
+        known.extend(ids.into_iter().zip(made.docs));
         Ok(())
     }
 
@@ -406,4 +435,18 @@ impl Keeper {
 enum Said {
     Message(Box<messages::Message>),
     Gone(Vec<String>),
+}
+
+/// Messages still to be made.
+#[derive(Default)]
+struct New {
+    /// What the Mac calls them.
+    ids: Vec<String>,
+    docs: Vec<Map<String, Value>>,
+}
+
+impl New {
+    fn has(&self, id: &str) -> bool {
+        self.ids.iter().any(|i| i == id)
+    }
 }

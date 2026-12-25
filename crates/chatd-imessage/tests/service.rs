@@ -269,6 +269,42 @@ fn it_reads_and_mutes_here_but_sends_nothing() {
 }
 
 #[test]
+fn a_long_batch_keeps_its_order_and_its_answers() {
+    run("long", async |t| {
+        t.open("mac").await;
+        let at = now() - 1000 * MIN;
+        // Each answers the one before it, and some come twice, the later as it is now.
+        let mut changes = vec![ada(None)];
+        for n in 0..120 {
+            let answers = (n % 3 == 1).then(|| format!("m{}", n - 1));
+            let m = Message { reply_to: answers, ..from_ada(&format!("m{n}"), at + n * MIN, "first") };
+            changes.push(Change::Message(m.clone()));
+            if n % 10 == 0 {
+                changes.push(Change::Message(Message { text: "edited".into(), ..m }));
+            }
+            if n % 40 == 5 {
+                changes.push(Change::Gone { conversation: "ada".into(), messages: vec![format!("m{n}")] });
+            }
+        }
+        t.batch("mac", Some(&["ada"]), changes.clone()).await;
+        // Sent again, nothing changes but those that were taken back in between.
+        for _ in 0..2 {
+            let said = t.said().await;
+            assert_eq!(said.len(), 117);
+            let by: std::collections::HashMap<&str, &Doc> =
+                said.iter().map(|d| (d.data["remoteId"].as_str().unwrap(), d)).collect();
+            assert!(!by.contains_key("m45"));
+            assert_eq!(
+                (&by["m30"].data["text"], &by["m31"].data["text"]),
+                (&json!("edited"), &json!("first"))
+            );
+            assert_eq!(by["m31"].data["replyTo"]["$link"], json!(by["m30"].id));
+            t.batch("mac", None, changes.clone()).await;
+        }
+    });
+}
+
+#[test]
 fn nothing_the_mac_says_is_trusted() {
     run("untrusted", async |t| {
         // Only computersd is heard.

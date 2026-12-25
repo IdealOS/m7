@@ -54,6 +54,7 @@ fn document() -> Value {
     g.subschema_for::<db::Doc>();
     g.subschema_for::<db::Query>();
     g.subschema_for::<db::CreateParams>();
+    g.subschema_for::<db::CreateAllParams>();
     g.subschema_for::<db::IdParams>();
     g.subschema_for::<db::UpdateParams>();
     g.subschema_for::<db::SearchParams>();
@@ -581,6 +582,7 @@ mod tests {
             "Query",
             "OrderBy",
             "Direction",
+            "CreateAllParams",
             "CreateParams",
             "IdParams",
             "UpdateParams",
