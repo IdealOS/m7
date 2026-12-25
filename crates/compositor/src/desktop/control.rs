@@ -7,6 +7,9 @@
 //! pressing that ends it. However it ends, the keys and buttons the computer held
 //! are let go, so a dropped connection leaves nothing stuck.
 //!
+//! While it moves the pointer here, a strip marks the edge that leads back to it. When
+//! it takes the pointer back, none is shown here until this one's own mouse moves.
+//!
 //! What waits for the person at the screen, a permission prompt or a passphrase,
 //! takes no presses and no keys from it.
 
@@ -14,6 +17,7 @@ use protocol::scene::{ControlEvent, ControlInputParams, ControlState, MAX_CONTRO
 
 use super::*;
 use crate::input::Mods;
+use crate::shell::WAY_BACK_W;
 
 /// The computer in control.
 pub(super) struct Control {
@@ -24,6 +28,9 @@ pub(super) struct Control {
     primary: bool,
     secondary: bool,
     mods: Mods,
+    /// It has brought its pointer here. It also takes control for a moment as it
+    /// connects, to learn whether it may.
+    came: bool,
 }
 
 #[cfg(test)]
@@ -57,8 +64,14 @@ impl Desktop {
             return self.outbox.push(Out::Respond { id, result: Err(e) });
         }
         self.stop_control();
-        self.control =
-            Some(Control { id, keys: Vec::new(), primary: false, secondary: false, mods: Mods::default() });
+        self.control = Some(Control {
+            id,
+            keys: Vec::new(),
+            primary: false,
+            secondary: false,
+            mods: Mods::default(),
+            came: false,
+        });
         log::info!("desktop: another computer is in control");
         let data = serde_json::to_value(self.control_state()).expect("serializes");
         self.outbox.push(Out::Part { id, data });
@@ -89,6 +102,10 @@ impl Desktop {
         }
         if c.mods != Mods::default() {
             self.feed(Input::Modifiers(Mods::default()));
+        }
+        if c.came {
+            self.pointer_away = true;
+            shell::set_way_back(&mut self.scene, None);
         }
         self.show_sharing();
         true
@@ -164,9 +181,31 @@ impl Desktop {
                 c.mods = mods;
                 input
             }
+            // It comes in at an edge, which is the one that leads back.
+            Input::MotionTo { x, y } if !c.came => {
+                c.came = true;
+                let strip = way_back((x, y), self.seat.bounds());
+                shell::set_way_back(&mut self.scene, strip);
+                input
+            }
             input => input,
         };
         self.feed(input);
+    }
+
+    /// The pointer is somewhere to be seen again, if `input` is a pointer's.
+    pub(super) fn pointer_used(&mut self, input: &Input) {
+        if matches!(
+            input,
+            Input::Motion { .. }
+                | Input::MotionTo { .. }
+                | Input::Button { .. }
+                | Input::Secondary { .. }
+                | Input::Scroll { .. }
+                | Input::Pinch { .. }
+        ) {
+            self.pointer_away = false;
+        }
     }
 
     /// Handle `input`, keeping what it sends for when this call is answered.
@@ -181,6 +220,19 @@ impl Desktop {
         let ((x, y), (w, h)) = (self.seat.cursor(), self.seat.bounds());
         ControlState { control, x, y, w, h, prompt: !self.prompts.is_empty() }
     }
+}
+
+/// The strip along the edge of a `w` by `h` screen that a pointer came in at, if `(x, y)`
+/// is at one. In a corner, where it could be either, the side.
+fn way_back((x, y): (f32, f32), (w, h): (f32, f32)) -> Option<Rect> {
+    let t = WAY_BACK_W;
+    Some(match () {
+        () if x <= 0.5 => Rect { x: 0.0, y: 0.0, w: t, h },
+        () if x >= w - 1.5 => Rect { x: w - t, y: 0.0, w: t, h },
+        () if y <= 0.5 => Rect { x: 0.0, y: 0.0, w, h: t },
+        () if y >= h - 1.5 => Rect { x: 0.0, y: h - t, w, h: t },
+        () => return None,
+    })
 }
 
 /// What an event stands for. A key's modifiers are filled in from what's held.

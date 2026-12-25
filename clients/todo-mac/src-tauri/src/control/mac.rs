@@ -29,8 +29,8 @@ use core_graphics::event::{
 use objc2_foundation::{NSActivityOptions, NSProcessInfo, ns_string};
 use protocol::scene::{InputButton, InputMods};
 
-use super::machine::{Happened, Layout, Rect, Verdict};
-use super::{Hands, Shared, Watching};
+use super::machine::{Happened, Layout, Rect, Strips, Verdict};
+use super::{Hands, Shared, Watching, strip};
 
 /// How often the clock is looked at while the pointer is away, and while it isn't.
 const SOON: f64 = 0.05;
@@ -75,6 +75,7 @@ impl Hands for Mac {
         let tap = Tap {
             shared,
             grabbed: Cell::new(false),
+            strips: RefCell::default(),
             on_main: self.on_main.clone(),
             keys: RefCell::new(Keys { layout: self.layout.clone(), caps: false, kind: 0, accent: 0 }),
         };
@@ -137,6 +138,8 @@ struct Tap {
     shared: Arc<Shared>,
     /// Whether the pointer is frozen and hidden now.
     grabbed: Cell<bool>,
+    /// The strips on screen now.
+    strips: RefCell<Strips>,
     on_main: Arc<OnMain>,
     keys: RefCell<Keys>,
 }
@@ -216,6 +219,7 @@ impl Tap {
             tap.look();
             tap.shared.with(|m| m.tick(Instant::now()));
             tap.follow();
+            tap.mark(tap.shared.with(|m| m.strips()));
             if lost.take() {
                 made.enable();
             }
@@ -223,6 +227,7 @@ impl Tap {
         // First the pointer, then the tap.
         tap.shared.with(|m| m.give_back(None));
         tap.follow();
+        tap.mark(Strips::default());
     }
 
     /// What there is to know besides events.
@@ -280,6 +285,16 @@ impl Tap {
             let _ = CGDisplay::associate_mouse_and_mouse_cursor_position(true);
             let _ = main.show_cursor();
         }
+        self.mark(self.shared.with(|m| m.strips()));
+    }
+
+    /// Have these strips on screen.
+    fn mark(&self, strips: Strips) {
+        if *self.strips.borrow() == strips {
+            return;
+        }
+        self.strips.replace(strips.clone());
+        (self.on_main)(Box::new(move || strip::show(&strips)));
     }
 
     /// Ask for the keyboard layout, which the user may have switched.

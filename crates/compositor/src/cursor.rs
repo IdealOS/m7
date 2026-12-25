@@ -122,12 +122,15 @@ pub enum Shape {
     Hand,
     /// A pointing hand: a link in a page, which a click follows.
     Link,
+    /// None: the pointer went back to the computer whose mouse it is.
+    Away,
 }
 
 /// The bitmap for `shape`, for the KMS backend's cursor plane.
 pub fn bitmap(shape: Shape) -> Bitmap {
     let rows: Vec<String> = match shape {
         Shape::Arrow => return arrow(),
+        Shape::Away => return Bitmap { width: 1, height: 1, hotspot: (0, 0), pixels: vec![0] },
         Shape::ResizeEw => RESIZE_EW.iter().map(|r| r.to_string()).collect(),
         Shape::ResizeNs => transpose(&RESIZE_EW),
         Shape::ResizeNwse => RESIZE_NWSE.iter().map(|r| r.to_string()).collect(),
@@ -231,6 +234,7 @@ mod tests {
         }
         let ns = bitmap(Shape::ResizeNs);
         assert_eq!((ns.width, ns.height), (7, 17), "the left-right arrow turned");
+        assert!(bitmap(Away).pixels.iter().all(|p| *p == 0), "nothing to see");
     }
 
     #[test]

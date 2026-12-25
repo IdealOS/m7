@@ -30,6 +30,7 @@
 //! it work. `focus` is the window shown active (the last without it; -1 clicks
 //! none, so a menu the steps opened stays open), and
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
+//! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
 //!
 //! A demo video: with OUT ending in `.mp4`, the scene's `film` steps are played
 //! once its windows are as the steps above left them, and filmed (see [`film`]):
@@ -66,10 +67,12 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use bus_client::Client;
-use compositor::desktop::Desktop;
+use compositor::desktop::{Call, Desktop};
 use compositor::input::{Input, Key, Mods};
 use compositor::{bus, demo, headless};
 use film::{Camera, VideoSpec};
+use protocol::bus::Sender;
+use protocol::scene::{ControlEvent, ControlInputParams};
 use serde_json::{Map, Value};
 
 const SETTLE: Duration = Duration::from_millis(500);
@@ -155,6 +158,8 @@ struct SceneFile {
     /// Whether there's a mailbox, and the messages in it beside the sample's.
     mail: Option<Vec<Letter>>,
     snow_caps: bool,
+    /// Where the pointer of another computer in control came in.
+    controlled: Option<(f32, f32)>,
     docs: Vec<(Value, PathBuf)>,
     windows: Vec<Win>,
     focus: Option<usize>,
@@ -340,6 +345,11 @@ impl SceneFile {
             dark: file.get("theme").and_then(Value::as_str) == Some("dark"),
             mail,
             snow_caps: file.get("snow_caps").and_then(Value::as_bool).unwrap_or(false),
+            controlled: file
+                .get("controlled")
+                .map(|v| point(v, "controlled"))
+                .transpose()
+                .map_err(|e| at(&e))?,
             docs,
             windows,
             focus: file.get("focus").and_then(Value::as_u64).map(|n| n as usize),
@@ -516,6 +526,9 @@ fn capture(
     serve_for(&mut desktop, &bridge, Duration::from_millis(1500));
     if scene.snow_caps {
         desktop.fill_snow_caps();
+    }
+    if let Some(at) = scene.controlled {
+        control(&mut desktop, at);
     }
     serve_for(&mut desktop, &bridge, Duration::from_millis(100));
     if video.frames == 0 {
@@ -945,6 +958,21 @@ fn resolve(v: &mut Value, f: &mut impl FnMut(&Value) -> Option<Result<Value, Str
         Value::Array(items) => items.iter_mut().try_for_each(|item| resolve(item, f)),
         Value::Object(fields) => fields.values_mut().try_for_each(|field| resolve(field, f)),
         _ => Ok(()),
+    }
+}
+
+/// Have another computer take control, its pointer coming in at `(x, y)`, as the
+/// `computers` service would. There's none here to answer.
+fn control(desktop: &mut Desktop, (x, y): (f32, f32)) {
+    const START: u64 = u64::MAX;
+    let events = vec![ControlEvent::Move { x, y }];
+    let input = serde_json::to_value(ControlInputParams { control: START, events }).expect("serializes");
+    for (id, method, params, stream) in [
+        (START, protocol::scene::method::CONTROL_START, Value::Null, true),
+        (START - 1, protocol::scene::method::CONTROL_INPUT, input, false),
+    ] {
+        let from = Some(Sender::Service(protocol::computers::SERVICE.into()));
+        let _ = desktop.call(Call::Request { id, from, method: method.into(), params, stream });
     }
 }
 

@@ -30,6 +30,17 @@ const INSET: f64 = 2.0;
 /// The Escape key's code.
 pub const ESCAPE: u16 = 0x35;
 
+/// How wide the strip along the edge that leads out is.
+pub const STRIP: f64 = 4.0;
+
+/// The strips that mark the edge that leads to the device.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Strips {
+    pub at: Vec<Rect>,
+    /// The pointer is on the device.
+    pub away: bool,
+}
+
 /// The edge of the Mac's screen that leads to the device.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,6 +89,44 @@ impl Edge {
             Edge::Bottom => (d.y + d.h - 1.0 - at.1, (at.0, d.y + d.h + 1.0), (at.0 - d.x) / d.w),
         };
         (gap < 1.0 && !displays.iter().any(|d| d.holds(past))).then_some((*d, along))
+    }
+
+    /// The stretches of this edge that lead out: all but those with another display past
+    /// them, each [`STRIP`] wide.
+    fn ways_out(self, displays: &[Rect]) -> Vec<Rect> {
+        let sideways = matches!(self, Edge::Left | Edge::Right);
+        // Along the edge, from and to.
+        let span = |d: &Rect| if sideways { (d.y, d.y + d.h) } else { (d.x, d.x + d.w) };
+        let mut out = Vec::new();
+        for d in displays {
+            let past = |o: &Rect| match self {
+                Edge::Left => o.x < d.x && o.x + o.w >= d.x,
+                Edge::Right => o.x <= d.x + d.w && o.x + o.w > d.x + d.w,
+                Edge::Top => o.y < d.y && o.y + o.h >= d.y,
+                Edge::Bottom => o.y <= d.y + d.h && o.y + o.h > d.y + d.h,
+            };
+            let mut taken: Vec<_> = displays.iter().filter(|o| past(o)).map(span).collect();
+            taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (mut from, end) = span(d);
+            let mut add = |from: f64, to: f64| {
+                if to - from < 1.0 {
+                    return;
+                }
+                let (x, y, long) = (d.x, d.y, to - from);
+                out.push(match self {
+                    Edge::Left => Rect { x, y: from, w: STRIP, h: long },
+                    Edge::Right => Rect { x: x + d.w - STRIP, y: from, w: STRIP, h: long },
+                    Edge::Top => Rect { x: from, y, w: long, h: STRIP },
+                    Edge::Bottom => Rect { x: from, y: y + d.h - STRIP, w: long, h: STRIP },
+                });
+            };
+            for (a, b) in taken {
+                add(from, a.min(end));
+                from = from.max(b);
+            }
+            add(from, end);
+        }
+        out
     }
 
     /// The point just inside this edge of `d`, `along` it.
@@ -272,6 +321,16 @@ impl Machine {
     /// Whether the Mac's pointer is to be frozen and hidden.
     pub fn grabbed(&self) -> bool {
         self.mode == Mode::InControl
+    }
+
+    /// What to mark on the Mac's screen: the edge that leads to the device, once it does.
+    pub fn strips(&self) -> Strips {
+        match self.mode {
+            Mode::Apart | Mode::Checking | Mode::Waiting => Strips::default(),
+            Mode::Ready | Mode::Asking { .. } | Mode::InControl => {
+                Strips { at: self.edge.ways_out(&self.displays), away: self.grabbed() }
+            }
+        }
     }
 
     /// Whether something is about to change, so the clock should be looked at often.
@@ -770,6 +829,49 @@ mod tests {
         assert_eq!(Edge::Top.touched(&both, (500.0, 0.5)), Some((MAC, 0.5)));
         assert_eq!(Edge::Bottom.touched(&both, (500.0, 499.9)), Some((MAC, 0.5)));
         assert_eq!(Edge::Bottom.touched(&both, (500.0, 497.0)), None);
+    }
+
+    #[test]
+    fn the_strip_is_where_the_pointer_can_leave() {
+        let right = Rect { x: 1000.0, y: 100.0, w: 800.0, h: 300.0 };
+        let both = [MAC, right];
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+            let ways = edge.ways_out(&both);
+            // The two say the same, all along both displays.
+            for d in both {
+                for i in 0..100 {
+                    let at = edge.inside(d, f64::from(i) / 100.0);
+                    let at = match edge {
+                        Edge::Left => (d.x, at.1),
+                        Edge::Right => (d.x + d.w - 0.5, at.1),
+                        Edge::Top => (at.0, d.y),
+                        Edge::Bottom => (at.0, d.y + d.h - 0.5),
+                    };
+                    let marked = ways.iter().any(|w| w.holds(at));
+                    assert_eq!(marked, edge.touched(&both, at).is_some(), "{edge:?} {at:?}");
+                }
+            }
+        }
+        assert_eq!(
+            Edge::Right.ways_out(&both),
+            [r(996.0, 0.0, STRIP, 100.0), r(996.0, 400.0, STRIP, 100.0), r(1796.0, 100.0, STRIP, 300.0)]
+        );
+    }
+
+    #[test]
+    fn the_strip_shows_once_theres_somewhere_to_go() {
+        let mut d = Desk::new();
+        assert_eq!(d.m.strips(), Strips::default());
+        d.m.connected(d.now);
+        d.hear(Reply::Waiting);
+        assert_eq!(d.m.strips(), Strips::default(), "it isn't allowed yet");
+        d.hear(Reply::Started { state: state(0.0, 0.0) });
+        let at = vec![Rect { x: 996.0, y: 0.0, w: STRIP, h: 500.0 }];
+        assert_eq!(d.m.strips(), Strips { at: at.clone(), away: false });
+        assert_eq!(Desk::lent().m.strips(), Strips { at, away: true });
+        d.m.apart(None);
+        assert_eq!(d.m.strips(), Strips::default());
     }
 
     #[test]

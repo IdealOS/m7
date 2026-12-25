@@ -1281,6 +1281,8 @@ pub struct Desktop {
     injected_input: bool,
     /// The computer whose mouse and keyboard control this one, if any.
     control: Option<control::Control>,
+    /// The pointer went back to that computer, so it isn't shown here until it moves.
+    pointer_away: bool,
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
@@ -1411,6 +1413,7 @@ impl Desktop {
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             control: None,
+            pointer_away: false,
             sleep: Sleep::default(),
             reverse_scroll: false,
             minimize_effect: crate::winanim::MinimizeEffect::default(),

@@ -185,3 +185,60 @@ fn it_can_end_its_own_control_from_the_top_bar() {
     let at = center(&mut d, button);
     assert!(!crate::desktop::tests::click(&mut d, at).is_empty());
 }
+
+#[test]
+fn a_strip_marks_the_edge_that_leads_back() {
+    let mut d = desk();
+    let (w, h) = d.seat.bounds();
+    let strip = |d: &mut Desktop| {
+        d.relayout();
+        d.scene.screen_rects().get(&shell::WAY_BACK).map(|r| (r.0.x, r.0.y, r.0.w, r.0.h))
+    };
+    let t = shell::WAY_BACK_W;
+    let edges = [
+        ((0.0, h / 2.0), (0.0, 0.0, t, h)),
+        ((w - 1.0, h / 2.0), (w - t, 0.0, t, h)),
+        ((w / 2.0, 0.0), (0.0, 0.0, w, t)),
+        ((w / 2.0, h - 1.0), (0.0, h - t, w, t)),
+    ];
+    for (id, ((x, y), at)) in (5..).zip(edges) {
+        start(&mut d, id);
+        assert_eq!(strip(&mut d), None, "it hasn't come yet");
+        state(&send(&mut d, id, json!([{"kind": "move", "x": x, "y": y}])));
+        assert_eq!(strip(&mut d), Some(at));
+        state(&send(&mut d, id, json!([{"kind": "motion", "dx": 30, "dy": 30}])));
+        assert_eq!(strip(&mut d), Some(at), "it stays where it is");
+        d.call(Call::Cancel { id });
+        assert_eq!(strip(&mut d), None);
+    }
+}
+
+#[test]
+fn the_pointer_is_gone_once_its_computer_has_it_back() {
+    use crate::cursor::Shape;
+    let mut d = desk();
+    // A computer that only asks whether it may control this one takes no pointer away.
+    start(&mut d, 5);
+    d.call(Call::Cancel { id: 5 });
+    assert_eq!(d.cursor_shape(), Shape::Arrow);
+
+    let there = json!([{"kind": "move", "x": 0, "y": 300}, {"kind": "motion", "dx": 50, "dy": 0}]);
+    start(&mut d, 6);
+    state(&send(&mut d, 6, there.clone()));
+    assert_eq!(d.cursor_shape(), Shape::Arrow);
+    d.call(Call::Cancel { id: 6 });
+    assert_eq!(d.cursor_shape(), Shape::Away);
+    // Typing here isn't pointing.
+    d.input(Input::Modifiers(crate::input::Mods::default()));
+    assert_eq!(d.cursor_shape(), Shape::Away);
+    d.input(Input::Motion { dx: 1.0, dy: 0.0 });
+    assert_eq!(d.cursor_shape(), Shape::Arrow);
+
+    // Or that computer comes again.
+    start(&mut d, 7);
+    state(&send(&mut d, 7, there.clone()));
+    d.call(Call::Cancel { id: 7 });
+    start(&mut d, 8);
+    state(&send(&mut d, 8, there));
+    assert_eq!(d.cursor_shape(), Shape::Arrow);
+}
