@@ -122,7 +122,7 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText } from "./format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText, strayedFrom } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
@@ -405,6 +405,11 @@ function network(): UiNode {
               options: () => bandOptions(n()),
               value: () => bandName(n().band),
               onChange: (option) => void chooseBand(n(), bandOf(option)),
+            }),
+            button({
+              label: () => `Rejoin on ${bandName(strayedFrom(n()))}`,
+              hidden: () => strayedFrom(n()) === null,
+              onClick: () => void chooseBand(n(), strayedFrom(n())),
             }),
           ),
         ),

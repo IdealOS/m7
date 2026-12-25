@@ -36,6 +36,12 @@ export function connectionLine(c: NetConnection, networks: readonly WifiNetwork[
 
 const ANY_BAND = "Automatic";
 
+/** The band to join network `n` again by: the one it's kept to, if it's joined by
+ * the other. An access point can hand over to one on another band. */
+export function strayedFrom(n: WifiNetwork): WifiBand | null {
+  return n.active && n.band && n.on_band && n.on_band !== n.band ? n.band : null;
+}
+
 /** The choices of band for network `n`, or none if there's nothing to choose:
  * it isn't saved, or it has one band and isn't kept to either. One kept to a
  * band offers both: while joined, only the band in use may be heard. */
