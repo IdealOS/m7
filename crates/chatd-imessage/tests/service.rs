@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use bus_client::{CallError, Client};
+use bus_client::{CallError, Client, Stream};
 use computer_link::messages::{
     Change, Conversation, DAYS, File, Kind, MAX_MESSAGES, MAX_TEXT, Message, Person, Reaction,
 };
@@ -54,6 +54,26 @@ impl Test {
             CallError::Bus(e) => e.code,
             e => e.to_string(),
         })
+    }
+
+    /// Connected, and the user of the Mac lets this device send. Returns what it's to send.
+    async fn sends(&self, computer: &str) -> Stream {
+        let open = json!({"computer": computer, "name": "Studio", "sends": true});
+        self.relay("relay_open", open).await.unwrap();
+        self.link.request_stream(SERVICE, "relay_sends", json!({"computer": computer})).await.unwrap()
+    }
+
+    async fn outcome(&self, computer: &str, id: &Value, outcome: Value) {
+        let p = json!({"computer": computer, "id": id, "outcome": outcome});
+        self.relay("relay_sent", p).await.unwrap();
+    }
+
+    /// As the Chat app does. Returns the document's id.
+    async fn write(&self, conversation: &str, text: &str, sent: i64) -> String {
+        let data = json!({"conversation": {"$link": conversation}, "outbox": true, "text": text, "sent": sent, "txnId": "1"});
+        let p = json!({"type": "Message", "data": data});
+        let m = self.app.request(protocol::db::SERVICE, "create", p).await.unwrap();
+        m["id"].as_str().unwrap().into()
     }
 
     async fn open(&self, computer: &str) -> String {
@@ -265,6 +285,163 @@ fn it_reads_and_mutes_here_but_sends_nothing() {
         let m = json!({"type": "Message", "data": {"conversation": {"$link": c.id}, "outbox": true, "text": "hello", "sent": now(), "txnId": "1"}});
         let m = t.app.request(protocol::db::SERVICE, "create", m).await.unwrap();
         t.until(m["id"].as_str().unwrap(), |d| d["sendError"].is_string()).await;
+    });
+}
+
+async fn next(sends: &mut Stream) -> Value {
+    let part = tokio::time::timeout(std::time::Duration::from_secs(5), sends.next()).await;
+    part.expect("it's handed over in time").unwrap().unwrap()
+}
+
+async fn nothing(sends: &mut Stream) {
+    let wait = std::time::Duration::from_millis(300);
+    assert!(tokio::time::timeout(wait, sends.next()).await.is_err(), "it was handed over again");
+}
+
+#[test]
+fn a_message_goes_through_the_mac_once() {
+    run("sends", async |t| {
+        let mut sends = t.sends("mac").await;
+        let hi = Change::Message(from_ada("m0", now() - MIN, "hi"));
+        t.batch("mac", Some(&["ada"]), vec![ada(None), hi]).await;
+        let c = t.conversation("ada").await;
+        assert_eq!((c.data.get("readOnly"), &c.data["textOnly"]), (None, &json!(true)));
+
+        let first = t.write(&c.id, "Hello, \"Ada\"\n👋", now()).await;
+        let asked = next(&mut sends).await;
+        assert_eq!((&asked["conversation"], &asked["text"]), (&json!("ada"), &json!("Hello, \"Ada\"\n👋")));
+        // It's not handed over again, whatever else changes.
+        let second = t.write(&c.id, "And?", now()).await;
+        let then = next(&mut sends).await;
+        assert_eq!(then["text"], "And?");
+        nothing(&mut sends).await;
+
+        // The connection is lost before the Mac could say. The next one is handed both, as
+        // the same messages, so that it can tell.
+        drop(sends);
+        let mut sends = t.sends("mac").await;
+        assert_eq!((next(&mut sends).await, next(&mut sends).await), (asked.clone(), then.clone()));
+
+        // The Mac says so first, and passes the message on afterwards.
+        t.outcome("mac", &asked["id"], json!({"type": "sent", "message": "m1"})).await;
+        let d = t.until(&first, |d| d.get("outbox").is_none()).await;
+        assert_eq!((&d["remoteId"], &d["sender"]["me"]), (&json!("m1"), &json!(true)));
+        let mine = |id: &str, text: &str| {
+            Change::Message(Message { mine: true, from: None, ..from_ada(id, now(), text) })
+        };
+        t.batch("mac", Some(&["ada"]), vec![mine("m1", "Hello, \"Ada\"\n👋")]).await;
+        // Or the other way round.
+        t.batch("mac", None, vec![mine("m2", "And?")]).await;
+        assert_eq!(t.said().await.len(), 4);
+        t.outcome("mac", &then["id"], json!({"type": "sent", "message": "m2"})).await;
+        let ids: Vec<String> = t.said().await.into_iter().map(|d| d.id).collect();
+        assert!(ids.len() == 3 && ids.contains(&first) && !ids.contains(&second), "{ids:?}");
+        let c = t.conversation("ada").await;
+        assert_eq!((&c.data["unread"], &c.data["lastMessage"]["text"]), (&json!(0), &json!("And?")));
+        // Said again, it changes nothing.
+        t.outcome("mac", &then["id"], json!({"type": "failed", "reason": "no"})).await;
+        assert_eq!(t.said().await.len(), 3);
+        nothing(&mut sends).await;
+    });
+}
+
+#[test]
+fn one_that_isnt_sent_is_tried_again_only_when_asked() {
+    run("again", async |t| {
+        let mut sends = t.sends("mac").await;
+        t.batch("mac", Some(&["ada"]), vec![ada(None)]).await;
+        let c = t.conversation("ada").await;
+        let id = t.write(&c.id, "Hello", now()).await;
+        let mut asked = next(&mut sends).await;
+        for (outcome, why) in [
+            (json!({"type": "failed", "reason": "Messages isn't allowed"}), "Messages isn't allowed"),
+            (json!({"type": "unsure", "reason": "é".repeat(5000)}), "é"),
+            (json!({"type": "sent", "message": ""}), "Your Mac hasn't"),
+        ] {
+            t.outcome("mac", &asked["id"], outcome).await;
+            let d = t.until(&id, |d| d["sendError"].is_string()).await;
+            let said = d["sendError"].as_str().unwrap();
+            assert!(said.starts_with(why) && said.len() <= 512 && d["outbox"] == true, "{said}");
+            nothing(&mut sends).await;
+            t.update(&id, json!({"sendError": null})).await;
+            let again = next(&mut sends).await;
+            assert_ne!(again["id"], asked["id"], "it's another try, for the Mac to send");
+            // What the Mac still says of the earlier one is no news.
+            t.outcome("mac", &asked["id"], json!({"type": "sent", "message": "old"})).await;
+            assert_eq!(t.said().await[0].data["outbox"], true);
+            asked = again;
+        }
+
+        // Another computer has no say in it, nor any app.
+        t.sends("other").await;
+        t.outcome("other", &asked["id"], json!({"type": "sent", "message": "m"})).await;
+        let e = t
+            .app
+            .request(
+                SERVICE,
+                "relay_sent",
+                json!({"computer": "mac", "id": asked["id"], "outcome": {"type": "sent", "message": "m"}}),
+            )
+            .await;
+        assert!(matches!(e, Err(CallError::Bus(e)) if e.code == "permission_denied"));
+        let mut e = t.app.request_stream(SERVICE, "relay_sends", json!({"computer": "mac"})).await.unwrap();
+        assert!(matches!(e.next().await, Some(Err(CallError::Bus(e))) if e.code == "permission_denied"));
+        assert_eq!(t.said().await[0].data["outbox"], true);
+        // Discarded, it's of no interest what came of it.
+        t.app.request(protocol::db::SERVICE, "delete", json!({"id": id})).await.unwrap();
+        t.outcome("mac", &asked["id"], json!({"type": "sent", "message": "m"})).await;
+        assert!(t.said().await.is_empty());
+
+        // What can't be sent is refused here.
+        for (data, why) in [
+            (json!({"text": "x".repeat(MAX_TEXT + 1)}), "too long"),
+            (json!({"text": " "}), "Only text"),
+            (json!({"text": "yes", "replyTo": {"$link": c.id}}), "Only text"),
+        ] {
+            let mut data = data;
+            data["conversation"] = json!({"$link": c.id});
+            data["outbox"] = json!(true);
+            data["sent"] = json!(now());
+            let p = json!({"type": "Message", "data": data});
+            let m = t.app.request(protocol::db::SERVICE, "create", p).await.unwrap();
+            let d = t.until(m["id"].as_str().unwrap(), |d| d["sendError"].is_string()).await;
+            assert!(d["sendError"].as_str().unwrap().contains(why), "{d}");
+        }
+        nothing(&mut sends).await;
+
+        // Turned off on the Mac, it's for reading only again.
+        t.open("mac").await;
+        let c = t.conversation("ada").await;
+        assert_eq!((&c.data["readOnly"], c.data.get("textOnly")), (&json!(true), None));
+        let e = t.relay("relay_sends", json!({"computer": "mac"})).await;
+        assert!(e.is_err());
+        let id = t.write(&c.id, "Hello?", now()).await;
+        t.until(&id, |d| d["sendError"].is_string()).await;
+    });
+}
+
+#[test]
+fn a_mac_that_says_nothing_isnt_waited_for_forever() {
+    run("silent", async |t| {
+        t.sends("mac").await;
+        t.batch("mac", Some(&["ada"]), vec![ada(None)]).await;
+        let c = t.conversation("ada").await;
+        // Its stream was dropped at once: the Mac isn't there.
+        let id = t.write(&c.id, "Hello", now()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!t.said().await[0].data.contains_key("sendError"), "it may come back");
+        let mut sends = t.sends("mac").await;
+        let asked = next(&mut sends).await;
+        tokio::time::pause();
+        tokio::time::advance(std::time::Duration::from_secs(100)).await;
+        tokio::time::resume();
+        let d = t.until(&id, |d| d["sendError"].is_string()).await;
+        assert!(d["sendError"].as_str().unwrap().starts_with("Your Mac hasn't"));
+        // It's still the same message when it's tried again, so the Mac won't send it twice.
+        t.update(&id, json!({"sendError": null})).await;
+        assert_eq!(next(&mut sends).await, asked);
+        t.outcome("mac", &asked["id"], json!({"type": "sent", "message": "m"})).await;
+        t.until(&id, |d| d["remoteId"] == "m").await;
     });
 }
 

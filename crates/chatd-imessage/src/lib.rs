@@ -1,5 +1,6 @@
 //! `chatd-imessage`: the chat service (`protocol::chat`, `docs/chat-service.md`) that
-//! shows the messages of the user's Mac, for reading only.
+//! shows the messages of the user's Mac, and sends text through it if the user allows that
+//! there.
 //!
 //! The Companion app on the Mac reads the conversations the user chose from Messages and
 //! passes them on to computersd, which holds the connection and hands them over
@@ -19,7 +20,7 @@ use std::time::Duration;
 
 use bus_client::service::{error, parse, to_value, wait_for_service};
 use bus_client::{Client, Incoming};
-use computer_link::relay::{self, Allowed, Opened};
+use computer_link::relay::{self, Allowed, Opened, Sends};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::chat::{code, method};
@@ -30,6 +31,8 @@ use tokio::sync::{Mutex, Notify};
 use convert::{KIND, READ_ONLY};
 use keeper::Keeper;
 
+/// How often to look at messages that wait for their Mac.
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// How long until db is asked again after it went away.
 const RETRY: Duration = Duration::from_secs(5);
 
@@ -47,11 +50,17 @@ struct Service {
 }
 
 impl Service {
+    /// Refuse anyone but computersd.
+    fn check(from: Option<&Sender>) -> Result<(), BusError> {
+        match from {
+            Some(Sender::Service(s)) if s == protocol::computers::SERVICE => Ok(()),
+            _ => Err(error(bus_code::PERMISSION_DENIED, "only computersd may pass messages on")),
+        }
+    }
+
     async fn call(&self, method: &str, params: Value, from: Option<Sender>) -> Result<Value, BusError> {
         if method.starts_with("relay_") {
-            if from != Some(Sender::Service(protocol::computers::SERVICE.into())) {
-                return Err(error(bus_code::PERMISSION_DENIED, "only computersd may pass messages on"));
-            }
+            Service::check(from.as_ref())?;
             return self.relay(method, params).await;
         }
         match method {
@@ -78,6 +87,10 @@ impl Service {
                 Value::Null
             }
             relay::method::OPEN => to_value(Opened { store: keeper.open(parse(params)?).await? }),
+            relay::method::SENT => {
+                keeper.sent(parse(params)?).await?;
+                return Ok(Value::Null);
+            }
             relay::method::BATCH => {
                 keeper.batch(parse(params)?).await?;
                 return Ok(Value::Null);
@@ -91,6 +104,25 @@ impl Service {
             let _ = self.bus.stream(w, status.clone()).await;
         }
         Ok(answer)
+    }
+}
+
+/// Do what apps ask, whenever they do.
+async fn act(service: Rc<Service>) {
+    let mut waiting = false;
+    loop {
+        if waiting {
+            let _ = tokio::time::timeout(LOOK_AGAIN, service.act.notified()).await;
+        } else {
+            service.act.notified().await;
+        }
+        match service.keeper.lock().await.act().await {
+            Ok(more) => waiting = more,
+            Err(e) => {
+                log::warn!("chatd-imessage: what an app changed waits: {}", e.message);
+                waiting = true;
+            }
+        }
     }
 }
 
@@ -122,15 +154,7 @@ pub async fn serve(bus: Client) -> Result<(), String> {
     });
     let read = json!({"type": "Conversation", "where": {"service": KIND, "pending": true}, "limit": 1000, "fields": ["pending"]});
     let outbox = json!({"type": "Message", "where": {"outbox": true}, "limit": 100, "fields": ["sendError"]});
-    let s = service.clone();
-    let acting = tokio::task::spawn_local(async move {
-        loop {
-            s.act.notified().await;
-            if let Err(e) = s.keeper.lock().await.act().await {
-                log::warn!("chatd-imessage: what an app changed waits: {}", e.message);
-            }
-        }
-    });
+    let acting = tokio::task::spawn_local(act(service.clone()));
     let following = [read, outbox].map(|q| tokio::task::spawn_local(follow(service.clone(), q)));
 
     while let Some(incoming) = requests.next().await {
@@ -148,6 +172,22 @@ pub async fn serve(bus: Client) -> Result<(), String> {
                     };
                 });
             }
+            Incoming::Request { id, method, params, from, stream: true, .. }
+                if method == relay::method::SENDS =>
+            {
+                let service = service.clone();
+                tokio::task::spawn_local(async move {
+                    let keeper = service.keeper.lock().await;
+                    let open = Service::check(from.as_ref()).and_then(|()| {
+                        let Sends { computer } = parse(params)?;
+                        keeper.sends(&computer, id)
+                    });
+                    match open {
+                        Ok(()) => service.act.notify_one(),
+                        Err(e) => _ = service.bus.respond(id, Err(e)).await,
+                    }
+                });
+            }
             Incoming::Request { id, method, .. } if method == method::WATCH || method == method::PRESENCE => {
                 let e = error(bus_code::BAD_REQUEST, format!("{method} must be sent as a streamed request"));
                 let _ = bus.respond(id, Err(e)).await;
@@ -159,7 +199,11 @@ pub async fn serve(bus: Client) -> Result<(), String> {
                     let _ = service.bus.respond(id, answer).await;
                 });
             }
-            Incoming::Cancel { id } => service.watchers.borrow_mut().retain(|w| *w != id),
+            Incoming::Cancel { id } => {
+                service.watchers.borrow_mut().retain(|w| *w != id);
+                let service = service.clone();
+                tokio::task::spawn_local(async move { service.keeper.lock().await.hung_up(id) });
+            }
         }
     }
     acting.abort();

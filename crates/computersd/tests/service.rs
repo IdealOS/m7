@@ -376,14 +376,14 @@ fn a_mac_shows_its_messages_once_allowed() {
         }
         let mac = Identity::generate();
         let hex = mac.to_hex();
-        let meet = async |version: u32| {
+        let meet = async |version: u32, sends: bool| {
             let me = Identity::from_hex(&hex).unwrap();
             let (speaker, listener, _) =
                 tokio::task::spawn_blocking(move || connect(listen, &me, &VAULT, "Mac"))
                     .await
                     .unwrap()
                     .unwrap();
-            speaker.send(&Request::Messages { version }).unwrap();
+            speaker.send(&Request::Messages { version, sends }).unwrap();
             let s = speaker.clone();
             std::thread::spawn(move || {
                 while s.send(&messages::Request::Ping).is_ok() {
@@ -394,10 +394,10 @@ fn a_mac_shows_its_messages_once_allowed() {
         };
 
         // One from later is told what's known here.
-        let (_, l) = meet(messages::VERSION + 1).await;
+        let (_, l) = meet(messages::VERSION + 1, false).await;
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Unsupported { version: messages::VERSION });
 
-        let (mac_says, l) = meet(messages::VERSION).await;
+        let (mac_says, l) = meet(messages::VERSION, false).await;
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Waiting);
         let s = until(&mut watch, |s| !s.computers.is_empty() && s.computers[0].sharing).await;
         assert_eq!((s.computers[0].control, s.computers[0].messages), (None, Some(false)));
@@ -436,11 +436,31 @@ fn a_mac_shows_its_messages_once_allowed() {
         // Another connection goes to the same store.
         mac_says.close();
         until(&mut watch, |s| !s.computers[0].sharing).await;
-        let (mac_says, l) = meet(messages::VERSION).await;
+        let (mac_says, l) = meet(messages::VERSION, false).await;
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone() });
         mac_says.send(&batch(1, "Hello again")).unwrap();
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Stored { number: 1 });
         assert_eq!(count("Message").await, 1);
+
+        // It may send for this device, once its user says so. It isn't asked to before.
+        let of = c.request("db", "query", json!({"type": "Conversation"})).await.unwrap()["docs"][0].clone();
+        assert_eq!(of["data"]["readOnly"], true);
+        mac_says.close();
+        let (mac_says, l) = meet(messages::VERSION, true).await;
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone() });
+        let data = json!({"conversation": {"$link": of["id"]}, "outbox": true, "text": "Hi", "sent": s.computers[0].seen, "txnId": "t"});
+        c.request("db", "create", json!({"type": "Message", "data": data})).await.unwrap();
+        let messages::Reply::Send { id, conversation, text } = hear(&l).await.unwrap() else { panic!() };
+        assert_eq!((conversation.as_str(), text.as_str()), ("c", "Hi"));
+        // What came of it can come right after a batch.
+        mac_says.send(&batch(2, "Hello again")).unwrap();
+        let outcome = messages::Outcome::Sent { message: "mine".into() };
+        mac_says.send(&messages::Request::Sent { id, outcome }).unwrap();
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Stored { number: 2 });
+        let q = json!({"type": "Message", "where": {"remoteId": "mine"}});
+        while c.request("db", "query", q.clone()).await.unwrap()["docs"].as_array().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
 
         // Taken back, it's cut off, and what it sent is gone.
         c.request(SERVICE, "remove", params.clone()).await.unwrap();
@@ -450,7 +470,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         }
 
         // Turned off, it goes too, and the Mac may come back later without being asked for.
-        let (_, l) = meet(messages::VERSION).await;
+        let (_, l) = meet(messages::VERSION, false).await;
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Waiting);
         c.request(SERVICE, "allow", params).await.unwrap();
         assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ready { store: s } if s != store));

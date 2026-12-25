@@ -33,8 +33,10 @@ export interface Conversation {
   readUpTo: number;
   pending: boolean;
   syncError: string;
-  /** It can only be read and muted here: a Mac's messages. */
+  /** It can only be read and muted here: the messages of a Mac that doesn't let this device send. */
   readOnly: boolean;
+  /** Only new messages can be sent: no answers to one, reactions, edits or deletions. */
+  textOnly: boolean;
 }
 
 export interface Reaction {
@@ -120,6 +122,7 @@ export function conversationOf(d: Doc): Conversation {
     pending: x.pending === true,
     syncError: str(x.syncError),
     readOnly: x.readOnly === true,
+    textOnly: x.textOnly === true,
   };
 }
 
@@ -277,7 +280,7 @@ export const MAC = "imessage";
 export const MESSAGES_SETTINGS = "settings:messages";
 
 /** Why nothing can be typed in a conversation that's read-only. */
-export const READ_ONLY = "Answer on your Mac or phone. Messages can only be read here.";
+export const READ_ONLY = "To answer here, turn on Allow replies in the Companion app on your Mac.";
 
 /** What's wrong with the accounts and their bridges, to show above everything; "" if nothing. */
 export function bannerText(accounts: readonly Account[]): string {
@@ -362,10 +365,15 @@ export const EDIT = "Edit";
 export const DELETE = "Delete";
 export const COPY = "Copy text";
 
-/** What a message's menu offers, in a conversation that's `readOnly` or not. */
-export function messageActions(m: Message, readOnly = false): string[] {
+/** Whether messages in `c` can be answered, reacted to, and changed. */
+export function canAct(c: Pick<Conversation, "readOnly" | "textOnly">): boolean {
+  return !c.readOnly && !c.textOnly;
+}
+
+/** What a message's menu offers, in conversation `c`. */
+export function messageActions(m: Message, c: Pick<Conversation, "readOnly" | "textOnly">): string[] {
   if (m.redacted) return [];
-  if (m.outbox || readOnly) return m.text ? [COPY] : [];
+  if (m.outbox || !canAct(c)) return m.text ? [COPY] : [];
   const own = m.sender.me ? [EDIT, DELETE] : [];
   return [...QUICK_REACTIONS.map((e) => `React ${e}`), REPLY, COPY, ...own];
 }

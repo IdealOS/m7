@@ -154,11 +154,14 @@ test("reactions toggle the user's own and count it", () => {
 test("only the user's own sent messages can be edited or deleted", () => {
   const mine = message({ sender: { id: "@me", name: "You", me: true }, text: "hi" });
   const theirs = message({ sender: { id: "@ada", name: "Ada" }, text: "yo" });
-  assert.ok(messageActions(mine).includes(EDIT) && messageActions(mine).includes(DELETE));
-  assert.ok(!messageActions(theirs).includes(EDIT));
-  assert.deepEqual(messageActions(message({ redacted: true })), []);
-  assert.deepEqual(messageActions(mine, true), [COPY], "read-only");
-  assert.deepEqual(messageActions(message({}), true), []);
+  const all = { readOnly: false, textOnly: false };
+  assert.ok(messageActions(mine, all).includes(EDIT) && messageActions(mine, all).includes(DELETE));
+  assert.ok(!messageActions(theirs, all).includes(EDIT));
+  assert.deepEqual(messageActions(message({ redacted: true }), all), []);
+  for (const less of [{ readOnly: true, textOnly: false }, { readOnly: false, textOnly: true }]) {
+    assert.deepEqual(messageActions(mine, less), [COPY]);
+    assert.deepEqual(messageActions(message({}), less), []);
+  }
   const edit = editPatch(mine, "hello");
   assert.ok("patch" in edit && edit.patch.pending === true);
   assert.ok("problem" in editPatch(theirs, "hello"));

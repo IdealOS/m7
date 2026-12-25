@@ -586,7 +586,8 @@ Shared input can't answer a permission prompt.
 A Mac shares conversations from its Messages the same way, on a connection of its own
 (#1335, `crates/computer-link/src/messages.rs`). computersd hands them to
 `chatd-imessage`, the device's chat service (see [chat-service.md](chat-service.md)),
-which keeps them for the Chat app. They're erased when the Mac stops sharing them, when
+which keeps them for the Chat app. If the user allows it on the Mac, text
+written in Chat is sent through the Mac too. They're erased when the Mac stops sharing them, when
 it's removed here, and when `messages` is turned off.
 
 ## model: the on-device language model
