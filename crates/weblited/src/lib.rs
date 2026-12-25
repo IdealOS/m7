@@ -637,15 +637,20 @@ mod tests {
         let (fetch, read) = weblited();
         let (found, _, _) = page_and_tree(&fetch, &read, "https://harbour.example/find", None, None).unwrap();
         let forms = found.forms["forms"].as_array().expect("forms");
-        assert_eq!(forms[0]["action"], "https://harbour.example/find");
-        assert_eq!(forms[0]["hidden"], json!([["in", "walks"]]));
+        // The first is one a narrow page hides: still the page's, as the
+        // page may be shown wider.
+        assert_eq!(forms[1]["action"], "https://harbour.example/find");
+        assert_eq!(forms[1]["hidden"], json!([["in", "walks"]]));
         assert_eq!(
-            (forms[1]["action"].as_str(), forms[1]["method"].as_str()),
+            (forms[2]["action"].as_str(), forms[2]["method"].as_str()),
             (Some("https://harbour.example/notes"), Some("post"))
         );
         let kinds: Vec<&str> =
             found.forms["controls"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
-        assert_eq!(kinds, ["search", "select", "checkbox", "button", "text_area", "button"]);
+        assert_eq!(
+            kinds,
+            ["search", "button", "search", "select", "checkbox", "button", "text_area", "button"]
+        );
         // Sent as a browser sends it, it's a page like any other.
         let url = "https://harbour.example/find?in=walks&q=lighthouse&length=any&dry=yes";
         let (results, _) = page(&fetch, &read, url, None).unwrap();
