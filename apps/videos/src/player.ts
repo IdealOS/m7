@@ -56,7 +56,7 @@ function why(e: unknown): string {
     case "no_decoder":
       return "This device has no video decoder, so videos play only on the device.";
     case "unreadable":
-      return "This video can't be played: it isn't H.264 in MP4 or Matroska.";
+      return "This video can't be played: it isn't H.264 or H.265 in MP4 or Matroska.";
     case "limit_exceeded":
       return "Another app is playing two videos already. Close one and try again.";
     // The jellyfin service's own words say why.
@@ -78,6 +78,7 @@ interface PlayResult {
   subtitle_tracks?: Track[];
   audio?: number;
   subtitle?: number;
+  converted?: boolean;
 }
 
 export function createPlayer(): Player {
@@ -142,11 +143,13 @@ export function createPlayer(): Player {
     },
   });
 
-  const opened = (mine: number, s: video.VideoSession) => {
+  /** `failed` may start it another way instead of the reason being shown. */
+  const opened = (mine: number, s: video.VideoSession, failed?: () => boolean) => {
     seek = seeker((frame) => s.seek(frame));
     setSession(s);
     void s.closed.then((reason) => {
-      if (mine === opening && reason) setProblem(`The video stopped: ${reason}`);
+      if (mine !== opening || !reason || failed?.()) return;
+      setProblem(`The video stopped: ${reason}`);
     });
   };
 
@@ -164,12 +167,16 @@ export function createPlayer(): Player {
     seek(frame);
   };
 
-  /** With `again`, it's playing already and is to go on with other tracks. */
+  /**
+   * With `again`, it's playing already and is to go on with other tracks; or with
+   * `convert`, this device couldn't play the file as it is, and the server is to
+   * convert it.
+   */
   const openItem = (
     jid: string,
     name: string,
     from: number,
-    again?: { chosen: Tracks["playing"]; paused: boolean },
+    again?: { chosen: Tracks["playing"]; paused: boolean; convert?: boolean },
   ) => {
     close();
     const mine = ++opening;
@@ -177,6 +184,15 @@ export function createPlayer(): Player {
       setDoc(`jellyfin:${jid}`);
       setTitle(name);
     });
+    let direct = false;
+    /** The file couldn't be played as it is: have the server convert it, once. */
+    const convertInstead = (at: number, paused: boolean) => {
+      if (!direct) return false;
+      console.error("Videos: this device couldn't play the file; asking the server to convert it.");
+      const chosen = tracks()?.playing ?? { audio: null, subtitle: null };
+      openItem(jid, name, at, { chosen, paused, convert: true });
+      return true;
+    };
     void (async () => {
       try {
         const p = await request<PlayResult>(
@@ -186,6 +202,7 @@ export function createPlayer(): Player {
           {
             item: jid,
             start: from,
+            ...(again?.convert ? { convert: true } : {}),
             ...(again && again.chosen.audio !== null ? { audio: again.chosen.audio } : {}),
             ...(again && again.chosen.subtitle !== null ? { subtitle: again.chosen.subtitle } : {}),
           },
@@ -198,12 +215,13 @@ export function createPlayer(): Player {
           subtitles: p.subtitle_tracks ?? [],
           playing: { audio: p.audio ?? null, subtitle: p.subtitle ?? null },
         });
+        direct = !p.converted;
         const s = await video.open({ ticket: p.ticket }, listener());
         if (mine !== opening) return s.close();
         item = jid;
         told = 0;
         toldPlaying = false;
-        opened(mine, s);
+        opened(mine, s, () => convertInstead(position(), !playing()));
         if (from > 0) seekTo(from);
         tell("progress", jid, from, true);
         told = Date.now();
@@ -211,7 +229,10 @@ export function createPlayer(): Player {
         setPlaying(true);
         await s.play();
       } catch (e) {
-        if (mine === opening) setProblem(why(e));
+        if (mine !== opening) return;
+        const code = (e as { code?: unknown } | null)?.code;
+        const undecoded = code === "unreadable" || code === "no_decoder";
+        if (!undecoded || !convertInstead(from, again?.paused ?? false)) setProblem(why(e));
       }
     })();
   };

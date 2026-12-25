@@ -350,7 +350,8 @@ impl Shared {
             self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
         let (a, s, id) = (self.api.clone(), kept.session(), p.item.clone());
         let info = blocking(move || a.playback_info(&s, &id)).await.map_err(api_error)?;
-        let how = api::playable(&info, p.audio, p.subtitle).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        let how = api::playable(&info, p.convert, p.audio, p.subtitle)
+            .map_err(|why| error(code::NOT_PLAYABLE, why))?;
         let source = how.source;
         let start = p.start.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(0.0);
         let (url, play_session, live) = if how.convert {
