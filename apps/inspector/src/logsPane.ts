@@ -45,7 +45,7 @@ export function logsPane(l: LogStore, reason: () => string, search: TextControl)
     hstack(
       { gap: 8, padding: [6, 10], align: "center", hidden: () => reason() !== "" },
       select({ icon: "filter", options: FILTERS, value: l.filter, onChange: (f) => l.setFilter(f as Filter), w: 200 }),
-      textField({ control: search, value: l.search, placeholder: "Search", onChange: l.setSearch, grow: 1 }),
+      textField({ search: true, control: search, value: l.search, placeholder: "Search", onChange: l.setSearch, grow: 1 }),
       checkbox({
         label: "Follow",
         checked: l.follow,

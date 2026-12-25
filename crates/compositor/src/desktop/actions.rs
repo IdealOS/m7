@@ -357,8 +357,8 @@ impl Desktop {
     }
 
     /// Put the shortcut sheet away, or put back what's half done with the pointer
-    /// (an inspector's pick, a drag), or else hide the floating window. Whether
-    /// there was any.
+    /// (an inspector's pick, a drag), or else clear the search field with the
+    /// focus, or hide the floating window. Whether there was any.
     pub(super) fn cancel_pending(&mut self) -> bool {
         if self.hide_shortcuts() {
             return true;
@@ -385,10 +385,34 @@ impl Desktop {
                 }
             }
             _ => {
-                let Some(frame) = self.shown_floating().filter(|_| self.menu.is_none()) else { return false };
+                if self.menu.is_some() {
+                    return false;
+                }
+                if self.clear_search() {
+                    return true;
+                }
+                let Some(frame) = self.shown_floating() else { return false };
                 self.hide_floating(frame);
             }
         }
+        true
+    }
+
+    /// Empty the text field with the focus, if it's a `search` one with text in it.
+    fn clear_search(&mut self) -> bool {
+        let Some(field) = self.focus.filter(|&n| {
+            self.kind(n) == Some(NodeKind::TextField)
+                && self.prop(n, "search").and_then(Value::as_bool) == Some(true)
+        }) else {
+            return false;
+        };
+        if self.read_only(field) || self.text_value(field).is_empty() {
+            return false;
+        }
+        self.edit(field, |e| {
+            e.select_range(0, usize::MAX);
+            e.delete()
+        });
         true
     }
 

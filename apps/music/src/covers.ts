@@ -108,7 +108,7 @@ function form(props: CoverDialogProps, close: () => void, running: (stop: () => 
     label({ text: `Find a cover for “${album.title}”`, size: 18, weight: "bold" }),
     hstack(
       { gap: 8, align: "center" },
-      textField({ value: text, onChange: setText, onSubmit: search, control: field, placeholder: "Album or artist", grow: 1 }),
+      textField({ search: true, value: text, onChange: setText, onSubmit: search, control: field, placeholder: "Album or artist", grow: 1 }),
       button({ icon: "search", label: "Search", onClick: search }),
     ),
     label({ text: state, color: () => (problem() ? "$danger" : "$muted"), size: 13 }),

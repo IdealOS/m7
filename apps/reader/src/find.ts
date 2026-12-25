@@ -91,6 +91,7 @@ export function finder(p: FindProps): Finder {
     vstack(
       { padding: [0, 8] },
       textField({
+        search: true,
         placeholder: "Find in this document",
         control: field,
         value: query,

@@ -163,6 +163,7 @@ openWindow(
         },
       },
       textField({
+        search: true,
         class: "query",
         placeholder: "Search apps, actions and documents",
         value: query,

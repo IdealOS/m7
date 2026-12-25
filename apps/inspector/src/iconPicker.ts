@@ -78,6 +78,7 @@ export function iconPicker(s: Store): IconPicker {
       truncate: true,
     }),
     textField({
+      search: true,
       placeholder: "Search icons",
       value: query,
       control: search,

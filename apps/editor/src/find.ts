@@ -60,7 +60,7 @@ export function findBar(p: FindProps): UiNode {
     { gap: 6, hidden: p.hidden },
     hstack(
       { gap: 8, align: "center" },
-      textField({ placeholder: "Find", value: query, onChange: setQuery, onSubmit: () => go(false), control: p.control, grow: 1 }),
+      textField({ search: true, placeholder: "Find", value: query, onChange: setQuery, onSubmit: () => go(false), control: p.control, grow: 1 }),
       label({ text: status, color: "$muted", size: 13, w: 90 }),
       button({ label: "Previous", onClick: () => go(true) }),
       button({ label: "Next", onClick: () => go(false) }),

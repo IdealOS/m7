@@ -55,7 +55,7 @@ export function pickers(e: Editing, installed: readonly string[], icons: readonl
   const fonts = dialog(
     { hidden: () => !fontOpen(), onCancel: () => cancel(), gap: 12, padding: 16, w: 360 },
     label({ text: "Choose a font", size: 16, weight: "bold" }),
-    textField({ placeholder: "Find a font", value: find, onChange: setFind }),
+    textField({ search: true, placeholder: "Find a font", value: find, onChange: setFind }),
     virtualList(
       {
         count: () => found().length,
@@ -101,7 +101,7 @@ export function pickers(e: Editing, installed: readonly string[], icons: readonl
     { hidden: () => !iconOpen(), onCancel: () => cancelIcon(), gap: 12, padding: 16, w: 360 },
     label({ text: "Choose an icon", size: 16, weight: "bold" }),
     label({ text: () => `${iconFor()}: ${icon()}`, class: "code", color: "$muted", truncate: true }),
-    textField({ placeholder: "Find an icon", value: findIcon, onChange: setFindIcon }),
+    textField({ search: true, placeholder: "Find an icon", value: findIcon, onChange: setFindIcon }),
     virtualList({ count: () => Math.ceil(foundIcons().length / ACROSS), rowHeight: 40, h: 280 }, (row) =>
       hstack(
         { gap: 4, align: "center" },
