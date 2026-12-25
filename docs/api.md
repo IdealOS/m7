@@ -351,7 +351,7 @@ video plays.
 
 | method | params | result |
 | --- | --- | --- |
-| `sound` | none, with the video file as a descriptor; streamed | `{event: "opened", id, duration?}`, then `{event: "clock", position, at, playing, seq}` parts, `{event: "ended"}` at the end; the error `no_sound` for a file without audio, or `replaced` when another video's sound opens |
+| `sound` | none, with the video file as a descriptor (or as below); streamed | `{event: "opened", id, duration?}`, then `{event: "clock", position, at, playing, seq}` parts, `{event: "ended"}` at the end; the error `no_sound` for a file without audio, or `replaced` when another video's sound opens |
 | `sound_set` | `{id, position, playing, seq}` | null: play or pause from `position` seconds; a nearby position on the same set pauses or resumes in place |
 
 A clock says the sample at `position` seconds is heard at `at`, in
@@ -360,10 +360,14 @@ A clock says the sample at `position` seconds is heard at `at`, in
 the sound drifts more than 2 ms from what the last one implied, and every second
 while playing. videod shows frames by it.
 
-`sound` can also be sent an address instead of a file, for a film on a server.
-Paused at a new place, such a file is read ahead from there, and `{event: "ahead",
-part, seq}` parts say how much of it is here past that place, as a part of the
-whole file. videod waits for enough of it before it says to play.
+For a film on a server, `sound` has a socket for its descriptor and `{served: true}`.
+videod downloads the film once, for its picture and its sound: audiod asks for the
+bytes it needs through the socket. Paused at a new place, it's decoded from there, held
+still, so that it starts at once. A film runs out for both together, so videod alone
+decides when enough is here to play.
+
+`sound` can also be sent `{url, start, first?}` instead of a descriptor: the address of
+a live stream, for sound the server converts as it's read.
 
 synthd's sounds (see [synth](#synth-synthesized-sounds)) are mixed in by audiod
 the same way, over everything, at the volume: synthd opens a `synth` stream

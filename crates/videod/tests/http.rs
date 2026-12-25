@@ -19,7 +19,7 @@ fn testdata(name: &str) -> PathBuf {
 
 /// A container read over HTTP from `url`.
 fn http(url: String) -> Origin {
-    Origin::Http { url, waiting: httpfile::Waiting::default() }
+    Origin::Http(httpfile::HttpFile::open(&url).unwrap())
 }
 
 /// Every access unit, from the start and again from a seek.
@@ -56,14 +56,14 @@ fn a_server_that_isnt_there_says_so_without_its_key() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/Videos/1/stream?api_key=secret", listener.local_addr().unwrap());
     drop(listener);
-    let e = Container::open_from(http(url)).err().unwrap();
+    let e = httpfile::HttpFile::open(&url).err().unwrap();
     assert!(!e.contains("secret"), "{e}");
 }
 
 #[test]
 fn it_says_how_much_of_a_servers_film_is_here() {
     let url = common::serve(std::fs::read(testdata("clip.mp4")).unwrap());
-    let film = Container::open_from(Origin::Http { url, waiting: httpfile::Waiting::default() }).unwrap();
+    let film = Container::open_from(http(url)).unwrap();
     let ahead = film.ahead().expect("it's from a server");
     // It's a small file: soon the rest of it.
     let t = Instant::now();
@@ -84,21 +84,26 @@ fn a_films_late_sound_is_noticed() {
 
 #[test]
 fn reads_held_up_on_the_network_are_told_then_go_on() {
-    let path = testdata("clip.mkv");
-    let mut disk = Container::open(File::open(&path).unwrap()).unwrap();
+    let mut disk = Container::open(File::open(testdata("clip-long.mp4")).unwrap()).unwrap();
     let quiet = Duration::from_millis(1200);
-    let url = common::serve_with(std::fs::read(&path).unwrap(), Some(quiet));
+    // Its frames from the 101st come late.
+    let t = Instant::now();
+    let (film, middle) = common::film_with_a_gap();
+    let (url, requests) = common::serve_with(film, Some((middle, quiet)));
     let waiting = httpfile::Waiting::default();
     let (tx, told) = std::sync::mpsc::channel();
     waiting.on_change(move |w| _ = tx.send((w, Instant::now())));
-    let mut c = Container::open_from(Origin::Http { url, waiting }).unwrap();
-    assert!(told.try_recv().is_err(), "the first connection was quick");
-    // A seek after the end opens it again, and that connection goes quiet a while.
-    let t = Instant::now();
+    let film = httpfile::HttpFile::open(&url).unwrap().watched_by(waiting);
+    let mut c = Container::open_from(Origin::Http(film)).unwrap();
+    assert!(told.try_recv().is_err(), "what's needed to open it was quick");
     let (a, b) = (units(&mut disk), units(&mut c));
     assert!(a == b, "the same units after the wait");
     let told: Vec<_> = told.try_iter().collect();
     assert_eq!(told.iter().map(|&(w, _)| w).collect::<Vec<_>>(), [true, false], "{told:?}");
-    assert!(told[0].1 - t >= httpfile::WAIT_TOLD && told[0].1 - t < quiet, "told once it had waited a while");
+    assert!(told[0].1 - t >= httpfile::WAIT_TOLD && told[0].1 < told[1].1, "told once it had waited a while");
     assert!(told[1].1 - t >= quiet, "and that it went on when bytes came");
+    // Opened again after its end, it's not downloaded again.
+    c.seek(0).unwrap();
+    assert!(c.next_unit().unwrap().is_some());
+    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

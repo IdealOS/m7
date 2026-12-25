@@ -2,7 +2,7 @@
 //! sound ([`HttpStream`]): read once from the top, with no length and no seeking.
 //! To start somewhere else, the caller asks the server for a new stream.
 //!
-//! A thread reads ahead of the reader, up to [`AHEAD`](crate::AHEAD) bytes, so
+//! A thread reads ahead of the reader, up to [`AHEAD`] bytes, so
 //! a short stall on the network doesn't show; a read that waits longer than
 //! [`Config::stall`] fails. A connection that drops ends the stream (it can't be
 //! picked up where it left off).
@@ -12,7 +12,12 @@ use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
-use crate::{CHUNK, Config, agent, shown};
+use crate::{Config, agent, shown};
+
+/// How far ahead of the reader the thread reads, in bytes.
+const AHEAD: usize = 16 * 1024 * 1024;
+/// What the thread reads at a time.
+const CHUNK: usize = 64 * 1024;
 
 /// A stream read once from the top.
 pub struct HttpStream {
@@ -39,7 +44,7 @@ impl HttpStream {
         if status != 200 {
             return Err(format!("{} answered {status}", shown(url)));
         }
-        let (tx, chunks) = sync_channel((crate::AHEAD as usize) / CHUNK);
+        let (tx, chunks) = sync_channel(AHEAD / CHUNK);
         let body = resp.into_body().into_reader();
         let name = shown(url).to_owned();
         std::thread::Builder::new()

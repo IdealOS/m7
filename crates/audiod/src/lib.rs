@@ -36,7 +36,7 @@ use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
     ALARMS_AT_ZERO_KEY, AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling,
     MAX_QUEUE, OUTPUT_KEY, OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams,
-    ShuffleParams, SoundEvent, SoundParams, SoundSetParams, VolumeParams, code, method,
+    ShuffleParams, SoundEvent, SoundFileParams, SoundParams, SoundSetParams, VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
@@ -1113,15 +1113,22 @@ impl Service {
         if matches!(from, Some(Sender::App { .. })) {
             return Err(error(bus_code::PERMISSION_DENIED, "a video's sound is played by videod"));
         }
-        // The file, or with none the address of a stream from a Jellyfin server.
+        let served = fds.len() == 1 && !params.is_null() && parse::<SoundFileParams>(params.clone())?.served;
+        // The file, or a socket to read it through, or with neither the address of a stream
+        // from a Jellyfin server.
         let file = match <[_; 1]>::try_from(fds) {
+            Ok([fd]) if served => {
+                let film = tokio::task::spawn_blocking(|| httpfile::Served::open(fd)).await;
+                Input::Served(
+                    film.unwrap_or_else(|e| Err(std::io::Error::other(e)))
+                        .map_err(|e| error(code::NO_SOUND, e.to_string()))?,
+                )
+            }
             Ok([fd]) => Input::File(File::from(fd)),
-            Err(fds) if fds.is_empty() => match parse::<SoundParams>(params)? {
-                SoundParams { url, start: None, .. } => Input::Url { url, read: Default::default() },
-                SoundParams { url, start: Some(start), first } => {
-                    Input::Live { url, start, first: first.unwrap_or(0.0) }
-                }
-            },
+            Err(fds) if fds.is_empty() => {
+                let SoundParams { url, start, first } = parse(params)?;
+                Input::Live { url, start, first: first.unwrap_or(0.0) }
+            }
             Err(_) => return Err(bad_request("sound takes one descriptor: the file")),
         };
         let probe = file.try_clone().map_err(|e| error(code::NO_SOUND, e.to_string()))?;
@@ -1141,10 +1148,10 @@ impl Service {
         if let Some(old) = self.sound.take() {
             self.end_sound(old, Err(error(code::REPLACED, "another video's sound took over"))).await;
         }
-        // Opening a server's file again to play it would read its header over the
+        // Opening a server's file again to play it might read its header over the
         // network a second time.
-        if let (Some(track), Input::Url { url, .. }) = (track, &file) {
-            let _ = self.voice.cmds.send(Cmd::Keep { url: url.clone(), track });
+        if let (Some(track), Input::Served(film)) = (track, &file) {
+            let _ = self.voice.cmds.send(Cmd::Keep { film: film.clone(), track });
         }
         self.sounds += 1;
         let sound = Sound::new(id, self.sounds.to_string(), file, duration);

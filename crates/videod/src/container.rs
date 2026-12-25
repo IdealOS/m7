@@ -358,8 +358,8 @@ impl Demux for Container {
     }
 
     fn ahead(&self) -> Option<crate::stream::Ahead> {
-        let Origin::Http { waiting, .. } = &self.origin else { return None };
-        let (waiting, seconds) = (waiting.clone(), f64::from(self.frames) / self.frame_rate);
+        let Origin::Http(film) = &self.origin else { return None };
+        let (waiting, seconds) = (film.waiting().clone(), f64::from(self.frames) / self.frame_rate);
         Some(Box::new(move || Some(waiting.ahead()? * seconds)))
     }
 
@@ -426,9 +426,9 @@ impl Demux for Container {
 pub enum Origin {
     /// A file here (a blob dbd sent).
     File(File),
-    /// A file on a web server that takes Range requests (a Jellyfin stream),
-    /// and who hears when reading it waits on the network.
-    Http { url: String, waiting: httpfile::Waiting },
+    /// A file on a web server that takes Range requests (a Jellyfin stream), being
+    /// downloaded: each source of it is another reader of that.
+    Http(httpfile::HttpFile),
 }
 
 impl Origin {
@@ -440,9 +440,7 @@ impl Origin {
                 let len = file.metadata().map_err(|e| e.to_string())?.len();
                 Ok(Box::new(Positioned { file, pos: 0, len }))
             }
-            Origin::Http { url, waiting } => {
-                Ok(Box::new(httpfile::HttpFile::open(url)?.watched_by(waiting.clone())))
-            }
+            Origin::Http(film) => Ok(Box::new(film.again())),
         }
     }
 }
