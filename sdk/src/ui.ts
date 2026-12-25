@@ -1326,12 +1326,23 @@ export interface HtmlProps extends Common {
    * does, and what the user changes in them is sent here, not to `onCommand`.
    * The page's `doc` should be fixed, not a signal. */
   onSubmit?: (form: HtmlSubmit) => void;
+  /** A web page's forms (`webPage`), as `weblite`'s `page` gives them
+   * (`forms`), or null for a page with none: with `onSubmit`, their fields,
+   * boxes, selects and submit buttons are drawn as widgets where the page
+   * has them, and follow this as the page changes. Choosing a button, or
+   * Return in a field, tells `onSubmit` where the page would send the form
+   * and what; nothing is sent unless the app does. */
+  forms?: Prop<unknown>;
 }
 
 /** What an `html` node's `onSubmit` is told when a form is sent. */
 export interface HtmlSubmit {
-  /** The form's `action`, the command its submit button sends (`--review`). */
+  /** The form's `action`: in a first-party page, the command its submit
+   * button sends (`--review`); in a web page, the address it would go to. */
   readonly action: string;
+  /** How a web page's form is sent: its values in the address's query
+   * (`get`), or in the request's body (`post`). */
+  readonly method?: "get" | "post";
   /** Each value sent, as a browser sends them: by name, in the page's order,
    * hidden inputs first, none for a box that's off, and a select's chosen
    * option's value. */
@@ -1368,7 +1379,7 @@ export interface HtmlFound {
  * top of the page, and copied with Command-C (or the menu a secondary click
  * opens). */
 export function html(props: HtmlProps): UiNode {
-  const { hosts, onSubmit, ...rest } = props;
+  const { hosts, onSubmit, forms: webForms, ...rest } = props;
   const children: UiNode[] = [];
   for (const [name, widgets] of Object.entries(hosts ?? {})) {
     for (const widget of Array.isArray(widgets) ? widgets : [widgets]) children.push(node("hstack", { host: name }, [widget]));
@@ -1383,13 +1394,42 @@ export function html(props: HtmlProps): UiNode {
       else rest.onCommand?.(c);
     };
   }
-  return node("html", { ...rest, ...(onCommand ? { onCommand } : {}), api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) }, children);
+  const page = node("html", { ...rest, ...(onCommand ? { onCommand } : {}), api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) }, children);
+  if (!onSubmit || !rest.webPage || webForms === undefined) return page;
+  // A web page's controls, which change with the page: a widget for each,
+  // kept while the page's forms are the same ones.
+  const now = typeof webForms === "function" ? (webForms as () => unknown) : () => webForms;
+  const ids = new WeakMap<object, { id: number; state: FormState }>();
+  let next = 0;
+  const items = (): { key: string; state: FormState; at: number }[] => {
+    const forms = now();
+    if (typeof forms !== "object" || forms === null) return [];
+    let known = ids.get(forms);
+    if (!known) ids.set(forms, (known = { id: next++, state: formState(forms) }));
+    const { id, state } = known;
+    return state.controls.map((_, at) => ({ key: `${id}:${at}`, state, at }));
+  };
+  return keyed(
+    page,
+    items,
+    (item) => item.key,
+    (item) => {
+      const { state, at } = untrack(item);
+      const send = (button?: number) => {
+        const c = state.controls[at];
+        const form = state.forms.find((f) => f.node === c.form);
+        if (form) onSubmit({ action: form.action, method: form.method ?? "get", values: formValues(state, form, button) });
+      };
+      return controlWidget(state, at, send);
+    },
+  );
 }
 
 /** A page's form as its `doc` gives it (simplehtml's `Form`). */
 interface PageForm {
   node: number;
   action: string;
+  method?: "get" | "post";
   hidden?: [string, string][];
 }
 
@@ -1397,7 +1437,7 @@ interface PageForm {
 interface PageControl {
   node: number;
   form: number;
-  kind: "text" | "search" | "email" | "number" | "checkbox" | "radio" | "text_area" | "select" | "submit";
+  kind: "text" | "search" | "email" | "number" | "checkbox" | "radio" | "text_area" | "select" | "submit" | "button";
   name?: string;
   value?: string;
   checked?: boolean;
@@ -1416,22 +1456,32 @@ const CONTROL_HOSTS: Record<PageControl["kind"], string | null> = {
   text_area: "textarea",
   select: "select",
   submit: null,
+  button: "submit",
 };
 
-/** Widgets for `doc`'s forms' controls, each in its host, and what each form
- * sends: `send(action)` gives the values of the form with that action, or
- * null if there's none. */
-function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) => [string, string][] | null } {
+/** A page's forms and what its controls hold now, changed as the user
+ * changes them. */
+interface FormState {
+  forms: PageForm[];
+  /** The controls that have a widget. */
+  controls: PageControl[];
+  /** What each sends, by its index in `controls`. */
+  now: string[];
+  /** Whether each checkbox is on. */
+  on: boolean[];
+  /** A form's radios of a name: one is on, so each group's choice is a signal. */
+  radios: Map<string, Signal<number>>;
+}
+
+function formState(doc: unknown): FormState {
   const page = (doc ?? {}) as { forms?: PageForm[]; controls?: PageControl[] };
   const forms = page.forms ?? [];
   const controls = (page.controls ?? []).filter((c) => CONTROL_HOSTS[c.kind] !== null);
-  // What each control sends now, by its index in `controls`: changed as the user changes it.
   const now = controls.map((c) => {
     if (c.kind === "select") return c.options?.find((o) => o.selected)?.value ?? c.options?.[0]?.value ?? "";
     return c.value ?? "";
   });
   const on = controls.map((c) => c.checked === true);
-  // A form's radios of a name: one is on, so each group's choice is a signal.
   const radios = new Map<string, Signal<number>>();
   controls.forEach((c, i) => {
     const key = `${c.form} ${c.name ?? ""}`;
@@ -1439,52 +1489,88 @@ function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) =>
     const first = controls.findIndex((o, j) => j >= i && o.kind === "radio" && `${o.form} ${o.name ?? ""}` === key && o.checked);
     radios.set(key, signal(first));
   });
-  const widgets = controls.map((c, i) => {
-    let widget: UiNode;
-    switch (c.kind) {
-      case "checkbox":
-        widget = checkbox({ checked: on[i], onChange: (v) => (on[i] = v) });
-        break;
-      case "radio": {
-        const [chosen, choose] = radios.get(`${c.form} ${c.name ?? ""}`) as Signal<number>;
-        widget = checkbox({ checked: () => chosen() === i, onChange: () => choose(i) });
-        break;
-      }
-      case "select": {
-        const options = c.options ?? [];
-        const label = options.find((o) => o.value === now[i])?.label ?? "";
-        widget = select({
-          options: options.map((o) => o.label),
-          value: label,
-          grow: 1,
-          onChange: (l) => (now[i] = options.find((o) => o.label === l)?.value ?? ""),
-        });
-        break;
-      }
-      case "text_area":
-        widget = textArea({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
-        break;
-      default:
-        widget = textField({ search: c.kind === "search", value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+  return { forms, controls, now, on, radios };
+}
+
+/** The widget for control `i`, in its host. `send`, for a web page's form,
+ * sends it: with the button chosen, or from a field Return was pressed in. */
+function controlWidget(state: FormState, i: number, send?: (button?: number) => void): UiNode {
+  const { controls, now, on, radios } = state;
+  const c = controls[i];
+  let widget: UiNode;
+  switch (c.kind) {
+    case "checkbox":
+      widget = checkbox({ checked: on[i], onChange: (v) => (on[i] = v) });
+      break;
+    case "radio": {
+      const [chosen, choose] = radios.get(`${c.form} ${c.name ?? ""}`) as Signal<number>;
+      widget = checkbox({ checked: () => chosen() === i, onChange: () => choose(i) });
+      break;
     }
-    return node("hstack", { host: CONTROL_HOSTS[c.kind] }, [widget]);
+    case "select": {
+      const options = c.options ?? [];
+      const label = options.find((o) => o.value === now[i])?.label ?? "";
+      widget = select({
+        options: options.map((o) => o.label),
+        value: label,
+        w: "100%",
+        onChange: (l) => (now[i] = options.find((o) => o.label === l)?.value ?? ""),
+      });
+      break;
+    }
+    case "text_area":
+      // The page's box, not the widget's own size, which is bigger than most.
+      widget = textArea({ value: now[i], placeholder: c.placeholder, w: "100%", h: "100%", onChange: (v) => (now[i] = v) });
+      break;
+    case "button":
+      widget = button({ label: c.placeholder ?? "Submit", w: "100%", onClick: () => send?.(i) });
+      break;
+    default:
+      widget = textField({
+        search: c.kind === "search",
+        value: now[i],
+        placeholder: c.placeholder,
+        w: "100%",
+        onChange: (v) => (now[i] = v),
+        ...(send ? { onSubmit: () => send() } : {}),
+      });
+  }
+  return node("hstack", { host: CONTROL_HOSTS[c.kind] }, [widget]);
+}
+
+/** What `form` sends now, as a browser would: its hidden inputs, then each
+ * named control's value in the page's order. A web page's submit button is
+ * sent only when it's the one chosen (`button`); with none chosen (Return in
+ * a field), the form's first one is, as a browser does. */
+function formValues(state: FormState, form: PageForm, button?: number): [string, string][] {
+  const { controls, now, on, radios } = state;
+  const chosen = button ?? controls.findIndex((c) => c.form === form.node && c.kind === "button");
+  const values: [string, string][] = [...(form.hidden ?? [])];
+  controls.forEach((c, i) => {
+    if (c.form !== form.node || !c.name) return;
+    if (c.kind === "radio") {
+      const [which] = radios.get(`${c.form} ${c.name}`) as Signal<number>;
+      if (untrack(which) === i) values.push([c.name, c.value || "on"]);
+    } else if (c.kind === "checkbox") {
+      if (on[i]) values.push([c.name, c.value || "on"]);
+    } else if (c.kind === "button") {
+      if (i === chosen) values.push([c.name, c.value ?? ""]);
+    } else {
+      values.push([c.name, now[i]]);
+    }
   });
+  return values;
+}
+
+/** Widgets for `doc`'s forms' controls, each in its host, and what each form
+ * sends: `send(action)` gives the values of the form with that action, or
+ * null if there's none. */
+function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) => [string, string][] | null } {
+  const state = formState(doc);
+  const widgets = state.controls.map((_, i) => controlWidget(state, i));
   const send = (action: string): [string, string][] | null => {
-    const form = forms.find((f) => f.action === action);
-    if (!form) return null;
-    const values: [string, string][] = [...(form.hidden ?? [])];
-    controls.forEach((c, i) => {
-      if (c.form !== form.node || !c.name) return;
-      if (c.kind === "radio") {
-        const [chosen] = radios.get(`${c.form} ${c.name}`) as Signal<number>;
-        if (untrack(chosen) === i) values.push([c.name, c.value || "on"]);
-      } else if (c.kind === "checkbox") {
-        if (on[i]) values.push([c.name, c.value || "on"]);
-      } else {
-        values.push([c.name, now[i]]);
-      }
-    });
-    return values;
+    const form = state.forms.find((f) => f.action === action);
+    return form ? formValues(state, form) : null;
   };
   return { widgets, send };
 }
