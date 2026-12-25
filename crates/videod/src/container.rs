@@ -24,6 +24,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::sync::Arc;
 
+use protocol::video::{PictureInfo, VideoInfo};
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::video::well_known::extra_data::{
     VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG, VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG,
@@ -74,6 +75,8 @@ pub struct Container {
     size: Option<(u32, u32)>,
     duration: Option<f64>,
     sound: bool,
+    /// What it holds, but for its size and rate.
+    info: VideoInfo,
     /// The sound track, its time base, and where its first packet is, in
     /// seconds, once read past.
     sound_track: Option<(u32, Option<TimeBase>)>,
@@ -115,6 +118,17 @@ impl Container {
             Codec::H265 => hevc_config(&record.data)?,
         };
         let nals = Nals { codec, length_size };
+        let of_kind = |kind| {
+            let tracks = reader.tracks().iter().filter(move |t| t.track_type() == Some(kind));
+            tracks.map(crate::describe::track).collect()
+        };
+        let info = VideoInfo {
+            container: Some(if matroska { "mkv" } else { "mp4" }.into()),
+            picture: Some(crate::describe::picture(codec, &record.data)),
+            sound: of_kind(TrackType::Audio),
+            subtitles: of_kind(TrackType::Subtitle),
+            ..VideoInfo::default()
+        };
         let size = params.width.zip(params.height).map(|(w, h)| (u32::from(w), u32::from(h)));
         let id = u64::from(track.id);
         let keyframes = index.times.into_iter().filter(|k| k.0 == id);
@@ -146,6 +160,7 @@ impl Container {
             size: size.filter(|&(w, h)| w > 0 && h > 0),
             duration: duration.filter(|d| d.is_finite() && *d >= 0.0),
             sound,
+            info,
             sound_track,
             sound_start: None,
             params_first: true,
@@ -166,7 +181,13 @@ impl Container {
         let dur = first.dur;
         // A file cut from a longer one can start with a keyframe like that.
         c.leave_out_leading(0)?;
-        let times: Vec<f64> = c.ahead.iter().map(|p| c.secs(p.pts)).collect();
+        let mut times: Vec<f64> = c.ahead.iter().map(|p| c.secs(p.pts)).collect();
+        // Pictures are stored in the order they're decoded: the last shown of these
+        // have gaps between them, of ones stored after.
+        if !c.at_end && times.len() > 2 * REORDER as usize {
+            times.sort_by(f64::total_cmp);
+            times.truncate(times.len() - REORDER as usize);
+        }
         c.frame_rate = frame_rate(&times)
             .or_else(|| {
                 let d = c.secs(Timestamp::from(dur.get() as i64));
@@ -187,6 +208,19 @@ impl Container {
     /// Its length in seconds, if the container says.
     pub fn duration(&self) -> Option<f64> {
         self.duration
+    }
+
+    /// What it holds, for showing its details; the file is `bytes` long.
+    pub fn info(&self, bytes: Option<u64>) -> VideoInfo {
+        let picture = self.info.picture.clone().unwrap_or_default();
+        let (width, height) = self.size.unzip();
+        VideoInfo {
+            duration: self.duration,
+            size: bytes,
+            picture: Some(PictureInfo { width, height, frame_rate: Some(self.frame_rate), ..picture }),
+            ..self.info.clone()
+        }
+        .with_bitrate()
     }
 
     /// Whether it has a sound track.
@@ -629,6 +663,42 @@ mod tests {
             assert!(units.iter().all(|u| u.starts_with(&[0, 0, 0, 1])), "{name}");
             assert!(c.next_unit().unwrap().is_none(), "{name}: still the end");
         }
+    }
+
+    /// 24 a second, long enough that only its start is read, in H.265 with B-frames.
+    #[test]
+    fn b_frames_dont_skew_the_rate() {
+        let mut c = clip("b-frames.mkv");
+        assert_eq!((c.frame_rate(), all(&mut c).len()), (24.0, 120));
+        let p = c.info(None).picture.unwrap();
+        assert_eq!(
+            (p.profile.as_deref(), p.bit_depth, p.range.as_deref()),
+            (Some("Main 10"), Some(10), Some("SDR"))
+        );
+    }
+
+    #[test]
+    fn a_file_says_what_it_holds() {
+        let i = clip("clip.mp4").info(Some(10_080));
+        let p = i.picture.clone().unwrap();
+        assert_eq!((i.container.as_deref(), i.size, i.bitrate), (Some("mp4"), Some(10_080), Some(80_640)));
+        assert_eq!(
+            (p.codec.as_deref(), p.profile.as_deref(), p.bit_depth),
+            (Some("h264"), Some("Main"), Some(8))
+        );
+        assert_eq!((p.width, p.height, p.frame_rate), (Some(64), Some(32), Some(30.0)));
+        assert_eq!(i.sound.len(), 1);
+        assert_eq!((i.sound[0].codec.as_deref(), i.sound[0].language.as_deref()), (Some("aac"), None));
+
+        let i = clip("h265.mkv").info(None);
+        let p = i.picture.unwrap();
+        assert_eq!((i.container.as_deref(), i.size, i.bitrate), (Some("mkv"), None, None));
+        assert_eq!(
+            (p.codec.as_deref(), p.profile.as_deref(), p.bit_depth),
+            (Some("hevc"), Some("Main"), Some(8))
+        );
+        assert_eq!(p.range.as_deref(), Some("SDR"));
+        assert!(i.sound.is_empty());
     }
 
     #[test]

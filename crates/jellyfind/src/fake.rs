@@ -238,9 +238,12 @@ impl Api for Fake {
             media_sources: vec![MediaSource {
                 id: format!("ms-{id}"),
                 container: Some(container.into()),
+                size: Some(1_500_000_000),
+                run_time_ticks: Some(60_000_000_000),
                 media_streams,
                 default_audio_stream_index: Some(1),
                 transcoding_url: None,
+                ..MediaSource::default()
             }],
             play_session_id: Some(format!("ps-{id}")),
             error_code: None,

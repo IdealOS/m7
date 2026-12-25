@@ -375,6 +375,25 @@ async fn without_a_decoder_open_says_so() {
 }
 
 #[tokio::test]
+async fn a_videos_file_is_described_without_a_decoder_and_only_to_who_may_read_it() {
+    let none = videod::Config { make_source: Arc::new(|_| Err("none".into())) };
+    let s = Setup::start("describe", none).await;
+    let clip = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mkv");
+    let doc = s.video_of(&clip, json!({"type": "video/x-matroska"})).await;
+    let tool = s.bus.system().await;
+    let i = tool.request(SERVICE, "describe", json!({"doc": doc})).await.unwrap();
+    assert_eq!((&i["container"], &i["size"]), (&json!("mkv"), &json!(8944)));
+    assert_eq!((&i["picture"]["codec"], &i["picture"]["height"]), (&json!("h264"), &json!(32)));
+    assert_eq!((&i["sound"][0]["codec"], &i["sound"][0]["channels"]), (&json!("aac"), &json!(1)));
+    let raw = s.video(20, 25.0).await;
+    let i = tool.request(SERVICE, "describe", json!({"doc": raw})).await.unwrap();
+    assert_eq!(i["picture"], json!({"codec": "h264", "frameRate": 25.0}));
+    // As an app with no right to Videos, dbd refuses.
+    let e = tool.request(SERVICE, "describe", json!({"doc": doc, "as": "org.example.nosy"})).await;
+    assert!(matches!(e, Err(CallError::Bus(e)) if e.code == PERMISSION_DENIED));
+}
+
+#[tokio::test]
 async fn importd_probes_a_file_for_its_facts_and_a_poster_and_apps_may_not() {
     let s = Setup::start("probe", faked()).await;
     let clip = || {

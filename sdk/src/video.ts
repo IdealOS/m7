@@ -6,7 +6,7 @@
 
 import { request, stream } from "./bus.ts";
 import type { RequestError } from "./bus.ts";
-import type { VideoEvent } from "./protocol.ts";
+import type { VideoEvent, VideoInfo } from "./protocol.ts";
 
 export interface VideoSession {
   /** The session's id at videod: the surface node's `id`. */
@@ -40,6 +40,14 @@ export interface VideoListener {
    * on a change, while playing or seeking.
    */
   onBuffering?: (buffering: boolean) => void;
+}
+
+/**
+ * What Video `doc`'s file holds: its codec, size, tracks. It needs no decoder and
+ * opens nothing. What isn't known is left out.
+ */
+export function describe(doc: string): Promise<VideoInfo> {
+  return request<VideoInfo>("video", "describe", { doc });
 }
 
 /**

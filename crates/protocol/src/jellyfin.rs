@@ -57,6 +57,7 @@ pub const SYNC_SECS: u64 = 15 * 60;
 /// | `status` | none            | [`Status`] |
 /// | `watch`  | none, streamed  | parts: [`Status`], now and as it changes (at most every 100 ms), with a sync's `progress` |
 /// | `play`   | [`PlayParams`]  | [`PlayResult`]: a ticket for videod's `open` |
+/// | `describe` | [`DescribeParams`] | [`VideoInfo`](crate::video::VideoInfo): what the item's file holds |
 /// | `redeem` | [`RedeemParams`] | [`RedeemResult`]: the stream's address; videod only |
 /// | `progress` | [`ProgressParams`] | null: the server is told where playing is |
 /// | `stopped`  | [`ProgressParams`] | null: the server is told playing stopped there |
@@ -67,6 +68,7 @@ pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
     pub const PLAY: &str = "play";
+    pub const DESCRIBE: &str = "describe";
     pub const REDEEM: &str = "redeem";
     pub const PROGRESS: &str = "progress";
     pub const STOPPED: &str = "stopped";
@@ -107,6 +109,12 @@ pub struct PlayParams {
     pub convert: bool,
 }
 
+/// Params of `describe`: an item, by its id on the server (`jid`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DescribeParams {
+    pub item: String,
+}
+
 /// A sound or subtitle track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Track {
@@ -139,6 +147,9 @@ pub struct PlayResult {
     /// The server converts the picture.
     #[serde(default)]
     pub converted: bool,
+    /// What it converts the sound to (`mp3`), if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_converted: Option<String>,
 }
 
 /// Params of `redeem`.

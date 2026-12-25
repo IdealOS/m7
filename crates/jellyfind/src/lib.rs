@@ -28,11 +28,12 @@ use protocol::audio::SoundParams;
 use protocol::bus::code as bus_code;
 use protocol::db::{Doc, Query};
 use protocol::jellyfin::{
-    ITEM_TYPE, Live, LoginParams, PlayParams, PlayResult, ProgressParams, RedeemParams, RedeemResult,
-    SERVER_TYPE, SYNC_SECS, Status, TICKET_SECS, code, method,
+    DescribeParams, ITEM_TYPE, Live, LoginParams, PlayParams, PlayResult, ProgressParams, RedeemParams,
+    RedeemResult, SERVER_TYPE, SYNC_SECS, Status, TICKET_SECS, code, method,
 };
 use protocol::progress::Progress;
 use protocol::secrets;
+use protocol::video::VideoInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, Notify, watch};
@@ -374,6 +375,7 @@ impl Shared {
         let ticket = uuid::Uuid::now_v7().simple().to_string();
         let now = Instant::now();
         let converted = live.is_some();
+        let sound_converted = sound.is_some().then(|| api::SOUND_CONVERTED.to_owned());
         self.playing.borrow_mut().insert(
             p.item.clone(),
             Playing {
@@ -399,7 +401,18 @@ impl Shared {
             audio: how.audio,
             subtitle: how.subtitle,
             converted,
+            sound_converted,
         })
+    }
+
+    /// `describe`: what the file `play` would play of item `p.item` holds.
+    async fn describe(&self, p: DescribeParams) -> Result<VideoInfo, BusError> {
+        let kept = self.kept()?;
+        self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
+        let (a, s) = (self.api.clone(), kept.session());
+        let info = blocking(move || a.playback_info(&s, &p.item)).await.map_err(api_error)?;
+        let how = api::playable(&info, false, None, None).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        Ok(how.source.describe())
     }
 
     /// Have the server convert `item` as `c` says: the playlist's address, and the
@@ -510,6 +523,7 @@ impl Shared {
     async fn handle(&self, from: Option<&Sender>, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::PLAY => self.play(parse(params)?).await.map(to_value),
+            method::DESCRIBE => self.describe(parse(params)?).await.map(to_value),
             method::REDEEM => self.redeem(from, parse(params)?).map(to_value),
             method::PROGRESS => self.progress(parse(params)?, false).await.map(|()| Value::Null),
             method::STOPPED => self.progress(parse(params)?, true).await.map(|()| Value::Null),

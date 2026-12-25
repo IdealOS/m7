@@ -59,6 +59,7 @@ import {
   type Item,
   type Place,
 } from "./jellyfin.ts";
+import { detailsButton, detailsPanel } from "./details.ts";
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
 import { sidebar } from "./sidebar.ts";
@@ -171,6 +172,7 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     const c = clips()[row];
     if (c) player.open(c.id);
   };
+  const [showDetails, setShowDetails] = signal(false);
   const playerTitle = () => {
     if (player.title()) return player.title();
     const id = player.doc();
@@ -184,6 +186,7 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
       { align: "center" },
       label({ text: () => (docs.ready() ? videoCount(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "play", label: "Play", onClick: () => open(selected()), hidden: () => clips().length === 0 }),
+      detailsButton(showDetails, () => setShowDetails(!showDetails()), () => clips().length === 0),
     ),
     vstack(
       { padding: 40, hidden: () => !docs.ready() || clips().length > 0 },
@@ -196,39 +199,42 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
         align: "center",
       }),
     ),
-    virtualList(
-      {
-        count: () => clips().length,
-        rowHeight: ROW,
-        grow: 1,
-        hidden: () => clips().length === 0,
-        selectable: "single",
-        selected: () => [selected()],
-        onSelectionChange: (rows) => setSelected(rows[0] ?? 0),
-        onActivate: open,
-      },
-      (row) => {
-        const clip = () => clips()[row];
-        return hstack(
-          { gap: 14, padding: [8, 16], align: "center" },
-          // A clip without a poster (none could be decoded) shows a dark frame.
-          each(
-            () => {
-              const poster = clip()?.poster;
-              return poster ? [poster] : [];
-            },
-            (hash) => hash,
-            (hash) => image({ blob: hash(), w: POSTER_W, h: POSTER_H, fit: "cover", radius: 4 }),
-            { w: POSTER_W, h: POSTER_H, hidden: () => clip()?.poster === undefined },
-          ),
-          rect({ w: POSTER_W, h: POSTER_H, radius: 4, color: "#202020", hidden: () => clip()?.poster !== undefined }),
-          vstack(
-            { gap: 4, grow: 1 },
-            label({ text: () => clip()?.title ?? "", weight: "bold", truncate: true }),
-            label({ text: () => (clip() ? details(clip()!) : ""), color: "$muted", size: 13 }),
-          ),
-        );
-      },
+    hstack(
+      { grow: 1, gap: 0, align: "stretch", hidden: () => clips().length === 0 },
+      virtualList(
+        {
+          count: () => clips().length,
+          rowHeight: ROW,
+          grow: 1,
+          selectable: "single",
+          selected: () => [selected()],
+          onSelectionChange: (rows) => setSelected(rows[0] ?? 0),
+          onActivate: open,
+        },
+        (row) => {
+          const clip = () => clips()[row];
+          return hstack(
+            { gap: 14, padding: [8, 16], align: "center" },
+            // A clip without a poster (none could be decoded) shows a dark frame.
+            each(
+              () => {
+                const poster = clip()?.poster;
+                return poster ? [poster] : [];
+              },
+              (hash) => hash,
+              (hash) => image({ blob: hash(), w: POSTER_W, h: POSTER_H, fit: "cover", radius: 4 }),
+              { w: POSTER_W, h: POSTER_H, hidden: () => clip()?.poster === undefined },
+            ),
+            rect({ w: POSTER_W, h: POSTER_H, radius: 4, color: "#202020", hidden: () => clip()?.poster !== undefined }),
+            vstack(
+              { gap: 4, grow: 1 },
+              label({ text: () => clip()?.title ?? "", weight: "bold", truncate: true }),
+              label({ text: () => (clip() ? details(clip()!) : ""), color: "$muted", size: 13 }),
+            ),
+          );
+        },
+      ),
+      detailsPanel({ of: () => clips()[selected()]?.id ?? null, shown: () => showDetails() && place().kind === "device" }),
     ),
   );
 

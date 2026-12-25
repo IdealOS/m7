@@ -1176,6 +1176,7 @@ from db as the app that asked, so an app plays only a video it may read.
 | `play` | `{id}` | null |
 | `pause` | `{id}` | null |
 | `seek` | `{id, frame}` | null: go to the keyframe at or before `frame` (from 0), playing or paused as before |
+| `describe` | `{doc}` | `{container?, duration?, size?, bitrate?, picture?: {codec?, profile?, bitDepth?, width?, height?, frameRate?, range?}, sound: [{language?, codec?, channels?, title?}], subtitles: [...]}`: what the file holds, read from its header; it needs no decoder |
 | `probe` | none, with the file as a descriptor | `{width?, height?, frameRate, frames, duration?, sound, poster}`, with a JPEG poster as a descriptor when `poster`; for services only |
 
 Show the picture in a `surface` node with `service: "video"` and the session's
@@ -1187,6 +1188,10 @@ last frame it sends `ended` and pauses there. Cancelling `open` closes the
 video. At most 2 videos play at once, for every app together (the decoder's
 memory): close one before opening the next. A container's sound plays through
 audiod (above), and frames are shown by its clock.
+
+`describe` answers in codes (`hevc`, `mkv`, `eng`) and leaves out what isn't known.
+The `jellyfin` service has a `describe` too, `{item}`, with the same answer for a
+film on the server.
 
 ## session
 

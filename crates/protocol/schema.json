@@ -2756,6 +2756,18 @@
       ],
       "type": "object"
     },
+    "DescribeParams": {
+      "description": "Params of `describe`: a `Video` the app may read.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "DeviceEvent": {
       "description": "A part of the answer to `watch_devices`.",
       "oneOf": [
@@ -7924,6 +7936,66 @@
       ],
       "type": "object"
     },
+    "PictureInfo": {
+      "description": "A video's picture.",
+      "properties": {
+        "bitDepth": {
+          "description": "Bits a sample.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "codec": {
+          "description": "`h264`, `hevc`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frameRate": {
+          "description": "Pictures a second.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile": {
+          "description": "The codec's profile, as it's named: `High`, `Main 10`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "range": {
+          "description": "`SDR`, or which HDR: `HDR10`, `HLG`, `DOVI`, or just `HDR`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Piece": {
       "description": "Which piece of a `stream`ed utterance is playing.",
       "properties": {
@@ -12752,6 +12824,42 @@
       ],
       "type": "object"
     },
+    "TrackInfo": {
+      "description": "A sound or subtitle track.",
+      "properties": {
+        "channels": {
+          "description": "How many channels of sound.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "codec": {
+          "description": "`aac`, `eac3`, `subrip`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "description": "`eng`, `en`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "What the file calls it: `Commentary`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "TrimParams": {
       "description": "Params of `trim`: which documents, and which of their top-level fields to\nremove. It looks at up to `limit` documents of the type, in creation order\nfrom just after `after`, and trims those matching `where`.",
       "properties": {
@@ -13334,6 +13442,69 @@
           "type": "object"
         }
       ]
+    },
+    "VideoInfo": {
+      "description": "What a video is, for showing its details: a file here (videod's `describe`), or\none on the Jellyfin server (jellyfind's). What isn't known is left out. Codecs,\ncontainers and languages go by their codes (`hevc`, `mkv`, `eng`): the words\nare the app's.",
+      "properties": {
+        "bitrate": {
+          "description": "The whole file's, sound and all, in bits a second.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "container": {
+          "description": "`mp4`, `mkv`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "duration": {
+          "description": "Seconds.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "picture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PictureInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "The file's, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sound": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TrackInfo"
+          },
+          "type": "array"
+        },
+        "subtitles": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TrackInfo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "VisibleParams": {
       "description": "Params of `visible`: whether the surface can be seen now. It can't while its\nwindow is minimized or on another workspace; a service may stop drawing it\nuntil it can. Surfaces start out visible.",
