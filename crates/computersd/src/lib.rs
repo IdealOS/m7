@@ -5,7 +5,8 @@
 //! Three things stand between the network and the desktop. Only addresses of a home
 //! network are answered. The handshake needs a key derived from the vault's, which
 //! backupd gives this service alone, so only computers that sync with this one get
-//! through it. And one that does is only listed, until the user allows it in Settings.
+//! through it. And one that does is only listed, until the user allows it: in the prompt
+//! the compositor shows when it first asks, or in Settings.
 //! Then the compositor puts it in control ([`protocol::scene`]'s `control_start`), shows
 //! that, and lets the user end it.
 //!
@@ -26,12 +27,13 @@ use std::time::Duration;
 use bus_client::service::{bad_request, error, parse, to_value, wait_for_service};
 use bus_client::{CallError, Client, Incoming};
 use computer_link::relay::{self, Allowed};
-use computer_link::{Identity, MDNS_SERVICE, PORT};
+use computer_link::{Identity, MDNS_SERVICE, PORT, Peer};
 use known::Known;
 use mdns::offer::{Offer, Offering};
 use protocol::backup::{self, ComputersKey};
 use protocol::bus::BusError;
 use protocol::computers::{ComputerParams, ComputersStatus, Permission, SetParams, code, method};
+use protocol::scene::{self, AskComputerParams, PromptResult};
 use protocol::secrets;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -45,6 +47,8 @@ const RETRY: Duration = Duration::from_secs(5);
 /// How long until chatd-imessage is told again whose messages it may keep, if it wasn't
 /// there to hear it.
 const TELL_AGAIN: Duration = Duration::from_secs(10);
+/// How long the user is asked about a computer. After that it can be allowed in Settings.
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The secret this computer's key pair is kept as.
 const IDENTITY: &str = "identity";
 
@@ -76,6 +80,9 @@ pub(crate) struct Service {
     controlling: RefCell<Option<String>>,
     /// How many connections each computer, by key, has for its messages.
     sharing: RefCell<HashMap<String, usize>>,
+    /// What the user was asked about since the start, by key: one that's removed asks
+    /// again within seconds, and the prompt mustn't come back with it.
+    prompted: RefCell<Vec<(String, Permission)>>,
     /// Why it isn't listening although it's on.
     problem: RefCell<Option<String>>,
     /// Bumped whenever any of that changes.
@@ -117,6 +124,47 @@ impl Service {
         *self.sharing.borrow_mut().entry(key.into()).or_default() += 1;
         self.change();
         Sharing { service: self.clone(), key: key.into() }
+    }
+
+    /// Ask the user, on the screen, whether `peer` may do `what`. It's listed in Settings
+    /// too, and once that's answered there the prompt goes.
+    pub fn ask_user(self: &Rc<Self>, peer: &Peer, what: Permission) {
+        let asked = (peer.key.clone(), what);
+        if self.prompted.borrow().contains(&asked) {
+            return;
+        }
+        self.prompted.borrow_mut().push(asked);
+        let (service, key, name) = (self.clone(), peer.key.clone(), peer.name.clone());
+        tokio::task::spawn_local(async move {
+            let params = to_value(AskComputerParams { name, permission: what });
+            let answer = service.bus.request_timeout(
+                scene::SERVICE,
+                scene::method::ASK_COMPUTER,
+                params,
+                PROMPT_TIMEOUT,
+            );
+            let mut changes = service.changes();
+            let settled = async {
+                while service.known.borrow().allowed(&key, what) == Some(false) {
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
+                }
+            };
+            tokio::select! {
+                answer = answer => match answer {
+                    Ok(v) if parse(v.clone()).is_ok_and(|PromptResult { allow }| allow) => {
+                        if service.known.borrow_mut().allow(&key, what) {
+                            service.change();
+                        }
+                    }
+                    Ok(_) => log::info!("computersd: the user turned a computer down"),
+                    Err(e) => log::info!("computersd: the user wasn't asked about a computer: {e}"),
+                },
+                // Dropped, the question is taken back.
+                () = settled => {}
+            }
+        });
     }
 
     fn set_problem(&self, problem: Option<String>) {
@@ -216,6 +264,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         config,
         controlling: RefCell::default(),
         sharing: RefCell::default(),
+        prompted: RefCell::default(),
         problem: RefCell::default(),
         changed: watch::Sender::new(0),
         connections: Cell::new(0),

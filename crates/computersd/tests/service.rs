@@ -68,9 +68,14 @@ async fn stand_in(socket: &Path, vault: Rc<RefCell<bool>>) {
     });
 }
 
-/// What the stand-in compositor saw, and the user's press of its top bar.
+/// What the stand-in compositor saw. The user's press allows what they're asked, or else
+/// ends control from the top bar.
 #[derive(Debug, PartialEq)]
 enum Seen {
+    /// The user is asked about the computer of this name.
+    Asked(String),
+    /// That was taken back.
+    Unasked,
     Start,
     Input(Vec<ControlEvent>),
     Gone,
@@ -85,12 +90,16 @@ async fn compositor(socket: &Path) -> (mpsc::UnboundedReceiver<Seen>, mpsc::Unbo
     let (press, mut pressed) = mpsc::unbounded_channel();
     tokio::task::spawn_local(async move {
         let mut requests = desk.take_requests().unwrap();
-        let mut control = None;
+        let (mut control, mut asked) = (None, None);
         let state = |control: u64, x: f32| json!({"control": control, "x": x, "y": 5, "w": 1280, "h": 720, "prompt": false});
         loop {
             tokio::select! {
                 Some(()) = pressed.recv() => {
-                    desk.respond(control.take().unwrap(), Ok(Value::Null)).await.unwrap();
+                    let (id, answer) = match asked.take() {
+                        Some(id) => (id, json!({"allow": true})),
+                        None => (control.take().unwrap(), Value::Null),
+                    };
+                    desk.respond(id, Ok(answer)).await.unwrap();
                 }
                 r = requests.next() => match r {
                     Some(Incoming::Request { id, method, stream: true, .. }) => {
@@ -98,6 +107,11 @@ async fn compositor(socket: &Path) -> (mpsc::UnboundedReceiver<Seen>, mpsc::Unbo
                         control = Some(id);
                         saw.send(Seen::Start).unwrap();
                         desk.stream(id, state(id, 1.0)).await.unwrap();
+                    }
+                    Some(Incoming::Request { id, method, params, .. }) if method == "ask_computer" => {
+                        assert_eq!(params["permission"], "control");
+                        asked = Some(id);
+                        saw.send(Seen::Asked(params["name"].as_str().unwrap().into())).unwrap();
                     }
                     Some(Incoming::Request { id, params, .. }) => {
                         let p: ControlInputParams = serde_json::from_value(params).unwrap();
@@ -110,6 +124,9 @@ async fn compositor(socket: &Path) -> (mpsc::UnboundedReceiver<Seen>, mpsc::Unbo
                         if control == Some(id) {
                             control = None;
                             saw.send(Seen::Gone).unwrap();
+                        } else if asked == Some(id) {
+                            asked = None;
+                            saw.send(Seen::Unasked).unwrap();
                         }
                     }
                     None => return,
@@ -223,13 +240,16 @@ fn a_computer_of_the_vault_controls_this_one_once_allowed() {
         let s = until(&mut watch, |s| !s.computers.is_empty()).await;
         assert_eq!((s.computers[0].name.as_str(), s.computers[0].control), ("Mac", Some(false)));
         assert_eq!(s.computers[0].key, mac.key());
+        // The user is asked about it.
+        assert_eq!(soon!(seen.recv()), Some(Seen::Asked("Mac".into())));
         assert!(seen.try_recv().is_err());
 
-        // Allowed, it has control.
+        // Allowed in Settings, it has control, and the question goes.
         assert_eq!(code(c.request(SERVICE, "allow", json!({"key": "00"})).await), "not_found");
         c.request(SERVICE, "allow", json!({"key": mac.key()})).await.unwrap();
         assert!(matches!(soon!(m.said.recv()), Some(Reply::Started { state }) if state.w == 1280.0));
-        assert_eq!(soon!(seen.recv()), Some(Seen::Start));
+        let both = [soon!(seen.recv()).unwrap(), soon!(seen.recv()).unwrap()];
+        assert!(both.contains(&Seen::Start) && both.contains(&Seen::Unasked), "{both:?}");
         until(&mut watch, |s| s.computers[0].controlling).await;
         m.speaker.send(&Request::Input { events: moved.clone() }).unwrap();
         assert!(matches!(soon!(m.said.recv()), Some(Reply::State { state }) if state.x == 2.0));
@@ -287,6 +307,18 @@ fn a_computer_of_the_vault_controls_this_one_once_allowed() {
         let mut m = Mac::connect(listen, &kept, VAULT, false).await.unwrap();
         m.speaker.send(&Request::Start).unwrap();
         assert_eq!(soon!(m.said.recv()), Some(Reply::Waiting));
+
+        // The user isn't asked again about one they removed, but about another, and allows
+        // it right there.
+        let other = Identity::generate().to_hex();
+        let mut o = Mac::connect(listen, &other, VAULT, false).await.unwrap();
+        o.speaker.send(&Request::Start).unwrap();
+        assert_eq!(soon!(o.said.recv()), Some(Reply::Waiting));
+        assert_eq!(soon!(seen.recv()), Some(Seen::Asked("Mac".into())));
+        press.send(()).unwrap();
+        assert!(matches!(soon!(o.said.recv()), Some(Reply::Started { .. })));
+        assert_eq!(soon!(seen.recv()), Some(Seen::Start));
+        o.speaker.close();
 
         // Turned off, nothing listens.
         c.request(SERVICE, "set", json!({"on": false})).await.unwrap();

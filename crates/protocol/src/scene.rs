@@ -221,6 +221,7 @@ pub const SERVICE: &str = "compositor";
 /// | `prompt`      | [`PromptParams`]     | [`PromptResult`] |
 /// | `ask_passphrase` | [`AskPassphraseParams`] | [`AskPassphraseResult`] |
 /// | `ask_print`   | [`AskPrintParams`]   | [`AskPrintResult`] |
+/// | `ask_computer` | [`AskComputerParams`] | [`PromptResult`] |
 /// | `screen`      | none                 | [`ScreenInfo`] |
 /// | `gpu_memory`  | none                 | [`CompositorGpuMemory`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
@@ -328,6 +329,9 @@ pub const SERVICE: &str = "compositor";
 /// `ask_print` is for `print` alone: the print dialog, in the same trusted layer, so
 /// no app prints without the user's say-so. The compositor asks `print` itself for the
 /// printers and what each can do, and answers with what the user chose.
+///
+/// `ask_computer` is for `computers` alone: whether one of the user's other computers may
+/// do what it asks for here, in the same trusted layer. Cancelled, it's taken down.
 pub mod method {
     pub const OPEN_WINDOW: &str = "open_window";
     pub const COMMIT: &str = "commit";
@@ -336,6 +340,7 @@ pub mod method {
     pub const PROMPT: &str = "prompt";
     pub const ASK_PASSPHRASE: &str = "ask_passphrase";
     pub const ASK_PRINT: &str = "ask_print";
+    pub const ASK_COMPUTER: &str = "ask_computer";
     pub const SCREEN: &str = "screen";
     pub const GPU_MEMORY: &str = "gpu_memory";
     pub const CHECK_STYLE: &str = "check_style";
@@ -1461,6 +1466,14 @@ pub struct PromptParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PromptResult {
     pub allow: bool,
+}
+
+/// Params of `ask_computer`: the computer called `name` asks to do `permission` here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskComputerParams {
+    pub name: String,
+    pub permission: crate::computers::Permission,
 }
 
 /// Params of `ask_passphrase`: `setup` to choose the vault's first passphrase

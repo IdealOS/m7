@@ -28,6 +28,7 @@ impl Desktop {
         let text = match ask {
             Ask::Print { .. } => unreachable!("shown above"),
             Ask::Perm { params, .. } => prompt::Text::app(params),
+            Ask::Computer { params, .. } => prompt::Text::computer(params),
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
             // session turns the power off on a device (Linux), not on a Mac.
             Ask::ShutDown => prompt::Text::shut_down(cfg!(target_os = "linux")),
@@ -74,6 +75,9 @@ impl Desktop {
                     if allow { "allowed" } else { "turned down" },
                     params.app
                 );
+                self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
+            }
+            Ask::Computer { id, .. } => {
                 self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
             }
             Ask::Viewer { id, .. } => self.sharing.answer(id, allow, Instant::now(), &mut self.outbox),

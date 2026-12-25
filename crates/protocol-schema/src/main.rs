@@ -107,6 +107,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::ControlState>();
     g.subschema_for::<protocol::scene::PromptParams>();
     g.subschema_for::<protocol::scene::PromptResult>();
+    g.subschema_for::<protocol::scene::AskComputerParams>();
     g.subschema_for::<perm::Grant>();
     g.subschema_for::<perm::GrantsParams>();
     g.subschema_for::<perm::GrantsResult>();
