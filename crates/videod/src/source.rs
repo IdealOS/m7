@@ -238,10 +238,12 @@ mod h264 {
 }
 
 /// The colour matrix and range an H.265 stream's own codes name (H.273), or why it
+/// The transfer characteristics of HDR (H.273): HDR10's, and broadcasts'.
+pub(crate) const PQ: u8 = 16;
+pub(crate) const HLG: u8 = 18;
+
 /// can't be shown: high dynamic range needs its brightness mapped to the display's.
 pub fn hevc_colour(c: &hevc::params::Colour) -> Result<Colour, String> {
-    const PQ: u8 = 16;
-    const HLG: u8 = 18;
     if matches!(c.transfer, PQ | HLG) {
         return Err("HDR video can't be shown yet".into());
     }

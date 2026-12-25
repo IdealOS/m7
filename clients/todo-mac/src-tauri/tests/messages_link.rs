@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chat_db::{ADA, GROUP, Mac, NOON, mac};
+use chat_db::{ADA, GROUP, Mac, NOON, apple, mac};
 use common::{BackupServer, TempDir, joined, temp};
 use computer_link::client::{read_frame, write_frame};
 use computer_link::messages::{Change as Said, Message, Reply, Request, VERSION};
@@ -36,6 +36,10 @@ struct State {
     messages: BTreeMap<String, Message>,
     /// The changes it was sent, ever.
     sent: usize,
+    /// Take this long over each batch, answering pings meanwhile.
+    slow: Duration,
+    /// Never answer the next batch, or anything after it.
+    mute: bool,
     /// Say this rather than keep the next batch.
     end: Option<String>,
 }
@@ -106,6 +110,8 @@ fn attend(
     };
     let mut ready = false;
     let mut number = 0;
+    // What to say, and when.
+    let mut later: Option<(Instant, Reply)> = None;
     let answer = |link: &mut computer_link::Link, ready: &mut bool| {
         let state = state.lock().unwrap();
         let reply = match state.allowed {
@@ -127,12 +133,20 @@ fn attend(
         let reply = match request {
             Request::Ping => {
                 answer(&mut link, &mut ready)?;
+                if let Some((_, reply)) = later.take_if(|(when, _)| *when <= Instant::now()) {
+                    say(&mut link, reply)?;
+                }
                 Reply::Pong
             }
             Request::Batch { number: n, shared, changes } => {
                 assert!(ready && n == number + 1);
                 number = n;
                 let mut s = state.lock().unwrap();
+                if std::mem::take(&mut s.mute) {
+                    drop(s);
+                    while read_frame(&mut &socket).is_ok() {}
+                    return Ok(());
+                }
                 if let Some(reason) = s.end.take() {
                     write_frame(&mut &socket, &link.seal(&Reply::Ended { reason }).map_err(fail)?)?;
                     return Ok(());
@@ -161,6 +175,10 @@ fn attend(
                         }
                         Said::Gone { messages, .. } => s.messages.retain(|id, _| !messages.contains(id)),
                     }
+                }
+                if s.slow > Duration::ZERO {
+                    later = Some((Instant::now() + s.slow, Reply::Stored { number }));
+                    continue;
                 }
                 Reply::Stored { number }
             }
@@ -291,6 +309,78 @@ fn names_are_passed_on_without_the_messages() {
     desk.mac.friends.answer(Access::Refused);
     until("no names", 5, || called(ADA) == [None] && called(GROUP) == [None, None]);
     assert_eq!(device.sent(), sent + 5);
+    assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_device_may_take_its_time_but_not_fall_silent() {
+    let (desk, device) = desk("link-slow");
+    // Longer than silence is put up with.
+    device.state.lock().unwrap().slow = Duration::from_secs(6);
+    let start = Instant::now();
+    desk.share_with(&device, &[ADA]);
+    desk.stage(Stage::Ready);
+    assert!(start.elapsed() > Duration::from_secs(6));
+    assert_eq!((device.has().len(), device.connections.load(Ordering::Relaxed)), (2, 1));
+
+    let mut state = device.state.lock().unwrap();
+    (state.slow, state.mute) = (Duration::ZERO, true);
+    drop(state);
+    desk.mac.say(1, 1, now(), "d", "three");
+    until("another try", 12, || device.has() == ["one", "two", "three"]);
+    assert_eq!(device.connections.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn all_are_passed_on_as_they_come_and_go() {
+    let (desk, device) = desk("link-all");
+    desk.share_with(&device, &[ADA]);
+    until("the chosen one", 10, || device.has() == ["one", "two"]);
+    desk.set(Change { all: Some(true), ..Change::default() });
+    until("the other", 5, || device.has() == ["one", "two", "in the group"]);
+    let t = now();
+    desk.mac.say(4, 1, t - 10, "d", "a new one");
+    until("a new one", 5, || device.has() == ["one", "two", "in the group", "a new one"]);
+    desk.set(Change { unshare: vec![ADA.into()], ..Change::default() });
+    until("one is left out", 5, || device.has() == ["in the group", "a new one"]);
+    // Its only message grows too old.
+    let old = apple(NOON + (t - 31 * 24 * 3600) * 1000);
+    desk.mac.db.execute("UPDATE chat_message_join SET message_date = ?1 WHERE chat_id = 4", [old]).unwrap();
+    until("one is too old", 5, || device.has() == ["in the group"]);
+    desk.set(Change { all: Some(false), share: vec![GROUP.into()], ..Change::default() });
+    desk.set(Change { share: vec![ADA.into()], ..Change::default() });
+    until("those chosen", 5, || device.has() == ["one", "two", "in the group"]);
+    assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+/// 100 conversations of 200 messages. The device here keeps them at once, so it's the Mac's
+/// own part that's measured.
+#[test]
+#[ignore = "a measurement"]
+fn a_first_send_of_twenty_thousand() {
+    let (desk, device) = desk("link-big");
+    let t = now() - 100_000;
+    desk.mac.db.execute_batch("CREATE INDEX message_guid ON message (guid); BEGIN").unwrap();
+    for chat in 100..200 {
+        let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+        desk.mac.db.execute(row, rusqlite::params![chat, format!("person {chat}")]).unwrap();
+        for m in 0..200 {
+            desk.mac.say(chat, m % 2, t + m, &format!("{chat}-{m}"), "a message of a usual length");
+        }
+    }
+    desk.mac.db.execute_batch("COMMIT").unwrap();
+    let start = Instant::now();
+    desk.set(Change { all: Some(true), ..Change::default() });
+    desk.share_with(&device, &[]);
+    until("all", 120, || device.sent() >= 100 + 98 * 200);
+    desk.stage(Stage::Ready);
+    println!("all sent in {:?}", start.elapsed());
+    for i in 0..3 {
+        let start = Instant::now();
+        desk.mac.say(1, 1, now(), &format!("new{i}"), &format!("new {i}"));
+        until("a new one", 10, || device.state.lock().unwrap().messages.contains_key(&format!("new{i}")));
+        println!("a new one after {:?}", start.elapsed());
+    }
     assert_eq!(device.connections.load(Ordering::Relaxed), 1);
 }
 

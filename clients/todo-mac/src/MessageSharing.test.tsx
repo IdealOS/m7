@@ -130,6 +130,36 @@ describe("sharing messages", () => {
     expect(main.queryByRole("switch", { name: /^Ada/ })).toBeNull();
   });
 
+  it("shares all at once, less those switched off", async () => {
+    const [old, ben] = [person("old", { last: NOW - 40 * 24 * 3600 * 1000 }), person("ben@example.com")];
+    const { backend, user, main } = await open([ADA, ben, CLIMBING, old]);
+    await user.click(main.getByRole("switch"));
+    await user.click(await main.findByRole("switch", { name: /^\+15550100001/ }));
+    const all = main.getByRole("switch", { name: "Share all conversations" });
+    expect(all).not.toBeChecked();
+    await user.click(all);
+    expect(main.getByText("3 shared")).toBeInTheDocument();
+    expect(main.getByRole("switch", { name: /^old/ })).toBeDisabled();
+    await user.click(main.getByRole("switch", { name: /^ben/ }));
+    expect(main.getByText("2 shared")).toBeInTheDocument();
+    expect(main.getByRole("switch", { name: /^ben/ })).toBeEnabled();
+    expect(main.queryByText(/at a time/)).toBeNull();
+    await act(async () => backend.messagesAre({ over: true }));
+    expect(main.getByText(/Only 2 can be shared at a time/)).toBeInTheDocument();
+    await user.click(all);
+    expect(main.getByText("1 shared")).toBeInTheDocument();
+    expect(main.getByRole("switch", { name: /^\+15550100001/ })).toBeChecked();
+    expect(main.getByRole("switch", { name: /^old/ })).toBeEnabled();
+  });
+
+  it("counts what's sent", async () => {
+    const { backend, user, main } = await open();
+    await user.click(main.getByRole("switch"));
+    await user.click(await main.findByRole("radio", { name: "Kitchen" }));
+    await act(async () => backend.messagesAre({ stage: "passing", progress: { sent: 3200, of: 20000 } }));
+    expect(main.getByRole("status")).toHaveTextContent("3,200 of 20,000 sent");
+  });
+
   it("goes by numbers if Contacts is refused", async () => {
     const { backend, user, main } = await open();
     backend.messagesAre({ contacts: "refused" });

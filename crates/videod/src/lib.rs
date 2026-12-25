@@ -16,6 +16,7 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
+mod describe;
 pub mod hls;
 pub mod player;
 pub mod poster;
@@ -39,8 +40,8 @@ use protocol::surface::{
     ReleaseParams, SizeParams, SurfacePart, columns_modifier,
 };
 use protocol::video::{
-    self, DEFAULT_FRAME_RATE, MAX_SESSIONS, OpenVideoParams, ProbeResult, SeekParams, SessionParams,
-    VideoEvent, code,
+    self, DEFAULT_FRAME_RATE, DescribeParams, MAX_SESSIONS, OpenVideoParams, PictureInfo, ProbeResult,
+    SeekParams, SessionParams, VideoEvent, VideoInfo, code,
 };
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
@@ -268,6 +269,15 @@ impl Videod {
                 Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)).await,
                 Err(e) => Err(e),
             },
+            video::method::DESCRIBE => {
+                // The file is dbd's to send, and reading its header takes a while.
+                let (bus, who) = (self.bus.clone(), who.to_owned());
+                tokio::spawn(async move {
+                    let result = describe(&bus, &who, params).await;
+                    let _ = bus.respond(id, result).await;
+                });
+                return;
+            }
             wire::method::ATTACH => match self.attach(id, who, params).await {
                 Ok(()) => return,
                 Err(e) => Err(e),
@@ -791,6 +801,30 @@ async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> 
         .map_err(from_db)?;
     let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
     Ok(Fetched::Blob { fd, mime, frame_rate })
+}
+
+/// What `who`'s `Video` holds, for `describe`.
+async fn describe(bus: &Client, who: &str, params: Value) -> Result<Value, BusError> {
+    let p: DescribeParams = parse(params)?;
+    let Fetched::Blob { fd, mime, frame_rate } = fetch(bus, who, &p.doc).await? else {
+        return Err(error(code::UNREADABLE, "the Video has no file"));
+    };
+    let read = move || -> Result<VideoInfo, String> {
+        let file = std::fs::File::from(fd);
+        let size = file.metadata().map_err(|e| e.to_string())?.len();
+        if mime == "video/h264" {
+            // A raw stream has no header to say more.
+            let picture = PictureInfo {
+                codec: Some("h264".into()),
+                frame_rate: Some(frame_rate),
+                ..PictureInfo::default()
+            };
+            return Ok(VideoInfo { size: Some(size), picture: Some(picture), ..VideoInfo::default() });
+        }
+        Ok(container::Container::open(file)?.info(Some(size)))
+    };
+    let info = tokio::task::spawn_blocking(read).await.unwrap_or_else(|e| Err(e.to_string()));
+    info.map(|i| serde_json::to_value(i).expect("serializes")).map_err(|e| error(code::UNREADABLE, e))
 }
 
 /// Trade a ticket the app had from jellyfind for the stream's address. Only

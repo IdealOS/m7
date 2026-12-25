@@ -57,6 +57,7 @@ pub const DEFAULT_FRAME_RATE: f64 = 30.0;
 /// | `play`  | [`SessionParams`]   | null |
 /// | `pause` | [`SessionParams`]   | null |
 /// | `seek`  | [`SeekParams`]      | null |
+/// | `describe` | [`DescribeParams`] | [`VideoInfo`]: what a `Video`'s file holds, for showing its details |
 /// | `probe` | none, with the file as a descriptor | [`ProbeResult`], with the poster (a JPEG) as a descriptor when `poster` |
 pub mod method {
     pub const OPEN: &str = "open";
@@ -64,6 +65,7 @@ pub mod method {
     pub const PAUSE: &str = "pause";
     pub const SEEK: &str = "seek";
     pub const PROBE: &str = "probe";
+    pub const DESCRIBE: &str = "describe";
 }
 
 /// Error codes of `open`, beside the bus's own.
@@ -99,6 +101,98 @@ pub struct SessionParams {
 pub struct SeekParams {
     pub id: String,
     pub frame: u32,
+}
+
+/// Params of `describe`: a `Video` the app may read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DescribeParams {
+    pub doc: String,
+}
+
+/// What a video is, for showing its details: a file here (videod's `describe`), or
+/// one on the Jellyfin server (jellyfind's). What isn't known is left out. Codecs,
+/// containers and languages go by their codes (`hevc`, `mkv`, `eng`): the words
+/// are the app's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct VideoInfo {
+    /// `mp4`, `mkv`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// Seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    /// The file's, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// The whole file's, sound and all, in bits a second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PictureInfo>,
+    #[serde(default)]
+    pub sound: Vec<TrackInfo>,
+    #[serde(default)]
+    pub subtitles: Vec<TrackInfo>,
+}
+
+impl VideoInfo {
+    /// With `bitrate` worked out from the size and length, if it's not said.
+    pub fn with_bitrate(mut self) -> VideoInfo {
+        if self.bitrate.is_none()
+            && let (Some(size), Some(secs)) = (self.size, self.duration.filter(|&d| d > 0.0))
+        {
+            self.bitrate = Some((size as f64 * 8.0 / secs).round() as u64);
+        }
+        self
+    }
+}
+
+/// A video's picture.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PictureInfo {
+    /// `h264`, `hevc`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+    /// The codec's profile, as it's named: `High`, `Main 10`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Bits a sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Pictures a second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_rate: Option<f64>,
+    /// `SDR`, or which HDR: `HDR10`, `HLG`, `DOVI`, or just `HDR`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<String>,
+}
+
+/// A sound or subtitle track.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TrackInfo {
+    /// `eng`, `en`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// `aac`, `eac3`, `subrip`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+    /// How many channels of sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    /// What the file calls it: `Commentary`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// What `probe` found in a video file (MP4 or Matroska with H.264).

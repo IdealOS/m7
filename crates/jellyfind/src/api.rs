@@ -12,6 +12,7 @@ use std::io::Read;
 use std::time::Duration;
 
 use protocol::jellyfin::Track;
+use protocol::video::{PictureInfo, TrackInfo, VideoInfo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -122,6 +123,10 @@ pub struct MediaSource {
     pub id: String,
     /// Such as `mkv`, or `mov,mp4,m4a,3gp,3g2,mj2` for an MP4.
     pub container: Option<String>,
+    /// Bytes, and bits a second of all of it.
+    pub size: Option<u64>,
+    pub bitrate: Option<u64>,
+    pub run_time_ticks: Option<i64>,
     pub media_streams: Vec<MediaStream>,
     pub default_audio_stream_index: Option<i64>,
     /// Where it can be had converted, on the server (its path, with the token),
@@ -141,10 +146,12 @@ pub struct MediaStream {
     pub bit_depth: Option<i64>,
     /// `Main`, `Main 10`, `High`.
     pub profile: Option<String>,
-    /// `SDR` or `HDR`.
+    /// `SDR` or `HDR`, and which: `HDR10`, `HLG`, `DOVI`.
     pub video_range: Option<String>,
+    pub video_range_type: Option<String>,
     /// Pictures a second.
     pub real_frame_rate: Option<f64>,
+    pub channels: Option<u32>,
     pub index: i64,
     pub is_default: bool,
     /// What it is, in words: `English - AC3 - 5.1`.
@@ -165,6 +172,9 @@ pub enum Report {
 pub const ITEM_TYPES: &str = "Movie,Series,Season,Episode,Video";
 /// The fields asked for beyond the usual ones.
 pub const FIELDS: &str = "Overview,SortName,DateCreated,Width,Height";
+
+/// What sound this device can't play is converted to.
+pub const SOUND_CONVERTED: &str = "mp3";
 
 /// The most episodes asked for in Next up.
 pub const NEXT_UP: u32 = 50;
@@ -217,7 +227,7 @@ pub trait Api: Send + Sync {
         index: i64,
     ) -> (String, String) {
         let url = format!(
-            "{}/Audio/{}/stream.mp3?AudioCodec=mp3&AudioBitRate=192000&MaxAudioChannels=2&AudioStreamIndex={index}\
+            "{}/Audio/{}/stream.{SOUND_CONVERTED}?AudioCodec={SOUND_CONVERTED}&AudioBitRate=192000&MaxAudioChannels=2&AudioStreamIndex={index}\
              &mediaSourceId={}&PlaySessionId={}&DeviceId={}&api_key={}",
             s.address,
             enc(id),
@@ -510,8 +520,6 @@ impl MediaStream {
 
     /// What it is, for the user.
     fn label(&self) -> String {
-        let said =
-            |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         said(&self.display_title)
             .or_else(|| said(&self.title))
             .or_else(|| said(&self.language))
@@ -519,7 +527,52 @@ impl MediaStream {
     }
 }
 
+/// `s`, unless it says nothing.
+fn said(s: &Option<String>) -> Option<String> {
+    s.as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("unknown"))
+        .map(str::to_owned)
+}
+
 impl MediaSource {
+    /// What it is, for showing its details. Only what's named here: the server also
+    /// says where the file is, which is nobody's business.
+    pub fn describe(&self) -> VideoInfo {
+        let positive = |n: Option<i64>| n.and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0);
+        let codec = |m: &MediaStream| said(&m.codec).map(|c| c.to_ascii_lowercase());
+        let tracks = |kind: &str| -> Vec<TrackInfo> {
+            let of_kind = self.media_streams.iter().filter(|m| m.is(kind));
+            of_kind
+                .map(|m| TrackInfo {
+                    language: said(&m.language).filter(|l| l != "und"),
+                    codec: codec(m),
+                    channels: m.channels.filter(|&n| n > 0),
+                    title: said(&m.title),
+                })
+                .collect()
+        };
+        let picture = self.media_streams.iter().find(|m| m.is("Video")).map(|m| PictureInfo {
+            codec: codec(m),
+            profile: said(&m.profile),
+            bit_depth: positive(m.bit_depth),
+            width: positive(m.width),
+            height: positive(m.height),
+            frame_rate: m.real_frame_rate.filter(|r| *r > 0.0),
+            range: said(&m.video_range_type).or_else(|| said(&m.video_range)),
+        });
+        VideoInfo {
+            container: said(&self.container).map(|c| c.to_ascii_lowercase()),
+            duration: self.run_time_ticks.filter(|&t| t > 0).map(|t| t as f64 / 1e7),
+            size: self.size.filter(|&n| n > 0),
+            bitrate: self.bitrate.filter(|&n| n > 0),
+            picture,
+            sound: tracks("Audio"),
+            subtitles: tracks("Subtitle"),
+        }
+        .with_bitrate()
+    }
+
     /// Its tracks of `kind`, for the user to choose from.
     pub fn tracks(&self, kind: &str) -> Vec<Track> {
         let of_kind = self.media_streams.iter().filter(|m| m.is(kind));
@@ -756,6 +809,35 @@ mod tests {
         );
         assert_eq!(e.user_data.as_ref().unwrap().playback_position_ticks, 6_000_000_000);
         assert_eq!(e.image_tags.as_ref().unwrap().primary.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn a_file_is_described_without_where_it_is() {
+        let info: PlaybackInfo = serde_json::from_value(json!({"MediaSources": [{
+            "Id": "a", "Container": "mkv", "Path": "/films/secret/film.mkv", "Size": 6_000_000_000u64,
+            "Bitrate": 16_000_000, "RunTimeTicks": 7_340_000_000i64, "MediaStreams": [
+                {"Type": "Video", "Codec": "hevc", "Profile": "Main 10", "BitDepth": 10, "Width": 3840, "Height": 1608,
+                 "RealFrameRate": 23.976, "VideoRange": "HDR", "VideoRangeType": "HDR10", "Index": 0},
+                {"Type": "Audio", "Codec": "EAC3", "Channels": 6, "Language": "eng", "Index": 1},
+                {"Type": "Subtitle", "Codec": "subrip", "Language": "ger", "Title": "Forced", "Index": 2},
+                {"Type": "Subtitle", "Codec": "PGSSUB", "Language": "und", "Index": 3}
+            ]}]}))
+        .unwrap();
+        let d = info.media_sources[0].describe();
+        assert_eq!(
+            serde_json::to_value(&d).unwrap(),
+            json!({"container": "mkv", "size": 6_000_000_000u64, "bitrate": 16_000_000, "duration": 734.0,
+                "picture": {"codec": "hevc", "profile": "Main 10", "bitDepth": 10, "width": 3840, "height": 1608,
+                    "frameRate": 23.976, "range": "HDR10"},
+                "sound": [{"language": "eng", "codec": "eac3", "channels": 6}],
+                "subtitles": [{"language": "ger", "codec": "subrip", "title": "Forced"}, {"codec": "pgssub"}]})
+        );
+        // An old server that says little: nothing is made up, but what can be worked out.
+        let little = json!({"MediaStreams": [{"Type": "Video", "Width": 0, "VideoRangeType": "Unknown"}],
+            "Size": 1000, "RunTimeTicks": 80_000_000});
+        let d = serde_json::from_value::<MediaSource>(little).unwrap().describe();
+        assert_eq!(d.picture, Some(PictureInfo::default()));
+        assert_eq!((d.bitrate, d.container), (Some(1000), None));
     }
 
     #[test]

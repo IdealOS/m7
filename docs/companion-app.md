@@ -115,7 +115,8 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
   Disk Access. Nothing is written there, and System Integrity Protection stays on.
   *Built:* `clients/todo-mac/src-tauri/src/messages` reads the list of conversations and the
   recent messages of the chosen ones, with their reactions, edits and what was unsent.
-  In Messages in the sidebar the user turns it on, and picks the conversations (up to 100).
+  In Messages in the sidebar the user turns it on, and picks the conversations (up to 100),
+  or shares them all.
   While it's off, the database isn't opened. The choice is kept in `messages.json` beside
   the app's own database.
 - Apple doesn't document that database. What isn't understood is shown as such, and
@@ -135,9 +136,17 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
     If several contacts have a number, the first by name is shown.
   - A change in Contacts arrives by itself. Only the conversations are sent again for it,
     not their messages.
+- "Share all conversations" shares those with a message in the last 30 days, and new ones as
+  they come. It's worked out again whenever something changes, so one that goes quiet for 30
+  days is taken off the device, and comes back with its next message. The user can leave some
+  out. Turned off, it's the ones picked one by one again. The device keeps 100, so of more
+  it's the newest, and the section says so.
 - To find what's new, the recent messages are read again and compared with what was
   passed on, so edits and deletions are found too. In a made-up database of 325,000
-  messages that takes less than 0.1 seconds for two conversations.
+  messages that takes less than 0.1 seconds for two conversations, and 0.05 for 100 with
+  20,000 recent messages between them.
+- A long first send starts with the newest conversations. New messages and what the user
+  switches off don't wait for its end.
 - They go straight to the device over the home network (`messages/link.rs`, and
   `crates/computer-link/src/messages.rs` for what's said), never through the vault, and stay
   out of backups. The user picks the device, and allows the Mac's messages on it.

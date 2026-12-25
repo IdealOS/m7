@@ -20,6 +20,7 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
+import { detailsButton, detailsPanel } from "./details.ts";
 import {
   columnsFor,
   episodeTitle,
@@ -260,6 +261,7 @@ export function detailsDialog(props: {
   play: (it: Item, resume: boolean) => void;
 }): UiNode {
   const it = () => props.item() ?? undefined;
+  const [showDetails, setShowDetails] = signal(false);
   const resumable = () => it()?.position !== undefined && it()?.played !== true;
   const play = (resume: boolean) => {
     const i = props.item();
@@ -289,8 +291,14 @@ export function detailsDialog(props: {
         label({ text: () => it()?.overview ?? "", size: 13, hidden: () => !it()?.overview }),
       ),
     ),
+    detailsPanel({
+      of: () => (it() ? `jellyfin:${it()!.jid}` : null),
+      shown: () => showDetails() && it() !== undefined,
+      across: { w: 592, h: 270 },
+    }),
     hstack(
       { justify: "end", gap: 8 },
+      detailsButton(showDetails, () => setShowDetails(!showDetails())),
       button({ label: "Close", onClick: props.close }),
       button({ icon: "rotate-ccw", label: "From the start", onClick: () => play(false), hidden: () => !resumable() }),
       button({

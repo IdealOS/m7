@@ -114,7 +114,7 @@ function accessLine(access: MessageSharing["access"]): { title: string; text: st
 
 /** How passing them on stands, and what to do about it if anything. */
 export function sharingLine(status: MessageSharing): { title: string; text: string } {
-  const { access, device, conversations } = status;
+  const { access, device, conversations, progress } = status;
   const refused = accessLine(access);
   if (refused) return refused;
   const name = device?.name ?? "the device";
@@ -143,7 +143,10 @@ export function sharingLine(status: MessageSharing): { title: string; text: stri
         text: `On ${name}, open Settings and allow messages from this Mac. That's needed only once.`,
       };
     case "passing":
-      return { title: `Sending messages to ${name}…`, text: "" };
+      return {
+        title: `Sending messages to ${name}…`,
+        text: progress.of > 50 ? `${progress.sent.toLocaleString()} of ${progress.of.toLocaleString()} sent` : "",
+      };
     case "ready":
       return count === 0
         ? { title: `Connected to ${name}`, text: "Choose conversations below to read them there." }

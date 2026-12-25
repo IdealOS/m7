@@ -283,6 +283,7 @@ dependencies = [
  "temporal_rs",
  "timezone_provider",
  "tokio",
+ "videod",
  "wasmtime",
  "weatherd",
  "weblited",
