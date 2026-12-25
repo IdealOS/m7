@@ -1895,10 +1895,18 @@ impl Desktop {
                         }
                     }
                     let content = self.scene.scroll_content(id).map_or(0.0, |c| c.1);
-                    if self.prop(id, "_content").and_then(Value::as_f64) != Some(content as f64) {
+                    let before = self.prop(id, "_content").and_then(Value::as_f64);
+                    let hold = self.prop(id, "_scroll_hold").and_then(Value::as_bool) == Some(true);
+                    if before != Some(content as f64) {
                         self.set(id, json!({"_content": content}));
-                        self.scroll_by(id, 0.0);
                     }
+                    if hold {
+                        self.set(id, json!({"_scroll_hold": null}));
+                    }
+                    // Content added above what shows leaves it where it is. Else
+                    // back within the content, if that got shorter or the view taller.
+                    let added = if hold { content - before.unwrap_or(0.0) as f32 } else { 0.0 };
+                    self.scroll_by(id, added);
                     // A point the app asked to see, at the top (as near as the
                     // content allows).
                     if let Some(y) = self.prop(id, "_scroll_y").and_then(Value::as_f64) {
@@ -1906,6 +1914,7 @@ impl Desktop {
                         let now = self.prop(id, "_scroll").and_then(Value::as_f64).unwrap_or(0.0);
                         self.scroll_by(id, (y.max(0.0) - now) as f32);
                     }
+                    self.scroll_near_top(id);
                 }
                 NodeKind::Split => {
                     let vertical = self.prop(id, "vertical").and_then(Value::as_bool) == Some(true);

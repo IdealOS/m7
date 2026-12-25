@@ -126,6 +126,28 @@ export function conversationOf(d: Doc): Conversation {
   };
 }
 
+/** `read`, keeping what each document read as: a live query keeps the same
+ * `Doc` for one that hasn't changed, so only what shows a changed one is redone. */
+export function keeping<T extends object>(read: (d: Doc) => T): (d: Doc) => T {
+  const kept = new WeakMap<Doc, T>();
+  return (d) => {
+    let t = kept.get(d);
+    if (!t) kept.set(d, (t = read(d)));
+    return t;
+  };
+}
+
+/** The newest this many messages of a conversation show at first, this many more
+ * each time it's scrolled near the oldest of them, up to `MOST_MESSAGES`. */
+export const PAGE = 40;
+export const MOST_MESSAGES = 200;
+
+/** How many messages to show next when `limit` were asked for and `got` came:
+ * null if those are all there are, or the most shown. */
+export function moreMessages(limit: number, got: number): number | null {
+  return got < limit || limit >= MOST_MESSAGES ? null : Math.min(limit + PAGE, MOST_MESSAGES);
+}
+
 export function messageOf(d: Doc): Message {
   const x = d.data;
   const sender = obj(x.sender);

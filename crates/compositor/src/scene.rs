@@ -440,6 +440,7 @@ const VISUAL: &[&str] = &[
     "_content",
     "_divider",
     "_range",
+    "_near_top",
     "_lines",
     "_cursor",
     "_cell",

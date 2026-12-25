@@ -450,9 +450,66 @@ fn a_scroll_view_scrolls_to_a_point_the_app_asks_for() {
     commit(&mut d, 10, json!({"scroll_to_y": 5000}));
     d.relayout();
     assert!(scrolled(&d) > 240.0 && scrolled(&d) < 1000.0, "{}", scrolled(&d));
+    // At its end and made taller: still at its end, with nothing blank below.
+    let end = scrolled(&d);
+    commit(&mut d, 12, json!({"h": 150}));
+    d.relayout();
+    assert_eq!(scrolled(&d), end - 50.0);
     commit(&mut d, 11, json!({"scroll_to_y": 0}));
     d.relayout();
     assert_eq!(scrolled(&d), 0.0);
+}
+
+#[test]
+fn a_scroll_view_says_when_its_near_its_top_and_holds_its_place() {
+    let mut d = desk();
+    let row = |i: u64, at: u64| {
+        [
+            json!({"op": "create", "id": 10 + i, "type": "rect", "props": {"w": 50, "h": 20}}),
+            json!({"op": "insert", "parent": 3, "child": 10 + i, "index": at}),
+        ]
+    };
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "scroll", "props": {"h": 100, "near_top": true}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+        json!({"op": "create", "id": 3, "type": "vstack", "props": {}}),
+        json!({"op": "insert", "parent": 2, "child": 3, "index": 0}),
+        json!({"op": "set", "id": 2, "props": {"scroll_to_y": 1e9}}),
+    ];
+    ops.extend((0..40).flat_map(|i| row(i, i)));
+    let window = open(&mut d, 7, Value::Array(ops));
+    let view = global(&d, window, 2);
+    let told = |out: &[Out]| events(out).iter().filter(|(n, e, _)| *n == 2 && e == "near_top").count();
+    let near = |d: &mut Desktop| {
+        d.relayout();
+        told(&d.drain())
+    };
+    let scrolled = |d: &Desktop| prop(d, view, "_scroll").as_f64().unwrap_or(0.0);
+    assert_eq!(near(&mut d), 0, "it opens at its end");
+    assert_eq!(scrolled(&d), 700.0);
+    d.scroll_by(view, -550.0);
+    assert_eq!(near(&mut d), 0, "a view and a half left above");
+    d.scroll_by(view, -100.0);
+    assert_eq!(near(&mut d), 1);
+    d.scroll_by(view, -10.0);
+    assert_eq!(near(&mut d), 0, "told once");
+
+    // Ten rows added above, held: the same rows show.
+    let mut ops = vec![json!({"op": "set", "id": 2, "props": {"scroll_hold": true}})];
+    ops.extend((0..10).flat_map(|i| row(50 + i, i)));
+    let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
+    assert_eq!(told(&out), 0, "far from the top again");
+    assert_eq!(scrolled(&d), 240.0);
+    assert_eq!(prop(&d, view, "_scroll_hold"), Value::Null, "for that change only");
+
+    // At the top, with a little added and the place not held: still near, so told again.
+    d.scroll_by(view, -240.0);
+    assert_eq!(near(&mut d), 1);
+    let out = d.call(request(10, "commit", json!({"window": window, "ops": row(70, 0)}), false));
+    assert_eq!(told(&out), 1);
+    assert_eq!(scrolled(&d), 0.0);
+    // Nothing changed: not again.
+    assert_eq!(near(&mut d), 0);
 }
 
 #[test]
