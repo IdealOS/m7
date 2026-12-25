@@ -143,17 +143,53 @@ export function initialsOf(name: string): string {
   return two.toLocaleUpperCase();
 }
 
-/** The picture of member `id` of `c`, who's called `name` if they aren't among those listed. */
-export function faceOf(c: Conversation, id: string, name: string): Face {
+/** Contacts' photos, by email address and phone number. */
+export type Photos = ReadonlyMap<string, string>;
+
+const isPhone = (s: string) => /^\+?[\d\s().-]+$/.test(s);
+/** A phone number's digits, after a + if they start with the country's code. */
+function phoneKey(number: string): string {
+  const digits = number.replace(/\D/g, "");
+  if (number.trim().startsWith("+")) return `+${digits}`;
+  return digits.startsWith("00") ? `+${digits.slice(2)}` : digits.replace(/^0/, "");
+}
+
+/** The photos in `contacts`, except by an address of two with different ones. */
+export function photosOf(contacts: Doc[]): Photos {
+  const photos = new Map<string, string>();
+  for (const { data } of contacts) {
+    const photo = str(obj(data.photo).$blob);
+    if (!photo) continue;
+    const values = (v: unknown) => list(v).map((e) => str(obj(e).value).trim());
+    const keys = [...values(data.emails).map((e) => e.toLowerCase()), ...values(data.phones).filter(isPhone).map(phoneKey)];
+    for (const k of keys) if (k) photos.set(k, (photos.get(k) ?? photo) === photo ? photo : "");
+  }
+  return photos;
+}
+
+/** The photo of whoever is at `address`. A number in a contact may lack its
+ * country's code, of up to three digits. */
+export function photoAt(photos: Photos, address: string): string {
+  if (!isPhone(address)) return photos.get(address.toLowerCase()) ?? "";
+  const key = phoneKey(address);
+  const digits = key.replace("+", "");
+  const codes = key.startsWith("+") ? [0, 1, 2, 3].filter((n) => digits.length - n >= 8) : [];
+  const found = new Set([key, ...codes.map((n) => digits.slice(n))].flatMap((k) => photos.get(k) ?? []));
+  return found.size === 1 ? [...found][0]! : "";
+}
+
+/** The picture of member `id` of `c`, who's called `name` if they aren't among those listed:
+ * their own photo, or else the one in `photos`. */
+export function faceOf(c: Conversation, id: string, name: string, photos: Photos): Face {
   const m = c.members.find((m) => m.id === id);
-  return { photo: m?.photo ?? "", initials: initialsOf(m?.name ?? name) };
+  return { photo: m?.photo || photoAt(photos, id), initials: initialsOf(m?.name ?? name) };
 }
 
 /** What stands for a conversation: a direct one's other person. Null for a group. */
-export function faceFor(c: Conversation): Face | null {
+export function faceFor(c: Conversation, photos: Photos): Face | null {
   if (c.kind !== "direct") return null;
   const m = c.members[0];
-  return m ? faceOf(c, m.id, m.name) : { photo: "", initials: initialsOf(c.name) };
+  return m ? faceOf(c, m.id, m.name, photos) : { photo: "", initials: initialsOf(c.name) };
 }
 
 /** `read`, keeping what each document read as: a live query keeps the same

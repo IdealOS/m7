@@ -73,6 +73,7 @@ import {
   networkName,
   canAct,
   outboxMessage,
+  photosOf,
   previewText,
   quoteText,
   reactionOf,
@@ -107,7 +108,7 @@ function avatar(face: () => Face | null, size: number): UiNode {
   const letters = () => (photo() ? "" : (face()?.initials ?? ""));
   return hstack(
     { class: "avatar", w: size, h: size, align: "center", justify: "center" },
-    image({ blob: photo, w: size, h: size, radius: size / 2, fit: "cover", hidden: () => !photo() }),
+    each(() => (photo() ? [photo()] : []), (p) => p, (p) => image({ blob: p, w: size, h: size, radius: size / 2, fit: "cover" })),
     label({ text: letters, size: Math.round(size * 0.38), weight: "bold", class: "avatar-text", hidden: () => !letters() }),
     icon({ name: () => (face() ? "user" : "users"), size: Math.round(size * 0.5), class: "avatar-text", hidden: () => !!photo() || !!letters() }),
   );
@@ -121,13 +122,16 @@ const TYPING_EVERY = 4000;
 await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const convoDocs = db.live({ type: "Conversation", orderBy: [["lastMessage.sent", "desc"]], limit: 2000 });
   const accountDocs = db.live({ type: "ChatAccount", limit: 20 });
+  const contactDocs = db.live({ type: "Contact", where: { photo: { $exists: true } }, fields: ["emails", "phones", "photo"], limit: 5000 });
   onCleanup(() => {
+    contactDocs.close();
     convoDocs.close();
     accountDocs.close();
   });
 
   const asConversation = keeping(conversationOf);
   const convos = memo(() => byActivity(convoDocs().map(asConversation)));
+  const photos = memo(() => photosOf(contactDocs()));
   const accounts = memo(() => accountDocs().map(accountOf));
   const views = memo(() => viewsOf(convos()));
   const [viewId, setViewId] = signal("all");
@@ -209,7 +213,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     return hstack(
       { gap: 8, padding: [6, 12], hidden: () => c() === undefined },
       vstack({ w: 8, padding: [14, 0, 0, 0] }, rect({ w: 8, h: 8, radius: 4, color: "$accent", hidden: () => !unread() })),
-      vstack({ padding: [5, 2, 0, 0] }, avatar(() => (c() ? faceFor(c()!) : null), 36)),
+      vstack({ padding: [5, 2, 0, 0] }, avatar(() => (c() ? faceFor(c()!, photos()) : null), 36)),
       vstack(
         { gap: 2, grow: 1 },
         hstack(
@@ -435,14 +439,14 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       // In a group, the picture of whoever says it. Who that is doesn't change.
       if (mine() || !group()) return said;
       const from = () => m()?.sender;
-      return hstack({ gap: 8, align: "start" }, avatar(() => faceOf(current(), from()?.id ?? "", from()?.name ?? ""), 32), said);
+      return hstack({ gap: 8, align: "start" }, avatar(() => faceOf(current(), from()?.id ?? "", from()?.name ?? "", photos()), 32), said);
     };
 
     return vstack(
       { grow: 1 },
       hstack(
         { gap: 10, padding: [10, 14], align: "center" },
-        avatar(() => faceFor(current()), 40),
+        avatar(() => faceFor(current(), photos()), 40),
         vstack(
           { gap: 2, grow: 1 },
           label({ text: () => titleOf(current()), size: 20, weight: "bold", truncate: true }),

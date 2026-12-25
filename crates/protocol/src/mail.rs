@@ -38,7 +38,8 @@
 //! `[{value, label?}]`; an address also has its parts where known: `street`,
 //! `extended`, `poBox`, `city`, `region`, `postalCode`, `country`,
 //! `countryCode`, with `value` its text), `organization`, `title`, `birthday` (`1990-04-12`
-//! or `--04-12`), `notes`, and Google's `resourceName` and `etag`. The first
+//! or `--04-12`), `notes`, `photo` (a small picture, fetched from `photoUrl`
+//! soon after a sync; not written back), and Google's `resourceName` and `etag`. The first
 //! sync reads them all; after that only what changed (People's sync token, kept
 //! in `MailAccount.contacts` with `count`, `synced` and the last `error`).
 //! To change one, an app edits it and sets `pending: true`; to make one, it

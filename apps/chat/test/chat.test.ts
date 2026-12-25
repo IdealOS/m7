@@ -23,6 +23,8 @@ import {
   messageOf,
   networkName,
   outboxMessage,
+  photoAt,
+  photosOf,
   previewText,
   quoteText,
   reactionOf,
@@ -222,10 +224,36 @@ test("people have their photo, or else their initials; a group has neither", () 
   for (const [name, letters] of [["Ada Okafor", "AO"], ["ada", "A"], ["Mary Ann (Work) Lee", "ML"], ["Élodie Ünal", "ÉÜ"], ["+1 555 0142", ""], ["ada@example.com", ""], ["", ""]] as const) {
     assert.equal(initialsOf(name), letters, name);
   }
-  assert.deepEqual(faceFor(ada), { photo: "", initials: "AO" });
-  assert.equal(faceFor(club), null);
+  const none = photosOf([]);
+  assert.deepEqual(faceFor(ada, none), { photo: "", initials: "AO" });
+  assert.equal(faceFor(club, none), null);
   const pictured = convo("p", { name: "Trail crew", kind: "group", members: [{ id: "+1", name: "Sam Reed", photo: { $blob: "abc" } }, { id: "+2", name: "+2" }] });
-  assert.deepEqual(faceOf(pictured, "+1", "Sam"), { photo: "abc", initials: "SR" });
-  assert.deepEqual(faceOf(pictured, "+2", ""), { photo: "", initials: "" });
-  assert.deepEqual(faceOf(pictured, "+3", "Someone New"), { photo: "", initials: "SN" });
+  assert.deepEqual(faceOf(pictured, "+1", "Sam", none), { photo: "abc", initials: "SR" });
+  assert.deepEqual(faceOf(pictured, "+2", "", none), { photo: "", initials: "" });
+  assert.deepEqual(faceOf(pictured, "+3", "Someone New", none), { photo: "", initials: "SN" });
+});
+
+test("someone without a photo of their own has their contact's", () => {
+  const contact = (photo: string, emails: string[], phones: string[]) =>
+    doc("Contact", { emails: emails.map((value) => ({ value })), phones: phones.map((value) => ({ value })), photo: { $blob: photo } });
+  const photos = photosOf([
+    contact("sam", ["Sam@Example.com"], ["(555) 555-0100"]),
+    contact("priya", [], ["+351 912 345 678", "ask first", "12345"]),
+    contact("lee", ["home@example.com"], ["020 7946 0100"]),
+    contact("ana", ["home@example.com"], []),
+  ]);
+  assert.equal(photoAt(photos, "sam@example.com"), "sam");
+  assert.equal(photoAt(photos, "+15555550100"), "sam", "without its country's code");
+  assert.equal(photoAt(photos, "+351912345678"), "priya");
+  assert.equal(photoAt(photos, "+1912345678"), "", "another country's");
+  assert.equal(photoAt(photos, "+442079460100"), "lee", "with a 0 in front");
+  assert.equal(photoAt(photos, "12345"), "priya");
+  assert.equal(photoAt(photos, "+15550012345"), "", "only its end");
+  assert.equal(photoAt(photos, "home@example.com"), "", "two people's");
+  assert.equal(photoAt(photos, "@ada:x"), "");
+
+  const c = convo("s", { kind: "direct", members: [{ id: "+15555550100", name: "Sam Reed" }] });
+  assert.equal(faceFor(c, photos)?.photo, "sam");
+  const own = convo("o", { kind: "direct", members: [{ id: "+15555550100", name: "Sam Reed", photo: { $blob: "mac" } }] });
+  assert.equal(faceFor(own, photos)?.photo, "mac", "their own first");
 });

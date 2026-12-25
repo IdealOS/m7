@@ -164,6 +164,8 @@ struct Shared {
     wake: Notify,
     /// An app changed mail: push now.
     push: Notify,
+    /// The contacts have synced: fetch their photos.
+    photos: Notify,
     watchers: RefCell<Vec<u64>>,
     /// How each email's pictures are coming, while they're fetched (or asked
     /// after with `pictures`): by Email id.
@@ -403,6 +405,7 @@ impl Shared {
             if let Err(e) = synced {
                 log::info!("maild: contacts sync failed: {e}");
             }
+            self.photos.notify_one();
         }
         // And the calendars, whose errors go in MailAccount.calendar.
         if let Some(calendar) = self.calendar() {
@@ -637,6 +640,20 @@ async fn follow_events(s: Rc<Shared>) {
     follow(s, q, "changed events").await
 }
 
+/// Fetch contacts' photos after each sync of the contacts, which doesn't wait
+/// for them.
+async fn follow_photos(s: Rc<Shared>) {
+    let Some(fetch) = pictures::fetcher() else { return };
+    loop {
+        s.photos.notified().await;
+        if let Some(contacts) = s.contacts()
+            && let Err(e) = contacts.fetch_photos(fetch.clone()).await
+        {
+            log::info!("maild: couldn't fetch contacts' photos: {e}");
+        }
+    }
+}
+
 /// Fetch an email's pictures from the web when the user asks for them (see
 /// [`pictures`]). Started again if db goes away.
 async fn follow_pictures(s: Rc<Shared>) {
@@ -713,6 +730,7 @@ pub async fn serve_with(bus: Client, source: Source, client: Option<(String, Str
         status,
         wake: Notify::new(),
         push: Notify::new(),
+        photos: Notify::new(),
         watchers: RefCell::new(Vec::new()),
         pictures: RefCell::new(HashMap::new()),
         client,
@@ -748,6 +766,7 @@ pub async fn serve_with(bus: Client, source: Source, client: Option<(String, Str
     tokio::task::spawn_local(follow_contacts(shared.clone()));
     tokio::task::spawn_local(follow_events(shared.clone()));
     tokio::task::spawn_local(follow_pictures(shared.clone()));
+    tokio::task::spawn_local(follow_photos(shared.clone()));
     // The Activity Monitor hears of each sync.
     let _activity = bus_client::activity::follow(
         bus.clone(),

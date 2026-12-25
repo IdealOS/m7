@@ -11,6 +11,7 @@
       { "type": "ChatAccount", "access": ["read"] },
       { "type": "Conversation", "access": ["read", "write"] },
       { "type": "Message", "access": ["read", "write", "create"] },
+      { "type": "Contact", "access": ["read"] },
       { "capability": "service:chat" },
       { "capability": "service:session" }
     ]

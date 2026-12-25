@@ -5,7 +5,8 @@
 //! edit (see `protocol::mail`), read from and written back to Google's `Person`
 //! JSON by [`contact_from`] and [`person_from`]. Only the fields here are
 //! written back ([`UPDATE_FIELDS`]); anything else on the contact at Google
-//! (photos, groups, relations) is left as it is.
+//! (groups, relations) is left as it is. A photo the user gave the contact, or
+//! the person gave themselves, is read but never written.
 
 use serde_json::{Map, Value, json};
 
@@ -13,7 +14,7 @@ use crate::gmail::{Error, Result};
 
 /// The fields maild reads for each contact.
 pub const PERSON_FIELDS: &str =
-    "names,emailAddresses,phoneNumbers,addresses,organizations,birthdays,biographies,urls,metadata";
+    "names,emailAddresses,phoneNumbers,addresses,organizations,birthdays,biographies,urls,photos,metadata";
 /// The fields maild writes back.
 pub const UPDATE_FIELDS: &str =
     "names,emailAddresses,phoneNumbers,addresses,organizations,birthdays,biographies,urls";
@@ -196,6 +197,12 @@ pub fn contact_from(p: &Value) -> Option<Map<String, Value>> {
     }
     if let Some(v) = first(p, "biographies").and_then(|b| str_at(b, "value")) {
         c.insert("notes".into(), cut(v).into());
+    }
+    // Not the letter Google draws for someone without one.
+    let photos = p.get("photos").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let photo = photos.iter().find(|f| f.get("default").and_then(Value::as_bool) != Some(true));
+    if let Some(url) = photo.and_then(|f| str_at(f, "url")) {
+        c.insert("photoUrl".into(), url.into());
     }
     let updated = p
         .pointer("/metadata/sources")
@@ -387,7 +394,11 @@ mod tests {
             "organizations": [{"name": "Tram 28 Ltd", "title": "Driver"}],
             "birthdays": [{"date": {"month": 4, "day": 12}}],
             "biographies": [{"value": "Met in Lisbon.", "contentType": "TEXT_PLAIN"}],
-            "urls": [{"value": "https://rosa.example"}]
+            "urls": [{"value": "https://rosa.example"}],
+            "photos": [
+                {"url": "https://photos.example/letter-r=s100", "default": true},
+                {"url": "https://photos.example/rosa=s100"}
+            ]
         })
     }
 
@@ -411,6 +422,7 @@ mod tests {
                 "organization": "Tram 28 Ltd", "title": "Driver",
                 "birthday": "--04-12",
                 "notes": "Met in Lisbon.",
+                "photoUrl": "https://photos.example/rosa=s100",
                 "updated": 1_796_029_200_500i64
             })
         );
@@ -440,6 +452,8 @@ mod tests {
         let mut again = contact_from(&back).unwrap();
         let mut c = c;
         c.remove("updated");
+        assert!(p.get("photos").is_none(), "photos aren't written");
+        c.remove("photoUrl");
         again.remove("updated");
         assert_eq!(again, c);
     }
