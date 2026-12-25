@@ -10,14 +10,15 @@
 //! `description`, `format`, `default`, `examples`). Two keywords are our own:
 //! `x-kind` (`"link"` or `"blob"`) says a value is `{"$link": id}` or
 //! `{"$blob": hash}`, and a schema's top-level `x-indexes` lists the fields that
-//! get an expression index, and `x-text` those that are collaborative text from the
+//! get an expression index of the type's documents, and `x-text` those that are collaborative text from the
 //! start (see [`crate::loro_json`]). A schema using anything else fails to load (a test
 //! loads them all), so a keyword can't be silently ignored.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use rusqlite::Connection;
+use protocol::db::valid_type;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 
 use crate::Result;
@@ -345,61 +346,98 @@ fn join(at: &str, key: &str) -> String {
 }
 
 /// An expression index on `doc_json` for one `x-indexes` field. Each is on
-/// `(type, field)`, the shape the query compiler's SQL can use, over every
-/// document, so one index per field serves every schema listing it (`Email` and
-/// `Thread` both list `date`): it's named for the field alone.
+/// `(type, field)`, the shape the query compiler's SQL can use, and holds the
+/// documents of the types whose schema lists the field (`Email` and `Thread` both
+/// list `date`), named for the field alone. Over every document, a new one was
+/// added to the indexes of all the fields it hasn't got too: 50 of the 67 pages
+/// that one chat message wrote.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Index {
     /// `schema_<field>`, dots made underscores.
     pub name: String,
     /// The field's JSON path, as the query compiler writes it.
     path: String,
+    /// The types it holds, in order.
+    pub types: Vec<String>,
 }
 
 impl Index {
-    /// The index for `field`, a path `x-indexes` may list.
-    pub fn for_field(field: &str) -> Result<Index> {
-        Ok(Index { name: format!("schema_{}", field.replace('.', "_")), path: json_path(field)? })
+    /// The index for `field`, a path `x-indexes` may list, of documents of `types`.
+    pub fn for_field(field: &str, types: &[&str]) -> Result<Index> {
+        if types.is_empty() || !types.iter().all(|t| valid_type(t)) {
+            return Err(crate::Error::Invalid(format!("not document types: {types:?}")));
+        }
+        let mut types: Vec<String> = types.iter().map(|t| (*t).to_owned()).collect();
+        types.sort();
+        types.dedup();
+        Ok(Index { name: format!("schema_{}", field.replace('.', "_")), path: json_path(field)?, types })
+    }
+
+    /// The SQL that makes it, as `sqlite_master` keeps it.
+    ///
+    /// SQLite uses a partial index for a query whose terms imply its condition. It sees
+    /// that `type = 'Email'` implies one side of an `OR`, but not an `IN`.
+    fn sql(&self) -> String {
+        // Names and paths are checked identifiers, so they're safe to place in SQL.
+        format!(
+            "CREATE INDEX \"{}\" ON doc_json (type, json_extract(json, '{}')) WHERE {}",
+            self.name,
+            self.path,
+            self.holds()
+        )
+    }
+
+    /// The condition for the documents it holds. Types are checked identifiers too.
+    fn holds(&self) -> String {
+        self.types.iter().map(|t| format!("type = '{t}'")).collect::<Vec<_>>().join(" OR ")
     }
 }
 
 /// The indexes the system schemas ask for, one per field, in name order.
 pub fn wanted() -> Result<Vec<Index>> {
+    let mut fields: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (name, schema) in all() {
+        for field in &schema.indexes {
+            fields.entry(field).or_default().push(name);
+        }
+    }
     let mut indexes: Vec<Index> =
-        all().values().flat_map(|s| &s.indexes).map(|f| Index::for_field(f)).collect::<Result<_>>()?;
+        fields.iter().map(|(field, types)| Index::for_field(field, types)).collect::<Result<_>>()?;
     indexes.sort();
-    indexes.dedup();
     Ok(indexes)
 }
 
-/// SQL listing the schema indexes there are, by name.
-pub(crate) const INDEX_NAMES: &str = "SELECT name FROM sqlite_master
-     WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'";
-
-/// Drop the schema indexes `wanted` doesn't list (cheap), and return the ones it
-/// lists that don't exist yet. Building those reads every document, so the caller
-/// decides when (see [`build_index`]).
-pub fn prune_indexes(conn: &Connection, wanted: &[Index]) -> Result<Vec<Index>> {
-    let existing: Vec<String> =
-        conn.prepare(INDEX_NAMES)?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    for name in existing.iter().filter(|n| !wanted.iter().any(|i| &i.name == *n)) {
-        conn.execute_batch(&format!("DROP INDEX \"{name}\""))?;
-    }
-    Ok(wanted.iter().filter(|i| !existing.contains(&i.name)).cloned().collect())
+/// The schema indexes there are, by name, each with the SQL that made it.
+fn existing(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let sql = "SELECT name, sql FROM sqlite_master
+         WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'";
+    Ok(conn.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Build `index` if it doesn't exist. This is one statement, so one write
-/// transaction: it holds the database's write lock until every document has been
-/// read (minutes, for a big mail database on an SD card). Readers on other
-/// connections carry on meanwhile (WAL), but writers wait or fail as busy.
+/// Drop the schema indexes `wanted` doesn't list (cheap), and return the ones it
+/// lists that don't exist yet, or hold other types than it says. Those still answer
+/// queries. Building reads every document, so the caller decides when (see
+/// [`build_index`]).
+pub fn prune_indexes(conn: &Connection, wanted: &[Index]) -> Result<Vec<Index>> {
+    let existing = existing(conn)?;
+    for (name, _) in existing.iter().filter(|(n, _)| !wanted.iter().any(|i| i.name == *n)) {
+        conn.execute_batch(&format!("DROP INDEX \"{name}\""))?;
+    }
+    let is = |i: &Index| existing.iter().any(|(name, sql)| *name == i.name && *sql == i.sql());
+    Ok(wanted.iter().filter(|i| !is(i)).cloned().collect())
+}
+
+/// Build `index`, in the place of an older one with its name, if it isn't there as it
+/// should be. This is one write transaction: it holds the database's write lock until
+/// every document has been read (minutes, for a big mail database on an SD card).
+/// Readers on other connections carry on meanwhile (WAL), with the older one, but
+/// writers wait or fail as busy.
 pub fn build_index(conn: &Connection, index: &Index) -> Result<()> {
-    // Names and paths are checked identifiers (type names and json_path segments),
-    // so they're safe to place in SQL.
-    conn.execute_batch(&format!(
-        "CREATE INDEX IF NOT EXISTS \"{}\" ON doc_json (type, json_extract(json, '{}'))",
-        index.name, index.path
-    ))?;
-    Ok(())
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if !existing(&tx)?.iter().any(|(name, sql)| *name == index.name && *sql == index.sql()) {
+        tx.execute_batch(&format!("DROP INDEX IF EXISTS \"{}\"; {};", index.name, index.sql()))?;
+    }
+    Ok(tx.commit()?)
 }
 
 /// A connection of its own to a store's file, to build its missing indexes on
@@ -409,6 +447,23 @@ pub struct IndexBuilder {
 }
 
 impl IndexBuilder {
+    /// Whether an older index with `index`'s name answers queries until it's built, so
+    /// that there's no hurry.
+    pub fn replaces(&self, index: &Index) -> Result<bool> {
+        Ok(existing(&self.conn)?.iter().any(|(name, _)| *name == index.name))
+    }
+
+    /// Read what building `index` reads, without holding up writes. If all that fits in
+    /// memory, building it takes about as long as doing this a second time.
+    pub fn read_ahead(&self, index: &Index) -> Result<()> {
+        let sql = format!(
+            "SELECT count(json_extract(json, '{}')) FROM doc_json NOT INDEXED WHERE {}",
+            index.path,
+            index.holds()
+        );
+        Ok(self.conn.query_row(&sql, [], |_| Ok(()))?)
+    }
+
     /// [`build_index`] on this connection. [`crate::Error::Busy`] if the store
     /// kept the write lock for the whole busy timeout.
     pub fn build(&self, index: &Index) -> Result<()> {

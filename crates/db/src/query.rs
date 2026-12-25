@@ -2,11 +2,13 @@
 //!
 //! Two rules keep this safe and fast:
 //!
-//! - **Values are always bound parameters.** Field paths are the only text placed
-//!   in the SQL, and only after [`json_path`] has checked every segment is an
-//!   identifier or an index, so a path can't carry SQL.
+//! - **Values are always bound parameters.** Field paths and the type are the only
+//!   text placed in the SQL, and only after [`json_path`] has checked every segment is
+//!   an identifier or an index, and `valid_type` the type, so neither can carry SQL.
 //! - **Paths are literals,** so `json_extract(doc_json.json, '$.date')` in a query
-//!   matches an expression index on the same text (Spike C: 18.8 ms to 0.21 ms).
+//!   matches an expression index on the same text (Spike C: 18.8 ms to 0.21 ms). So is
+//!   the type, as each index holds only some types: SQLite must know that the query's is
+//!   one of them, and for a bound one it would compile the query again on each use.
 //!
 //! Every column is qualified with its table: inside a `json_each` subquery a bare
 //! `json` silently means `json_each`'s hidden column of that name (Spike C).
@@ -85,19 +87,18 @@ pub fn compile_rows(q: &Query) -> Result<Compiled> {
 /// after their row numbers are sorted: the newest email by `$created` read the
 /// JSON of all 12,000 on the Pi (2.5 s), each being the newest so far.
 pub fn sorts(q: &Query) -> bool {
-    let indexed = |field: &str| crate::schemas::all().values().any(|s| s.indexes.iter().any(|i| i == field));
+    let schema = crate::schemas::all().get(q.doc_type.as_str());
+    let indexed = |field: &str| schema.is_some_and(|s| s.indexes.iter().any(|i| i == field));
     q.order_by.first().is_some_and(|key| !indexed(&key.0))
 }
 
 fn compile_selecting(q: &Query, select: &str) -> Result<Compiled> {
-    if !valid_type(&q.doc_type) {
-        return bad(format!("not a document type: {:?}", q.doc_type));
-    }
+    let of_type = of_type(q)?;
     let limit = q.limit.unwrap_or(DEFAULT_QUERY_LIMIT);
     if limit > MAX_QUERY_LIMIT {
         return bad(format!("limit {limit} is over {MAX_QUERY_LIMIT}"));
     }
-    let mut c = Compiler { params: vec![Sql::Text(q.doc_type.clone())], terms: 0 };
+    let mut c = Compiler { params: Vec::new(), terms: 0 };
     let filter = c.filter(&q.filter, 0)?;
     let mut order = String::new();
     for key in &q.order_by {
@@ -125,7 +126,7 @@ fn compile_selecting(q: &Query, select: &str) -> Result<Compiled> {
     let sql = format!(
         "SELECT {select}
          FROM doc_json JOIN documents d ON d.doc = doc_json.doc
-         WHERE doc_json.type = ?1 AND {filter}
+         WHERE {of_type} AND {filter}
          ORDER BY {order}doc_json.doc {ties} LIMIT ?{} OFFSET ?{}",
         c.params.len() - 1,
         c.params.len()
@@ -133,15 +134,21 @@ fn compile_selecting(q: &Query, select: &str) -> Result<Compiled> {
     Ok(Compiled { sql, params: c.params })
 }
 
-/// SQL counting the documents matching `q`'s type and filter.
-pub fn compile_count(q: &Query) -> Result<Compiled> {
+/// The term for documents of `q`'s type.
+fn of_type(q: &Query) -> Result<String> {
     if !valid_type(&q.doc_type) {
         return bad(format!("not a document type: {:?}", q.doc_type));
     }
-    let mut c = Compiler { params: vec![Sql::Text(q.doc_type.clone())], terms: 0 };
+    Ok(format!("doc_json.type = '{}'", q.doc_type))
+}
+
+/// SQL counting the documents matching `q`'s type and filter.
+pub fn compile_count(q: &Query) -> Result<Compiled> {
+    let of_type = of_type(q)?;
+    let mut c = Compiler { params: Vec::new(), terms: 0 };
     let filter = c.filter(&q.filter, 0)?;
     let sql = format!(
-        "SELECT count(*) FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE doc_json.type = ?1 AND {filter}"
+        "SELECT count(*) FROM doc_json JOIN documents d ON d.doc = doc_json.doc WHERE {of_type} AND {filter}"
     );
     Ok(Compiled { sql, params: c.params })
 }
@@ -168,16 +175,14 @@ pub fn by_row(fields: &[String]) -> String {
 }
 
 fn compile_among(q: &Query, rows: &[i64], select: &str) -> Result<Compiled> {
-    if !valid_type(&q.doc_type) {
-        return bad(format!("not a document type: {:?}", q.doc_type));
-    }
-    let mut c = Compiler { params: vec![Sql::Text(q.doc_type.clone())], terms: 0 };
+    let of_type = of_type(q)?;
+    let mut c = Compiler { params: Vec::new(), terms: 0 };
     let filter = c.filter(&q.filter, 0)?;
     let list = c.bind(Sql::Text(serde_json::to_string(rows).expect("numbers serialize")));
     let sql = format!(
         "SELECT {select} FROM doc_json JOIN documents d ON d.doc = doc_json.doc
          WHERE doc_json.doc IN (SELECT value FROM json_each({list}))
-           AND doc_json.type = ?1 AND {filter}"
+           AND {of_type} AND {filter}"
     );
     Ok(Compiled { sql, params: c.params })
 }
