@@ -140,7 +140,10 @@ export interface Conversation {
   service: string;
   /** When its last message was sent. */
   last: number;
+  /** It's among those that are passed on now. */
   shared: boolean;
+  /** The user left it out of all. */
+  except?: boolean;
 }
 
 /** How far passing them on has got (src-tauri/src/messages/link.rs). */
@@ -160,6 +163,10 @@ export type MessageStage =
 
 export interface MessageSharing {
   on: boolean;
+  /** All with anything recent are shared, those to come too, rather than chosen ones. */
+  all: boolean;
+  /** There are more than can be shared. */
+  over: boolean;
   /** Whether macOS lets this app read them; unknown while it's off. */
   access: "unknown" | "allowed" | "denied" | "missing" | "failed";
   /** Whether macOS lets this app read the names in the user's contacts. */
@@ -170,6 +177,8 @@ export interface MessageSharing {
   /** Those on the network. */
   found: Device[];
   stage: MessageStage;
+  /** How many messages were sent, while they're being sent. */
+  progress: { sent: number; of: number };
   /** The names of devices that still have what's no longer shared with them. */
   holding: string[];
   /** What went wrong last. */
@@ -178,6 +187,7 @@ export interface MessageSharing {
 
 export interface MessageChange {
   on?: boolean;
+  all?: boolean;
   /** The ids of conversations to share, or not to. */
   share?: string[];
   unshare?: string[];
@@ -433,9 +443,11 @@ export function memoryBackend(
   let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
   const watchers = new Set<(s: ControlStatus) => void>();
   let messages: MessageSharing = {
-    ...{ on: false, access: "allowed", contacts: "allowed", conversations: [] },
-    ...{ device: null, found: devices, stage: "off", holding: [], why: null },
+    ...{ on: false, all: false, over: false, access: "allowed", contacts: "allowed", conversations: [] },
+    ...{ device: null, found: devices, stage: "off", progress: { sent: 0, of: 0 }, holding: [], why: null },
   };
+  /** The conversations chosen one by one, and those left out of all. */
+  const [chosen, except] = [new Set<string>(), new Set<string>()];
   const messageWatchers = new Set<() => void>();
   const controlIs = (s: Partial<ControlStatus>) => {
     control = { ...control, ...s };
@@ -570,12 +582,22 @@ export function memoryBackend(
       return now;
     },
     // Every device allows it, and has them at once.
-    setMessageSharing: async ({ on = messages.on, share = [], unshare = [], device = messages.device }) => {
+    setMessageSharing: async ({ on, all, share = [], unshare = [], device = messages.device }) => {
+      all ??= messages.all;
+      const since = now() - 30 * 24 * 3600 * 1000;
+      for (const id of [...share, ...unshare]) {
+        const yes = share.includes(id);
+        if (yes) except.delete(id);
+        else if (all) except.add(id);
+        if (!yes) chosen.delete(id);
+        else if (!all) chosen.add(id);
+      }
       const conversations = messages.conversations.map((c) => ({
         ...c,
-        shared: (c.shared || share.includes(c.id)) && !unshare.includes(c.id),
+        shared: all ? c.last >= since && !except.has(c.id) : chosen.has(c.id),
+        except: all && except.has(c.id),
       }));
-      messages = { ...messages, on, conversations, device, stage: device ? "ready" : "choose" };
+      messages = { ...messages, on: on ?? messages.on, all, conversations, device, stage: device ? "ready" : "choose" };
     },
     askForMessages: async () => {},
     // The user says yes.
@@ -583,6 +605,7 @@ export function memoryBackend(
       messages = { ...messages, contacts: "allowed" };
     },
     messagesAre: (s) => {
+      for (const c of s.conversations ?? []) if (c.shared) chosen.add(c.id);
       messages = { ...messages, ...s };
       for (const f of messageWatchers) f();
     },

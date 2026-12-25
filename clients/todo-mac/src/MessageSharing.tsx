@@ -20,7 +20,7 @@ interface Props {
 /** Choosing the conversations in the Mac's Messages to read on a device. */
 export function MessageSharing({ sharing, status, now, onJoin, children }: Props) {
   const [query, setQuery] = useState("");
-  const { on, access, contacts, conversations, device, found, stage, holding, why } = status;
+  const { on, all, over, access, contacts, conversations, device, found, stage, holding, why } = status;
   const line = sharingLine(status);
   const listed = matching(conversations, query);
   const count = conversations.filter((c) => c.shared).length;
@@ -78,6 +78,12 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
         {on && access === "allowed" && (
           <section className="conversations" aria-label="Conversations">
             <h2>Conversations to share</h2>
+            <Switch className="switch" isSelected={all} onChange={(all) => void sharing.set({ all })}>
+              <span className="track" aria-hidden />
+              Share all conversations
+            </Switch>
+            <p className="muted">Those with messages in the last 30 days, and new ones as they come.</p>
+            {over && <p className="muted">Only {count} can be shared at a time, so it's the newest ones.</p>}
             <p className="muted">{count === 0 ? "None yet" : `${count} shared`}</p>
             {contacts === "unasked" && (
               <div className="contacts">
@@ -107,6 +113,7 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
                   <Row
                     conversation={c}
                     now={now}
+                    waits={all && !c.shared && !c.except}
                     onShare={(yes) => void sharing.set(yes ? { share: [c.id] } : { unshare: [c.id] })}
                   />
                 </li>
@@ -126,12 +133,14 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
 interface RowProps {
   conversation: Conversation;
   now: number;
+  /** All are shared, but there's nothing recent in this one, or no room for it. */
+  waits: boolean;
   onShare(yes: boolean): void;
 }
 
-function Row({ conversation: c, now, onShare }: RowProps) {
+function Row({ conversation: c, now, waits, onShare }: RowProps) {
   return (
-    <Switch className="switch conversation" isSelected={c.shared} onChange={onShare}>
+    <Switch className="switch conversation" isSelected={c.shared} isDisabled={waits} onChange={onShare}>
       <span className="who">
         <span className="title">{conversationTitle(c)}</span>
         <span className="muted">

@@ -59,6 +59,8 @@ struct State {
     access: Access,
     version: u64,
     all: Vec<Contact>,
+    /// Reading them fails.
+    fails: bool,
     /// How often they were read.
     reads: usize,
 }
@@ -81,6 +83,10 @@ impl Friends {
                 Contact { name: (*name).into(), phones, emails }
             })
             .collect();
+    }
+
+    pub fn fail(&self, yes: bool) {
+        self.0.lock().unwrap().fails = yes;
     }
 
     pub fn reads(&self) -> usize {
@@ -111,7 +117,7 @@ impl Contacts for Friends {
         let mut state = self.0.lock().unwrap();
         assert_eq!(state.access, Access::Allowed, "read without leave");
         state.reads += 1;
-        Ok(state.all.clone())
+        if state.fails { Err("not now".into()) } else { Ok(state.all.clone()) }
     }
 }
 

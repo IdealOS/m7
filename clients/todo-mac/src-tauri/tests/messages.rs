@@ -243,6 +243,39 @@ fn a_big_database_is_read_quickly() {
     println!("listed in {listed:?}, 2 read in {:?}", start.elapsed() - listed);
 }
 
+/// How long it takes to read all that can be shared: 100 conversations, 200 messages each.
+#[test]
+#[ignore = "a measurement"]
+fn reading_a_hundred_conversations() {
+    let mac = mac();
+    mac.db.execute_batch("CREATE INDEX message_guid ON message (guid); BEGIN").unwrap();
+    for chat in 100..400 {
+        let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+        mac.db.execute(row, params![chat, format!("person {chat}")]).unwrap();
+        for m in 0..if chat < 200 { 200 } else { 1000 } {
+            mac.say(
+                chat,
+                m % 2,
+                m - if chat < 200 { 0 } else { 5_000_000 },
+                &format!("{chat}-{m}"),
+                "a message of a usual length",
+            );
+        }
+    }
+    mac.db.execute_batch("COMMIT").unwrap();
+    let messages = Messages::open(&mac.path).unwrap();
+    let ids: Vec<String> = (100..200).map(|c| format!("person {c}")).collect();
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        assert_eq!(messages.conversations(usize::MAX).unwrap().len(), 300);
+        let listed = start.elapsed();
+        messages.read_until(&ids).unwrap();
+        let until = start.elapsed();
+        assert_eq!(messages.read(&ids, Window { since: NOON, most: 500 }).unwrap().len(), 20_000);
+        println!("listed in {listed:?}, read until {:?}, read {:?}", until - listed, start.elapsed() - until);
+    }
+}
+
 mod sharing {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
@@ -265,6 +298,8 @@ mod sharing {
         let sharing = open(&mac);
         let off = SharingStatus {
             on: false,
+            all: false,
+            over: false,
             access: Access::Unknown,
             contacts: contacts::Access::Unasked,
             device: None,
@@ -321,6 +356,14 @@ mod sharing {
         mac.friends.are(&[("Ada Lovely", "555 010 0001")]);
         assert_eq!(named(&sharing).1, ["Ada Lovely", "Ada Lovely"]);
 
+        // They can't be read for once: it goes by what it had, and tries again.
+        mac.friends.fail(true);
+        mac.friends.are(&[("Ada Later", "555 010 0001")]);
+        assert_eq!(named(&sharing).1, ["Ada Lovely", "Ada Lovely"]);
+        mac.friends.fail(false);
+        std::thread::sleep(std::time::Duration::from_millis(10_100));
+        assert_eq!(named(&sharing).1, ["Ada Later", "Ada Later"]);
+
         // Taken back, the names go.
         mac.friends.answer(contacts::Access::Refused);
         assert_eq!(named(&sharing), (contacts::Access::Refused, vec![]));
@@ -329,6 +372,99 @@ mod sharing {
             let kept = std::fs::read(file.unwrap().path()).unwrap();
             assert!(!kept.windows(3).any(|w| w == b"Ada"));
         }
+    }
+
+    /// How many seconds after [`NOON`] it is.
+    fn now() -> i64 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+        now.as_secs() as i64 - NOON / 1000
+    }
+
+    /// Conversations `ids`, each with one message, the last the newest: an hour ago.
+    fn conversations(mac: &Mac, ids: std::ops::Range<i64>) {
+        let (t, end) = (now() - 3600, ids.end);
+        for i in ids {
+            let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+            mac.db.execute(row, params![100 + i, format!("c{i}")]).unwrap();
+            mac.say(100 + i, 1, t + i - end, &format!("m{i}"), "hello");
+        }
+    }
+
+    /// What's passed on, and whether there are more.
+    fn passed_on(sharing: &Sharing) -> (std::collections::BTreeSet<String>, bool) {
+        sharing.shared(&sharing.messages().unwrap().conversations(usize::MAX).unwrap())
+    }
+
+    #[test]
+    fn all_are_shared_but_the_old_and_those_left_out() {
+        let mac = mac();
+        let day = 24 * 3600;
+        mac.say(1, 1, now() - 40 * day, "a", "long ago");
+        mac.say(3, 2, now() - day, "b", "yesterday");
+        // As it was kept before there was such a switch.
+        let before = format!("{{\"on\":true,\"chosen\":[\"{ADA}\"],\"device\":null}}");
+        std::fs::write(mac.dir.0.join("messages.json"), before).unwrap();
+        let sharing = open(&mac);
+        assert!(!sharing.status().all);
+        assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, true)]);
+        let set = |c: Change| sharing.set(c).unwrap();
+        set(Change { all: Some(true), ..Change::default() });
+        assert_eq!(shared(&sharing.status()), [(GROUP, true), (ADA, false)]);
+
+        conversations(&mac, 0..2);
+        assert_eq!(shared(&sharing.status()), [("c1", true), ("c0", true), (GROUP, true), (ADA, false)]);
+        set(Change { unshare: vec!["c1".into(), GROUP.into()], ..Change::default() });
+        set(Change { share: vec![GROUP.into()], ..Change::default() });
+        let status = sharing.status();
+        assert_eq!(shared(&status), [("c1", false), ("c0", true), (GROUP, true), (ADA, false)]);
+        assert_eq!(
+            status.conversations.iter().map(|c| c.except).collect::<Vec<_>>(),
+            [true, false, false, false]
+        );
+        mac.say(101, 1, now(), "c", "again");
+        mac.say(1, 1, now(), "d", "back again");
+        for sharing in [&sharing, &open(&mac)] {
+            let (ids, over) = passed_on(sharing);
+            assert_eq!(
+                (ids.iter().map(String::as_str).collect::<Vec<_>>(), over),
+                (vec![ADA, GROUP, "c0"], false)
+            );
+        }
+
+        // Off again, it's the ones chosen before.
+        set(Change { all: Some(false), ..Change::default() });
+        assert_eq!(passed_on(&sharing), ([ADA.to_owned()].into(), false));
+        set(Change { on: Some(false), all: Some(true), ..Change::default() });
+        assert_eq!(passed_on(&sharing), Default::default());
+    }
+
+    #[test]
+    fn at_most_a_hundred_are_shared_and_they_dont_come_and_go() {
+        let mac = mac();
+        conversations(&mac, 0..100);
+        let sharing = open(&mac);
+        sharing.set(Change { on: Some(true), all: Some(true), ..Change::default() }).unwrap();
+        assert_eq!((passed_on(&sharing).0.len(), passed_on(&sharing).1), (100, false));
+        // Another takes the place of the oldest.
+        conversations(&mac, 100..101);
+        let (first, over) = passed_on(&sharing);
+        assert_eq!(
+            (first.len(), over, first.contains("c0"), first.contains("c100")),
+            (100, true, false, true)
+        );
+        assert!(sharing.status().over);
+        // Its last message deleted, c1 is now older than c0, but stays.
+        mac.db
+            .execute(
+                "UPDATE chat_message_join SET message_date = ?1 WHERE chat_id = 101",
+                [apple(NOON + (now() - 7200) * 1000)],
+            )
+            .unwrap();
+        assert_eq!(passed_on(&sharing).0, first);
+        // Something new in c0 does bring it in.
+        mac.say(100, 1, now(), "new", "hello");
+        let (then, _) = passed_on(&sharing);
+        assert_eq!((then.len(), then.contains("c0"), then.contains("c1")), (100, true, false));
     }
 
     #[test]

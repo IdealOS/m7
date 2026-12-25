@@ -121,6 +121,8 @@ pub struct Book {
 
 struct Read {
     version: u64,
+    /// The names are from before, as they couldn't be read.
+    failed: bool,
     asked: Instant,
     access: Access,
     names: Arc<Names>,
@@ -148,8 +150,9 @@ impl Book {
         }
         let access = self.contacts.access();
         let had = read.take();
+        let mut failed = false;
         let names = match had {
-            Some(r) if r.version == version && r.access == access => r.names,
+            Some(r) if r.version == version && r.access == access && !r.failed => r.names,
             had => {
                 let had = had.map(|r| r.names).unwrap_or_default();
                 let new = match access {
@@ -163,12 +166,13 @@ impl Book {
                     Ok(_) => had,
                     Err(e) => {
                         log::warn!("contacts: {e}");
+                        failed = true;
                         had
                     }
                 }
             }
         };
-        *read = Some(Read { version, asked: Instant::now(), access, names: names.clone() });
+        *read = Some(Read { version, failed, asked: Instant::now(), access, names: names.clone() });
         (access, names)
     }
 
