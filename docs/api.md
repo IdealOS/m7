@@ -358,6 +358,11 @@ A clock says the sample at `position` seconds is heard at `at`, in
 the sound drifts more than 2 ms from what the last one implied, and every second
 while playing. videod shows frames by it.
 
+`sound` can also be sent an address instead of a file, for a film on a server.
+Paused at a new place, such a file is read ahead from there, and `{event: "ahead",
+part, seq}` parts say how much of it is here past that place, as a part of the
+whole file. videod waits for enough of it before it says to play.
+
 synthd's sounds (see [synth](#synth-synthesized-sounds)) are mixed in by audiod
 the same way, over everything, at the volume: synthd opens a `synth` stream
 (services only) with the reading end of a pipe, and writes stereo `f32` frames to
