@@ -351,7 +351,7 @@ focused widget takes, so those actions have no chords of their own.
 | `previous-group` | Previous Part of the Window | `Mod+Alt+Shift+Tab` |
 | `scroll-up` | Scroll Up | – |
 | `scroll-down` | Scroll Down | – |
-| `cancel` | Cancel | `Escape` |
+| `cancel` | Cancel, or clear the search field being typed in | `Escape` |
 
 ### System
 

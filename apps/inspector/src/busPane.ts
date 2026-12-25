@@ -46,7 +46,7 @@ export function busPane(b: BusStore, reason: () => string, search: TextControl):
     hstack(
       { gap: 8, padding: [6, 10], align: "center", hidden: () => reason() !== "" },
       select({ icon: "filter", options: b.peers, value: b.peer, onChange: b.setPeer, w: 200 }),
-      textField({ control: search, value: b.search, placeholder: "Search", onChange: b.setSearch, grow: 1 }),
+      textField({ search: true, control: search, value: b.search, placeholder: "Search", onChange: b.setSearch, grow: 1 }),
       checkbox({ label: "Pause", checked: b.paused, onChange: b.setPaused }),
       button({ icon: "ban", label: "Clear", onClick: b.clear }),
     ),

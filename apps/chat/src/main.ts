@@ -217,7 +217,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const middle = vstack(
     { grow: 1 },
     hstack({ gap: 8, padding: 10, align: "center" }, label({ text: () => viewName(view()), size: 20, weight: "bold", grow: 1 })),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: convoDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {

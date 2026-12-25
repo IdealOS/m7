@@ -524,7 +524,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
       { gap: 8, padding: 10, align: "center" },
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded() || refused(), class: "err", hidden: () => problem() === "" && loaded() === "" && refused() === "" }),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(

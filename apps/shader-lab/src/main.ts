@@ -205,7 +205,7 @@ const win = await openWindow({ title: "Shader Lab", ...WINDOW, style, menu: [{ a
 
   const effectList = vstack(
     { w: SIDEBAR_W, class: "sidebar" },
-    hstack({ padding: [10, 8, 4, 8] }, textField({ w: "fill", placeholder: "Filter effects", control: filterField, value: query, onChange: setQuery })),
+    hstack({ padding: [10, 8, 4, 8] }, textField({ search: true, w: "fill", placeholder: "Filter effects", control: filterField, value: query, onChange: setQuery })),
     scroll(
       { grow: 1 },
       vstack(

@@ -224,6 +224,7 @@ await openWindow({ title: "Wiki", width: 1100, height: 760, style, menu: [{ acti
     }),
     hstack({ grow: 1 }),
     textField({
+      search: true,
       placeholder: () => (archive() === null ? "Search" : `Search ${archiveTitle(archive())}`),
       w: 280,
       control: search,

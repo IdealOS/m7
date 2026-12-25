@@ -206,7 +206,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
   };
   const sidebar = vstack(
     { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch }),
+    textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch }),
     label({ text: "Library", size: 12, color: "$muted", weight: "bold" }),
     virtualList(
       {

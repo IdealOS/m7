@@ -292,6 +292,7 @@ await openWindow(
     const findBar = toolbar(
       { gap: 8, padding: [4, 8], align: "center", hidden: () => !finding() },
       textField({
+        search: true,
         placeholder: "Find in page",
         w: 220,
         control: findField,
