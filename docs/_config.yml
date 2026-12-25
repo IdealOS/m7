@@ -182,6 +182,12 @@ defaults:
       parent: "Plans"
       nav_order: 6
   - scope:
+      path: "cloud-storage-plan.md"
+    values:
+      title: "Cloud storage"
+      parent: "Plans"
+      nav_order: 7
+  - scope:
       path: "backups.md"
     values:
       title: "Backups"

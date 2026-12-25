@@ -91,7 +91,7 @@ fn reads_held_up_on_the_network_are_told_then_go_on() {
     let waiting = httpfile::Waiting::default();
     let (tx, told) = std::sync::mpsc::channel();
     waiting.on_change(move |w| _ = tx.send((w, Instant::now())));
-    let film = httpfile::HttpFile::open(&url).unwrap().watched_by(waiting);
+    let film = httpfile::HttpFile::open(&url).unwrap().watched_by(waiting.clone());
     let mut c = Container::open_from(Origin::Http(film)).unwrap();
     assert!(told.try_recv().is_err(), "what's needed to open it was quick");
     let quiet = Duration::from_millis(600);
@@ -106,9 +106,17 @@ fn reads_held_up_on_the_network_are_told_then_go_on() {
     assert_eq!(told.iter().map(|&(w, _)| w).collect::<Vec<_>>(), [true, false], "{told:?}");
     assert!(told[0].1 - t >= httpfile::WAIT_TOLD && told[0].1 < told[1].1, "told once it had waited a while");
     assert!(told[1].1 - t >= quiet, "and that it went on when bytes came");
-    // Opened again after its end, it's not downloaded again.
-    let asked = requests.load(std::sync::atomic::Ordering::SeqCst);
+    // Played again after its end, it's not downloaded again. Its frames don't need the
+    // rest of the gap, which is read ahead from the start: that has to be here first.
     c.seek(0).unwrap();
     assert!(c.next_unit().unwrap().is_some());
+    let t = Instant::now();
+    while waiting.ahead() != Some(1.0) {
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", waiting.ahead());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let asked = requests.load(std::sync::atomic::Ordering::SeqCst);
+    c.seek(0).unwrap();
+    assert!(units(&mut c) == b, "the same units again");
     assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), asked);
 }
