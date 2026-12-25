@@ -10,6 +10,7 @@
 // and its other players know where to carry on.
 
 import { batch, request, signal, video } from "@idealos/sdk";
+import type { Served } from "./facts.ts";
 import { SERVICE, type Track, type Tracks } from "./jellyfin.ts";
 import { frameAt, seeker } from "./videos.ts";
 
@@ -34,6 +35,8 @@ export interface Player {
   length: () => number;
   /** The sound and subtitle tracks of the Jellyfin item playing, or null. */
   tracks: () => Tracks | null;
+  /** How the server sends the Jellyfin item playing; null for a video on this device. */
+  served: () => Served | null;
   /** Play on with these tracks, from where it is. */
   choose(playing: Tracks["playing"]): void;
   /** Why it couldn't open or stopped, or "". */
@@ -78,6 +81,9 @@ interface PlayResult {
   subtitle_tracks?: Track[];
   audio?: number;
   subtitle?: number;
+  /** The server converts the picture, and what it converts the sound to. */
+  converted?: boolean;
+  sound_converted?: string;
 }
 
 export function createPlayer(): Player {
@@ -90,6 +96,7 @@ export function createPlayer(): Player {
   const [title, setTitle] = signal("");
   const [notice, setNotice] = signal("");
   const [tracks, setTracks] = signal<Tracks | null>(null);
+  const [served, setServed] = signal<Served | null>(null);
   // The Jellyfin item playing, and when the server was last told where it is.
   let item: string | null = null;
   let told = 0;
@@ -118,6 +125,7 @@ export function createPlayer(): Player {
       setTitle("");
       setNotice("");
       setTracks(null);
+      setServed(null);
     });
   };
 
@@ -198,6 +206,7 @@ export function createPlayer(): Player {
           subtitles: p.subtitle_tracks ?? [],
           playing: { audio: p.audio ?? null, subtitle: p.subtitle ?? null },
         });
+        setServed({ picture: p.converted === true, sound: p.sound_converted ?? null });
         const s = await video.open({ ticket: p.ticket }, listener());
         if (mine !== opening) return s.close();
         item = jid;
@@ -242,6 +251,7 @@ export function createPlayer(): Player {
       );
     },
     tracks,
+    served,
     choose: (chosen) => {
       const t = tracks();
       if (!t || item === null) return;

@@ -1364,6 +1364,9 @@ export type DescribeKeymapParams = {
   value?: unknown;
 };
 
+/** Params of `describe`: a `Video` the app may read. */
+export type DescribeParams = { doc: string };
+
 /** A part of the answer to `watch_devices`. */
 export type DeviceEvent =
   /** Every device there is now. */
@@ -3348,6 +3351,22 @@ export type PasswordsBack = {
   problem?: string | null;
 };
 
+/** A video's picture. */
+export type PictureInfo = {
+  /** Bits a sample. */
+  bitDepth?: number | null;
+  /** `h264`, `hevc`. */
+  codec?: string | null;
+  /** Pictures a second. */
+  frameRate?: number | null;
+  height?: number | null;
+  /** The codec's profile, as it's named: `High`, `Main 10`. */
+  profile?: string | null;
+  /** `SDR`, or which HDR: `HDR10`, `HLG`, `DOVI`, or just `HDR`. */
+  range?: string | null;
+  width?: number | null;
+};
+
 /** Which piece of a `stream`ed utterance is playing. */
 export type Piece = {
   /** Counting from 0. */
@@ -4967,6 +4986,18 @@ export type Timing = {
   rtf: number;
 };
 
+/** A sound or subtitle track. */
+export type TrackInfo = {
+  /** How many channels of sound. */
+  channels?: number | null;
+  /** `aac`, `eac3`, `subrip`. */
+  codec?: string | null;
+  /** `eng`, `en`. */
+  language?: string | null;
+  /** What the file calls it: `Commentary`. */
+  title?: string | null;
+};
+
 /**
  * Params of `trim`: which documents, and which of their top-level fields to
  * remove. It looks at up to `limit` documents of the type, in creation order
@@ -5185,6 +5216,26 @@ export type VideoEvent =
   | { event: "buffering"; buffering: boolean }
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
+
+/**
+ * What a video is, for showing its details: a file here (videod's `describe`), or
+ * one on the Jellyfin server (jellyfind's). What isn't known is left out. Codecs,
+ * containers and languages go by their codes (`hevc`, `mkv`, `eng`): the words
+ * are the app's.
+ */
+export type VideoInfo = {
+  /** The whole file's, sound and all, in bits a second. */
+  bitrate?: number | null;
+  /** `mp4`, `mkv`. */
+  container?: string | null;
+  /** Seconds. */
+  duration?: number | null;
+  picture?: PictureInfo | null;
+  /** The file's, in bytes. */
+  size?: number | null;
+  sound?: TrackInfo[];
+  subtitles?: TrackInfo[];
+};
 
 /**
  * Params of `visible`: whether the surface can be seen now. It can't while its

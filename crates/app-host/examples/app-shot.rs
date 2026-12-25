@@ -568,6 +568,9 @@ async fn start_services(
     tokio::spawn(serve_computers(claim(protocol::computers::SERVICE).await?));
     tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
     tokio::spawn(serve_perm(claim(protocol::perm::SERVICE).await?));
+    tokio::spawn(serve_jellyfin(claim(protocol::jellyfin::SERVICE).await?));
+    // It has no decoder here, so nothing plays, but it reads what a file holds.
+    tokio::spawn(videod::serve(claim(protocol::video::SERVICE).await?, videod::Config::device()));
     tokio::spawn(serve_print(claim(protocol::print::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
@@ -1207,6 +1210,47 @@ async fn serve_perm(bus: Client) {
             }),
         };
         let _ = bus.respond(id, answer).await;
+    }
+}
+
+/// A stand-in jellyfind, which says every item's file is the same film (the
+/// library is the setup's documents).
+async fn serve_jellyfin(bus: Client) {
+    use protocol::video::{PictureInfo, TrackInfo, VideoInfo};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let track = |language: &str, codec: &str, channels: Option<u32>| TrackInfo {
+        language: Some(language.into()),
+        codec: Some(codec.into()),
+        channels,
+        title: None,
+    };
+    let film = VideoInfo {
+        container: Some("mkv".into()),
+        duration: Some(5760.0),
+        size: Some(5_840_000_000),
+        bitrate: Some(8_111_000),
+        picture: Some(PictureInfo {
+            codec: Some("hevc".into()),
+            profile: Some("Main 10".into()),
+            bit_depth: Some(10),
+            width: Some(1920),
+            height: Some(804),
+            frame_rate: Some(23.976),
+            range: Some("SDR".into()),
+        }),
+        sound: vec![track("eng", "eac3", Some(6)), track("nor", "aac", Some(2))],
+        subtitles: vec![track("eng", "subrip", None)],
+    };
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, .. } = incoming else { continue };
+        let result = match method.as_str() {
+            protocol::jellyfin::method::DESCRIBE => Ok(serde_json::to_value(&film).expect("serializes")),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in jellyfin has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, result).await;
     }
 }
 

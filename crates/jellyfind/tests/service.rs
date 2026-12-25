@@ -196,6 +196,30 @@ async fn a_library_is_synced_and_forgotten() {
 }
 
 #[tokio::test]
+async fn an_items_file_is_described_without_the_server() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let dir = temp_dir();
+            let c = start(&dir.0, Arc::new(Fake::sample())).await;
+            let out = call(&c, "describe", json!({"item": "m1"})).await.unwrap_err();
+            assert_eq!(out.code(), "signed_out");
+            let before = jellyfind::now_ms();
+            let login = json!({"address": "tv.local:8096", "user": "demo", "password": "demo"});
+            call(&c, "login", login).await.unwrap();
+            synced(&c, before).await;
+
+            let d = call(&c, "describe", json!({"item": "m4"})).await.unwrap();
+            assert_eq!((&d["container"], &d["bitrate"]), (&json!("mkv"), &json!(2_000_000)));
+            assert_eq!((&d["picture"]["codec"], &d["picture"]["width"]), (&json!("hevc"), &json!(3840)));
+            assert_eq!(d["sound"], json!([{"codec": "eac3"}]));
+            let all = d.to_string();
+            assert!(!all.contains("tv.local") && !all.contains("fake-token"), "{all}");
+            assert!(call(&c, "describe", json!({"item": "none"})).await.is_err());
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn an_item_is_played_and_the_server_told() {
     tokio::task::LocalSet::new()
         .run_until(async {
@@ -277,6 +301,7 @@ async fn an_item_is_played_and_the_server_told() {
             let p = call(&c, "play", json!({"item": "m2", "audio": 2})).await.unwrap();
             assert_eq!(p["audio_tracks"][1], json!({"index": 2, "label": "Norwegian - AAC - Stereo"}));
             assert_eq!(p["subtitle_tracks"], json!([{"index": 3, "label": "English - SUBRIP"}]));
+            assert_eq!(p["sound_converted"], "mp3", "not the file's own sound track");
             assert_eq!((&p["audio"], &p["converted"]), (&json!(2), &json!(false)));
             let r = video.request(SERVICE, "redeem", json!({"ticket": p["ticket"]})).await.unwrap();
             assert!(r.get("live").is_none());
