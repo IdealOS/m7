@@ -2,6 +2,7 @@
 //! tests: four cores, a V3D GPU, an SD card, Wi-Fi and a dozen processes, all
 //! busy in slow waves so graphs have something to show.
 
+use protocol::db::LoadResult;
 use protocol::sysmon::Volume;
 
 use crate::parse::{CpuTimes, DiskCounters, DrmClient, DrmMemory, GpuCounters, MemInfo, NetCounters};
@@ -67,7 +68,20 @@ impl Default for Fake {
                     Volume { mount: "/".into(), total: 975 * MIB, available: 605 * MIB, used: 302 * MIB },
                     Volume { mount: "/data".into(), total: 28 * GIB, available: 24 * GIB, used: 3 * GIB },
                 ],
-                disks: vec![DiskCounters { name: "mmcblk0".into(), read: 180 * MIB, written: 40 * MIB }],
+                disks: vec![DiskCounters {
+                    name: "mmcblk0".into(),
+                    read: 180 * MIB,
+                    written: 40 * MIB,
+                    requests: 0,
+                    requests_ms: 0,
+                    busy_ms: 0,
+                }],
+                database: Some(LoadResult {
+                    readers: 2,
+                    disk_read: Some(0),
+                    disk_written: Some(0),
+                    ..LoadResult::default()
+                }),
                 net: vec![
                     NetCounters { name: "eth0".into(), rx: 0, tx: 0 },
                     NetCounters { name: "wlan0".into(), rx: 110 * MIB, tx: 2 * MIB },
@@ -141,6 +155,20 @@ impl Fake {
         }
         r.disks[0].read += (dt * 2.0 * MIB as f64 * wave(at * 0.7, 2.0).powi(6)) as u64;
         r.disks[0].written += (dt * 0.6 * MIB as f64 * wave(at * 0.5, 3.0).powi(4)) as u64;
+        let requests = (dt * 60.0 * wave(at * 0.5, 3.0).powi(2)).ceil() as u64;
+        r.disks[0].requests += requests;
+        r.disks[0].requests_ms += requests * (2 + (6.0 * wave(at * 0.4, 5.0)) as u64);
+        r.disks[0].busy_ms += (dt * 450.0 * wave(at * 0.5, 3.0).powi(2)) as u64;
+        if let Some(d) = r.database.as_mut() {
+            d.up_ms += dt * 1e3;
+            d.reads += (dt * 45.0 * wave(at * 0.7, 2.0)) as u64;
+            d.writes += (dt * 9.0 * wave(at * 0.5, 3.0)) as u64;
+            d.store_busy_ms += dt * 300.0 * wave(at * 0.5, 3.0).powi(2);
+            d.readers_busy_ms += dt * 400.0 * wave(at * 0.7, 2.0).powi(3);
+            d.disk_read = d.disk_read.map(|b| b + (dt * MIB as f64 * wave(at * 0.7, 2.0).powi(6)) as u64);
+            d.disk_written =
+                d.disk_written.map(|b| b + (dt * 0.4 * MIB as f64 * wave(at * 0.5, 3.0).powi(4)) as u64);
+        }
         r.net[1].rx += (dt * 400_000.0 * wave(at * 0.8, 4.0).powi(3)) as u64;
         r.net[1].tx += (dt * 40_000.0 * wave(at * 0.6, 7.0)) as u64;
         // Windows opening and closing: the compositor's own buffers come and go.
@@ -182,6 +210,9 @@ mod tests {
             assert!((0.0..=1.0).contains(&gpu.busy.unwrap()) && gpu.busy != Some(0.0));
             let held = gpu.memory.unwrap();
             assert_eq!((held.clients, held.at_most - held.at_least), (2, 60 * MIB));
+            assert!((0.0..=1.0).contains(&s.disks[0].busy) && s.disks[0].wait_ms < 10.0);
+            let db = s.database.unwrap();
+            assert!(db.busy > 0.0 && db.busy < 1.0 && db.write_rate.is_some());
             assert!(s.memory.cma.is_some_and(|c| c.free < c.total));
             assert!(s.memory.used > 0 && s.memory.used < s.memory.total);
             assert_eq!(s.processes.len(), PROCESSES.len());

@@ -359,6 +359,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectSourceResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
+    g.subschema_for::<db::LoadResult>();
     g.subschema_for::<db::UsageParams>();
     g.subschema_for::<db::UsageResult>();
     g.subschema_for::<protocol::sysmon::SampleParams>();

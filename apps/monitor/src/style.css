@@ -4,12 +4,13 @@
   --memory: #2563eb;
   --gpu: #9333ea;
   --gpu-memory: #be185d;
+  --disk: #475569;
+  --database: #4f46e5;
   --read: #0891b2;
   --write: #ea580c;
   --rx: #0d9488;
   --tx: #db2777;
   --fps: #ca8a04;
-  --frame-avg: #4f46e5;
   --frame-max: #dc2626;
 }
 @dark {
@@ -18,12 +19,13 @@
     --memory: #60a5fa;
     --gpu: #c084fc;
     --gpu-memory: #f0abfc;
+    --disk: #cbd5e1;
+    --database: #818cf8;
     --read: #22d3ee;
     --write: #fb923c;
     --rx: #2dd4bf;
     --tx: #f472b6;
     --fps: #facc15;
-    --frame-avg: #818cf8;
     --frame-max: #f87171;
   }
 }

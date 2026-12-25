@@ -194,16 +194,28 @@ export interface Meter {
   readonly text: string;
 }
 
-/** The bars for a sysmond sample: CPU, memory, the GPU where the driver
- * counts it, and the data volume (or the root one). */
-export function meters(s: Sample): Meter[] {
-  const out: Meter[] = [{ label: "CPU", fraction: clamp(s.cpu.busy), text: pct(s.cpu.busy) }];
-  const m = s.memory;
-  out.push({ label: "Memory", fraction: clamp(m.total > 0 ? m.used / m.total : 0), text: `${gb(m.used)} / ${gb(m.total)}` });
-  if (typeof s.gpu?.busy === "number") out.push({ label: "GPU", fraction: clamp(s.gpu.busy), text: pct(s.gpu.busy) });
+/** The bars for a sysmond sample, a row at a time: CPU, with the GPU where the driver
+ * counts it; memory; how busy the disk and the database are; and how full the data
+ * volume (or the root one) is. Short ones share a row, so the widget keeps its height
+ * and doesn't grow over one placed below it. */
+export function meters(s: Sample): Meter[][] {
+  const share = (label: string, f: number): Meter => ({ label, fraction: clamp(f), text: pct(f) });
+  const space = (label: string, used: number, total: number): Meter => ({
+    label,
+    fraction: clamp(total > 0 ? used / total : 0),
+    text: `${gb(used)} / ${gb(total)}`,
+  });
+  const db = s.database;
   const vol = s.volumes.find((v) => v.mount === "/data") ?? s.volumes.find((v) => v.mount === "/");
-  if (vol && vol.total > 0) out.push({ label: "Disk", fraction: clamp(vol.used / vol.total), text: `${gb(vol.used)} / ${gb(vol.total)}` });
-  return out;
+  return [
+    [share("CPU", s.cpu.busy), ...(typeof s.gpu?.busy === "number" ? [share("GPU", s.gpu.busy)] : [])],
+    [space("Memory", s.memory.used, s.memory.total)],
+    [
+      share("Disk", Math.max(0, ...s.disks.map((d) => d.busy))),
+      db ? share("Database", db.busy) : { label: "Database", fraction: 0, text: "–" },
+    ],
+    ...(vol && vol.total > 0 ? [[space("Storage", vol.used, vol.total)]] : []),
+  ];
 }
 
 const clamp = (f: number) => Math.min(1, Math.max(0, Number.isFinite(f) ? f : 0));

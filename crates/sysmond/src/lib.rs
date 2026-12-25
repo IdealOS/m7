@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use bus_client::{Client, Incoming};
 use protocol::BusError;
+use protocol::db::{self, LoadResult};
 use protocol::sysmon::{INTERVAL_MS, Sample, SampleParams, method};
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
@@ -35,8 +36,13 @@ pub const FIRST_GAP: Duration = Duration::from_millis(300);
 /// sample is answered again instead.
 const FRESH: f64 = 0.5;
 
-/// Older than this, the last reading is too old to measure from.
-const STALE: f64 = 5.0;
+/// Older than this, the last reading is too old to measure from. Longer than the desktop
+/// widget waits between asking (5 s), so its rates cover all of the time and not the last
+/// [`FIRST_GAP`] of it, and each sample takes it one reading and not two.
+const STALE: f64 = 12.0;
+
+/// How long dbd has to say how busy it is before a sample goes without it.
+const DB_PATIENCE: Duration = Duration::from_millis(250);
 
 /// Error code: the device's counters can't be read (no `/proc`).
 pub const UNAVAILABLE: &str = "unavailable";
@@ -84,11 +90,20 @@ impl Monitor {
         self.source.read(self.now(), true)
     }
 
+    /// [`Source::read`], and what dbd says of itself (a pretend device has its own).
+    async fn read(&self, bus: &Client, processes: bool) -> Result<Reading, BusError> {
+        let unavailable = |e: String| BusError { code: UNAVAILABLE.into(), message: e };
+        let mut reading = self.source.read(self.now(), processes).map_err(unavailable)?;
+        if matches!(self.source, Source::Proc(_)) {
+            reading.database = database(bus).await;
+        }
+        Ok(reading)
+    }
+
     /// A sample with every process if `processes`: from the last reading to a new
     /// one, or the last sample again if it's only just been made.
-    pub async fn measure(&self, processes: bool) -> Result<Sample, BusError> {
+    pub async fn measure(&self, bus: &Client, processes: bool) -> Result<Sample, BusError> {
         let mut last = self.last.lock().await;
-        let unavailable = |e: String| BusError { code: UNAVAILABLE.into(), message: e };
         let usable = |l: &Last| processes <= l.reading.processes.is_some();
         if let Some(l) = last.as_ref().filter(|l| usable(l)) {
             let age = self.now() - l.reading.at;
@@ -101,12 +116,12 @@ impl Monitor {
         let base = match last.take().filter(|l| usable(l) && self.now() - l.reading.at < STALE) {
             Some(l) => l.reading,
             None => {
-                let first = self.source.read(self.now(), processes).map_err(unavailable)?;
+                let first = self.read(bus, processes).await?;
                 tokio::time::sleep(FIRST_GAP).await;
                 first
             }
         };
-        let reading = self.source.read(self.now(), processes).map_err(unavailable)?;
+        let reading = self.read(bus, processes).await?;
         let sample = reading::sample(&base, &reading);
         *last = Some(Last { reading, sample: Some(sample.clone()) });
         Ok(sample)
@@ -141,7 +156,7 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
                     continue;
                 };
                 tokio::time::sleep(Duration::from_millis(INTERVAL_MS)).await;
-                let Ok(full) = monitor.measure(processes).await else { continue };
+                let Ok(full) = monitor.measure(&bus, processes).await else { continue };
                 // A watcher whose stream fails (the app went away) is dropped.
                 let mut gone = Vec::new();
                 for w in watchers.lock().await.iter() {
@@ -180,11 +195,11 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
                     };
                     match (method.as_str(), stream) {
                         (method::SAMPLE, _) => {
-                            let answer = monitor.measure(params.processes > 0).await;
+                            let answer = monitor.measure(&bus, params.processes > 0).await;
                             let _ =
                                 bus.respond(id, answer.map(|s| to_value(&reading::view(&s, &params)))).await;
                         }
-                        (method::WATCH, true) => match monitor.measure(params.processes > 0).await {
+                        (method::WATCH, true) => match monitor.measure(&bus, params.processes > 0).await {
                             Ok(full) => {
                                 let _ = bus.stream(id, to_value(&reading::view(&full, &params))).await;
                                 watchers.lock().await.push(Watcher { id, params });
@@ -240,6 +255,12 @@ async fn follow_activity(
         }
     }
     followers.lock().expect("followers").remove(&id);
+}
+
+/// What dbd says it has done so far; None if it isn't there or doesn't answer in time.
+async fn database(bus: &Client) -> Option<LoadResult> {
+    let answer = bus.request_timeout(db::SERVICE, db::method::LOAD, Value::Null, DB_PATIENCE).await.ok()?;
+    serde_json::from_value(answer).ok()
 }
 
 fn parse(params: Value) -> Result<SampleParams, BusError> {

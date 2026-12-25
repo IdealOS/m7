@@ -62,10 +62,12 @@ use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 mod backgrounds;
 mod disk;
+mod load;
 mod readers;
 pub mod restore_points;
 use bus_client::service::{error, parse, to_value};
 use disk::now_ms;
+use load::Load;
 use readers::{Pool, Readers, Writes};
 use restore_points::RestorePoints;
 
@@ -320,6 +322,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         | method::SYNC_OUTGOING
         | method::SYNC_SENT
         | method::SYNC_IMPORT
+        | method::LOAD
         | method::CREATE_ALL => Err(denied(format!("only system services may {method}"))),
         other => Err(error(bus_code::BAD_REQUEST, format!("db has no method {other:?}"))),
     }
@@ -657,6 +660,11 @@ impl Jobs {
         self.queue.blocking_send((Instant::now(), job)).map_err(|_| Gone)
     }
 
+    /// How many jobs are waiting their turn.
+    fn waiting(&self) -> usize {
+        self.queue.max_capacity() - self.queue.capacity()
+    }
+
     fn count(&self, job: &Job) {
         if readers::is_write(job) {
             self.writes.sent();
@@ -756,11 +764,12 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
     });
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let writes = Arc::new(Writes::default());
+    let load = Arc::new(Load::default());
     let (queue_tx, queue) = mpsc::channel(256);
     let jobs = Jobs { queue: queue_tx, writes: writes.clone() };
     // Without them the store's thread reads too.
     let pool = db_file.and_then(|db| {
-        Pool::start(db, blobs.clone(), writes.clone())
+        Pool::start(db, blobs.clone(), writes.clone(), load.clone())
             .inspect_err(|e| log::error!("dbd: no connections for reads: {e}"))
             .ok()
     });
@@ -779,8 +788,9 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
         let points = points.clone();
         let readers = pool.as_ref().map(|p| p.readers.clone());
         let bodies = bodies.clone();
+        let load = load.clone();
         std::thread::spawn(move || {
-            work(Worker { store, points, blobs, readers, bodies }, queue, parts_tx, &flush, &writes);
+            work(Worker { store, points, blobs, readers, bodies }, queue, parts_tx, &flush, &writes, &load);
             writes.end();
         })
     };
@@ -978,6 +988,12 @@ pub async fn serve(bus: Client, mut store: Store, config: Config) -> Result<(), 
                     }
                 });
                 Job::GetBlob { hash, caller, reply }
+            }
+            // Here and not in a queue, so it's answered while they're held up.
+            (Incoming::Request { id, method, .. }, Caller::System(_)) if method == method::LOAD => {
+                let waiting = jobs.waiting() + pool.as_ref().map_or(0, Pool::waiting);
+                let _ = bus.respond(id, Ok(to_value(load.so_far(waiting)))).await;
+                continue;
             }
             // As the daily compaction: old deleted mail goes first, in batches.
             (Incoming::Request { id, method, params, .. }, caller @ Caller::System(_))
@@ -1668,6 +1684,7 @@ fn work(
     parts: Parts,
     flush: &Notify,
     writes: &Writes,
+    load: &Load,
 ) {
     let mut grants = Grants::new();
     // The app behind each of its live queries, and the query it asked for.
@@ -1684,6 +1701,8 @@ fn work(
     while let Some((sent, job)) = queue.blocking_recv() {
         let _slow = SlowJob::start(&job, sent);
         let _done = readers::is_write(&job).then(|| Done(writes));
+        load.count(&job);
+        let _working = load.store.work();
         match job {
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {

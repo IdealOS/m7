@@ -2,9 +2,10 @@
 //! documents over the bus, and each change is recorded under the caller's identity.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client};
-use protocol::db::{Doc, DocsResult, SERVICE, code};
+use protocol::db::{Doc, DocsResult, LoadResult, SERVICE, code};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
@@ -287,7 +288,6 @@ async fn live_queries_over_the_bus() {
 #[tokio::test]
 async fn a_lone_write_shows_at_once_and_a_burst_in_few_parts() {
     use protocol::db::WatchEvent;
-    use std::time::Instant;
     let s = Setup::start("lone-write").await;
     let (c, writer) = (s.client().await, s.client().await);
     let one = doc(call(&writer, "create", json!({"type": "Task", "data": {"n": 0}})).await.unwrap());
@@ -874,4 +874,51 @@ async fn bodies_move_in_the_background_and_back_and_the_file_can_be_compacted_af
         call(&c, "query", json!({"type": "Email", "where": {"date": {"$lt": 3}}, "fields": ["text"]}));
     assert_eq!(found.await.unwrap()["docs"].as_array().unwrap().len(), 3);
     assert!(call(&c, "bodies", json!({"apart": "yes"})).await.is_err());
+}
+
+/// `load` counts what's done, and is answered while a write holds up those behind it.
+#[tokio::test]
+async fn load_says_what_dbd_does_even_while_its_stuck() {
+    let s = Setup::start("load").await;
+    let c = s.client().await;
+    let load = async || -> LoadResult {
+        let asked = c.request_timeout(SERVICE, "load", Value::Null, Duration::from_secs(1)).await;
+        serde_json::from_value(asked.expect("answered at once")).unwrap()
+    };
+    let note = |n: i32| json!({"type": "Note", "data": {"n": n}});
+    let before = load().await;
+    for n in 0..3 {
+        call(&c, "create", note(n)).await.unwrap();
+    }
+    for _ in 0..5 {
+        call(&c, "query", json!({"type": "Note"})).await.unwrap();
+    }
+    let after = load().await;
+    assert_eq!((after.writes - before.writes, after.reads - before.reads), (3, 5));
+    assert!(after.store_busy_ms > before.store_busy_ms && after.readers_busy_ms > before.readers_busy_ms);
+    assert!(after.store_busy_ms - before.store_busy_ms <= after.up_ms - before.up_ms);
+
+    // Another connection takes the write lock, so the store's thread waits for it.
+    let other = rusqlite::Connection::open(&s.db).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let held: Vec<_> = (0..3)
+        .map(|n| {
+            let (c, note) = (c.clone(), note(n));
+            tokio::spawn(async move { call(&c, "create", note).await })
+        })
+        .collect();
+    let began = Instant::now();
+    let mut stuck = load().await;
+    while stuck.waiting < 2 && began.elapsed() < Duration::from_secs(3) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        stuck = load().await;
+    }
+    assert_eq!(stuck.waiting, 2, "behind the one that's stuck");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let later = load().await;
+    assert!(later.store_busy_ms - stuck.store_busy_ms >= 90.0, "what it's in the middle of counts");
+    other.execute_batch("ROLLBACK").unwrap();
+    for h in held {
+        h.await.unwrap().unwrap();
+    }
 }

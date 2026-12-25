@@ -24,10 +24,11 @@ use db::{Blobs, Store};
 use protocol::db::method;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use crate::load::Load;
 use crate::{Grants, Job, SlowJob, Worker, err};
 
 /// How many reads run at once.
-const READERS: usize = 2;
+pub(crate) const READERS: usize = 2;
 
 /// Reads waiting, past which requests are left on the bus.
 const WAITING: usize = 256;
@@ -148,6 +149,7 @@ pub(crate) struct Readers {
     path: PathBuf,
     blobs: Arc<Blobs>,
     writes: Arc<Writes>,
+    load: Arc<Load>,
     grants: Mutex<Arc<Grants>>,
     queue: Mutex<Queue>,
     came: Condvar,
@@ -193,6 +195,8 @@ impl Readers {
             let grants = lock(&self.grants).clone();
             let mut slot = lock(&self.slots[n]);
             let _slow = SlowJob::start(&read.job, read.came);
+            self.load.count(&read.job);
+            let _working = self.load.readers[n].work();
             self.answer(&mut slot, read.job, &grants);
             self.used.store(true, Ordering::SeqCst);
         }
@@ -277,12 +281,18 @@ pub(crate) struct Pool {
 
 impl Pool {
     /// Readers of the database at `path`; fails if it can't be opened again.
-    pub(crate) fn start(path: PathBuf, blobs: Arc<Blobs>, writes: Arc<Writes>) -> Result<Pool, String> {
+    pub(crate) fn start(
+        path: PathBuf,
+        blobs: Arc<Blobs>,
+        writes: Arc<Writes>,
+        load: Arc<Load>,
+    ) -> Result<Pool, String> {
         Store::open_reader(&path).map_err(|e| e.to_string())?;
         let readers = Arc::new(Readers {
             path,
             blobs,
             writes,
+            load,
             grants: Mutex::default(),
             queue: Mutex::default(),
             came: Condvar::new(),
@@ -308,6 +318,11 @@ impl Pool {
         lock(&r.queue).reads.push_back(Read { job, came, after, _room: room });
         // All: the one woken might be the one that leaves scans.
         r.came.notify_all();
+    }
+
+    /// How many reads are waiting their turn.
+    pub(crate) fn waiting(&self) -> usize {
+        lock(&self.readers.queue).reads.len()
     }
 
     /// Wait for the threads to answer what's waiting and end.
@@ -354,7 +369,7 @@ mod tests {
         let path = dir.join("idealos.db");
         let _store = Store::open(&path).unwrap();
         let blobs = Arc::new(Blobs::new(dir.join("blobs")).unwrap());
-        let pool = Pool::start(path, blobs, Arc::default()).unwrap();
+        let pool = Pool::start(path, blobs, Arc::default(), Arc::default()).unwrap();
         for _ in 0..2 {
             let (reply, answer) = tokio::sync::oneshot::channel();
             pool.send(Job::Call {

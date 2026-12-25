@@ -76,6 +76,9 @@ pub struct Sample {
     pub volumes: Vec<Volume>,
     /// Whole disks (not partitions), with what was read and written.
     pub disks: Vec<Disk>,
+    /// The database service, or null when it isn't answering (or has only just begun to).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Database>,
     /// Network interfaces other than loopback.
     pub net: Vec<NetInterface>,
     /// How many processes are running.
@@ -208,9 +211,39 @@ pub struct Disk {
     /// Bytes per second over the interval.
     pub read_rate: f64,
     pub write_rate: f64,
+    /// The share of the time (0 to 1) it had anything to do. An SD card does one thing
+    /// at a time, so near 1 it can't keep up; an SSD could still take more.
+    pub busy: f32,
+    /// How long a read or write took on average, its wait in the queue included, in ms;
+    /// 0 with none.
+    pub wait_ms: f32,
     /// Bytes since the device started.
     pub read_total: u64,
     pub written_total: u64,
+}
+
+/// How busy the database service (`dbd`) was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Database {
+    /// The larger of `store_busy` and `readers_busy`: near 1, requests wait.
+    pub busy: f32,
+    /// The share of the time (0 to 1) its one thread that writes was working. It also
+    /// refreshes live queries.
+    pub store_busy: f32,
+    /// The same for the threads that only read, taken together.
+    pub readers_busy: f32,
+    /// Requests answered a second.
+    pub reads: f64,
+    pub writes: f64,
+    /// Requests waiting their turn when it was asked.
+    pub waiting: u32,
+    /// Bytes per second it had read from and written to the disk; null where the kernel
+    /// doesn't count them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_rate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_rate: Option<f64>,
 }
 
 /// A network interface, such as `wlan0` or `eth0`.

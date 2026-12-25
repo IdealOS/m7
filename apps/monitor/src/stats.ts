@@ -1,7 +1,7 @@
 // What Activity Monitor shows, worked out from sysmond's samples: the histories
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
-import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
+import type { Activity, Database, Disk, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, daysFrom, timeText } from "../../../sdk/src/date.ts";
@@ -28,6 +28,11 @@ export interface Histories {
   gpuMemory: number[];
   /** The first GPU memory seen, and when (uptime, seconds), to say how it has grown. */
   gpuMemoryFrom: { at: number; bytes: number } | null;
+  /** How busy the disk was, and the database: fractions. The database's are 0 while it doesn't answer. */
+  disk: number[];
+  database: number[];
+  databaseReads: number[];
+  databaseWrites: number[];
   diskRead: number[];
   diskWrite: number[];
   netIn: number[];
@@ -42,6 +47,10 @@ export const emptyHistories = (): Histories => ({
   gpu: [],
   gpuMemory: [],
   gpuMemoryFrom: null,
+  disk: [],
+  database: [],
+  databaseReads: [],
+  databaseWrites: [],
   diskRead: [],
   diskWrite: [],
   netIn: [],
@@ -59,6 +68,11 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 /** Total read and write rates over every disk. */
 export function diskRates(s: Sample): { read: number; write: number } {
   return { read: sum(s.disks.map((d) => d.read_rate)), write: sum(s.disks.map((d) => d.write_rate)) };
+}
+
+/** The busiest disk's load: one that can't keep up holds things up however idle the others are. */
+export function diskLoad(s: Sample): Pick<Disk, "busy" | "wait_ms"> {
+  return s.disks.reduce<Pick<Disk, "busy" | "wait_ms">>((a, d) => (d.busy > a.busy ? d : a), { busy: 0, wait_ms: 0 });
 }
 
 /** Total receive and send rates over every interface. */
@@ -87,6 +101,10 @@ export function record(h: Histories, s: Sample): Histories {
     gpu: typeof busy === "number" ? pushed(h.gpu, busy) : [],
     gpuMemory: measured ? pushed(h.gpuMemory, held) : [],
     gpuMemoryFrom: measured ? (h.gpuMemoryFrom ?? { at: s.uptime_secs, bytes: held }) : null,
+    disk: pushed(h.disk, diskLoad(s).busy),
+    database: pushed(h.database, s.database?.busy ?? 0),
+    databaseReads: pushed(h.databaseReads, s.database?.readers_busy ?? 0),
+    databaseWrites: pushed(h.databaseWrites, s.database?.store_busy ?? 0),
     diskRead: pushed(h.diskRead, disk.read),
     diskWrite: pushed(h.diskWrite, disk.write),
     netIn: pushed(h.netIn, net.rx),
@@ -148,6 +166,30 @@ export function memoryHeadline(s: Sample): string {
 export function memoryDetail(s: Sample): string {
   const swap = s.memory.swap_total > 0 ? `swap ${bytes(s.memory.swap_used)} of ${bytes(s.memory.swap_total)}` : "no swap";
   return `${bytes(s.memory.cached)} cached · ${swap}`;
+}
+
+/** The disk tile's last line: how long each read or write took, its wait included. */
+export function diskDetail(s: Sample): string {
+  const { wait_ms } = diskLoad(s);
+  return wait_ms > 0 ? `${ms(wait_ms)} a request` : "Idle";
+}
+
+/** The database tile's headline: how busy it was, or plainly that it's stuck or gone. */
+export const databaseHeadline = (d: Database | null | undefined): string => (d ? percent(d.busy) : "Not answering");
+
+/** What the database has the disk do, and the requests held up, if any. */
+export function databaseDetail(d: Database | null | undefined): string {
+  if (!d) return "";
+  const parts = [];
+  if (typeof d.write_rate === "number") parts.push(`Writes ${rate(d.write_rate)} to disk`);
+  if (d.waiting > 0) parts.push(`${d.waiting} waiting`);
+  return parts.join(" · ");
+}
+
+/** A count a second: "0", "0.4", "41"; a dash when it isn't known. */
+export function perSecond(n: number | undefined): string {
+  if (n === undefined) return "–";
+  return n > 0 && n < 9.95 ? n.toFixed(1) : String(Math.round(n));
 }
 
 /** A GPU driver's name as people know the hardware. */
@@ -229,18 +271,17 @@ export const SMOOTH_FPS = 60;
 export const FRAME_BUDGET_MS = 1000 / SMOOTH_FPS;
 
 /** The compositor's last minute of frames, oldest first, one entry a second:
- * frames drawn, and the CPU time they took on average and at worst (ms). */
+ * frames drawn, and the CPU time the worst took (ms). */
 export interface FrameHistories {
   fps: number[];
-  avgMs: number[];
   maxMs: number[];
 }
 
-export const emptyFrameHistories = (): FrameHistories => ({ fps: [], avgMs: [], maxMs: [] });
+export const emptyFrameHistories = (): FrameHistories => ({ fps: [], maxMs: [] });
 
 /** The frame histories with the compositor's last second `f` added. */
 export function recordFrames(h: FrameHistories, f: FrameStats): FrameHistories {
-  return { fps: pushed(h.fps, f.fps), avgMs: pushed(h.avgMs, f.avg_ms), maxMs: pushed(h.maxMs, f.max_ms) };
+  return { fps: pushed(h.fps, f.fps), maxMs: pushed(h.maxMs, f.max_ms) };
 }
 
 /** Values scaled to 0..1 for a graph, against the largest of them, never less than `floor`. */
@@ -259,18 +300,6 @@ export function ms(v: number): string {
 export function fpsHeadline(f: FrameStats | null | undefined): string {
   if (!f) return "–";
   return f.fps > 0 ? `${f.fps} fps` : "Idle";
-}
-
-export function fpsDetail(f: FrameStats | null | undefined): string {
-  if (!f) return "";
-  if (f.fps === 0) return "Nothing on screen changed in the last second.";
-  return f.fps >= SMOOTH_FPS - 2 ? "Drawing every frame: something moves." : "Redrawn only when something changes.";
-}
-
-/** The frame-time tile's headline: the average, while anything was drawn. */
-export function frameTimeHeadline(f: FrameStats | null | undefined): string {
-  if (!f) return "–";
-  return f.fps > 0 ? ms(f.avg_ms) : "–";
 }
 
 /** What the frame times mean: CPU time, against the time a frame has. */

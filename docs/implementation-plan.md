@@ -623,6 +623,7 @@ An Activity Monitor: how busy the device is, updating about once a second. Apps 
 - [x] **Activity Monitor** (`apps/monitor`): CPU, per-core, memory, GPU, disk, network and storage tiles with a minute of history each, and a process list sorted by CPU, memory or GPU memory.
 - [x] A QEMU smoke check that sysmond answers.
 - [x] **GPU memory** (#191): each process's from DRM fdinfo (`drm-total-memory`, `drm-shared-memory`), the device's as an estimate between two bounds, the compositor's own count by kind, and CMA. A line a minute goes to the session's log; Activity Monitor has a column to sort by and a chart.
+- [x] **Disk and database load:** how busy the disk was and how long its requests took (`/proc/diskstats`), and how busy dbd was, from its `load` method. Activity Monitor has a tile for each, and the System Stats widget a bar.
 - [ ] Per-process GPU time, from DRM fdinfo (`drm-engine-render`) for processes holding the V3D render node.
 - [ ] Temperature and CPU frequency (`/sys/class/thermal`, cpufreq), worth showing on a Pi that throttles when hot.
 - [ ] Ending a process from the list, which needs a grant of its own and a confirmation.

@@ -1,8 +1,9 @@
 // Activity Monitor: how busy the device is, from sysmond, about once a second.
 //
 // Tiles along the top show CPU (all cores, then each), memory, the GPU, the
-// compositor's frame rate and frame time, disk and network throughput, and
-// storage, each with a minute of history drawn by the compositor's graph widget. Below, the busiest processes (or the largest, by
+// compositor's frames, how busy the disk and the database are, network throughput
+// and storage, each with a minute of history drawn by the compositor's graph
+// widget. Below, the busiest processes (or the largest, by
 // memory or GPU memory), with apps named by their id; or, on the Activity tab, the background
 // work services are doing for apps (imports, syncs, loading pictures), each with
 // its progress; or, on the Scheduled tab, the wakeups apps have set with schedd
@@ -49,13 +50,15 @@ import {
   bytes,
   cmaLine,
   cpuDetail,
+  databaseDetail,
+  databaseHeadline,
+  diskDetail,
+  diskLoad,
   diskRates,
   emptyFrameHistories,
   emptyHistories,
-  fpsDetail,
   fpsHeadline,
   frameTimeDetail,
-  frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
   gpuMemoryLine,
@@ -64,6 +67,7 @@ import {
   meterWidth,
   ms,
   netRates,
+  perSecond,
   percent,
   processCpu,
   processGpu,
@@ -278,36 +282,45 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
     }),
   );
 
-  const fpsTile = tile(
-    "Frame rate",
+  const framesTile = tile(
+    "Frames",
     () => fpsHeadline(frames()),
-    chart(() => scaledTo(frameHist().fps, SMOOTH_FPS), "$fps", 56),
-    detail(() => fpsDetail(frames())),
-  );
-
-  const frameTimeTile = tile(
-    "Frame time",
-    () => frameTimeHeadline(frames()),
-    chart(() => scaledTo(frameHist().avgMs, Math.max(FRAME_BUDGET_MS, ...frameHist().maxMs)), "$frame-avg", 26),
-    chart(() => scaledTo(frameHist().maxMs, Math.max(FRAME_BUDGET_MS, ...frameHist().avgMs)), "$frame-max", 26),
+    chart(() => scaledTo(frameHist().fps, SMOOTH_FPS), "$fps", 26),
+    chart(() => scaledTo(frameHist().maxMs, FRAME_BUDGET_MS), "$frame-max", 26),
     hstack(
       { gap: 12 },
-      detail(() => `Average ${frames() ? ms(frames()!.avg_ms) : "–"}`, "$frame-avg"),
+      detail(() => `Average ${frames() ? ms(frames()!.avg_ms) : "–"}`),
       detail(() => `Worst ${frames() ? ms(frames()!.max_ms) : "–"}`, "$frame-max"),
     ),
     detail(frameTimeDetail),
   );
 
+  // Half a tile's width: a graph and what it shows.
+  const half = (values: () => readonly number[], text: () => string, color: string): UiNode =>
+    vstack({ gap: 4, grow: 1, w: 0 }, chart(values, color, 26), detail(text, color));
+
   const diskTile = tile(
     "Disk",
-    () => rate(disk().read + disk().write),
-    chart(() => scaled(hist().diskRead, hist().diskWrite), "$read", 26),
-    chart(() => scaled(hist().diskWrite, hist().diskRead), "$write", 26),
+    () => (s() ? percent(diskLoad(s()!).busy) : "–"),
+    chart(() => hist().disk, "$disk", 26),
     hstack(
-      { gap: 12 },
-      detail(() => `Read ${rate(disk().read)}`, "$read"),
-      detail(() => `Write ${rate(disk().write)}`, "$write"),
+      { gap: 8 },
+      half(() => scaled(hist().diskRead, hist().diskWrite), () => `Read ${rate(disk().read)}`, "$read"),
+      half(() => scaled(hist().diskWrite, hist().diskRead), () => `Write ${rate(disk().write)}`, "$write"),
     ),
+    detail(() => (s() ? diskDetail(s()!) : "")),
+  );
+
+  const databaseTile = tile(
+    "Database",
+    () => (s() ? databaseHeadline(s()!.database) : "–"),
+    chart(() => hist().database, "$database", 26),
+    hstack(
+      { gap: 8 },
+      half(() => hist().databaseReads, () => `${perSecond(s()?.database?.reads)} reads/s`, "$read"),
+      half(() => hist().databaseWrites, () => `${perSecond(s()?.database?.writes)} writes/s`, "$write"),
+    ),
+    detail(() => databaseDetail(s()?.database)),
   );
 
   const netTile = tile(
@@ -455,11 +468,11 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
       cpuTile,
       memoryTile,
       gpuTile,
-      fpsTile,
+      framesTile,
       diskTile,
+      databaseTile,
       netTile,
       storageTile,
-      frameTimeTile,
     ),
     hstack(
       { gap: 4 },
