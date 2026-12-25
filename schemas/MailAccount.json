@@ -140,6 +140,10 @@
           "type": "string",
           "description": "Where the next incremental sync of contacts starts."
         },
+        "fields": {
+          "type": "string",
+          "description": "The fields of each contact it was read with: the token is only good for the same ones."
+        },
         "count": {
           "type": "integer",
           "description": "How many contacts there are."

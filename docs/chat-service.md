@@ -107,7 +107,7 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Reading and muting stay on the device. Its conversations are `readOnly`, and a message put in the outbox gets `sendError`, until the user turns on "Allow replies" in the Companion. Then they're `textOnly`.
 - A message in the outbox is handed to the Mac, which sends it through Messages and says what came of it once it has looked for it there. Nobody may get one twice, so the Mac never sends the same id again, and the device hands it over again after a lost connection. One the Mac says nothing of for 90 seconds gets `sendError`. Trying that again is still the same message. Only when the Mac has said that it failed, or that it can't tell, is trying again a new one.
 - At most 30 days of a conversation are kept, and 500 messages. A sign-in code is left out by the Mac, and so are the contents of attachments: only their names come.
-- The photo of a member, from the Mac's contacts, comes on its own, and is a small JPEG in `members[].photo`.
+- The photo of a member, from the Mac's contacts, comes on its own, and is a small JPEG in `members[].photo`. For someone without one there, Chat shows the photo of the `Contact` with their address or number, which maild fetches from Google.
 - What the Mac no longer shares is erased, with its history. So is everything of a Mac that's removed, or when it's turned off in Settings.
 - It takes nothing from the Mac for granted: it bounds every field, as the rules above say.
 

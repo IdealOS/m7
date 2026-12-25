@@ -33,9 +33,14 @@ fn now_ms() -> i64 {
 static FETCH: OnceLock<Arc<dyn Fetch + Send + Sync>> = OnceLock::new();
 
 /// Fetch pictures with `fetch` (net-fetch, normally). Without it, emails'
-/// pictures from the web are never fetched.
+/// pictures from the web and contacts' photos are never fetched.
 pub fn set_fetch(fetch: Arc<dyn Fetch + Send + Sync>) {
     let _ = FETCH.set(fetch);
+}
+
+/// What [`set_fetch`] gave.
+pub(crate) fn fetcher() -> Option<Arc<dyn Fetch + Send + Sync>> {
+    FETCH.get().cloned()
 }
 
 /// How many times a picture that couldn't be fetched now (no network, a busy
