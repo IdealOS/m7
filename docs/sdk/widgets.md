@@ -676,6 +676,7 @@ export default () =>
 | --- | --- | --- |
 | `control` | `ScrollControl` | Scrolls it from the app: see {@link scrollControl}. |
 | `place` | `Prop<string>` | A name for what it shows now, for a view that shows one thing after another (a browser's pages). When it changes, the view remembers how far the old one was scrolled, and goes to where the new one was left, or to its top if it hasn't shown it. Change it together with the content, from the same signal, so the place isn't cut to the old content's length. |
+| `onNearTop` | `() => void` | Less than a view's height is left above what shows: the time to add what comes before it (a conversation's older messages), after `control`'s `holdPlace`. Called as the view gets there, and again while it's still there each time its content's length changes, so do nothing when there's no more to add, or it's on its way. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |

@@ -1376,6 +1376,10 @@ impl Apps {
                 if let Some(v) = p.remove("scroll_to_y") {
                     p.insert("_scroll_y".into(), v);
                 }
+                // And to stay on what shows as content is added above it.
+                if let Some(v) = p.remove("scroll_hold") {
+                    p.insert("_scroll_hold".into(), v);
+                }
                 if p.contains_key("columns") {
                     p.insert("_widths".into(), Value::Null);
                 }
