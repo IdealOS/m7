@@ -7665,7 +7665,7 @@ dependencies = [
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=2cfc055b98f60cbe07c8bf7e1331194aa24d9815#2cfc055b98f60cbe07c8bf7e1331194aa24d9815"
+source = "git+https://github.com/IdealOS/simplehtml?rev=285c3546b4e85932e8eabb1efb03b1f0feb5c51a#285c3546b4e85932e8eabb1efb03b1f0feb5c51a"
 dependencies = [
  "html5ever",
  "rustc-hash 2.1.3",
@@ -7678,7 +7678,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=2cfc055b98f60cbe07c8bf7e1331194aa24d9815#2cfc055b98f60cbe07c8bf7e1331194aa24d9815"
+source = "git+https://github.com/IdealOS/simplehtml?rev=285c3546b4e85932e8eabb1efb03b1f0feb5c51a#285c3546b4e85932e8eabb1efb03b1f0feb5c51a"
 dependencies = [
  "simplehtml",
 ]
@@ -7686,7 +7686,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-paint"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=2cfc055b98f60cbe07c8bf7e1331194aa24d9815#2cfc055b98f60cbe07c8bf7e1331194aa24d9815"
+source = "git+https://github.com/IdealOS/simplehtml?rev=285c3546b4e85932e8eabb1efb03b1f0feb5c51a#285c3546b4e85932e8eabb1efb03b1f0feb5c51a"
 dependencies = [
  "cosmic-text",
  "png",
