@@ -91,7 +91,7 @@ signing key and the server's address. Sealing and the wire format are
   edits the text rather than replacing it, so that merges too.
 - **Trimming:** `osctl db trim` refuses a type that syncs. A change made on another
   device can't be merged once the history it was made to is gone.
-- **Lists of plain values** (tags): setting one edits the list that's there, with
+- **Lists of plain values** (tags), or of lists of them: setting one edits the list that's there, with
   the fewest items put in and taken out, so tags added and removed on two devices
   while apart all end up added and removed. Two devices that add the same tag leave
   it there twice, so whatever shows tags shows each once. A list that holds objects
