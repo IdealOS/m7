@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bus_client::{Client, Incoming, service::error};
-use chat_db::{ADA, GROUP, Mac, NOON, mac};
+use chat_db::{ADA, GROUP, Mac, NOON, mac, picture};
 use common::{BackupServer, TempDir, joined, temp};
 use computer_link::Identity;
 use rusqlite::params;
@@ -367,6 +367,28 @@ fn people_get_their_names_and_lose_them() {
     desk.mac.friends.answer(Access::Refused);
     until("her number", 5, || called() == (json!(ADA), json!(ADA)));
     assert_eq!(desk.device.texts(), ["one", "two"]);
+}
+
+#[test]
+fn people_get_their_pictures_and_lose_them() {
+    let desk = desk("device-photos");
+    desk.mac.friends.are(&[("Ada Example", "(555) 010-0001")]);
+    desk.mac.friends.picture("Ada Example", Some(picture(640, 90)));
+    desk.mac.friends.answer(Access::Allowed);
+    desk.shared(&[ADA]);
+    let photo = || desk.device.docs("Conversation", "remoteId")[0]["members"][0]["photo"]["$blob"].clone();
+    until("her picture", 10, || photo().is_string());
+    let first = photo();
+    desk.mac.friends.picture("Ada Example", Some(picture(640, 200)));
+    until("another one", 10, || photo().is_string() && photo() != first);
+    // What's new in the conversation leaves it there.
+    let second = photo();
+    desk.mac.say(1, 1, now(), "d", "three");
+    until("a new message", 10, || desk.device.texts() == ["one", "two", "three"]);
+    assert_eq!(photo(), second);
+    desk.mac.friends.picture("Ada Example", None);
+    until("none", 10, || photo().is_null());
+    assert_eq!(desk.device.docs("Conversation", "remoteId")[0]["members"][0]["name"], "Ada Example");
 }
 
 #[test]
