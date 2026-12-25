@@ -1,7 +1,11 @@
 // The game being played and the statistics, kept in the database: the game in
-// one CardGame document, rewritten after each change, and each game and
+// a CardGame document, rewritten after each change, and each game and
 // variant's statistics in a CardStats document. The window reads the signals
 // and sends actions to `dispatch`; the writes happen here, in order.
+//
+// The database keeps a document's whole history, and each save takes longer the
+// more there is. So each game, and one that's gone on with after Cards was closed,
+// is saved in a new document, and the one before it is erased.
 
 import { db, effect, signal } from "@idealos/sdk";
 
@@ -26,10 +30,12 @@ export interface Store {
 /** Load the saved game and statistics, and keep them saved from here on. */
 export async function openStore(): Promise<Store> {
   const [games, statDocs] = await Promise.all([
-    db.query({ type: CARD_GAME, limit: 1 }),
+    db.query({ type: CARD_GAME, orderBy: [["$updated", "desc"]], limit: 100 }),
     db.query({ type: CARD_STATS, limit: 1000 }),
   ]);
-  let gameId = games[0]?.id;
+  // The document of the game being played, once there is one, and those to erase then.
+  let current: { id: string; key: string } | null = null;
+  let old = games.map((d) => d.id);
   const loaded = games[0] ? restore(games[0].data, GAMES) : null;
   const [session, setSession] = signal<Session>(loaded ?? start(GAMES[0], newSeed()));
 
@@ -71,9 +77,18 @@ export async function openStore(): Promise<Store> {
     const text = JSON.stringify(data);
     if (text === last) return;
     last = text;
+    const key = `${keyOf(data)}/${data.seed}`;
     write(async () => {
-      if (gameId) await db.update(gameId, { ...data });
-      else gameId = (await db.put(CARD_GAME, { ...data })).id;
+      if (current?.key === key) await db.update(current.id, { ...data });
+      else {
+        const { id } = await db.put(CARD_GAME, { ...data });
+        if (current) old.push(current.id);
+        current = { id, key };
+      }
+      if (old.length === 0) return;
+      // The game is saved. If this fails, it's tried again after the next move.
+      const gone = await db.erase(old).catch(() => null);
+      if (gone) old = [];
     });
   });
 

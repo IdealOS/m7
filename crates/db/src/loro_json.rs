@@ -8,8 +8,9 @@
 //! Updates are JSON merge patches (RFC 7396): a key set to `null` is removed, an
 //! object merges into the object already there, and anything else replaces the old
 //! value. Only what changed is written, so an update logs a small Loro change. An
-//! array of plain values (tags, say) that takes the place of another edits the list
-//! that's there, so items added and removed apart merge too.
+//! array of plain values (tags, say), or of arrays of those (the moves of a game), that
+//! takes the place of another edits the list that's there, so items added and removed
+//! apart merge too.
 
 use loro::{
     Container, ExportMode, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions,
@@ -207,15 +208,49 @@ fn retext(text: &LoroText, s: &str) -> LoroResult<()> {
     }
 }
 
-/// Whether an array holds only plain values: no objects or arrays.
+/// Whether an array holds only plain values, no objects or arrays.
 fn is_plain(a: &[Value]) -> bool {
     a.iter().all(|v| !matches!(v, Value::Object(_) | Value::Array(_)))
 }
 
-/// Whether a list holds only plain values.
-fn holds_plain(list: &LoroList) -> bool {
-    use LoroValue::{Binary, Container, List, Map};
-    list.to_vec().iter().all(|v| !matches!(v, Container(_) | List(_) | Map(_) | Binary(_)))
+/// Whether an array holds only plain values and arrays of them.
+fn is_rows(a: &[Value]) -> bool {
+    a.iter().all(|v| match v {
+        Value::Array(row) => is_plain(row),
+        Value::Object(_) => false,
+        _ => true,
+    })
+}
+
+/// What a list holds, if that's only plain values and lists of them.
+fn rows(list: &LoroList) -> Option<Vec<LoroValue>> {
+    use LoroValue::{Binary, Container as Id, List, Map};
+    let plain = |v: &LoroValue| !matches!(v, Id(_) | List(_) | Map(_) | Binary(_));
+    (0..list.len())
+        .map(|i| match list.get(i)? {
+            ValueOrContainer::Value(v) => plain(&v).then_some(v),
+            ValueOrContainer::Container(Container::List(row)) => {
+                let row = row.to_vec();
+                row.iter().all(plain).then(|| LoroValue::from(row))
+            }
+            ValueOrContainer::Container(_) => None,
+        })
+        .collect()
+}
+
+/// `v`, a plain value or an array of them, as [`rows`] has it.
+fn row(v: &Value) -> LoroValue {
+    match v {
+        Value::Array(a) => LoroValue::from(a.iter().map(scalar).collect::<Vec<_>>()),
+        v => scalar(v),
+    }
+}
+
+/// Put `v`, a plain value or a list of them, into `list` at `at`.
+fn insert_row(list: &LoroList, at: usize, v: &LoroValue) -> LoroResult<()> {
+    let LoroValue::List(items) = v else { return list.insert(at, v.clone()) };
+    let row = list.insert_container(at, LoroList::new())?;
+    items.iter().try_for_each(|v| row.push(v.clone()))
 }
 
 /// Past this many pairs to compare, the smallest edit between two lists isn't worth
@@ -224,17 +259,20 @@ const MAX_PAIRS: usize = 1_000_000;
 
 /// Edit `list` to hold `want`, with the fewest items put in and taken out, so what
 /// another device adds or removes meanwhile stays added or removed. Two that each
-/// add the same item leave it there twice. Both hold only plain values.
-fn relist(list: &LoroList, want: &[Value]) -> LoroResult<()> {
-    let old = list.to_vec();
-    let new: Vec<LoroValue> = want.iter().map(scalar).collect();
+/// add the same item leave it there twice. Both hold only plain values and lists of them;
+/// `old` is what's in `list` ([`rows`]).
+///
+/// Written whole each time, a game's 100 moves made its history grow by all of them with
+/// each move, and as saving reads the history, a save took 2 to 3 s on the Pi (#1373).
+fn relist(list: &LoroList, old: &[LoroValue], want: &[Value]) -> LoroResult<()> {
+    let new: Vec<LoroValue> = want.iter().map(row).collect();
     let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
     let end = old[start..].iter().rev().zip(new[start..].iter().rev()).take_while(|(a, b)| a == b).count();
     let (old, new) = (&old[start..old.len() - end], &new[start..new.len() - end]);
     let (n, m) = (old.len(), new.len());
     if n.saturating_mul(m) > MAX_PAIRS {
         list.delete(start, n)?;
-        return new.iter().enumerate().try_for_each(|(i, v)| list.insert(start + i, v.clone()));
+        return new.iter().enumerate().try_for_each(|(i, v)| insert_row(list, start + i, v));
     }
     // How many items `old[i..]` and `new[j..]` can share, in order.
     let mut shared = vec![vec![0u32; m + 1]; n + 1];
@@ -256,7 +294,7 @@ fn relist(list: &LoroList, want: &[Value]) -> LoroResult<()> {
             list.delete(start + j, 1)?;
             i += 1;
         } else {
-            list.insert(start + j, new[j].clone())?;
+            insert_row(list, start + j, &new[j])?;
             j += 1;
         }
     }
@@ -276,9 +314,10 @@ pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> Lor
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(text, s)?,
             (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
-                if is_plain(a) && holds_plain(list) =>
+                if is_rows(a)
+                    && let Some(old) = rows(list) =>
             {
-                relist(list, a)?
+                relist(list, &old, a)?
             }
             _ => {
                 // Replace, unless it's already equal.
@@ -308,9 +347,10 @@ pub fn replace(map: &LoroMap, want: &Map<String, Value>, texts: &[String]) -> Lo
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(&text, s)?,
             (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
-                if is_plain(a) && holds_plain(&list) =>
+                if is_rows(a)
+                    && let Some(old) = rows(&list) =>
             {
-                relist(&list, a)?
+                relist(&list, &old, a)?
             }
             (_, current) if current.as_ref().map(to_json).as_ref() == Some(v) => {}
             (Value::String(s), _) if texts.contains(k) => new_text(map, k, s)?,
