@@ -76,6 +76,43 @@ describe("sharing messages", () => {
     expect(await screen.findByRole("dialog", { name: "Join your vault" })).toBeInTheDocument();
   });
 
+  it("lets a device send only once the user says so, and each device anew", async () => {
+    const { backend, user, main } = await open();
+    const workshop = { key: "b2", name: "Workshop" };
+    await user.click(main.getByRole("switch"));
+    expect(main.queryByRole("switch", { name: "Allow replies" })).not.toBeInTheDocument();
+    await user.click(await main.findByRole("radio", { name: "Kitchen" }));
+    const replies = () => main.getByRole("switch", { name: "Allow replies" });
+    expect(replies()).not.toBeChecked();
+    expect(main.getByText(/^Apps on Kitchen .* can then text people as you\.$/)).toBeInTheDocument();
+    await user.click(replies());
+    expect(replies()).toBeChecked();
+    expect((await backend.messageSharing())?.sending).toBe("allowed");
+    expect(main.queryByRole("alert")).not.toBeInTheDocument();
+    await act(async () => backend.messagesAre({ found: [KITCHEN, workshop] }));
+    await user.click(main.getByRole("radio", { name: "Workshop" }));
+    expect(replies()).not.toBeChecked();
+    await user.click(replies());
+    await user.click(main.getByRole("switch", { name: "Share messages from this Mac" }));
+    await user.click(main.getByRole("switch", { name: "Share messages from this Mac" }));
+    expect(replies()).not.toBeChecked();
+  });
+
+  it("says so when macOS doesn't let it send", async () => {
+    const { backend, user, main } = await open();
+    const ask = vi.spyOn(backend, "askToSend");
+    backend.messagesAre({ on: true, device: KITCHEN, sending: "refused" });
+    await user.click(await main.findByRole("switch", { name: "Allow replies" }));
+    expect(await main.findByRole("alert")).toHaveTextContent("then Automation, switch on Messages");
+    await user.click(main.getByRole("button", { name: "Open System Settings…" }));
+    expect(ask).toHaveBeenCalledOnce();
+    await act(async () => backend.messagesAre({ sending: "unasked" }));
+    await user.click(main.getByRole("button", { name: "Allow in macOS…" }));
+    expect(ask).toHaveBeenCalledTimes(2);
+    await act(async () => backend.messagesAre({ sending: "unknown" }));
+    expect(main.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("says which device still has some once it's off", async () => {
     const { backend, main } = await open();
     await act(async () => backend.messagesAre({ holding: ["Kitchen"] }));

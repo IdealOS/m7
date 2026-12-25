@@ -303,6 +303,7 @@ mod sharing {
             access: Access::Unknown,
             contacts: contacts::Access::Unasked,
             device: None,
+            replies: false,
             conversations: Vec::new(),
         };
         assert_eq!(sharing.status(), off);
@@ -520,4 +521,35 @@ mod sharing {
         std::fs::write(mac.dir.0.join("messages.json"), "{\"on\": true, \"chosen\"").unwrap();
         assert!(!open(&mac).status().on);
     }
+}
+
+#[test]
+fn a_message_that_was_sent_is_found_among_the_new_rows() {
+    let mac = mac();
+    let open = || Messages::open(&mac.path).unwrap();
+    assert_eq!(open().newest_row().unwrap(), 0);
+    mac.say(1, 0, 0, "old", "hi");
+    mac.say(2, 1, 10, "b", "by SMS");
+    assert_eq!(open().newest_chat(ADA).unwrap().as_deref(), Some("SMS;-;+15550100001"));
+    assert_eq!(open().newest_chat(GROUP).unwrap().as_deref(), Some(GROUP));
+    assert_eq!(open().newest_chat("nobody").unwrap(), None);
+    let after = open().newest_row().unwrap();
+    let found = |text: &str| open().sent_after(after, ADA, text).unwrap();
+    assert!(found("hi").is_empty(), "it's from before");
+    mac.say(1, 1, 20, "hers", "hi");
+    mac.say(3, 0, 21, "elsewhere", "hi");
+    mac.react(1, 0, 22, "hers", 2001, None);
+    assert!(found("hi").is_empty() && found("Loved “something”").is_empty());
+    mac.say(1, 0, 23, "x", "hi");
+    mac.say(2, 0, 24, "y", "hi");
+    assert_eq!(found(" hi\n"), ["x", "y"], "in either of the person's chats");
+    // An accent as a character of its own, and a line's end as scripts write it.
+    mac.say(1, 0, 25, "z", "cafe\u{301}\rnow");
+    assert_eq!(found("café\nnow"), ["z"]);
+    mac.say(1, 0, 26, "archived", "");
+    let archive = include_bytes!("../src/messages/short.typedstream").as_slice();
+    mac.set("archived", "attributedBody = ?2", archive);
+    let read = mac.read(&[ADA], ALL);
+    let text = &read.iter().find(|m| m.id == "archived").unwrap().text;
+    assert_eq!(found(text), ["archived"]);
 }

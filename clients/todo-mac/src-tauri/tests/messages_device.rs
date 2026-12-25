@@ -243,7 +243,8 @@ fn desk(name: &str) -> Desk {
     let nearby = near.clone();
     let find = Box::new(move || nearby.lock().unwrap().clone());
     let sharing = Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0);
-    let relay = Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {});
+    let relay =
+        Relay::start(core.clone(), sharing, Arc::new(mac.texter.clone()), find, "Test Mac".into(), || {});
     Desk { relay, device, mac, _core: core, _near: near, _dir: dir }
 }
 
