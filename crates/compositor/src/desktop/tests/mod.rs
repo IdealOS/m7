@@ -21,6 +21,7 @@ mod edit_menu;
 mod effects;
 mod exports;
 mod floating;
+mod fullscreen;
 mod holds;
 mod html;
 mod images;

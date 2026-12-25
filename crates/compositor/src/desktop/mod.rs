@@ -71,6 +71,7 @@ mod find;
 mod floating;
 mod focus;
 mod frames;
+mod fullscreen;
 mod holds;
 mod html;
 mod images;
@@ -1095,6 +1096,10 @@ pub struct Desktop {
     background_on_plane: Option<f32>,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
+    /// The window that fills the screen, if one does.
+    full_screen: Option<fullscreen::FullScreen>,
+    /// The window the user's last key or press was meant for, and when.
+    asked_of: Option<(NodeId, Instant)>,
     pending: HashMap<u64, Pending>,
     /// The selected text being said aloud (see `speaking`).
     speaking: Option<speaking::Speaking>,
@@ -1377,6 +1382,8 @@ impl Desktop {
             background_pixels: 0.0,
             menu: None,
             switcher_until: None,
+            full_screen: None,
+            asked_of: None,
             pending: HashMap::new(),
             speaking: None,
             asked_page: None,
@@ -1708,6 +1715,9 @@ impl Desktop {
     pub fn set_screen(&mut self, w: f32, h: f32) {
         self.seat.set_bounds(w, h);
         self.apps.set_work_area(0.0, BAR_HEIGHT, w, h - BAR_HEIGHT);
+        for reply in self.apps.refill_screen(&mut self.scene, (w, h)) {
+            self.send(Some(reply));
+        }
         shell::install(&mut self.scene, w, self.workspace);
         let clock = shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
         shell::set_clock(&mut self.scene, &clock);
@@ -1724,6 +1734,7 @@ impl Desktop {
     }
 
     fn drain(&mut self) -> Vec<Out> {
+        self.check_full_screen();
         self.end_lapsed_holds();
         self.end_lapsed_pan();
         if self.sharing.take_changed() {

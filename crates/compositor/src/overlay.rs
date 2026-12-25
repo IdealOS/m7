@@ -58,6 +58,39 @@ pub fn take(
     Some(placement)
 }
 
+/// Whether all `list` draws on a `screen` of logical pixels, besides video frames, is
+/// black: with a video on its plane, the display then needs nothing else to show, as
+/// it shows black where there's no plane.
+pub fn only_black(list: &DrawList, screen: (f32, f32)) -> bool {
+    let screen = Rect { x: 0.0, y: 0.0, w: screen.0, h: screen.1 };
+    let mut black = false;
+    for layer in &list.layers {
+        let moved = layer.effect.is_some() || layer.transform.is_some();
+        let seen = |r: Rect, clip: Rect| moved || !r.intersect(&clip).intersect(&screen).is_empty();
+        for q in layer.quads.iter().filter(|q| seen(q.rect, q.clip)) {
+            let plain = !moved && q.gradient.is_none() && q.border_gradient.is_none() && q.inset.is_none();
+            let clear = plain && q.color.0[3] == 0 && (q.border_width <= 0.0 || q.border_color.0[3] == 0);
+            if clear {
+                continue;
+            }
+            let square = q.radius <= 0.0 && q.corners.is_none() && q.border_width <= 0.0 && q.blur <= 0.0;
+            if !(plain && square && q.color.0 == [0, 0, 0, 255]) {
+                black = false;
+            } else if q.rect.intersect(&q.clip).intersect(&screen) == screen {
+                black = true;
+            }
+        }
+        let is_video = |i: &ImageItem| i.shared.as_ref().is_some_and(|b| b.format.colour().is_some());
+        if layer.images.iter().any(|i| seen(i.rect, i.clip) && !is_video(i))
+            || layer.texts.iter().any(|t| seen(t.rect, t.clip))
+            || layer.paths.iter().any(|p| seen(p.rect, p.clip))
+        {
+            black = false;
+        }
+    }
+    black
+}
+
 /// Where `item` goes on the plane, if it's a video frame a plane can show as it's
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
@@ -365,6 +398,49 @@ mod tests {
             zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
+    }
+
+    /// A film over a black window that fills the screen, the desktop under it.
+    fn full_screen() -> DrawList {
+        let black = |r| QuadItem { color: Rgba([0, 0, 0, 255]), ..quad(r) };
+        let screen = rect(0.0, 0.0, 3440.0, 1440.0);
+        let back = Layer { key: (1, 0), quads: vec![quad(screen)], ..Default::default() };
+        let window = Layer {
+            key: (2, 0),
+            // Its frame reaches past the screen, its title bar off it.
+            quads: vec![
+                quad(rect(-1.0, -36.0, 3442.0, 1477.0)),
+                quad(rect(0.0, -35.0, 3440.0, 35.0)),
+                black(screen),
+            ],
+            texts: vec![text(rect(100.0, -30.0, 200.0, 20.0))],
+            images: vec![video(rect(107.0, 0.0, 3226.0, 1440.0))],
+            ..Default::default()
+        };
+        DrawList { layers: vec![back, window], ..Default::default() }
+    }
+
+    #[test]
+    fn a_film_alone_on_black_needs_nothing_else() {
+        let screen = (3440.0, 1440.0);
+        assert!(only_black(&full_screen(), screen));
+        assert!(!only_black(&desktop(), screen), "a desktop round it");
+
+        let with = |change: &dyn Fn(&mut DrawList)| {
+            let mut list = full_screen();
+            change(&mut list);
+            only_black(&list, screen)
+        };
+        let over = |l: Layer| move |list: &mut DrawList| list.layers.push(l.clone());
+        let bar = rect(0.0, 1392.0, 3440.0, 48.0);
+        assert!(!with(&over(Layer { quads: vec![quad(bar)], ..Default::default() })), "controls");
+        assert!(!with(&over(Layer { texts: vec![text(bar)], ..Default::default() })), "text");
+        assert!(!with(&|l| l.layers[1].quads[2].color = Rgba([0, 0, 0, 250])), "not quite black");
+        assert!(!with(&|l| l.layers[1].quads[2].radius = 8.0), "its corners show what's under it");
+        assert!(!with(&|l| l.layers[1].quads[2].rect.w -= 1.0), "nor all of the screen");
+        assert!(!with(&|l| l.layers[1].images[0].shared = None), "a picture isn't a video");
+        let clear = QuadItem { color: Rgba([255, 255, 255, 0]), ..quad(bar) };
+        assert!(with(&over(Layer { quads: vec![clear], ..Default::default() })), "nothing to see");
     }
 
     #[test]

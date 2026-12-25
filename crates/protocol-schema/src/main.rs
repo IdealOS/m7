@@ -25,6 +25,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::RaiseWindowParams>();
     g.subschema_for::<protocol::scene::RaiseAppParams>();
     g.subschema_for::<protocol::scene::KeepWindowParams>();
+    g.subschema_for::<protocol::scene::FullScreenParams>();
+    g.subschema_for::<protocol::scene::FullScreenResult>();
     g.subschema_for::<protocol::scene::RaiseWindowResult>();
     g.subschema_for::<protocol::scene::ExportCanvasParams>();
     g.subschema_for::<protocol::scene::ExportCanvasResult>();

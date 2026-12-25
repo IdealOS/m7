@@ -117,8 +117,18 @@ pub enum Room {
     AsItIs,
     /// The background drawn into the frame, which leaves one plane more of the clock.
     BackgroundInFrame,
+    /// The video alone, with no plane of the desktop's: all else is black
+    /// ([`crate::overlay::only_black`]).
+    Alone,
     /// Not at all: the video is drawn on the GPU.
     Not,
+}
+
+/// Whether there's room for `video` with nothing else shown but black. `on`: it's on
+/// its plane already.
+pub fn room_alone(timing: Timing, video: Shown, limit_hz: Option<f64>, on: bool) -> (Room, Load) {
+    let load = Load::of(timing, &[video], limit_hz);
+    (if load.fits(on) { Room::Alone } else { Room::Not }, load)
 }
 
 /// The room there is for `video` over a desktop of a frame and a background, each a
@@ -198,6 +208,20 @@ mod tests {
         for now in [Room::Not, Room::BackgroundInFrame, Room::AsItIs] {
             assert_eq!(room_for((3840, 1714), (1100, 491), now), Room::Not);
         }
+    }
+
+    #[test]
+    fn a_4k_film_alone_on_the_screen_has_room_to_spare() {
+        let film = Shown { src: (3840, 1714), dest: (3226, 1440), video: true };
+        let (alone, load) = room_alone(WIDE, film, None, false);
+        assert_eq!(alone, Room::Alone);
+        assert!((200e6..215e6).contains(&load.needs_hz), "{load}");
+        // Its controls come over it: the frame comes back, and it stays on its plane.
+        let desktop = Shown::rgb((3440, 1440), (3440, 1440));
+        assert_eq!(room(WIDE, desktop, false, film, None, Room::Alone).0, Room::AsItIs);
+        // Alone, but small: too much even so, as three of its lines are read for one.
+        let small = Shown { dest: (900, 402), ..film };
+        assert_eq!(room_alone(WIDE, small, Some(250e6), false).0, Room::Not);
     }
 
     #[test]

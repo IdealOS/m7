@@ -55,6 +55,7 @@ impl Desktop {
         self.report_windows(now);
         self.settle_zooms(now);
         self.sharpen_zooms(now);
+        self.rest_pointer(now);
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -182,6 +183,7 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        let wake = self.pointer_rests_at(now).map_or(wake, |t| t.min(wake));
         let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
         let wake = self.idle_images_due().map_or(wake, |t| t.min(wake));
         let wake = self.returning.next_report().map_or(wake, |t| t.min(wake));

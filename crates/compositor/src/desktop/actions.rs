@@ -285,6 +285,11 @@ impl Desktop {
         use Standard::*;
         let next = self.workspace % WORKSPACES + 1;
         let previous = if self.workspace > 1 { self.workspace - 1 } else { WORKSPACES };
+        // A window that fills the screen goes back first; that's all maximizing it does.
+        let places = matches!(action, MaximizeWindow | MinimizeWindow | TileLeft | TileRight | CenterWindow);
+        if places && self.leave_full_screen() && action == MaximizeWindow {
+            return Acted::by(By::System);
+        }
         match action {
             NextWindow => return self.cycle_windows(WindowManager::raise_next),
             PreviousWindow => return self.cycle_windows(WindowManager::raise_previous),

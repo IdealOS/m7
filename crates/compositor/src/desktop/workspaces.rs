@@ -230,7 +230,11 @@ impl Desktop {
     }
 
     /// Change app window `window`'s place and size with `change`, zooming.
-    fn zoom_to(&mut self, window: u64, change: impl FnOnce(&mut Apps, &mut Scene) -> Option<Reply>) {
+    pub(super) fn zoom_to(
+        &mut self,
+        window: u64,
+        change: impl FnOnce(&mut Apps, &mut Scene) -> Option<Reply>,
+    ) {
         let Some(frame) = self.apps.frame_of(window) else { return };
         let before = self.scene.local_rect(frame);
         let snapshot = self.scene.snapshot(frame);

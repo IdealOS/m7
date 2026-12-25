@@ -72,6 +72,7 @@ impl Desktop {
         if matches!(input, Input::Key { .. } | Input::Button { pressed: true }) {
             self.last_asked = Some(Instant::now());
         }
+        self.note_asked(&input);
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
@@ -813,7 +814,7 @@ impl Desktop {
     }
 
     pub fn cursor_shape(&self) -> Shape {
-        if self.pointer_away {
+        if self.pointer_away || self.pointer_resting() {
             return Shape::Away;
         }
         match &self.drag {
@@ -953,7 +954,11 @@ impl Desktop {
                 continue;
             }
             let win = self.apps.window_of(frame)?;
-            if self.apps.is_maximized(win) || self.apps.is_floating(frame) || self.apps.is_widget(frame) {
+            if self.apps.is_maximized(win)
+                || self.apps.fills_screen(win)
+                || self.apps.is_floating(frame)
+                || self.apps.is_widget(frame)
+            {
                 return None;
             }
             // Distances inside the frame from each edge (negative: outside it).

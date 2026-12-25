@@ -12,6 +12,10 @@ impl Desktop {
         if self.captured(&chord) {
             return Effect::default();
         }
+        // Before anything of an app's has a say.
+        if self.escape_full_screen(key) {
+            return Effect::default();
+        }
         let cancel = self.global_action(&chord) == Some(Standard::Cancel.into());
         // What's half done is cancelled first, and nothing else hears the key.
         if cancel && self.cancel_pending() {
