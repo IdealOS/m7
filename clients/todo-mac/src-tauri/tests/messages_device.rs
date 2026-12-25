@@ -20,6 +20,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use todo_mac::control::{Device as Known, Near};
 use todo_mac::core::Core;
+use todo_mac::messages::contacts::Access;
 use todo_mac::messages::link::{Relay, Stage};
 use todo_mac::messages::share::{Change, Sharing};
 
@@ -241,7 +242,7 @@ fn desk(name: &str) -> Desk {
     let near = Arc::new(Mutex::new(vec![device.near.clone()]));
     let nearby = near.clone();
     let find = Box::new(move || nearby.lock().unwrap().clone());
-    let sharing = Sharing::open(Some(mac.path.clone()), &mac.dir.0);
+    let sharing = Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0);
     let relay = Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {});
     Desk { relay, device, mac, _core: core, _near: near, _dir: dir }
 }
@@ -344,6 +345,23 @@ fn each_kind_of_change_arrives() {
     desk.mac.say(1, 1, t - 1, "e", "Your verification code is 482913");
     until("a login code", 5, || desk.device.message("e")["kind"] == "notice");
     assert!(!desk.device.message("e").to_string().contains("482913"));
+}
+
+#[test]
+fn people_get_their_names_and_lose_them() {
+    let desk = desk("device-names");
+    desk.mac.friends.are(&[("Ada Example", "(555) 010-0001")]);
+    desk.shared(&[ADA]);
+    let called = || {
+        let sender = desk.device.message("a")["sender"]["name"].clone();
+        (desk.device.docs("Conversation", "remoteId")[0]["name"].clone(), sender)
+    };
+    assert_eq!(called(), (json!(ADA), json!(ADA)));
+    desk.relay.ask_for_names();
+    until("her name", 5, || called() == (json!("Ada Example"), json!("Ada Example")));
+    desk.mac.friends.answer(Access::Refused);
+    until("her number", 5, || called() == (json!(ADA), json!(ADA)));
+    assert_eq!(desk.device.texts(), ["one", "two"]);
 }
 
 #[test]

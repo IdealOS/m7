@@ -8,12 +8,24 @@ import { conversationNote, conversationTitle, matching } from "./messageSharing.
 
 const NOW = new Date(2026, 11, 24, 12).getTime();
 const person = (id: string, more: Partial<Conversation> = {}): Conversation => ({
-  ...{ id, name: null, group: false, people: [id], service: "iMessage", last: NOW - 60_000, shared: false },
+  ...{
+    id,
+    name: null,
+    group: false,
+    people: [{ address: id }],
+    service: "iMessage",
+    last: NOW - 60_000,
+    shared: false,
+  },
   ...more,
 });
 const KITCHEN = { key: "a1", name: "Kitchen" };
 const ADA = person("+15550100001");
-const CLIMBING = person("g1", { group: true, name: "Climbing", people: [ADA.id, "ben@example.com"] });
+const CLIMBING = person("g1", {
+  group: true,
+  name: "Climbing",
+  people: [...ADA.people, { address: "ben@example.com" }],
+});
 
 async function open(conversations = [ADA, CLIMBING]) {
   const backend = memoryBackend([], () => NOW, {}, [KITCHEN]);
@@ -95,6 +107,38 @@ describe("sharing messages", () => {
     expect(main.getByText("None match.")).toBeInTheDocument();
   });
 
+  it("shows and finds people by name once Contacts is allowed", async () => {
+    const [ada, ben] = [
+      { address: ADA.id, name: "Ada Example" },
+      { address: "ben@example.com", name: "Ben Sample" },
+    ];
+    const { backend, user, main } = await open([
+      { ...ADA, people: [ada] },
+      { ...CLIMBING, people: [ada, ben] },
+    ]);
+    backend.messagesAre({ contacts: "unasked" });
+    const ask = vi.spyOn(backend, "askForNames");
+    await user.click(main.getByRole("switch"));
+    expect(await main.findByRole("switch", { name: /^\+15550100001/ })).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+    await user.click(main.getByRole("button", { name: "Show names from Contacts…" }));
+    expect(ask).toHaveBeenCalledOnce();
+    expect(await main.findByRole("switch", { name: /^Ada Example.*\+15550100001 · iMessage/ })).toBeInTheDocument();
+    expect(main.queryByRole("button", { name: /Contacts/ })).toBeNull();
+    await user.type(main.getByRole("searchbox"), "ben sam");
+    expect(main.getByRole("switch", { name: /^Climbing.*Group: Ada Example, Ben Sample/ })).toBeInTheDocument();
+    expect(main.queryByRole("switch", { name: /^Ada/ })).toBeNull();
+  });
+
+  it("goes by numbers if Contacts is refused", async () => {
+    const { backend, user, main } = await open();
+    backend.messagesAre({ contacts: "refused" });
+    await user.click(main.getByRole("switch"));
+    expect(await main.findByText(/People go by their numbers\./)).toBeInTheDocument();
+    expect(main.queryByRole("button", { name: /Contacts/ })).toBeNull();
+    expect(main.getByRole("switch", { name: /^\+15550100001/ })).toBeInTheDocument();
+  });
+
   it("says so when a choice couldn't be saved", async () => {
     const { backend, user, main } = await open();
     vi.spyOn(backend, "setMessageSharing").mockRejectedValue("The disk is full");
@@ -117,7 +161,7 @@ describe("what conversations are called", () => {
     expect([conversationTitle(ADA), conversationNote(ADA)]).toEqual(["+15550100001", "iMessage"]);
     expect(conversationTitle(CLIMBING)).toBe("Climbing");
     expect(conversationNote(CLIMBING)).toBe("Group: +15550100001, ben@example.com");
-    const group = person("g2", { group: true, people: ["a", "b", "c", "d", "e"] });
+    const group = person("g2", { group: true, people: ["a", "b", "c", "d", "e"].map((address) => ({ address })) });
     expect([conversationTitle(group), conversationNote(group)]).toEqual(["a, b, c and 2 more", "Group of 6"]);
     expect(conversationTitle(person("g3", { group: true, people: [] }))).toBe("Group");
   });

@@ -17,11 +17,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use computer_link::client::{Listener, Speaker, connect};
 use computer_link::messages::{
-    Change as Said, Conversation, DAYS, MAX_MESSAGES, OFF, Person, Reply, Request, VERSION, batches,
+    Change as Said, Conversation, DAYS, MAX_MESSAGES, OFF, Reply, Request, VERSION, batches,
 };
 use computer_link::{PING_EVERY, SILENCE};
 use serde::Serialize;
 
+use super::contacts::Names;
 use super::passed::{Now, Passed};
 use super::share::{self, Change, Sharing, SharingStatus};
 use super::{Error, Messages, Window};
@@ -166,6 +167,12 @@ impl Relay {
         self.inner.sharing.set(change)?;
         self.inner.turn(false);
         Ok(())
+    }
+
+    /// Have macOS ask the user for the names in their contacts.
+    pub fn ask_for_names(&self) {
+        let inner = self.inner.clone();
+        self.inner.sharing.ask_for_names(Box::new(move || (inner.tell)()));
     }
 
     /// End, without forgetting what was chosen.
@@ -493,14 +500,16 @@ impl Inner {
 
         let mut told: Option<BTreeSet<String>> = None;
         let mut version = None;
+        let mut named = Arc::default();
         let (mut looked, mut pinged, mut sought) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             let shared = self.sharing.chosen();
             // Asked before reading, so that what's written meanwhile is read the next time.
             let newest = Some(messages.version()?);
+            let names = self.sharing.names();
             let listed = told.as_ref() != Some(&shared);
-            if listed || newest != version || looked.elapsed() > GROWN_OLD {
-                let now = Now::new(shared.clone(), recent(messages, &shared)?);
+            if listed || newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD {
+                let now = Now::new(shared.clone(), recent(messages, &names, &shared)?);
                 let lacks = locked(&self.passed).get(&to.key).map(|p| p.lacks(&now)).unwrap_or_default();
                 let mut all = batches(lacks);
                 if listed && all.is_empty() {
@@ -534,7 +543,8 @@ impl Inner {
                         return self.leave(&to.key, line);
                     }
                 }
-                (told, version, looked, pinged) = (Some(shared), newest, Instant::now(), Instant::now());
+                (told, version, named) = (Some(shared), newest, names);
+                (looked, pinged) = (Instant::now(), Instant::now());
             }
             self.stand(Stage::Ready, None);
             *pause = AGAIN;
@@ -561,7 +571,7 @@ impl Inner {
 }
 
 /// All that's shared: each conversation, then their recent messages.
-fn recent(messages: &Messages, shared: &BTreeSet<String>) -> super::Result<Vec<Said>> {
+fn recent(messages: &Messages, names: &Names, shared: &BTreeSet<String>) -> super::Result<Vec<Said>> {
     let ids: Vec<String> = shared.iter().cloned().collect();
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -569,14 +579,14 @@ fn recent(messages: &Messages, shared: &BTreeSet<String>) -> super::Result<Vec<S
     let read = messages.read_until(&ids)?;
     let conversations = messages.conversations(usize::MAX)?.into_iter().filter(|c| shared.contains(&c.id));
     let mut all: Vec<Said> = conversations
-        .map(|c| {
-            let people = c.people.into_iter().map(|address| Person { address, name: None }).collect();
+        .map(|mut c| {
+            names.fill(&mut c.people);
             let read = read.get(&c.id).copied().unwrap_or(0);
             Said::Conversation(Conversation {
                 id: c.id,
                 name: c.name,
                 group: c.group,
-                people,
+                people: c.people,
                 service: c.service,
                 read,
             })

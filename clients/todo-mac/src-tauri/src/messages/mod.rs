@@ -16,11 +16,12 @@
 //! - What looks like a one-time login code is left out: that there was one is all that's
 //!   said ([`Kind::Code`]).
 
-pub mod text;
-
+pub mod address_book;
+pub mod contacts;
 pub mod link;
 mod passed;
 pub mod share;
+pub mod text;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
-pub use computer_link::messages::{File, Kind, Message, Reaction};
+pub use computer_link::messages::{File, Kind, Message, Person, Reaction};
 
 /// The most time between the two rows of a text to oneself.
 const TWIN_MS: i64 = 60_000;
@@ -82,8 +83,8 @@ pub struct Conversation {
     /// What the group is called, if it's been given a name.
     pub name: Option<String>,
     pub group: bool,
-    /// The numbers and addresses of the others in it.
-    pub people: Vec<String>,
+    /// The others in it. The database has no names for them: [`contacts`] does.
+    pub people: Vec<Person>,
     /// `iMessage`, `SMS` or `RCS`: what it used last.
     pub service: String,
     /// When its last message was sent, in ms since the Unix epoch.
@@ -183,6 +184,7 @@ impl Messages {
             }
             let mut people = people.remove(&r.get(0)?).unwrap_or_default();
             people.dedup();
+            let people = people.into_iter().map(|address| Person { address, name: None }).collect();
             all.push(Conversation {
                 id,
                 name: r.get::<_, Option<String>>(4)?.filter(|n| !n.trim().is_empty()),

@@ -3,8 +3,10 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, params};
+use todo_mac::messages::contacts::{Access, Contact, Contacts};
 use todo_mac::messages::{Message, Messages, Window};
 
 use crate::common::{TempDir, temp};
@@ -48,9 +50,75 @@ pub const ME: &str = "+15550100009";
 pub const NOON: i64 = 1_798_113_600_000;
 pub const ALL: Window = Window { since: 0, most: 100 };
 
+/// Made-up contacts, to change as the user would. Nobody has been asked at first.
+#[derive(Clone, Default)]
+pub struct Friends(Arc<Mutex<State>>);
+
+#[derive(Default)]
+struct State {
+    access: Access,
+    version: u64,
+    all: Vec<Contact>,
+    /// How often they were read.
+    reads: usize,
+}
+
+impl Friends {
+    pub fn answer(&self, access: Access) {
+        let mut state = self.0.lock().unwrap();
+        state.access = access;
+        state.version += 1;
+    }
+
+    /// Everyone there is now: their names, and a number or address each.
+    pub fn are(&self, all: &[(&str, &str)]) {
+        let mut state = self.0.lock().unwrap();
+        state.version += 1;
+        state.all = all
+            .iter()
+            .map(|(name, address)| {
+                let (emails, phones) = [(*address).to_owned()].into_iter().partition(|a| a.contains('@'));
+                Contact { name: (*name).into(), phones, emails }
+            })
+            .collect();
+    }
+
+    pub fn reads(&self) -> usize {
+        self.0.lock().unwrap().reads
+    }
+}
+
+impl Contacts for Friends {
+    fn access(&self) -> Access {
+        self.0.lock().unwrap().access
+    }
+
+    /// The user says yes.
+    fn ask(&self, done: Box<dyn Fn() + Send + Sync>) {
+        self.answer(Access::Allowed);
+        done();
+    }
+
+    fn version(&self) -> u64 {
+        self.0.lock().unwrap().version
+    }
+
+    fn country(&self) -> String {
+        "us".into()
+    }
+
+    fn all(&self) -> Result<Vec<Contact>, String> {
+        let mut state = self.0.lock().unwrap();
+        assert_eq!(state.access, Access::Allowed, "read without leave");
+        state.reads += 1;
+        Ok(state.all.clone())
+    }
+}
+
 pub struct Mac {
     pub db: Connection,
     pub path: PathBuf,
+    pub friends: Friends,
     pub dir: TempDir,
 }
 
@@ -61,7 +129,7 @@ pub fn mac() -> Mac {
     let db = Connection::open(&path).unwrap();
     db.execute_batch(TABLES).unwrap();
     db.execute_batch(PEOPLE).unwrap();
-    Mac { db, path, dir }
+    Mac { db, path, friends: Friends::default(), dir }
 }
 
 pub fn apple(ms: i64) -> i64 {

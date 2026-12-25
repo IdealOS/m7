@@ -119,6 +119,14 @@ export interface ControlChange {
   device?: string;
 }
 
+/** Someone in a conversation. */
+export interface Person {
+  /** Their number or email address. */
+  address: string;
+  /** What the Mac's contacts call them. */
+  name?: string;
+}
+
 /** A conversation in the Mac's Messages (src-tauri/src/messages/mod.rs). */
 export interface Conversation {
   /** The person's number or address, or the group's id. */
@@ -126,8 +134,8 @@ export interface Conversation {
   /** What a group was named, if it was. */
   name: string | null;
   group: boolean;
-  /** The numbers and addresses of the others in it. */
-  people: string[];
+  /** The others in it. */
+  people: Person[];
   /** iMessage, SMS or RCS. */
   service: string;
   /** When its last message was sent. */
@@ -154,6 +162,8 @@ export interface MessageSharing {
   on: boolean;
   /** Whether macOS lets this app read them; unknown while it's off. */
   access: "unknown" | "allowed" | "denied" | "missing" | "failed";
+  /** Whether macOS lets this app read the names in the user's contacts. */
+  contacts: "unasked" | "allowed" | "refused";
   conversations: Conversation[];
   /** The device they're shown on. */
   device: Device | null;
@@ -254,6 +264,8 @@ export interface Backend {
   setMessageSharing(change: MessageChange): Promise<void>;
   /** Show where macOS lets this app read them. */
   askForMessages(): Promise<void>;
+  /** Have macOS ask for the names in the user's contacts. */
+  askForNames(): Promise<void>;
   /** Calls `f` when how it stands has changed. */
   onMessageSharing(f: () => void): () => void;
 }
@@ -324,6 +336,9 @@ export async function tauriBackend(): Promise<Backend> {
     },
     askForMessages: async () => {
       await invoke("ask_for_messages");
+    },
+    askForNames: async () => {
+      await invoke("ask_for_names");
     },
     onMessageSharing: (f) => subscribe<null>("message-sharing", () => f()),
   };
@@ -418,7 +433,7 @@ export function memoryBackend(
   let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
   const watchers = new Set<(s: ControlStatus) => void>();
   let messages: MessageSharing = {
-    ...{ on: false, access: "allowed", conversations: [] },
+    ...{ on: false, access: "allowed", contacts: "allowed", conversations: [] },
     ...{ device: null, found: devices, stage: "off", holding: [], why: null },
   };
   const messageWatchers = new Set<() => void>();
@@ -550,7 +565,9 @@ export function memoryBackend(
     messageSharing: async () => {
       const now = structuredClone(messages);
       if (!now.on) return { ...now, access: "unknown", conversations: [], stage: "off" };
-      return now.access === "allowed" ? now : { ...now, conversations: [] };
+      if (now.access !== "allowed") return { ...now, conversations: [] };
+      if (now.contacts !== "allowed") for (const p of now.conversations.flatMap((c) => c.people)) delete p.name;
+      return now;
     },
     // Every device allows it, and has them at once.
     setMessageSharing: async ({ on = messages.on, share = [], unshare = [], device = messages.device }) => {
@@ -561,6 +578,10 @@ export function memoryBackend(
       messages = { ...messages, on, conversations, device, stage: device ? "ready" : "choose" };
     },
     askForMessages: async () => {},
+    // The user says yes.
+    askForNames: async () => {
+      messages = { ...messages, contacts: "allowed" };
+    },
     messagesAre: (s) => {
       messages = { ...messages, ...s };
       for (const f of messageWatchers) f();

@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use computer_link::messages::MAX_SHARED;
 use serde::{Deserialize, Serialize};
 
+use super::contacts::{self, Book, Contacts, Names};
 use super::{Conversation, Error, Messages, Result as Read};
 use crate::control::Device;
 
@@ -66,6 +67,8 @@ pub struct Choice {
 pub struct SharingStatus {
     pub on: bool,
     pub access: Access,
+    /// Whether people can be shown by name. Nobody has looked unless [`Self::access`] is allowed.
+    pub contacts: contacts::Access,
     pub device: Option<Device>,
     /// The newest conversations, and any others that are shared.
     pub conversations: Vec<Choice>,
@@ -74,13 +77,14 @@ pub struct SharingStatus {
 pub struct Sharing {
     /// The Messages database; none if there's no home folder to look in.
     messages: Option<PathBuf>,
+    book: Book,
     path: PathBuf,
     settings: Mutex<Settings>,
 }
 
 impl Sharing {
     /// `dir` is where the app keeps its things.
-    pub fn open(messages: Option<PathBuf>, dir: &Path) -> Sharing {
+    pub fn open(messages: Option<PathBuf>, contacts: Box<dyn Contacts>, dir: &Path) -> Sharing {
         let path = dir.join("messages.json");
         let settings = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
@@ -89,7 +93,7 @@ impl Sharing {
             }),
             Err(_) => Settings::default(),
         };
-        Sharing { messages, path, settings: Mutex::new(settings) }
+        Sharing { messages, book: Book::new(contacts), path, settings: Mutex::new(settings) }
     }
 
     fn settings(&self) -> MutexGuard<'_, Settings> {
@@ -99,7 +103,13 @@ impl Sharing {
     pub fn status(&self) -> SharingStatus {
         let Settings { on, chosen, device } = self.settings().clone();
         if !on {
-            return SharingStatus { on, access: Access::Unknown, device, conversations: Vec::new() };
+            return SharingStatus {
+                on,
+                access: Access::Unknown,
+                contacts: contacts::Access::default(),
+                device,
+                conversations: Vec::new(),
+            };
         }
         // Opened each time: that's how it learns that it's allowed now, or isn't any more.
         let (access, all) = match self.messages().and_then(|m| m.conversations(usize::MAX)) {
@@ -111,11 +121,32 @@ impl Sharing {
                 (Access::Failed, Vec::new())
             }
         };
-        let choices = all.into_iter().enumerate().filter_map(|(i, conversation)| {
+        let (contacts, names) = match access {
+            Access::Allowed => self.book.names(),
+            _ => Default::default(),
+        };
+        let choices = all.into_iter().enumerate().filter_map(|(i, mut conversation)| {
             let shared = chosen.contains(&conversation.id);
-            (shared || i < MOST).then_some(Choice { conversation, shared })
+            (shared || i < MOST).then(|| {
+                names.fill(&mut conversation.people);
+                Choice { conversation, shared }
+            })
         });
-        SharingStatus { on, access, device, conversations: choices.collect() }
+        SharingStatus { on, access, contacts, device, conversations: choices.collect() }
+    }
+
+    /// What the user's contacts call people: nothing if it's off, or they haven't allowed it.
+    /// It's the same `Arc` for as long as the names stay the same.
+    pub fn names(&self) -> Arc<Names> {
+        if self.on() { self.book.names().1 } else { Arc::default() }
+    }
+
+    /// Have macOS ask whether this app may read the contacts, if messages are on. `done` is
+    /// called once the user has answered.
+    pub fn ask_for_names(&self, done: Box<dyn Fn() + Send + Sync>) {
+        if self.on() {
+            self.book.ask(done);
+        }
     }
 
     /// The Mac's messages, opened.
@@ -155,6 +186,9 @@ impl Sharing {
             return Ok(());
         }
         save(&self.path, &next).map_err(|e| format!("Couldn't save which conversations you share: {e}"))?;
+        if !next.on {
+            self.book.forget();
+        }
         *settings = next;
         Ok(())
     }

@@ -50,6 +50,10 @@ use crate::control::{Change, Control, ControlStatus, Hands};
 use crate::core::{Core, HAS_LIBRARY, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
 #[cfg(target_os = "macos")]
+use crate::messages::address_book::AddressBook;
+#[cfg(target_os = "macos")]
+use crate::messages::contacts::{Contacts, Nobody};
+#[cfg(target_os = "macos")]
 use crate::messages::link::{Relay, Status as MessagesStatus};
 #[cfg(target_os = "macos")]
 use crate::messages::share::{self, Sharing};
@@ -281,6 +285,13 @@ fn ask_for_messages() {
     share::ask();
 }
 
+/// Have macOS ask whether this app may read the names in the user's contacts.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn ask_for_names(relay: State<Arc<Relay>>) {
+    relay.ask_for_names();
+}
+
 /// Lend the Mac's mouse and keyboard as the user left it, telling the window
 /// `control-status`.
 #[cfg(target_os = "macos")]
@@ -489,15 +500,15 @@ pub fn run() {
             app.manage(start_control(app.handle(), core.clone()));
             #[cfg(target_os = "macos")]
             {
-                // A trial has messages of its own, or none: never the user's.
-                let messages = match throwaway_dir() {
-                    Some(dir) => Some(dir.join("chat.db")),
-                    None => messages::default_path(),
+                // A trial has messages of its own, or none, and no contacts: never the user's.
+                let (messages, contacts): (_, Box<dyn Contacts>) = match throwaway_dir() {
+                    Some(dir) => (Some(dir.join("chat.db")), Box::new(Nobody)),
+                    None => (messages::default_path(), Box::new(AddressBook::default())),
                 };
                 let window = app.handle().clone();
                 app.manage(Arc::new(Relay::start(
                     core.clone(),
-                    Sharing::open(messages, &dir),
+                    Sharing::open(messages, contacts, &dir),
                     Box::new(control::find),
                     send::this_mac(),
                     move || {
@@ -541,6 +552,8 @@ pub fn run() {
             set_message_sharing,
             #[cfg(target_os = "macos")]
             ask_for_messages,
+            #[cfg(target_os = "macos")]
+            ask_for_names,
             sending,
             stop_sending,
             clear_refused,

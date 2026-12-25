@@ -20,7 +20,7 @@ interface Props {
 /** Choosing the conversations in the Mac's Messages to read on a device. */
 export function MessageSharing({ sharing, status, now, onJoin, children }: Props) {
   const [query, setQuery] = useState("");
-  const { on, access, conversations, device, found, stage, holding, why } = status;
+  const { on, access, contacts, conversations, device, found, stage, holding, why } = status;
   const line = sharingLine(status);
   const listed = matching(conversations, query);
   const count = conversations.filter((c) => c.shared).length;
@@ -79,6 +79,22 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
           <section className="conversations" aria-label="Conversations">
             <h2>Conversations to share</h2>
             <p className="muted">{count === 0 ? "None yet" : `${count} shared`}</p>
+            {contacts === "unasked" && (
+              <div className="contacts">
+                <p className="muted">
+                  To show names instead of numbers, macOS asks if this app may read your contacts. Only the names of
+                  people in conversations you share are sent.
+                </p>
+                <Button className="link-button" onPress={() => void sharing.askForNames()}>
+                  Show names from Contacts…
+                </Button>
+              </div>
+            )}
+            {contacts === "refused" && (
+              <p className="muted">
+                People go by their numbers. For names, allow Contacts in System Settings, under Privacy &amp; Security.
+              </p>
+            )}
             <SearchField className="notes-search" aria-label="Search conversations" value={query} onChange={setQuery}>
               <Input placeholder="Search" />
               <Button className="icon-button" aria-label="Clear search">

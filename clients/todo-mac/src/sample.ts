@@ -2,7 +2,7 @@
 // there's something to look at without the app's database.
 
 import { addDays, dayOf } from "../../../apps/todo/src/todo.ts";
-import type { Conversation, Device, MemoryLibrary, Outbox, QueryResult } from "./backend.ts";
+import type { Conversation, Device, MemoryLibrary, Outbox, QueryResult, Person } from "./backend.ts";
 import { EXAMPLES } from "./query.ts";
 import type { Doc } from "./sdk-types.ts";
 
@@ -282,11 +282,16 @@ export function sampleOutbox(now: number): Outbox {
 /** Conversations to choose from. */
 export function sampleConversations(now: number): Conversation[] {
   const MINUTE = 60_000;
-  const with_ = (id: string, minutes: number, more: Partial<Conversation> = {}): Conversation => ({
-    ...{ id, name: null, group: false, people: [id], service: "iMessage", last: now - minutes * MINUTE, shared: false },
-    ...more,
-  });
-  const [ada, ben, cleo, dan] = ["+15550100001", "ben@example.com", "+15550100003", "+15550100004"];
+  const with_ = (who: string | Person, minutes: number, more: Partial<Conversation> = {}): Conversation => {
+    const person = typeof who === "string" ? { address: who } : who;
+    const last = now - minutes * MINUTE;
+    const one = { id: person.address, name: null, group: false, people: [person], service: "iMessage" };
+    return { ...one, last, shared: false, ...more };
+  };
+  const ada = { address: "+15550100001", name: "Ada Example" };
+  const ben = { address: "ben@example.com", name: "Ben Sample" };
+  const cleo = { address: "+15550100003", name: "Cleo Test" };
+  const dan = { address: "+15550100004" };
   return [
     with_(ada, 12, { shared: true }),
     with_("any;+;chat1", 95, { group: true, name: "Climbing", people: [ada, ben, cleo] }),

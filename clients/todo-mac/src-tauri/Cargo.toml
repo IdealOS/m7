@@ -36,7 +36,15 @@ computer-link = { path = "../../../crates/computer-link" }
 mdns = { path = "../../../crates/mdns" }
 core-foundation = "0.10"
 core-graphics = "0.25"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString"] }
+
+# The names of the people in the Mac's messages.
+[target.'cfg(target_os = "macos")'.dependencies.objc2-contacts]
+version = "0.3"
+default-features = false
+features = ["std", "block2", "CNContact", "CNContactFetchRequest", "CNContactFormatter", "CNContactStore", "CNContactsUserDefaults", "CNFetchRequest", "CNLabeledValue", "CNMutableContact", "CNPhoneNumber"]
 
 # Reading the Mac's Messages database.
 [target.'cfg(target_os = "macos")'.dependencies.rusqlite]
