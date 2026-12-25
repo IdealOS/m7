@@ -4,7 +4,7 @@
  *
  * Adapted from Servo's `SoftwareRenderingContext` (components/shared/paint/
  * rendering_context.rs, servo-paint-api 0.8.0), so this file alone stays under
- * the MPL; the rest of browser-host is MIT or Apache-2.0. */
+ * the MPL; the rest of browser-host is Apache-2.0. */
 
 //! A rendering context on the GPU, for drawing pages with no window: the Mac's
 //! (Linux uses egl.rs).

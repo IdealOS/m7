@@ -4,7 +4,7 @@ description = "Spike O: app-host with Wasmtime beside QuickJS, and what it costs
 publish = false
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 
 [features]
 default = ["compile"]
