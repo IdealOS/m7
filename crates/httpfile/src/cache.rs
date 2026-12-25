@@ -51,7 +51,8 @@ struct State {
     uses: u64,
     readers: HashMap<ReaderId, Reader>,
     last_id: ReaderId,
-    /// Why the download stopped, if it did. A read somewhere else has it try again.
+    /// Why the download stopped, if it did. The next read that needs more of it has it
+    /// try again.
     error: Option<String>,
     /// No owner is left.
     closed: bool,
@@ -167,10 +168,7 @@ impl Cache {
         }
         let (began, mut told) = (Instant::now(), Some(told));
         let mut s = self.state();
-        if s.readers.get(&reader).is_some_and(|r| r.at != Some(at)) {
-            // Gone somewhere else: that may work, though what was asked before didn't.
-            s.error = None;
-        }
+        let mut asked = false;
         let r = loop {
             if s.closed {
                 break Err(io::Error::other("the file was closed"));
@@ -178,6 +176,12 @@ impl Cache {
             let n = s.copy(at, out);
             if n > 0 {
                 break Ok(n);
+            }
+            // An error from before may have been while this was being read ahead: the
+            // network can be back by now.
+            if !std::mem::replace(&mut asked, true) {
+                s.error = None;
+                self.changed.notify_all();
             }
             if let Some(e) = &s.error {
                 break Err(io::Error::other(e.clone()));
@@ -356,6 +360,33 @@ mod tests {
         assert_eq!(c.ahead(1), Some(1.0));
         let s = c.state();
         assert_eq!(c.wanted(&s, None), None, "and no more is asked for");
+    }
+
+    #[test]
+    fn a_failure_while_reading_ahead_isnt_the_next_reads() {
+        let c = std::sync::Arc::new(cache(500 * MB, &[], &[0]));
+        fill(&c, 0, CHUNK);
+        c.fail("the network went".into());
+        let read = |at| c.read(1, at, &mut [0; 10], Duration::from_secs(5), || {});
+        assert_eq!(read(0).unwrap(), 10, "that's here");
+        let d = c.clone();
+        let back = std::thread::spawn(move || {
+            let from = d.next(None).unwrap();
+            fill(&d, from, from + CHUNK);
+        });
+        assert_eq!(read(CHUNK).unwrap(), 10);
+        back.join().unwrap();
+        let d = c.clone();
+        let gone = std::thread::spawn(move || {
+            d.next(None).unwrap();
+            // Once it's waited for.
+            while !d.state().readers[&1].waiting {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            d.fail("the network went".into());
+        });
+        assert!(read(9 * CHUNK).unwrap_err().to_string().contains("went"));
+        gone.join().unwrap();
     }
 
     #[test]

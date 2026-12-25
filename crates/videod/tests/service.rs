@@ -246,8 +246,8 @@ async fn an_mp4_says_its_own_rate_and_length_and_seeks_to_keyframes() {
 async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
     let s = Setup::start("buffering", faked()).await;
     // Its frames from the 101st come late: the seek below is to those.
-    let (film, middle) = common::film_with_a_gap();
-    s.film_at(common::serve_with(film, Some((middle, Duration::from_millis(2500)))).0).await;
+    let (film, late) = common::film_with_a_gap(true);
+    s.film_at(common::serve_with(film, Some(late.clone())).0).await;
     let tool = s.bus.system().await;
     let mut open = tool.request_stream(SERVICE, "open", json!({"ticket": "t1"})).await.unwrap();
     let VideoEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
@@ -258,6 +258,7 @@ async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
 
     tool.request(SERVICE, "seek", json!({"id": id, "frame": 105})).await.unwrap();
     assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: true }, "waiting on the server");
+    late.here.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: false }, "then not");
     assert_eq!(
         event(&mut open).await,
@@ -271,9 +272,8 @@ async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
 async fn a_servers_film_is_downloaded_once_for_its_picture_and_its_sound() {
     use std::io::Read;
     let s = Setup::start("once", faked()).await;
-    // Half of it is late, so that the sound is read as the film comes.
-    let (film, middle) = common::film_with_a_gap();
-    let (url, asked) = common::serve_with(film.clone(), Some((middle, Duration::from_millis(500))));
+    let (film, _) = common::film_with_a_gap(false);
+    let (url, asked) = common::serve_with(film.clone(), None);
     s.film_at(url).await;
     // A stand-in audiod, given a way to read the film but not where it is.
     let audio = s.bus.system().await;

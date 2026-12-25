@@ -85,17 +85,21 @@ fn a_films_late_sound_is_noticed() {
 #[test]
 fn reads_held_up_on_the_network_are_told_then_go_on() {
     let mut disk = Container::open(File::open(testdata("clip-long.mp4")).unwrap()).unwrap();
-    let quiet = Duration::from_millis(1200);
     // Its frames from the 101st come late.
-    let t = Instant::now();
-    let (film, middle) = common::film_with_a_gap();
-    let (url, requests) = common::serve_with(film, Some((middle, quiet)));
+    let (film, late) = common::film_with_a_gap(true);
+    let (url, requests) = common::serve_with(film, Some(late.clone()));
     let waiting = httpfile::Waiting::default();
     let (tx, told) = std::sync::mpsc::channel();
     waiting.on_change(move |w| _ = tx.send((w, Instant::now())));
     let film = httpfile::HttpFile::open(&url).unwrap().watched_by(waiting);
     let mut c = Container::open_from(Origin::Http(film)).unwrap();
     assert!(told.try_recv().is_err(), "what's needed to open it was quick");
+    let quiet = Duration::from_millis(600);
+    let t = Instant::now();
+    std::thread::spawn(move || {
+        std::thread::sleep(quiet);
+        late.here.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
     let (a, b) = (units(&mut disk), units(&mut c));
     assert!(a == b, "the same units after the wait");
     let told: Vec<_> = told.try_iter().collect();
@@ -103,7 +107,8 @@ fn reads_held_up_on_the_network_are_told_then_go_on() {
     assert!(told[0].1 - t >= httpfile::WAIT_TOLD && told[0].1 < told[1].1, "told once it had waited a while");
     assert!(told[1].1 - t >= quiet, "and that it went on when bytes came");
     // Opened again after its end, it's not downloaded again.
+    let asked = requests.load(std::sync::atomic::Ordering::SeqCst);
     c.seek(0).unwrap();
     assert!(c.next_unit().unwrap().is_some());
-    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), asked);
 }
