@@ -165,6 +165,11 @@ html({
 - **`forms`** is apart from the tree, so an app has it when the tree is held
   (`docFrom`). It may be a signal: widgets are made and destroyed as it
   changes, and kept while it's the same object.
+- **The widgets take the theme, and a web page doesn't** (unless it has
+  `followTheme`). Each widget has a class to style it by: `page-field` (a
+  text field or area), `page-button` (a button or select), `page-check` (a
+  checkbox or radio). Web Lite's sheet gives them the light theme's colours
+  in an `@dark` section, so a white page's fields aren't dark.
 - **Return** in a field sends its form, with the form's first submit button
   if that has a name, as a browser does. A chosen button sends only itself.
 - **What's typed is the user's, and the address is the page's:** an app
