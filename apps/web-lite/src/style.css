@@ -11,3 +11,19 @@
 .flat:pressed { background: var(--control-pressed); border-color: transparent; }
 .current { color: var(--accent); font-weight: bold; }
 .on { color: var(--accent); }
+
+/* A web page is drawn light whatever the theme, so its form's fields are
+   too: the light theme's own colours, in the dark one. (The classes are the
+   SDK's, on the widgets it makes for a page's controls.) */
+@dark {
+  .page-field {
+    background: #ffffff; border-color: #555555; color: #1a1a1a;
+    caret-color: #1a1a1a; selection-color: #ffd399; placeholder-color: #555555;
+  }
+  .page-field:focus { border-color: #ffa733; }
+  .page-button { background: #e0e0e0; border-color: #555555; color: #1a1a1a; }
+  .page-button:hover { background: #ececec; border-color: #aaaaaa; }
+  .page-button:pressed { background: #d8d8d8; border-color: #aaaaaa; }
+  .page-check { background: #ffffff; border-color: #555555; }
+  .page-check:hover { background: #ececec; }
+}

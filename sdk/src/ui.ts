@@ -1492,7 +1492,10 @@ function formState(doc: unknown): FormState {
   return { forms, controls, now, on, radios };
 }
 
-/** The widget for control `i`, in its host. `send`, for a web page's form,
+/** The widget for control `i`, in its host. Each has a class an app's sheet
+ * can style it by, for a page that doesn't follow the theme: `page-field` (a
+ * text field or area), `page-button` (a button or select) or `page-check` (a
+ * checkbox or radio). `send`, for a web page's form,
  * sends it: with the button chosen, or from a field Return was pressed in. */
 function controlWidget(state: FormState, i: number, send?: (button?: number) => void): UiNode {
   const { controls, now, on, radios } = state;
@@ -1500,17 +1503,18 @@ function controlWidget(state: FormState, i: number, send?: (button?: number) => 
   let widget: UiNode;
   switch (c.kind) {
     case "checkbox":
-      widget = checkbox({ checked: on[i], onChange: (v) => (on[i] = v) });
+      widget = checkbox({ class: "page-check", checked: on[i], onChange: (v) => (on[i] = v) });
       break;
     case "radio": {
       const [chosen, choose] = radios.get(`${c.form} ${c.name ?? ""}`) as Signal<number>;
-      widget = checkbox({ checked: () => chosen() === i, onChange: () => choose(i) });
+      widget = checkbox({ class: "page-check", checked: () => chosen() === i, onChange: () => choose(i) });
       break;
     }
     case "select": {
       const options = c.options ?? [];
       const label = options.find((o) => o.value === now[i])?.label ?? "";
       widget = select({
+        class: "page-button",
         options: options.map((o) => o.label),
         value: label,
         w: "100%",
@@ -1520,13 +1524,14 @@ function controlWidget(state: FormState, i: number, send?: (button?: number) => 
     }
     case "text_area":
       // The page's box, not the widget's own size, which is bigger than most.
-      widget = textArea({ value: now[i], placeholder: c.placeholder, w: "100%", h: "100%", onChange: (v) => (now[i] = v) });
+      widget = textArea({ class: "page-field", value: now[i], placeholder: c.placeholder, w: "100%", h: "100%", onChange: (v) => (now[i] = v) });
       break;
     case "button":
-      widget = button({ label: c.placeholder ?? "Submit", w: "100%", onClick: () => send?.(i) });
+      widget = button({ class: "page-button", label: c.placeholder ?? "Submit", w: "100%", onClick: () => send?.(i) });
       break;
     default:
       widget = textField({
+        class: "page-field",
         search: c.kind === "search",
         value: now[i],
         placeholder: c.placeholder,
