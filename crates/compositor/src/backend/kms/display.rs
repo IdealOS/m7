@@ -49,6 +49,27 @@ impl AsFd for Card {
 impl drm::Device for Card {}
 impl ControlDevice for Card {}
 
+/// Moves the hardware cursor, from any thread. The kernel takes cursor moves beside
+/// the frame loop's flips.
+pub struct CursorMover {
+    card: Card,
+    crtc: crtc::Handle,
+    /// The mode's size over the frame's: the cursor plane is in the mode's pixels.
+    scale: (f32, f32),
+    /// The shown picture's, once there is one ([`Display::show_cursor`] gives it).
+    pub hotspot: Option<(i32, i32)>,
+}
+
+impl CursorMover {
+    /// Put the cursor's hotspot at `(x, y)` in the frame. Does nothing before it's shown.
+    #[allow(deprecated)] // see Display::show_cursor
+    pub fn move_to(&self, (x, y): (f32, f32)) -> Result<(), String> {
+        let Some(hotspot) = self.hotspot else { return Ok(()) };
+        let pos = ((x * self.scale.0) as i32 - hotspot.0, (y * self.scale.1) as i32 - hotspot.1);
+        self.card.move_cursor(self.crtc, pos).map_err(|e| format!("move cursor: {e}"))
+    }
+}
+
 struct Output {
     connector: connector::Handle,
     crtc: crtc::Handle,
@@ -768,17 +789,16 @@ impl Display {
         Ok(())
     }
 
-    /// Put the cursor's hotspot at `(x, y)`. Does nothing before `show_cursor`.
-    #[allow(deprecated)] // see show_cursor
-    /// `(x, y)` is in frame coordinates; the cursor plane is in the mode's, which
-    /// differ while the frame is scaled up.
-    pub fn move_cursor(&self, x: f32, y: f32) -> Result<(), String> {
-        let Some(cursor) = &self.cursor else { return Ok(()) };
-        let (mode, frame) = (self.mode_size(), self.render);
-        let x = x * mode.0 as f32 / frame.0 as f32;
-        let y = y * mode.1 as f32 / frame.1 as f32;
-        let pos = (x as i32 - cursor.hotspot.0, y as i32 - cursor.hotspot.1);
-        self.card.move_cursor(self.output.crtc, pos).map_err(|e| format!("move cursor: {e}"))
+    /// What moves the cursor. Make it once the frame's size is settled.
+    pub fn cursor_mover(&self) -> Result<CursorMover, String> {
+        let file = self.card.0.try_clone().map_err(|e| format!("dup the display's device: {e}"))?;
+        let (mode, frame) = (self.mode_size(), self.size());
+        Ok(CursorMover {
+            card: Card(file),
+            crtc: self.output.crtc,
+            scale: (mode.0 as f32 / frame.0 as f32, mode.1 as f32 / frame.1 as f32),
+            hotspot: self.cursor.as_ref().map(|c| c.hotspot),
+        })
     }
 
     /// Turn the display off (`on` false) or back on, through the connector's DPMS

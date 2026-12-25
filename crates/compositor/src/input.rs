@@ -350,6 +350,20 @@ pub struct Seat {
     mods: Mods,
 }
 
+/// The nearest point to `(x, y)` on a screen of size `bounds`.
+fn clamp(bounds: (f32, f32), x: f32, y: f32) -> (f32, f32) {
+    (x.clamp(0.0, (bounds.0 - 1.0).max(0.0)), y.clamp(0.0, (bounds.1 - 1.0).max(0.0)))
+}
+
+/// Where `input` takes a pointer at `at` on a screen of size `bounds`, if it moves it.
+pub fn moved(at: (f32, f32), input: &Input, bounds: (f32, f32)) -> Option<(f32, f32)> {
+    match *input {
+        Input::Motion { dx, dy } => Some(clamp(bounds, at.0 + dx, at.1 + dy)),
+        Input::MotionTo { x, y } => Some(clamp(bounds, x, y)),
+        _ => None,
+    }
+}
+
 impl Seat {
     /// A seat for a `w` by `h` screen, with the cursor in the middle.
     pub fn new(w: f32, h: f32) -> Seat {
@@ -387,13 +401,9 @@ impl Seat {
         let mut at = self.cursor;
         let mut out: Vec<Input> = Vec::with_capacity(inputs.len());
         for input in inputs.drain(..) {
-            let to = match input {
-                Input::Motion { dx, dy } => self.clamp(at.0 + dx, at.1 + dy),
-                Input::MotionTo { x, y } => self.clamp(x, y),
-                other => {
-                    out.push(other);
-                    continue;
-                }
+            let Some(to) = moved(at, &input, self.bounds) else {
+                out.push(input);
+                continue;
             };
             at = to;
             match out.last_mut() {
@@ -433,9 +443,7 @@ impl Seat {
     }
 
     fn clamp(&self, x: f32, y: f32) -> (f32, f32) {
-        let max_x = (self.bounds.0 - 1.0).max(0.0);
-        let max_y = (self.bounds.1 - 1.0).max(0.0);
-        (x.clamp(0.0, max_x), y.clamp(0.0, max_y))
+        clamp(self.bounds, x, y)
     }
 
     fn move_to(&mut self, x: f32, y: f32, scene: &mut Scene, wm: &mut WindowManager) -> Effect {
