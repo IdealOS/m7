@@ -451,3 +451,50 @@ fn a_full_first_send_arrives() {
     desk.all_there(500);
     println!("2,000 messages in {:?}", start.elapsed());
 }
+
+/// A long send to the real services: 100 conversations of 60 messages. What the user does
+/// meanwhile, and what's new, doesn't wait for the end of it.
+#[test]
+#[ignore = "takes a while"]
+fn a_long_send_is_open_to_changes() {
+    let desk = desk("device-long");
+    let t = now() - 100_000;
+    desk.mac.db.execute_batch("CREATE INDEX message_guid ON message (guid); BEGIN").unwrap();
+    for chat in 100..200 {
+        let row = "INSERT INTO chat VALUES (?1, ?2, 45, ?2, 'SMS', NULL)";
+        desk.mac.db.execute(row, params![chat, format!("person {chat}")]).unwrap();
+        for m in 0..60 {
+            desk.mac.say(
+                chat,
+                m % 2,
+                t + chat * 100 + m,
+                &format!("{chat}-{m}"),
+                "a message of a usual length",
+            );
+        }
+    }
+    desk.mac.db.execute_batch("COMMIT").unwrap();
+    desk.relay.set(Change { all: Some(true), ..Change::default() }).unwrap();
+    desk.share(&[]);
+    desk.stage(Stage::Waiting, 15);
+    desk.device.macs("allow");
+    let start = Instant::now();
+    until("the newest first", 60, || !desk.device.message("199-59").is_null());
+    assert!(desk.device.message("150-0").is_null());
+    until("the count", 10, || desk.relay.status().progress.sent > 0);
+    println!("{:?} after {:?}", desk.relay.status().progress, start.elapsed());
+
+    let (off, new) = (Instant::now(), Instant::now());
+    desk.relay.set(Change { unshare: vec!["person 199".into()], ..Change::default() }).unwrap();
+    until("one goes", 20, || desk.device.message("199-59").is_null());
+    println!("switched off after {:?}, {:?}", off.elapsed(), desk.relay.status().progress);
+    desk.mac.say(198, 1, now(), "new", "something new");
+    until("a new one", 60, || !desk.device.message("new").is_null());
+    println!("a new one after {:?}, {:?}", new.elapsed(), desk.relay.status().progress);
+    desk.stage(Stage::Ready, 300);
+    println!("all after {:?}", start.elapsed());
+    assert_eq!(desk.relay.status().why, None, "the connection held");
+    let conversations = desk.device.docs("Conversation", "remoteId");
+    assert_eq!(conversations.len(), 100, "of the 101 there are");
+    assert!(conversations.iter().all(|c| c["remoteId"] != "person 199"));
+}

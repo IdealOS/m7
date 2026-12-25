@@ -8,18 +8,18 @@
 //! What's no longer shared is taken back. Turned off, or with another device chosen, the
 //! device that has some is told to forget them as soon as it's on the network.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use computer_link::PING_EVERY;
 use computer_link::client::{Listener, Speaker, connect};
 use computer_link::messages::{
-    Change as Said, Conversation, DAYS, MAX_MESSAGES, OFF, Reply, Request, VERSION, batches,
+    Change as Said, Conversation, MAX_MESSAGES, OFF, Reply, Request, VERSION, batches,
 };
-use computer_link::{PING_EVERY, SILENCE};
 use serde::Serialize;
 
 use super::contacts::Names;
@@ -33,11 +33,16 @@ use crate::core::Core;
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 /// How often to look even if there are none, as those there grow old.
 const GROWN_OLD: Duration = Duration::from_secs(3600);
-/// How long the device may take to keep a batch.
-const KEEPING: Duration = Duration::from_secs(30);
+/// How long the device may take over a batch, as long as it answers pings meanwhile. A long
+/// list that shrinks has it erase thousands of messages.
+const KEEPING: Duration = Duration::from_secs(600);
 /// How long to leave it before trying again: to pass messages on, and to take them back.
 const AGAIN: Duration = Duration::from_secs(3);
 const BACK_AGAIN: Duration = Duration::from_secs(60);
+/// How long to go on sending before looking at what's new, which then goes first.
+const LOOK_UP: Duration = Duration::from_secs(5);
+/// How often to say how many were sent.
+const COUNT_EVERY: Duration = Duration::from_secs(1);
 /// The longest, as it grows with each connection that comes to nothing.
 const AT_MOST: Duration = Duration::from_secs(60);
 
@@ -74,12 +79,21 @@ pub enum Stage {
     Old,
 }
 
+/// How many messages were sent, of those there are to send.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub sent: usize,
+    pub of: usize,
+}
+
 /// All there is to show.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Status {
     #[serde(flatten)]
     pub sharing: SharingStatus,
     pub stage: Stage,
+    /// While they're [`Stage::Passing`].
+    pub progress: Progress,
     /// The devices on the network.
     pub found: Vec<Device>,
     /// The names of those that still have what's no longer shared with them.
@@ -92,6 +106,7 @@ pub struct Status {
 struct View {
     near: Vec<Near>,
     stage: Stage,
+    progress: Progress,
     why: Option<String>,
 }
 
@@ -160,7 +175,14 @@ impl Relay {
         let view = locked(&self.inner.view);
         let stage = if sharing.on { view.stage } else { Stage::Off };
         let found = view.near.iter().map(|n| n.device.clone()).collect();
-        Status { stage, found, holding, why: view.why.clone().filter(|_| sharing.on), sharing }
+        Status {
+            stage,
+            progress: view.progress,
+            found,
+            holding,
+            why: view.why.clone().filter(|_| sharing.on),
+            sharing,
+        }
     }
 
     pub fn set(&self, change: Change) -> Result<(), String> {
@@ -226,6 +248,36 @@ struct Line {
     number: u64,
 }
 
+/// Pings every [`PING_EVERY`] while this end waits for something else. The device's silence is
+/// then that of one that's gone.
+struct Pinging {
+    over: mpsc::Sender<()>,
+    thread: JoinHandle<usize>,
+}
+
+impl Pinging {
+    fn start(speaker: Speaker) -> Pinging {
+        let (over, wait) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let mut pings = 0;
+            // It ends when it's stopped or dropped, or the connection has.
+            while wait.recv_timeout(PING_EVERY) == Err(mpsc::RecvTimeoutError::Timeout)
+                && speaker.send(&Request::Ping).is_ok()
+            {
+                pings += 1;
+            }
+            pings
+        });
+        Pinging { over, thread }
+    }
+
+    /// How many there were.
+    fn stop(self) -> usize {
+        drop(self.over);
+        self.thread.join().unwrap_or(0)
+    }
+}
+
 impl Line {
     fn hear(&mut self) -> Result<Reply, Trouble> {
         match self.listener.hear_messages()? {
@@ -239,9 +291,24 @@ impl Line {
     fn batch(&mut self, shared: Option<Vec<String>>, changes: Vec<Said>) -> Result<(), Trouble> {
         self.number += 1;
         self.speaker.send(&Request::Batch { number: self.number, shared, changes })?;
-        self.listener.wait_up_to(KEEPING)?;
-        while self.hear()? != (Reply::Stored { number: self.number }) {}
-        self.listener.wait_up_to(SILENCE)?;
+        let sent = Instant::now();
+        let pinging = Pinging::start(self.speaker.clone());
+        let mut pongs = 0;
+        loop {
+            match self.hear()? {
+                Reply::Stored { number } if number == self.number => break,
+                Reply::Pong if sent.elapsed() > KEEPING => {
+                    return Err(Trouble::Why("it took too long to keep the messages".into()));
+                }
+                Reply::Pong => pongs += 1,
+                _ => {}
+            }
+        }
+        // So that the next ping isn't taken for answered.
+        let pings = pinging.stop();
+        while pongs < pings {
+            pongs += usize::from(self.hear()? == Reply::Pong);
+        }
         Ok(())
     }
 
@@ -501,16 +568,23 @@ impl Inner {
         let mut told: Option<BTreeSet<String>> = None;
         let mut version = None;
         let mut named = Arc::default();
+        let mut turn = None;
+        let mut progress = Progress::default();
         let (mut looked, mut pinged, mut sought) = (Instant::now(), Instant::now(), Instant::now());
         loop {
-            let shared = self.sharing.chosen();
             // Asked before reading, so that what's written meanwhile is read the next time.
             let newest = Some(messages.version()?);
             let names = self.sharing.names();
-            let listed = told.as_ref() != Some(&shared);
-            if listed || newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD {
-                let now = Now::new(shared.clone(), recent(messages, &names, &shared)?);
+            let turned = turn != Some(seen.count);
+            if turned || newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD {
+                turn = Some(seen.count);
+                let mut there = messages.conversations(usize::MAX)?;
+                let (shared, _) = self.sharing.shared(&there);
+                there.retain(|c| shared.contains(&c.id));
+                let listed = told.as_ref() != Some(&shared);
+                let now = Now::new(shared.clone(), recent(messages, &names, there)?);
                 let lacks = locked(&self.passed).get(&to.key).map(|p| p.lacks(&now)).unwrap_or_default();
+                progress.of = progress.sent + count_messages(&lacks);
                 let mut all = batches(lacks);
                 if listed && all.is_empty() {
                     all.push(Vec::new());
@@ -519,9 +593,11 @@ impl Inner {
                     self.passed(&to.key, |p| p.holds = true)?;
                 }
                 if !all.is_empty() {
+                    locked(&self.view).progress = progress;
                     self.stand(Stage::Passing, None);
                 }
                 let (count, mut told_it) = (all.len(), !listed);
+                let (began, mut counted, mut whole) = (Instant::now(), Instant::now(), true);
                 for (i, changes) in all.into_iter().enumerate() {
                     let list = (!told_it).then(|| shared.iter().cloned().collect());
                     line.batch(list, changes.clone())?;
@@ -533,6 +609,12 @@ impl Inner {
                     }
                     device.stored(&changes, &now);
                     drop(passed);
+                    progress.sent += count_messages(&changes);
+                    if counted.elapsed() > COUNT_EVERY {
+                        counted = Instant::now();
+                        locked(&self.view).progress = progress;
+                        (self.tell)();
+                    }
                     // It's kept when all is there, and now and then on the way. What's sent
                     // twice does no harm.
                     if i + 1 == count || i % 50 == 49 {
@@ -542,9 +624,23 @@ impl Inner {
                         self.passed(&to.key, |_| {})?;
                         return self.leave(&to.key, line);
                     }
+                    // The user may have changed what's shared, or something new may have come.
+                    let changed = *locked(&self.turn) != seen;
+                    let new = began.elapsed() > LOOK_UP && Some(messages.version()?) != newest;
+                    if i + 1 < count && (changed || new) {
+                        self.passed(&to.key, |_| {})?;
+                        whole = false;
+                        break;
+                    }
                 }
                 (told, version, named) = (Some(shared), newest, names);
                 (looked, pinged) = (Instant::now(), Instant::now());
+                if !whole {
+                    seen = *locked(&self.turn);
+                    turn = None;
+                    continue;
+                }
+                progress = Progress::default();
             }
             self.stand(Stage::Ready, None);
             *pause = AGAIN;
@@ -570,15 +666,19 @@ impl Inner {
     }
 }
 
-/// All that's shared: each conversation, then their recent messages.
-fn recent(messages: &Messages, names: &Names, shared: &BTreeSet<String>) -> super::Result<Vec<Said>> {
-    let ids: Vec<String> = shared.iter().cloned().collect();
+fn count_messages(changes: &[Said]) -> usize {
+    changes.iter().filter(|c| matches!(c, Said::Message(_))).count()
+}
+
+/// All there is of `shared`: each conversation, then their recent messages, in the same order.
+fn recent(messages: &Messages, names: &Names, shared: Vec<super::Conversation>) -> super::Result<Vec<Said>> {
+    let ids: Vec<String> = shared.iter().map(|c| c.id.clone()).collect();
     if ids.is_empty() {
         return Ok(Vec::new());
     }
     let read = messages.read_until(&ids)?;
-    let conversations = messages.conversations(usize::MAX)?.into_iter().filter(|c| shared.contains(&c.id));
-    let mut all: Vec<Said> = conversations
+    let mut all: Vec<Said> = shared
+        .into_iter()
         .map(|mut c| {
             names.fill(&mut c.people);
             let read = read.get(&c.id).copied().unwrap_or(0);
@@ -592,8 +692,9 @@ fn recent(messages: &Messages, names: &Names, shared: &BTreeSet<String>) -> supe
             })
         })
         .collect();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
-    let window = Window { since: now - DAYS * 24 * 3600 * 1000, most: MAX_MESSAGES };
-    all.extend(messages.read(&ids, window)?.into_iter().map(Said::Message));
+    let mut said = messages.read(&ids, Window { since: share::since(), most: MAX_MESSAGES })?;
+    let place: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+    said.sort_by_key(|m| place.get(m.conversation.as_str()));
+    all.extend(said.into_iter().map(Said::Message));
     Ok(all)
 }

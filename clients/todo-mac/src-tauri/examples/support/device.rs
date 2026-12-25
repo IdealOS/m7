@@ -186,6 +186,8 @@ async fn desktop(bus: Client, mut pressed: mpsc::UnboundedReceiver<()>, tell: Se
                     let _ = tell.send(Seen::Started);
                     let _ = bus.stream(id, state(id, (x, y))).await;
                 }
+                // Nobody is at the screen to answer: it's allowed in Settings.
+                Some(Incoming::Request { method, .. }) if method == "ask_computer" => {}
                 Some(Incoming::Request { id, params, .. }) => {
                     let p: ControlInputParams = serde_json::from_value(params).expect("control_input");
                     if control != Some(p.control) {
