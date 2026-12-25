@@ -38,6 +38,7 @@ import {
   stream,
   textControl,
   textField,
+  untrack,
   virtualList,
   vstack,
   type PresenceEvent,
@@ -57,10 +58,13 @@ import {
   firstSteps,
   formattedRuns,
   inView,
+  keeping,
   loadProblem,
   matches,
   messageActions,
   messageOf,
+  moreMessages,
+  PAGE,
   MAC,
   MESSAGES_SETTINGS,
   networkName,
@@ -92,8 +96,6 @@ const SERVICE = "chat";
 const VIEW_ROW = 30;
 /** A conversation's row: its name and when, then the last message. */
 const CONVO_ROW = 58;
-/** The newest this many messages of a conversation are shown. */
-const TIMELINE = 200;
 /** The newest this many formatted bodies are fetched (each up to 64 KB, within a bus message). */
 const FORMATTED = 40;
 /** Say the user is still typing at most this often. */
@@ -107,7 +109,8 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     accountDocs.close();
   });
 
-  const convos = memo(() => byActivity(convoDocs().map(conversationOf)));
+  const asConversation = keeping(conversationOf);
+  const convos = memo(() => byActivity(convoDocs().map(asConversation)));
   const accounts = memo(() => accountDocs().map(accountOf));
   const views = memo(() => viewsOf(convos()));
   const [viewId, setViewId] = signal("all");
@@ -118,7 +121,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     return convos().filter((c) => inView(c, view()) && matches(c, ws));
   });
   const [openId, setOpenId] = signal<string | null>(null);
-  const opened = () => convos().find((c) => c.id === openId()) ?? null;
+  const opened = memo(() => convos().find((c) => c.id === openId()) ?? null);
   const [problem, setProblem] = signal("");
   const fail = (e: Error) => setProblem(e.message);
   const loaded = () => loadProblem([convoDocs.error(), accountDocs.error()]);
@@ -255,22 +258,52 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const timeline = (c: Conversation): UiNode => {
     const fields = ["conversation", "kind", "sender", "text", "truncated", "sent", "replyTo", "reactions", "attachments", "mentionsMe", "edited", "redacted", "outbox", "sendError", "pending", "syncError"];
     const where = { conversation: { $link: c.id } };
-    const msgDocs = db.live({ type: "Message", where, orderBy: [["sent", "desc"]], limit: TIMELINE, fields });
+    const newest = (limit: number) => ({ limit, docs: db.live({ type: "Message", where, orderBy: [["sent", "desc"]], limit, fields }) });
+    const [timed, setTimed] = signal(newest(PAGE));
+    // The same with more older messages, on its way: shown once it's all here.
+    const [longer, setLonger] = signal<ReturnType<typeof newest> | null>(null);
+    const msgDocs = () => timed().docs();
     // Formatted bodies on their own, so a timeline of them stays within a bus message.
     const formattedDocs = db.live({ type: "Message", where: { ...where, formatted: { $exists: true } }, orderBy: [["sent", "desc"]], limit: FORMATTED, fields: ["formatted"] });
     onCleanup(() => {
-      msgDocs.close();
+      timed().docs.close();
+      longer()?.docs.close();
       formattedDocs.close();
     });
-    const messages = memo(() => msgDocs().map(messageOf).reverse());
+    const asMessage = keeping(messageOf);
+    const messages = memo(() => msgDocs().map(asMessage).reverse());
+    const byKey = memo(() => new Map(messages().map((m) => [m.id, m])));
     const formatted = memo(() => new Map(formattedDocs().map((d) => [d.id, d.data.formatted])));
-    const byId = (id: string | null) => (id ? messages().find((m) => m.id === id) : undefined);
+    const byId = (id: string | null) => (id ? byKey().get(id) : undefined);
     const current = () => opened() ?? c;
     const group = () => current().kind !== "direct";
 
     const toScroll = scrollControl();
+    // To the newest message as it comes or changes, not as older ones do.
+    let last = "";
     effect(() => {
-      if (messages().length > 0) toScroll.scrollTo(1e9);
+      const d = msgDocs()[0];
+      const now = d ? `${d.id} ${d.updated}` : "";
+      if (now !== "" && now !== last) toScroll.scrollTo(1e9);
+      last = now;
+    });
+    const showOlder = () => {
+      const t = timed();
+      const limit = t.docs.ready() && !longer() ? moreMessages(t.limit, t.docs().length) : null;
+      if (limit !== null) setLonger(newest(limit));
+    };
+    effect(() => {
+      const l = longer();
+      if (!l || l.docs.loading()) return;
+      untrack(() => {
+        const shown = timed().docs;
+        if (l.docs.ready()) {
+          toScroll.holdPlace();
+          setTimed(l);
+          shown.close();
+        } else l.docs.close();
+        setLonger(null);
+      });
     });
 
     // The composer: a new message, a reply, or an edit of the user's own.
@@ -395,12 +428,13 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       ),
       hstack({ padding: [0, 14], hidden: () => current().syncError === "" }, label({ text: () => current().syncError, class: "err" })),
       scroll(
-        { grow: 1, gap: 12, padding: [6, 14, 14, 14], control: toScroll },
-        listStatus({ loading: msgDocs.loading, empty: () => (msgDocs.ready() && messages().length === 0 ? "No messages yet." : "") }),
+        { grow: 1, gap: 12, padding: [6, 14, 14, 14], control: toScroll, onNearTop: showOlder },
+        listStatus({ loading: () => timed().docs.loading(), empty: () => (timed().docs.ready() && messages().length === 0 ? "No messages yet." : "") }),
         each(
-          () => messages().map((m) => m.id),
-          (id) => id,
-          (id) => bubble(() => messages().find((m) => m.id === id())),
+          messages,
+          (m) => m.id,
+          // A memo, so a message that hasn't changed isn't done again with those that have.
+          (m) => bubble(memo(m)),
           { gap: 12 },
         ),
       ),

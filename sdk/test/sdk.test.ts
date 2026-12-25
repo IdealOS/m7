@@ -46,6 +46,8 @@ import {
   surface,
   web,
   setClipboard,
+  scroll,
+  scrollControl,
   signal,
   textArea,
   textControl,
@@ -1417,6 +1419,31 @@ test("a list of pages: row height follows a signal, rows on screen are told, and
   await tick();
   const sets = host.commits().flat().filter((op) => op.op === "set" && op.id === vlist.id).map((op) => (op as { props: unknown }).props);
   assert.deepEqual(sets, [{ row_height: 200 }, { scroll_to_row: 4 }, { scroll_to_row: 4 }, { focus: true }], "in one commit, each scroll sent");
+});
+
+test("a scroll view says when it's near its top, and holds its place for what's added there", async () => {
+  const host = fresh();
+  const control = scrollControl();
+  let near = 0;
+  const [rows, setRows] = signal([2, 3]);
+  control.holdPlace(); // before there's a view: nothing to hold
+  const opened = openWindow({ title: "Chat" }, () => vstack({}, scroll({ control, onNearTop: () => near++ }, each(rows, String, (r) => label({ text: () => String(r()) }))), scroll({})));
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const views = host.commits().flat().filter((op) => op.op === "create" && op.type === "scroll") as { id: number; props: Record<string, unknown> }[];
+  assert.deepEqual(views.map((v) => v.props.near_top), [true, undefined], "only one that asks is told");
+  host.streams[0].part({ kind: "event", node: views[0].id, event: "near_top", value: null });
+  assert.equal(near, 1);
+
+  host.requests.length = 0;
+  control.holdPlace();
+  setRows([1, 2, 3]);
+  await tick();
+  assert.equal(host.commits().length, 1, "held in the commit that adds the row");
+  const ops = host.commits()[0];
+  assert.ok(ops.some((op) => op.op === "set" && op.id === views[0].id && op.props.scroll_hold === true));
+  assert.ok(ops.some((op) => op.op === "create" && op.type === "label"));
 });
 
 test("pty.open streams a session: its id, titles, and how it exited", async () => {

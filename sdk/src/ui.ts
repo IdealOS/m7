@@ -120,6 +120,7 @@ const HANDLERS: Record<string, string> = {
   onSubmit: "submit",
   onCancel: "cancel",
   onRange: "range",
+  onNearTop: "near_top",
   onChoose: "choose",
   onSelect: "select",
   onReorder: "reorder",
@@ -547,12 +548,20 @@ export interface ScrollProps extends StackProps {
    * the same signal, so the place isn't cut to the old content's length.
    */
   place?: Prop<string>;
+  /**
+   * Less than a view's height is left above what shows: the time to add what
+   * comes before it (a conversation's older messages), after `control`'s
+   * `holdPlace`. Called as the view gets there, and again while it's still
+   * there each time its content's length changes, so do nothing when there's no
+   * more to add, or it's on its way.
+   */
+  onNearTop?: () => void;
 }
 
 /** A column that scrolls (wheel, or drag with momentum) when its content is taller. */
 export function scroll(props: ScrollProps, ...children: UiNode[]): UiNode {
   const { control, ...rest } = props;
-  const n = node("scroll", { ...rest }, children);
+  const n = node("scroll", { ...rest, near_top: rest.onNearTop ? true : undefined }, children);
   if (control instanceof ScrollCtl) control[ATTACH](win(), n.id);
   return n;
 }
@@ -568,6 +577,9 @@ export interface ScrollControl {
    * near as the content's length allows. It's done once the view is laid out,
    * so a view just made or just shown scrolls to it too. */
   scrollTo(y: number): void;
+  /** Keep what shows where it is while content is added above it: call it just
+   * before the change that adds it. It holds for that change only. */
+  holdPlace(): void;
 }
 
 class ScrollCtl implements ScrollControl {
@@ -577,6 +589,9 @@ class ScrollCtl implements ScrollControl {
     if (!Number.isFinite(y)) return;
     if (this.target) this.target.w.send({ op: "set", id: this.target.id, props: { scroll_to_y: Math.max(0, y) } });
     else this.early = y;
+  }
+  holdPlace() {
+    this.target?.w.send({ op: "set", id: this.target.id, props: { scroll_hold: true } });
   }
   [ATTACH](w: Win, id: number) {
     this.target = { w, id };
