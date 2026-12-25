@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.web-lite",
     "name": "Web Lite",
+    "category": "Internet",
     "autostart": false,
     "opens": ["Bookmark"],
     "permissions": [

@@ -6,7 +6,7 @@
   "idealos": {
     "id": "org.idealos.mandelbrot",
     "name": "Mandelbrot",
-    "category": "Developer",
+    "category": "Games",
     "autostart": false
   },
   "scripts": {

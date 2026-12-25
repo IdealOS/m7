@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.files",
     "name": "Files",
+    "category": "Utilities",
     "autostart": false,
     "permissions": [{ "capability": "service:import" }]
   },

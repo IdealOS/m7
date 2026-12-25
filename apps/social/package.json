@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.social",
     "name": "Social",
+    "category": "Internet",
     "autostart": false,
     "permissions": [
       { "capability": "service:social" },
