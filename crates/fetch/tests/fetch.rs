@@ -3,9 +3,9 @@
 //! internal.test, signed by a test CA. Loopback stands in for "public" here,
 //! and 10.0.0.0/8 for private.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpListener};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -80,6 +80,16 @@ fn serve(answer: impl Fn(&Seen, u16, &mut dyn Write) + Send + Sync + 'static) ->
                             break;
                         }
                         seen.push(l);
+                    }
+                    // A body sent with it, as one more line: `body: …`.
+                    let length =
+                        seen.iter().find_map(|l| l.strip_prefix("Content-Length: ")?.parse::<usize>().ok());
+                    if let Some(n) = length {
+                        let mut sent = vec![0; n];
+                        if r.read_exact(&mut sent).is_err() {
+                            return;
+                        }
+                        seen.push(format!("body: {}", String::from_utf8_lossy(&sent)));
                     }
                 }
                 answer(&seen, port, &mut tls);
@@ -175,6 +185,7 @@ fn an_unchanged_feed_is_not_modified() {
         max_body: None,
         progress: false,
         user_agent: None,
+        post: None,
     };
     assert_eq!(get(&req, &policy()), Ok(Fetched::NotModified));
     // A header that would end the line isn't sent.
@@ -243,6 +254,75 @@ fn redirects_are_followed_and_each_is_checked() {
     assert!(matches!(at("/nowhere"), Err(Error::Redirects(_))));
     assert!(matches!(at("/loop"), Err(Error::Redirects(_))));
     assert_eq!(body(at("/missing")).status, 404);
+}
+
+#[test]
+fn a_forms_values_are_posted_and_a_redirect_never_hands_them_to_another_site() {
+    let seen = Arc::new(Mutex::new(Vec::<Seen>::new()));
+    let log = seen.clone();
+    let port = serve(move |req, port, w| {
+        log.lock().unwrap().push(req.clone());
+        let to = |status: &str, l: String| reply(status, &[&format!("Location: {l}")], b"");
+        let out = match req[0].split(' ').nth(1).unwrap() {
+            "/note" => ok("<p>Thanks</p>"),
+            "/then-see" => to("303 See Other", "/note".into()),
+            "/found-elsewhere" => to("302 Found", format!("https://other.test:{port}/note")),
+            "/again" => to("307 Temporary Redirect", "/note".into()),
+            "/again-elsewhere" => to("308 Permanent Redirect", format!("https://other.test:{port}/note")),
+            _ => reply("404 Not Found", &["Content-Length: 0"], b""),
+        };
+        w.write_all(&out).unwrap();
+    });
+    let send = |path: &str| {
+        seen.lock().unwrap().clear();
+        let req = Request {
+            url: format!("https://feeds.test:{port}{path}"),
+            post: Some("note=two+words&x=%26".into()),
+            etag: Some("\"old\"".into()),
+            ..Request::default()
+        };
+        let r = get(&req, &policy());
+        let lines: Vec<String> = seen.lock().unwrap().iter().map(|s| s.join("\n")).collect();
+        (r, lines)
+    };
+    let body_line = "body: note=two+words&x=%26";
+
+    // Sent as a form is, with nothing else about the user.
+    let (r, lines) = send("/note");
+    assert_eq!(body(r).body, b"<p>Thanks</p>");
+    assert!(lines[0].starts_with("POST /note HTTP/1.1"), "{lines:?}");
+    assert!(lines[0].contains("Content-Type: application/x-www-form-urlencoded"));
+    assert!(lines[0].contains("Content-Length: 20") && lines[0].ends_with(body_line));
+    for never in ["Cookie", "Referer", "Origin", "Authorization", "If-None-Match"] {
+        assert!(!lines[0].contains(never), "{never} was sent");
+    }
+
+    // "See the answer over there": the new address is only asked for, here
+    // or on another site, and the values aren't sent again.
+    for path in ["/then-see", "/found-elsewhere"] {
+        let (r, lines) = send(path);
+        assert_eq!(body(r).status, 200, "{path}");
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("POST ") && lines[0].ends_with(body_line));
+        assert!(lines[1].starts_with("GET /note HTTP/1.1") && !lines[1].contains("note="), "{lines:?}");
+    }
+
+    // "Send it again there": on the same site only.
+    let (r, lines) = send("/again");
+    assert_eq!(body(r).status, 200);
+    assert!(lines[1].starts_with("POST /note HTTP/1.1") && lines[1].ends_with(body_line));
+    let (r, lines) = send("/again-elsewhere");
+    assert!(matches!(r, Err(Error::Redirects(_))), "{r:?}");
+    assert_eq!(lines.len(), 1, "the other site heard nothing");
+
+    // Too much to send is refused before anything is.
+    let (big, url) = ("x".repeat(fetch::MAX_POST + 1), format!("https://feeds.test:{port}/note"));
+    seen.lock().unwrap().clear();
+    assert!(matches!(
+        get(&Request { url, post: Some(big), ..Request::default() }, &policy()),
+        Err(Error::TooBig)
+    ));
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]

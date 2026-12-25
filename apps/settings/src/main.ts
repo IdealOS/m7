@@ -1215,7 +1215,7 @@ function dateTimeSection(shown: () => boolean): UiNode {
     heading("Date & Time"),
     hstack({ gap: 10, align: "center" }, label({ text: "Time zone", w: 120 }), label({ text: () => zoneLine(zone()), grow: 1, truncate: true })),
     errorFor(TIME_ZONE_KEY),
-    textField({ control: zoneSearch, placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    textField({ search: true, control: zoneSearch, placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
     zoneList(shown, found, zone, (z) => void save(TIME_ZONE_KEY, z)),
     note(() => (found().length === 0 ? `No time zone matches “${query()}”.` : "")),
     hstack(
@@ -1367,6 +1367,7 @@ function locationSection(shown: () => boolean): UiNode {
     hstack(
       { gap: 10, align: "center" },
       textField({
+        search: true,
         placeholder: "A city, town or postal code",
         value: query,
         onChange: (q) => {

@@ -339,7 +339,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       { gap: 8, padding: 12, class: "border-bottom" },
       hstack(
         { gap: 8, align: "center" },
-        textField({ control: filterField, placeholder: "Filter elements, properties and variables", value: typed, onChange: type, grow: 1 }),
+        textField({ search: true, control: filterField, placeholder: "Filter elements, properties and variables", value: typed, onChange: type, grow: 1 }),
         select({
           options: SCOPES.map(([l]) => l),
           value: () => SCOPES.find(([, s]) => s === e.scope())![0],

@@ -40,6 +40,9 @@ const SHARING_W: f32 = 150.0;
 /// The notice that backups need looking at; left of the sharing indicator.
 const BACKUP: NodeId = 32;
 const BACKUP_W: f32 = 130.0;
+/// The strip along the edge that leads back to the computer in control, and how wide.
+pub(crate) const WAY_BACK: NodeId = 33;
+pub(crate) const WAY_BACK_W: f32 = 4.0;
 /// The media control's nodes, in order along the bar.
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
 /// Where the media control starts: after the workspace buttons, or the launcher
@@ -187,6 +190,19 @@ pub fn set_sharing(scene: &mut Scene, label: Option<&str>) {
     };
     if scene.node(SHARING).is_some() {
         scene.apply(SceneOp::Set { id: SHARING, props: props(p) });
+    }
+}
+
+/// Mark `strip` of the screen as the way back to the computer in control, over
+/// every window, or take the mark away with `None`.
+pub fn set_way_back(scene: &mut Scene, strip: Option<Rect>) {
+    match strip {
+        Some(r) if scene.node(TOP_BAR).is_some() => {
+            let p = json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "color": "$accent"});
+            add(scene, WAY_BACK, NodeKind::Rect, p);
+        }
+        _ if scene.node(WAY_BACK).is_some() => scene.apply(SceneOp::Destroy { id: WAY_BACK }),
+        _ => {}
     }
 }
 

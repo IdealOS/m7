@@ -365,7 +365,7 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style, menu: [{ 
       button({ icon: "lock", label: "Lock", onClick: () => void lock() }),
       button({ icon: "plus", label: "New", class: "primary", onClick: startNew }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: () => !loaded(), empty: emptiness }),
     virtualList(
       {

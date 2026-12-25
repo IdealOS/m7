@@ -15,6 +15,9 @@ use serde_json::Value;
 /// The name weblited claims.
 pub const SERVICE: &str = "weblite";
 
+/// The most a `page` may send in `post`, in bytes.
+pub const MAX_POST: usize = 32 * 1024;
+
 /// The longest address, in bytes.
 pub const MAX_URL: usize = 4096;
 
@@ -59,6 +62,13 @@ pub struct WebLiteParams {
     /// node's `docFrom`) rather than giving it in the answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// For `page`: send this to the address (a `POST`) rather than only
+    /// asking for it: a form's values as a browser writes them
+    /// (`a=1&b=two+words`), at most [`MAX_POST`] bytes. For a form the user
+    /// chose to send. No cookies go with it, and a redirect never passes it
+    /// on to another site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<String>,
 }
 
 /// Which held tree the compositor wants.

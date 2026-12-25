@@ -270,7 +270,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     hstack(
       { gap: 8 },
       button({ label: "New", class: "primary", onClick: () => void create().catch(fail) }),
-      textField({ placeholder: "Search", control: listSearch, value: words, onChange: setWords, grow: 1 }),
+      textField({ search: true, placeholder: "Search", control: listSearch, value: words, onChange: setWords, grow: 1 }),
     ),
     hstack(
       { gap: 8 },

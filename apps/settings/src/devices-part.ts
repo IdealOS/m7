@@ -159,7 +159,7 @@ export function devicesPart(shown: () => boolean, window: () => number, lists: K
       ),
       vstack(
         { gap: 4, hidden: () => !open(), padding: [0, 0, 8, 90] },
-        textField({ placeholder: "Find what it should do", value: search, onChange: setSearch, w: 260 }),
+        textField({ search: true, placeholder: "Find what it should do", value: search, onChange: setSearch, w: 260 }),
         each(
           () => (open() ? matching(all(), search(), MOST_FOUND) : []),
           (c) => c.id,

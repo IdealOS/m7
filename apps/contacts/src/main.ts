@@ -202,7 +202,7 @@ await openWindow({
       label({ text: "Contacts", size: 20, weight: "bold", grow: 1 }),
       button({ icon: "user-plus", label: "New", class: "primary", onClick: startNew }),
     ),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     listStatus({ loading: contactDocs.loading, empty: emptiness }),
     virtualList(
       {

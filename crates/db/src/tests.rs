@@ -1070,7 +1070,38 @@ fn undoing_an_edit_leaves_later_edits_to_the_list_alone() {
     assert_eq!(s.at(&d.id, added).unwrap()["tags"], json!(["a", "b", "mid", "end"]));
 }
 
-/// Random lists of plain values, set and undone newest first, then undone back
+/// Cards saves a game as its moves, all of them after each move. Written whole each time,
+/// a document of 1.7 KB had 3,915 versions that took the Pi 2 to 3 s to read, for each save.
+#[test]
+fn adding_a_move_to_a_long_game_logs_only_the_move() {
+    let mut s = Store::open_in_memory().unwrap();
+    let moves = |n: usize| -> Vec<Value> {
+        (0..n).map(|i| if i % 10 == 0 { json!("stock") } else { json!([i % 13, i % 7, 1]) }).collect()
+    };
+    let d = s.create("CardGame", &obj(json!({"steps": moves(200)})), "t").unwrap();
+    let logged = |s: &Store| -> i64 {
+        s.connection().query_row("SELECT sum(length(bytes)) FROM changes", [], |r| r.get(0)).unwrap()
+    };
+    s.update(&d.id, &obj(json!({"steps": moves(201)})), "t").unwrap();
+    assert!(logged(&s) < 400, "{} bytes", logged(&s));
+    for n in (150..201).rev().chain(151..260) {
+        s.update(&d.id, &obj(json!({"steps": moves(n)})), "t").unwrap();
+        assert_eq!(s.get(&d.id).unwrap().data["steps"], json!(moves(n)));
+    }
+    let bytes = s.loro(&d.id).unwrap().export(loro::ExportMode::Snapshot).unwrap().len();
+    assert!(bytes < 20_000, "{bytes} bytes of history");
+    assert!(s.verify(&d.id).unwrap());
+
+    // An object among them is written as before, the list whole.
+    let mixed = json!([[1, 2], {"a": 1}, [[3]]]);
+    s.update(&d.id, &obj(json!({"steps": mixed})), "t").unwrap();
+    assert_eq!(s.get(&d.id).unwrap().data["steps"], mixed);
+    s.update(&d.id, &obj(json!({"steps": moves(3)})), "t").unwrap();
+    assert_eq!(s.get(&d.id).unwrap().data["steps"], json!(moves(3)));
+    assert!(s.verify(&d.id).unwrap());
+}
+
+/// Random lists of plain values, and of lists of them, set and undone newest first, then undone back
 /// again: each undo gives exactly the list there was. `DB_FUZZ_SEEDS=n` runs more.
 #[test]
 fn random_list_edits_undo_and_redo() {
@@ -1078,7 +1109,12 @@ fn random_list_edits_undo_and_redo() {
     for seed in 0..seeds {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         let mut s = Store::open_in_memory().unwrap();
-        let random = |rng: &mut Rng| -> Value { (0..rng.below(7)).map(|_| random_scalar(rng)).collect() };
+        let random = |rng: &mut Rng| -> Value {
+            let row = |rng: &mut Rng| -> Value { (0..rng.below(3)).map(|_| random_scalar(rng)).collect() };
+            let rows = seed % 2 == 1;
+            let item = |rng: &mut Rng| if rows && rng.below(3) > 0 { row(rng) } else { random_scalar(rng) };
+            (0..rng.below(7)).map(|_| item(rng)).collect()
+        };
         let first = random(&mut rng);
         let d = s.create("T", &obj(json!({ "list": first })), "t").unwrap();
         // The lists there have been, and the change set that made each from the one before.

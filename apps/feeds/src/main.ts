@@ -421,7 +421,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style, menu: 
       button({ label: "Cancel", onClick: () => setConfirming(null) }),
     ),
     label({ text: () => chosenFeed()?.error ?? "", class: "err", hidden: () => !chosenFeed()?.error }),
-    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ search: true, placeholder: "Search", control: searchField, value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
     listStatus({ loading: () => feedDocs.loading() || itemDocs.loading(), empty: emptiness }),
     virtualList(

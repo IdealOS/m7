@@ -14120,6 +14120,13 @@
           "description": "For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`\nnode's `docFrom`) rather than giving it in the answer.",
           "type": "boolean"
         },
+        "post": {
+          "description": "For `page`: send this to the address (a `POST`) rather than only\nasking for it: a form's values as a browser writes them\n(`a=1&b=two+words`), at most `MAX_POST` bytes. For a form the user\nchose to send. No cookies go with it, and a redirect never passes it\non to another site.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "url": {
           "description": "An `https:` address; an `http:` one is fetched as `https:`.",
           "type": "string"

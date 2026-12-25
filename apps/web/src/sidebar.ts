@@ -92,7 +92,7 @@ function bookmarkList(p: BookmarksProps, hidden: () => boolean): UiNode {
 function historyList(p: HistoryProps, hidden: () => boolean): UiNode {
   return vstack(
     { grow: 1, gap: 6, hidden },
-    textField({ control: p.search, value: p.query, placeholder: "Search history", onChange: p.onQuery, w: "fill" }),
+    textField({ search: true, control: p.search, value: p.query, placeholder: "Search history", onChange: p.onQuery, w: "fill" }),
     scroll(
       { grow: 1 },
       each(

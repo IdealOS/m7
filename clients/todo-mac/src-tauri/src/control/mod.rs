@@ -11,6 +11,7 @@
 
 pub mod mac;
 pub mod machine;
+pub mod strip;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

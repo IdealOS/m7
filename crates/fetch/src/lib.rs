@@ -14,6 +14,10 @@
 //! - **Bounded**: one deadline for the whole fetch (a server that drips a byte
 //!   at a time runs into it), a cap on the headers, on the body as sent, and on
 //!   the body once gzip is undone (a gzip bomb stops at the cap).
+//! - **Sending is a form's values only** ([`Request::post`]): at most
+//!   [`MAX_POST`] bytes, as `application/x-www-form-urlencoded`, with
+//!   nothing else about the user, and never passed on to another host by a
+//!   redirect.
 //! - **Conditional**: an `ETag` and `Last-Modified` from the last fetch are
 //!   sent, and a 304 comes back as [`Fetched::NotModified`].
 //!
@@ -106,12 +110,20 @@ pub struct Request {
     /// `{"progress": …}` line every so often before its answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub progress: bool,
+    /// Send this instead of only asking: a form's values, as a browser
+    /// writes them (`a=1&b=two+words`), in a `POST`, at most [`MAX_POST`]
+    /// bytes. For a form the user chose to send (Web Lite); nothing else
+    /// about them goes with it. See [`get`] for what a redirect does to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<String>,
 }
 
 /// How much of a body has come: bytes so far, and of how many, if the server
 /// said. The same [`protocol::progress::Progress`] every service tells.
 pub use protocol::progress::Progress;
 
+/// The most a [`Request`] may send in its `post`, in bytes.
+pub const MAX_POST: usize = 32 * 1024;
 /// The most body a fetch takes, normally.
 pub const MAX_BODY: usize = 8 * 1024 * 1024;
 /// The most body a [`Request`] may ask for.
@@ -300,6 +312,12 @@ impl Url {
 }
 
 /// Fetch `req` under `policy`.
+///
+/// A request with a `post` sends it, and no `ETag` or date with it. Where the
+/// answer redirects, what a browser does: after 301, 302 or 303 the new
+/// address is only asked for, the values not sent again; after 307 or 308
+/// they are sent again, but only to the same host: a server can't hand what
+/// the user typed to another one.
 pub fn get(req: &Request, policy: &Policy) -> Result<Fetched, Error> {
     get_with(req, policy, &mut |_| {})
 }
@@ -312,17 +330,29 @@ pub fn get_with(
 ) -> Result<Fetched, Error> {
     let started = Instant::now();
     let mut url = Url::parse(&req.url, policy)?;
+    let mut post = req.post.as_deref();
+    if post.is_some_and(|p| p.len() > MAX_POST) {
+        return Err(Error::TooBig);
+    }
     let mut moved = true;
     for hop in 0..=policy.redirects {
         let left = policy.deadline.checked_sub(started.elapsed()).ok_or(Error::Timeout)?;
         let addrs = addresses(&url, policy)?;
-        let conditional = hop == 0;
-        let r = http::get(&url, &addrs, req, conditional, policy, Instant::now() + left, progress)?;
+        let conditional = hop == 0 && req.post.is_none();
+        let r = http::get(&url, &addrs, req, post, conditional, policy, Instant::now() + left, progress)?;
         match r.status {
             301 | 302 | 303 | 307 | 308 => {
                 let location = r.header("location").ok_or_else(|| Error::Redirects("no Location".into()))?;
                 moved &= matches!(r.status, 301 | 308);
-                url = Url::parse(&url.join(location), policy)?;
+                let next = Url::parse(&url.join(location), policy)?;
+                if post.is_some() {
+                    if !matches!(r.status, 307 | 308) {
+                        post = None;
+                    } else if (&next.host, next.port) != (&url.host, url.port) {
+                        return Err(Error::Redirects("a form's values sent on to another site".into()));
+                    }
+                }
+                url = next;
             }
             304 if conditional => return Ok(Fetched::NotModified),
             status => {

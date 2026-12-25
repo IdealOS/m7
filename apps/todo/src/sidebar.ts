@@ -80,7 +80,7 @@ export function sidebar(s: Store, search: TextControl): UiNode {
 
   return vstack(
     { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", control: search, value: s.search, onChange: s.setSearch }),
+    textField({ search: true, placeholder: "Search", control: search, value: s.search, onChange: s.setSearch }),
     virtualList(
       {
         count: LISTS.length,
