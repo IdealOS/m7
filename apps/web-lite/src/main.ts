@@ -2,9 +2,10 @@
 // no browser engine. weblited fetches a page and gives it as a tree; the
 // pictures are asked for after it's shown, and each appears as it comes. The
 // top of a long page comes ahead of the whole of it, and is shown meanwhile.
-// Scripts don't run. A form sent with GET (a search) goes to its address as a
-// link does; one sent with POST isn't sent: "Open in Web" shows the page in
-// the Web app, which does all of it. The bookmarks and history are the Web app's own
+// Scripts don't run. A form the user sends goes to its address: a GET one (a
+// search) as a link does, a POST one with its values, and the answer is the
+// page. No cookies are kept, so nothing that needs signing in works: "Open in
+// Web" shows the page in the Web app, which does all of it. The bookmarks and history are the Web app's own
 // (apps/web/src/saved.ts), so both apps show the same ones.
 
 import style from "./style.css";
@@ -41,7 +42,7 @@ import {
   canGoForward,
   current,
   emptyHistory,
-  formAddress,
+  formRequest,
   history,
   recentPages,
   shortAddress,
@@ -138,7 +139,7 @@ await openWindow(
 
     /** Get the page at `url` and show it: a `visit` to it goes in the history;
      * going back to it or reloading it doesn't. */
-    const load = (url: string, visit = false) => {
+    const load = (url: string, visit = false, post?: string) => {
       const mine = ++asked;
       stop();
       setAddress(url);
@@ -148,7 +149,8 @@ await openWindow(
         "weblite",
         "page",
         // weblited holds the tree for the compositor: it doesn't come through here.
-        { url, held: true },
+        // `post`: a form's values, sent there; the answer is the page.
+        { url, held: true, ...(post === undefined ? {} : { post }) },
         // The top of a long page, to read while the rest is on its way: the
         // whole page takes its place, where it's been scrolled to. Its
         // pictures come with the whole.
@@ -188,6 +190,17 @@ await openWindow(
       }
       dispatch({ kind: "visit", url });
       load(url, true);
+    };
+    /** Send a form the user chose to: a GET one is a visit to its address; a
+     * POST one sends its values there, and the page that answers is shown.
+     * Going back to that page, or reloading it, only asks for its address:
+     * nothing is sent twice. */
+    const send = (action: string, method: string, values: readonly (readonly [string, string])[]) => {
+      const { url, post } = formRequest(action, method, values);
+      if (post === undefined) return go(url);
+      if (addressOf(url) === undefined) return setProblem("This form has nowhere to be sent.");
+      dispatch({ kind: "visit", url });
+      load(url, false, post);
     };
     const travel = (a: HistoryAction) => {
       const before = hist();
@@ -316,7 +329,7 @@ await openWindow(
       { grow: 1, gap: 10, padding: 32, hidden: () => !none() },
       label({ text: "Web Lite", size: 22, weight: "bold" }),
       label({
-        text: "A small, fast browser for simple pages. It doesn’t run scripts and sends only search forms, so busier sites look plain or don’t work here. Open in Web shows those.",
+        text: "A small, fast browser for simple pages. It doesn’t run scripts or keep you signed in, so busier sites look plain or don’t work here. Open in Web shows those.",
         color: "$muted",
       }),
       ...STARTS.map((s) => hstack({}, button({ label: s.title, onClick: () => go(s.url) }))),
@@ -368,11 +381,7 @@ await openWindow(
               onLink: (l) => go(l.href),
               // The page's forms: a search goes to its address, as a link does.
               forms: () => shown()?.page.forms ?? null,
-              onSubmit: (f) => {
-                const url = formAddress(f.action, f.method ?? "get", f.values);
-                if (url) go(url);
-                else setProblem("Web Lite can’t send this kind of form yet. Open in Web shows the page with one that works.");
-              },
+              onSubmit: (f) => send(f.action, f.method ?? "get", f.values),
             }),
           ),
           // Holds the page's place while there's none.
