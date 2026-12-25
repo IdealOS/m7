@@ -1,17 +1,19 @@
 //! The KMS backend's frame loop.
 //!
-//! One thread waits in `poll()` on the input devices and the DRM device (for
-//! page-flip events) until the frame-time readout is due. Input is applied to the
-//! scene as it arrives; a frame is drawn only when the scene changed. All pending
-//! input is read before drawing, so a fast drag costs one frame, not one per event.
+//! One thread waits in `poll()` on the input ([`super::reader`] reads the devices, on a
+//! thread of its own) and the DRM device (for page-flip events) until the frame-time
+//! readout is due. Input is applied to the scene as it arrives; a frame is drawn only
+//! when the scene changed. All pending input is read before drawing, so a fast drag
+//! costs one frame, not one per event.
 //! A stop signal ends the loop normally, so the console, cursor and buffers are put
 //! back as their owners drop.
 //!
 //! Requests from apps arrive on the bus thread, which writes a byte to a socket
 //! pair that's in the same `poll()`, so they're handled as promptly as input.
 //!
-//! The hardware cursor follows input at once, except while the pointer drags
-//! something: then it moves once a frame, with what it drags ([`crate::follow`]).
+//! The hardware cursor follows input at once, moved by the reader, except while the
+//! pointer drags something: then it moves once a frame here, with what it drags
+//! ([`crate::follow`]).
 //! Each drag is measured from press to release and logged as one `drag (…):` line
 //! ([`DragStats`]); so is a drag a tool injected (`--inject`), and so is each run of
 //! window animations (`drag (window animation):`), from the first frame to the last.
@@ -31,6 +33,7 @@ use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::gpu_power::GpuPower;
 use super::input::Devices;
+use super::reader::Reader;
 use super::share::Share;
 use super::share::sink::SinkEvent;
 use super::signals::Signals;
@@ -41,11 +44,11 @@ use crate::damage::DamageTracker;
 use crate::desktop::Desktop;
 use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
-use crate::input::{Effect, Seat};
+use crate::input::Effect;
 use crate::pacing::Pacer;
 use crate::render::{Alias, FrameStats, scissor};
 use crate::scene::{DrawList, Rect, Rgba, Scene};
-use crate::stats::{DragStats, FrameTimer, PointerLag, SlowFrame};
+use crate::stats::{DragStats, FrameTimer, SlowFrame};
 use crate::{cursor, demo, gpu_work};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
@@ -271,9 +274,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     };
     gpu_awake(true);
     let mut follow = CursorFollow::new(opts.cursor_sync);
-    // Where the hardware cursor was last put, when input was last read, the last page
-    // flip seen, and the drag being measured.
-    let mut cursor_at = desktop.seat.cursor();
+    // From here on the devices are read, and the cursor moved, on a thread of its own.
+    let mut reader = Reader::start(devices, &display, desktop.seat.cursor())?;
+    // When input was last read, the last page flip seen, and the drag being measured.
     let mut input_at = Instant::now();
     let mut wheel = WheelLag::default();
     let mut seen_vblank = display.last_vblank();
@@ -294,8 +297,6 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Commits this second, those that drew a frame, and their costs' sum and
     // most (ms): see "busy second" below.
     let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
-    // How far the cursor trailed the mouse this second.
-    let mut lag = PointerLag::default();
     // With late input: when the next frame is best started, the one waiting to be, and
     // when its input was read.
     let mut pacer = Pacer::new(display.refresh_hz());
@@ -350,7 +351,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             busy = (0, 0, 0.0, 0.0);
             // A cursor that visibly trails the mouse is logged; the rest is for
             // timing it (RUST_LOG=compositor=debug).
-            if let Some((line, seen)) = lag.take() {
+            if let Some((line, seen)) = reader.take_lag() {
                 log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
             }
             // Its scroll view goes back into the frame, then its buffers go.
@@ -428,11 +429,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             target.set_tint(tint);
             damage.invalidate();
-            if !first && let Err(e) = display.show_cursor(&cursor::bitmap(shown_cursor).tinted(tint.as_ref()))
-            {
+            let image = cursor::bitmap(shown_cursor).tinted(tint.as_ref());
+            if !first && let Err(e) = reader.show(&mut display, &image) {
                 log::warn!("kms: {e}; the pointer keeps its colours");
-            } else if !first {
-                display.move_cursor(cursor_at.0, cursor_at.1)?;
             }
         }
         // Planes of their own: not while sharing, which sends the frame's buffer, nor
@@ -457,9 +456,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // scene stays dirty meanwhile, so waking draws what changed.
         if desktop.asleep() != dark {
             dark = desktop.asleep();
+            if dark {
+                reader.set_off(true);
+            }
             match display.set_power(!dark) {
                 Ok(()) => log::info!("kms: display {}", if dark { "off" } else { "on" }),
                 Err(e) => log::warn!("kms: {e}; drawing {} anyway", if dark { "stops" } else { "starts" }),
+            }
+            if !dark {
+                reader.set_off(false);
             }
             gpu_awake(!dark);
             // A TV follows over HDMI-CEC: standby, or on and switched to us.
@@ -714,7 +719,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(s) = &mut share {
                     s.drew();
                 }
-                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
+                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, &reader);
                 // From when its input was read, which is laid out before it's drawn.
                 let began = woke.min(started);
                 pacer.queued(known.then(|| cost + (started - began)), vblank, had_waited);
@@ -752,7 +757,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if new_video {
                     timer.record_video_frame();
                 }
-                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
+                note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, &reader);
                 if committed {
                     let began = woke.min(started);
                     pacer.queued(known.then(|| cost + (started - began)), vblank, had_waited);
@@ -784,8 +789,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 log::info!("kms: first frame on screen");
                 first = false;
                 // The cursor needs the CRTC that the first flip set up.
-                match display.show_cursor(&cursor::bitmap(shown_cursor).tinted(tint.as_ref())) {
-                    Ok(()) => put_cursor(&display, &desktop.seat, &mut cursor_at)?,
+                match reader.show(&mut display, &cursor::bitmap(shown_cursor).tinted(tint.as_ref())) {
+                    Ok(()) => {}
                     Err(e) => log::warn!("kms: {e}; the pointer will be invisible"),
                 }
             }
@@ -829,7 +834,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
         if !dark && start_at.is_none() && follow.frame() {
-            put_cursor(&display, &desktop.seat, &mut cursor_at)?;
+            reader.put(desktop.seat.cursor());
+            reader.hand_over(desktop.seat.cursor(), !follow.waits(desktop.holding().is_some()));
         }
         // Hand the frame just drawn to the video hardware, and send on what it coded.
         if let Some(s) = &mut share
@@ -871,7 +877,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let now = Instant::now();
             let mut wake = next_hud.min(desktop.next_wake(now));
             // A held key's next repeat.
-            if let Some(at) = devices.as_ref().and_then(Devices::next_repeat) {
+            if let Some(at) = reader.with(|d| d.next_repeat()).flatten() {
                 wake = wake.min(at);
             }
             if let Some(at) = share.as_ref().and_then(|s| s.next_wake(front, now)) {
@@ -890,7 +896,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // wait with a frame that does: read all at once, not laid out move by move.
         let unread = start_at.filter(|_| desktop.holding().is_some());
         let mut ready = wait(
-            devices.as_ref().map(Devices::fd).filter(|_| unread.is_none()),
+            Some(reader.fd()).filter(|_| unread.is_none()),
             flip_fd,
             signals.fd(),
             woken.as_fd(),
@@ -907,29 +913,26 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         if ready.display {
             display.dispatch_events()?;
-            note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, cursor_at);
+            note_vblank(&display, &mut seen_vblank, &mut drag, &mut pacer, &reader);
         }
-        let repeat_due =
-            devices.as_ref().and_then(Devices::next_repeat).is_some_and(|at| at <= Instant::now());
-        if (ready.input || repeat_due)
-            && let Some(d) = &mut devices
-        {
+        let repeat_due = reader.with(|d| d.next_repeat()).flatten().is_some_and(|at| at <= Instant::now());
+        if ready.input || repeat_due {
             // An app may have opened or closed a window since the last input.
             if desktop.key_window() != key_window {
                 key_window = desktop.key_window();
-                d.stop_repeat();
+                reader.with(Devices::stop_repeat);
             }
             if ready.input {
-                d.read((w, h), &mut inputs)?;
-                if let Some(connected) = d.take_connected() {
+                reader.take(&mut inputs)?;
+                if let Some(connected) = reader.with(Devices::take_connected).flatten() {
                     let outs = desktop.set_devices(connected);
                     if let Some(b) = &bridge {
                         b.send(outs);
                     }
-                    d.set_pads(desktop.pads());
+                    reader.with(|d| d.set_pads(desktop.pads()));
                 }
             }
-            d.repeat(Instant::now(), &mut inputs);
+            reader.with(|d| d.repeat(Instant::now(), &mut inputs));
             input_at = Instant::now();
             desktop.seat.coalesce(&mut inputs);
             crate::input::merge_scrolls(&mut inputs);
@@ -943,29 +946,23 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(b) = &bridge {
                     b.send(outs);
                 }
-                if follow.input(effect.cursor_moved, desktop.holding().is_some()) {
-                    put_cursor(&display, &desktop.seat, &mut cursor_at)?;
-                }
+                follow.input(effect.cursor_moved, desktop.holding().is_some());
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
             }
-            // While something is dragged the cursor waits for the frame, which
-            // DragStats times.
-            if let Some(behind) = d.take_moved()
-                && desktop.holding().is_none()
-            {
-                lag.record(behind);
-            }
+            let holding = desktop.holding().is_some();
+            reader.hand_over(desktop.seat.cursor(), !follow.waits(holding));
+            reader.handled(holding);
             // A key opening, closing or raising a window, or a click on another,
             // ends the repeats: they'd go where the key wasn't pressed.
             let window = desktop.key_window();
             if window != key_window {
                 key_window = window;
-                d.stop_repeat();
+                reader.with(Devices::stop_repeat);
             }
             // Nor does a key repeat that's held for an action.
-            if d.repeating().is_some_and(|key| desktop.holds(key)) {
-                d.stop_repeat();
+            if reader.with(|d| d.repeating()).flatten().is_some_and(|key| desktop.holds(key)) {
+                reader.with(Devices::stop_repeat);
             }
         }
         if ready.wake {
@@ -978,32 +975,30 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     b.send(desktop.call(call));
                     slow("a call", took);
                 }
-                if let Some(d) = &mut devices {
+                reader.with(|d| {
                     d.set_caps_lock_control(desktop.caps_lock_control());
                     let (delay, rate) = desktop.key_repeat();
                     d.set_key_repeat(delay, rate);
                     d.set_pointer_motion(desktop.pointer_motion());
                     d.set_pads(desktop.pads());
-                }
+                });
                 // Another computer in control moved the pointer, or a tool did (--inject):
                 // shown and measured as input read here is.
                 let moved = desktop.seat.cursor() != cursor;
                 if moved {
                     input_at = Instant::now();
                 }
-                if follow.input(moved, desktop.holding().is_some()) && !first {
-                    put_cursor(&display, &desktop.seat, &mut cursor_at)?;
-                }
+                let holding = desktop.holding().is_some();
+                follow.input(moved, holding);
+                reader.hand_over(desktop.seat.cursor(), !follow.waits(holding));
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
             }
         }
         // Input changes it, and so do calls, which move the pointer too.
         let shape = desktop.cursor_shape();
         if shape != shown_cursor && !first {
-            match display.show_cursor(&cursor::bitmap(shape).tinted(tint.as_ref())) {
-                // Where the cursor is shown, which during a drag waits for the frame.
-                Ok(()) => display.move_cursor(cursor_at.0, cursor_at.1)?,
-                Err(e) => log::warn!("kms: {e}; keeping the old pointer image"),
+            if let Err(e) = reader.show(&mut display, &cursor::bitmap(shape).tinted(tint.as_ref())) {
+                log::warn!("kms: {e}; keeping the old pointer image");
             }
             shown_cursor = shape;
         }
@@ -1089,12 +1084,6 @@ fn draw_direct(
     }
 }
 
-/// Move the hardware cursor to the pointer, noting where it went.
-fn put_cursor(display: &Display, seat: &Seat, at: &mut (f32, f32)) -> Result<(), String> {
-    *at = seat.cursor();
-    display.move_cursor(at.0, at.1)
-}
-
 /// How long after the wheel turned the screen showed it: until the flip of the first
 /// commit after it, so the GPU's work counts whether or not the commit waited for it.
 #[derive(Default)]
@@ -1147,14 +1136,14 @@ fn note_vblank(
     seen: &mut Option<Instant>,
     drag: &mut Option<DragStats>,
     pacer: &mut Pacer,
-    cursor: (f32, f32),
+    reader: &Reader,
 ) {
     let now = display.last_vblank();
     if now != *seen {
         *seen = now;
         let missed = now.is_some_and(|vblank| pacer.shown(vblank));
         if let (Some(d), Some(vblank)) = (drag.as_mut(), now) {
-            d.shown(vblank, cursor);
+            d.shown(vblank, reader.shown());
             if missed {
                 d.missed();
             }
