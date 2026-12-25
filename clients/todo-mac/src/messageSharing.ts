@@ -1,7 +1,7 @@
 // Sharing the Mac's messages with a device: how it stands, in words.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Backend, Conversation, MessageChange, MessageSharing } from "./backend.ts";
+import type { Backend, Conversation, MessageChange, MessageSharing, Person } from "./backend.ts";
 import { errorText } from "./hooks.ts";
 
 export interface MessageSharingState {
@@ -11,6 +11,8 @@ export interface MessageSharingState {
   set(change: MessageChange): Promise<void>;
   /** Show where macOS lets this app read them. */
   ask(): Promise<void>;
+  /** Have macOS ask for the names in the user's contacts. */
+  askForNames(): Promise<void>;
 }
 
 /** How often it looks again while it's showing: for new messages, and for macOS's permission. */
@@ -53,29 +55,37 @@ export function useMessageSharing(backend: Backend, showing: boolean): MessageSh
         await look();
       }),
     ask: () => act(() => backend.askForMessages()),
+    askForNames: () =>
+      act(async () => {
+        await backend.askForNames();
+        await look();
+      }),
   };
 }
+
+const called = ({ address, name }: Person) => name ?? address;
 
 /** What to call a conversation. */
 export function conversationTitle({ id, name, group, people }: Conversation): string {
   if (name) return name;
-  if (!group) return people[0] ?? id;
+  if (!group) return people[0] ? called(people[0]) : id;
   if (people.length === 0) return "Group";
   const more = people.length - 3;
-  return people.slice(0, 3).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  return people.slice(0, 3).map(called).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 
 /** What else there is to know it by. */
 export function conversationNote({ name, group, people, service }: Conversation): string {
-  if (!group) return service;
-  return name && people.length > 0 ? `Group: ${people.join(", ")}` : `Group of ${people.length + 1}`;
+  if (!group) return people[0]?.name ? `${people[0].address} · ${service}` : service;
+  return name && people.length > 0 ? `Group: ${people.map(called).join(", ")}` : `Group of ${people.length + 1}`;
 }
 
 /** Those with `query` in their title or among their people, spaces and signs in numbers aside. */
 export function matching(all: Conversation[], query: string): Conversation[] {
   const plain = (s: string) => s.toLowerCase().replace(/[\s()-]/g, "");
   const q = plain(query);
-  return all.filter((c) => [conversationTitle(c), ...c.people].some((s) => plain(s).includes(q)));
+  const words = (c: Conversation) => [conversationTitle(c), ...c.people.flatMap((p) => [p.address, p.name ?? ""])];
+  return all.filter((c) => words(c).some((s) => plain(s).includes(q)));
 }
 
 /** Why there are no conversations to show, and what to do about it. */

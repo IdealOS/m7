@@ -1450,3 +1450,12 @@ button {
 .conversation .title {
   font-weight: 600;
 }
+.contacts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.contacts .muted {
+  margin: 0;
+}

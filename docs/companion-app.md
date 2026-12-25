@@ -121,6 +121,20 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
 - Apple doesn't document that database. What isn't understood is shown as such, and
   columns that only some versions of macOS have are asked for only where they are.
 - What looks like a one-time login code is left out. That there was one is said.
+- Messages has only numbers and addresses. The names come from Contacts, through Apple's
+  framework (`messages/address_book.rs`), so that it's a permission of its own: the app has
+  Full Disk Access by then, but doesn't read Contacts' files with it. macOS asks only when
+  the user presses "Show names from Contacts…" with messages on. If they refuse, all works
+  as before, with numbers.
+  - *What's read:* everyone's name (or organization), phone numbers and email addresses,
+    to look up who a number is. Nothing else, and nothing is written there.
+  - *What's sent:* the names of people in shared conversations, with those conversations.
+  - *What's kept on the Mac:* nothing. It's in memory while messages are on, and isn't logged.
+  - Numbers are compared as they're dialled from abroad, with the country Contacts assumes
+    for those written without a code (`messages/contacts.rs`). Short codes must be the same.
+    If several contacts have a number, the first by name is shown.
+  - A change in Contacts arrives by itself. Only the conversations are sent again for it,
+    not their messages.
 - To find what's new, the recent messages are read again and compared with what was
   passed on, so edits and deletions are found too. In a made-up database of 325,000
   messages that takes less than 0.1 seconds for two conversations.

@@ -15,7 +15,7 @@ if (!("Temporal" in globalThis)) {
 const samples = () => {
   const { docs, library } = sampleLibrary(Date.now());
   const memory = memoryBackend([...sampleDocs(Date.now()), ...docs], Date.now, library, sampleDevices);
-  memory.messagesAre({ conversations: sampleConversations(Date.now()) });
+  memory.messagesAre({ contacts: "unasked", conversations: sampleConversations(Date.now()) });
   memory.setOutbox(sampleOutbox(Date.now()));
   return memory;
 };

@@ -9,10 +9,14 @@ mod common;
 use chat_db::*;
 use common::temp;
 use rusqlite::params;
-use todo_mac::messages::{Error, Kind, Message, Messages, Window};
+use todo_mac::messages::{Conversation, Error, Kind, Message, Messages, Window};
 
 fn texts(messages: &[Message]) -> Vec<&str> {
     messages.iter().map(|m| m.text.as_str()).collect()
+}
+
+fn addresses(c: &Conversation) -> Vec<&str> {
+    c.people.iter().map(|p| p.address.as_str()).collect()
 }
 
 #[test]
@@ -26,9 +30,9 @@ fn conversations_are_listed_newest_first_and_a_person_once() {
     let ids: Vec<_> = all.iter().map(|c| (c.id.as_str(), c.group, c.last)).collect();
     assert_eq!(ids, [(ADA, false, NOON + 20_000), (GROUP, true, NOON + 10_000)], "none without messages");
     assert_eq!((all[0].name.as_deref(), all[0].service.as_str()), (None, "iMessage"));
-    assert_eq!(all[0].people, [ADA]);
+    assert_eq!(addresses(&all[0]), [ADA]);
     assert_eq!(all[1].name.as_deref(), Some("Climbing"));
-    assert_eq!(all[1].people, [ADA, "ben@example.com"]);
+    assert_eq!(addresses(&all[1]), [ADA, "ben@example.com"]);
     assert_eq!(messages.conversations(1).unwrap().len(), 1);
 }
 
@@ -242,10 +246,11 @@ fn a_big_database_is_read_quickly() {
 mod sharing {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use todo_mac::messages::contacts;
     use todo_mac::messages::share::{Access, Change, Sharing, SharingStatus};
 
     fn open(mac: &Mac) -> Sharing {
-        Sharing::open(Some(mac.path.clone()), &mac.dir.0)
+        Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0)
     }
 
     fn shared(status: &SharingStatus) -> Vec<(&str, bool)> {
@@ -258,8 +263,13 @@ mod sharing {
         mac.say(1, 1, 0, "a", "one");
         mac.say(3, 2, 1, "b", "two");
         let sharing = open(&mac);
-        let off =
-            SharingStatus { on: false, access: Access::Unknown, device: None, conversations: Vec::new() };
+        let off = SharingStatus {
+            on: false,
+            access: Access::Unknown,
+            contacts: contacts::Access::Unasked,
+            device: None,
+            conversations: Vec::new(),
+        };
         assert_eq!(sharing.status(), off);
         sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
         assert_eq!(sharing.status().access, Access::Allowed);
@@ -279,6 +289,46 @@ mod sharing {
         assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, true)]);
         sharing.set(Change { unshare: vec![ADA.into()], ..Change::default() }).unwrap();
         assert_eq!(shared(&sharing.status()), [(GROUP, false), (ADA, false)]);
+    }
+
+    #[test]
+    fn people_go_by_their_names_once_the_user_allows_it() {
+        let mac = mac();
+        mac.say(1, 1, 0, "a", "one");
+        mac.say(3, 2, 1, "b", "two");
+        mac.friends.are(&[("Ada Example", "(555) 010-0001"), ("Ben", "BEN@example.com")]);
+        let sharing = open(&mac);
+        let named = |sharing: &Sharing| {
+            let status = sharing.status();
+            let all = status.conversations.iter().flat_map(|c| c.conversation.people.clone());
+            (status.contacts, all.filter_map(|p| p.name).collect::<Vec<_>>())
+        };
+        // Not even asked while messages are off.
+        sharing.ask_for_names(Box::new(|| panic!("it's off")));
+        sharing.set(Change { on: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(named(&sharing), (contacts::Access::Unasked, vec![]));
+        mac.friends.answer(contacts::Access::Refused);
+        assert_eq!(named(&sharing), (contacts::Access::Refused, vec![]));
+        assert_eq!((sharing.status().conversations.len(), mac.friends.reads()), (2, 0));
+
+        sharing.ask_for_names(Box::new(|| {}));
+        let both = vec!["Ada Example".to_owned(), "Ben".into(), "Ada Example".into()];
+        assert_eq!(named(&sharing), (contacts::Access::Allowed, both));
+        let names = sharing.names();
+        assert_eq!(mac.friends.reads(), 1, "they're read once");
+        mac.friends.are(&[("Ada Example", "555 010 0001"), ("Ben", "ben@example.com")]);
+        assert!(std::sync::Arc::ptr_eq(&names, &sharing.names()), "nobody's name changed");
+        mac.friends.are(&[("Ada Lovely", "555 010 0001")]);
+        assert_eq!(named(&sharing).1, ["Ada Lovely", "Ada Lovely"]);
+
+        // Taken back, the names go.
+        mac.friends.answer(contacts::Access::Refused);
+        assert_eq!(named(&sharing), (contacts::Access::Refused, vec![]));
+        // None of it was written down.
+        for file in std::fs::read_dir(&mac.dir.0).unwrap() {
+            let kept = std::fs::read(file.unwrap().path()).unwrap();
+            assert!(!kept.windows(3).any(|w| w == b"Ada"));
+        }
     }
 
     #[test]
@@ -312,7 +362,7 @@ mod sharing {
         assert_eq!((status.access, status.conversations.len()), (Access::Denied, 0));
         mode(0o600);
         assert_eq!(shared(&sharing.status()), [(ADA, true)], "the choice wasn't lost");
-        let none = Sharing::open(None, &mac.dir.0);
+        let none = Sharing::open(None, Box::new(mac.friends.clone()), &mac.dir.0);
         assert_eq!(none.status().access, Access::Missing);
     }
 

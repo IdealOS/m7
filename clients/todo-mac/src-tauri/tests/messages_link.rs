@@ -18,6 +18,7 @@ use computer_link::messages::{Change as Said, Message, Reply, Request, VERSION};
 use computer_link::{Handshake, Identity};
 use todo_mac::control::{Device as Known, Near};
 use todo_mac::core::Core;
+use todo_mac::messages::contacts::Access;
 use todo_mac::messages::link::{Relay, Stage, Status};
 use todo_mac::messages::share::{Change, Sharing};
 
@@ -30,6 +31,8 @@ struct State {
     store: String,
     shared: BTreeSet<String>,
     conversations: BTreeMap<String, i64>,
+    /// What people are called, by conversation.
+    people: BTreeMap<String, Vec<Option<String>>>,
     messages: BTreeMap<String, Message>,
     /// The changes it was sent, ever.
     sent: usize,
@@ -146,6 +149,7 @@ fn attend(
                     match change {
                         Said::Conversation(c) => {
                             assert!(s.shared.contains(&c.id), "only what's shared");
+                            s.people.insert(c.id.clone(), c.people.into_iter().map(|p| p.name).collect());
                             s.conversations.insert(c.id, c.read);
                         }
                         Said::Message(m) => {
@@ -183,7 +187,7 @@ fn now() -> i64 {
 fn start(core: &Arc<Core>, mac: &Mac, near: &Arc<Mutex<Vec<Near>>>) -> Relay {
     let near = near.clone();
     let find = Box::new(move || near.lock().unwrap().clone());
-    let sharing = Sharing::open(Some(mac.path.clone()), &mac.dir.0);
+    let sharing = Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0);
     Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {})
 }
 
@@ -261,6 +265,32 @@ fn only_whats_chosen_is_passed_on_and_then_whats_new() {
     until("another conversation", 5, || device.has() == ["one", "in the group", "three, edited"]);
     desk.set(Change { unshare: vec![ADA.into()], ..Change::default() });
     until("one is taken back", 5, || device.has() == ["in the group"]);
+    assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn names_are_passed_on_without_the_messages() {
+    let (desk, device) = desk("link-names");
+    desk.mac.friends.are(&[("Ada", "(555) 010-0001"), ("Someone else", "555 010 0077")]);
+    desk.share_with(&device, &[ADA, GROUP]);
+    until("the first ones", 10, || device.has() == ["one", "two", "in the group"]);
+    desk.stage(Stage::Ready);
+    let sent = device.sent();
+    let called = |id: &str| device.state.lock().unwrap().people[id].clone();
+    assert_eq!((called(ADA), called(GROUP)), (vec![None], vec![None, None]));
+
+    desk.relay.ask_for_names();
+    let ada = || Some("Ada".to_owned());
+    until("a name", 5, || called(ADA) == [ada()] && called(GROUP) == [ada(), None]);
+    assert_eq!(device.sent(), sent + 2, "only the two conversations");
+
+    desk.mac.friends.are(&[("Ada", "(555) 010-0001"), ("Ben", "ben@example.com")]);
+    until("another name", 5, || called(GROUP) == [ada(), Some("Ben".into())]);
+    assert_eq!(device.sent(), sent + 3, "only the group");
+
+    desk.mac.friends.answer(Access::Refused);
+    until("no names", 5, || called(ADA) == [None] && called(GROUP) == [None, None]);
+    assert_eq!(device.sent(), sent + 5);
     assert_eq!(device.connections.load(Ordering::Relaxed), 1);
 }
 
