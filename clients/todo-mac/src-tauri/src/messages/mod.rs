@@ -21,6 +21,7 @@ pub mod contacts;
 pub mod hand;
 pub mod link;
 mod passed;
+mod photo;
 pub mod replies;
 pub mod share;
 pub mod text;

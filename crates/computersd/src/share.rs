@@ -100,7 +100,7 @@ impl Attending {
                         asked = Some(Box::pin(async move {
                             let opened = relay(&bus, relay::method::OPEN, open).await?;
                             let Opened { store } = serde_json::from_value(opened).map_err(|e| e.to_string())?;
-                            Ok(Reply::Ready { store })
+                            Ok(Reply::Ready { store, photos: true })
                         }));
                     }
                     Some(_) => {}

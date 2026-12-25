@@ -32,7 +32,7 @@ One per room or chat, summed up for lists, so a list of conversations is one liv
 | `name`, `kind` | Its name, and `direct`, `group` or `channel`. |
 | `network` | `matrix` for a native room, or the network it's bridged from: `whatsapp`, `signal`, `telegram`, `imessage`, `instagram`, `sms`, `discord`, ... |
 | `space` | `{id, name}` of the space it's in (a Matrix space, a Discord-style server), if any. There's no Space document: the app lists the spaces its conversations name. |
-| `members`, `memberCount` | Up to 50 members (`{id, name, contact?}`, `contact` linking to a `Contact` where a match is clear), and how many there are in all. |
+| `members`, `memberCount` | Up to 50 members (`{id, name, contact?, photo?}`, `contact` linking to a `Contact` where a match is clear, and `photo` a small picture), and how many there are in all. |
 | `lastMessage` | `{text, sender, sent}`: the newest message's first 200 characters on one line, who sent it, and when. |
 | `unread`, `mentions` | How many messages after `readUpTo` are from others, and how many of those mention the user. |
 | `muted`, `encrypted` | Muted by the user; end-to-end encrypted. |
@@ -107,6 +107,7 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Reading and muting stay on the device. Its conversations are `readOnly`, and a message put in the outbox gets `sendError`, until the user turns on "Allow replies" in the Companion. Then they're `textOnly`.
 - A message in the outbox is handed to the Mac, which sends it through Messages and says what came of it once it has looked for it there. Nobody may get one twice, so the Mac never sends the same id again, and the device hands it over again after a lost connection. One the Mac says nothing of for 90 seconds gets `sendError`. Trying that again is still the same message. Only when the Mac has said that it failed, or that it can't tell, is trying again a new one.
 - At most 30 days of a conversation are kept, and 500 messages. A sign-in code is left out by the Mac, and so are the contents of attachments: only their names come.
+- The photo of a member, from the Mac's contacts, comes on its own, and is a small JPEG in `members[].photo`.
 - What the Mac no longer shares is erased, with its history. So is everything of a Mac that's removed, or when it's turned off in Settings.
 - It takes nothing from the Mac for granted: it bounds every field, as the rules above say.
 

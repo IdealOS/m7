@@ -110,8 +110,8 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
             {contacts === "unasked" && (
               <div className="contacts">
                 <p className="muted">
-                  To show names instead of numbers, macOS asks if this app may read your contacts. Only the names of
-                  people in conversations you share are sent.
+                  To show names and photos instead of numbers, macOS asks if this app may read your contacts. Only
+                  those of the people in conversations you share are sent.
                 </p>
                 <Button className="link-button" onPress={() => void sharing.askForNames()}>
                   Show names from Contacts…

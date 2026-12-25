@@ -1,7 +1,8 @@
 //! What the Mac says, as the fields of `Conversation` and `Message` documents
 //! (`docs/chat-service.md`). A field that's null isn't there.
 
-use computer_link::messages::{Conversation, Kind, MAX_ID, Message, Person, cut};
+use base64::prelude::{BASE64_STANDARD, Engine};
+use computer_link::messages::{Conversation, Kind, MAX_ID, MAX_PHOTO, Message, Person, cut};
 use protocol::chat::SNIPPET_CHARS;
 use serde_json::{Map, Value, json};
 
@@ -76,6 +77,23 @@ pub fn conversation(c: &Conversation, sends: bool) -> Map<String, Value> {
     }));
     fields.extend(sending(sends));
     fields
+}
+
+/// Give the members in `want` the photos they have in `known`: those come on their own.
+pub fn keep_photos(want: &mut Map<String, Value>, known: Option<&Value>) {
+    let known = known.and_then(Value::as_array);
+    for m in want.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+        let same = known.into_iter().flatten().find(|k| k["id"] == m["id"]);
+        if let Some(photo) = same.and_then(|k| k.get("photo")) {
+            m["photo"] = photo.clone();
+        }
+    }
+}
+
+/// The bytes of a [`Change::Photo`](computer_link::messages::Change)'s picture, if it's a JPEG.
+pub fn photo(jpeg: &str) -> Option<Vec<u8>> {
+    let bytes = BASE64_STANDARD.decode(jpeg).ok()?;
+    (bytes.len() <= MAX_PHOTO && bytes.starts_with(&[0xff, 0xd8, 0xff])).then_some(bytes)
 }
 
 /// `m`'s fields, but for its links: who sent it as `members` (of its conversation's

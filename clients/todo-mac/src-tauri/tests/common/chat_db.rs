@@ -81,9 +81,16 @@ impl Friends {
             .iter()
             .map(|(name, address)| {
                 let (emails, phones) = [(*address).to_owned()].into_iter().partition(|a| a.contains('@'));
-                Contact { name: (*name).into(), phones, emails }
+                Contact { name: (*name).into(), phones, emails, picture: None }
             })
             .collect();
+    }
+
+    /// The one called `name` has this picture now.
+    pub fn picture(&self, name: &str, picture: Option<Vec<u8>>) {
+        let mut state = self.0.lock().unwrap();
+        state.version += 1;
+        state.all.iter_mut().find(|c| c.name == name).unwrap().picture = picture;
     }
 
     pub fn fail(&self, yes: bool) {

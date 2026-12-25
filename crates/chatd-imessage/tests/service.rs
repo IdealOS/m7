@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use base64::prelude::{BASE64_STANDARD, Engine};
 use bus_client::{CallError, Client, Stream};
 use computer_link::messages::{
     Change, Conversation, DAYS, File, Kind, MAX_MESSAGES, MAX_TEXT, Message, Person, Reaction,
@@ -210,6 +211,26 @@ fn a_macs_messages_become_documents() {
             t.said().await[0].data["sender"],
             json!({"id": "ada@example.com", "name": "Ada Lovelace"})
         );
+
+        // Her photo comes on its own, and stays when the rest is said again.
+        let photo = |address: &str, jpeg: Option<&[u8]>| Change::Photo {
+            conversation: "ada".into(),
+            address: address.into(),
+            jpeg: jpeg.map(|j| BASE64_STANDARD.encode(j)),
+        };
+        let shown = async || t.conversation("ada").await.data["members"][0]["photo"]["$blob"].clone();
+        let jpeg: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+        t.batch("mac", None, vec![photo("ada@example.com", Some(jpeg)), photo("bob", Some(jpeg))]).await;
+        let first = shown().await;
+        assert!(first.as_str().is_some_and(|h| h.len() == 64), "{first}");
+        t.batch("mac", None, vec![ada(Some("Ada Lovelace"))]).await;
+        assert_eq!(shown().await, first);
+        // Only a JPEG is one.
+        t.batch("mac", None, vec![photo("ada@example.com", Some(b"<svg/>"))]).await;
+        assert_eq!(shown().await, Value::Null);
+        t.batch("mac", None, vec![photo("ada@example.com", Some(jpeg))]).await;
+        t.batch("mac", None, vec![photo("ada@example.com", None)]).await;
+        assert_eq!(shown().await, Value::Null);
 
         // Deleted there, it's gone here, and one that failed can still be sent.
         let gone = Change::Gone { conversation: "ada".into(), messages: vec!["m7".into(), "none".into()] };
