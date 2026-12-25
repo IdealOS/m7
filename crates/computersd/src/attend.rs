@@ -105,7 +105,7 @@ impl Attending {
                             Request::Messages { .. } if self.asked => {
                                 return Err("it asked to show messages while it's here for control".into());
                             }
-                            Request::Messages { version } => return self.share(version, frames).await,
+                            Request::Messages { version, sends } => return self.share(version, sends, frames).await,
                             Request::Input { events } => self.input(events, &mut frames).await?,
                             request => {
                                 self.take(request).await?;

@@ -64,6 +64,7 @@ import {
   MAC,
   MESSAGES_SETTINGS,
   networkName,
+  canAct,
   outboxMessage,
   previewText,
   quoteText,
@@ -339,7 +340,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       const page = () => (tree() !== undefined && runs() === null ? tree() : undefined);
       const reactions = () => m()?.reactions ?? [];
       return vstack(
-        { gap: 4, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!, current().readOnly) : []), onContextMenu: (a) => m() && act(m()!, a) },
+        { gap: 4, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!, current()) : []), onContextMenu: (a) => m() && act(m()!, a) },
         label({ text: () => m()?.sender.name ?? "", size: 12, weight: "bold", color: "$muted", hidden: () => mine() || !group() }),
         vstack(
           { gap: 4, padding: [8, 12], max_w: 520, class: () => (mine() ? "bubble-mine" : m()?.mentionsMe ? "bubble-mention" : "bubble") },
@@ -365,7 +366,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
                 label: () => `${r().emoji} ${r().count}`,
                 size: 12,
                 class: () => (r().mine ? "reaction-mine" : ""),
-                onClick: () => m() && !current().readOnly && act(m()!, `React ${r().emoji}`),
+                onClick: () => m() && canAct(current()) && act(m()!, `React ${r().emoji}`),
               }),
             {},
           ),
@@ -377,7 +378,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
           label({ text: () => (m() ? statusLine(m()!) : ""), size: 11, class: () => (m()?.sendError || m()?.syncError ? "err" : ""), color: "$muted", hidden: () => !m() || statusLine(m()!) === "" }),
           button({ label: "Try again", size: 12, hidden: () => !m()?.sendError, onClick: () => m() && db.update(m()!.id, { sendError: null }).catch(fail) }),
           button({ label: "Discard", size: 12, hidden: () => !m()?.sendError, onClick: () => m() && db.remove(m()!.id).catch(fail) }),
-          menu({ icon: "ellipsis", options: () => (m() ? messageActions(m()!, current().readOnly) : []), hidden: () => !m() || messageActions(m()!, current().readOnly).length === 0, onChoose: (a) => m() && act(m()!, a) }),
+          menu({ icon: "ellipsis", options: () => (m() ? messageActions(m()!, current()) : []), hidden: () => !m() || messageActions(m()!, current()).length === 0, onChoose: (a) => m() && act(m()!, a) }),
         ),
       );
     };

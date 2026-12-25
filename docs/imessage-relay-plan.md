@@ -43,9 +43,20 @@ These choices were made when building started:
 - The Mac looks for changes twice a second, and compares the recent messages of each chosen conversation with fingerprints of what it passed on. That way it finds edits, unsent messages and deletions too.
 - What's no longer shared is erased from the device, and so is everything when the Mac is removed or the setting is turned off. If the device is away when sharing is turned off on the Mac, that's done when it's back.
 - Messages are in no backup or restore point, and never sync through the vault.
-- Nothing can be sent from the device. The Chat app shows these conversations without a place to type.
+- Nothing can be sent from the device at first. See [Sending](#sending) for what came next.
 
 Both ends have been tested together with made-up messages. A real device and a real Messages database come next.
+
+## Sending
+
+Text can be sent to a conversation that's shared, once the user turns on "Allow replies" in the Companion app. It's off at first. These choices were made:
+
+- The Companion asks Messages to send, by its scripting `send` command, and then looks for the message in `chat.db`. Only that counts as sent.
+- **Nobody gets a message twice.** The Mac notes a message's id on disk before it sends it, and never sends that id again. After a lost connection the device hands over what it has no answer to, with the same id, and the Mac says what came of it.
+- When the Mac can't tell, Chat says so, and only the user decides whether to try again. Nothing is tried again by itself.
+- A message that the Mac doesn't answer for in 90 seconds is shown as not confirmed. It doesn't go out by surprise when the Mac is back hours later.
+- Files, answers to one message, reactions and edits can't be sent.
+- On the device, any app with permission to write messages could send as the user. Only Chat has it.
 
 ## What a Mac app can do with Messages
 

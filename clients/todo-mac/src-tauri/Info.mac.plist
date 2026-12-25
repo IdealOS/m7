@@ -6,6 +6,8 @@
 	<string>To find your IdealOS devices and share this Mac's mouse and keyboard with one.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>To show names instead of numbers in the conversations you share with your device. Only the names of people in those are sent.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>To send the replies you write on your device with Messages on this Mac.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_idealos-control._tcp</string>

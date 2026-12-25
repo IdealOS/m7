@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, params};
 use todo_mac::messages::contacts::{Access, Contact, Contacts};
+use todo_mac::messages::hand::{Hand, Permission, Trouble};
 use todo_mac::messages::{Message, Messages, Window};
 
 use crate::common::{TempDir, temp};
@@ -121,10 +122,89 @@ impl Contacts for Friends {
     }
 }
 
+/// A stand-in for the Messages app, which sends into the made-up database.
+#[derive(Clone)]
+pub struct Texter {
+    path: PathBuf,
+    state: Arc<Mutex<Texting>>,
+}
+
+#[derive(Default)]
+struct Texting {
+    /// The chats and texts it was asked to send.
+    asked: Vec<(String, String)>,
+    /// It says this, rather than that it went well.
+    says: Option<Trouble>,
+    /// What it's asked to send goes nowhere.
+    loses: bool,
+    /// It takes this long.
+    slow: std::time::Duration,
+    /// macOS asked the user this often.
+    prompts: usize,
+}
+
+impl Texter {
+    pub fn asked(&self) -> Vec<(String, String)> {
+        self.state.lock().unwrap().asked.clone()
+    }
+
+    pub fn does(&self, says: Option<Trouble>, loses: bool) {
+        let mut state = self.state.lock().unwrap();
+        (state.says, state.loses) = (says, loses);
+    }
+
+    pub fn takes(&self, time: std::time::Duration) {
+        self.state.lock().unwrap().slow = time;
+    }
+
+    pub fn prompts(&self) -> usize {
+        self.state.lock().unwrap().prompts
+    }
+}
+
+impl Hand for Texter {
+    fn permission(&self, ask: bool) -> Permission {
+        let mut state = self.state.lock().unwrap();
+        state.prompts += usize::from(ask);
+        if state.prompts > 0 { Permission::Allowed } else { Permission::Unasked }
+    }
+
+    fn send(&self, chat: &str, text: &str) -> Result<(), Trouble> {
+        let mut state = self.state.lock().unwrap();
+        state.asked.push((chat.into(), text.into()));
+        let slow = state.slow;
+        drop(state);
+        std::thread::sleep(slow);
+        let state = self.state.lock().unwrap();
+        let db = Connection::open(&self.path).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+        let date = apple(now.as_millis() as i64);
+        let id = format!("sent{}", state.asked.len());
+        // What's lost leaves an empty row in no chat, as macOS 26 does.
+        let said = if state.loses { "" } else { text };
+        db.execute(
+            "INSERT INTO message (guid, text, is_from_me, date) VALUES (?1, nullif(?2, ''), 1, ?3)",
+            params![id, said, date],
+        )
+        .unwrap();
+        if !state.loses {
+            let row = db.last_insert_rowid();
+            let into = "INSERT INTO chat_message_join SELECT ROWID, ?2, ?3 FROM chat WHERE guid = ?1";
+            assert_eq!(db.execute(into, params![chat, row, date]).unwrap(), 1, "there's such a chat");
+        }
+        state.says.map_or(Ok(()), Err)
+    }
+
+    fn patience(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(500)
+    }
+}
+
 pub struct Mac {
     pub db: Connection,
     pub path: PathBuf,
     pub friends: Friends,
+    pub texter: Texter,
     pub dir: TempDir,
 }
 
@@ -135,7 +215,8 @@ pub fn mac() -> Mac {
     let db = Connection::open(&path).unwrap();
     db.execute_batch(TABLES).unwrap();
     db.execute_batch(PEOPLE).unwrap();
-    Mac { db, path, friends: Friends::default(), dir }
+    let texter = Texter { path: path.clone(), state: Arc::default() };
+    Mac { db, path, texter, friends: Friends::default(), dir }
 }
 
 pub fn apple(ms: i64) -> i64 {

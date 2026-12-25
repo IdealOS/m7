@@ -174,6 +174,10 @@ export interface MessageSharing {
   conversations: Conversation[];
   /** The device they're shown on. */
   device: Device | null;
+  /** That device may have this Mac send messages. */
+  replies: boolean;
+  /** Whether macOS lets this app send with Messages; unknown while that's closed, or there are no replies. */
+  sending: "unknown" | "unasked" | "allowed" | "refused";
   /** Those on the network. */
   found: Device[];
   stage: MessageStage;
@@ -191,7 +195,9 @@ export interface MessageChange {
   /** The ids of conversations to share, or not to. */
   share?: string[];
   unshare?: string[];
+  /** Another device may not send until the user says so. */
   device?: Device;
+  replies?: boolean;
 }
 
 /** A file on its way to the device. */
@@ -274,6 +280,8 @@ export interface Backend {
   setMessageSharing(change: MessageChange): Promise<void>;
   /** Show where macOS lets this app read them. */
   askForMessages(): Promise<void>;
+  /** Have macOS ask whether this app may send with Messages, or show where to allow it. */
+  askToSend(): Promise<void>;
   /** Have macOS ask for the names in the user's contacts. */
   askForNames(): Promise<void>;
   /** Calls `f` when how it stands has changed. */
@@ -346,6 +354,9 @@ export async function tauriBackend(): Promise<Backend> {
     },
     askForMessages: async () => {
       await invoke("ask_for_messages");
+    },
+    askToSend: async () => {
+      await invoke("ask_to_send");
     },
     askForNames: async () => {
       await invoke("ask_for_names");
@@ -444,6 +455,7 @@ export function memoryBackend(
   const watchers = new Set<(s: ControlStatus) => void>();
   let messages: MessageSharing = {
     ...{ on: false, all: false, over: false, access: "allowed", contacts: "allowed", conversations: [] },
+    ...{ replies: false, sending: "unasked" },
     ...{ device: null, found: devices, stage: "off", progress: { sent: 0, of: 0 }, holding: [], why: null },
   };
   /** The conversations chosen one by one, and those left out of all. */
@@ -582,8 +594,10 @@ export function memoryBackend(
       return now;
     },
     // Every device allows it, and has them at once.
-    setMessageSharing: async ({ on, all, share = [], unshare = [], device = messages.device }) => {
+    setMessageSharing: async ({ on, all, share = [], unshare = [], device = messages.device, replies }) => {
       all ??= messages.all;
+      on ??= messages.on;
+      const may = (replies ?? messages.replies) && on && device !== null && device.key === messages.device?.key;
       const since = now() - 30 * 24 * 3600 * 1000;
       for (const id of [...share, ...unshare]) {
         const yes = share.includes(id);
@@ -597,9 +611,12 @@ export function memoryBackend(
         shared: all ? c.last >= since && !except.has(c.id) : chosen.has(c.id),
         except: all && except.has(c.id),
       }));
-      messages = { ...messages, on: on ?? messages.on, all, conversations, device, stage: device ? "ready" : "choose" };
+      messages = { ...messages, on, all, conversations, device, replies: may, stage: device ? "ready" : "choose" };
+      // The user says yes to macOS too, if it hasn't asked before.
+      if (replies && may && messages.sending === "unasked") messages.sending = "allowed";
     },
     askForMessages: async () => {},
+    askToSend: async () => {},
     // The user says yes.
     askForNames: async () => {
       messages = { ...messages, contacts: "allowed" };

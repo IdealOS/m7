@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use todo_mac::control::{Device as Known, Near};
 use todo_mac::core::Core;
 use todo_mac::messages::contacts::Access;
+use todo_mac::messages::hand::Trouble;
 use todo_mac::messages::link::{Relay, Stage};
 use todo_mac::messages::share::{Change, Sharing};
 
@@ -215,8 +216,8 @@ struct Desk {
     relay: Relay,
     device: Device,
     mac: Mac,
-    _core: Arc<Core>,
-    _near: Arc<Mutex<Vec<Near>>>,
+    core: Arc<Core>,
+    near: Arc<Mutex<Vec<Near>>>,
     _dir: TempDir,
 }
 
@@ -240,11 +241,15 @@ fn desk(name: &str) -> Desk {
     mac.say(1, 0, t + 1, "b", "two");
     mac.say(3, 2, t + 2, "c", "in the group");
     let near = Arc::new(Mutex::new(vec![device.near.clone()]));
-    let nearby = near.clone();
-    let find = Box::new(move || nearby.lock().unwrap().clone());
+    let relay = start(&core, &mac, &near);
+    Desk { relay, device, mac, core, near, _dir: dir }
+}
+
+fn start(core: &Arc<Core>, mac: &Mac, near: &Arc<Mutex<Vec<Near>>>) -> Relay {
+    let near = near.clone();
+    let find = Box::new(move || near.lock().unwrap().clone());
     let sharing = Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0);
-    let relay = Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {});
-    Desk { relay, device, mac, _core: core, _near: near, _dir: dir }
+    Relay::start(core.clone(), sharing, Arc::new(mac.texter.clone()), find, "Test Mac".into(), || {})
 }
 
 #[track_caller]
@@ -450,6 +455,131 @@ fn a_full_first_send_arrives() {
     let start = Instant::now();
     desk.all_there(500);
     println!("2,000 messages in {:?}", start.elapsed());
+}
+
+/// What the user writes on the device, as the Chat app does it.
+impl Desk {
+    /// Ada is shared, and replies are allowed.
+    #[track_caller]
+    fn replying(&self) {
+        self.shared(&[ADA]);
+        assert_eq!(self.ada()["data"]["readOnly"], true);
+        self.replies(true);
+    }
+
+    #[track_caller]
+    fn replies(&self, yes: bool) {
+        self.relay.set(Change { replies: Some(yes), ..Change::default() }).unwrap();
+        let (only, not) = if yes { ("textOnly", "readOnly") } else { ("readOnly", "textOnly") };
+        until(&format!("it's {only}"), 15, || {
+            let c = self.ada();
+            c["data"][only] == true && c["data"][not].is_null()
+        });
+    }
+
+    /// Her conversation's document, with its id.
+    fn ada(&self) -> Value {
+        let q = json!({"type": "Conversation", "where": {"remoteId": ADA}, "limit": 1});
+        self.device.ask("db", "query", q).map_or(Value::Null, |mut found| found["docs"][0].take())
+    }
+
+    /// Returns the id of the document.
+    #[track_caller]
+    fn write(&self, text: &str) -> String {
+        let sent = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
+        let conversation = json!({"$link": self.ada()["id"]});
+        let data = json!({"conversation": conversation, "outbox": true, "text": text, "sent": sent, "txnId": "first"});
+        let made = self.device.ask("db", "create", json!({"type": "Message", "data": data})).unwrap();
+        made["id"].as_str().unwrap().to_owned()
+    }
+
+    /// What the document `id` says now, if it's there.
+    fn written(&self, id: &str) -> Value {
+        let q = json!({"type": "Message", "where": {"$id": [id]}, "limit": 1});
+        self.device.ask("db", "query", q).map_or(Value::Null, |found| found["docs"][0]["data"].clone())
+    }
+
+    /// `text` is there once, as the Mac's message `message`, also after another batch.
+    #[track_caller]
+    fn became(&self, text: &str, message: &str) {
+        let one = || {
+            let all = self.device.docs("Message", "sent");
+            let all: Vec<_> = all.into_iter().filter(|d| d["text"] == text).collect();
+            all.len() == 1 && all[0]["remoteId"] == message
+        };
+        until(&format!("{message} is there once"), 20, one);
+        let d = self.device.message(message);
+        assert!(["outbox", "sendError", "txnId"].iter().all(|k| d[k].is_null()), "{d}");
+        assert_eq!(d["sender"]["me"], true);
+        let later = format!("after {message}");
+        self.mac.say(1, 1, now(), &later, &later);
+        until("a batch", 10, || !self.device.message(&later).is_null());
+        self.stage(Stage::Ready, 10);
+        assert!(one());
+    }
+}
+
+#[test]
+fn a_reply_goes_out_once_and_is_there_once() {
+    let desk = desk("device-reply");
+    desk.replying();
+    let first = desk.write("On my way 👋🏽\n\"soon\"");
+    desk.became("On my way 👋🏽\n\"soon\"", "sent1");
+    assert_eq!(desk.written(&first)["remoteId"], "sent1", "it's the document that was written");
+    let second = desk.write("Here");
+    desk.became("Here", "sent2");
+    assert_eq!(desk.written(&second)["remoteId"], "sent2");
+    let to = "any;-;+15550100001".to_owned();
+    let asked = [(to.clone(), "On my way 👋🏽\n\"soon\"".to_owned()), (to, "Here".to_owned())];
+    assert_eq!(desk.mac.texter.asked(), asked);
+}
+
+#[test]
+fn a_reply_goes_out_once_though_both_ends_restart_meanwhile() {
+    let mut desk = desk("device-reply-restart");
+    desk.replying();
+    desk.mac.texter.takes(Duration::from_secs(2));
+    let id = desk.write("On my way");
+    until("it's being sent", 10, || desk.mac.texter.asked().len() == 1);
+    desk.device.chat = None;
+    desk.relay.stop();
+    assert_eq!(desk.written(&id)["outbox"], true);
+    desk.device.start_chat();
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    desk.became("On my way", "sent1");
+    assert_eq!(desk.mac.texter.asked().len(), 1);
+}
+
+#[test]
+fn a_reply_that_failed_is_sent_again_only_when_the_user_says_so() {
+    let desk = desk("device-reply-failed");
+    desk.replying();
+    desk.mac.texter.does(Some(Trouble::Refused), true);
+    let id = desk.write("On my way");
+    let why = "macOS doesn't let the Companion app use Messages on your Mac.";
+    until("why", 10, || desk.written(&id)["sendError"] == why);
+    assert_eq!(desk.written(&id)["outbox"], true);
+    desk.mac.texter.does(None, false);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(desk.mac.texter.asked().len(), 1, "not by itself");
+    // As Try again does.
+    desk.device.ask("db", "update", json!({"id": id, "patch": {"sendError": null}})).unwrap();
+    desk.became("On my way", "sent2");
+    assert_eq!(desk.mac.texter.asked().len(), 2);
+    let notes = std::fs::read(desk._dir.0.join("mac/messages-sent.json")).unwrap();
+    let notes: Value = serde_json::from_slice(&notes).unwrap();
+    assert_eq!(notes.as_object().unwrap().len(), 2, "each try has an id of its own");
+}
+
+#[test]
+fn with_replies_off_its_for_reading_only_again() {
+    let desk = desk("device-reply-off");
+    desk.replying();
+    desk.replies(false);
+    assert_eq!(desk.device.texts(), ["one", "two"], "nothing was taken back for it");
+    let id = desk.write("On my way");
+    until("it's refused", 10, || desk.written(&id)["sendError"].is_string());
+    assert!(desk.mac.texter.asked().is_empty());
 }
 
 /// A long send to the real services: 100 conversations of 60 messages. What the user does

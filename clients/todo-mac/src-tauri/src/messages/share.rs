@@ -35,6 +35,8 @@ struct Settings {
     except: BTreeSet<String>,
     /// Where they're shown.
     device: Option<Device>,
+    /// That device may have this Mac send messages.
+    replies: bool,
 }
 
 /// What to change; what's missing stays.
@@ -47,8 +49,9 @@ pub struct Change {
     pub share: Vec<String>,
     #[serde(default)]
     pub unshare: Vec<String>,
-    /// The device to show them on.
+    /// The device to show them on. Another may not send until the user says so.
     pub device: Option<Device>,
+    pub replies: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -85,6 +88,7 @@ pub struct SharingStatus {
     /// Whether people can be shown by name. Nobody has looked unless [`Self::access`] is allowed.
     pub contacts: contacts::Access,
     pub device: Option<Device>,
+    pub replies: bool,
     /// The newest conversations, and any others that are shared.
     pub conversations: Vec<Choice>,
 }
@@ -124,7 +128,7 @@ impl Sharing {
     }
 
     pub fn status(&self) -> SharingStatus {
-        let Settings { on, all: every, except, device, .. } = self.settings().clone();
+        let Settings { on, all: every, except, device, replies, .. } = self.settings().clone();
         if !on {
             return SharingStatus {
                 on,
@@ -133,6 +137,7 @@ impl Sharing {
                 access: Access::Unknown,
                 contacts: contacts::Access::default(),
                 device,
+                replies,
                 conversations: Vec::new(),
             };
         }
@@ -159,7 +164,16 @@ impl Sharing {
                 Choice { conversation, shared, except }
             })
         });
-        SharingStatus { on, all: every, over, access, contacts, device, conversations: choices.collect() }
+        SharingStatus {
+            on,
+            all: every,
+            over,
+            access,
+            contacts,
+            device,
+            replies,
+            conversations: choices.collect(),
+        }
     }
 
     /// What the user's contacts call people: nothing if it's off, or they haven't allowed it.
@@ -214,11 +228,22 @@ impl Sharing {
         settings.device.clone().filter(|_| settings.on)
     }
 
+    /// Whether that device may have this Mac send messages.
+    pub fn replies(&self) -> bool {
+        let settings = self.settings();
+        settings.on && settings.device.is_some() && settings.replies
+    }
+
     pub fn set(&self, change: Change) -> Result<(), String> {
         let mut settings = self.settings();
         let mut next = settings.clone();
         next.on = change.on.unwrap_or(next.on);
         next.device = change.device.or(next.device);
+        let key = |s: &Settings| s.device.as_ref().map(|d| d.key.clone());
+        next.replies = change.replies.unwrap_or(next.replies)
+            && next.on
+            && next.device.is_some()
+            && key(&next) == key(&settings);
         next.all = change.all.unwrap_or(next.all);
         for id in change.share {
             next.except.remove(&id);

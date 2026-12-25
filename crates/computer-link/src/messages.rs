@@ -1,5 +1,5 @@
 //! What a Mac says to show its messages on this device (#1335): the conversations the
-//! user chose, for reading only. It's a connection of its own, so that a long batch
+//! user chose, and with the user's leave there, to send what's written on this one. It's a connection of its own, so that a long batch
 //! can't hold up the mouse. Its first request is [`crate::Request::Messages`], and from
 //! there on both ends speak [`Request`] and [`Reply`].
 //!
@@ -18,6 +18,19 @@
 //!
 //! What the user no longer shares goes from the device: each connection's first batch
 //! lists every conversation that's shared, and the device forgets the others.
+//!
+//! If the Mac's first request says it `sends`, the device may hand it messages to send:
+//!
+//! ```text
+//!                              <-    Send { id, conversation, text }, at any time once it's Ready
+//! Sent { id, outcome }         ->
+//! ```
+//!
+//! Nobody may get a message twice. So the Mac notes an `id` for good before it sends that,
+//! and never sends it again: it only says again what came of it. The device hands over what
+//! has no outcome yet on each connection, with the same `id`. Only the user's own
+//! "Try again", once they were told that it wasn't sent or may not have been, gives a message
+//! another.
 //!
 //! The device takes nothing here for granted: it cuts what's too long, and refuses what
 //! makes no sense.
@@ -69,6 +82,9 @@ pub enum Request {
         #[serde(default)]
         changes: Vec<Change>,
     },
+    /// What came of a [`Reply::Send`]. There's no answer: until the device knows, it hands the
+    /// message over again on the next connection.
+    Sent { id: String, outcome: Outcome },
     /// Still here. Answered by [`Reply::Pong`].
     Ping,
 }
@@ -85,10 +101,25 @@ pub enum Reply {
     Unsupported { version: u32 },
     /// Batch `number` is in the database.
     Stored { number: u64 },
+    /// Send this to a conversation that's shared, as the user wrote it: at most [`MAX_TEXT`]
+    /// bytes. Only a Mac that [`sends`](crate::Request::Messages) is asked to.
+    Send { id: String, conversation: String, text: String },
     /// It takes no more: it was turned off there, or it failed.
     Ended { reason: String },
     /// To [`Request::Ping`].
     Pong,
+}
+
+/// What came of a message that was to be sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Outcome {
+    /// It's in the Mac's own messages, as the [`Message::id`] `message`.
+    Sent { message: String },
+    /// It surely wasn't sent. `reason` is for the user, as is the next.
+    Failed { reason: String },
+    /// It may have been.
+    Unsure { reason: String },
 }
 
 /// How something is now.
@@ -386,6 +417,15 @@ mod tests {
         };
         let v = serde_json::to_value(&batch).unwrap();
         assert_eq!((&v["type"], &v["changes"][0]["type"]), (&"batch".into(), &"message".into()));
+        let sent = Request::Sent { id: "a".into(), outcome: Outcome::Sent { message: "m".into() } };
+        let v = serde_json::to_value(&sent).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"type": "sent", "id": "a", "outcome": {"type": "sent", "message": "m"}})
+        );
+        // A Mac from before it could send doesn't say, nor does what it says trouble an old device.
+        let old: crate::Request = serde_json::from_str(r#"{"type":"messages","version":1}"#).unwrap();
+        assert_eq!(old, crate::Request::Messages { version: 1, sends: false });
         // What a later version leaves out or adds is no trouble.
         let short = r#"{"type":"message","id":"a","conversation":"c","sent":5,"later":true}"#;
         let Change::Message(m) = serde_json::from_str(short).unwrap() else { panic!() };

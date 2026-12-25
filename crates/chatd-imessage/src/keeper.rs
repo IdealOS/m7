@@ -1,20 +1,22 @@
 //! The documents: a `ChatAccount` for each Mac, and the `Conversation`s and `Message`s it
 //! passes on.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use bus_client::service::{error, to_value};
 use bus_client::{CallError, Client};
-use computer_link::messages::{self, Change, DAYS, MAX_ID, MAX_MESSAGES, MAX_SHARED};
-use computer_link::relay::{Batch, NOT_OPEN, Open};
+use computer_link::messages::{self, Change, DAYS, MAX_ID, MAX_MESSAGES, MAX_SHARED, MAX_TEXT, Outcome};
+use computer_link::relay::{Batch, NOT_OPEN, Open, Send, Sent};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{AccountStatus, ChatStatus, State};
 use protocol::db::{self, CreateAllParams, CreateParams, Doc, DocsResult, EraseParams, UpdateParams};
 use serde_json::{Map, Value, json};
+use tokio::time::Instant;
 
-use crate::convert::{self, KIND, READ_ONLY, changes};
+use crate::convert::{self, KIND, ME, NO_ANSWER, READ_ONLY, TEXT_ONLY, TOO_LONG, changes};
 use crate::now_ms;
 
 const ACCOUNT: &str = "ChatAccount";
@@ -32,6 +34,10 @@ const CREATE_AT_ONCE: usize = 25;
 /// The most documents erased at once. Nothing else is written meanwhile, so what other
 /// apps write waits for no more than these.
 const ERASE_AT_ONCE: usize = 100;
+/// How long a Mac may take to say what came of a message, from when it was written.
+const ANSWER: Duration = Duration::from_secs(90);
+/// The most bytes of a reason from the Mac.
+const MAX_REASON: usize = 512;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 type Result<T> = std::result::Result<T, BusError>;
@@ -42,12 +48,27 @@ struct Mac {
     account: String,
     /// The conversations that are shared, once it has said.
     shared: Option<HashSet<String>>,
+    /// Its user lets this device send messages through it.
+    sends: bool,
+    /// The stream of what it's to send.
+    to: Option<u64>,
+}
+
+/// A message on its way.
+struct Waiting {
+    since: Instant,
+    /// Which stream it was last handed to.
+    to: Option<u64>,
 }
 
 pub struct Keeper {
     bus: Client,
     /// By key.
     macs: RefCell<HashMap<String, Mac>>,
+    /// Messages to send, by their documents.
+    waiting: RefCell<HashMap<String, Waiting>>,
+    /// Those from before this service started have been seen.
+    settled: Cell<bool>,
 }
 
 fn link(id: &str) -> Value {
@@ -73,7 +94,7 @@ fn mine(d: &Doc) -> bool {
 
 impl Keeper {
     pub fn new(bus: Client) -> Keeper {
-        Keeper { bus, macs: RefCell::default() }
+        Keeper { bus, macs: RefCell::default(), waiting: RefCell::default(), settled: Cell::new(false) }
     }
 
     async fn ask<T: serde::de::DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
@@ -162,8 +183,12 @@ impl Keeper {
                 self.create(ACCOUNT, data).await?.id
             }
         };
+        for d in self.conversations(&account).await? {
+            self.set(d, convert::sending(p.sends)).await?;
+        }
         let store = format!("{account}/{FORMAT}");
-        self.macs.borrow_mut().insert(p.computer, Mac { account, shared: None });
+        let mac = Mac { account, shared: None, sends: p.sends, to: None };
+        self.macs.borrow_mut().insert(p.computer, mac);
         Ok(store)
     }
 
@@ -186,7 +211,7 @@ impl Keeper {
 
     /// Keep what a Mac passed on. Nothing in it is trusted to be as it should.
     pub async fn batch(&self, b: Batch) -> Result<()> {
-        let (account, shared) = {
+        let (account, shared, sends) = {
             let mut macs = self.macs.borrow_mut();
             let mac = macs.get_mut(&b.computer).ok_or_else(|| error(NOT_OPEN, "it isn't open"))?;
             if let Some(list) = &b.shared {
@@ -195,7 +220,7 @@ impl Keeper {
             let shared = mac.shared.clone();
             let shared =
                 shared.ok_or_else(|| error(bus_code::BAD_REQUEST, "it must say what's shared first"))?;
-            (mac.account.clone(), shared)
+            (mac.account.clone(), shared, mac.sends)
         };
         let mut conversations = HashMap::new();
         for d in self.conversations(&account).await? {
@@ -215,7 +240,7 @@ impl Keeper {
                 Change::Conversation(c) if shared.contains(&c.id) && !c.id.is_empty() => {
                     touched.insert(c.id.clone());
                     let known = conversations.remove(&c.id);
-                    let d = self.keep_conversation(&account, known, &c).await?;
+                    let d = self.keep_conversation(&account, sends, known, &c).await?;
                     conversations.insert(c.id, d);
                     continue;
                 }
@@ -246,10 +271,11 @@ impl Keeper {
     async fn keep_conversation(
         &self,
         account: &str,
+        sends: bool,
         known: Option<Doc>,
         c: &messages::Conversation,
     ) -> Result<Doc> {
-        let mut want = convert::conversation(c);
+        let mut want = convert::conversation(c, sends);
         let read = c.read.clamp(0, now_ms().saturating_add(DAY_MS));
         let Some(known) = known else {
             want.insert("account".into(), link(account));
@@ -409,26 +435,151 @@ impl Keeper {
         Ok(())
     }
 
-    /// Do what apps asked by changing documents: read and mute, which stay here. Nothing
-    /// can be sent.
-    pub async fn act(&self) -> Result<()> {
+    /// Do what apps asked by changing documents: read and mute, which stay here, and send.
+    /// Returns whether a message is waiting for its Mac, and is to be looked at again.
+    pub async fn act(&self) -> Result<bool> {
         let of_ours =
             json!({"type": CONVERSATION, "where": {"service": KIND, "pending": true}, "limit": 1000});
         for d in self.query(of_ours).await? {
             self.sum_up(d).await?;
         }
-        let q = json!({"type": MESSAGE, "where": {"outbox": true, "sendError": null}, "limit": 100, "fields": ["conversation"]});
-        for m in self.query(q).await? {
-            let conversation = m.data.get("conversation").map(|c| c["$link"].clone());
-            let q =
-                json!({"type": CONVERSATION, "where": {"$id": [conversation], "service": KIND}, "limit": 1});
-            if !self.query(q).await?.is_empty() {
-                let refused = Map::from_iter([("sendError".to_owned(), READ_ONLY.into())]);
-                self.set(m, refused).await?;
+        let q = json!({
+            "type": MESSAGE,
+            "where": {"outbox": true, "sendError": null},
+            "orderBy": [["sent", "asc"]],
+            "limit": 100,
+        });
+        let out = self.query(q).await?;
+        self.waiting.borrow_mut().retain(|id, _| out.iter().any(|m| m.id == *id));
+        for m in out {
+            let q = json!({
+                "type": CONVERSATION,
+                "where": {"$id": [m.data["conversation"]["$link"]], "service": KIND},
+                "limit": 1,
+            });
+            if let Some(c) = self.query(q).await?.pop() {
+                self.send(m, &c).await?;
             }
+        }
+        self.settled.set(true);
+        Ok(!self.waiting.borrow().is_empty())
+    }
+
+    /// Hand `m` to its conversation's Mac, unless that has it, and say so once it has taken too
+    /// long. The Mac never sends the same id twice, so handing it over again does no harm.
+    async fn send(&self, m: Doc, c: &Doc) -> Result<()> {
+        let text = str_of(&m, "text");
+        let refused = if is(c, "readOnly") {
+            Some(READ_ONLY)
+        } else if text.len() > MAX_TEXT {
+            Some(TOO_LONG)
+        } else if text.trim().is_empty() || m.data.contains_key("replyTo") {
+            Some(TEXT_ONLY)
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            return self.not_sent(m, why, true).await;
+        }
+        let late = {
+            let mut waiting = self.waiting.borrow_mut();
+            // One from before a restart may be long forgotten, or with the Mac already.
+            let old = !self.settled.get()
+                && now_ms().saturating_sub(int_of(&m, "sent")) > ANSWER.as_millis() as i64;
+            let w = waiting.entry(m.id.clone()).or_insert(Waiting { since: Instant::now(), to: None });
+            old || w.since.elapsed() > ANSWER
+        };
+        if late {
+            return self.not_sent(m, NO_ANSWER, false).await;
+        }
+        let to = {
+            let macs = self.macs.borrow();
+            let mac = macs.values().find(|mac| c.data.get("account") == Some(&link(&mac.account)));
+            mac.filter(|mac| mac.sends).and_then(|mac| mac.to)
+        };
+        let handed = self.waiting.borrow().get(&m.id).and_then(|w| w.to);
+        let Some(to) = to.filter(|to| handed != Some(*to)) else { return Ok(()) };
+        let send = Send { id: send_id(&m), conversation: str_of(c, "remoteId").into(), text: text.into() };
+        // If the stream is gone, there'll be another.
+        if self.bus.stream(to, to_value(send)).await.is_ok()
+            && let Some(w) = self.waiting.borrow_mut().get_mut(&m.id)
+        {
+            w.to = Some(to);
         }
         Ok(())
     }
+
+    /// Say why `m` wasn't sent. With `over`, the Mac has nothing more to say about it: trying
+    /// again is another send. Without, it's the same one, which may have been sent after all.
+    async fn not_sent(&self, m: Doc, why: &str, over: bool) -> Result<()> {
+        self.waiting.borrow_mut().remove(&m.id);
+        let mut want = Map::from_iter([("sendError".to_owned(), why.into())]);
+        if over {
+            want.insert("txnId".into(), format!("again-{}", now_ms()).into());
+        }
+        self.set(m, want).await?;
+        Ok(())
+    }
+
+    /// `computer` takes what's to be sent on the stream `to`.
+    pub fn sends(&self, computer: &str, to: u64) -> Result<()> {
+        let mut macs = self.macs.borrow_mut();
+        let mac = macs.get_mut(computer).filter(|mac| mac.sends);
+        mac.ok_or_else(|| error(NOT_OPEN, "it isn't open to send"))?.to = Some(to);
+        Ok(())
+    }
+
+    /// The stream `to` has ended.
+    pub fn hung_up(&self, to: u64) {
+        for mac in self.macs.borrow_mut().values_mut() {
+            mac.to = mac.to.filter(|t| *t != to);
+        }
+    }
+
+    /// A Mac says what came of a message.
+    pub async fn sent(&self, p: Sent) -> Result<()> {
+        let account = {
+            let macs = self.macs.borrow();
+            let mac = macs.get(&p.computer).ok_or_else(|| error(NOT_OPEN, "it isn't open"))?;
+            mac.account.clone()
+        };
+        let id = p.id.split('/').next().unwrap_or("");
+        let q = json!({"type": MESSAGE, "where": {"$id": [id], "outbox": true}, "limit": 1});
+        // It may have been discarded, or have been tried again since.
+        let Some(m) = self.query(q).await?.pop().filter(|m| send_id(m) == p.id) else { return Ok(()) };
+        let of = &m.data["conversation"]["$link"];
+        let q = json!({"type": CONVERSATION, "where": {"$id": [of], "account": link(&account)}, "limit": 1});
+        let Some(c) = self.query(q).await?.pop() else { return Ok(()) };
+        let mut message = match p.outcome {
+            Outcome::Sent { message } if !message.is_empty() => message,
+            Outcome::Sent { .. } => return self.not_sent(m, NO_ANSWER, true).await,
+            Outcome::Failed { mut reason } | Outcome::Unsure { mut reason } => {
+                messages::cut(&mut reason, MAX_REASON);
+                let why = if reason.trim().is_empty() { NO_ANSWER } else { &reason };
+                return self.not_sent(m, why, true).await;
+            }
+        };
+        messages::cut(&mut message, MAX_ID);
+        self.waiting.borrow_mut().remove(&m.id);
+        if self.found(&c.id, &[&message]).await?.is_empty() {
+            let mut want = Map::from_iter([
+                ("remoteId".to_owned(), message.into()),
+                ("kind".to_owned(), "text".into()),
+                ("sender".to_owned(), json!({"id": ME, "name": "You", "me": true})),
+            ]);
+            want.extend(["outbox", "txnId", "sendError"].map(|k| (k.to_owned(), Value::Null)));
+            self.set(m, want).await?;
+        } else {
+            // The Mac passed it on already, as one of its own.
+            self.erase(vec![m.id]).await?;
+        }
+        self.sum_up(c).await
+    }
+}
+
+/// What the Mac knows a message to send by: its document, and which try it is.
+fn send_id(m: &Doc) -> String {
+    format!("{}/{}", m.id, str_of(m, "txnId"))
 }
 
 /// Something said in a conversation, or taken back.

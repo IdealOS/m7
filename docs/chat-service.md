@@ -1,6 +1,6 @@
 # The chat service interface
 
-Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-imessage` (a Mac's messages, for reading only) implements it on the device, and `chatd-dummy` (made-up friends, M12) under `make mac`; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
+Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-imessage` (a Mac's messages, and text sent through the Mac) implements it on the device, and `chatd-dummy` (made-up friends, M12) under `make mac`; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
 
 It follows Mail's pattern. A service keeps documents in the database in sync with its network, whether any app is open or not. An app reads those documents with live queries and acts by changing them, and the service tells the network. Apps never talk to the network, and nothing secret goes into documents: a service keeps its sign-in in `secretsd`.
 
@@ -38,6 +38,7 @@ One per room or chat, summed up for lists, so a list of conversations is one liv
 | `muted`, `encrypted` | Muted by the user; end-to-end encrypted. |
 | `readUpTo` | Messages sent up to this time (ms since the epoch) are read. |
 | `readOnly` | Nothing can be sent or changed in it from here, only read and muted. The app offers no more. |
+| `textOnly` | New messages of plain text can be sent in it, but no answers to one, reactions, edits or deletions. The app offers no more. |
 | `pending`, `syncError` | See [Acting](#acting). |
 
 ### Message
@@ -101,9 +102,10 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 
 ## chatd-imessage
 
-`crates/chatd-imessage` keeps the conversations a Mac shares (#1335). The Companion app on the Mac reads them from Messages, and passes them over the home network to `computersd`, which hands them on once the user has turned that on and allowed the Mac, in Settings under Messages. It never connects to anything itself, and takes them from `computersd` alone (`relay_allowed`, `relay_open` and `relay_batch`, in `crates/computer-link/src/relay.rs`).
+`crates/chatd-imessage` keeps the conversations a Mac shares (#1335). The Companion app on the Mac reads them from Messages, and passes them over the home network to `computersd`, which hands them on once the user has turned that on and allowed the Mac, in Settings under Messages. It never connects to anything itself, and takes them from `computersd` alone (the `relay_` methods in `crates/computer-link/src/relay.rs`).
 
-- There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Its conversations are `readOnly`: reading and muting stay on the device, and a message put in the outbox gets `sendError`.
+- There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Reading and muting stay on the device. Its conversations are `readOnly`, and a message put in the outbox gets `sendError`, until the user turns on "Allow replies" in the Companion. Then they're `textOnly`.
+- A message in the outbox is handed to the Mac, which sends it through Messages and says what came of it once it has looked for it there. Nobody may get one twice, so the Mac never sends the same id again, and the device hands it over again after a lost connection. One the Mac says nothing of for 90 seconds gets `sendError`. Trying that again is still the same message. Only when the Mac has said that it failed, or that it can't tell, is trying again a new one.
 - At most 30 days of a conversation are kept, and 500 messages. A sign-in code is left out by the Mac, and so are the contents of attachments: only their names come.
 - What the Mac no longer shares is erased, with its history. So is everything of a Mac that's removed, or when it's turned off in Settings.
 - It takes nothing from the Mac for granted: it bounds every field, as the rules above say.

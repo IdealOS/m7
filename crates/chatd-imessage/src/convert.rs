@@ -17,7 +17,12 @@ pub const OTHER: &str = "Something that only Messages on your Mac can show";
 /// Why one of the user's own has an error.
 pub const FAILED: &str = "Your Mac couldn't send this.";
 /// Why nothing can be sent from here.
-pub const READ_ONLY: &str = "Messages from your Mac can only be read here.";
+pub const READ_ONLY: &str = "Replies are off. Turn them on in the Companion app on your Mac.";
+/// Why something else than a new text can't.
+pub const TEXT_ONLY: &str = "Only text can be sent through your Mac, not an answer to one message.";
+pub const TOO_LONG: &str = "This is too long to send through your Mac.";
+/// What's said when the Mac hasn't. A message may be on its way then.
+pub const NO_ANSWER: &str = "Your Mac hasn't said that this was sent. Look in Messages there, or try again.";
 
 /// The furthest a message's time may be past this device's: clocks differ.
 const AHEAD_MS: i64 = 24 * 60 * 60 * 1000;
@@ -44,8 +49,14 @@ fn title(c: &Conversation) -> String {
     if title.is_empty() { "Conversation".into() } else { title }
 }
 
+/// What can be done in a conversation, by whether its Mac `sends`.
+pub fn sending(sends: bool) -> Map<String, Value> {
+    let only = |yes: bool| if yes { Value::Bool(true) } else { Value::Null };
+    object(json!({"readOnly": only(!sends), "textOnly": only(sends)}))
+}
+
 /// `c`'s fields, but for the account's and what's worked out from its messages.
-pub fn conversation(c: &Conversation) -> Map<String, Value> {
+pub fn conversation(c: &Conversation, sends: bool) -> Map<String, Value> {
     let members: Vec<Value> = c
         .people
         .iter()
@@ -54,7 +65,7 @@ pub fn conversation(c: &Conversation) -> Map<String, Value> {
         .collect();
     let mut network = if c.service.is_empty() { KIND.into() } else { c.service.to_lowercase() };
     cut(&mut network, 32);
-    object(json!({
+    let mut fields = object(json!({
         "service": KIND,
         "remoteId": c.id,
         "name": title(c),
@@ -62,8 +73,9 @@ pub fn conversation(c: &Conversation) -> Map<String, Value> {
         "network": network,
         "memberCount": members.len() + 1,
         "members": members,
-        "readOnly": true,
-    }))
+    }));
+    fields.extend(sending(sends));
+    fields
 }
 
 /// `m`'s fields, but for its links: who sent it as `members` (of its conversation's

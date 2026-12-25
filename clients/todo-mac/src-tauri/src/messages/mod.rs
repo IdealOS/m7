@@ -18,8 +18,10 @@
 
 pub mod address_book;
 pub mod contacts;
+pub mod hand;
 pub mod link;
 mod passed;
+pub mod replies;
 pub mod share;
 pub mod text;
 
@@ -27,6 +29,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use objc2_foundation::NSString;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
@@ -229,6 +232,48 @@ impl Messages {
         Ok(all)
     }
 
+    /// The GUID of the chat of `conversation` that has its newest message.
+    pub fn newest_chat(&self, conversation: &str) -> Result<Option<String>> {
+        let chats = self.chats(&[conversation.to_owned()])?;
+        let mut st = self.db.prepare(
+            "SELECT c.guid, (SELECT max(message_date) FROM chat_message_join WHERE chat_id = c.ROWID)
+             FROM chat c WHERE c.ROWID = ?1",
+        )?;
+        let mut newest: Option<(Option<i64>, i64, String)> = None;
+        for chat in chats.into_values().flatten() {
+            let (guid, last) = st.query_row([chat], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            newest = newest.max(Some((last, chat, guid)));
+        }
+        Ok(newest.map(|(_, _, guid)| guid))
+    }
+
+    /// The number of the newest row of all messages. Those to come have higher ones.
+    pub fn newest_row(&self) -> Result<i64> {
+        Ok(self.db.query_row("SELECT ifnull(max(ROWID), 0) FROM message", [], |r| r.get(0))?)
+    }
+
+    /// The ids of the user's own messages to `conversation` that say `text` and are in rows
+    /// after `row`, oldest first.
+    pub fn sent_after(&self, row: i64, conversation: &str, text: &str) -> Result<Vec<String>> {
+        let text = plain(text);
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT m.guid, m.text, {} FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
+             WHERE m.ROWID > ?1 AND j.chat_id = ?2 AND m.is_from_me = 1 AND NOT ({}) ORDER BY m.ROWID",
+            self.column("attributedBody"),
+            self.is_reaction(),
+        ))?;
+        let mut ids = Vec::new();
+        for chat in self.chats(&[conversation.to_owned()])?.into_values().flatten() {
+            let mut rows = st.query([row, chat])?;
+            while let Some(r) = rows.next()? {
+                if plain(&body(r, 1, 2)?) == text {
+                    ids.push(r.get(0)?);
+                }
+            }
+        }
+        Ok(ids)
+    }
+
     /// The rows of `chat` that each of `conversations` is made of.
     fn chats(&self, conversations: &[String]) -> Result<BTreeMap<String, Vec<i64>>> {
         let wanted: HashSet<&str> = conversations.iter().map(String::as_str).collect();
@@ -325,10 +370,7 @@ impl Messages {
             let number = |i: usize| r.get::<_, Option<i64>>(i).map(Option::unwrap_or_default);
             let mine = number(3)? != 0;
             let from = r.get::<_, Option<String>>(14)?.filter(|_| !mine);
-            let plain = r.get::<_, Option<String>>(1)?.filter(|t| !t.is_empty());
-            let body = plain.or_else(|| text::from_archive(r.get_ref(2).ok()?.as_blob().ok()?));
-            // Where a file or a link's preview goes.
-            let body = body.unwrap_or_default().replace(['\u{fffc}', '\u{fffd}'], "").trim().to_owned();
+            let body = body(r, 1, 2)?;
             let edited = number(9)? != 0;
             let unsent = body.is_empty()
                 && (number(10)? != 0 || r.get_ref(11)?.as_blob().is_ok_and(text::has_unsent_parts));
@@ -413,6 +455,21 @@ impl Messages {
         }
         Ok(())
     }
+}
+
+/// What the message in `r` says, by its columns `text` and `attributedBody`.
+fn body(r: &rusqlite::Row, text: usize, archive: usize) -> rusqlite::Result<String> {
+    let plain = r.get::<_, Option<String>>(text)?.filter(|t| !t.is_empty());
+    let body = plain.or_else(|| text::from_archive(r.get_ref(archive).ok()?.as_blob().ok()?));
+    // Where a file or a link's preview goes.
+    Ok(body.unwrap_or_default().replace(['\u{fffc}', '\u{fffd}'], "").trim().to_owned())
+}
+
+/// `text` to compare: an accent may be a character of its own or not, and so may the end of
+/// a line.
+fn plain(text: &str) -> String {
+    let text = text.trim().replace("\r\n", "\n").replace('\r', "\n");
+    NSString::from_str(&text).precomposedStringWithCanonicalMapping().to_string()
 }
 
 /// Who reacted, with what.

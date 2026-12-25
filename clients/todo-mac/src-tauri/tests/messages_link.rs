@@ -14,11 +14,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chat_db::{ADA, GROUP, Mac, NOON, apple, mac};
 use common::{BackupServer, TempDir, joined, temp};
 use computer_link::client::{read_frame, write_frame};
-use computer_link::messages::{Change as Said, Message, Reply, Request, VERSION};
+use computer_link::messages::{Change as Said, MAX_TEXT, Message, Outcome, Reply, Request, VERSION};
 use computer_link::{Handshake, Identity};
 use todo_mac::control::{Device as Known, Near};
 use todo_mac::core::Core;
 use todo_mac::messages::contacts::Access;
+use todo_mac::messages::hand::{Permission, Trouble};
 use todo_mac::messages::link::{Relay, Stage, Status};
 use todo_mac::messages::share::{Change, Sharing};
 
@@ -42,6 +43,13 @@ struct State {
     mute: bool,
     /// Say this rather than keep the next batch.
     end: Option<String>,
+    /// The Mac sends messages, as it said on the last connection.
+    sends: bool,
+    /// What it's to send, by id: the conversation and the text. All are handed over on each
+    /// connection, those with an outcome too.
+    letters: BTreeMap<String, (String, String)>,
+    /// What came of them, as often as it was said.
+    outcomes: Vec<(String, Outcome)>,
 }
 
 struct Device {
@@ -101,7 +109,9 @@ fn attend(
     let (mut link, peer) = shake.finish().map_err(fail)?;
     assert_eq!(peer.name, "Test Mac");
     let first: computer_link::Request = link.open(&read_frame(&mut socket)?).map_err(fail)?;
-    assert_eq!(first, computer_link::Request::Messages { version: VERSION });
+    let computer_link::Request::Messages { version: VERSION, sends } = first else { panic!("{first:?}") };
+    state.lock().unwrap().sends = sends;
+    let mut handed = BTreeSet::new();
     if state.lock().unwrap().old {
         return Ok(());
     }
@@ -130,7 +140,20 @@ fn attend(
         if !on.load(Ordering::Relaxed) {
             return Ok(());
         }
+        if ready && sends {
+            let letters = state.lock().unwrap().letters.clone();
+            for (id, (conversation, text)) in letters {
+                if handed.insert(id.clone()) {
+                    say(&mut link, Reply::Send { id, conversation, text })?;
+                }
+            }
+        }
         let reply = match request {
+            Request::Sent { id, outcome } => {
+                assert!(handed.contains(&id));
+                state.lock().unwrap().outcomes.push((id, outcome));
+                continue;
+            }
             Request::Ping => {
                 answer(&mut link, &mut ready)?;
                 if let Some((_, reply)) = later.take_if(|(when, _)| *when <= Instant::now()) {
@@ -206,7 +229,7 @@ fn start(core: &Arc<Core>, mac: &Mac, near: &Arc<Mutex<Vec<Near>>>) -> Relay {
     let near = near.clone();
     let find = Box::new(move || near.lock().unwrap().clone());
     let sharing = Sharing::open(Some(mac.path.clone()), Box::new(mac.friends.clone()), &mac.dir.0);
-    Relay::start(core.clone(), sharing, find, "Test Mac".into(), || {})
+    Relay::start(core.clone(), sharing, Arc::new(mac.texter.clone()), find, "Test Mac".into(), || {})
 }
 
 /// A Mac with some messages, and a device to have them.
@@ -551,4 +574,175 @@ fn the_most_there_can_be_goes_over_one_connection() {
     until("a new one", 60, || device.state.lock().unwrap().messages.contains_key("new"));
     println!("a new one after {:?}", start.elapsed());
     assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+impl Device {
+    fn write(&self, id: &str, conversation: &str, text: &str) {
+        self.state.lock().unwrap().letters.insert(id.into(), (conversation.into(), text.into()));
+    }
+
+    /// What came of `id`, each time it was said.
+    fn outcomes(&self, id: &str) -> Vec<Outcome> {
+        let state = self.state.lock().unwrap();
+        state.outcomes.iter().filter(|(i, _)| i == id).map(|(_, o)| o.clone()).collect()
+    }
+
+    /// What came of `id`, once that's said.
+    #[track_caller]
+    fn outcome(&self, id: &str) -> Outcome {
+        until(&format!("an outcome of {id}"), 10, || !self.outcomes(id).is_empty());
+        self.outcomes(id).pop().unwrap()
+    }
+}
+
+/// [`desk`], with Ada shared, and replies allowed.
+fn replying(name: &str) -> (Desk, Device) {
+    let (desk, device) = desk(name);
+    desk.share_with(&device, &[ADA]);
+    desk.set(Change { replies: Some(true), ..Change::default() });
+    until("it's told", 10, || device.state.lock().unwrap().sends);
+    desk.stage(Stage::Ready);
+    (desk, device)
+}
+
+fn sent(message: &str) -> Outcome {
+    Outcome::Sent { message: message.into() }
+}
+
+#[test]
+fn a_reply_is_sent_to_the_newest_chat_and_said_to_be_the_message_it_became() {
+    let (desk, device) = replying("link-reply");
+    // Two that say the same are two.
+    device.write("x", ADA, "On my way 👋🏽\n\"soon\"");
+    device.write("y", ADA, "On my way 👋🏽\n\"soon\"");
+    assert_eq!((device.outcome("x"), device.outcome("y")), (sent("sent1"), sent("sent2")));
+    until("they're there too", 5, || device.has().len() == 4);
+    assert!(device.state.lock().unwrap().messages["sent1"].mine);
+    let ada = |text: &str| ("any;-;+15550100001".to_owned(), text.to_owned());
+    assert_eq!(desk.mac.texter.asked(), [ada("On my way 👋🏽\n\"soon\""), ada("On my way 👋🏽\n\"soon\"")]);
+    // She writes by SMS now.
+    desk.mac.say(2, 1, now() + 1, "d", "by SMS");
+    device.write("z", ADA, "ok");
+    assert_eq!(device.outcome("z"), sent("sent3"));
+    assert_eq!(desk.mac.texter.asked()[2].0, "SMS;-;+15550100001");
+}
+
+#[test]
+fn only_with_leave_and_it_is_asked_for_once() {
+    let (desk, device) = desk("link-leave");
+    device.write("x", ADA, "hi");
+    desk.set(Change { replies: Some(true), ..Change::default() });
+    assert!(!desk.relay.status().sharing.replies, "there's no device yet");
+    desk.share_with(&device, &[ADA]);
+    desk.stage(Stage::Ready);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!device.state.lock().unwrap().sends && desk.mac.texter.asked().is_empty());
+    assert_eq!((desk.mac.texter.prompts(), desk.relay.status().sending), (0, Permission::Unknown));
+
+    let passed = device.sent();
+    desk.set(Change { replies: Some(true), ..Change::default() });
+    assert_eq!(device.outcome("x"), sent("sent1"));
+    assert_eq!((desk.mac.texter.prompts(), desk.relay.status().sending), (1, Permission::Allowed));
+    until("it's passed on", 5, || device.has().len() == 3);
+    assert!(device.sent() <= passed + 3, "nothing was taken back for it");
+
+    desk.set(Change { replies: Some(false), ..Change::default() });
+    until("it's told", 10, || !device.state.lock().unwrap().sends);
+    device.write("y", ADA, "hi again");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!((desk.mac.texter.asked().len(), device.has().len()), (1, 3));
+
+    // Another device, or messages turned off and on, needs leave of its own.
+    let replies = |change: Change| {
+        desk.set(Change { replies: Some(true), ..Change::default() });
+        assert!(desk.relay.status().sharing.replies);
+        desk.set(change);
+        desk.relay.status().sharing.replies
+    };
+    assert!(replies(Change { device: Some(device.near.device.clone()), ..Change::default() }));
+    assert!(!replies(Change { on: Some(false), ..Change::default() }));
+    desk.set(Change { on: Some(true), ..Change::default() });
+    assert!(!desk.relay.status().sharing.replies);
+    let other = Known { key: "another".into(), name: "Workshop".into() };
+    assert!(!replies(Change { device: Some(other), ..Change::default() }));
+}
+
+#[test]
+fn nothing_is_sent_twice_however_often_its_handed_over() {
+    let (mut desk, device) = replying("link-once");
+    device.write("x", ADA, "hi");
+    assert_eq!(device.outcome("x"), sent("sent1"));
+    // The app is started again, and the device hasn't heard.
+    desk.relay.stop();
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    until("it's said again", 10, || device.outcomes("x").len() == 2);
+    assert_eq!(device.outcome("x"), sent("sent1"));
+
+    // The app went as it was sending these: one got out, and one can't be found.
+    desk.relay.stop();
+    let path = desk._dir.0.join("mac/messages-sent.json");
+    let mut notes: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let newest: i64 = desk.mac.db.query_row("SELECT max(ROWID) FROM message", [], |r| r.get(0)).unwrap();
+    let at = notes["x"]["at"].clone();
+    for id in ["out", "lost"] {
+        notes[id] = serde_json::json!({"at": at, "after": newest, "outcome": null});
+    }
+    std::fs::write(&path, notes.to_string()).unwrap();
+    desk.mac.say(1, 0, now(), "itself", "it got out");
+    device.write("out", ADA, "it got out");
+    device.write("lost", ADA, "did it?");
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    assert_eq!(device.outcome("out"), sent("itself"));
+    assert!(matches!(device.outcome("lost"), Outcome::Unsure { .. }));
+    assert_eq!(desk.mac.texter.asked().len(), 1);
+
+    // There's no knowing what the notes said.
+    desk.relay.stop();
+    std::fs::write(&path, "{").unwrap();
+    device.write("new", ADA, "hello?");
+    desk.relay = start(&desk.core, &desk.mac, &desk.near);
+    assert!(matches!(device.outcome("new"), Outcome::Unsure { .. }));
+    assert_eq!(desk.mac.texter.asked().len(), 1);
+}
+
+#[test]
+fn what_surely_wasnt_sent_is_told_from_what_may_have_been() {
+    let (desk, device) = replying("link-unsent");
+    let texter = &desk.mac.texter;
+    device.write("group", GROUP, "not shared");
+    device.write("long", ADA, &"x".repeat(MAX_TEXT + 1));
+    device.write("empty", ADA, " \n");
+    for id in ["group", "long", "empty"] {
+        assert!(matches!(device.outcome(id), Outcome::Failed { .. }), "{id}");
+    }
+    assert!(texter.asked().is_empty());
+
+    for (id, trouble) in [("a", Trouble::Refused), ("b", Trouble::NoChat), ("c", Trouble::NotStarted)] {
+        texter.does(Some(trouble), true);
+        device.write(id, ADA, "hi");
+        assert!(matches!(device.outcome(id), Outcome::Failed { .. }), "{id}");
+    }
+    // Messages says that it's sent, and it's nowhere.
+    texter.does(None, true);
+    device.write("d", ADA, "hi");
+    assert!(matches!(device.outcome("d"), Outcome::Unsure { .. }));
+    // It says that something went wrong, and it's there all the same.
+    texter.does(Some(Trouble::Unsure), false);
+    device.write("e", ADA, "hi");
+    assert_eq!(device.outcome("e"), sent("sent5"));
+    assert_eq!(texter.asked().len(), 5);
+    assert!(device.connections.load(Ordering::Relaxed) <= 2, "one for each setting");
+}
+
+#[test]
+fn a_reply_goes_out_during_a_long_batch() {
+    let (desk, device) = replying("link-reply-batch");
+    device.state.lock().unwrap().slow = Duration::from_secs(5);
+    let batches = device.sent();
+    desk.mac.say(1, 1, now(), "d", "three");
+    until("a batch", 5, || device.sent() > batches);
+    let start = Instant::now();
+    device.write("x", ADA, "hi");
+    assert_eq!(device.outcome("x"), sent("sent1"));
+    assert!(start.elapsed() < Duration::from_secs(4), "it didn't wait for the batch");
 }

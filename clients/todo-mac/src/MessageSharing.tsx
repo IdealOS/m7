@@ -20,7 +20,8 @@ interface Props {
 /** Choosing the conversations in the Mac's Messages to read on a device. */
 export function MessageSharing({ sharing, status, now, onJoin, children }: Props) {
   const [query, setQuery] = useState("");
-  const { on, all, over, access, contacts, conversations, device, found, stage, holding, why } = status;
+  const { on, all, over, access, contacts, conversations, device, replies, sending, found, stage, holding, why } =
+    status;
   const line = sharingLine(status);
   const listed = matching(conversations, query);
   const count = conversations.filter((c) => c.shared).length;
@@ -74,6 +75,27 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
         )}
         {on && access === "allowed" && (
           <DeviceChoice device={device} found={found} onChoose={(device) => void sharing.set({ device })} />
+        )}
+        {on && access === "allowed" && device && (
+          <section className="replies" aria-label="Replies">
+            <Switch className="switch" isSelected={replies} onChange={(replies) => void sharing.set({ replies })}>
+              <span className="track" aria-hidden />
+              Allow replies
+            </Switch>
+            <p className="muted">Apps on {device.name} with access to your messages can then text people as you.</p>
+            {replies && (sending === "refused" || sending === "unasked") && (
+              <>
+                <p role="alert">
+                  {sending === "refused"
+                    ? "macOS doesn't let this app send with Messages. In System Settings, under Privacy & Security, then Automation, switch on Messages for Ideal OS Companion."
+                    : "macOS must also allow this app to send with Messages."}
+                </p>
+                <Button className="primary-button" onPress={() => void sharing.askToSend()}>
+                  {sending === "refused" ? "Open System Settings…" : "Allow in macOS…"}
+                </Button>
+              </>
+            )}
+          </section>
         )}
         {on && access === "allowed" && (
           <section className="conversations" aria-label="Conversations">

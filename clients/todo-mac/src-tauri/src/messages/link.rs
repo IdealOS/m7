@@ -13,7 +13,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use computer_link::PING_EVERY;
 use computer_link::client::{Listener, Speaker, connect};
@@ -23,7 +23,9 @@ use computer_link::messages::{
 use serde::Serialize;
 
 use super::contacts::Names;
+use super::hand::{self, Hand, Permission};
 use super::passed::{Now, Passed};
+use super::replies::{self, Replies};
 use super::share::{self, Change, Sharing, SharingStatus};
 use super::{Error, Messages, Window};
 use crate::control::{Device, Find, Near, identity};
@@ -36,6 +38,11 @@ const GROWN_OLD: Duration = Duration::from_secs(3600);
 /// How long the device may take over a batch, as long as it answers pings meanwhile. A long
 /// list that shrinks has it erase thousands of messages.
 const KEEPING: Duration = Duration::from_secs(600);
+/// How long what's new waits for a message that's being sent, so that the device hears what
+/// came of that before it gets the message itself.
+const HOLD: Duration = Duration::from_secs(3);
+/// Longer than this without a word from the device, by the clock, and the Mac was asleep.
+const ASLEEP: Duration = Duration::from_secs(20);
 /// How long to leave it before trying again: to pass messages on, and to take them back.
 const AGAIN: Duration = Duration::from_secs(3);
 const BACK_AGAIN: Duration = Duration::from_secs(60);
@@ -91,6 +98,8 @@ pub struct Progress {
 pub struct Status {
     #[serde(flatten)]
     pub sharing: SharingStatus,
+    /// Whether macOS lets this app send, if the device may have it do so.
+    pub sending: Permission,
     pub stage: Stage,
     /// While they're [`Stage::Passing`].
     pub progress: Progress,
@@ -112,7 +121,9 @@ struct View {
 
 struct Inner {
     core: Arc<Core>,
-    sharing: Sharing,
+    sharing: Arc<Sharing>,
+    hand: Arc<dyn Hand>,
+    replies: Arc<Replies>,
     find: Find,
     /// This Mac's name, for the device's list.
     name: String,
@@ -145,15 +156,21 @@ impl Relay {
     pub fn start(
         core: Arc<Core>,
         sharing: Sharing,
+        hand: Arc<dyn Hand>,
         find: Find,
         name: String,
         tell: impl Fn() + Send + Sync + 'static,
     ) -> Relay {
         let passed_path = core.dir.join("messages-passed.json");
         let passed = std::fs::read(&passed_path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let sharing = Arc::new(sharing);
+        let sent = core.dir.join("messages-sent.json");
+        let replies = Arc::new(Replies::start(sharing.clone(), hand.clone(), sent));
         let inner = Arc::new(Inner {
             core,
             sharing,
+            hand,
+            replies,
             find,
             name,
             passed: Mutex::new(passed.unwrap_or_default()),
@@ -175,7 +192,12 @@ impl Relay {
         let view = locked(&self.inner.view);
         let stage = if sharing.on { view.stage } else { Stage::Off };
         let found = view.near.iter().map(|n| n.device.clone()).collect();
+        let sending = match sharing.on && sharing.replies {
+            true => self.inner.hand.permission(false),
+            false => Permission::Unknown,
+        };
         Status {
+            sending,
             stage,
             progress: view.progress,
             found,
@@ -186,9 +208,30 @@ impl Relay {
     }
 
     pub fn set(&self, change: Change) -> Result<(), String> {
+        let replies = self.inner.sharing.replies();
         self.inner.sharing.set(change)?;
         self.inner.turn(false);
+        if !replies && self.inner.sharing.replies() {
+            self.ask_macos();
+        }
         Ok(())
+    }
+
+    /// Have macOS ask the user whether this app may send with Messages, or show them where to
+    /// allow it if they said no.
+    pub fn ask_to_send(&self) {
+        match self.inner.hand.permission(false) {
+            Permission::Refused => hand::show_settings(),
+            _ => self.ask_macos(),
+        }
+    }
+
+    fn ask_macos(&self) {
+        let inner = self.inner.clone();
+        std::thread::spawn(move || {
+            inner.hand.permission(true);
+            (inner.tell)();
+        });
     }
 
     /// Have macOS ask the user for the names in their contacts.
@@ -200,6 +243,7 @@ impl Relay {
     /// End, without forgetting what was chosen.
     pub fn stop(&self) {
         self.inner.turn(true);
+        self.inner.replies.stop();
         if let Some(line) = locked(&self.inner.line).take() {
             line.close();
         }
@@ -246,6 +290,12 @@ struct Line {
     speaker: Speaker,
     listener: Listener,
     number: u64,
+    /// If the device may have this Mac send messages.
+    replies: Option<Arc<Replies>>,
+    /// The ids of those it handed over that it doesn't know the outcome of.
+    open: Vec<String>,
+    /// When it last said something.
+    heard: SystemTime,
 }
 
 /// Pings every [`PING_EVERY`] while this end waits for something else. The device's silence is
@@ -279,8 +329,42 @@ impl Pinging {
 }
 
 impl Line {
+    /// The next thing the device says that isn't a message to send. Those are taken here, and
+    /// it's told what came of them.
     fn hear(&mut self) -> Result<Reply, Trouble> {
-        match self.listener.hear_messages()? {
+        loop {
+            self.tell_outcomes()?;
+            let reply = self.listener.hear_messages()?;
+            // The Mac slept. What the device said before that is too old to act on.
+            if self.heard.elapsed().is_ok_and(|e| e > ASLEEP) {
+                return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+            }
+            self.heard = SystemTime::now();
+            let Reply::Send { id, conversation, text } = reply else { return Line::checked(reply) };
+            if let Some(replies) = &self.replies
+                && replies::is_id(&id)
+            {
+                if !self.open.contains(&id) {
+                    self.open.push(id.clone());
+                }
+                replies.take(id, conversation, text);
+            }
+        }
+    }
+
+    fn tell_outcomes(&mut self) -> io::Result<()> {
+        let Some(replies) = &self.replies else { return Ok(()) };
+        for id in std::mem::take(&mut self.open) {
+            match replies.outcome(&id) {
+                Some(outcome) => self.speaker.send(&Request::Sent { id, outcome })?,
+                None => self.open.push(id),
+            }
+        }
+        Ok(())
+    }
+
+    fn checked(reply: Reply) -> Result<Reply, Trouble> {
+        match reply {
             Reply::Ended { reason } => Err(Trouble::Why(reason)),
             Reply::Unsupported { .. } => Err(Trouble::Stage(Stage::Old)),
             reply => Ok(reply),
@@ -362,6 +446,11 @@ impl Inner {
             .map_err(|e| Trouble::Why(format!("Couldn't keep track of what was sent: {e}")))
     }
 
+    /// They're shown on the device `key`.
+    fn chosen(&self, key: &str) -> bool {
+        self.sharing.device().is_some_and(|d| d.key == key)
+    }
+
     fn run(&self) {
         let mut last = Turn::default();
         let mut pause = AGAIN;
@@ -405,7 +494,7 @@ impl Inner {
 
         for (key, name) in self.holding() {
             let Some(device) = near.iter().find(|n| n.device.key == key) else { continue };
-            match self.connect(device, &vault).and_then(|line| self.take_back(&key, line)) {
+            match self.connect(device, &vault, false).and_then(|line| self.take_back(&key, line)) {
                 Ok(()) => log::info!("messages: a device has forgotten what was shared"),
                 Err(e) => log::info!("messages: taking them back from {name}: {}", self.explain(e, &name).1),
             }
@@ -435,7 +524,11 @@ impl Inner {
         // What went wrong before stays in sight until this goes well.
         let why = locked(&self.view).why.clone();
         self.stand(Stage::Connecting, why);
-        match self.connect(device, &vault).and_then(|line| self.pass(seen, &chosen, line, &messages, pause)) {
+        let replies = self.sharing.replies();
+        match self
+            .connect(device, &vault, replies)
+            .and_then(|line| self.pass(seen, &chosen, line, &messages, pause))
+        {
             Ok(()) => Duration::ZERO,
             Err(e) => {
                 // It may not listen from here on, so there's no asking later.
@@ -462,7 +555,7 @@ impl Inner {
         }
     }
 
-    fn connect(&self, to: &Near, vault: &[u8; 32]) -> Result<Line, Trouble> {
+    fn connect(&self, to: &Near, vault: &[u8; 32], replies: bool) -> Result<Line, Trouble> {
         let me = identity(&self.core).map_err(Trouble::Why)?;
         let (speaker, listener, peer) = connect(to.at, &me, vault, &self.name).map_err(|e| {
             log::info!("messages: {}: {e}", to.at);
@@ -477,8 +570,9 @@ impl Inner {
             return Err(Trouble::Stage(Stage::Changed));
         }
         *locked(&self.line) = Some(speaker.clone());
-        speaker.send(&computer_link::Request::Messages { version: VERSION })?;
-        Ok(Line { speaker, listener, number: 0 })
+        speaker.send(&computer_link::Request::Messages { version: VERSION, sends: replies })?;
+        let replies = replies.then(|| self.replies.clone());
+        Ok(Line { speaker, listener, number: 0, replies, open: Vec::new(), heard: SystemTime::now() })
     }
 
     /// The device's first answer. One from before there were messages hangs up instead.
@@ -513,7 +607,8 @@ impl Inner {
     /// End a connection. If the device isn't wanted any more, it's told to forget first: now
     /// is when it's surely there.
     fn leave(&self, key: &str, mut line: Line) -> Result<(), Trouble> {
-        if locked(&self.turn).over {
+        if locked(&self.turn).over || self.chosen(key) {
+            line.speaker.close();
             return Ok(());
         }
         line.batch(Some(Vec::new()), Vec::new())?;
@@ -530,7 +625,11 @@ impl Inner {
         messages: &Messages,
         pause: &mut Duration,
     ) -> Result<(), Trouble> {
-        let wanted = || self.sharing.on() && self.sharing.device().is_some_and(|d| d.key == to.key);
+        // A device learns whether it may send as the connection begins.
+        let sends = line.replies.is_some();
+        let wanted = || self.chosen(&to.key) && self.sharing.replies() == sends;
+        // What it hands over is heard with the answer to a ping.
+        let ping_every = if sends { LOOK_EVERY } else { PING_EVERY };
         let mut reply = self.first(&mut line)?;
         let mut pinging = false;
         let store = 'ready: loop {
@@ -572,11 +671,14 @@ impl Inner {
         let mut progress = Progress::default();
         let (mut looked, mut pinged, mut sought) = (Instant::now(), Instant::now(), Instant::now());
         loop {
+            let hold = line.replies.as_ref().and_then(|r| r.sending()).is_some_and(|t| t < HOLD);
+            line.tell_outcomes()?;
             // Asked before reading, so that what's written meanwhile is read the next time.
             let newest = Some(messages.version()?);
             let names = self.sharing.names();
             let turned = turn != Some(seen.count);
-            if turned || newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD {
+            let new = newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD;
+            if turned || (new && !hold) {
                 turn = Some(seen.count);
                 let mut there = messages.conversations(usize::MAX)?;
                 let (shared, _) = self.sharing.shared(&there);
@@ -644,7 +746,7 @@ impl Inner {
             }
             self.stand(Stage::Ready, None);
             *pause = AGAIN;
-            if pinged.elapsed() >= PING_EVERY {
+            if pinged.elapsed() >= ping_every {
                 line.ping()?;
                 pinged = Instant::now();
             }
