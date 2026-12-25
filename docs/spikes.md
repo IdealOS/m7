@@ -1561,14 +1561,20 @@ screen. On the 3440x1440 display, over the desktop's two planes, of a clock of 3
 more, but nothing asks it to for this. So 4K near full height may work in fact.
 `compositor --plane-limit MHZ` moves the limit to find out, with someone watching.
 
+**The background gives up its plane where that's enough.** Taking it off saves about 46
+MHz. A 3840x1714 film in a maximized window needs about 303 MHz over the desktop's two
+planes and 257 over one, so while it plays the frame draws the background, and one commit
+swaps the two (`plane_load::room`). In a small window 4K is still too much. Not tried on
+the Pi yet.
+
 What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
-second in a window. Cheaper ways looked at, none built:
+second in a window, and later 14 maximized and 23 to 24 in a window. Cheaper ways looked
+at, none built:
 
 - **The GPU shrinks each picture once, into a buffer the plane shows.** The probe's times
   (12 ms to draw, 5 to 10 to import) would leave room for 24 a second, if redrawing the
   desktop's frame around the video is what costs the rest. That needs timing on the Pi.
 - **The ISP shrinks it.** Its driver reads the decoder's 8-bit columns but not 10-bit ones.
-- **Taking the background off its plane** saves about 46 MHz: not enough in a window.
 - **Skipping every other line** by doubling the pitch can't be done with columns.
 
 **A kernel warning.** Closing a 4K video logged this, once for each picture still queued
