@@ -62,7 +62,8 @@ the page scrolls near them, not all when it opens (#1045).
 | `onCommand` | A button with a custom command (`command="--name"`) was chosen. First-party pages only. |
 | `onSelect` | What's selected (`{ text }`), once the selection settles, or `null` when it's dropped. Only changes are told. |
 | `find` / `onFound` | Find in page: what to look for, and how many matches there are and which is current. |
-| `onSubmit` | A form was sent (`{ action, values }`): its submit button was chosen. First-party pages only. See [Forms](#forms). |
+| `onSubmit` | A form was sent (`{ action, values }`, and `method` for a web page's): its submit button was chosen. First-party pages, and web pages given `forms`. See [Forms](#forms). |
+| `forms` | A web page's forms (`webPage`), as `weblite`'s `page` gives them, or null: with `onSubmit`, their controls are drawn as widgets, and follow this as the page changes. See [Web pages' forms](#web-pages-forms). |
 
 The compositor itself handles the following. The app has nothing to do for
 them:
@@ -143,3 +144,29 @@ html({ doc, firstParty: true, onSubmit: ({ action, values }) => save(action, val
   and the submit button's command goes to `onCommand`.
 
 None of these reach untrusted pages.
+
+### Web pages' forms
+
+A page from the web (`webPage`) keeps its forms too, each with the `http:`
+or `https:` address it would be sent to and how (`get` or `post`). The
+controls kept are a first-party form's, and its submit buttons (`<button>`,
+`<input type=submit>`), which the SDK draws as buttons: such a page has no
+commands. The compositor sends nothing; the app hears what would be sent
+and decides.
+
+```ts
+html({
+  docFrom, webPage: true,
+  forms: () => page().forms ?? null,
+  onSubmit: ({ action, method, values }) => (method === "get" ? go(withQuery(action, values)) : refuse()),
+});
+```
+
+- **`forms`** is apart from the tree, so an app has it when the tree is held
+  (`docFrom`). It may be a signal: widgets are made and destroyed as it
+  changes, and kept while it's the same object.
+- **Return** in a field sends its form, with the form's first submit button
+  if that has a name, as a browser does. A chosen button sends only itself.
+- **What's typed is the user's, and the address is the page's:** an app
+  should send a form only where it would follow a link. Web Lite sends
+  `get` forms (a search) as a visit to the address, and no `post` ones.

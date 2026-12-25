@@ -95,6 +95,13 @@ pub struct WebLitePage {
     /// for about a day, as the others are.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub embedded: std::collections::BTreeMap<String, String>,
+    /// The page's forms and their controls (`{"forms": […], "controls": […]}`,
+    /// as the tree has them: simplehtml's `Form` and `Control`), for an `html`
+    /// node's `forms`, which draws their fields. The app has them here even
+    /// when the tree is held. Each form names the address it would be sent
+    /// to: weblited sends nothing itself. Null if the page has none.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub forms: Value,
     /// This is only the top of the page, sent ahead of the whole of it (a
     /// stream's part): `pictures` is empty, as the whole page names them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

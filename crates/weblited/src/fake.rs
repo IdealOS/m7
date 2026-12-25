@@ -27,7 +27,27 @@ impl Fetch for Site {
         let Some(path) = req.url.strip_prefix("https://harbour.example") else {
             return Err(Error::Dns("no such server".into()));
         };
+        // A search: the form's page, and what it finds.
+        let found;
+        let (path, query) = path.split_once('?').map_or((path, None), |(p, q)| (p, Some(q)));
         let (status, kind, body) = match path {
+            "/find" => {
+                let asked = query.and_then(|q| q.split('&').find_map(|p| p.strip_prefix("q="))).unwrap_or("");
+                let results = match asked {
+                    "" => String::new(),
+                    q => format!("<h2>Walks matching {}</h2><p>The lighthouse path.</p>", q.replace('<', "")),
+                };
+                found = format!(
+                    "<title>Find a walk</title><link rel=stylesheet href=/style.css><h1>Find a walk</h1>\
+                     <form action=/find><input type=hidden name=in value=walks>\
+                     <input type=search name=q placeholder=\"A place or a walk\"> \
+                     <select name=length><option value=any>Any length<option value=short>Under an hour</select> \
+                     <label><input type=checkbox name=dry value=yes checked> Dry only</label> \
+                     <input type=submit value=Find></form>{results}\
+                     <form action=/notes method=post><textarea name=note></textarea><button>Send a note</button></form>"
+                );
+                (200, "text/html; charset=utf-8", found.as_bytes())
+            }
             "" | "/" => (200, "text/html; charset=utf-8", HOME.as_bytes()),
             "/style.css" => (200, "text/css", STYLE.as_bytes()),
             "/lighthouse.png" => (200, "image/png", PICTURE),
