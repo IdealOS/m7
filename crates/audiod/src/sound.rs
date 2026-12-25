@@ -11,7 +11,7 @@
 //!
 //! A server's file paused at a new place is decoded from there all the same, held
 //! still by the mixer: it's read ahead while it waits, so that it doesn't start with
-//! nothing in hand. How much has been read is told too ([`SoundEvent::Ahead`]).
+//! nothing in hand.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -31,8 +31,6 @@ pub const NEAR: f64 = 0.1;
 const DRIFT: f64 = 0.002;
 /// How often the clock is said while playing, whether it drifted or not.
 const EVERY: Duration = Duration::from_secs(1);
-/// How often at most how much is read ahead is said, waiting to play.
-const AHEAD_EVERY: Duration = Duration::from_millis(100);
 
 /// The video sound's decoder thread, and how to reach it.
 pub struct Voice {
@@ -78,8 +76,6 @@ pub struct Sound {
     fresh_after: u64,
     /// The last clock said, and when.
     said: Option<(SoundEvent, Instant)>,
-    /// The part last said to be read ahead, after which set, and when.
-    said_ahead: Option<(f64, u64, Instant)>,
     /// The last two said it was at the same position, playing: whoever heard them
     /// takes it to have run dry until it's told otherwise.
     still: bool,
@@ -103,7 +99,6 @@ impl Sound {
             hold: 0.0,
             fresh_after: 0,
             said: None,
-            said_ahead: None,
             still: false,
             seq: 0,
         }
@@ -142,7 +137,7 @@ impl Sound {
         } else if near {
             self.hold = here;
             voice.shared.paused.store(true, Ordering::Relaxed);
-        } else if matches!(self.file, Input::Url { .. }) {
+        } else if matches!(self.file, Input::Served(_)) {
             self.start(position, false, voice);
         } else {
             self.stop(voice);
@@ -184,7 +179,6 @@ impl Sound {
     pub fn moved(&mut self, at: f64, voice: &Voice) {
         self.epoch = 0;
         self.said = None;
-        self.said_ahead = None;
         if self.playing {
             self.start(at, true, voice);
             self.fresh_after = monotonic_ns();
@@ -237,27 +231,7 @@ impl Sound {
         if let Some(c) = clock.and_then(|c| self.say(c)) {
             out.push(c);
         }
-        out.extend(self.say_ahead());
         out
-    }
-
-    /// How much of a server's file is read ahead of where it is, if it's time to say.
-    fn say_ahead(&mut self) -> Option<SoundEvent> {
-        let Input::Url { read, .. } = &self.file else { return None };
-        // Until decoding has begun, what's read is of the place before.
-        if !self.started || self.mark.is_none() {
-            return None;
-        }
-        let part = read.ahead()?;
-        let every = if self.playing && !self.still { EVERY } else { AHEAD_EVERY };
-        if let Some((said, seq, when)) = self.said_ahead
-            && seq == self.seq
-            && (said == part || when.elapsed() < every)
-        {
-            return None;
-        }
-        self.said_ahead = Some((part, self.seq, Instant::now()));
-        Some(SoundEvent::Ahead { part, seq: self.seq })
     }
 
     /// The clock while not playing: where it's held.
@@ -413,8 +387,7 @@ mod tests {
     #[test]
     fn going_on_after_a_dry_spell_is_said_at_once() {
         const MS: u64 = 1_000_000;
-        let mut s =
-            Sound::new(1, "1".into(), Input::Url { url: String::new(), read: Default::default() }, None);
+        let mut s = sound(2.0);
         let clock = |position, ms: u64| SoundEvent::Clock { position, at: ms * MS, playing: true, seq: 1 };
         assert!(s.say(clock(1.0, 1_000)).is_some());
         assert!(s.say(clock(1.01, 1_010)).is_none(), "playing on");
@@ -524,11 +497,25 @@ mod tests {
         let mut rig = Rig::new();
         // Long enough that the place gone to isn't in what's read at first.
         let (url, asked) = slow_server(wav(RATE, 2, 120.0), QUIET);
-        let mut s = Sound::new(1, "1".into(), Input::Url { url, read: Default::default() }, Some(120.0));
+        let mut film = httpfile::HttpFile::open(&url).unwrap();
+        let served = httpfile::Served::open(film.serve().unwrap()).unwrap();
+        let mut s = Sound::new(1, "1".into(), Input::Served(served), Some(120.0));
         s.set(110.0, false, 1, &rig.voice, RATE);
-        let ahead = |e: &SoundEvent| matches!(e, SoundEvent::Ahead { part, seq: 1 } if *part > 0.05);
-        let said = rig.until(&mut s, |e| e.iter().any(ahead));
-        assert!(clocks(&said).iter().all(|c| c.0 == 110.0 && !c.2), "held there: {said:?}");
+        let t = Instant::now();
+        let mut said = Vec::new();
+        while s.mark.is_none() {
+            assert!(t.elapsed() < Duration::from_secs(5), "it isn't decoded there");
+            said.extend(rig.until(&mut s, |_| true));
+        }
+        // Once what's from there is here, it's soon decoded.
+        std::io::Seek::seek(&mut film, std::io::SeekFrom::Start(110 * u64::from(RATE) * 4)).unwrap();
+        std::io::Read::read_exact(&mut film, &mut [0; 200_000]).unwrap();
+        std::thread::sleep(QUIET);
+        said.extend(s.tick(&rig.voice, RATE));
+        assert!(
+            !said.is_empty() && clocks(&said).iter().all(|c| c.0 == 110.0 && !c.2),
+            "held there: {said:?}"
+        );
         let requests = asked.load(Ordering::SeqCst);
         // Told to play, it's heard sooner than the server answers anything.
         let t = Instant::now();

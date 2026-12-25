@@ -74,7 +74,7 @@ pub const ALARM_FLOOR: f32 = 0.5;
 /// | `repeat`   | [`RepeatParams`]  | [`AudioStatus`] |
 /// | `outputs`  | none              | [`OutputsResult`]: the sound outputs there are now |
 /// | `chime`    | none              | [`AudioStatus`]: a short chime played over whatever plays, at the volume, so an output or a volume can be heard as it's chosen |
-/// | `sound`    | none, and the video's file as a descriptor; or [`SoundParams`] | streamed [`SoundEvent`]s; services only, not apps |
+/// | `sound`    | none, and the video's file as a descriptor; [`SoundFileParams`] and a socket; or [`SoundParams`] | streamed [`SoundEvent`]s; services only, not apps |
 /// | `sound_set`| [`SoundSetParams`]| null |
 /// | `synth`    | none, and the reading end of a pipe as a descriptor | streamed: one [`SynthOpened`], then nothing until it ends; services only, not apps (synthd) |
 pub mod method {
@@ -165,27 +165,29 @@ pub enum SoundEvent {
         #[serde(default)]
         seq: u64,
     },
-    /// How much of the file has been read ahead of the sound, as a part of all of it
-    /// (1 if that's the rest), after the `sound_set` numbered `seq`: only for a file on
-    /// a web server. Paused at a place, a sound goes on reading ahead from there, so
-    /// it can be waited for before it's played.
-    Ahead { part: f64, seq: u64 },
     /// It played to its end, and is paused there.
     Ended,
 }
 
-/// Params of `sound` without a descriptor: the address of a file on a web
-/// server that takes Range requests, to play the sound of. Or, with `start`, of
-/// a live stream the server makes as it's read (a Jellyfin server converting a
-/// film's sound), which can't seek: to play from a time, audiod asks for it
-/// again with the query parameter `start` set to the time in 100 ns ticks.
+/// Params of `sound` with a descriptor that isn't the file but a socket to read it
+/// through: a film videod downloads, which audiod has the sound of from the same
+/// download (`httpfile`'s `Served`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SoundFileParams {
+    pub served: bool,
+}
+
+/// Params of `sound` without a descriptor: the address of a live stream the server
+/// makes as it's read (a Jellyfin server converting a film's sound), which can't
+/// seek: to play from a time, audiod asks for it again with the query parameter
+/// `start` set to the time in 100 ns ticks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SoundParams {
     pub url: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start: Option<String>,
-    /// With `start`: where the stream's first sound is in the video's time, in
+    pub start: String,
+    /// Where the stream's first sound is in the video's time, in
     /// seconds (a film's sound often starts a little after its picture), since a
     /// live stream doesn't say. A file says itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -31,16 +31,12 @@ pub struct Load {
     pub gain: f32,
 }
 
-/// Where a track's bytes are: a file here, or (a video's sound from a Jellyfin
-/// server) a file on a web server that takes Range requests.
+/// Where a track's bytes are: a file here, or a video's sound from a Jellyfin
+/// server.
 pub enum Input {
     File(File),
-    /// A file on a web server that takes Range requests, and how much of it has been
-    /// read ahead.
-    Url {
-        url: String,
-        read: httpfile::Waiting,
-    },
+    /// A film videod downloads.
+    Served(httpfile::Served),
     /// A live stream that can't seek: to start at a time, it's asked for again
     /// with query parameter `start` set to the time in 100 ns ticks. Its sound
     /// starts at `first` seconds (the stream itself doesn't say).
@@ -62,7 +58,7 @@ impl Input {
     pub fn try_clone(&self) -> std::io::Result<Input> {
         match self {
             Input::File(f) => f.try_clone().map(Input::File),
-            Input::Url { url, read } => Ok(Input::Url { url: url.clone(), read: read.clone() }),
+            Input::Served(film) => Ok(Input::Served(film.clone())),
             Input::Live { url, start, first } => {
                 Ok(Input::Live { url: url.clone(), start: start.clone(), first: *first })
             }
@@ -83,7 +79,7 @@ impl Input {
         };
         match self {
             Input::File(f) => seek(Track::open(f)?),
-            Input::Url { url, read } => seek(Track::open(httpfile::HttpFile::open(&url)?.watched_by(read))?),
+            Input::Served(film) => seek(Track::open(film.file())?),
             Input::Live { url, start, first } => {
                 // Before its first sound, the stream from the top starts there.
                 let first = first.max(0.0);
@@ -109,8 +105,8 @@ pub enum Cmd {
     Last { epoch: u64, after: Key },
     /// Drop what's buffered and play nothing.
     Stop { epoch: u64 },
-    /// Server's file `url`, open already: play from this when it's started.
-    Keep { url: String, track: Track },
+    /// Served `film`, open already: play from this when it's started.
+    Keep { film: httpfile::Served, track: Track },
     /// The last server's file won't be played again: close it.
     Forget,
 }
@@ -140,12 +136,12 @@ struct Player {
     events: UnboundedSender<Event>,
     epoch: u64,
     playing: Option<(Key, Track)>,
-    /// The address `playing` is read from, if a server's file.
-    url: Option<String>,
+    /// What `playing` is read from, if a server's film.
+    film: Option<httpfile::Served>,
     /// The last server's file played, kept open: going elsewhere in it is a
     /// request or two, but opening it again is many more, which over a home
     /// network took a second or more at each seek.
-    kept: Option<(String, Track)>,
+    kept: Option<(httpfile::Served, Track)>,
     /// The playing track's levelling, and its samples scaled by it.
     gain: f32,
     scaled: Vec<f32>,
@@ -182,7 +178,7 @@ pub fn spawn(
                 events,
                 epoch: 0,
                 playing: None,
-                url: None,
+                film: None,
                 kept: None,
                 gain: 1.0,
                 scaled: Vec::new(),
@@ -256,7 +252,7 @@ impl Player {
                 self.begin(load, at);
             }
             Cmd::Stop { epoch } => self.reset(epoch),
-            Cmd::Keep { url, track } => self.kept = Some((url, track)),
+            Cmd::Keep { film, track } => self.kept = Some((film, track)),
             Cmd::Forget => self.kept = None,
             Cmd::Next { epoch, after, load } if epoch == self.epoch => {
                 if self.waiting == Some(after) {
@@ -282,8 +278,8 @@ impl Player {
     /// Drop everything buffered, decoded or planned.
     fn reset(&mut self, epoch: u64) {
         self.epoch = epoch;
-        if let (Some((_, track)), Some(url)) = (self.playing.take(), self.url.take()) {
-            self.kept = Some((url, track));
+        if let (Some((_, track)), Some(film)) = (self.playing.take(), self.film.take()) {
+            self.kept = Some((film, track));
         }
         self.waiting = None;
         self.following = Following::Unknown;
@@ -303,8 +299,8 @@ impl Player {
     /// Start decoding `load` from `at` seconds, straight after what's pushed.
     fn begin(&mut self, load: Load, at: f64) {
         let (key, gain) = (load.key, load.gain);
-        let url = if let Input::Url { url, .. } = &load.file { Some(url.clone()) } else { None };
-        let kept = self.kept.take().filter(|(u, _)| Some(u) == url.as_ref());
+        let film = if let Input::Served(film) = &load.file { Some(film.clone()) } else { None };
+        let kept = self.kept.take().filter(|(k, _)| film.as_ref().is_some_and(|f| f.is(k)));
         let there = kept.and_then(|(_, mut track)| {
             let start = track.seek(at.max(track.first())).ok()?;
             Some((track, start))
@@ -324,7 +320,7 @@ impl Player {
                 let frame = self.base + r.output_frame(r.taken());
                 let duration = track.duration();
                 self.playing = Some((key, track));
-                self.url = url;
+                self.film = film;
                 self.gain = gain;
                 self.following = Following::Unknown;
                 self.send(Event::Began { epoch: self.epoch, key, frame, start, duration });

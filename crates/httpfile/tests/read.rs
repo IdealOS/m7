@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use httpfile::{Config, HttpFile, WAIT_TOLD, Waiting};
+use httpfile::{Config, HttpFile, Served, WAIT_TOLD, Waiting};
 
 /// What the server does.
 #[derive(Clone, Copy)]
@@ -195,6 +195,66 @@ fn a_server_without_ranges_reads_only_from_the_top() {
     let e = f.read(&mut head).unwrap_err();
     assert!(e.to_string().contains("no Range support"), "{e}");
     assert!(!e.to_string().contains("secret"), "the token isn't in messages");
+}
+
+/// Read `n` bytes at `at`, and check them against `d`.
+fn check(f: &mut (impl Read + Seek), d: &[u8], at: usize, n: usize) {
+    let mut buf = vec![0u8; n];
+    f.seek(SeekFrom::Start(at as u64)).unwrap();
+    f.read_exact(&mut buf).unwrap();
+    assert!(buf[..] == d[at..at + n], "at {at}");
+}
+
+#[test]
+fn two_readers_of_a_file_download_it_once() {
+    let d = data(20_000_000);
+    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: None });
+    let mut picture = HttpFile::open_with(&url, FAST).unwrap();
+    let served = Served::open(picture.serve().unwrap()).unwrap();
+    let mut sound = served.file();
+    // The index at the end, then the film from the top, as a demuxer reads them.
+    check(&mut picture, &d, 19_990_000, 10_000);
+    check(&mut sound, &d, 19_990_000, 10_000);
+    for at in (0..20_000_000).step_by(1_000_000) {
+        check(&mut picture, &d, at, 1_000_000);
+        check(&mut sound, &d, at, 1_000_000);
+    }
+    let mut again = picture.again();
+    check(&mut again, &d, 5_000_000, 3_000_000);
+    assert!(count.load(Ordering::SeqCst) <= 3, "{} requests", count.load(Ordering::SeqCst));
+    // Past the end there's nothing, and a seek there is no trouble.
+    sound.seek(SeekFrom::End(5)).unwrap();
+    assert_eq!(sound.read(&mut [0; 10]).unwrap(), 0);
+}
+
+#[test]
+fn two_readers_far_apart_both_get_what_they_ask_for() {
+    let d = data(60_000_000);
+    let (url, _) = serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: None });
+    let mut picture = HttpFile::open_with(&url, FAST).unwrap();
+    let served = Served::open(picture.serve().unwrap()).unwrap();
+    let e = d.clone();
+    let sound = std::thread::spawn(move || {
+        let mut sound = served.file();
+        (0..40).for_each(|i| check(&mut sound, &e, 50_000_000 + i * 100_000, 100_000));
+    });
+    (0..40).for_each(|i| check(&mut picture, &d, i * 500_000, 500_000));
+    sound.join().unwrap();
+}
+
+#[test]
+fn a_file_closed_here_ends_its_reading_elsewhere_at_once() {
+    let d = data(4_000_000);
+    let pause = Some((1_000_000, Duration::from_secs(4)));
+    let (url, _) = serve(d, Behaviour { ranges: true, drop_after: None, pause });
+    let picture = HttpFile::open_with(&url, FAST).unwrap();
+    let mut sound = Served::open(picture.serve().unwrap()).unwrap().file();
+    let reading = std::thread::spawn(move || sound.read_to_end(&mut Vec::new()).unwrap_err());
+    std::thread::sleep(Duration::from_millis(300));
+    let t = Instant::now();
+    drop(picture);
+    assert!(reading.join().unwrap().to_string().contains("closed"));
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
 }
 
 /// Serve `data` once per connection with no length, closing at its end, as a

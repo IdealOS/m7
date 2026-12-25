@@ -66,6 +66,19 @@ impl Setup {
         self.video_of(&path, json!({"type": "video/h264", "frameRate": frame_rate})).await
     }
 
+    /// A stand-in jellyfind, whose every ticket is for the film at `url`.
+    async fn film_at(&self, url: String) {
+        let jf = self.bus.system().await;
+        jf.claim(protocol::jellyfin::SERVICE).await.unwrap();
+        let mut requests = jf.take_requests().unwrap();
+        tokio::spawn(async move {
+            while let Some(Incoming::Request { id, .. }) = requests.next().await {
+                let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None, live: None };
+                let _ = jf.respond(id, Ok(serde_json::to_value(r).unwrap())).await;
+            }
+        });
+    }
+
     /// A Video of the file at `path`, with `data` besides: its id.
     async fn video_of(&self, path: &std::path::Path, mut data: Value) -> String {
         let tool = self.bus.system().await;
@@ -232,19 +245,9 @@ async fn an_mp4_says_its_own_rate_and_length_and_seeks_to_keyframes() {
 #[tokio::test]
 async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
     let s = Setup::start("buffering", faked()).await;
-    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mkv");
-    // A stand-in jellyfind, whose ticket is a server that's quiet a while on
-    // every connection but the first: the seek below opens one.
-    let url = common::serve_with(std::fs::read(&clip).unwrap(), Some(Duration::from_millis(1200)));
-    let jf = s.bus.system().await;
-    jf.claim(protocol::jellyfin::SERVICE).await.unwrap();
-    let mut requests = jf.take_requests().unwrap();
-    tokio::spawn(async move {
-        while let Some(Incoming::Request { id, .. }) = requests.next().await {
-            let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None, live: None };
-            let _ = jf.respond(id, Ok(serde_json::to_value(r).unwrap())).await;
-        }
-    });
+    // Its frames from the 101st come late: the seek below is to those.
+    let (film, late) = common::film_with_a_gap(true);
+    s.film_at(common::serve_with(film, Some(late.clone())).0).await;
     let tool = s.bus.system().await;
     let mut open = tool.request_stream(SERVICE, "open", json!({"ticket": "t1"})).await.unwrap();
     let VideoEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
@@ -253,11 +256,54 @@ async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
     release(&tool, &id, first).await;
     assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 0, playing: false });
 
-    tool.request(SERVICE, "seek", json!({"id": id, "frame": 25})).await.unwrap();
+    tool.request(SERVICE, "seek", json!({"id": id, "frame": 105})).await.unwrap();
     assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: true }, "waiting on the server");
+    late.here.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: false }, "then not");
-    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 20, playing: false }, "where it landed");
-    assert_eq!(surface.frame().await.2, 20);
+    assert_eq!(
+        event(&mut open).await,
+        VideoEvent::Position { frame: 100, playing: false },
+        "where it landed"
+    );
+    assert_eq!(surface.frame().await.2, 100);
+}
+
+#[tokio::test]
+async fn a_servers_film_is_downloaded_once_for_its_picture_and_its_sound() {
+    use std::io::Read;
+    let s = Setup::start("once", faked()).await;
+    let (film, _) = common::film_with_a_gap(false);
+    let (url, asked) = common::serve_with(film.clone(), None);
+    s.film_at(url).await;
+    // A stand-in audiod, given a way to read the film but not where it is.
+    let audio = s.bus.system().await;
+    audio.claim(protocol::audio::SERVICE).await.unwrap();
+    let mut requests = audio.take_requests().unwrap();
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"ticket": "t1"})).await.unwrap();
+    let Some(Incoming::Request { method, params, mut fds, .. }) = wait("sound", requests.next()).await else {
+        panic!("no request")
+    };
+    assert_eq!((method.as_str(), params), ("sound", json!({"served": true})));
+    let sound = fds.pop().expect("a socket");
+    let reading = tokio::task::spawn_blocking(move || {
+        let mut read = Vec::new();
+        let served = httpfile::Served::open(sound).unwrap();
+        served.file().read_to_end(&mut read).unwrap();
+        (served, read)
+    });
+    assert!(matches!(event(&mut open).await, VideoEvent::Opened { .. }));
+    let (served, read) = wait("the film", reading).await.unwrap();
+    assert!(read == film);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "one request for both");
+    // Closed, there's no more to read.
+    drop(open);
+    let closed = tokio::task::spawn_blocking(move || {
+        while served.file().read(&mut [0; 10]).is_ok() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    wait("the film's end", closed).await.unwrap();
 }
 
 /// A web server of the files in `testdata/hls`: its address.

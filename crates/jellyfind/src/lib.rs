@@ -370,7 +370,7 @@ impl Shared {
             let session = if live.is_some() { format!("{play_session}-sound") } else { play_session.clone() };
             let (url, start) = self.api.sound_url(&kept.session(), &p.item, &source.id, &session, index);
             // videod says where the sound starts: it reads the picture's stream.
-            SoundParams { url, start: Some(start), first: None }
+            SoundParams { url, start, first: None }
         });
         let ticket = uuid::Uuid::now_v7().simple().to_string();
         let now = Instant::now();

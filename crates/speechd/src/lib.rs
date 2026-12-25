@@ -78,7 +78,7 @@ impl Player for AudiodPlayer {
                             .map_err(|e| format!("audiod wouldn't start it: {e:?}"))?;
                     }
                     Ok(SoundEvent::Ended) => return Ok(()),
-                    Ok(SoundEvent::Clock { .. } | SoundEvent::Ahead { .. }) => {}
+                    Ok(SoundEvent::Clock { .. }) => {}
                     Err(e) => log::warn!("speechd: audiod said something odd: {e}"),
                 },
                 Some(Err(e)) => return Err(format!("audiod stopped it: {e:?}")),

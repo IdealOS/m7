@@ -351,20 +351,16 @@ impl Videod {
             };
             let result = match fetched {
                 Ok(fetched) => {
-                    // audiod can open a server's film while its picture is: each
-                    // reads its header over the network, which takes seconds.
-                    let started = match &fetched {
-                        Fetched::Http { url, sound: None } => {
-                            let sound =
-                                protocol::audio::SoundParams { url: url.clone(), start: None, first: None };
-                            Some(Sound::start(&bus, sound::From::Url(sound)))
-                        }
-                        _ => None,
+                    // audiod can open a server's film while its picture is, from the same
+                    // download: reading its header takes a while on a slow network.
+                    let runtime = tokio::runtime::Handle::current();
+                    let start = move |film: OwnedFd| {
+                        let _in = runtime.enter();
+                        Sound::start(&bus, sound::From::Served(film))
                     };
-                    tokio::task::spawn_blocking(move || demux(fetched))
+                    tokio::task::spawn_blocking(move || demux(fetched, start))
                         .await
                         .unwrap_or_else(|e| Err(e.to_string()))
-                        .map(|read| Read { started, ..read })
                         .map_err(|e| error(code::UNREADABLE, e))
                 }
                 Err(e) => Err(e),
@@ -716,25 +712,25 @@ impl Sound {
     }
 }
 
-/// Read a stream's headers, by its type.
-fn demux(f: Fetched) -> Result<Read, String> {
+/// Read a stream's headers, by its type. A film's sound that's in its own file is
+/// `start`ed, given a socket to read the file through.
+fn demux(f: Fetched, start: impl FnOnce(OwnedFd) -> Sound) -> Result<Read, String> {
     let (fd, mime, frame_rate) = match f {
         Fetched::Blob { fd, mime, frame_rate } => (fd, mime, frame_rate),
         Fetched::Http { url, sound } => {
             let waiting = httpfile::Waiting::default();
-            let origin = container::Origin::Http { url: url.clone(), waiting: waiting.clone() };
-            let c = container::Container::open_from(origin)?;
-            let sound = match sound {
-                // A live stream doesn't say where its sound starts: the file does.
-                Some(live) => protocol::audio::SoundParams { first: live.first.or(c.sound_start()), ..live },
-                None => protocol::audio::SoundParams { url, start: None, first: None },
+            let film = httpfile::HttpFile::open(&url)?.watched_by(waiting.clone());
+            let started = match &sound {
+                Some(_) => None,
+                None => Some(start(film.serve().map_err(|e| e.to_string())?)),
             };
-            return Ok(Read {
-                demux: Box::new(c),
-                sound: Some(sound::From::Url(sound)),
-                started: None,
-                waiting: Some(waiting),
+            let c = container::Container::open_from(container::Origin::Http(film))?;
+            // A live stream doesn't say where its sound starts: the file does.
+            let sound = sound.map(|live| {
+                let first = live.first.or(c.sound_start());
+                sound::From::Url(protocol::audio::SoundParams { first, ..live })
             });
+            return Ok(Read { demux: Box::new(c), sound, started, waiting: Some(waiting) });
         }
         Fetched::Live { url, start, sound } => {
             let waiting = httpfile::Waiting::default();
