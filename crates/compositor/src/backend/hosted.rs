@@ -100,8 +100,9 @@ impl App {
         {
             use crate::cursor::Shape;
             use winit::window::CursorIcon;
+            gpu.window.set_cursor_visible(shape != Shape::Away);
             gpu.window.set_cursor(match shape {
-                Shape::Arrow => CursorIcon::Default,
+                Shape::Arrow | Shape::Away => CursorIcon::Default,
                 Shape::ResizeEw => CursorIcon::EwResize,
                 Shape::ResizeNs => CursorIcon::NsResize,
                 Shape::ResizeNwse => CursorIcon::NwseResize,

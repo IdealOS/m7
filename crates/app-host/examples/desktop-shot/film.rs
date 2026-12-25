@@ -276,6 +276,8 @@ const SHAPES: [Shape; 8] = [
 fn outline(shape: Shape) -> (&'static str, bool) {
     match shape {
         Shape::Arrow => ("M0 0 L0 19 L4.4 15 L7.3 21.8 L10.6 20.4 L7.7 13.8 L13.6 13.4 Z", false),
+        // Films have no other computer to go to.
+        Shape::Away => ("", false),
         Shape::Text => ("M-3.5 -9 L3.5 -9 M0 -9 L0 9 M-3.5 9 L3.5 9", true),
         Shape::ResizeEw => ("M-9 0 L9 0 M-5 -4 L-9 0 L-5 4 M5 -4 L9 0 L5 4", true),
         Shape::ResizeNs => ("M0 -9 L0 9 M-4 -5 L0 -9 L4 -5 M-4 5 L0 9 L4 5", true),

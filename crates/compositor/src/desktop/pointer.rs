@@ -10,6 +10,7 @@ const CTRL_ZOOM: f32 = 0.0025;
 impl Desktop {
     /// Apply one input. Returns what the backend should act on, and what to send.
     pub fn input(&mut self, input: Input) -> (Effect, Vec<Out>) {
+        self.pointer_used(&input);
         self.relayout();
         // Media keys go to audiod whatever else is going on, a prompt included:
         // they answer nothing and touch no window.
@@ -812,6 +813,9 @@ impl Desktop {
     }
 
     pub fn cursor_shape(&self) -> Shape {
+        if self.pointer_away {
+            return Shape::Away;
+        }
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
