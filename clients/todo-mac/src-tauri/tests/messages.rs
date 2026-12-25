@@ -37,6 +37,24 @@ fn conversations_are_listed_newest_first_and_a_person_once() {
 }
 
 #[test]
+fn a_conversation_is_by_what_its_newest_message_was_sent_by() {
+    let mac = mac();
+    let service = || Messages::open(&mac.path).unwrap().conversations(10).unwrap()[0].service.clone();
+    mac.say(1, 1, 0, "a", "one");
+    assert_eq!(service(), "iMessage", "what the chat says, if no message does");
+    mac.set("a", "service = ?2", "RCS");
+    assert_eq!(service(), "RCS");
+    mac.say(1, 0, 10, "b", "two");
+    mac.set("b", "service = ?2", "SMS");
+    assert_eq!(service(), "SMS", "in the same chat, which still says iMessage");
+    mac.say(1, 0, 20, "c", "it doesn't say");
+    assert_eq!(service(), "SMS");
+    mac.say(1, 1, 30, "d", "three");
+    mac.set("d", "service = ?2", "iMessage");
+    assert_eq!(service(), "iMessage");
+}
+
+#[test]
 fn only_the_chosen_conversations_are_read_oldest_first_and_recent() {
     let mac = mac();
     mac.say(2, 1, 0, "a", "one");
