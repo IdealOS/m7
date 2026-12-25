@@ -99,8 +99,8 @@ Done in the pull request that adds this plan.
   (password fields do, and the keys would go to them), the app quits, or on
   Control-Option-Command-Escape, which is neither swallowed nor sent.
 - A strip marks the way: on the Mac, along the stretches of the chosen edge that lead to
-  the device, faint while the pointer may go there and bright while it's gone (not over
-  full-screen apps); on the device, along the edge that leads back, while the Mac's
+  the device, faint while the pointer may go there and bright while it's gone, over
+  full-screen apps too; on the device, along the edge that leads back, while the Mac's
   pointer is there. The pointer is only ever on one of them. The Mac's is hidden while
   the device has it, and the device's once the Mac has it back, until the device's own
   mouse moves.
