@@ -8,6 +8,10 @@
 //! says moves away from what the last one said (a dry spell, a resume), when it
 //! moves on after a dry spell, and once a second besides; between them, the
 //! sound plays at its rate.
+//!
+//! A server's file paused at a new place is decoded from there all the same, held
+//! still by the mixer: it's read ahead while it waits, so that it doesn't start with
+//! nothing in hand. How much has been read is told too ([`SoundEvent::Ahead`]).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -27,6 +31,8 @@ pub const NEAR: f64 = 0.1;
 const DRIFT: f64 = 0.002;
 /// How often the clock is said while playing, whether it drifted or not.
 const EVERY: Duration = Duration::from_secs(1);
+/// How often at most how much is read ahead is said, waiting to play.
+const AHEAD_EVERY: Duration = Duration::from_millis(100);
 
 /// The video sound's decoder thread, and how to reach it.
 pub struct Voice {
@@ -72,6 +78,8 @@ pub struct Sound {
     fresh_after: u64,
     /// The last clock said, and when.
     said: Option<(SoundEvent, Instant)>,
+    /// The part last said to be read ahead, after which set, and when.
+    said_ahead: Option<(f64, u64, Instant)>,
     /// The last two said it was at the same position, playing: whoever heard them
     /// takes it to have run dry until it's told otherwise.
     still: bool,
@@ -95,6 +103,7 @@ impl Sound {
             hold: 0.0,
             fresh_after: 0,
             said: None,
+            said_ahead: None,
             still: false,
             seq: 0,
         }
@@ -122,17 +131,19 @@ impl Sound {
             position = position.min(d);
         }
         let here = self.position(&voice.shared, rate);
-        let near = self.started && self.mark.is_some() && (position - here).abs() < NEAR;
+        let near = self.started && (position - here).abs() < NEAR;
         if playing {
             if near {
                 voice.shared.paused.store(false, Ordering::Relaxed);
             } else {
-                self.start(position, voice);
+                self.start(position, true, voice);
             }
             self.fresh_after = monotonic_ns();
         } else if near {
             self.hold = here;
             voice.shared.paused.store(true, Ordering::Relaxed);
+        } else if matches!(self.file, Input::Url { .. }) {
+            self.start(position, false, voice);
         } else {
             self.stop(voice);
             self.hold = position;
@@ -140,15 +151,15 @@ impl Sound {
         self.playing = playing;
     }
 
-    /// Decode from `at`, playing.
-    fn start(&mut self, at: f64, voice: &Voice) {
+    /// Decode from `at`, playing or held there.
+    fn start(&mut self, at: f64, playing: bool, voice: &Voice) {
         self.epoch += 1;
         self.mark = None;
         self.finished_at = None;
         self.hold = at;
         match self.file.try_clone() {
             Ok(file) => {
-                voice.shared.paused.store(false, Ordering::Relaxed);
+                voice.shared.paused.store(!playing, Ordering::Relaxed);
                 let load = Load { key: 0, file, gain: 1.0 };
                 let _ = voice.cmds.send(Cmd::Start { epoch: self.epoch, load, at });
                 self.started = true;
@@ -173,8 +184,9 @@ impl Sound {
     pub fn moved(&mut self, at: f64, voice: &Voice) {
         self.epoch = 0;
         self.said = None;
+        self.said_ahead = None;
         if self.playing {
-            self.start(at, voice);
+            self.start(at, true, voice);
             self.fresh_after = monotonic_ns();
         } else {
             self.started = false;
@@ -225,7 +237,27 @@ impl Sound {
         if let Some(c) = clock.and_then(|c| self.say(c)) {
             out.push(c);
         }
+        out.extend(self.say_ahead());
         out
+    }
+
+    /// How much of a server's file is read ahead of where it is, if it's time to say.
+    fn say_ahead(&mut self) -> Option<SoundEvent> {
+        let Input::Url { read, .. } = &self.file else { return None };
+        // Until decoding has begun, what's read is of the place before.
+        if !self.started || self.mark.is_none() {
+            return None;
+        }
+        let part = read.ahead()?;
+        let every = if self.playing && !self.still { EVERY } else { AHEAD_EVERY };
+        if let Some((said, seq, when)) = self.said_ahead
+            && seq == self.seq
+            && (said == part || when.elapsed() < every)
+        {
+            return None;
+        }
+        self.said_ahead = Some((part, self.seq, Instant::now()));
+        Some(SoundEvent::Ahead { part, seq: self.seq })
     }
 
     /// The clock while not playing: where it's held.
@@ -381,7 +413,8 @@ mod tests {
     #[test]
     fn going_on_after_a_dry_spell_is_said_at_once() {
         const MS: u64 = 1_000_000;
-        let mut s = Sound::new(1, "1".into(), Input::Url(String::new()), None);
+        let mut s =
+            Sound::new(1, "1".into(), Input::Url { url: String::new(), read: Default::default() }, None);
         let clock = |position, ms: u64| SoundEvent::Clock { position, at: ms * MS, playing: true, seq: 1 };
         assert!(s.say(clock(1.0, 1_000)).is_some());
         assert!(s.say(clock(1.01, 1_010)).is_none(), "playing on");
@@ -443,6 +476,68 @@ mod tests {
         let last = clocks(&said).into_iter().rfind(|c| !c.2).unwrap();
         assert!((last.0 - 0.6).abs() < 0.02, "paused at the end: {}", last.0);
         assert!(!s.playing());
+    }
+
+    /// Serve `file` on a loopback port, each request answered after `quiet`: its URL, and
+    /// how many requests it's had.
+    fn slow_server(mut file: std::fs::File, quiet: Duration) -> (String, Arc<std::sync::atomic::AtomicU32>) {
+        use std::io::{BufRead, BufReader, Read, Seek, Write};
+        let mut data = Vec::new();
+        file.rewind().unwrap();
+        file.read_to_end(&mut data).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/film", listener.local_addr().unwrap());
+        let count = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let asked = count.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let (Ok(mut stream), data) = (stream, data.clone()) else { continue };
+                asked.fetch_add(1, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    let mut from = 0;
+                    for line in BufReader::new(stream.try_clone().unwrap()).lines() {
+                        let line = line.unwrap_or_default().to_ascii_lowercase();
+                        if let Some(r) = line.strip_prefix("range: bytes=") {
+                            from = r.trim_end_matches('-').parse().unwrap();
+                        }
+                        if line.is_empty() {
+                            break;
+                        }
+                    }
+                    std::thread::sleep(quiet);
+                    let (body, all) = (&data[from..], data.len());
+                    let head = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{all}\r\nConnection: close\r\n\r\n",
+                        body.len(),
+                        all - 1
+                    );
+                    let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(body));
+                });
+            }
+        });
+        (url, count)
+    }
+
+    #[test]
+    fn a_servers_sound_paused_at_a_new_place_reads_ahead_there_and_then_starts_at_once() {
+        const QUIET: Duration = Duration::from_millis(400);
+        let mut rig = Rig::new();
+        // Long enough that the place gone to isn't in what's read at first.
+        let (url, asked) = slow_server(wav(RATE, 2, 120.0), QUIET);
+        let mut s = Sound::new(1, "1".into(), Input::Url { url, read: Default::default() }, Some(120.0));
+        s.set(110.0, false, 1, &rig.voice, RATE);
+        let ahead = |e: &SoundEvent| matches!(e, SoundEvent::Ahead { part, seq: 1 } if *part > 0.05);
+        let said = rig.until(&mut s, |e| e.iter().any(ahead));
+        assert!(clocks(&said).iter().all(|c| c.0 == 110.0 && !c.2), "held there: {said:?}");
+        let requests = asked.load(Ordering::SeqCst);
+        // Told to play, it's heard sooner than the server answers anything.
+        let t = Instant::now();
+        s.set(110.0, true, 2, &rig.voice, RATE);
+        let said = rig.until(&mut s, |e| clocks(e).iter().any(|c| c.2));
+        assert!(t.elapsed() < QUIET / 2, "at once: {:?}", t.elapsed());
+        assert_eq!(asked.load(Ordering::SeqCst), requests, "nothing more asked for");
+        let at = clocks(&said).iter().find(|c| c.2).unwrap().0;
+        assert!((110.0..110.2).contains(&at), "from where it was held: {at}");
     }
 
     #[test]
