@@ -38,7 +38,11 @@ pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
 /// it's either, in Mail's node, is taken as untrusted, and held to the
 /// untrusted limits.
 pub fn parse_as(value: Value, asked: Profile) -> Result<Arc<Doc>, String> {
-    let mut doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
+    check_as(serde_json::from_value(value).map_err(|e| format!("html: {e}"))?, asked)
+}
+
+/// [`parse_as`] for a tree that's been read already.
+pub fn check_as(mut doc: Doc, asked: Profile) -> Result<Arc<Doc>, String> {
     if doc.version != simplehtml::VERSION {
         return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
     }
@@ -103,6 +107,9 @@ pub enum Item {
         radius: f32,
         /// The part of the picture drawn over `rect` ([`ImageItem::uv`]).
         uv: Rect,
+        /// For a mask's picture (an icon): the colour drawn, as opaque at
+        /// each point as the picture is there, in place of its own colours.
+        tint: Option<Rgba>,
     },
     /// A box's shadow (`box-shadow`, first-party pages): `rect` is all it
     /// covers, its blur CSS's blur radius (see [`shadow`]).
@@ -216,6 +223,14 @@ impl Laid {
                         text: text.clone(),
                         font: font.clone(),
                         color: dark_text(*color),
+                    },
+                    // A mask's colour is an icon's: turned as text is.
+                    Item::Image { rect, cid, radius, uv, tint: Some(tint) } => Item::Image {
+                        rect: *rect,
+                        cid: cid.clone(),
+                        radius: *radius,
+                        uv: *uv,
+                        tint: Some(dark_text(*tint)),
                     },
                     other => other.clone(),
                 })
@@ -552,7 +567,13 @@ fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
     let radius = if square == 0 && exact.is_none() { r } else { 0.0 };
     let shown = rect.intersect(&clip);
     if shown.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 || shown == rect {
-        return Item::Image { rect, cid, radius: if shown == clip { radius } else { 0.0 }, uv: Rect::UNIT };
+        return Item::Image {
+            rect,
+            cid,
+            radius: if shown == clip { radius } else { 0.0 },
+            uv: Rect::UNIT,
+            tint: None,
+        };
     }
     let uv = Rect {
         x: (shown.x - rect.x) / rect.w,
@@ -560,7 +581,7 @@ fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
         w: shown.w / rect.w,
         h: shown.h / rect.h,
     };
-    Item::Image { rect: shown, cid, radius: if shown == clip { radius } else { 0.0 }, uv }
+    Item::Image { rect: shown, cid, radius: if shown == clip { radius } else { 0.0 }, uv, tint: None }
 }
 
 /// `r` but for `hole` (inside it), as up to four strips: across the top and
@@ -1080,9 +1101,18 @@ pub fn lay_out_until(
                     dash: Dash::Solid,
                 }),
             },
-            Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
+            Paint::Background { clip, rect: r, radius, repeat, tint, node, .. } => {
                 if let Some(cid) = cid(node) {
+                    let from = items.len();
                     background(&mut items, (rect(clip), &radius), rect(r), repeat, &cid);
+                    // A mask's picture: each copy in the box's colour.
+                    if let Some(colour) = tint {
+                        for i in &mut items[from..] {
+                            if let Item::Image { tint, .. } = i {
+                                *tint = Some(rgba(colour));
+                            }
+                        }
+                    }
                 }
             }
             Paint::Shadow { rect: r, radius, offset, blur, spread, color, inset } => {
@@ -1188,13 +1218,19 @@ fn background(
             w: if repeat[0] { clip.w } else { first.w },
             h: if repeat[1] { clip.h } else { first.h },
         };
-        items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
+        items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT, tint: None });
     } else {
         for j in 0..ny {
             for i in 0..nx {
                 let rect =
                     Rect { x: x0 + i as f32 * first.w, y: y0 + j as f32 * first.h, w: first.w, h: first.h };
-                items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
+                items.push(Item::Image {
+                    rect,
+                    cid: cid.to_string(),
+                    radius: 0.0,
+                    uv: Rect::UNIT,
+                    tint: None,
+                });
             }
         }
     }
@@ -1524,7 +1560,7 @@ pub fn draw(
                     clip,
                 });
             }
-            Item::Image { rect: r, cid, radius, uv } => {
+            Item::Image { rect: r, cid, radius, uv, tint } => {
                 let thin = r.w.min(r.h) < SPACER;
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
@@ -1533,7 +1569,10 @@ pub fn draw(
                 match image_blob(p, cid) {
                     Some(blob) => layer.images.push(ImageItem {
                         node: id,
-                        blob: blob.to_owned(),
+                        blob: match tint {
+                            Some(t) => crate::image::tinted_blob(blob, t.0),
+                            None => blob.to_owned(),
+                        },
                         pixels: None,
                         shared: None,
                         rect: r,

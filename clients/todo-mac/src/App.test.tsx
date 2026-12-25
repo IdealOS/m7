@@ -160,6 +160,20 @@ describe("on a phone", () => {
     await waitFor(async () => expect((await backend.docs())[0].data.notes).toBe("after six"));
   });
 
+  it("keeps what synced into the notes while they were being typed in", async () => {
+    const { backend, user } = phone([todo("a", { title: "Shop", start: "inbox", notes: "milk\n" })]);
+    await user.click(await screen.findByText("Shop"));
+    const notes = screen.getByRole("textbox", { name: "Notes" });
+    await user.type(notes, "eggs");
+    await backend.update("a", { notes: "oats\nmilk\n" });
+    // Another change here reloads the to-dos, and the field keeps what's typed.
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "ping");
+    await user.click(screen.getByRole("button", { name: "Inbox" }));
+    await waitFor(async () =>
+      expect((await backend.docs())[0].data).toMatchObject({ title: "Shopping", notes: "oats\nmilk\neggs" }),
+    );
+  });
+
   it("stays in the list after adding a to-do, ready for the next", async () => {
     const { user } = phone([]);
     const entry = await screen.findByRole("textbox", { name: "New to-do" });

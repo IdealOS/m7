@@ -116,8 +116,9 @@ pub const SERVICE: &str = "db";
 ///
 /// `compact`, `trim` and `vacuum` are for system services and tools only; an app
 /// may `pin` versions of documents it may change. dbd compacts history once a day
-/// by itself; `compact` runs it now. Before that, either way, it erases the mail
-/// documents ([`crate::mail::TYPES`]) deleted over a week ago, which can't be undone.
+/// by itself; `compact` runs it now. Before that, either way, it erases the mail and chat
+/// documents ([`crate::mail::TYPES`], [`crate::chat::TYPES`]) deleted over a week ago,
+/// which can't be undone.
 ///
 /// Neither frees the space documents take: Loro keeps every value a document
 /// ever held, and a deleted document keeps its state. `trim` does, for the

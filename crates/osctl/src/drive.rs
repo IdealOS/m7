@@ -298,7 +298,7 @@ pub fn events(
             (vec![InputEvent::Action { action: action.clone(), window }], action.clone())
         }
         Action::Scroll { dx, dy, at: target } => {
-            let p = target.as_ref().map(&at).transpose()?;
+            let p = target.as_ref().map(at).transpose()?;
             let e = InputEvent::Scroll { x: p.map(|p| p.0), y: p.map(|p| p.1), dx: *dx, dy: *dy };
             (vec![e], format!("scrolled {dx}, {dy}"))
         }

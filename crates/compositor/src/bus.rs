@@ -122,6 +122,16 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::FetchTree { service, id, app } => {
+                                let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
+                                tokio::spawn(async move {
+                                    let result = fetch_tree(&bus, &service, &id, app.as_deref()).await;
+                                    if replies.send(Call::Tree { service, id, app, result }).is_ok() {
+                                        woken();
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Export { id, job } => {
                                 let bus = sender.clone();
                                 tokio::spawn(async move {
@@ -427,6 +437,9 @@ pub const MINIMIZE_EFFECT_KEY: &str = "appearance.minimize_effect";
 /// The setting that draws window title bars as candy canes (red and white
 /// stripes): `true` or `false`. Off without it.
 pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
+/// The setting that opens the desktop's Apps menu as a pie menu (see
+/// [`crate::pie`]) rather than a list: `true` or `false`. Off without it.
+pub const PIE_MENU_KEY: &str = "desktop.pie_menu";
 /// The setting that tints text by how it's drawn, to check the curve text
 /// renderer (see [`crate::curves`]): atlas text blue, curve text orange. `true`
 /// or `false`; off without it. Type Lab writes it.
@@ -482,7 +495,7 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 13] = [
+const SWITCHES: [Switch; 14] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
@@ -494,6 +507,7 @@ const SWITCHES: [Switch; 13] = [
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
+    (PIE_MENU_KEY, |on| Call::PieMenu { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
     (BACKGROUND_PLANE_KEY, |on| Call::BackgroundPlane { on }),
 ];
@@ -1009,6 +1023,41 @@ pub(crate) async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> R
             return Err("the file is too big".into());
         }
         Ok(bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The most JSON a held page tree may be: as much as any `doc` could be.
+const MAX_TREE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The page tree `id` that `service` holds, for `app`: its JSON comes as a
+/// descriptor, and is read and parsed here, off the frame loop's thread
+/// (a long page's is a megabyte and more).
+pub(crate) async fn fetch_tree(
+    bus: &Client,
+    service: &str,
+    id: &str,
+    app: Option<&str>,
+) -> Result<Box<simplehtml::Doc>, String> {
+    let mut params = serde_json::json!({"id": id});
+    if let Some(app) = app {
+        params["as"] = app.into();
+    }
+    let reply =
+        bus.request_with(service, "tree", params, Vec::new(), None).await.map_err(|e| e.to_string())?;
+    let fd = reply.fds.into_iter().next().ok_or("tree sent no descriptor")?;
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::from(fd)
+            .take(MAX_TREE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > MAX_TREE_BYTES {
+            return Err("the tree is too big".into());
+        }
+        serde_json::from_slice(&bytes).map(Box::new).map_err(|e| format!("html: {e}"))
     })
     .await
     .map_err(|e| e.to_string())?

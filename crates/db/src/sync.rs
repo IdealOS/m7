@@ -20,10 +20,10 @@
 //!   document stays deleted with the edit in its history, and undoing the delete
 //!   on any device brings it back for all. A document deleted before its type
 //!   was synced has no mark, and doesn't sync.
-//! - **Text fields** (a schema's `x-text`) must be text before a second device has
-//!   the document: a plain string that two devices each turn into text to edit it
-//!   becomes two texts, and one's edits are lost. New documents are made that way,
-//!   and [`Store::set_sync_types`] converts those from before.
+//! - **Text fields** (see [`schemas::text_fields`]) are text from when a document is
+//!   made, and [`Store::set_sync_types`] converts those from before. A plain string
+//!   other devices have already becomes text when it's edited, in a way that gives
+//!   devices that do so apart the same text (see `loro_json`).
 //! - **Blobs** don't sync yet: a document that refers to one arrives without it
 //!   (see [`crate::refs`]).
 //! - **Links** to documents that haven't arrived yet are fine: `links` already
@@ -35,8 +35,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::Value;
 
 use crate::{
-    Before, Kind, Result, Store, change_set, checked_json, delete_row, invalid, load, log_change, log_state,
-    loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx, write_views,
+    Before, Kind, Result, Store, body_refs, change_set, checked_json, delete_row, invalid, load, log_change,
+    log_state, loro_json, now_ms, record_version, refs, restore_row, retention, schemas, write_tx,
+    write_views,
 };
 
 /// The Loro root map for the store's own fields, apart from `data`.
@@ -87,10 +88,14 @@ impl Store {
     }
 
     /// Sync these types, and only these. A type added is looked through from the
-    /// start, so documents it already has go out; what was sent stays sent.
+    /// start, so documents it already has go out; what was sent stays sent. Chat can't be
+    /// synced ([`protocol::chat::TYPES`]).
     pub fn set_sync_types(&mut self, types: &[&str]) -> Result<()> {
         if let Some(bad) = types.iter().find(|t| !valid_type(t)) {
             return invalid(format!("not a document type: {bad:?}"));
+        }
+        if let Some(chat) = types.iter().find(|t| protocol::chat::TYPES.contains(t)) {
+            return invalid(format!("{chat} documents stay on this device"));
         }
         let mut new: Vec<String> = types.iter().map(|t| t.to_string()).collect();
         new.sort();
@@ -239,7 +244,13 @@ impl Store {
                     // document that says the same time as before is taken for unchanged.
                     let at = made.max(updated + 1);
                     match (was_deleted, is_deleted(&doc)) {
-                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, at)?,
+                        (false, false) => {
+                            // More than one last change: edits made apart.
+                            if doc.oplog_frontiers().len() > 1 {
+                                body_refs::follow(&tx, &record.id, &doc_type, &doc)?;
+                            }
+                            log_change(&tx, row, &doc_type, &doc, &before, set, at)?
+                        }
                         (false, true) => {
                             log_state(&tx, row, &doc, &before.vv, set)?;
                             delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;
@@ -374,7 +385,7 @@ pub(crate) fn read_types(conn: &Connection) -> Result<Vec<String>> {
     serde_json::from_str(&json).map_err(|e| crate::Error::Invalid(format!("sync_types: {e}")))
 }
 
-fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
+pub(crate) fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
     Ok(read_types(conn)?.iter().any(|t| t == doc_type))
 }
 

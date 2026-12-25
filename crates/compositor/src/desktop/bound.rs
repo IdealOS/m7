@@ -34,6 +34,7 @@ impl Desktop {
                 continue;
             }
             if self.kind(node) == Some(NodeKind::Html) {
+                self.want_html_doc(node);
                 self.want_html_pictures(node);
                 self.size_html_images(node);
                 continue;
@@ -83,6 +84,83 @@ impl Desktop {
             _ => {}
         }
         None
+    }
+
+    /// The held tree html node `id` names as its page (`docFrom`): the service
+    /// holding it, one of [`TREE_SERVICES`], and its name there.
+    fn doc_from(&self, id: NodeId) -> Option<(String, String)> {
+        let from = self.prop(id, "docFrom")?;
+        let service = from.get("service")?.as_str()?;
+        let name = from.get("id")?.as_str()?;
+        (TREE_SERVICES.contains(&service) && !name.is_empty() && name.len() <= 128)
+            .then(|| (service.to_owned(), name.to_owned()))
+    }
+
+    /// Html node `node`'s page from its `docFrom`, a tree a service holds:
+    /// asked for as the node's app, unless it's the page the node has. The
+    /// page it shows stays until the new one arrives; with no `docFrom` any
+    /// more, a page that came from one goes.
+    fn want_html_doc(&mut self, node: NodeId) {
+        self.html_doc_from.retain(|id, _| self.scene.node(*id).is_some());
+        let Some(from) = self.doc_from(node) else {
+            if self.prop(node, "docFrom").is_some_and(|v| !v.is_null()) {
+                self.event(node, "error", json!({"message": "docFrom names no service that holds pages"}));
+            }
+            if self.html_doc_from.remove(&node).is_some() {
+                self.set(node, json!({"doc": Value::Null}));
+            }
+            return;
+        };
+        if self.html_doc_from.get(&node) == Some(&from) {
+            return;
+        }
+        let who = self.apps.app_of(node).map(str::to_owned);
+        let (service, id) = from;
+        if self.fetching_trees.insert((who.clone(), service.clone(), id.clone())) {
+            self.outbox.push(Out::FetchTree { service, id, app: who });
+        }
+    }
+
+    /// The tree `id` that `service` holds arrived (or didn't) for `app`: it
+    /// becomes the page of the app's html nodes that name it, checked as a
+    /// `doc` given in a commit is. One that didn't come is an `error` to them.
+    pub(super) fn html_tree_arrived(
+        &mut self,
+        service: String,
+        id: String,
+        app: Option<String>,
+        result: Result<Box<simplehtml::Doc>, String>,
+    ) {
+        self.fetching_trees.remove(&(app.clone(), service.clone(), id.clone()));
+        let from = (service, id);
+        let nodes: Vec<NodeId> = self
+            .scene
+            .ids()
+            .filter(|&n| {
+                self.kind(n) == Some(NodeKind::Html)
+                    && app.as_deref() == self.apps.app_of(n)
+                    && self.html_doc_from.get(&n) != Some(&from)
+                    && self.doc_from(n).as_ref() == Some(&from)
+            })
+            .collect();
+        let mut tree = result.ok();
+        let last = nodes.len().saturating_sub(1);
+        for (i, &node) in nodes.iter().enumerate() {
+            // The last node takes the tree itself; any before it, a copy.
+            let doc = if i == last { tree.take() } else { tree.clone() };
+            match doc {
+                Some(doc) => {
+                    self.html_doc_from.insert(node, from.clone());
+                    self.scene.give_html_doc(node, *doc);
+                    self.want_html_pictures(node);
+                    self.size_html_images(node);
+                }
+                None => self.event(node, "error", json!({"message": "the page's tree didn't come"})),
+            }
+        }
+        if !nodes.is_empty() {
+            self.relayout();
+        }
     }
 
     /// Path node `node`'s geometry from blob `hash`: drawn now if it's parsed

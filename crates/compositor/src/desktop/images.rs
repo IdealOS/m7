@@ -345,6 +345,7 @@ impl Desktop {
                 used: self.uses,
                 natural: r.natural,
                 can_grow: r.can_grow,
+                idle_since: None,
             };
             // Decoded again bigger: drawn again with the new pixels, though no
             // node changed.
@@ -386,15 +387,60 @@ impl Desktop {
         self.evict_images();
     }
 
+    /// The images in use: those nodes name, and surfaces' frames, shown though
+    /// no image node names them.
+    fn shown_images(&self) -> std::collections::HashSet<String> {
+        self.image_blobs().into_iter().chain(self.surfaces.values().filter_map(|v| v.key.clone())).collect()
+    }
+
+    /// Drop the decoded images no node has shown for [`IDLE_IMAGE_KEEP`]: a
+    /// closed window's pictures, which otherwise stay until newer ones push
+    /// them out ([`Desktop::evict_images`]), and with them the memory, which
+    /// goes back to the system. Looked for every [`IDLE_IMAGE_SWEEP`] at most,
+    /// from [`Desktop::tick`]. Returns whether any were dropped.
+    pub(super) fn expire_idle_images(&mut self, now: Instant) -> bool {
+        if self.images_swept.is_some_and(|(at, _)| now.saturating_duration_since(at) < IDLE_IMAGE_SWEEP) {
+            return false;
+        }
+        let shown = self.shown_images();
+        let (mut waiting, mut dropped) = (false, false);
+        self.images.retain(|hash, c| {
+            // A surface's frame is its surface's to drop.
+            if shown.contains(hash) || c.image.is_none() || c.shared.is_some() {
+                c.idle_since = None;
+                return true;
+            }
+            let since = *c.idle_since.get_or_insert(now);
+            if now.saturating_duration_since(since) < IDLE_IMAGE_KEEP {
+                waiting = true;
+                return true;
+            }
+            dropped = true;
+            false
+        });
+        self.images_swept = Some((now, waiting));
+        if dropped {
+            let images = &self.images;
+            self.blob_ok.retain(|(_, h)| images.contains_key(h));
+            // A tinted copy (a mask's) holds the picture it was made from:
+            // it goes with it, or the picture's pixels would stay.
+            self.tinted.retain(|name, _| {
+                crate::image::tint_of(name).is_some_and(|(blob, _)| images.contains_key(blob))
+            });
+            crate::memory::release_freed();
+        }
+        dropped
+    }
+
+    /// When idle images are next due a look, if any are waiting to be dropped.
+    pub(super) fn idle_images_due(&self) -> Option<Instant> {
+        self.images_swept.filter(|(_, waiting)| *waiting).map(|(at, _)| at + IDLE_IMAGE_SWEEP)
+    }
+
     /// Drop the least recently wanted images no node shows, while those take
     /// more than [`IMAGE_CACHE_BYTES`].
     pub(super) fn evict_images(&mut self) {
-        let shown: std::collections::HashSet<String> = self
-            .image_blobs()
-            .into_iter()
-            // Surfaces' frames, shown though no image node names them.
-            .chain(self.surfaces.values().filter_map(|v| v.key.clone()))
-            .collect();
+        let shown = self.shown_images();
         let size = |c: &Cached| c.image.as_ref().map_or(0, |i| i.rgba.len());
         let mut idle: Vec<(u64, String, usize)> = self
             .images

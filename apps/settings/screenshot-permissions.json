@@ -1,0 +1,10 @@
+{
+  "docs": [
+    { "type": "App", "data": { "id": "org.idealos.calendar", "name": "Calendar" } },
+    { "type": "App", "data": { "id": "org.idealos.contacts", "name": "Contacts" } },
+    { "type": "App", "data": { "id": "org.idealos.mail", "name": "Mail" } },
+    { "type": "App", "data": { "id": "org.idealos.music", "name": "Music" } },
+    { "type": "App", "data": { "id": "org.idealos.web", "name": "Web" } }
+  ],
+  "steps": ["Permissions"]
+}

@@ -531,11 +531,11 @@ pub const COMPACT_FIRST: Duration = Duration::from_secs(10 * 60);
 pub const KEEP_DELETED_MAIL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The types dbd erases for good a week after they're deleted ([`KEEP_DELETED_MAIL`]):
-/// mail, and clipboard history, whose deleted items mustn't stay readable in
+/// mail, and chat and clipboard history, whose deleted items mustn't stay readable in
 /// their history.
-pub const ERASED_WHEN_DELETED: [&str; protocol::mail::TYPES.len() + 1] = {
-    let m = protocol::mail::TYPES;
-    [m[0], m[1], m[2], m[3], protocol::scene::CLIP_TYPE]
+pub const ERASED_WHEN_DELETED: [&str; protocol::mail::TYPES.len() + protocol::chat::TYPES.len() + 1] = {
+    let (m, c) = (protocol::mail::TYPES, protocol::chat::TYPES);
+    [m[0], m[1], m[2], m[3], c[0], c[1], c[2], protocol::scene::CLIP_TYPE]
 };
 /// How many deleted documents are erased at a time, and the pause between batches,
 /// so requests get the store's thread in between. Erasing an email reads all its

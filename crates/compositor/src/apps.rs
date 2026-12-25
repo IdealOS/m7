@@ -1096,7 +1096,9 @@ impl Apps {
                                 Some(NodeKind::Shader) => {
                                     props.contains_key("blob") || props.contains_key("backdrop")
                                 }
-                                Some(NodeKind::Html) => props.contains_key("images"),
+                                Some(NodeKind::Html) => {
+                                    props.contains_key("images") || props.contains_key("docFrom")
+                                }
                                 _ => false,
                             };
                             if fetches && !created.contains(id) {

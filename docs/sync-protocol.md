@@ -79,12 +79,24 @@ signing key and the server's address. Sealing and the wire format are
   `sync_now`, against dbd's system-only sync methods.
 - **A type added later:** a device passes over records of types it doesn't sync,
   so when one is added it reads the vault's records again from 0.
-- **Text:** the fields a schema lists in `x-text` (a TextDocument's title and
-  body) are Loro text from the moment a document is made, and older ones are
-  converted as their type starts to sync, before any other device has them. Two
-  devices that each converted the same plain string would each make a text of
-  their own, and one's edits would be lost. Setting such a field whole edits the
-  text rather than replacing it, so that merges too.
+- **Text:** a TextDocument's title and body (the fields its schema lists in
+  `x-text`), and the titles and notes of to-dos, projects and areas, are Loro text
+  from the moment a document is made. Older ones are converted as their type starts
+  to sync, or, if other devices have them already, by the first edit. Devices that
+  convert the same string apart must end up with one text, not one each, or one
+  device's edits would be lost. So the string is typed in by a change that every
+  device makes the same, down to its author's id, which Loro then takes only once
+  (`first_text` in `crates/db/src/loro_json.rs`; it can never change). If the
+  devices had different strings, the text holds both. Setting such a field whole
+  edits the text rather than replacing it, so that merges too.
+- **Trimming:** `osctl db trim` refuses a type that syncs. A change made on another
+  device can't be merged once the history it was made to is gone.
+- **Lists of plain values** (tags): setting one edits the list that's there, with
+  the fewest items put in and taken out, so tags added and removed on two devices
+  while apart all end up added and removed. Two devices that add the same tag leave
+  it there twice, so whatever shows tags shows each once. A list that holds objects
+  (a to-do's checklist) is still replaced whole, and so is any list where the field
+  was missing on both sides: then one side's wins.
 - **Pictures and files** (#151): a synced document arrives without the blobs it
   refers to, and the reference is kept until a blob does. The server has them
   already, or gets them now, as offsite backup keeps them: small ones in packs, big
@@ -112,13 +124,12 @@ signing key and the server's address. Sealing and the wire format are
 
 ## What this means for the next step (#149)
 
-- **Lists are replaced, not merged.** dbd turns a JSON merge patch's array into
-  a new Loro list (`crates/db/src/loro_json.rs`, `set`), so when both sides
-  edit a to-do's `tags` or `checklist` while apart, one side's whole list
-  wins. The check above merged two tag edits only because the browser pushed
-  into the existing list. #149 should either give dbd list operations
-  (insert, delete, move, as `splice` does for text) and have Todo use them,
-  or accept last-writer-wins for those fields.
+- **Lists were replaced, not merged.** dbd turned a JSON merge patch's array
+  into a new Loro list, so when both sides edited a to-do's `tags` or
+  `checklist` while apart, one side's whole list won. The check above merged two
+  tag edits only because the browser pushed into the existing list. Lists of plain
+  values, `tags` among them, are now edited in place (`relist` in
+  `crates/db/src/loro_json.rs`). `checklist`, a list of objects, is still replaced.
 - **Deletes need tombstones** so a removal reaches devices that were offline.
 - **Peer ids:** each browser install needs its own random 64-bit peer id,
   kept with its data, never shared between tabs writing at once.

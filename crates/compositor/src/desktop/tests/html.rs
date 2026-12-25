@@ -216,6 +216,67 @@ fn a_pages_pictures_load_from_the_blobs_its_images_name() {
     assert_eq!(prop(&d, node, "_sizes"), json!({}));
 }
 
+/// A CSS mask: the page's box shows its picture's shape in the box's own
+/// colour, from a copy of the picture made once and kept.
+#[test]
+fn a_masks_picture_is_drawn_in_the_boxs_colour() {
+    let mut d = desk();
+    // A white dot on nothing: two pixels, the second see-through.
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 2, 1);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[255, 255, 255, 255, 0, 0, 0, 0]).unwrap();
+    }
+    let hash = "cd".repeat(32);
+    let page = r#"<div style="width:16px;height:16px;background-color:#3366cc;mask-image:url(https://icons.example/menu.png);mask-size:16px;mask-repeat:no-repeat"></div>
+        <div style="width:16px;height:16px;background-color:#3366cc;mask-image:url(https://icons.example/menu.png);mask-size:16px;mask-repeat:no-repeat"></div>
+        <div style="width:16px;height:16px;background:url(https://icons.example/menu.png) no-repeat"></div>"#;
+    let tree = serde_json::to_value(simplehtml::normalize_profile(page, simplehtml::Profile::Web)).unwrap();
+    // A web page: only one (or an app's own) may have a mask.
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": tree, "webPage": true, "images": {"https://icons.example/menu.png": hash}}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.call(Call::Blob { hash: hash.clone(), app: Some("org.example.test".to_owned()), result: Ok(png) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let pictures = |d: &mut Desktop| -> Vec<crate::scene::ImageItem> {
+        d.relayout();
+        d.draw_list().layers.iter().flat_map(|l| l.images.clone()).collect()
+    };
+    let drawn = pictures(&mut d);
+    assert_eq!(drawn.len(), 3, "{drawn:?}");
+    // The masks: a picture of their own by name, all the box's blue.
+    let tinted = crate::image::tinted_blob(&hash, [0x33, 0x66, 0xcc, 0xff]);
+    assert_eq!(drawn[0].blob, tinted);
+    let pixels = drawn[0].pixels.as_ref().expect("the tinted copy");
+    assert_eq!(pixels.rgba, [0x33, 0x66, 0xcc, 255, 0x33, 0x66, 0xcc, 0]);
+    // One copy, shared by both boxes and kept from frame to frame.
+    assert!(std::sync::Arc::ptr_eq(pixels, drawn[1].pixels.as_ref().unwrap()));
+    assert!(std::sync::Arc::ptr_eq(pixels, pictures(&mut d)[0].pixels.as_ref().unwrap()));
+    // An ordinary background of the same picture is the picture itself.
+    assert_eq!(drawn[2].blob, hash);
+    assert_eq!(drawn[2].pixels.as_ref().unwrap().rgba[..4], [255, 255, 255, 255]);
+    // The copy holds the picture it was made from, so it goes when that does:
+    // a minute after the page lets go of it.
+    drop((drawn, pictures));
+    assert_eq!(d.tinted.len(), 1);
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    let t = std::time::Instant::now();
+    d.tick(t);
+    assert_eq!(d.tinted.len(), 1, "not a minute yet");
+    d.tick(t + crate::desktop::IDLE_IMAGE_KEEP + std::time::Duration::from_secs(1));
+    assert!(d.tinted.is_empty());
+    assert_eq!(d.decoded_image_bytes(), 0);
+}
+
 const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 #[test]
@@ -1208,4 +1269,147 @@ fn a_scroll_views_scrollbar_is_drawn_over_the_page_in_it() {
     assert_eq!(layer.quads[0].rect, bar);
     let text_after = list.layers[at..].iter().any(|l| l.texts.iter().any(|t| t.text.contains("Read")));
     assert!(!text_after, "the page's text is under it");
+}
+
+#[test]
+fn a_page_comes_from_the_tree_a_service_holds() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": null, "webPage": true, "onError": true}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let me = Some("org.example.test".to_owned());
+    let mut n = 10;
+    let mut set = |d: &mut Desktop, from: Value| {
+        n += 1;
+        let ops = json!([{"op": "set", "id": 2, "props": {"docFrom": from}}]);
+        d.call(request(n, "commit", json!({"window": w, "ops": ops}), false))
+    };
+    let asked = |out: &[Out]| -> Vec<(String, String, Option<String>)> {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::FetchTree { service, id, app } => Some((service.clone(), id.clone(), app.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let tree = |html: &str| Box::new(simplehtml::normalize(html));
+    let arrive = |d: &mut Desktop, id: &str, result: Result<Box<simplehtml::Doc>, String>| {
+        let out = d.call(Call::Tree { service: "weblite".into(), id: id.into(), app: me.clone(), result });
+        d.relayout();
+        out
+    };
+    let text = |d: &Desktop| -> String {
+        let Some(laid) = d.scene.html_laid(node) else { return String::new() };
+        laid.items
+            .iter()
+            .filter_map(|i| match i {
+                crate::html::Item::Text { text, .. } => Some(text.to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+
+    // Named: asked for as the app, once, and nothing's shown until it comes.
+    let out = set(&mut d, json!({"service": "weblite", "id": "one"}));
+    assert_eq!(asked(&out), [("weblite".to_owned(), "one".to_owned(), me.clone())]);
+    assert!(asked(&set(&mut d, json!({"service": "weblite", "id": "one"}))).is_empty(), "already asked for");
+    d.relayout();
+    assert_eq!(text(&d), "");
+    arrive(&mut d, "one", Ok(tree("<p>Tide times</p>")));
+    assert!(text(&d).contains("Tide times"), "{:?}", text(&d));
+    assert!(
+        asked(&set(&mut d, json!({"service": "weblite", "id": "one"}))).is_empty(),
+        "it's the page shown"
+    );
+
+    // The next page: the one shown stays until it comes.
+    let out = set(&mut d, json!({"service": "weblite", "id": "two"}));
+    assert_eq!(asked(&out).len(), 1);
+    d.relayout();
+    assert!(text(&d).contains("Tide times"));
+    arrive(&mut d, "two", Ok(tree("<p>Ferry times</p>")));
+    assert!(text(&d).contains("Ferry times") && !text(&d).contains("Tide"));
+
+    // One the service doesn't hold any more: the app hears, to ask again.
+    set(&mut d, json!({"service": "weblite", "id": "gone"}));
+    let out = arrive(&mut d, "gone", Err("gone: that page's tree isn't held any more".into()));
+    assert!(events(&out).iter().any(|(n, e, _)| (*n, e.as_str()) == (2, "error")), "{out:?}");
+    assert!(text(&d).contains("Ferry times"));
+
+    // Only services that hold pages are asked.
+    let out = set(&mut d, json!({"service": "db", "id": "one"}));
+    assert!(asked(&out).is_empty());
+    assert!(events(&out).iter().any(|(n, e, _)| (*n, e.as_str()) == (2, "error")), "{out:?}");
+
+    // No tree named any more: no page.
+    set(&mut d, Value::Null);
+    d.relayout();
+    assert_eq!(text(&d), "");
+}
+
+/// Decoded pictures are kept while a node shows them, however long, and for a
+/// minute after none does: then their pixels are dropped.
+#[test]
+fn pictures_no_node_shows_are_dropped_after_a_minute() {
+    use std::time::{Duration, Instant};
+    let mut d = desk();
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 30, 20);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[200u8; 30 * 20 * 3]).unwrap();
+    }
+    let hash = "ef".repeat(32);
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(r#"<img src="cid:a">"#), "images": {"a": hash}}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.call(Call::Blob { hash: hash.clone(), app: Some("org.example.test".to_owned()), result: Ok(png) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let held = d.decoded_image_bytes();
+    assert!(held >= 30 * 20 * 3, "{held}");
+    // Shown: kept, an hour on.
+    let start = Instant::now();
+    d.tick(start);
+    d.tick(start + Duration::from_secs(3600));
+    assert_eq!(d.decoded_image_bytes(), held);
+    // The page lets go of it: kept for a minute from when that's first seen...
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    let t = start + Duration::from_secs(3700);
+    d.tick(t);
+    assert_eq!(d.decoded_image_bytes(), held);
+    // ... and looked at again by then, with nothing else to wake for.
+    assert!(d.next_wake(t) <= t + Duration::from_secs(15));
+    d.tick(t + Duration::from_secs(45));
+    assert_eq!(d.decoded_image_bytes(), held, "not a minute yet");
+    // Shown again in that minute, it starts over.
+    commit(&mut d, 3, w, json!([{"op": "set", "id": 2, "props": {"images": {"a": hash}}}]));
+    d.tick(t + Duration::from_secs(70));
+    commit(&mut d, 4, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    d.tick(t + Duration::from_secs(90));
+    d.tick(t + Duration::from_secs(140));
+    assert_eq!(d.decoded_image_bytes(), held, "50 s after it was let go again");
+    // Then dropped, and nothing more to wake for.
+    d.tick(t + Duration::from_secs(155));
+    assert_eq!(d.decoded_image_bytes(), 0);
+    // Wanted again, it's fetched and decoded again.
+    let ops = json!([{"op": "set", "id": 2, "props": {"images": {"a": hash}}}]);
+    let out = d.call(request(5, "commit", json!({"window": w, "ops": ops}), false));
+    assert!(out.iter().any(|o| matches!(o, Out::FetchBlob { hash: h, .. } if *h == hash)), "{out:?}");
 }

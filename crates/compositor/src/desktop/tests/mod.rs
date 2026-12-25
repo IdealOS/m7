@@ -30,6 +30,7 @@ mod keys;
 mod lists;
 mod objects;
 mod paths;
+mod pie;
 mod pointer;
 mod prompts;
 mod returning;

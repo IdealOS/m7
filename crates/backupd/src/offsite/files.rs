@@ -188,7 +188,7 @@ pub fn fetch_telling(
         let pack = get(ObjectKind::Pack, &part.at)?;
         let damaged = |why: String| Error::Damaged { object: part.at.object.clone(), why };
         let mut found = false;
-        for item in pack_index(&pack).map_err(&damaged)? {
+        for item in pack_index(&pack).map_err(damaged)? {
             // A pack holds documents' pieces too: only what's known to be a file is kept.
             let wanted = item.sha256 == hash;
             if !wanted && state.file(&item.sha256)?.is_none() {

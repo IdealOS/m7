@@ -1244,6 +1244,15 @@ export interface HtmlProps extends Common {
   /** The page as a simple HTML tree, made from HTML by a sandboxed worker
    * (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. */
   doc: Prop<unknown>;
+  /** A page whose tree a service holds for the compositor, in place of `doc`
+   * (which is then null): `weblite`'s `page` asked for with `held` gives the
+   * `id` as `htmlHeld`. The compositor takes the tree from the service, so a
+   * long page's megabyte of JSON doesn't pass through the app. The page shown
+   * stays until the new one has come. If the service doesn't hold it any
+   * more, `onError` hears, and the page is to be asked for again. */
+  docFrom?: Prop<{ service: string; id: string } | null>;
+  /** The page of `docFrom` couldn't be had. */
+  onError?: (error: { message: string }) => void;
   /** The pictures the page names by `cid:` (an email's inline parts), by a
    * relative path (a help page's) or by web URL (an article's or email's
    * pictures a service fetched safely and kept as blobs): blob hashes by

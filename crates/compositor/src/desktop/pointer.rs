@@ -403,8 +403,8 @@ impl Desktop {
                         self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
                         return Effect::default();
                     }
-                    self.press_text(node, rect, x, y);
-                    self.drag = Some(Drag::Text(node));
+                    let (unit, origin) = self.press_text(node, rect, x, y);
+                    self.drag = Some(Drag::Text { node, unit, origin });
                 }
                 NodeKind::Split => self.drag = Some(Drag::Split(node)),
                 NodeKind::Vlist
@@ -633,6 +633,10 @@ impl Desktop {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
                 let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
+                if self.menu.as_ref().is_some_and(|m| m.pie.is_some()) {
+                    self.pie_release(from, x, y);
+                    return Effect::default();
+                }
                 if moved && self.menu_contains(x, y) {
                     self.menu_press(x, y);
                 }
@@ -792,7 +796,7 @@ impl Desktop {
             Drag::Slider(_) => "slider",
             Drag::Track { .. } => "track",
             Drag::Scrub(_) => "number",
-            Drag::Text(_) | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
+            Drag::Text { .. } | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
             Drag::Split(_) => "split",
             Drag::Scroll { .. } => "scroll",
             Drag::Resize { .. } => "resize",
@@ -812,7 +816,7 @@ impl Desktop {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
             Some(Drag::Pan { .. }) => Shape::Hand,
-            Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
+            Some(Drag::Text { .. } | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
                     Shape::ResizeNs
@@ -1139,16 +1143,12 @@ impl Desktop {
                 }
                 Drag::Scrub(s)
             }
-            Drag::Text(n) => {
-                if let Some(r) = rects(self, n) {
-                    let (x, y) = self.local(n, x, y);
-                    let at = self.index_at(n, r, x, y);
-                    self.edit(n, |e| {
-                        e.move_caret(Move::To(at), true);
-                        None
-                    });
+            Drag::Text { node, unit, origin } => {
+                if let Some(r) = rects(self, node) {
+                    let (x, y) = self.local(node, x, y);
+                    self.drag_text(node, r, x, y, unit, origin);
                 }
-                Drag::Text(n)
+                Drag::Text { node, unit, origin }
             }
             Drag::Cells { node, origin, words } => {
                 self.drag_terminal(node, x, y, origin, words);

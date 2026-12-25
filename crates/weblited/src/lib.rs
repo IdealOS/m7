@@ -9,6 +9,7 @@
 
 pub mod embedded;
 pub mod fake;
+pub mod malloc;
 pub mod sheets;
 pub mod svg;
 pub mod worker;
@@ -24,7 +25,9 @@ use fetch::{Fetched, Request, Response};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, CacheBlobParams, DocsResult};
-use protocol::weblite::{MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, code, method};
+use protocol::weblite::{
+    MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, WebLiteTreeParams, code, method,
+};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
@@ -43,6 +46,19 @@ const SHEETS_TIME: Duration = Duration::from_secs(8);
 const PAGES_AT_ONCE: usize = 3;
 const PICTURES_AT_ONCE: usize = 6;
 /// How long a page's pictures are kept, in ms: a day.
+/// A page at least this long has its top read and sent ahead of the whole
+/// ([`first_part`]), to a caller that takes parts: reading a megabyte of HTML
+/// takes the worker about half a second on a Pi, and showing it more.
+const FIRST_PART_FROM: usize = 256 * 1024;
+/// About how much of such a page is its top: a few screens of it.
+const FIRST_PART: usize = 64 * 1024;
+/// The fewest nodes that make a top worth showing: fewer, and the cut fell in
+/// the page's head or a script.
+const FIRST_PART_NODES: usize = 40;
+/// The trees held for the compositor ([`Held`]): at most this many, and this
+/// many bytes of JSON. The newest stay.
+const HELD_MOST: usize = 12;
+const HELD_BYTES: usize = 24 * 1024 * 1024;
 const PICTURE_KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// Reads a page: the sandboxed worker, or (in tests) [`worker::work`] itself.
@@ -54,6 +70,38 @@ pub struct Weblited {
     read: Read,
     pages: Semaphore,
     pictures: Semaphore,
+    held: std::cell::RefCell<Held>,
+}
+
+/// Pages' trees, as JSON, held for the compositor to take (`tree`): a page
+/// asked for with `held` names its tree, the app gives the name to its `html`
+/// node, and the compositor asks for it here. The names can't be guessed, so
+/// only who was given one has the page.
+#[derive(Default)]
+pub struct Held {
+    trees: std::collections::VecDeque<(String, Arc<Vec<u8>>)>,
+}
+
+impl Held {
+    /// Holds `tree`, letting the oldest go to make room: its name.
+    pub fn keep(&mut self, tree: Vec<u8>) -> std::io::Result<String> {
+        use std::io::Read as _;
+        let mut random = [0u8; 16];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
+        let id: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        self.trees.push_back((id.clone(), Arc::new(tree)));
+        let bytes = |t: &std::collections::VecDeque<(String, Arc<Vec<u8>>)>| {
+            t.iter().map(|(_, b)| b.len()).sum::<usize>()
+        };
+        while self.trees.len() > 1 && (self.trees.len() > HELD_MOST || bytes(&self.trees) > HELD_BYTES) {
+            self.trees.pop_front();
+        }
+        Ok(id)
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Vec<u8>>> {
+        self.trees.iter().find(|(held, _)| held == id).map(|(_, tree)| tree.clone())
+    }
 }
 
 impl Weblited {
@@ -63,7 +111,25 @@ impl Weblited {
             read,
             pages: Semaphore::new(PAGES_AT_ONCE),
             pictures: Semaphore::new(PICTURES_AT_ONCE),
+            held: Default::default(),
         }
+    }
+
+    /// The held tree `tree` asks for, for the compositor alone.
+    pub fn tree(&self, from: Option<&Sender>, params: Value) -> Result<Arc<Vec<u8>>, BusError> {
+        if !matches!(from, Some(Sender::Service(s)) if s == protocol::scene::SERVICE) {
+            return Err(error(bus_code::PERMISSION_DENIED, "only the compositor takes a held tree"));
+        }
+        let WebLiteTreeParams { id } = parse(params)?;
+        self.held.borrow().get(&id).ok_or_else(|| error(code::GONE, "that page's tree isn't held any more"))
+    }
+
+    /// Holds `page`'s tree (`tree`, its JSON) for the compositor, and names it in the page.
+    fn hold(&self, page: &mut WebLitePage, tree: Vec<u8>) -> Result<(), BusError> {
+        let id = self.held.borrow_mut().keep(tree);
+        page.html_held =
+            Some(id.map_err(|e| error(code::UNREADABLE, format!("The page couldn't be kept: {e}.")))?);
+        Ok(())
     }
 
     async fn handle(
@@ -72,31 +138,46 @@ impl Weblited {
         from: Option<&Sender>,
         method: &str,
         params: Value,
+        stream: Option<u64>,
     ) -> Result<Value, BusError> {
         let turn = match method {
             method::PAGE => &self.pages,
             method::PICTURE => &self.pictures,
             other => return Err(error(bus_code::BAD_REQUEST, format!("weblite has no method {other:?}"))),
         };
-        let WebLiteParams { url } = parse(params)?;
+        let WebLiteParams { url, held } = parse(params)?;
         if url.len() > MAX_URL {
             return Err(error(bus_code::BAD_REQUEST, format!("an address is at most {MAX_URL} bytes")));
         }
         let _turn = turn.acquire().await.expect("never closed");
         let (fetch, read) = (self.fetch.clone(), self.read.clone());
         if method == method::PAGE {
-            let (mut page, embedded) = blocking(move || page(&fetch, &read, &url)).await??;
-            // The pictures it carries in itself, kept as its other pictures
-            // are. One that can't be kept shows its label.
-            for (name, bytes) in embedded {
-                let Ok(hash) = put_blob(bus, bytes).await else { continue };
-                if let Some(Sender::App { app, .. }) = from
-                    && share(bus, &hash, app).await.is_err()
-                {
-                    continue;
+            // The top of a long page, sent as a part as soon as it's read.
+            let (tops, mut top) = tokio::sync::mpsc::unbounded_channel();
+            let work = blocking(move || {
+                let early = |page: WebLitePage, embedded: Vec<Embedded>, tree: Tree| {
+                    let _ = tops.send((page, embedded, tree.json(held)));
+                };
+                let (page, embedded, tree) =
+                    page_and_tree(&fetch, &read, &url, stream.is_some().then_some(&early as &Early))?;
+                Ok::<_, BusError>((page, embedded, tree.json(held)))
+            });
+            tokio::pin!(work);
+            let (mut page, embedded, tree) = loop {
+                tokio::select! {
+                    biased;
+                    whole = &mut work => break whole??,
+                    Some((mut page, embedded, tree)) = top.recv() => {
+                        keep_embedded(bus, from, &mut page, embedded).await;
+                        tree.put(self, &mut page)?;
+                        if let Some(id) = stream {
+                            let _ = bus.stream(id, to_value(page)).await;
+                        }
+                    }
                 }
-                page.embedded.insert(name, hash);
-            }
+            };
+            keep_embedded(bus, from, &mut page, embedded).await;
+            tree.put(self, &mut page)?;
             return Ok(to_value(page));
         }
         let bytes = blocking(move || picture(&fetch, &read, &url)).await??;
@@ -105,6 +186,20 @@ impl Weblited {
             share(bus, &hash, app).await.map_err(|e| error(code::UNREADABLE, e))?;
         }
         Ok(to_value(WebLitePicture { hash }))
+    }
+}
+
+/// Keep the pictures `page` carries in itself, as its other pictures are kept,
+/// and name their blobs in it. One that can't be kept shows its label.
+async fn keep_embedded(bus: &Client, from: Option<&Sender>, page: &mut WebLitePage, embedded: Vec<Embedded>) {
+    for (name, bytes) in embedded {
+        let Ok(hash) = put_blob(bus, bytes).await else { continue };
+        if let Some(Sender::App { app, .. }) = from
+            && share(bus, &hash, app).await.is_err()
+        {
+            continue;
+        }
+        page.embedded.insert(name, hash);
     }
 }
 
@@ -137,7 +232,124 @@ pub type Embedded = (String, Vec<u8>);
 
 /// The page at `url`, with its style sheets, and the pictures it carries in
 /// itself, taken out of its tree.
-pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
+/// Takes the top of a long page, ahead of the whole of it.
+pub type Early<'a> = dyn Fn(WebLitePage, Vec<Embedded>, Tree) + Sync + 'a;
+
+/// A page's tree, apart from the page (whose `html_tree` is null meanwhile).
+pub struct Tree(Box<simplehtml::Doc>);
+
+/// A [`Tree`] as it's sent: in the answer, or as JSON to hold.
+enum TreeJson {
+    Answer(Value),
+    Hold(Vec<u8>),
+}
+
+impl Tree {
+    /// As JSON to hold if `held`, without going through a [`Value`], which
+    /// for a long page is some 70 ms on a Pi; else as the answer's value.
+    fn json(self, held: bool) -> TreeJson {
+        if held {
+            TreeJson::Hold(serde_json::to_vec(&self.0).expect("a tree is JSON"))
+        } else {
+            TreeJson::Answer(to_value(&self.0))
+        }
+    }
+}
+
+impl TreeJson {
+    fn put(self, weblited: &Weblited, page: &mut WebLitePage) -> Result<(), BusError> {
+        match self {
+            TreeJson::Answer(tree) => page.html_tree = tree,
+            TreeJson::Hold(tree) => weblited.hold(page, tree)?,
+        }
+        Ok(())
+    }
+}
+
+/// The top of a long page's `body`, to read ahead of the whole: about
+/// [`FIRST_PART`] bytes of it, up to the end of a tag. None for a page that
+/// isn't long, or whose bytes aren't ASCII where its tags are (UTF-16).
+fn first_part(body: &[u8]) -> Option<&[u8]> {
+    if body.len() < FIRST_PART_FROM || body.starts_with(&[0xff, 0xfe]) || body.starts_with(&[0xfe, 0xff]) {
+        return None;
+    }
+    let end = body[..FIRST_PART].iter().rposition(|&b| b == b'>')?;
+    Some(&body[..=end])
+}
+
+/// A page read by the worker, as the answer to `page`, and its tree apart.
+fn answer(url: &str, mut doc: Box<simplehtml::Doc>, partial: bool) -> (WebLitePage, Vec<Embedded>, Tree) {
+    let embedded = embedded::take(&mut doc);
+    let pictures = if partial { Vec::new() } else { webimage::remote_srcs(&doc) };
+    let page = WebLitePage {
+        url: url.into(),
+        title: doc.title.clone(),
+        html_tree: Value::Null,
+        html_held: None,
+        pictures,
+        embedded: Default::default(),
+        partial,
+    };
+    (page, embedded, Tree(doc))
+}
+
+/// Have the worker read all of `body`, and meanwhile its top (`top`, if
+/// there's one to send ahead and someone to take it): if the top is a page by
+/// itself, with the sheets `job` has so far, `early` gets it, unless the whole
+/// was read first. Returns what the worker said of the whole.
+fn read_with_top(
+    read: &Read,
+    job: &Job,
+    body: &[u8],
+    top: Option<&[u8]>,
+    early: Option<&Early>,
+    sent: &std::sync::atomic::AtomicBool,
+) -> Result<Answer, String> {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (Some(top), Some(early)) = (top, early) else { return read(job, body) };
+    if sent.load(SeqCst) {
+        return read(job, body);
+    }
+    let whole_read = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let Ok(Answer::Page(doc)) = read(job, top) else { return };
+            if doc.nodes.len() < FIRST_PART_NODES || whole_read.load(SeqCst) || sent.swap(true, SeqCst) {
+                return;
+            }
+            let (page, embedded, tree) = answer(&job.url, doc, true);
+            early(page, embedded, tree);
+        });
+        let whole = read(job, body);
+        whole_read.store(true, SeqCst);
+        whole
+    })
+}
+
+/// The page at `url`, its tree in it, and the pictures it carries in itself.
+/// `early`, if given, may get the top of a long page first ([`first_part`]).
+pub fn page(
+    fetch: &Fetcher,
+    read: &Read,
+    url: &str,
+    early: Option<&(dyn Fn(WebLitePage, Vec<Embedded>) + Sync)>,
+) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
+    let with_tree = |mut page: WebLitePage, tree: Tree| {
+        page.html_tree = to_value(&tree.0);
+        page
+    };
+    let early = early.map(|early| move |page, embedded, tree| early(with_tree(page, tree), embedded));
+    let (page, embedded, tree) = page_and_tree(fetch, read, url, early.as_ref().map(|e| e as &Early))?;
+    Ok((with_tree(page, tree), embedded))
+}
+
+/// [`page`], with the tree apart from the page.
+fn page_and_tree(
+    fetch: &Fetcher,
+    read: &Read,
+    url: &str,
+    early: Option<&Early>,
+) -> Result<(WebLitePage, Vec<Embedded>, Tree), BusError> {
     let url = webimage::fetch_url(url)
         .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
     let r = get(fetch.as_ref(), url, ACCEPT_PAGE).map_err(|why| error(code::UNREACHABLE, why))?;
@@ -154,10 +366,13 @@ pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<(WebLitePage, Vec
     };
     let mut job = Job { url: r.url, charset, plain, sheets: None, imports: Vec::new(), svg: false };
     let failed = |why| error(code::UNREADABLE, format!("The page couldn't be shown: {why}."));
-    let mut answer = read(&job, &body).map_err(failed)?;
+    let top = if plain { None } else { first_part(&body) };
+    let sent = std::sync::atomic::AtomicBool::new(false);
+    let read_all = |job: &Job| read_with_top(read, job, &body, top, early, &sent);
+    let mut answer = read_all(&job).map_err(failed)?;
     if let Answer::Sheets(urls) = answer {
         job.sheets = Some(style_sheets(fetch, urls, SHEETS_TIME));
-        answer = read(&job, &body).map_err(failed)?;
+        answer = read_all(&job).map_err(failed)?;
     }
     // What those sheets import, a level at a time. Each round adds to what's
     // been fetched, so there are no more rounds than imports.
@@ -171,17 +386,8 @@ pub fn page(fetch: &Fetcher, read: &Read, url: &str) -> Result<(WebLitePage, Vec
         job.imports.extend(new.into_iter().zip(sheets));
         answer = read(&job, &body).map_err(failed)?;
     }
-    let Answer::Page(mut doc) = answer else { return Err(failed("its style sheets never came".into())) };
-    let embedded = embedded::take(&mut doc);
-    let pictures = webimage::remote_srcs(&doc);
-    let page = WebLitePage {
-        url: job.url,
-        title: doc.title.clone(),
-        html_tree: to_value(&doc),
-        pictures,
-        embedded: Default::default(),
-    };
-    Ok((page, embedded))
+    let Answer::Page(doc) = answer else { return Err(failed("its style sheets never came".into())) };
+    Ok(self::answer(&job.url, doc, false))
 }
 
 /// The style sheets at `urls`, by position, all fetched at once: `None` for
@@ -284,12 +490,32 @@ fn content_type(header: &str) -> (String, Option<String>) {
 pub async fn serve(bus: Client, weblited: Weblited) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let weblited = Rc::new(weblited);
+    // Requests being answered: when the last is done, a page and its
+    // pictures have gone through, and what they took is handed back.
+    let busy = Rc::new(std::cell::Cell::new(0usize));
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, from, method, params, .. } = incoming {
-            let (w, bus) = (weblited.clone(), bus.clone());
+        if let Incoming::Request { id, from, method, params, stream, .. } = incoming {
+            let (w, bus, busy) = (weblited.clone(), bus.clone(), busy.clone());
+            busy.set(busy.get() + 1);
             tokio::task::spawn_local(async move {
-                let answer = w.handle(&bus, from.as_ref(), &method, params).await;
-                let _ = bus.respond(id, answer).await;
+                if method == method::TREE {
+                    // The tree goes as a descriptor: no megabyte of JSON on the bus.
+                    let file = w.tree(from.as_ref(), params).and_then(|tree| {
+                        bus_client::service::memory_file(&tree)
+                            .map_err(|e| error(code::UNREADABLE, format!("a file for the tree: {e}")))
+                    });
+                    let _ = match file {
+                        Ok(fd) => bus.respond_with(id, Ok(Value::Null), vec![fd]).await,
+                        Err(e) => bus.respond(id, Err(e)).await,
+                    };
+                } else {
+                    let answer = w.handle(&bus, from.as_ref(), &method, params, stream.then_some(id)).await;
+                    let _ = bus.respond(id, answer).await;
+                }
+                busy.set(busy.get() - 1);
+                if busy.get() == 0 {
+                    malloc::trim();
+                }
             });
         }
     }
@@ -305,10 +531,110 @@ mod tests {
     }
 
     #[test]
+    fn the_top_of_a_long_page_comes_ahead_of_the_whole() {
+        let (fetch, quick) = weblited();
+        // The whole page takes a while to read, as it does on a Pi.
+        let read: Read = Arc::new(move |job: &Job, body: &[u8]| {
+            if body.len() > FIRST_PART {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            quick(job, body)
+        });
+        let tops = std::sync::Mutex::new(Vec::new());
+        let early = |page: WebLitePage, _: Vec<Embedded>| tops.lock().unwrap().push(page);
+        let (whole, _) = page(&fetch, &read, "https://harbour.example/log", Some(&early)).unwrap();
+        let tops = tops.into_inner().unwrap();
+        let [top] = tops.as_slice() else { panic!("{} tops", tops.len()) };
+        assert!(top.partial && !whole.partial);
+        assert_eq!((top.url.as_str(), top.title.as_deref()), (whole.url.as_str(), Some("Harbour log")));
+        assert!(top.pictures.is_empty(), "the whole page names the pictures");
+        let nodes = |p: &WebLitePage| p.html_tree["nodes"].as_array().expect("nodes").len();
+        assert!(nodes(top) > 100 && nodes(top) * 4 < nodes(&whole), "{} of {}", nodes(top), nodes(&whole));
+        let (top_text, whole_text) = (top.html_tree.to_string(), whole.html_tree.to_string());
+        assert!(top_text.contains("Entry 1:") && !top_text.contains("Entry 6000:"));
+        assert!(whole_text.contains("Entry 6000:"));
+        // Styled as the whole is: the sheet had come before the top was read.
+        assert_eq!(top.html_tree["nodes"][3], whole.html_tree["nodes"][3]);
+
+        // Nobody to take a top, or a short page: only the whole.
+        let (alone, _) = page(&fetch, &read, "https://harbour.example/log", None).unwrap();
+        assert_eq!(alone, whole);
+        let none = |_: WebLitePage, _: Vec<Embedded>| panic!("a short page has no top to send ahead");
+        page(&fetch, &read, "https://harbour.example/", Some(&none)).unwrap();
+
+        // The whole read first (a top slow to read): it isn't sent after.
+        let (_, quick) = weblited();
+        let slow_top: Read = Arc::new(move |job: &Job, body: &[u8]| {
+            if job.sheets.is_some() && body.len() <= FIRST_PART {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            quick(job, body)
+        });
+        let late = |_: WebLitePage, _: Vec<Embedded>| panic!("the top came after the whole");
+        page(&fetch, &slow_top, "https://harbour.example/log", Some(&late)).unwrap();
+    }
+
+    #[test]
+    fn a_held_tree_is_the_compositors_to_take() {
+        let (fetch, read) = weblited();
+        let (whole, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+        // Held, the tree is apart from the page, as the JSON the answer would carry.
+        let (mut held, _, tree) =
+            page_and_tree(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+        assert!(held.html_tree.is_null());
+        let TreeJson::Hold(json) = tree.json(true) else { panic!("not to hold") };
+        // (The same tree: a size's digits differ, written straight from an f32.)
+        let same = |tree: Value| {
+            serde_json::to_vec(&serde_json::from_value::<simplehtml::Doc>(tree).unwrap()).unwrap()
+        };
+        assert_eq!(same(serde_json::from_slice(&json).unwrap()), same(whole.html_tree));
+        let w = Weblited::new(fetch, read);
+        w.hold(&mut held, json.clone()).unwrap();
+        let id = held.html_held.clone().expect("named");
+        assert_eq!(id.len(), 32);
+
+        let compositor = Sender::Service(protocol::scene::SERVICE.into());
+        let ask = |from: Option<&Sender>, id: &str| w.tree(from, json!({"id": id, "as": "org.example.app"}));
+        assert_eq!(*ask(Some(&compositor), &id).unwrap(), json);
+        // Not an app's to take, even the one that asked for the page; nor anyone else's.
+        let app = Sender::App { app: "org.example.app".into(), conn: 1 };
+        assert_eq!(ask(Some(&app), &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
+        assert_eq!(ask(None, &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
+        assert_eq!(ask(Some(&compositor), "0123").unwrap_err().code, code::GONE);
+    }
+
+    #[test]
+    fn the_newest_trees_are_held() {
+        let mut held = Held::default();
+        let ids: Vec<String> = (0..HELD_MOST + 2).map(|i| held.keep(vec![i as u8; 10]).unwrap()).collect();
+        assert!(ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len(), "each its own name");
+        assert!(held.get(&ids[0]).is_none() && held.get(&ids[1]).is_none(), "the oldest went");
+        assert_eq!(held.get(&ids[2]).as_deref(), Some(&vec![2u8; 10]));
+        // Big ones push the rest out, but the newest always stays.
+        let big = held.keep(vec![0; HELD_BYTES - 5]).unwrap();
+        assert!(held.get(ids.last().unwrap()).is_none());
+        let bigger = held.keep(vec![0; HELD_BYTES + 1]).unwrap();
+        assert!(held.get(&big).is_none() && held.get(&bigger).is_some());
+    }
+
+    #[test]
+    fn where_a_long_pages_top_ends() {
+        assert_eq!(first_part(b"<p>short</p>"), None);
+        let long = "<p>tide</p>".repeat(FIRST_PART_FROM / 11 + 1).into_bytes();
+        let top = first_part(&long).expect("long enough");
+        assert!(top.len() <= FIRST_PART && top.len() > FIRST_PART - 11 && top.ends_with(b">"));
+        // No tag's end in sight, or not text a byte at a time: no top.
+        assert_eq!(first_part(&vec![b'a'; FIRST_PART_FROM]), None);
+        let mut utf16 = vec![0xff, 0xfe];
+        utf16.extend(long.iter().flat_map(|&b| [b, 0]));
+        assert_eq!(first_part(&utf16), None);
+    }
+
+    #[test]
     fn a_page_comes_with_its_sheets_and_names_its_pictures() {
         let (fetch, read) = weblited();
         // Asked for in the clear, fetched securely.
-        let (p, embedded) = page(&fetch, &read, "http://harbour.example/").unwrap();
+        let (p, embedded) = page(&fetch, &read, "http://harbour.example/", None).unwrap();
         // Its two drawings come with it, drawn, and are named in its tree.
         assert_eq!(
             embedded.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
@@ -319,7 +645,11 @@ mod tests {
         assert!(tree.contains("embedded:1") && !tree.contains("<svg"), "no markup in the tree");
         assert_eq!(p.url, "https://harbour.example/");
         assert_eq!(p.title.as_deref(), Some("Harbour Walks"));
-        assert_eq!(p.pictures, ["https://harbour.example/lighthouse.png"]);
+        // Its photo, and the picture an icon's mask is cut from.
+        assert_eq!(
+            p.pictures,
+            ["https://harbour.example/lighthouse.png", "https://harbour.example/ferry.svg"]
+        );
         let unstyled = worker::work(
             &Job {
                 url: p.url.clone(),
@@ -339,19 +669,22 @@ mod tests {
     #[test]
     fn a_sheet_brings_what_it_imports() {
         let (fetch, read) = weblited();
-        let tree = |url: &str| page(&fetch, &read, url).unwrap().0.html_tree["styles"].clone();
+        let tree = |url: &str| page(&fetch, &read, url, None).unwrap().0.html_tree["styles"].clone();
         // The same page, but for one sheet two imports deep, and one that isn't there.
         assert_ne!(tree("https://harbour.example/imports"), tree("https://harbour.example/no-imports"));
         // A worker that keeps asking for the same sheet is stopped.
         let again: Read =
             Arc::new(|_: &Job, _: &[u8]| Ok(Answer::Imports(vec!["https://harbour.example/a.css".into()])));
-        assert_eq!(page(&fetch, &again, "https://harbour.example/").unwrap_err().code, code::UNREADABLE);
+        assert_eq!(
+            page(&fetch, &again, "https://harbour.example/", None).unwrap_err().code,
+            code::UNREADABLE
+        );
     }
 
     #[test]
     fn what_cant_be_shown_says_why() {
         let (fetch, read) = weblited();
-        let why = |url: &str| page(&fetch, &read, url).unwrap_err();
+        let why = |url: &str| page(&fetch, &read, url, None).unwrap_err();
         assert_eq!(why("https://harbour.example/none").code, code::UNREACHABLE);
         assert!(why("https://harbour.example/none").message.contains("404"));
         assert_eq!(why("https://harbour.example/tides.zip").code, code::UNREADABLE);

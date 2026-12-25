@@ -4,6 +4,8 @@
 /** Whether window title bars are candy canes (red and white stripes). Off with no
  * document. */
 export const CANDY_CANE_KEY = "appearance.candy_cane_title_bars";
+/** Whether the desktop's Apps menu opens as a pie menu rather than a list; off without it. */
+export const PIE_MENU_KEY = "desktop.pie_menu";
 
 /** Whether app windows cast a soft shadow. */
 export const WINDOW_SHADOWS_KEY = "display.window_shadows";

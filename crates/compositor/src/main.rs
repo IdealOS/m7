@@ -55,9 +55,11 @@
 //!                                    # plane ("on", the default, while nothing
 //!                                    # covers it)
 //! compositor --backend kms --canvas-plane off
-//! compositor --backend kms --scroll-plane on
 //!                                    # draw a canvas with many children on the GPU,
 //!                                    # never on an overlay plane ("on", the default)
+//! compositor --backend kms --scroll-plane off
+//!                                    # draw every step of scrolling on the GPU, rather
+//!                                    # than move an overlay plane ("on", the default)
 //! compositor --buffered on           # draw each window into a buffer of its own and
 //!                                    # put the screen together from them, so moving
 //!                                    # a window draws nothing again; "off" (the

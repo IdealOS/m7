@@ -879,6 +879,68 @@ fn version_1_databases_migrate() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn undoing_an_edit_leaves_later_edits_to_the_list_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("T", &obj(json!({"tags": ["a", "b"]})), "t").unwrap();
+    let set = |s: &mut Store, tags: Value| {
+        s.update(&d.id, &obj(json!({ "tags": tags })), "t").unwrap();
+        s.history(&d.id).unwrap().last().unwrap().change_set
+    };
+    let tags = |s: &Store| s.get(&d.id).unwrap().data["tags"].clone();
+    let added = set(&mut s, json!(["a", "b", "mid", "end"]));
+    let removed = set(&mut s, json!(["b", "mid", "end"]));
+    set(&mut s, json!(["new", "b", "mid", "end"]));
+    let undo = s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    // Undone, redone, and undone again.
+    s.undo(undo, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b", "mid", "end"]));
+    s.undo(added, "t").unwrap();
+    assert_eq!(tags(&s), json!(["new", "b"]));
+    s.undo(removed, "t").unwrap();
+    let mut back: Vec<Value> = tags(&s).as_array().unwrap().clone();
+    back.sort_by_key(|v| v.to_string());
+    assert_eq!(back, [json!("a"), json!("b"), json!("new")]);
+    // Versions before it read as they were.
+    assert_eq!(s.at(&d.id, added).unwrap()["tags"], json!(["a", "b", "mid", "end"]));
+}
+
+/// Random lists of plain values, set and undone newest first, then undone back
+/// again: each undo gives exactly the list there was. `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn random_list_edits_undo_and_redo() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut s = Store::open_in_memory().unwrap();
+        let random = |rng: &mut Rng| -> Value { (0..rng.below(7)).map(|_| random_scalar(rng)).collect() };
+        let first = random(&mut rng);
+        let d = s.create("T", &obj(json!({ "list": first })), "t").unwrap();
+        // The lists there have been, and the change set that made each from the one before.
+        let mut were = vec![(0, first)];
+        for step in 0..60 {
+            if were.len() == 1 || rng.below(3) > 0 {
+                let list = random(&mut rng);
+                if list == were.last().unwrap().1 {
+                    continue;
+                }
+                s.update(&d.id, &obj(json!({ "list": list })), "t").unwrap();
+                were.push((s.history(&d.id).unwrap().last().unwrap().change_set, list));
+            } else {
+                let (set, list) = were.pop().unwrap();
+                let undo = s.undo(set, "t").unwrap();
+                if rng.below(2) == 0 {
+                    were.push((s.undo(undo, "t").unwrap(), list));
+                }
+            }
+            let data = obj(json!({ "list": were.last().unwrap().1 }));
+            assert_eq!(s.get(&d.id).unwrap().data, data, "seed {seed} step {step}");
+            assert_eq!(loro_json::read(&s.loro(&d.id).unwrap()), data, "seed {seed} step {step}: Loro");
+        }
+    }
+}
+
 /// A key a change touched: its name, value before and value after (None = absent).
 type KeyChange = (String, Option<Value>, Option<Value>);
 
@@ -1765,7 +1827,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 28);
+    assert_eq!(all.len(), 30);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1815,6 +1877,28 @@ fn system_schemas_load_and_check_writes() {
     s.create(
         "FeedItem",
         &obj(json!({"feed": link(&feed.id), "key": "g1", "title": "Hi", "read": false})),
+        "t",
+    )
+    .unwrap();
+    // Chat: a message links to its conversation, which links to its account.
+    let account = s.create("ChatAccount", &obj(json!({"service": "dummy", "user": "@me:x"})), "t").unwrap();
+    assert!(
+        err(s.create(
+            "Conversation",
+            &obj(json!({"account": link(&account.id), "remoteId": "!r", "kind": "dm"})),
+            "t"
+        ))
+        .contains("kind must be one of")
+    );
+    let room =
+        s.create("Conversation", &obj(json!({"account": link(&account.id), "remoteId": "!r"})), "t").unwrap();
+    assert!(
+        err(s.create("Message", &obj(json!({"conversation": "!r", "sent": 1})), "t"))
+            .contains("must be a link")
+    );
+    s.create(
+        "Message",
+        &obj(json!({"conversation": link(&room.id), "sent": 1, "text": "hi", "reactions": [{"emoji": "👍", "count": 1, "mine": true}]})),
         "t",
     )
     .unwrap();
@@ -2688,6 +2772,17 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
 /// `changes` and `change_sets`. Without them, the Pi's compaction after trimming
 /// 18,000 emails took 9 minutes, time growing with the square of the count.
 #[test]
+fn chat_is_never_synced() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_sync_types(&["Note"]).unwrap();
+    for t in protocol::chat::TYPES {
+        assert!(schemas::get(t).is_some(), "{t} is a type");
+        assert!(matches!(s.set_sync_types(&["Note", t]), Err(Error::Invalid(_))), "{t}");
+    }
+    assert_eq!(s.sync_types().unwrap(), ["Note"]);
+}
+
+#[test]
 fn deleting_a_change_set_looks_up_what_refers_to_it_by_index() {
     let s = Store::open_in_memory().unwrap();
     let conn = s.connection();
@@ -2752,7 +2847,7 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert!(a.sync_outgoing(10).unwrap().records.is_empty());
     assert!(b.sync_outgoing(10).unwrap().records.is_empty());
 
-    // Apart: different fields both stay; the same field ends the same on both.
+    // Apart: different fields both stay; text keeps what both typed.
     a.update(&todo.id, &obj(json!({"title": "Buy oat milk", "when": "2026-12-11"})), "test").unwrap();
     b.update(&todo.id, &obj(json!({"title": "Buy soy milk", "notes": "the big one"})), "test").unwrap();
     exchange(&mut a, &mut b);
@@ -2760,9 +2855,56 @@ fn sync_carries_documents_and_merges_edits_made_apart() {
     assert_eq!(x, y);
     assert_eq!(x["when"], "2026-12-11");
     assert_eq!(x["notes"], "the big one");
-    assert!(x["title"] == "Buy oat milk" || x["title"] == "Buy soy milk");
+    // Both devices' words, in either order.
+    assert!(x["title"] == "Buy oat soy milk" || x["title"] == "Buy soy oat milk", "{x:?}");
     // An import is a change set from the other device, in history.
     assert!(b.history(&todo.id).unwrap().iter().any(|v| v.origin == "sync:a"));
+}
+
+#[test]
+fn sync_merges_tags_added_and_removed_apart() {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    // One made before its type synced, and one after.
+    let note = || obj(json!({"title": "Trip", "body": "", "tags": ["home", "travel"]}));
+    let old = a.create("TextDocument", &note(), "test").unwrap().id;
+    for s in [&mut a, &mut b] {
+        s.set_sync_types(&["TextDocument"]).unwrap();
+    }
+    let new = a.create("TextDocument", &note(), "test").unwrap().id;
+    exchange(&mut a, &mut b);
+    let sorted = |s: &Store, id: &str| {
+        let mut tags: Vec<String> = serde_json::from_value(s.get(id).unwrap().data["tags"].clone()).unwrap();
+        tags.sort();
+        tags
+    };
+    for id in [&old, &new] {
+        a.update(id, &obj(json!({"tags": ["home", "travel", "lisbon"]})), "test").unwrap();
+        b.update(id, &obj(json!({"tags": ["draft", "travel"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&a, id), ["draft", "lisbon", "travel"]);
+
+        // Both add one tag: it's there twice, for whoever shows it to show once.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        for s in [&mut a, &mut b] {
+            s.update(id, &obj(json!({"tags": ["same", "both"]})), "test").unwrap();
+        }
+        exchange(&mut a, &mut b);
+        assert_eq!(a.get(id).unwrap().data, b.get(id).unwrap().data);
+        assert_eq!(sorted(&b, id), ["both", "both", "same"]);
+
+        // Undoing an edit here leaves the other device's.
+        a.update(id, &obj(json!({"tags": ["same"]})), "test").unwrap();
+        a.update(id, &obj(json!({"tags": ["same", "mine"]})), "test").unwrap();
+        let mine = a.history(id).unwrap().last().unwrap().change_set;
+        exchange(&mut a, &mut b);
+        b.update(id, &obj(json!({"tags": ["theirs", "same", "mine"]})), "test").unwrap();
+        exchange(&mut a, &mut b);
+        a.undo(mine, "test").unwrap();
+        exchange(&mut a, &mut b);
+        assert_eq!(sorted(&b, id), ["same", "theirs"]);
+    }
 }
 
 #[test]
@@ -2968,13 +3110,13 @@ fn a_note_field_first_written_on_two_devices_keeps_both() {
     assert_eq!((body(&a, &note.id), body(&b, &note.id)), ("again".into(), "again".into()));
 }
 
-/// A note from before its fields were text: a plain string in Loro.
-fn plain_note(s: &mut Store, words: &str) -> String {
-    let id = s.create("TextDocument", &Map::new(), "t").unwrap().id;
+/// A document from before its fields were text: plain strings in Loro.
+fn plain(s: &mut Store, doc_type: &str, data: Value) -> String {
+    let id = s.create(doc_type, &Map::new(), "t").unwrap().id;
     let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
     let doc = LoroDoc::new();
     doc.set_peer_id(s.peer).unwrap();
-    loro_json::create(&doc, &obj(json!({"body": words})), &[]).unwrap();
+    loro_json::create(&doc, &obj(data.clone()), &[]).unwrap();
     doc.commit();
     let tx = s.conn.transaction().unwrap();
     tx.execute(
@@ -2987,16 +3129,130 @@ fn plain_note(s: &mut Store, words: &str) -> String {
         params![row, doc.oplog_frontiers().encode()],
     )
     .unwrap();
-    write_views(&tx, row, "TextDocument", &json!({"body": words}), true).unwrap();
+    write_views(&tx, row, doc_type, &data, true).unwrap();
     tx.execute("UPDATE documents SET updated = 5 WHERE doc = ?1", [row]).unwrap();
     tx.commit().unwrap();
     id
 }
 
+/// Two stores with the same to-do, whose fields are plain strings on both.
+fn plain_todo(data: Value) -> (Store, Store, String) {
+    let (mut a, mut b) = (Store::open_in_memory().unwrap(), Store::open_in_memory().unwrap());
+    a.set_sync_types(&["Todo"]).unwrap();
+    b.set_sync_types(&["Todo"]).unwrap();
+    let id = plain(&mut a, "Todo", data);
+    exchange(&mut a, &mut b);
+    (a, b, id)
+}
+
+fn notes(s: &Store, id: &str) -> String {
+    data(s, id)["notes"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn first_edits_made_apart_to_a_synced_todo_merge() {
+    let (mut a, mut b, id) = plain_todo(json!({"title": "Shop", "notes": "milk\neggs\n"}));
+    a.splice(&id, "notes", 0, 0, "oats\n", "t").unwrap();
+    b.update(&id, &obj(json!({"notes": "milk\neggs\nbread\n", "title": "Shopping"})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(notes(&a, &id), "oats\nmilk\neggs\nbread\n");
+    assert_eq!(data(&a, &id), data(&b, &id));
+    assert_eq!(data(&a, &id)["title"], "Shopping");
+    // And again, now that it's text on both.
+    a.update(&id, &obj(json!({"notes": "oats\nmilk\nbread\n"})), "t").unwrap();
+    b.splice(&id, "notes", 5, 0, "tea\n", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), ("oats\ntea\nmilk\nbread\n".into(), notes(&a, &id)));
+    assert!(a.verify(&id).unwrap() && b.verify(&id).unwrap());
+}
+
+#[test]
+fn a_synced_todo_edited_the_same_way_apart_repeats_nothing_it_had() {
+    let (mut a, mut b, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": ""})), "t").unwrap();
+    b.update(&id, &obj(json!({"notes": ""})), "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), (String::new(), String::new()));
+    // A field that was empty.
+    let (mut a, mut b, id) = plain_todo(json!({"notes": ""}));
+    a.splice(&id, "notes", 0, 0, "tea ", "t").unwrap();
+    b.splice(&id, "notes", 0, 0, "oats ", "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(notes(&a, &id), notes(&b, &id));
+    assert!(["tea oats ", "oats tea "].contains(&notes(&a, &id).as_str()));
+}
+
+#[test]
+fn undoing_a_todos_first_text_edit_leaves_later_ones() {
+    let (mut a, mut b, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": "milk, eggs"})), "t").unwrap();
+    let first = a.history(&id).unwrap().last().unwrap().change_set;
+    exchange(&mut a, &mut b);
+    b.splice(&id, "notes", 0, 0, "oat ", "t").unwrap();
+    exchange(&mut a, &mut b);
+    a.undo(first, "t").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((notes(&a, &id), notes(&b, &id)), ("oat milk".into(), "oat milk".into()));
+    // An update that changes nothing still writes nothing.
+    let (mut a, _, id) = plain_todo(json!({"notes": "milk"}));
+    a.update(&id, &obj(json!({"notes": "milk"})), "t").unwrap();
+    assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+}
+
+#[test]
+fn a_type_that_syncs_isnt_trimmed() {
+    let (mut a, _, id) = plain_todo(json!({"notes": "milk"}));
+    assert!(matches!(a.trim(&Query::all("Todo"), &[], 0, 100, "t"), Err(Error::Invalid(_))));
+    assert_eq!(notes(&a, &id), "milk");
+    a.set_sync_types(&[]).unwrap();
+    assert_eq!(a.trim(&Query::all("Todo"), &[], 0, 100, "t").unwrap().trimmed, 1);
+}
+
+#[test]
+fn a_todo_trimmed_while_its_fields_were_plain_can_still_be_edited() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = plain(&mut s, "Todo", json!({"notes": "milk"}));
+    let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    let doc = load(&s.conn, row, s.peer).unwrap();
+    let trimmed = doc.export(ExportMode::shallow_snapshot(&doc.oplog_frontiers())).unwrap();
+    s.conn.execute("UPDATE doc_state SET snapshot = ?2 WHERE doc = ?1", params![row, trimmed]).unwrap();
+    s.splice(&id, "notes", 4, 0, ", eggs", "t").unwrap();
+    s.update(&id, &obj(json!({"notes": "oat milk, eggs"})), "t").unwrap();
+    assert_eq!(notes(&s, &id), "oat milk, eggs");
+    assert!(s.verify(&id).unwrap());
+}
+
+/// Devices with different versions of Ideal OS must turn a string into the same text.
+#[test]
+fn a_fields_first_text_never_changes() {
+    let bytes = loro_json::first_text("notes", "milk 🥛").unwrap();
+    let from_first_version = "6c6f726f000000000000000000000000948e849e00046e00070007011001ebad91f70da67595010100000000000501000001000b02040100000204010200041c056e6f746573046461746110f09fa49d3a24646174613e6e6f746573001101040303000202040003030b050303010600140608004c4d0102649d7b096d696c6b20f09fa59b";
+    let old: Vec<u8> = (0..from_first_version.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&from_first_version[i..i + 2], 16).unwrap())
+        .collect();
+    let ops = |bytes: &[u8]| {
+        let doc = LoroDoc::new();
+        doc.import(bytes).unwrap();
+        let all = doc.export_json_updates(&Default::default(), &doc.oplog_vv()).unwrap();
+        format!("{:?} {:?}", all.peers, all.changes)
+    };
+    assert_eq!(ops(&old), ops(&bytes));
+}
+
+#[test]
+fn texts_edited_apart_merge() {
+    let merge = |base, mine, theirs| merge_texts(base, mine, theirs).unwrap();
+    assert_eq!(merge("milk\n", "oats\nmilk\n", "milk\neggs\n"), "oats\nmilk\neggs\n");
+    assert_eq!(merge("milk eggs", "milk", "milk eggs tea"), "milk tea");
+    assert_eq!(merge("", "a", ""), "a");
+    assert_eq!(merge("héllo 🙂", "héllo 🙂!", "oh héllo 🙂"), "oh héllo 🙂!");
+}
+
 #[test]
 fn notes_from_before_they_synced_become_text_and_merge() {
     let mut a = Store::open_in_memory().unwrap();
-    let id = plain_note(&mut a, "middle");
+    let id = plain(&mut a, "TextDocument", json!({"body": "middle"}));
     a.set_sync_types(&["TextDocument"]).unwrap();
     assert_eq!((body(&a, &id), a.get(&id).unwrap().updated), ("middle".into(), 5), "it isn't an edit");
     assert!(a.verify(&id).unwrap());
@@ -3037,8 +3293,9 @@ fn a_note_with_a_picture_syncs_before_the_picture_does() {
     let (mut a, mut b) = note_stores();
     let hash = sha256::hex(b"a picture");
     a.add_blob(&hash, 9).unwrap();
-    let note =
-        a.create("TextDocument", &obj(json!({"body": "look", "images": [{"$blob": hash}]})), "t").unwrap();
+    let look = format!("look ![a picture](blob:{hash})");
+    let note = a.create("TextDocument", &obj(json!({ "body": look })), "t").unwrap();
+    assert_eq!(note.data["images"], json!([{ "$blob": hash }]));
     exchange(&mut a, &mut b);
     assert_eq!(data(&b, &note.id), data(&a, &note.id));
     // It can be edited, deleted and brought back there without the picture.
@@ -3046,7 +3303,7 @@ fn a_note_with_a_picture_syncs_before_the_picture_does() {
     let gone = b.delete(&note.id, "t").unwrap();
     b.undo(gone, "t").unwrap();
     exchange(&mut a, &mut b);
-    assert_eq!(body(&a, &note.id), "look!");
+    assert_eq!(body(&a, &note.id), look.replace("look", "look!"));
     // A blob nobody has mentioned is still refused.
     let other = json!({"images": [{"$blob": sha256::hex(b"another")}]});
     assert!(matches!(b.update(&note.id, &obj(other), "t"), Err(Error::Invalid(_))));
@@ -3066,12 +3323,13 @@ fn typing_on_two_devices_loses_no_words() {
     let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
     for seed in 0..seeds {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-        let (mut a, mut b) = note_stores();
-        let note = a.create("TextDocument", &Map::new(), "t").unwrap();
+        // Half of them start as plain strings that both devices have.
+        let ((mut a, mut b), start) = (note_stores(), if seed % 2 == 0 { "" } else { "first words " });
+        let id = plain(&mut a, "TextDocument", json!({"body": start}));
         exchange(&mut a, &mut b);
         for step in 0..60 {
             let s = if rng.below(2) == 0 { &mut a } else { &mut b };
-            let now = data(s, &note.id).get("body").and_then(Value::as_str).unwrap_or("").to_owned();
+            let now = data(s, &id).get("body").and_then(Value::as_str).unwrap_or("").to_owned();
             // Between words, so none is typed into.
             let gaps: Vec<usize> = std::iter::once(0)
                 .chain(now.chars().enumerate().filter(|(_, c)| *c == ' ').map(|(i, _)| i + 1))
@@ -3081,17 +3339,17 @@ fn typing_on_two_devices_loses_no_words() {
             if rng.below(3) == 0 {
                 let whole: String =
                     now.chars().take(at).chain(word.chars()).chain(now.chars().skip(at)).collect();
-                s.update(&note.id, &obj(json!({"body": whole})), "t").unwrap();
+                s.update(&id, &obj(json!({"body": whole})), "t").unwrap();
             } else {
-                s.splice(&note.id, "body", at, 0, &word, "t").unwrap();
+                s.splice(&id, "body", at, 0, &word, "t").unwrap();
             }
             if rng.below(8) == 0 {
                 exchange(&mut a, &mut b);
             }
         }
         exchange(&mut a, &mut b);
-        let text = body(&a, &note.id);
-        assert_eq!(text, body(&b, &note.id), "seed {seed}");
+        let text = body(&a, &id);
+        assert_eq!(text, body(&b, &id), "seed {seed}");
         for step in 0..60 {
             assert!(text.contains(&format!("w{step}é ")), "seed {seed}: w{step} is gone from {text:?}");
         }

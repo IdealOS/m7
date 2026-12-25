@@ -21,3 +21,6 @@ zeroize = "1"
 
 [dev-dependencies]
 busd = { path = "../busd" }
+chatd-imessage = { path = "../chatd-imessage" }
+db = { path = "../db" }
+dbd = { path = "../dbd" }

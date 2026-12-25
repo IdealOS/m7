@@ -5,9 +5,13 @@
 import { spliced } from "../../../apps/editor/src/text.ts";
 import { LIBRARY_TYPES, libraryTitle } from "./library.ts";
 import type { Kind, Next, Page } from "./library.ts";
+import { charsOf, merge } from "./merge.ts";
 import type { Doc } from "./sdk-types.ts";
 
 export type Patch = Record<string, unknown>;
+
+/** Texts by field. */
+export type Texts = Record<string, string>;
 
 export interface LastSync {
   at: number;
@@ -115,6 +119,61 @@ export interface ControlChange {
   device?: string;
 }
 
+/** A conversation in the Mac's Messages (src-tauri/src/messages/mod.rs). */
+export interface Conversation {
+  /** The person's number or address, or the group's id. */
+  id: string;
+  /** What a group was named, if it was. */
+  name: string | null;
+  group: boolean;
+  /** The numbers and addresses of the others in it. */
+  people: string[];
+  /** iMessage, SMS or RCS. */
+  service: string;
+  /** When its last message was sent. */
+  last: number;
+  shared: boolean;
+}
+
+/** How far passing them on has got (src-tauri/src/messages/link.rs). */
+export type MessageStage =
+  | "off"
+  | "join"
+  | "unread"
+  | "looking"
+  | "choose"
+  | "connecting"
+  | "waiting"
+  | "passing"
+  | "ready"
+  | "changed"
+  | "refused"
+  | "old";
+
+export interface MessageSharing {
+  on: boolean;
+  /** Whether macOS lets this app read them; unknown while it's off. */
+  access: "unknown" | "allowed" | "denied" | "missing" | "failed";
+  conversations: Conversation[];
+  /** The device they're shown on. */
+  device: Device | null;
+  /** Those on the network. */
+  found: Device[];
+  stage: MessageStage;
+  /** The names of devices that still have what's no longer shared with them. */
+  holding: string[];
+  /** What went wrong last. */
+  why: string | null;
+}
+
+export interface MessageChange {
+  on?: boolean;
+  /** The ids of conversations to share, or not to. */
+  share?: string[];
+  unshare?: string[];
+  device?: Device;
+}
+
 /** A file on its way to the device. */
 export interface SendingFile {
   id: string;
@@ -148,7 +207,9 @@ export interface Backend {
   notes(): Promise<Doc[]>;
   splice(edit: Splice): Promise<Spliced>;
   create(type: string, data: Patch): Promise<Doc>;
-  update(id: string, patch: Patch): Promise<Doc>;
+  /** Change a to-do, project or area, or a note's tags and format. A text in `patch` that was typed
+   * in place of the one in `base` is merged with what the field holds by now. */
+  update(id: string, patch: Patch, base?: Texts): Promise<Doc>;
   remove(id: string): Promise<void>;
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
@@ -188,6 +249,13 @@ export interface Backend {
   /** Show where macOS lets this app have the mouse and keyboard. */
   askForControl(): Promise<void>;
   onControlStatus(f: (s: ControlStatus) => void): () => void;
+  /** Sharing the Mac's messages; null where there are none, as on an iPhone. */
+  messageSharing(): Promise<MessageSharing | null>;
+  setMessageSharing(change: MessageChange): Promise<void>;
+  /** Show where macOS lets this app read them. */
+  askForMessages(): Promise<void>;
+  /** Calls `f` when how it stands has changed. */
+  onMessageSharing(f: () => void): () => void;
 }
 
 /** Under Tauri: the app's commands. */
@@ -204,7 +272,7 @@ export async function tauriBackend(): Promise<Backend> {
     notes: () => invoke<Doc[]>("notes"),
     splice: (edit) => invoke<Spliced>("splice", { edit }),
     create: (docType, data) => invoke<Doc>("create", { docType, data }),
-    update: (id, patch) => invoke<Doc>("update", { id, patch }),
+    update: (id, patch, base = {}) => invoke<Doc>("update", { id, patch, base }),
     remove: async (id) => {
       await invoke("delete", { id });
     },
@@ -250,6 +318,14 @@ export async function tauriBackend(): Promise<Backend> {
       await invoke("ask_for_control");
     },
     onControlStatus: (f) => subscribe<ControlStatus>("control-status", f),
+    messageSharing: () => invoke<MessageSharing>("message_sharing").catch(() => null),
+    setMessageSharing: async (change) => {
+      await invoke("set_message_sharing", { change });
+    },
+    askForMessages: async () => {
+      await invoke("ask_for_messages");
+    },
+    onMessageSharing: (f) => subscribe<null>("message-sharing", () => f()),
   };
 }
 
@@ -257,6 +333,8 @@ const NOTE = "TextDocument";
 /** What says a file is on its way to the device. */
 export const SENT_FILE = "SentFile";
 const TODO_TYPES = ["Todo", "Project", "Area"];
+/** A note's fields that `update` sets. */
+const NOTE_FIELDS = ["tags", "format"];
 
 /** What the library needs besides documents, when they're in memory. */
 export interface MemoryLibrary {
@@ -284,6 +362,8 @@ export interface MemoryBackend extends Backend {
   receive(id: string, patch: Patch | null): void;
   /** Sharing the mouse and keyboard has got here. */
   controlIs(s: Partial<ControlStatus>): void;
+  /** Whether macOS lets the app read messages, and the conversations there are. */
+  messagesAre(s: Partial<MessageSharing>): void;
   /** The files on their way are these now. */
   setOutbox(o: Outbox): void;
   drag(d: Dragged): void;
@@ -337,6 +417,11 @@ export function memoryBackend(
   let status: SyncStatus = { joined: false, busy: false };
   let control: ControlStatus = { on: false, edge: "right", found: [], stage: "off" };
   const watchers = new Set<(s: ControlStatus) => void>();
+  let messages: MessageSharing = {
+    ...{ on: false, access: "allowed", conversations: [] },
+    ...{ device: null, found: devices, stage: "off", holding: [], why: null },
+  };
+  const messageWatchers = new Set<() => void>();
   const controlIs = (s: Partial<ControlStatus>) => {
     control = { ...control, ...s };
     for (const f of watchers) f(control);
@@ -361,7 +446,7 @@ export function memoryBackend(
       for (const f of dragListeners) f(d);
     },
     docs: async () => every((d) => TODO_TYPES.includes(d.type)),
-    notes: async () => every((d) => d.type === NOTE),
+    notes: async () => every((d) => d.type === NOTE && !("remote" in d.data)),
     splice: async ({ id, field, base, at, delete: del, insert }) => {
       const d = docs.get(id);
       if (!d) throw new Error(`no document ${id}`);
@@ -380,11 +465,20 @@ export function memoryBackend(
       docs.set(d.id, d);
       return structuredClone(d);
     },
-    update: async (docId, patch) => {
+    update: async (docId, patch, base = {}) => {
       const d = docs.get(docId);
       if (!d) throw new Error(`no document ${docId}`);
-      if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
-      return change(d, patch);
+      if (d.type === NOTE) {
+        if ("remote" in d.data) throw new Error("this app doesn't change files on a server");
+        const other = Object.keys(patch).find((k) => !NOTE_FIELDS.includes(k));
+        if (other) throw new Error(`this app doesn't set a note's ${other}`);
+      } else if (!TODO_TYPES.includes(d.type)) throw new Error(`this app doesn't change ${d.type} documents`);
+      const texts = Object.entries(base).flatMap(([k, was]) => {
+        const [mine, theirs] = [patch[k], d.data[k]];
+        if (typeof mine !== "string" || typeof theirs !== "string") return [];
+        return [[k, merge(charsOf(was), charsOf(mine), charsOf(theirs)).chars.join("")]];
+      });
+      return change(d, { ...patch, ...Object.fromEntries(texts) });
     },
     remove: async (docId) => {
       if (!docs.delete(docId)) throw new Error(`no document ${docId}`);
@@ -453,5 +547,27 @@ export function memoryBackend(
       return () => void watchers.delete(f);
     },
     controlIs: (s) => void controlIs(s),
+    messageSharing: async () => {
+      const now = structuredClone(messages);
+      if (!now.on) return { ...now, access: "unknown", conversations: [], stage: "off" };
+      return now.access === "allowed" ? now : { ...now, conversations: [] };
+    },
+    // Every device allows it, and has them at once.
+    setMessageSharing: async ({ on = messages.on, share = [], unshare = [], device = messages.device }) => {
+      const conversations = messages.conversations.map((c) => ({
+        ...c,
+        shared: (c.shared || share.includes(c.id)) && !unshare.includes(c.id),
+      }));
+      messages = { ...messages, on, conversations, device, stage: device ? "ready" : "choose" };
+    },
+    askForMessages: async () => {},
+    messagesAre: (s) => {
+      messages = { ...messages, ...s };
+      for (const f of messageWatchers) f();
+    },
+    onMessageSharing: (f) => {
+      messageWatchers.add(f);
+      return () => void messageWatchers.delete(f);
+    },
   };
 }

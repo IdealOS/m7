@@ -7,6 +7,7 @@
     "id": "org.idealos.web-lite",
     "name": "Web Lite",
     "autostart": false,
+    "opens": ["Bookmark"],
     "permissions": [
       { "capability": "service:weblite" },
       { "capability": "service:session" },

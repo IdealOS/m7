@@ -1,0 +1,49 @@
+//! What computersd, which holds the connection to a Mac, asks chatd-imessage, which
+//! keeps the Mac's messages, over the bus. They're methods of its `chat` service that it
+//! takes from computersd alone.
+
+use serde::{Deserialize, Serialize};
+
+use crate::messages::Change;
+
+/// | method          | params      | result |
+/// |-----------------|-------------|--------|
+/// | `relay_allowed` | [`Allowed`] | null: the messages of all other computers are gone |
+/// | `relay_open`    | [`Open`]    | [`Opened`]: batches can come from it |
+/// | `relay_batch`   | [`Batch`]   | null: it's in the database (`not_open` without a `relay_open` first) |
+pub mod method {
+    pub const ALLOWED: &str = "relay_allowed";
+    pub const OPEN: &str = "relay_open";
+    pub const BATCH: &str = "relay_batch";
+}
+
+/// The service hasn't opened this computer, or was started again since.
+pub const NOT_OPEN: &str = "not_open";
+
+/// The computers whose messages may be here, by key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Allowed {
+    pub computers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Open {
+    /// Its key.
+    pub computer: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Opened {
+    /// For [`crate::messages::Reply::Ready`].
+    pub store: String,
+}
+
+/// A [`crate::messages::Request::Batch`] from `computer`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Batch {
+    pub computer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<Vec<String>>,
+    pub changes: Vec<Change>,
+}

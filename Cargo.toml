@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/protocol", "crates/synthd", "crates/schedd", "crates/remoted", "crates/computersd", "crates/computer-link", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/passwordsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/demo-content", "crates/pdf", "crates/drawing", "crates/print", "crates/fetch", "crates/httpfile", "crates/keyframes",
     "crates/mdns", "crates/webimage",
-    "crates/feedd", "crates/weatherd", "crates/zimd", "crates/weblited", "crates/speechd", "crates/modeld", "crates/sociald", "crates/pdfd", "crates/printd", "crates/osfonts", "crates/pages", "crates/videod", "crates/maild", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "crates/hevc", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
+    "crates/feedd", "crates/weatherd", "crates/zimd", "crates/weblited", "crates/speechd", "crates/modeld", "crates/sociald", "crates/pdfd", "crates/printd", "crates/osfonts", "crates/pages", "crates/videod", "crates/maild", "crates/chatd-dummy", "crates/chatd-imessage", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "crates/hevc", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
 # These build on their own: Servo is hundreds of crates only they need.
 exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon"]
 
@@ -30,9 +30,9 @@ cosmic-text = "0.19"
 osfonts = { path = "crates/osfonts" }
 # The HTML renderer, its fonts and its CPU painter, from their own repository
 # (IdealOS/simplehtml), pinned to a commit: move the rev to take changes.
-simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "559a9355664fbe3c97f0e46bcb79fbc10f896a03" }
-simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "559a9355664fbe3c97f0e46bcb79fbc10f896a03" }
-simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "559a9355664fbe3c97f0e46bcb79fbc10f896a03" }
+simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "a84c459a452139727840aef7108e0fa23d871d21" }
+simplehtml-fonts = { git = "https://github.com/IdealOS/simplehtml", rev = "a84c459a452139727840aef7108e0fa23d871d21" }
+simplehtml-paint = { git = "https://github.com/IdealOS/simplehtml", rev = "a84c459a452139727840aef7108e0fa23d871d21" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to

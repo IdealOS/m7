@@ -1,4 +1,4 @@
-import { Search, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronDown, Search, SquarePen, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
@@ -9,16 +9,25 @@ import {
   GridListItem,
   Heading,
   Input,
+  ListBox,
+  ListBoxItem,
   Modal,
+  Popover,
   SearchField,
-  TextArea,
+  Select,
+  SelectValue,
   TextField,
 } from "react-aria-components";
 import type { Selection } from "react-aria-components";
+import { FORMATS, formatOf } from "../../../apps/editor/src/library.ts";
+import type { Format } from "../../../apps/editor/src/library.ts";
+import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
 import { since } from "./hooks.ts";
+import { NoteBody } from "./NoteBody.tsx";
+import { NoteTags } from "./NoteTags.tsx";
 import type { NoteText } from "./noteText.ts";
 import { findNotes, noteSnippet, noteTitle } from "./noteStore.ts";
-import type { NoteField, NotesState } from "./noteStore.ts";
+import type { NoteField, NoteStore, NotesState } from "./noteStore.ts";
 
 interface Props extends NotesState {
   selected: string | null;
@@ -26,6 +35,8 @@ interface Props extends NotesState {
   now: number;
   text(id: string, field: NoteField): NoteText;
   create(): Promise<string | null>;
+  tag: NoteStore["tag"];
+  setFormat: NoteStore["setFormat"];
   remove(id: string): Promise<void>;
   clearError(): void;
   /** What goes along the bottom. */
@@ -37,7 +48,11 @@ export function Notes(p: Props) {
   const [query, setQuery] = useState("");
   // A note just made is ready for its title.
   const [made, setMade] = useState<string | null>(null);
-  const found = findNotes(p.notes, query);
+  const tags = allTags(p.notes);
+  const [picked, setPicked] = useState<string | null>(null);
+  // Every note, once none has the tag any more.
+  const tag = picked !== null && tags.includes(picked) ? picked : null;
+  const found = findNotes(tag === null ? p.notes : p.notes.filter((d) => tagsOf(d).includes(tag)), query);
   const note = p.notes.find((d) => d.id === p.selected);
   const select = (s: Selection) => {
     const id = s === "all" ? undefined : [...s][0];
@@ -47,6 +62,7 @@ export function Notes(p: Props) {
     const id = await p.create();
     if (id === null) return;
     setQuery("");
+    setPicked(null);
     setMade(id);
     p.onSelect(id);
   };
@@ -72,6 +88,7 @@ export function Notes(p: Props) {
               <X size={14} aria-hidden />
             </Button>
           </SearchField>
+          {tags.length > 0 && <TagFilter tags={tags} tag={tag} onPick={setPicked} />}
           {p.loaded && (
             <GridList
               className="notes-list"
@@ -83,7 +100,9 @@ export function Notes(p: Props) {
               disallowEmptySelection
               selectedKeys={note ? [note.id] : []}
               onSelectionChange={select}
-              renderEmptyState={() => <p className="empty">{query.trim() ? "No notes found." : "No notes yet."}</p>}
+              renderEmptyState={() => (
+                <p className="empty">{query.trim() || tag ? "No notes found." : "No notes yet."}</p>
+              )}
             >
               {(d) => (
                 <GridListItem className="note-row" textValue={noteTitle(d)}>
@@ -91,6 +110,13 @@ export function Notes(p: Props) {
                   <span className="note-about">
                     <span>{since(d.updated, p.now)}</span> {noteSnippet(d) || "No text"}
                   </span>
+                  {tagsOf(d).length > 0 && (
+                    <span className="note-about note-row-tags">
+                      {tagsOf(d)
+                        .map((t) => `#${t}`)
+                        .join(" ")}
+                    </span>
+                  )}
                 </GridListItem>
               )}
             </GridList>
@@ -103,6 +129,16 @@ export function Notes(p: Props) {
             body={p.text(note.id, "body")}
             name={noteTitle(note)}
             isNew={note.id === made}
+            format={formatOf(note)}
+            onFormat={(format) => void p.setFormat(note.id, format)}
+            tags={
+              <NoteTags
+                tags={tagsOf(note)}
+                known={tags}
+                onAdd={(add) => p.tag(note.id, { add })}
+                onRemove={(remove) => void p.tag(note.id, { remove })}
+              />
+            }
             onDelete={() => {
               p.onSelect(null);
               void p.remove(note.id);
@@ -117,17 +153,80 @@ export function Notes(p: Props) {
   );
 }
 
-interface EditorProps {
+interface TagFilterProps {
+  tags: readonly string[];
+  tag: string | null;
+  onPick(tag: string | null): void;
+}
+
+/** Picks a tag, to list only the notes that have it. */
+function TagFilter({ tags, tag, onPick }: TagFilterProps) {
+  // Keys can't be mistaken for a tag called the same.
+  const items = [{ id: "all", name: "Any tag" }, ...tags.map((t) => ({ id: `#${t}`, name: t }))];
+  return (
+    <Select
+      aria-label="Show tag"
+      className="tag-filter"
+      selectedKey={tag === null ? "all" : `#${tag}`}
+      onSelectionChange={(id) => onPick(id === null || id === "all" ? null : String(id).slice(1))}
+    >
+      <Button className="select-button">
+        <SelectValue /> <ChevronDown size={14} aria-hidden />
+      </Button>
+      <Popover>
+        <ListBox className="select-list" items={items}>
+          {({ name }) => <ListBoxItem>{name}</ListBoxItem>}
+        </ListBox>
+      </Popover>
+    </Select>
+  );
+}
+
+interface FormatProps {
+  format: Format;
+  onFormat(format: Format): void;
+}
+
+/** What a note is written in: Markdown or plain text, or what it is already. */
+function FormatChoice({ format, onFormat }: FormatProps) {
+  const formats = FORMATS.filter(([id]) => id === "markdown" || id === "plain" || id === format);
+  return (
+    <Select
+      aria-label="Format"
+      selectedKey={format}
+      onSelectionChange={(id) => {
+        const chosen = formats.find(([f]) => f === id)?.[0];
+        if (chosen && chosen !== format) onFormat(chosen);
+      }}
+    >
+      <Button className="select-button note-format">
+        <SelectValue /> <ChevronDown size={14} aria-hidden />
+      </Button>
+      <Popover>
+        <ListBox className="select-list">
+          {formats.map(([id, name]) => (
+            <ListBoxItem key={id} id={id}>
+              {name}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Popover>
+    </Select>
+  );
+}
+
+interface EditorProps extends FormatProps {
   title: NoteText;
   body: NoteText;
   name: string;
   isNew: boolean;
+  /** The note's tags, to change. */
+  tags: ReactNode;
   onDelete(): void;
 }
 
-function NoteEditor({ title, body, name, isNew, onDelete }: EditorProps) {
-  const [titleRef, titleProps] = useNoteText<HTMLInputElement>(title);
-  const [bodyRef, bodyProps] = useNoteText<HTMLTextAreaElement>(body);
+function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onDelete }: EditorProps) {
+  const [titleRef, titleProps] = useNoteText(title);
   return (
     <section className="note" aria-label="Note">
       <header className="note-header">
@@ -140,6 +239,7 @@ function NoteEditor({ title, body, name, isNew, onDelete }: EditorProps) {
         >
           <Input ref={titleRef} className="title-input" placeholder="Title" {...titleProps.composition} />
         </TextField>
+        <FormatChoice format={format} onFormat={onFormat} />
         <DialogTrigger>
           <Button className="icon-button" aria-label="Delete note">
             <Trash2 size={16} aria-hidden />
@@ -168,9 +268,8 @@ function NoteEditor({ title, body, name, isNew, onDelete }: EditorProps) {
           </Modal>
         </DialogTrigger>
       </header>
-      <TextField aria-label="Text" className="note-body" value={bodyProps.value} onChange={body.typed}>
-        <TextArea ref={bodyRef} placeholder="Write something" {...bodyProps.composition} />
-      </TextField>
+      {tags}
+      <NoteBody text={body} format={format} />
     </section>
   );
 }
@@ -181,10 +280,8 @@ interface FieldProps {
 }
 
 /** A field showing `text`, whose selection keeps its place when a change syncs in. */
-function useNoteText<E extends HTMLInputElement | HTMLTextAreaElement>(
-  text: NoteText,
-): [RefObject<E | null>, FieldProps] {
-  const ref = useRef<E>(null);
+function useNoteText(text: NoteText): [RefObject<HTMLInputElement | null>, FieldProps] {
+  const ref = useRef<HTMLInputElement>(null);
   const shown = useSyncExternalStore(text.subscribe, text.shown);
   useLayoutEffect(
     () =>
@@ -197,9 +294,7 @@ function useNoteText<E extends HTMLInputElement | HTMLTextAreaElement>(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !shown.selection || document.activeElement !== el) return;
-    const { scrollTop } = el;
     el.setSelectionRange(...shown.selection);
-    el.scrollTop = scrollTop;
   }, [shown]);
   return [
     ref,

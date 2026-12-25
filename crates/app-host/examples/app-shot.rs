@@ -7,9 +7,9 @@
 //!
 //! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
+//! monitor, network, printers and Bluetooth devices, app permissions, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
 //! import service with a USB drive if the setup puts files on one, speech from a pretend runtime, the pdf service (when pdf-worker is built
-//! beside this example's folder) and (if asked) mail from a pretend Gmail
+//! beside this example's folder) and (if asked) chat from chatd-dummy, and mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
 //! `make gallery-shot` captures the widget gallery to docs/screenshots/gallery.png,
@@ -65,7 +65,7 @@ struct Args {
     border: f32,
 }
 
-/// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true}`.
+/// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true, "chat": true}`.
 ///
 /// `docs` are created in order before the app starts:
 /// `{"type": "Track", "as": "dawn", "data": {...}}`. In `data`,
@@ -91,6 +91,8 @@ struct Args {
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
+/// `chat` runs chatd-dummy, still (its friends neither chat unprompted nor
+/// come and go), on the same clock.
 ///
 /// `wakeups` are set with schedd before the app starts, as other apps would
 /// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
@@ -111,6 +113,7 @@ struct Setup {
     drive: Vec<(String, Option<String>)>,
     steps: Vec<Step>,
     mail: bool,
+    chat: bool,
     vault: Vault,
     /// Which window to capture: the first the app opened, or (`"window":
     /// "last"`) the last, such as a document opened from a list.
@@ -139,6 +142,7 @@ impl Default for Setup {
             drive: Vec::new(),
             steps: Vec::new(),
             mail: false,
+            chat: false,
             vault: Vault::Unlocked,
             last_window: false,
             fit: true,
@@ -233,6 +237,11 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"mail\" is true or false")),
         };
+        let chat = match file.get("chat") {
+            None => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(at(&"\"chat\" is true or false")),
+        };
         let vault = match file.get("vault").map(Value::as_str) {
             None | Some(Some("unlocked")) => Vault::Unlocked,
             Some(Some("locked")) => Vault::Locked,
@@ -267,7 +276,7 @@ impl Setup {
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
             .collect::<Result<_, _>>()?;
-        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, vault, last_window, fit, dir })
+        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, chat, vault, last_window, fit, dir })
     }
 }
 
@@ -362,7 +371,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, docs_dir, mail, vault) = (setup.docs, setup.dir, setup.mail, setup.vault);
+    let (docs, docs_dir, mail, chat, vault) = (setup.docs, setup.dir, setup.mail, setup.chat, setup.vault);
     let wakeups = setup.wakeups;
     // The images the app ships with, beside its bundle, as installing stores them.
     let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
@@ -371,7 +380,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
-            let started = start_services(&services_socket, &services_dir, seeds, &assets, mail, vault).await;
+            let started =
+                start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -522,7 +532,7 @@ struct Seeds<'a> {
 }
 
 /// Start the broker on `socket` and the services, with their files in `dir`
-/// and holding `seeds`, and with `mail` maild. They run as tasks on the
+/// and holding `seeds`, with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the
 /// calling runtime's local set.
 async fn start_services(
     socket: &Path,
@@ -530,6 +540,7 @@ async fn start_services(
     seeds: Seeds<'_>,
     assets: &Path,
     mail: bool,
+    chat: bool,
     vault: Vault,
 ) -> Result<(), String> {
     let Seeds { docs, docs_dir, wakeups } = seeds;
@@ -556,6 +567,8 @@ async fn start_services(
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
     tokio::spawn(serve_computers(claim(protocol::computers::SERVICE).await?));
     tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
+    tokio::spawn(serve_perm(claim(protocol::perm::SERVICE).await?));
+    tokio::spawn(serve_print(claim(protocol::print::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
     // Offline wikis: the demo archive, its articles made into trees here.
@@ -672,6 +685,10 @@ async fn start_services(
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
+    }
+    if chat {
+        let config = chatd_dummy::Config::still(NOW);
+        tokio::task::spawn_local(chatd_dummy::serve(claim(protocol::chat::SERVICE).await?, config));
     }
     Ok(())
 }
@@ -997,15 +1014,15 @@ async fn serve_remote(bus: Client) {
         host_key: String::new(),
         fingerprint: fingerprint.into(),
     };
-    // A server added here (josh.earth) doesn't take the device's key until
+    // A server added here (rosa.example.com) doesn't take the device's key until
     // it's signed in to with a password.
     let added = server(
         "c3",
-        "josh.earth",
-        "josh.earth",
+        "rosa.example.com",
+        "rosa.example.com",
         22,
-        "josh",
-        "SHA256:4hiJ4uqKG8Taqhhx73WqRnKAP/7nZK80BQ32XiisL/E",
+        "rosa",
+        "SHA256:7kQm2vXc9RtY5bNw8LpZ3hJd6FgS1aKe4UoTi0VxWyE",
     );
     let (mut signed_in, mut servers) = (
         false,
@@ -1016,7 +1033,7 @@ async fn serve_remote(bus: Client) {
                     "Home server",
                     "nas.local",
                     22,
-                    "josh",
+                    "rosa",
                     "SHA256:q3m0kF2xY9oV7tLr8bN1cZ5wHs4dE6gJ0aPiUe7fK2c",
                 ),
                 server(
@@ -1057,7 +1074,7 @@ async fn serve_remote(bus: Client) {
             {
                 Err(protocol::bus::BusError {
                     code: protocol::remote::code::AUTH_FAILED.into(),
-                    message: "josh.earth:22 doesn't accept this device's key for josh yet".into(),
+                    message: "rosa.example.com:22 doesn't accept this device's key for rosa yet".into(),
                 })
             }
             method::SIGN_IN => {
@@ -1070,7 +1087,7 @@ async fn serve_remote(bus: Client) {
                 let home = if params.get("server").and_then(serde_json::Value::as_str) == Some("b2") {
                     "/home/deploy"
                 } else {
-                    "/home/josh"
+                    "/home/rosa"
                 };
                 let entries = match path {
                     Some(p) if p != home => serde_json::json!([
@@ -1104,19 +1121,23 @@ async fn serve_remote(bus: Client) {
     }
 }
 
-/// A stand-in computersd: on, with one computer allowed and one waiting.
+/// A stand-in computersd: all of it on, with one computer allowed and one waiting for
+/// control, and one whose messages are shown.
 async fn serve_computers(bus: Client) {
     use protocol::computers::{ComputersStatus, LendingComputer, method};
     let Some(mut requests) = bus.take_requests() else { return };
     let computer = |key: &str, name: &str, allowed| LendingComputer {
         key: key.into(),
         name: name.into(),
-        allowed,
+        control: Some(allowed),
         controlling: false,
+        messages: (key == "a1").then_some(true),
+        sharing: key == "a1",
         seen: NOW - 60_000,
     };
     let status = ComputersStatus {
         on: true,
+        messages: true,
         problem: None,
         computers: vec![computer("a1", "Studio Mac", true), computer("b2", "MacBook Air", false)],
     };
@@ -1128,6 +1149,151 @@ async fn serve_computers(bus: Client) {
         } else {
             let _ = bus.respond(id, Ok(value.clone())).await;
         }
+    }
+}
+
+/// A stand-in permd: what a few apps may do, and how that came about. It
+/// answers `grants` (every app's, or one's) and `audit`, and nothing else.
+async fn serve_perm(bus: Client) {
+    use protocol::perm::{
+        Access, AuditAction, AuditEntry, AuditResult, Grant, GrantsParams, GrantsResult, Rule, method,
+    };
+    let Some(mut requests) = bus.take_requests() else { return };
+    let hour = 3_600_000;
+    let all = [Access::Read, Access::Write, Access::Create];
+    let grants: Vec<Grant> = [
+        ("org.idealos.calendar", Rule::data("Event", &all), "session"),
+        ("org.idealos.contacts", Rule::data("Contact", &all), "session"),
+        ("org.idealos.mail", Rule::data("Email", &all[..2]), "session"),
+        ("org.idealos.mail", Rule::data("Contact", &all[..1]), "user"),
+        ("org.idealos.mail", Rule::capability("service:print"), "session"),
+        ("org.idealos.music", Rule::data("Track", &all), "session"),
+        ("org.idealos.music", Rule::capability("service:audio"), "session"),
+        ("org.idealos.web", Rule::capability("network"), "user"),
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|((app, rule, by), id)| Grant { id, app: app.into(), rule, granted: SEEDED, by: by.into() })
+    .collect();
+    let entry = |id, ago, app: &str, action, rule| AuditEntry {
+        id,
+        at: NOW - ago,
+        app: app.into(),
+        action,
+        rule,
+        by: "user".into(),
+    };
+    let audit = AuditResult {
+        entries: vec![
+            entry(4, hour / 2, "org.idealos.web", AuditAction::Grant, Rule::capability("network")),
+            entry(3, 2 * hour, "org.idealos.mail", AuditAction::Grant, Rule::data("Contact", &all[..1])),
+            entry(2, 26 * hour, "org.idealos.music", AuditAction::Deny, Rule::capability("clipboard")),
+            entry(1, 50 * hour, "org.idealos.calendar", AuditAction::Revoke, Rule::data("Email", &all[..1])),
+        ],
+    };
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, params, .. } = incoming else { continue };
+        let answer = match method.as_str() {
+            method::GRANTS => {
+                let of = serde_json::from_value::<GrantsParams>(params).unwrap_or_default().app;
+                let grants =
+                    grants.iter().filter(|g| of.as_ref().is_none_or(|a| *a == g.app)).cloned().collect();
+                Ok(serde_json::to_value(GrantsResult { grants, version: 1 }).expect("serializes"))
+            }
+            method::AUDIT => Ok(serde_json::to_value(&audit).expect("serializes")),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in perm has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
+    }
+}
+
+/// A stand-in printd: two printers, one of them low on ink, and a letter being
+/// printed. It answers `printers`, `printer`, `jobs` and `watch`, and nothing else.
+async fn serve_print(bus: Client) {
+    use protocol::print::{
+        PrintJob, PrintJobs, PrintSides, PrintState, PrinterDetails, PrinterInfo, PrinterParams,
+        PrintersResult, method,
+    };
+    let Some(mut requests) = bus.take_requests() else { return };
+    let printer = |id: &str, name: &str, model: &str, place: &str, color, default| PrinterInfo {
+        id: id.into(),
+        name: name.into(),
+        model: Some(model.into()),
+        place: Some(place.into()),
+        uri: format!("ipp://{id}.local/ipp/print"),
+        color: Some(color),
+        duplex: Some(true),
+        usable: true,
+        default,
+    };
+    let printers = PrintersResult {
+        printers: vec![
+            printer("office", "Office Printer", "Example LaserJet 400", "Study", false, true),
+            printer("photo", "Photo Printer", "Example PhotoJet 8", "Living room", true, false),
+        ],
+        missing_default: None,
+    };
+    let jobs = PrintJobs {
+        jobs: vec![PrintJob {
+            id: 1,
+            title: "Letter to the landlord".into(),
+            app: Some("org.idealos.editor".into()),
+            printer: "office".into(),
+            printer_name: "Office Printer".into(),
+            state: PrintState::Sending,
+            pages: 3,
+            sent: 1,
+            problem: None,
+            error: None,
+            created: NOW - 20_000,
+        }],
+    };
+    let jobs = serde_json::to_value(&jobs).expect("serializes");
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        if method == method::WATCH && stream {
+            let _ = bus.stream(id, jobs.clone()).await;
+            continue;
+        }
+        let answer = match method.as_str() {
+            method::PRINTERS => Ok(serde_json::to_value(&printers).expect("serializes")),
+            method::PRINTER => {
+                let asked = serde_json::from_value::<PrinterParams>(params).unwrap_or_default().printer;
+                let found =
+                    printers.printers.iter().find(|p| asked.as_ref().map_or(p.default, |a| *a == p.id));
+                found
+                    .ok_or_else(|| protocol::bus::BusError {
+                        code: protocol::print::code::NO_PRINTER.into(),
+                        message: "the stand-in print has no such printer".into(),
+                    })
+                    .map(|p| {
+                        let low =
+                            if p.id == "photo" { vec!["toner or ink is low".into()] } else { Vec::new() };
+                        serde_json::to_value(PrinterDetails {
+                            id: p.id.clone(),
+                            name: p.name.clone(),
+                            color: p.color == Some(true),
+                            sides: vec![PrintSides::One, PrintSides::Long, PrintSides::Short],
+                            copies: 99,
+                            paper: Vec::new(),
+                            loaded: Vec::new(),
+                            usual: None,
+                            stopped: false,
+                            problems: low,
+                        })
+                        .expect("serializes")
+                    })
+            }
+            method::JOBS => Ok(jobs.clone()),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in print has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
     }
 }
 
@@ -1217,12 +1383,28 @@ fn resolve(v: &mut Value, f: &mut impl FnMut(&Value) -> Option<Result<Value, Str
     }
 }
 
+/// What the desktop answers `call` with, but for `watch_devices`: it answers only
+/// Settings, by an identity apps don't have here, and nothing is plugged in. So it
+/// hears of one pretend keyboard.
+fn answer(desktop: &mut Desktop, call: compositor::desktop::Call) -> Vec<compositor::desktop::Out> {
+    use compositor::desktop::{Call, Out};
+    use protocol::scene::{DeviceEvent, InputDevice, method};
+    match call {
+        Call::Request { id, method, .. } if method == method::WATCH_DEVICES => {
+            let keyboard = InputDevice { id: "046d:c52b@usb-1.2".into(), name: "USB Keyboard".into() };
+            let event = DeviceEvent::Devices { devices: vec![keyboard] };
+            vec![Out::Part { id, data: serde_json::to_value(event).expect("serializes") }]
+        }
+        call => desktop.call(call),
+    }
+}
+
 /// Serve the app for `time`.
 fn serve_for(desktop: &mut Desktop, bridge: &bus::Bridge, time: Duration) {
     let until = Instant::now() + time;
     while Instant::now() < until {
         for call in bridge.calls().collect::<Vec<_>>() {
-            bridge.send(desktop.call(call));
+            bridge.send(answer(desktop, call));
         }
         desktop.tick(Instant::now());
         std::thread::sleep(Duration::from_millis(5));
@@ -1269,7 +1451,7 @@ fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Insta
             last = Instant::now();
         }
         for call in calls {
-            bridge.send(desktop.call(call));
+            bridge.send(answer(desktop, call));
         }
         desktop.tick(Instant::now());
         // Images still decoding would show as placeholders.

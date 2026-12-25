@@ -234,10 +234,16 @@ async fn live_queries_over_the_bus() {
     assert_eq!(list, std::slice::from_ref(&first));
 
     // Another client's writes show up; a burst of them arrives in fewer parts.
-    let writer = s.client().await;
+    // Sent together: one after another, each could take longer than a batch.
+    let writer = std::sync::Arc::new(s.client().await);
+    let mut burst = tokio::task::JoinSet::new();
     for n in 0..20 {
-        call(&writer, "create", json!({"type": "Task", "data": {"n": n}})).await.unwrap();
+        let writer = writer.clone();
+        burst.spawn(async move {
+            call(&writer, "create", json!({"type": "Task", "data": {"n": n}})).await.unwrap();
+        });
     }
+    burst.join_all().await;
     call(&writer, "update", json!({"id": first.id, "patch": {"done": true}})).await.unwrap();
     // Changes to other types don't wake this query.
     call(&writer, "create", json!({"type": "Note", "data": {}})).await.unwrap();
@@ -608,6 +614,9 @@ async fn going_back_to_a_restore_point_over_the_bus() {
     let first =
         call(&c, "take_restore_point", Value::Null).await.unwrap()["taken"]["taken"].as_i64().unwrap();
     assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "nothing changed");
+    let chat = json!({"type": "ChatAccount", "data": {"service": "imessage", "user": "Mac"}});
+    call(&c, "create", chat).await.unwrap();
+    assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "chat isn't in them");
 
     call(&c, "update", json!({"id": note.id, "patch": {"n": 2}})).await.unwrap();
     let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();

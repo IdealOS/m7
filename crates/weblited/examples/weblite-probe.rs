@@ -30,7 +30,7 @@ fn main() {
     for url in urls {
         println!("{url}");
         let t = Instant::now();
-        match page(&fetch, &read, &url) {
+        match page(&fetch, &read, &url, None) {
             Err(e) => println!("  {:?}: {} ({})", t.elapsed(), e.message, e.code),
             Ok((p, embedded)) => {
                 let bytes = serde_json::to_vec(&p.html_tree).map_or(0, |v| v.len());

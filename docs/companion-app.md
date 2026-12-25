@@ -7,6 +7,9 @@ Mac's mouse and keyboard. It lands as five pull requests, in this order.
 The Mac comes first. The iPhone build of the same app (PR 1210) keeps to-dos
 only until notes have been tried on the Mac.
 
+Reading the Mac's iMessages on the device has a plan of its own:
+[imessage-relay-plan.md](imessage-relay-plan.md).
+
 ## 1. Notes merge between devices
 
 Done in the pull request that adds this plan.
@@ -16,6 +19,9 @@ Done in the pull request that adds this plan.
   the schema), and older notes are converted as they start to sync. Before, two
   devices' first edits to a note would each have made a separate text, and one
   would have been lost.
+- To-dos' titles and notes merge the same way, also for to-dos that are on several
+  devices already. What syncs into a field while it's being typed in on the Mac is
+  kept when the field is saved.
 - Setting a whole field edits the text rather than replacing it.
 - Undo keeps later edits to the same text, which arrive at any time once it syncs.
 - A note with a picture syncs before the picture does.
@@ -29,6 +35,13 @@ Done in the pull request that adds this plan.
 - A sidebar section for notes: a list, search, and an editor for the title and
   body. Typing goes to `db::Store::splice`, so the CRDT resolves conflicts.
 - Changes that sync in while a note is open keep the caret where it was.
+- A note is styled as Markdown while it's typed, as in the Editor, unless its format is
+  something else. New notes are Markdown on both. Here the whole of a Markdown note is
+  monospaced; the Editor has a choice of font.
+- A note's lists of what it links to and shows follow its body wherever it's edited: the
+  database keeps them (`crates/db/src/body_refs.rs`), not the Editor.
+- Notes have tags, with a filter for the list. Tags changed on two devices at once
+  are all kept (`docs/sync-protocol.md`).
 - `Core` re-reads the vault from the start when it syncs a new type, as backupd
   does (`offsite::sync::cursor_for`).
 
@@ -94,8 +107,32 @@ Done in the pull request that adds this plan.
 - The Mac asks for control as it connects, to learn whether it's allowed, and gives it
   straight back. The device's top bar says "Controlled" for that moment.
 
+## 6. The Mac's messages
+
+iMessage and SMS conversations the user chooses, to read on the device (#1335).
+
+- macOS keeps them in `~/Library/Messages/chat.db`, and lets an app read it only with Full
+  Disk Access. Nothing is written there, and System Integrity Protection stays on.
+  *Built:* `clients/todo-mac/src-tauri/src/messages` reads the list of conversations and the
+  recent messages of the chosen ones, with their reactions, edits and what was unsent.
+  In Messages in the sidebar the user turns it on, and picks the conversations (up to 100).
+  While it's off, the database isn't opened. The choice is kept in `messages.json` beside
+  the app's own database.
+- Apple doesn't document that database. What isn't understood is shown as such, and
+  columns that only some versions of macOS have are asked for only where they are.
+- What looks like a one-time login code is left out. That there was one is said.
+- To find what's new, the recent messages are read again and compared with what was
+  passed on, so edits and deletions are found too. In a made-up database of 325,000
+  messages that takes less than 0.1 seconds for two conversations.
+- They go straight to the device over the home network (`messages/link.rs`, and
+  `crates/computer-link/src/messages.rs` for what's said), never through the vault, and stay
+  out of backups. The user picks the device, and allows the Mac's messages on it.
+- The app looks for changes twice a second, and keeps fingerprints of what each device was
+  passed, so a device that was away gets only what it lacks. One that starts afresh gets
+  everything again.
+- What's no longer shared is taken back. If the device is away then, that's done when it's
+  next on the network, and the section says so until it is.
+
 ## Not covered
 
-- To-dos' notes field stays a plain value: the last writer wins. Existing to-dos
-  are on several devices already, so converting them needs a different approach.
 - Tags and other lists are still replaced whole.

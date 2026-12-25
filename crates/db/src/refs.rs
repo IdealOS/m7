@@ -117,14 +117,8 @@ pub fn write(tx: &Transaction, row: i64, data: &Value) -> Result<()> {
                 tx.execute("INSERT INTO links (src, path, dst) VALUES (?1, ?2, ?3)", params![row, path, id])?;
             }
             Ref::Blob { path, hash } => {
-                let known = tx
-                    .query_row("SELECT 1 FROM blobs WHERE hash = ?1", [&hash], |_| Ok(()))
-                    .optional()?
-                    .is_some();
-                if !known {
-                    if !tx.prepare_cached("SELECT 1 FROM absent_blobs WHERE hash = ?1")?.exists([&hash])? {
-                        return Err(Error::Invalid(format!("{path}: no blob {hash}; store it first")));
-                    }
+                if !stored(tx, &hash)? {
+                    known(tx, &path, &hash)?;
                     tx.execute(
                         "INSERT INTO absent_refs (doc, path, hash) VALUES (?1, ?2, ?3)",
                         params![row, path, hash],
@@ -139,6 +133,27 @@ pub fn write(tx: &Transaction, row: i64, data: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether blob `hash` is here.
+fn stored(tx: &Transaction, hash: &str) -> Result<bool> {
+    Ok(tx.prepare_cached("SELECT 1 FROM blobs WHERE hash = ?1")?.exists([hash])?)
+}
+
+/// Refuse blob `hash`, named at `path`, if it isn't here or expected ([`expect`]).
+fn known(tx: &Transaction, path: &str, hash: &str) -> Result<()> {
+    if stored(tx, hash)? || tx.prepare_cached("SELECT 1 FROM absent_blobs WHERE hash = ?1")?.exists([hash])? {
+        return Ok(());
+    }
+    Err(Error::Invalid(format!("{path}: no blob {hash}; store it first")))
+}
+
+/// Refuse `data` if a reference in it is malformed, or is to a blob that isn't known.
+pub fn check(tx: &Transaction, data: &Value) -> Result<()> {
+    find(data)?.iter().try_for_each(|r| match r {
+        Ref::Blob { path, hash } => known(tx, path, hash),
+        Ref::Link { .. } => Ok(()),
+    })
 }
 
 /// Let documents refer to the blobs in `data`, which came from another device,

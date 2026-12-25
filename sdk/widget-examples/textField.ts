@@ -1,4 +1,4 @@
-// textField: One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag.
+// textField: One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag. A double click selects a word, and a triple click all of it.
 import { label, signal, textField, vstack } from "@idealos/sdk";
 
 export default () => {

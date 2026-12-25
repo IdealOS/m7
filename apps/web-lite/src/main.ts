@@ -1,6 +1,7 @@
 // Web Lite: simple web pages, drawn by simplehtml through the html node, with
 // no browser engine. weblited fetches a page and gives it as a tree; the
-// pictures are asked for after it's shown, and each appears as it comes.
+// pictures are asked for after it's shown, and each appears as it comes. The
+// top of a long page comes ahead of the whole of it, and is shown meanwhile.
 // Scripts don't run and forms aren't sent: "Open in Web" shows the page in the
 // Web app, which does both. The bookmarks and history are the Web app's own
 // (apps/web/src/saved.ts), so both apps show the same ones.
@@ -8,16 +9,19 @@
 import style from "./style.css";
 import {
   button,
+  db,
   findAction,
   html,
   hstack,
   label,
+  onCleanup,
   opens,
   openWindow,
   request,
   scroll,
   scrollControl,
   signal,
+  stream,
   textControl,
   textField,
   toolbar,
@@ -27,7 +31,7 @@ import {
   type WebLitePage,
   type WebLitePicture,
 } from "@idealos/sdk";
-import { comparable } from "../../web/src/bookmarks.ts";
+import { BOOKMARK, bookmarkOf, comparable } from "../../web/src/bookmarks.ts";
 import { forgetOld, keepVisit, savedPages } from "../../web/src/saved.ts";
 import {
   addressOf,
@@ -94,6 +98,10 @@ await openWindow(
 
     /** Counts what's been asked for: only the newest is shown. */
     let asked = 0;
+    /** Gives up on the page still coming, if one is. */
+    let stop = () => {};
+    /** The held tree last found gone, so it's asked for again only once. */
+    let refetched: string | undefined;
 
     const show = (s: Shown) => {
       setLoading(false);
@@ -130,12 +138,34 @@ await openWindow(
      * going back to it or reloading it doesn't. */
     const load = (url: string, visit = false) => {
       const mine = ++asked;
+      stop();
       setAddress(url);
       setProblem("");
       setLoading(true);
-      request<WebLitePage>("weblite", "page", { url }).then(
-        (page) => {
+      stop = stream<WebLitePage, WebLitePage>(
+        "weblite",
+        "page",
+        // weblited holds the tree for the compositor: it doesn't come through here.
+        { url, held: true },
+        // The top of a long page, to read while the rest is on its way: the
+        // whole page takes its place, where it's been scrolled to. Its
+        // pictures come with the whole.
+        (top) => {
           if (mine !== asked) return;
+          dispatch({ kind: "arrived", url: top.url });
+          setAddress(top.url);
+          setMatch(0);
+          setShown({ visit: currentVisit(hist()), page: top, images: { ...top.embedded } });
+        },
+        (e, page) => {
+          if (mine !== asked) return;
+          stop = () => {};
+          if (e || !page) {
+            setLoading(false);
+            setShown(null);
+            setProblem(e?.message ?? "The page didn’t come.");
+            return;
+          }
           dispatch({ kind: "arrived", url: page.url });
           // The pictures it carries in itself are here already.
           show({ visit: currentVisit(hist()), page, images: { ...page.embedded } });
@@ -143,12 +173,6 @@ await openWindow(
             visited = comparable(page.url);
             keepVisit(page.url, page.title ?? undefined);
           }
-        },
-        (e: Error) => {
-          if (mine !== asked) return;
-          setLoading(false);
-          setShown(null);
-          setProblem(e.message);
         },
       );
     };
@@ -171,6 +195,7 @@ await openWindow(
       const kept = recent.get(url);
       if (!kept) return load(url);
       asked++;
+      stop();
       show({ ...kept, visit: currentVisit(hist()) });
     };
     const reload = () => {
@@ -221,6 +246,27 @@ await openWindow(
       visited = comparable(url);
       go(url);
     });
+
+    // A bookmark opened in the app, from another app or `osctl app open` (the
+    // one it was started for first): its page.
+    onCleanup(
+      opens.onOpen(
+        (doc, type) => {
+          if (type !== BOOKMARK) return;
+          db.get(doc).then(
+            (d) => {
+              const b = bookmarkOf(d);
+              if (b) go(b.url);
+              else setProblem("That bookmark has no address.");
+            },
+            (e: Error) => setProblem(`Couldn’t open the bookmark: ${e.message}`),
+          );
+        },
+        (error) => {
+          if (error) console.error("Web Lite stopped hearing of bookmarks:", error.message);
+        },
+      ),
+    );
 
     // --- The window -------------------------------------------------------------
 
@@ -298,6 +344,19 @@ await openWindow(
             { grow: 1, class: "page", control: pageScroll, place: () => shown()?.visit ?? "", hidden: () => shown() === null },
             html({
               doc: () => shown()?.page.htmlTree ?? null,
+              docFrom: () => {
+                const id = shown()?.page.htmlHeld;
+                return id ? { service: "weblite", id } : null;
+              },
+              // weblited holds only the last few trees: one that's gone
+              // (a page gone Back to, long after) is fetched again.
+              onError: () => {
+                const s = shown();
+                if (!s?.page.htmlHeld || refetched === s.page.htmlHeld) return;
+                refetched = s.page.htmlHeld;
+                recent.forget(s.page.url);
+                reload();
+              },
               webPage: true,
               images: () => ({ ...shown()?.images }),
               source: () => `web-lite ${shown()?.page.url ?? ""}`,

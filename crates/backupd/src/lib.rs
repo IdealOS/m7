@@ -415,12 +415,12 @@ impl Service {
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
             let (db, blobs) = (this.config.db_dir.join("idealos.db"), this.config.db_dir.join("blobs"));
-            let (mail, now) = (offsite::MAIL_TYPES.map(String::from), now_ms());
+            let (left_out, now) = (offsite::left_out(true), now_ms());
             let again = ON_PLUG_IN.as_millis() as i64;
             let passwords = this.passwords();
             let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: passwords.as_deref() };
-            let written = set.back_up(&source, &mail, now, again, &mut progress)?;
-            let pruned = set.prune(&written.backup.device, &mail, now)?;
+            let written = set.back_up(&source, &left_out, now, again, &mut progress)?;
+            let pruned = set.prune(&written.backup.device, &left_out, now)?;
             Ok(BackedUp {
                 backup: written.backup,
                 blobs_copied: written.blobs_copied,
@@ -556,10 +556,10 @@ impl Service {
                 let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
                 let set = BackupSet::open(&mount.path)
                     .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
-                let mail = offsite::MAIL_TYPES.map(String::from);
+                let left_out = offsite::left_out(true);
                 let passwords = set.passwords(&name)?;
                 Ok((
-                    set.fetch(&name, &mail, &this.config.db_dir.join("blobs"), &to, &mut progress)?,
+                    set.fetch(&name, &left_out, &this.config.db_dir.join("blobs"), &to, &mut progress)?,
                     passwords,
                 ))
             })
@@ -809,8 +809,7 @@ impl Service {
 
     async fn offsite_now(self: &Arc<Self>, keys: offsite::Keys) -> Result<OffsiteBackedUp, BusError> {
         let OffsiteStatus { leave_out_mail, limit, .. } = self.status().offsite;
-        let left_out: Vec<String> =
-            if leave_out_mail { offsite::MAIL_TYPES.map(String::from).to_vec() } else { Vec::new() };
+        let left_out = offsite::left_out(leave_out_mail);
         let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
         let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
         let mut progress = self.offsite_progress(|o| &mut o.busy);

@@ -24,9 +24,19 @@ pub const MAX_URL: usize = 4096;
 /// |-----------|---------------|--------|
 /// | `page`    | [`WebLiteParams`] | [`WebLitePage`] |
 /// | `picture` | [`WebLiteParams`] | [`WebLitePicture`] |
+/// | `tree`    | [`WebLiteTreeParams`] | nothing, with one descriptor: the tree's JSON |
+///
+/// `tree` is the compositor's, for an `html` node's `docFrom`: a page asked
+/// for with `held` has its tree kept in weblited, which the compositor takes
+/// from there, so a megabyte of JSON doesn't go through the app twice.
+///
+/// `page` asked for as a stream may send one part before its answer: the top
+/// of a long page (a [`WebLitePage`] with `partial` set), ready sooner than
+/// the whole, which the answer then replaces.
 pub mod method {
     pub const PAGE: &str = "page";
     pub const PICTURE: &str = "picture";
+    pub const TREE: &str = "tree";
 }
 
 /// weblited's error codes, besides the bus's own. The message is for the person.
@@ -35,6 +45,8 @@ pub mod code {
     pub const UNREACHABLE: &str = "unreachable";
     /// It came, but it isn't something that can be shown.
     pub const UNREADABLE: &str = "unreadable";
+    /// The tree asked for isn't held (any more): the page is asked for again.
+    pub const GONE: &str = "gone";
 }
 
 /// What to fetch.
@@ -43,6 +55,18 @@ pub mod code {
 pub struct WebLiteParams {
     /// An `https:` address; an `http:` one is fetched as `https:`.
     pub url: String,
+    /// For `page`: hold the tree for the compositor (`htmlHeld`, for an `html`
+    /// node's `docFrom`) rather than giving it in the answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+}
+
+/// Which held tree the compositor wants.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WebLiteTreeParams {
+    /// A page's `htmlHeld`.
+    pub id: String,
 }
 
 /// A page, ready to show.
@@ -55,8 +79,15 @@ pub struct WebLitePage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// The page as a simple HTML tree, for an `html` node, its links and
-    /// pictures as whole addresses.
+    /// pictures as whole addresses. Null if it's held (`htmlHeld`).
+    #[serde(default)]
     pub html_tree: Value,
+    /// The tree is held in weblited under this name, if the page was asked
+    /// for with `held`: an `html` node's `docFrom` is
+    /// `{"service": "weblite", "id": …}`. The last dozen or so are held; one
+    /// that's gone is an `error` to the node, and the page is asked for again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html_held: Option<String>,
     /// The pictures it shows, in order, each once: what to ask `picture` for.
     pub pictures: Vec<String>,
     /// The pictures it carries in itself (`data:` pictures, and its SVG
@@ -64,6 +95,10 @@ pub struct WebLitePage {
     /// for about a day, as the others are.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub embedded: std::collections::BTreeMap<String, String>,
+    /// This is only the top of the page, sent ahead of the whole of it (a
+    /// stream's part): `pictures` is empty, as the whole page names them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 /// A page's picture, kept for about a day.

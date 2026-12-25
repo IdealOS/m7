@@ -55,7 +55,7 @@ use crate::texthistory::{Kind, TextHistory};
 use crate::theme;
 use crate::wm::{self, WindowManager};
 use editmenu::EditCmd;
-use readtext::{ReadClick, ReadSel, Spot, Unit};
+use readtext::{ReadSel, Spot, TextClick, Unit};
 
 mod actions;
 mod bound;
@@ -79,6 +79,7 @@ mod keys;
 mod lists;
 mod menus;
 mod objects;
+mod pie;
 mod pointer;
 mod prompts;
 mod readtext;
@@ -129,6 +130,14 @@ pub enum Call {
         hash: String,
         app: Option<String>,
         result: Result<Vec<u8>, String>,
+    },
+    /// The page tree `id` held by `service`, asked for with [`Out::FetchTree`]
+    /// for `app`: read and parsed off this thread, not yet checked.
+    Tree {
+        service: String,
+        id: String,
+        app: Option<String>,
+        result: Result<Box<simplehtml::Doc>, String>,
     },
     /// permd published a new grant table.
     Grants(GrantsResult),
@@ -253,6 +262,10 @@ pub enum Call {
     },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
+        on: bool,
+    },
+    /// The `desktop.pie_menu` setting changed.
+    PieMenu {
         on: bool,
     },
     /// The `display.sleep_after_minutes` setting changed: how long without input
@@ -454,6 +467,9 @@ pub enum Out {
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
+    /// Take the page tree `id` that `service` holds (its `tree` method), as
+    /// app `app` if given; it comes back as [`Call::Tree`].
+    FetchTree { service: String, id: String, app: Option<String> },
     /// Write a file off this thread, store it in `db`, and answer request `id` with
     /// where it is.
     Export { id: u64, job: Box<exports::Job> },
@@ -489,10 +505,54 @@ pub struct ReplacedFrame {
 /// Most bytes of decoded images kept that no image node shows. Shown ones are
 /// always kept (each is at most 4096 by 4096).
 pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
+/// How long a decoded image no node shows is kept, in case one shows it again
+/// (a window closed and opened, a list scrolled away and back). After it the
+/// pixels are dropped, and decoded again from the blob if they're wanted.
+pub const IDLE_IMAGE_KEEP: Duration = Duration::from_secs(60);
+/// How often idle images are looked for.
+const IDLE_IMAGE_SWEEP: Duration = Duration::from_secs(15);
 
 /// An html node's doc, and the pictures its size attributes fix in it, with
 /// the height per width those give (see [`crate::html::fixed_pictures`]).
 type FixedPictures = (std::sync::Arc<simplehtml::Doc>, std::sync::Arc<HashMap<String, f32>>);
+
+/// The most tinted pictures kept, and the most bytes of them: past either
+/// they're all dropped, and made again as they're drawn.
+const MOST_TINTED: usize = 256;
+const MOST_TINTED_BYTES: usize = 8 * 1024 * 1024;
+
+/// Gives a picture item its pixels, if they're decoded. One named as a
+/// tinted copy ([`crate::image::tinted_blob`]) gets that copy, made the first
+/// time and kept while the picture it's made from is the same.
+fn fill_pixels(
+    images: &HashMap<String, Cached>,
+    tinted: &mut HashMap<String, (std::sync::Arc<crate::image::Image>, std::sync::Arc<crate::image::Image>)>,
+    item: &mut crate::scene::ImageItem,
+) {
+    let Some((blob, tint)) = crate::image::tint_of(&item.blob) else {
+        if let Some(c) = images.get(&item.blob) {
+            (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
+        }
+        return;
+    };
+    let Some(from) = images.get(blob).and_then(|c| c.image.as_ref()) else { return };
+    if let Some((of, copy)) = tinted.get(&item.blob)
+        && std::sync::Arc::ptr_eq(of, from)
+    {
+        item.pixels = Some(copy.clone());
+        return;
+    }
+    let bytes: usize = tinted.values().map(|(_, copy)| copy.rgba.len()).sum();
+    if tinted.len() >= MOST_TINTED || bytes + from.rgba.len() > MOST_TINTED_BYTES {
+        tinted.clear();
+    }
+    // One too big to be an icon isn't drawn: a mask that size cuts a
+    // picture or a gradient, which a tint can't stand for.
+    if let Some(copy) = crate::image::tinted(from, tint).map(std::sync::Arc::new) {
+        tinted.insert(item.blob.clone(), (from.clone(), copy.clone()));
+        item.pixels = Some(copy);
+    }
+}
 
 /// A decoded image, and when it was last wanted, for evicting.
 struct Cached {
@@ -506,6 +566,9 @@ struct Cached {
     /// Whether the blob could be decoded bigger than `image` (a JPEG scaled
     /// down while decoding), should an image node showing it grow.
     can_grow: bool,
+    /// When no node was first seen to show it, since one last did
+    /// ([`Desktop::expire_idle_images`]).
+    idle_since: Option<Instant>,
 }
 
 impl Cached {
@@ -516,7 +579,7 @@ impl Cached {
         (w, h): (u32, u32),
         used: u64,
     ) -> Cached {
-        Cached { image, shared, used, natural: (w, h), can_grow: false }
+        Cached { image, shared, used, natural: (w, h), can_grow: false, idle_since: None }
     }
 
     /// Whether these pixels look sharp at `need` (or can't get any sharper).
@@ -598,8 +661,13 @@ enum Drag {
     },
     /// A number field held, then dragged to change it (see `scrub`).
     Scrub(Scrub),
-    /// Selecting text with the pointer.
-    Text(NodeId),
+    /// Selecting a text field's or area's text with the pointer, by `unit`, from
+    /// `origin` (the characters a double or triple click chose).
+    Text {
+        node: NodeId,
+        unit: Unit,
+        origin: (usize, usize),
+    },
     /// Selecting read-only text (a page's, a selectable label's) with the
     /// pointer, by `unit`, from `origin` (the word or paragraph a double or
     /// triple click chose). Pressed on a link (`link`) and not yet moved from
@@ -782,6 +850,8 @@ struct Menu {
     purpose: MenuFor,
     /// The submenu open beside it, if any.
     sub: Option<Submenu>,
+    /// Where everything is if it's a pie menu, rather than a list.
+    pie: Option<pie::Pie>,
 }
 
 /// A submenu's items, as (label, value).
@@ -837,6 +907,10 @@ const WIDGETS_MENU: &str = "Widgets";
 const ABOUT_ITEM: &str = "\u{0}about";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
+/// The services an html node's `docFrom` may name: those that hold pages'
+/// trees for the compositor to take with their `tree` method.
+const TREE_SERVICES: [&str; 1] = [protocol::weblite::SERVICE];
+
 fn is_blob_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -920,8 +994,8 @@ pub struct Desktop {
     /// Where Shift-Up and Shift-Down keep the caret across lines in read-only
     /// text: the node, and the x it started at.
     read_goal: Option<(NodeId, f32)>,
-    /// The last press on read-only text, for double and triple clicks.
-    read_click: Option<ReadClick>,
+    /// The last press on text, for double and triple clicks.
+    text_click: Option<TextClick>,
     /// Bound text fields following their documents, and for each, how many of
     /// its edits db hasn't answered yet, the newest change set they made, and
     /// the newest text that arrived meanwhile. Text that arrives while edits are
@@ -1040,6 +1114,10 @@ pub struct Desktop {
     captures: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
+    /// Pictures drawn all in one colour (a page's mask icons), by their
+    /// [`crate::image::tinted_blob`] names: the picture each was made from,
+    /// to make it again when that one changes, and the copy.
+    tinted: HashMap<String, (std::sync::Arc<crate::image::Image>, std::sync::Arc<crate::image::Image>)>,
     /// When shader nodes' clock (`seconds()`) started.
     shader_epoch: Instant,
     /// The time held still (see [`Desktop::hold_time`]): what the menu bar's
@@ -1054,6 +1132,10 @@ pub struct Desktop {
     /// Which apps were allowed which blobs (`None` is a system window). An image
     /// node shows its blob only once its app was.
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
+    /// The held tree (service and id) each html node's page came from, for
+    /// those given a `docFrom`; and the ones being fetched, by app.
+    html_doc_from: HashMap<NodeId, (String, String)>,
+    fetching_trees: std::collections::HashSet<(Option<String>, String, String)>,
     /// Blob fetches in flight, by who they're for.
     fetching: std::collections::HashSet<(Option<String>, String)>,
     /// Html nodes' pictures fetched only once near the view, not yet wanted:
@@ -1075,6 +1157,9 @@ pub struct Desktop {
     strip_uploads: Option<usize>,
     held: Vec<crate::decode::Ready>,
     uses: u64,
+    /// When idle images were last looked for, and whether any were waiting
+    /// out their minute then ([`Desktop::expire_idle_images`]).
+    images_swept: Option<(Instant, bool)>,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
     grants_version: i64,
@@ -1088,6 +1173,8 @@ pub struct Desktop {
     reverse_scroll: bool,
     /// How windows minimize (`appearance.minimize_effect`).
     pub minimize_effect: crate::winanim::MinimizeEffect,
+    /// The Apps menu opens as a pie menu (the `desktop.pie_menu` setting).
+    pie_menu: bool,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
     /// Which modifiers ask what of the pointer, as that profile says too.
@@ -1242,7 +1329,7 @@ impl Desktop {
             told_selection: HashMap::new(),
             finds: HashMap::new(),
             read_goal: None,
-            read_click: None,
+            text_click: None,
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),
@@ -1298,12 +1385,15 @@ impl Desktop {
             shot_places: shots::Place::default(),
             captures: false,
             images: HashMap::new(),
+            tinted: HashMap::new(),
             shader_epoch: Instant::now(),
             held_time: None,
             last_press: None,
             shader_clicks: HashMap::new(),
             shader_live: false,
             blob_ok: Default::default(),
+            html_doc_from: Default::default(),
+            fetching_trees: Default::default(),
             fetching: Default::default(),
             lazy_pictures: HashMap::new(),
             fixed_pictures: HashMap::new(),
@@ -1313,6 +1403,7 @@ impl Desktop {
             strip_uploads: None,
             held: Vec::new(),
             uses: 0,
+            images_swept: None,
             grants: HashMap::new(),
             grants_version: -1,
             prompts: Default::default(),
@@ -1328,6 +1419,7 @@ impl Desktop {
             keymap: Keymap::system(),
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
+            pie_menu: false,
             time_zone: None,
             home_place: None,
             zone_city: None,
@@ -1973,9 +2065,7 @@ impl Desktop {
         let (now, cursor) = (Instant::now(), self.seat.cursor());
         let mut live = false;
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
-            if let Some(c) = self.images.get(&item.blob) {
-                (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
-            }
+            fill_pixels(&self.images, &mut self.tinted, item);
             if let Some(spec) = item.shader.as_mut() {
                 live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
             }
@@ -1984,9 +2074,7 @@ impl Desktop {
                 && group.any_image(&|i| i.group.is_none())
             {
                 std::sync::Arc::make_mut(group).each_image(&mut |i| {
-                    if let Some(c) = self.images.get(&i.blob) {
-                        (i.pixels, i.shared) = (c.image.clone(), c.shared.clone());
-                    }
+                    fill_pixels(&self.images, &mut self.tinted, i);
                     if let Some(spec) = i.shader.as_mut() {
                         live |= self.fill_shader(std::sync::Arc::make_mut(spec), i.rect, cursor, now);
                     }
@@ -2000,9 +2088,7 @@ impl Desktop {
             if part.picture.iter().any(|l| !l.images.is_empty()) {
                 for item in std::sync::Arc::make_mut(&mut part.picture).iter_mut().flat_map(|l| &mut l.images)
                 {
-                    if let Some(c) = self.images.get(&item.blob) {
-                        (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
-                    }
+                    fill_pixels(&self.images, &mut self.tinted, item);
                 }
             }
         }
@@ -2232,6 +2318,9 @@ impl Desktop {
                     }
                 };
                 let (labels, values, subs) = launcher_items(&docs);
+                if self.pie_menu && self.open_pie(&labels, &values, &subs, rect, at) {
+                    return;
+                }
                 self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher { at });
             }
             (Pending::About { window, app }, result) => {

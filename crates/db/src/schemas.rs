@@ -30,7 +30,9 @@ const FILES: &[(&str, &str)] = &[
     ("App", include_str!("../../../schemas/App.json")),
     ("Bookmark", include_str!("../../../schemas/Bookmark.json")),
     ("Calendar", include_str!("../../../schemas/Calendar.json")),
+    ("ChatAccount", include_str!("../../../schemas/ChatAccount.json")),
     ("Contact", include_str!("../../../schemas/Contact.json")),
+    ("Conversation", include_str!("../../../schemas/Conversation.json")),
     ("Document", include_str!("../../../schemas/Document.json")),
     ("DocumentOcr", include_str!("../../../schemas/DocumentOcr.json")),
     ("DocumentText", include_str!("../../../schemas/DocumentText.json")),
@@ -112,9 +114,18 @@ pub fn get(doc_type: &str) -> Option<&'static Schema> {
     all().get(doc_type)
 }
 
+/// The text fields of the to-do apps' types, which have no system schema.
+const TODO_TEXTS: [(&str, &[&str]); 3] =
+    [("Todo", &["title", "notes"]), ("Project", &["title", "notes"]), ("Area", &["title"])];
+
 /// The fields of `doc_type` that are always collaborative text.
 pub fn text_fields(doc_type: &str) -> &'static [String] {
-    get(doc_type).map_or(&[], |s| &s.text)
+    static TODO: OnceLock<BTreeMap<&str, Vec<String>>> = OnceLock::new();
+    let todo = || TODO_TEXTS.iter().map(|(t, fields)| (*t, fields.iter().map(|f| f.to_string()).collect()));
+    match get(doc_type) {
+        Some(s) => &s.text,
+        None => TODO.get_or_init(|| todo().collect()).get(doc_type).map_or(&[], Vec::as_slice),
+    }
 }
 
 /// Parse and check one schema file.

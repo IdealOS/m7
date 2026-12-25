@@ -27,10 +27,12 @@
 
 import style from "./style.css";
 import { button, db, each, effect, findAction, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textControl, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
-import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
+import { convertNotes } from "./convert.ts";
+import { formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { remoteOpener } from "./remote.ts";
 import { SERVERS_SETTINGS } from "./remote-text.ts";
+import { allTags, tagsOf } from "./tags.ts";
 import { parseSaved, routeOpen, SAVED_WINDOWS, type SavedWindow } from "./windows.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
@@ -163,6 +165,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     const [focusMode, setFocusMode] = signal(false);
 
     const visible = memo(() => shown(docs(), { found: found(), format: format(), tag: tag() }));
+    const someTagged = memo(() => visible().some((d) => tagsOf(d).length > 0));
     const current = () => docs().find((d) => d.id === selected());
     const fail = (e: Error) => setProblem(e.message);
     // Settings, open at its Servers section, where servers are added and
@@ -212,10 +215,10 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     );
   });
 
-  // A new document, in the format being shown if one is: in this window if it
-  // shows none, else in a new one.
+  // A new document, in the format being shown if one is, else Markdown: in this
+  // window if it shows none, else in a new one.
   const create = async () => {
-    const d = await db.put(TYPE, { title: "", body: "", format: format() ?? "plain", tags: [] });
+    const d = await db.put(TYPE, { title: "", body: "", format: format() ?? "markdown", tags: [] });
     if (selected() === null) {
       touched = true;
       show(d.id);
@@ -292,13 +295,25 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
         visible,
         (d) => d.id,
         (d) =>
-          button({
-            label: () => titleOf(d()),
-            w: "fill",
-            class: () => (selected() === d().id ? "primary" : ""),
-            // Mod-click: in a window of its own.
-            onClick: (e) => (e.mod ? void openDocument(d().id).catch(fail) : pick(d().id)),
-          }),
+          hstack(
+            { gap: 8, align: "center" },
+            button({
+              label: () => titleOf(d()),
+              grow: 1,
+              class: () => (selected() === d().id ? "primary" : ""),
+              // Mod-click: in a window of its own.
+              onClick: (e) => (e.mod ? void openDocument(d().id).catch(fail) : pick(d().id)),
+            }),
+            label({
+              text: () => tagsOf(d()).map((t) => `#${t}`).join(" "),
+              size: 12,
+              color: "$muted",
+              truncate: true,
+              // A column of its own, there while any document shown has tags.
+              w: 100,
+              hidden: () => !someTagged(),
+            }),
+          ),
         { gap: 2 },
       ),
       label({
@@ -407,3 +422,11 @@ opens.onOpen(
     if (error) console.error("Editor stopped hearing of documents:", error.message);
   },
 );
+
+// Once the windows have settled: the notes there were before notes were Markdown.
+setTimeout(() => {
+  convertNotes(db).then(
+    (n) => n > 0 && console.log(`Editor made ${n} plain-text notes Markdown.`),
+    (e: Error) => console.error("Editor couldn't make every plain-text note Markdown; it goes on next time:", e.message),
+  );
+}, SETTLING_MS);

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bus_client::{CallError, Client, Incoming, Stream};
 use computer_link::client::{Listener, Speaker, connect};
-use computer_link::{Identity, Peer, Reply, Request};
+use computer_link::{Identity, Peer, Reply, Request, messages};
 use computersd::Config;
 use protocol::bus::Sender;
 use protocol::computers::{ComputersStatus, SERVICE};
@@ -221,7 +221,7 @@ fn a_computer_of_the_vault_controls_this_one_once_allowed() {
         m.speaker.send(&Request::Input { events: moved.clone() }).unwrap();
         assert_eq!(soon!(m.said.recv()), Some(Reply::Waiting));
         let s = until(&mut watch, |s| !s.computers.is_empty()).await;
-        assert_eq!((s.computers[0].name.as_str(), s.computers[0].allowed), ("Mac", false));
+        assert_eq!((s.computers[0].name.as_str(), s.computers[0].control), ("Mac", Some(false)));
         assert_eq!(s.computers[0].key, mac.key());
         assert!(seen.try_recv().is_err());
 
@@ -293,6 +293,140 @@ fn a_computer_of_the_vault_controls_this_one_once_allowed() {
         assert!(matches!(soon!(m.said.recv()), Some(Reply::Ended { .. })));
         while tokio::net::TcpStream::connect(listen).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    });
+}
+
+/// The next thing chatd-imessage or the computers say that matters here.
+async fn hear(listener: &std::sync::Arc<std::sync::Mutex<Listener>>) -> std::io::Result<messages::Reply> {
+    let l = listener.clone();
+    let next = tokio::task::spawn_blocking(move || {
+        let mut l = l.lock().unwrap();
+        loop {
+            match l.hear_messages() {
+                Ok(messages::Reply::Pong) => {}
+                other => return other,
+            }
+        }
+    });
+    soon!(next).unwrap()
+}
+
+#[test]
+fn a_mac_shows_its_messages_once_allowed() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    tokio::task::LocalSet::new().block_on(&rt, async {
+        let dir = std::env::temp_dir().join(format!("computersd-messages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus.sock");
+        tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+        stand_in(&socket, Rc::new(RefCell::new(true))).await;
+        let db = dir.join("idealos.db");
+        let store = db::Store::open(&db).unwrap();
+        tokio::spawn(dbd::serve(bus(&socket, "db").await, store, dbd::Config::beside(&db)));
+        tokio::task::spawn_local(chatd_imessage::serve(bus(&socket, "chat").await));
+        let listen = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let config = Config { state_dir: dir.clone(), listen, name: "Kitchen".into(), offer: false };
+        tokio::task::spawn_local(computersd::serve(bus(&socket, SERVICE).await, config));
+        let c = Client::connect(&socket).await.unwrap();
+        let count = async |t: &str| {
+            let v = c.request("db", "query", json!({"type": t})).await.unwrap();
+            v["docs"].as_array().unwrap().len()
+        };
+
+        let mut watch = c.request_stream(SERVICE, "watch", Value::Null).await.unwrap();
+        c.request(SERVICE, "set", json!({"messages": true})).await.unwrap();
+        until(&mut watch, |s| s.messages && !s.on).await;
+        while tokio::net::TcpStream::connect(listen).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mac = Identity::generate();
+        let hex = mac.to_hex();
+        let meet = async |version: u32| {
+            let me = Identity::from_hex(&hex).unwrap();
+            let (speaker, listener, _) =
+                tokio::task::spawn_blocking(move || connect(listen, &me, &VAULT, "Mac"))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            speaker.send(&Request::Messages { version }).unwrap();
+            let s = speaker.clone();
+            std::thread::spawn(move || {
+                while s.send(&messages::Request::Ping).is_ok() {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            });
+            (speaker, std::sync::Arc::new(std::sync::Mutex::new(listener)))
+        };
+
+        // One from later is told what's known here.
+        let (_, l) = meet(messages::VERSION + 1).await;
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Unsupported { version: messages::VERSION });
+
+        let (mac_says, l) = meet(messages::VERSION).await;
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Waiting);
+        let s = until(&mut watch, |s| !s.computers.is_empty() && s.computers[0].sharing).await;
+        assert_eq!((s.computers[0].control, s.computers[0].messages), (None, Some(false)));
+        // It asked for nothing else, so nothing else can be allowed.
+        assert_eq!(code(c.request(SERVICE, "allow", json!({"key": mac.key()})).await), "not_found");
+        let params = json!({"key": mac.key(), "permission": "messages"});
+        c.request(SERVICE, "allow", params.clone()).await.unwrap();
+        let messages::Reply::Ready { store } = hear(&l).await.unwrap() else { panic!("it's allowed") };
+
+        let batch = |number, text: &str| messages::Request::Batch {
+            number,
+            shared: Some(vec!["c".into()]),
+            changes: vec![
+                messages::Change::Conversation(messages::Conversation {
+                    id: "c".into(),
+                    ..Default::default()
+                }),
+                messages::Change::Message(messages::Message {
+                    id: "m".into(),
+                    conversation: "c".into(),
+                    sent: s.computers[0].seen,
+                    text: text.into(),
+                    ..Default::default()
+                }),
+            ],
+        };
+        mac_says.send(&batch(7, "Hello")).unwrap();
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Stored { number: 7 });
+        assert_eq!(count("Message").await, 1, "it's there once that's said");
+
+        // It may not control this computer, by that connection or another.
+        let mut m = Mac::connect(listen, &hex, VAULT, false).await.unwrap();
+        m.speaker.send(&Request::Start).unwrap();
+        assert!(matches!(soon!(m.said.recv()), Some(Reply::Ended { .. })));
+
+        // Another connection goes to the same store.
+        mac_says.close();
+        until(&mut watch, |s| !s.computers[0].sharing).await;
+        let (mac_says, l) = meet(messages::VERSION).await;
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone() });
+        mac_says.send(&batch(1, "Hello again")).unwrap();
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Stored { number: 1 });
+        assert_eq!(count("Message").await, 1);
+
+        // Taken back, it's cut off, and what it sent is gone.
+        c.request(SERVICE, "remove", params.clone()).await.unwrap();
+        assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ended { .. }));
+        while count("ChatAccount").await + count("Conversation").await + count("Message").await > 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        // Turned off, it goes too, and the Mac may come back later without being asked for.
+        let (_, l) = meet(messages::VERSION).await;
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Waiting);
+        c.request(SERVICE, "allow", params).await.unwrap();
+        assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ready { store: s } if s != store));
+        assert_eq!(count("ChatAccount").await, 1);
+        c.request(SERVICE, "set", json!({"messages": false})).await.unwrap();
+        assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ended { .. }));
+        while count("ChatAccount").await > 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         std::fs::remove_dir_all(&dir).unwrap();
     });

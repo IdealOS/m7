@@ -160,6 +160,10 @@ impl Desktop {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
                 self.set_candy_cane(on);
             }
+            Call::PieMenu { on } => {
+                log::info!("desktop: the Apps menu is a {}", if on { "pie" } else { "list" });
+                self.pie_menu = on;
+            }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
                 if self.terms.remove(&node).is_some() && self.scene.node(node).is_some() {
@@ -200,6 +204,7 @@ impl Desktop {
                 self.blob_loaded(hash, app, result);
                 self.start_exports();
             }
+            Call::Tree { service, id, app, result } => self.html_tree_arrived(service, id, app, result),
             Call::Request { id, from, method, params, stream } => {
                 self.request_in(id, from, &method, params, stream)
             }
@@ -252,7 +257,7 @@ impl Desktop {
             Drag::Slider(n)
             | Drag::Track { node: n, .. }
             | Drag::Scrub(Scrub { node: n, .. })
-            | Drag::Text(n)
+            | Drag::Text { node: n, .. }
             | Drag::Split(n)
             | Drag::Scroll { node: n, .. },
         ) = &self.drag

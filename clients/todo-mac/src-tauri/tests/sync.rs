@@ -115,6 +115,34 @@ fn it_keeps_only_todo_documents_and_refuses_damaged_keys() {
 }
 
 #[test]
+fn a_todos_notes_edited_on_both_sides_keep_both_edits() {
+    let dir = temp("todo-notes");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["Todo"]);
+    let id = pi.store.create("Todo", &obj(json!({"title": "Shop", "notes": "milk\n"})), "test").unwrap().id;
+    pi.sync();
+    mac.sync().unwrap();
+    let notes = |mac: &Core| mac.docs().unwrap()[0].data["notes"].clone();
+
+    // Apart.
+    pi.store.splice(&id, "notes", 0, 0, "oats\n", "test").unwrap();
+    mac.update(&id, &obj(json!({"notes": "milk\neggs\n"}))).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    assert_eq!(notes(&mac), "oats\nmilk\neggs\n");
+    assert_eq!(pi.todos()[0].data["notes"], notes(&mac));
+
+    // The Pi's edit arrives while the field is being typed in on the Mac.
+    pi.store.splice(&id, "notes", 0, 5, "", "test").unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    let base = [("notes".to_owned(), "oats\nmilk\neggs\n".to_owned())].into();
+    let typed = obj(json!({"notes": "oats\nmilk\neggs\ntea\n"}));
+    assert_eq!(mac.update_typed(&id, &typed, &base).unwrap().data["notes"], "milk\neggs\ntea\n");
+}
+
+#[test]
 fn a_note_edited_on_both_sides_while_apart_keeps_both_edits() {
     let dir = temp("notes");
     let server = BackupServer::start(dir.0.join("server"));
@@ -147,6 +175,27 @@ fn a_note_edited_on_both_sides_while_apart_keeps_both_edits() {
     mac.sync().unwrap();
     pi.sync();
     assert!(pi.store.query(&Query::all("TextDocument")).unwrap().is_empty());
+}
+
+#[test]
+fn a_link_added_or_removed_on_the_mac_is_in_the_notes_list_on_the_device() {
+    let dir = temp("links");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let other = pi.store.create("TextDocument", &obj(json!({"title": "Plan"})), "test").unwrap().id;
+    let made = mac.create("TextDocument", &obj(json!({"title": "Trip", "body": "See "}))).unwrap();
+    let link = format!("[the plan](doc:{other})");
+    splice(&mac, (&made.id, "body"), "See ", (4, 0), &link).unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&made.id).unwrap().data["links"], json!([{ "$link": other }]));
+    assert_eq!(pi.store.links(&other).unwrap().1[0].id, made.id, "the plan shows a backlink");
+
+    splice(&mac, (&made.id, "body"), &format!("See {link}"), (4, link.len()), "").unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    assert_eq!(pi.store.get(&made.id).unwrap().data["links"], json!([]));
+    assert!(pi.store.links(&other).unwrap().1.is_empty());
 }
 
 #[test]
@@ -227,6 +276,26 @@ fn a_file_from_a_server_is_not_a_note() {
     assert_eq!(mac.sync().unwrap().changed, 1);
     assert!(mac.notes().unwrap().is_empty());
     assert!(splice(&mac, (&id, "body"), "127.0.0.1", (0, 0), "x").is_err());
+    assert!(mac.update(&id, &obj(json!({"tags": ["a"]}))).is_err());
+}
+
+#[test]
+fn tags_changed_on_both_sides_while_apart_are_all_changed() {
+    let dir = temp("tags");
+    let server = BackupServer::start(dir.0.join("server"));
+    let (mut pi, mac) = joined(&dir, &server, &["TextDocument"]);
+    let note = obj(json!({"title": "Trip", "body": "", "tags": ["home", "travel"]}));
+    let id = pi.store.create("TextDocument", &note, "test").unwrap().id;
+    pi.sync();
+    mac.sync().unwrap();
+
+    mac.update(&id, &obj(json!({"tags": ["home", "travel", "lisbon"]}))).unwrap();
+    pi.store.update(&id, &obj(json!({"tags": ["travel"]})), "test").unwrap();
+    mac.sync().unwrap();
+    pi.sync();
+    mac.sync().unwrap();
+    assert_eq!(pi.store.get(&id).unwrap().data["tags"], json!(["travel", "lisbon"]));
+    assert_eq!(mac.notes().unwrap()[0].data["tags"], json!(["travel", "lisbon"]));
 }
 
 #[test]
@@ -238,8 +307,13 @@ fn only_a_notes_title_and_body_are_edited_as_text() {
     assert!(splice(&mac, (&note, "format"), "", (0, 0), "x").is_err());
     assert!(splice(&mac, (&todo, "title"), "Milk", (0, 0), "x").is_err());
     assert!(splice(&mac, (&note, "body"), "", (1, 0), "x").is_err(), "past the end");
-    // Setting a note's text whole isn't offered.
-    assert!(mac.update(&note, &obj(json!({"body": "x"}))).is_err());
+    // Setting a note's text whole isn't offered, nor what the Editor keeps with it.
+    for patch in [json!({"body": "x"}), json!({"title": "x"}), json!({"tags": ["a"], "pins": {}})] {
+        assert!(mac.update(&note, &obj(patch)).is_err());
+    }
+    assert!(mac.update(&note, &obj(json!({"format": "rtf"}))).is_err(), "not a format there is");
+    let done = mac.update(&note, &obj(json!({"tags": ["a"], "format": "markdown"}))).unwrap();
+    assert_eq!(done.data, obj(json!({"title": "", "body": "", "tags": ["a"], "format": "markdown"})));
     // Notes stay out of the to-dos.
     assert!(mac.docs().unwrap().iter().all(|d| d.doc_type == "Todo"));
 }

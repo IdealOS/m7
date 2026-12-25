@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { allTags, formatNamed, formatOf, isCode, nextAfter, parseTags, shown, syntaxOf, tagsOf, titleOf } from "../src/library.ts";
+import { formatNamed, formatOf, isCode, nextAfter, shown, syntaxOf, titleOf } from "../src/library.ts";
+import { allTags, parseTags, retagged, tagsOf } from "../src/tags.ts";
 
 const doc = (id: string, data: Record<string, unknown> = {}): Doc => ({ id, type: "TextDocument", created: 1, updated: 1, data });
 
@@ -24,7 +25,7 @@ test("documents without a title, format or tags get sensible ones", () => {
   assert.equal(syntaxOf("xml"), null);
   assert.equal(isCode("xml"), true);
   assert.deepEqual([isCode("plain"), isCode("markdown"), isCode("go")], [false, false, true]);
-  assert.deepEqual(tagsOf(doc("a", { tags: ["x", 3, "", "y"] })), ["x", "y"]);
+  assert.deepEqual(tagsOf(doc("a", { tags: ["x", 3, "", "y", "x"] })), ["x", "y"]);
   assert.deepEqual(tagsOf(doc("a", { tags: "x" })), []);
   assert.equal(formatNamed("Markdown"), "markdown");
   assert.equal(formatNamed("Any format"), undefined);
@@ -34,6 +35,14 @@ test("typed tags are trimmed, without blanks or repeats; the list's tags are sor
   assert.deepEqual(parseTags(" draft, letters,,draft , "), ["draft", "letters"]);
   assert.deepEqual(parseTags(""), []);
   assert.deepEqual(allTags([doc("a", { tags: ["b", "a"] }), doc("b", { tags: ["c", "a"] })]), ["a", "b", "c"]);
+});
+
+test("changing the tags leaves a tag that synced in meanwhile", () => {
+  assert.deepEqual(retagged(["a", "b"], ["a", "b"], ["b", "a", "c"]), ["b", "a", "c"]);
+  assert.deepEqual(retagged(["a", "b", "theirs"], ["a", "b"], ["b", "mine"]), ["b", "theirs", "mine"]);
+  // Gone on the other device, and added on both.
+  assert.deepEqual(retagged(["b"], ["a", "b"], ["a", "b", "c"]), ["b", "c"]);
+  assert.deepEqual(retagged(["a", "c"], ["a"], ["a", "c"]), ["a", "c"]);
 });
 
 test("search results, format and tag all narrow the list, which keeps its order", () => {

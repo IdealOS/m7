@@ -20,6 +20,8 @@
 //! socket, so each end does its own waiting.
 
 pub mod client;
+pub mod messages;
+pub mod relay;
 
 use protocol::scene::{ControlEvent, ControlState};
 use serde::de::DeserializeOwned;
@@ -88,6 +90,9 @@ pub enum Request {
     Stop,
     /// Still here.
     Ping,
+    /// This connection is to show the computer's messages here, not for its mouse. It
+    /// must come first, and from there on both ends speak [`messages`].
+    Messages { version: u32 },
 }
 
 /// What the controlled computer says.

@@ -36,6 +36,7 @@ the compositor checks separately (simplehtml's CONTRIBUTING.md).
 | prop | what it is |
 | --- | --- |
 | `doc` | The page's tree, from the worker. `null` shows nothing. |
+| `docFrom` | In place of `doc`: `{service, id}` names a tree a service holds for the compositor, which takes it with the service's `tree` method (a descriptor of its JSON) and checks it as it does a `doc`. Only `weblite` holds trees (`page` asked for with `held`). A long page's tree is a megabyte and more, and this way it doesn't pass through the app. The page shown stays until the new one comes; if the service doesn't hold it any more, the node's `onError` hears. |
 | `firstParty` | The page comes with the app (help, the app store), so it may use what first-party pages may. Never for mail, feeds or anything else from outside. |
 | `webPage` | The page is a website's, shown as a page of its own (Web Lite), so it's laid out with flexbox, grid and positioning. It gets nothing else that first-party pages do, and wins over `firstParty`. |
 | `source` | Where it came from (`mail 1234`), named in the log if the page can't be laid out. |

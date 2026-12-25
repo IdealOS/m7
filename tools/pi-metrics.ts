@@ -13,6 +13,16 @@
 //                  quad shader's threads and instructions (tools/shader-stats.ts).
 //   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
 //                  load, scrolling and memory (the live sites change daily, so not them).
+//   latency.txt    tools/pi-latency's report: bus round trips, database waits, the
+//                  store's writes, and input to screen for moving and resizing a
+//                  window and for a wheel step after a pause.
+//   scroll-bench.md  tools/pi-bench scroll-bench's reports, plain and --late-rows: a
+//                  wheel step with what scrolls on a display plane, and the frames a
+//                  list's rows cost out of sight.
+//   slow-frames.txt  a line "since TIME" (when the last night ended), then the
+//                  compositor's slow-frame lines: how many since, and the worst.
+//   weblite.txt    tools/pi-weblite's report: Web Lite's processes with a fixed page
+//                  open, how much the compositor grew for it, and how long it took.
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
 //                  process: memory in use, and each service's and app's resident set.
 //
@@ -149,7 +159,7 @@ export function memory(text: string): Metrics {
   }
   // Ours only: the services session runs, the compositor and the apps. Kernel
   // threads have no resident set and so never show up.
-  const ours = /^(app\..+|session|compositor|busd|dbd|permd|secretsd|passwordsd|ptyd|netd|btd|sysmond|backupd|importd|import-reader|pdfd|pdf-worker|printd|page-worker|videod|audiod|maild|html-worker|jellyfind|feedd|feed-worker|weatherd|weblited|weblite-worker|speechd|modeld|ocr-worker|sherpa-onnx-offline|synthd|schedd|remoted|remote-helper|computersd|sociald|net-fetch|devd|browser-host)$/;
+  const ours = /^(app\..+|session|compositor|busd|dbd|permd|secretsd|passwordsd|ptyd|netd|btd|sysmond|backupd|importd|import-reader|pdfd|pdf-worker|printd|page-worker|videod|audiod|maild|html-worker|jellyfind|feedd|feed-worker|weatherd|weblited|weblite-worker|speechd|modeld|ocr-worker|sherpa-onnx-offline|synthd|schedd|remoted|remote-helper|computersd|chatd-imessage|sociald|net-fetch|devd|browser-host)$/;
   let sum = 0;
   for (const [name, v] of rss) {
     if (!ours.test(name)) continue;
@@ -213,6 +223,122 @@ export function quadShaders(text: string): Metrics {
   return m;
 }
 
+const numbers = (text: string, line: RegExp): number[] => [...text.matchAll(line)].map((m) => Number(m[1])).filter(Number.isFinite);
+/** The `p`th quantile (0 to 1) by nearest rank, as the compositor's lines count it. */
+const quantile = (xs: number[], p: number): number => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(p * xs.length) - 1)];
+
+/**
+ * How long after each wheel step the screen showed it, in ms, from the kernel's trace:
+ * from input-bench's mark to the next flip. A step with no flip within a quarter of a
+ * second scrolled nothing, so isn't counted.
+ */
+export function stepsToScreen(trace: string): number[] {
+  const out: number[] = [];
+  let sent: number | undefined;
+  for (const m of trace.matchAll(/\s(\d+\.\d+): (.*)$/gm)) {
+    const at = Number(m[1]) * 1000;
+    if (m[2].includes("input-bench: scroll")) sent = at;
+    else if (sent !== undefined && m[2].startsWith("drm_vblank_event_delivered")) {
+      if (at - sent <= 250) out.push(at - sent);
+      sent = undefined;
+    }
+  }
+  return out;
+}
+
+/** tools/pi-latency's report. A part that's missing or failed adds nothing. */
+export function latency(text: string): Metrics {
+  const m: Metrics = {};
+  for (const [size, name] of [["64", "64b"], ["32768", "32k"]]) {
+    const rtt = new RegExp(`^BENCH size=${size} rtt_p50_us=([\\d.]+) rtt_p99_us=([\\d.]+)`, "m").exec(text);
+    if (rtt) {
+      m[`pi.bus.rtt_${name}_ms`] = round(Number(rtt[1]) / 1000, 3);
+      m[`pi.bus.rtt_${name}_p99_ms`] = round(Number(rtt[2]) / 1000, 3);
+    }
+  }
+  const behind = numbers(text, /^TIME behind_usage ([\d.]+)$/gm);
+  if (behind.length) m["pi.db.behind_usage_worst_ms"] = round(Math.max(...behind));
+  const newest = numbers(text, /^TIME newest50 ([\d.]+)$/gm);
+  if (newest.length) m["pi.db.newest50_ms"] = round(median(newest));
+  const fields = numbers(text, /^TIME newest50_fields ([\d.]+)$/gm);
+  if (fields.length) m["pi.db.newest50_fields_ms"] = round(median(fields));
+  const [bytes] = numbers(text, /^BYTES newest50 (\d+)$/gm);
+  if (bytes !== undefined) m["pi.db.newest50_bytes"] = bytes;
+  const [peak] = numbers(text, /^KIB email200_peak (\d+)$/gm);
+  if (peak !== undefined) m["pi.db.email200_peak_kib"] = peak;
+  // store-bench's table: | operation | count | p50 | p99 | ...
+  for (const [row, name] of [["Create", "create"], ["Update (", "update"]]) {
+    const line = text.split("\n").find((l) => l.startsWith(`| ${row}`));
+    const [p50, p99] = (line?.split("|").slice(3, 5) ?? []).map((c) => /^\s*([\d.]+)\s*(µs|ms|s)?\s*$/.exec(c)).map((c) => (c ? Number(c[1]) * (c[2] === "µs" ? 1e-3 : c[2] === "s" ? 1e3 : 1) : NaN));
+    if (Number.isFinite(p50) && Number.isFinite(p99)) {
+      m[`pi.store.${name}_ms`] = round(p50);
+      m[`pi.store.${name}_p99_ms`] = round(p99);
+    }
+  }
+  for (const what of ["move", "resize"]) {
+    const drags = [...text.matchAll(new RegExp(`drag \\(${what}\\): .*input to screen p50 ([\\d.]+) p99 ([\\d.]+) ms`, "g"))];
+    if (!drags.length) continue;
+    m[`pi.input.${what}_ms`] = round(median(drags.map((d) => Number(d[1]))));
+    m[`pi.input.${what}_p99_ms`] = round(median(drags.map((d) => Number(d[2]))));
+  }
+  const steps = stepsToScreen(text);
+  if (steps.length >= 5) {
+    m["pi.input.scroll_after_pause_ms"] = round(median(steps));
+    m["pi.input.scroll_after_pause_p90_ms"] = round(quantile(steps, 0.9));
+  }
+  return m;
+}
+
+/** scroll-bench's "plane" rows, "scene plane mean p90 worst …", the median over the
+ * runs without --late-rows, and with it the mean of the frames for a list's rows out of sight. */
+export function scrollBench(text: string): Metrics {
+  const m: Metrics = {};
+  for (const scene of ["tiles", "list", "page"]) {
+    const rows = [...text.matchAll(new RegExp(`^${scene}\\s+plane\\s+([\\d.]+)\\s+([\\d.]+)\\s(?!.*\\n\\s+[\\d.]+ mean of)`, "gm"))];
+    if (!rows.length) continue;
+    m[`pi.scroll.${scene}.step_ms`] = round(median(rows.map((r) => Number(r[1]))));
+    m[`pi.scroll.${scene}.step_p90_ms`] = round(median(rows.map((r) => Number(r[2]))));
+  }
+  const late = numbers(text, /^list\s+plane\s.*\n\s+([\d.]+) mean of \d+ frames for rows out of sight/gm);
+  if (late.length) m["pi.scroll.list.late_rows_ms"] = round(median(late));
+  return m;
+}
+
+/** tools/pi-weblite's report: what Web Lite holds with its test page open. A
+ * run that failed part way (no network, say) adds nothing: half its numbers
+ * would read as a drop. */
+export function webLite(text: string): Metrics {
+  const kib = new Map([...text.matchAll(/^KIB (\w+) (\d+)$/gm)].map((l) => [l[1], Number(l[2])]));
+  const [app, weblited, worker, compositor, before] = ["app", "weblited", "worker", "compositor", "compositor_before"].map((k) => kib.get(k));
+  if (app === undefined || weblited === undefined || worker === undefined || compositor === undefined || before === undefined) return {};
+  // No app process means the page was never shown.
+  if (app === 0) return {};
+  // The compositor's share: the laid-out page and its pictures' textures. It
+  // can come out below zero if something else gave memory back meanwhile.
+  const grew = Math.max(0, compositor - before);
+  const m: Metrics = {
+    "pi.weblite.app_kib": app,
+    "pi.weblite.weblited_kib": weblited,
+    "pi.weblite.worker_kib": worker,
+    "pi.weblite.compositor_grew_kib": grew,
+    "pi.weblite.total_kib": app + weblited + worker + grew,
+  };
+  // What stays once the window is closed: memory not given back.
+  const closed = kib.get("compositor_closed");
+  if (closed !== undefined) m["pi.weblite.compositor_kept_kib"] = Math.max(0, closed - before);
+  const [shown] = numbers(text, /^S shown (\d+)$/gm);
+  if (shown !== undefined) m["pi.weblite.shown_s"] = shown;
+  return m;
+}
+
+/** The slow frames since the last night: how many, and the longest. */
+export function slowFrames(text: string): Metrics {
+  const since = /^since (\S+)$/m.exec(text)?.[1];
+  if (!since) return {};
+  const slow = [...text.matchAll(/\[(\d{4}-\S+Z) .*slow frame, (\d+) ms/g)].filter((l) => l[1] > since).map((l) => Number(l[2]));
+  return { "pi.used.slow_frames": slow.length, "pi.used.slow_frame_worst_ms": Math.max(0, ...slow) };
+}
+
 export function collect(dir: string): Metrics {
   const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
   return {
@@ -220,6 +346,10 @@ export function collect(dir: string): Metrics {
     ...htmlBench(read("html-bench.md")),
     ...quadShaders(read("html-bench.md")),
     ...servoBench(read("servo-bench.md")),
+    ...latency(read("latency.txt")),
+    ...scrollBench(read("scroll-bench.md")),
+    ...slowFrames(read("slow-frames.txt")),
+    ...webLite(read("weblite.txt")),
     ...memory(read("memory.txt")),
   };
 }
