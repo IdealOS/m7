@@ -43,15 +43,16 @@ use protocol::BusError;
 use protocol::bus::{MAX_FRAME_BYTES, Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, BodiesParams, BodiesResult, CacheBlobParams,
-    CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult, CreateParams,
-    DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, EraseParams, EraseResult, FieldChangeInfo, FindParams,
-    FindResult, GoBackParams, GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult,
-    MAX_BLOB_BYTES, MAX_ERASE, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult,
-    PinParams, Query, RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams,
-    SearchResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
-    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
-    TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
-    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, code, method,
+    CacheUsageResult, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult, CompactResult,
+    CreateAllParams, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams,
+    EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
+    HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_CREATE, MAX_ERASE, MAX_MISSING_BLOBS,
+    MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestorePointInfo,
+    RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult, SpliceParams,
+    StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
+    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
+    TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
+    VacuumResult, VersionInfo, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -318,7 +319,8 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         | method::SET_SYNC_TYPES
         | method::SYNC_OUTGOING
         | method::SYNC_SENT
-        | method::SYNC_IMPORT => Err(denied(format!("only system services may {method}"))),
+        | method::SYNC_IMPORT
+        | method::CREATE_ALL => Err(denied(format!("only system services may {method}"))),
         other => Err(error(bus_code::BAD_REQUEST, format!("db has no method {other:?}"))),
     }
 }
@@ -389,6 +391,13 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
         method::CREATE => {
             let p: CreateParams = parse(params)?;
             reply(store.create_in(&p.doc_type, &p.data, origin, p.change_set))
+        }
+        method::CREATE_ALL => {
+            let p: CreateAllParams = parse(params)?;
+            if p.docs.len() > MAX_CREATE {
+                return Err(error(bus_code::BAD_REQUEST, format!("at most {MAX_CREATE} documents at once")));
+            }
+            reply(store.create_all(&p.doc_type, &p.docs, origin).map(|docs| DocsResult { docs }))
         }
         method::GET => reply(store.get(&parse::<IdParams>(params)?.id)),
         method::SQL => {

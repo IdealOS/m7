@@ -56,6 +56,7 @@ pub const SERVICE: &str = "db";
 /// | method   | params           | result         |
 /// |----------|------------------|----------------|
 /// | `create` | [`CreateParams`] | [`Doc`]        |
+/// | `create_all` | [`CreateAllParams`] | [`DocsResult`], in the same order |
 /// | `get`    | [`IdParams`]     | [`Doc`]        |
 /// | `update` | [`UpdateParams`] | [`Doc`]        |
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
@@ -107,6 +108,9 @@ pub const SERVICE: &str = "db";
 /// for. `missing_blobs` says which of some hashes aren't stored any more, so an
 /// app can tell a picture was let go and ask for it again.
 ///
+/// `create_all` is for system services that bring in a lot: it writes far less to the disk
+/// than a `create` for each.
+///
 /// `delete` keeps a document's history, so it can be undone, and with it the
 /// blobs it uses. `erase` can't be undone: the documents go, live or already
 /// deleted, with every version, their copies in this device's restore points, and
@@ -146,6 +150,7 @@ pub const SERVICE: &str = "db";
 /// the caller cancels it or disconnects.
 pub mod method {
     pub const CREATE: &str = "create";
+    pub const CREATE_ALL: &str = "create_all";
     pub const GET: &str = "get";
     pub const UPDATE: &str = "update";
     pub const DELETE: &str = "delete";
@@ -216,6 +221,20 @@ pub mod code {
     /// write lock (an index being built after dbd started, say). Reads still
     /// work, and the same write will work later.
     pub const BUSY: &str = "busy";
+}
+
+/// The most documents one `create_all` makes.
+pub const MAX_CREATE: usize = 200;
+
+/// Params of `create_all`: a document of type `type` for each of `docs`, at most
+/// [`MAX_CREATE`]. All of them are made, in one change set, or none if one can't be.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CreateAllParams {
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// What each holds.
+    pub docs: Vec<Map<String, Value>>,
 }
 
 /// Params of `create`.

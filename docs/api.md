@@ -56,6 +56,7 @@ lives in blobs, named by their SHA-256.
 | method | params | result |
 | --- | --- | --- |
 | `create` | `{type, data, change_set?}` | the new document; with `change_set`, it joins that change set (one the caller made, not undone), so they undo together |
+| `create_all` | `{type, docs}` | `{docs}`: a document for each of `docs` (at most 200), in one change set, or none if one can't be made. For system services that bring in a lot, as it writes far less than a `create` for each |
 | `get` | `{id}` | the document |
 | `update` | `{id, patch}` (a JSON merge patch) | the document |
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |

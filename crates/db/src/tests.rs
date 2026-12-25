@@ -63,6 +63,30 @@ fn creations_can_join_a_change_set_and_undo_together() {
 }
 
 #[test]
+fn many_are_created_at_once_or_none() {
+    let mut s = Store::open_in_memory().unwrap();
+    let photo = |album: &str| obj(json!({"album": album}));
+    let made = s.create_all("Photo", &[photo("a"), photo("b")], "import").unwrap();
+    let albums: Vec<&Value> = made.iter().map(|d| &d.data["album"]).collect();
+    assert_eq!(albums, ["a", "b"], "in the same order");
+    for d in &made {
+        assert_eq!(s.get(&d.id).unwrap().data, d.data);
+        assert!(s.verify(&d.id).unwrap());
+    }
+    let sets: Vec<i64> = made.iter().map(|d| s.history(&d.id).unwrap()[0].change_set).collect();
+    assert_eq!(sets[0], sets[1]);
+    s.undo(sets[0], "import").unwrap();
+    assert!(s.query(&Query::all("Photo")).unwrap().is_empty());
+
+    assert!(s.create_all("Photo", &[], "import").unwrap().is_empty());
+    assert!(s.create_all("not a type", &[photo("a")], "import").is_err());
+    let family = photo("Family");
+    let refused = s.guarded(family, |s| s.create_all("Photo", &[photo("Family"), photo("Work")], "app"));
+    assert!(matches!(refused, Err(Error::Denied(_))), "{refused:?}");
+    assert!(s.query(&Query::all("Photo")).unwrap().is_empty(), "nor the one that may be made");
+}
+
+#[test]
 fn updates_can_join_a_change_set_and_undo_together() {
     let mut s = Store::open_in_memory().unwrap();
     let a = s.create("Photo", &obj(json!({"n": 1})), "user").unwrap();

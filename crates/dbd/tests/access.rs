@@ -254,6 +254,19 @@ async fn blobs_are_readable_through_a_readable_document() {
 }
 
 #[tokio::test]
+async fn only_system_services_create_many_at_once() {
+    let s = Setup::start("create_all").await;
+    s.grant(&[("org.example.music", Rule::data("Song", &[Access::Read, Access::Write]))]).await;
+    let songs = |n: usize| json!({"type": "Song", "docs": vec![json!({"title": "one"}); n]});
+    let app = s.bus.app("org.example.music").await;
+    assert!(denied(call(&app, "create_all", songs(1)).await));
+    let tool = s.bus.system().await;
+    let made = call(&tool, "create_all", songs(2)).await.unwrap();
+    assert_eq!(made["docs"].as_array().unwrap().len(), 2);
+    assert!(call(&tool, "create_all", songs(protocol::db::MAX_CREATE + 1)).await.is_err());
+}
+
+#[tokio::test]
 async fn an_app_erases_only_what_it_may_delete() {
     let s = Setup::start("erase").await;
     let tool = s.bus.system().await;

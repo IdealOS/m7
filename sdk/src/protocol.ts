@@ -1320,6 +1320,16 @@ export type Cpu = {
 /** A crate the system is built with. */
 export type CrateInfo = { name: string; version: string };
 
+/**
+ * Params of `create_all`: a document of type `type` for each of `docs`, at most
+ * `MAX_CREATE`. All of them are made, in one change set, or none if one can't be.
+ */
+export type CreateAllParams = {
+  type: string;
+  /** What each holds. */
+  docs: Array<Record<string, unknown>>;
+};
+
 /** Params of `create`. */
 export type CreateParams = {
   type: string;

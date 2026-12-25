@@ -2657,6 +2657,27 @@
       ],
       "type": "object"
     },
+    "CreateAllParams": {
+      "description": "Params of `create_all`: a document of type `type` for each of `docs`, at most\n`MAX_CREATE`. All of them are made, in one change set, or none if one can't be.",
+      "properties": {
+        "docs": {
+          "description": "What each holds.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "docs"
+      ],
+      "type": "object"
+    },
     "CreateParams": {
       "description": "Params of `create`.",
       "properties": {

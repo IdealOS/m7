@@ -509,37 +509,50 @@ impl Store {
         origin: &str,
         join: Option<i64>,
     ) -> Result<Doc> {
+        let new = self.new_doc(doc_type, data)?;
+        let tx = write_tx(&mut self.conn)?;
+        let now = now_ms();
+        let set = match join {
+            Some(set) => joinable(&tx, set, origin)?,
+            None => change_set(&tx, now, origin, None)?,
+        };
+        let doc = insert(&tx, doc_type, &new, now, origin, set, self.guard.as_ref())?;
+        tx.commit()?;
+        Ok(doc)
+    }
+
+    /// Create a document of `doc_type` for each of `all`, in one change set: all of them, or
+    /// none if one can't be. Far less is written than for one at a time, as neighbours in an
+    /// index share its pages.
+    pub fn create_all(
+        &mut self,
+        doc_type: &str,
+        all: &[Map<String, Value>],
+        origin: &str,
+    ) -> Result<Vec<Doc>> {
+        if all.is_empty() {
+            return Ok(Vec::new());
+        }
+        let new = all.iter().map(|data| self.new_doc(doc_type, data)).collect::<Result<Vec<_>>>()?;
+        let tx = write_tx(&mut self.conn)?;
+        let now = now_ms();
+        let set = change_set(&tx, now, origin, None)?;
+        let docs = new
+            .iter()
+            .map(|d| insert(&tx, doc_type, d, now, origin, set, self.guard.as_ref()))
+            .collect::<Result<_>>()?;
+        tx.commit()?;
+        Ok(docs)
+    }
+
+    fn new_doc(&self, doc_type: &str, data: &Map<String, Value>) -> Result<LoroDoc> {
         if !valid_type(doc_type) {
             return invalid(format!("not a document type: {doc_type:?}"));
         }
         let doc = self.new_loro()?;
         loro_json::create(&doc, data, schemas::text_fields(doc_type))?;
         doc.commit();
-
-        let tx = write_tx(&mut self.conn)?;
-        let now = now_ms();
-        let id = uuid::Uuid::now_v7().to_string();
-        body_refs::follow(&tx, &id, doc_type, &doc)?;
-        let json = checked_json(&doc)?;
-        tx.execute(
-            "INSERT INTO documents (id, type, created, updated, creator) VALUES (?1, ?2, ?3, ?3, ?4)",
-            params![id, doc_type, now, origin],
-        )?;
-        let row = tx.last_insert_rowid();
-        tx.execute(
-            "INSERT INTO doc_state (doc, snapshot) VALUES (?1, ?2)",
-            params![row, doc.export(ExportMode::Snapshot)?],
-        )?;
-        let set = match join {
-            Some(set) => joinable(&tx, set, origin)?,
-            None => change_set(&tx, now, origin, None)?,
-        };
-        record_version(&tx, row, set, Kind::Create, &Frontiers::default(), &doc.oplog_frontiers())?;
-        write_views(&tx, row, doc_type, &json, false)?;
-        retention::record_blobs(&tx, row, set)?;
-        check_guard(&tx, row, doc_type, self.guard.as_ref())?;
-        tx.commit()?;
-        Ok(Doc { id, doc_type: doc_type.into(), created: now, updated: now, data: loro_json::read(&doc) })
+        Ok(doc)
     }
 
     /// Apply a JSON merge patch to document `id`. A patch that changes nothing
@@ -1105,6 +1118,35 @@ fn joinable(tx: &Transaction, set: i64, origin: &str) -> Result<i64> {
         Some(_) if undone => invalid(format!("change set {set} has been undone")),
         Some(_) => Ok(set),
     }
+}
+
+/// Write a new document, made in change set `set`.
+fn insert(
+    tx: &Transaction,
+    doc_type: &str,
+    doc: &LoroDoc,
+    now: i64,
+    origin: &str,
+    set: i64,
+    guard: Option<&Map<String, Value>>,
+) -> Result<Doc> {
+    let id = uuid::Uuid::now_v7().to_string();
+    body_refs::follow(tx, &id, doc_type, doc)?;
+    let json = checked_json(doc)?;
+    tx.execute(
+        "INSERT INTO documents (id, type, created, updated, creator) VALUES (?1, ?2, ?3, ?3, ?4)",
+        params![id, doc_type, now, origin],
+    )?;
+    let row = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO doc_state (doc, snapshot) VALUES (?1, ?2)",
+        params![row, doc.export(ExportMode::Snapshot)?],
+    )?;
+    record_version(tx, row, set, Kind::Create, &Frontiers::default(), &doc.oplog_frontiers())?;
+    write_views(tx, row, doc_type, &json, false)?;
+    retention::record_blobs(tx, row, set)?;
+    check_guard(tx, row, doc_type, guard)?;
+    Ok(Doc { id, doc_type: doc_type.into(), created: now, updated: now, data: loro_json::read(doc) })
 }
 
 fn change_set(tx: &Transaction, at: i64, origin: &str, undoes: Option<i64>) -> Result<i64> {
