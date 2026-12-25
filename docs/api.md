@@ -567,8 +567,9 @@ While either is on it listens on TCP port 7381, to addresses of a home network o
 answers those looking for `_idealos-control._tcp` over Bonjour. The connection is
 `crates/computer-link`'s: Noise (`XXpsk0`), whose shared key comes from the vault's,
 so a computer that doesn't sync with this one is refused at its first message. One
-that does is listed under its own key, and waits until the user allows it. At most
-16 are listed.
+that does is listed under its own key, and waits until the user allows it: in a prompt
+(the compositor's `ask_computer`) when it first asks, or in Settings. At most 16 are
+listed.
 
 An allowed computer asks for control, and computersd passes its input to the
 compositor (`control_start` and `control_input`, for this service alone). The top bar
@@ -1264,6 +1265,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css, fonts}`: the built-in system sheet, and the font families installed |
 | `prompt` | for permd only | the user's answer |
+| `ask_computer` | for computersd only: `{name, permission}` | `{allow}`: whether the user lets another of their computers do what it asks. Cancelling the request takes the prompt down |
 | `ask_print` | for printd only: `{name, title, pages?, can_save?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog; or `{save?}`: the `{paper}` to save a PDF for, offered if `can_save`. Cancelling the request takes the dialog down |
 
 `gpu_memory` is the compositor's own count, in bytes, made about once a second:

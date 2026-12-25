@@ -12,7 +12,8 @@
 //! ([`Text::viewer`]). "Don't allow" has the focus, so a stray
 //! Enter or Space, typed into a window just as the prompt appeared, refuses.
 
-use protocol::scene::PromptParams;
+use protocol::computers::Permission;
+use protocol::scene::{AskComputerParams, PromptParams};
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
 
@@ -123,6 +124,31 @@ impl Text {
             who: format!("App id {}", clip(&p.app, 60)),
             asks: p.asks.iter().take(8).map(|a| format!("•  {}", clip(a, 80))).collect(),
             note: p.reason.as_deref().map(|r| format!("It says: “{}”", clip(r, 140))),
+            fields: Vec::new(),
+            status: None,
+            allow: "Allow",
+            deny: "Don't allow",
+            other: None,
+        }
+    }
+
+    /// One of the user's other computers, by the name it gives itself.
+    pub fn computer(p: &AskComputerParams) -> Text {
+        let (ask, note) = match p.permission {
+            Permission::Messages => (
+                "•  show its messages on this device",
+                "Only the conversations you choose on it. You can change this in Settings, under Messages.",
+            ),
+            Permission::Control => (
+                "•  use its mouse and keyboard on this device",
+                "You can change this in Settings, under Mouse.",
+            ),
+        };
+        Text {
+            title: format!("“{}” would like to", clip(&p.name, 40)),
+            who: "One of your computers, which syncs with this one".into(),
+            asks: vec![ask.into()],
+            note: Some(note.into()),
             fields: Vec::new(),
             status: None,
             allow: "Allow",

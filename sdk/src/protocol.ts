@@ -501,6 +501,9 @@ export type ArticleParams = {
   path?: string | null;
 };
 
+/** Params of `ask_computer`: the computer called `name` asks to do `permission` here. */
+export type AskComputerParams = { name: string; permission: ComputerPermission };
+
 /**
  * Params of `ask_passphrase`: `setup` to choose the vault's first passphrase
  * (typed twice) rather than unlock it.

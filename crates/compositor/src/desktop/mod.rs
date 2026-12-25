@@ -23,7 +23,7 @@ use glyphon::FontSystem;
 use protocol::bus::code;
 use protocol::keymap::{Bindings, Keymap, ModKeys, PointerKeys, PointerMods, Profile};
 use protocol::perm::{AppGrants, GrantsResult, capability};
-use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
+use protocol::scene::{AskComputerParams, InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -348,6 +348,8 @@ struct Picking {
 enum Ask {
     /// permd's `prompt` request `id`: may an app have what it asked for?
     Perm { id: u64, params: PromptParams },
+    /// computersd's `ask_computer` request `id`: may another computer do what it asks?
+    Computer { id: u64, params: AskComputerParams },
     /// May the computer that connected to screen sharing from `address` watch?
     /// `id` is the backend's for the connection.
     Viewer { id: u64, address: String },
@@ -440,11 +442,11 @@ impl Drop for Secret {
 }
 
 impl Ask {
-    /// The `prompt` or `ask_print` request this answers, which its service may give
-    /// up on.
+    /// The `prompt`, `ask_computer` or `ask_print` request this answers, which its
+    /// service may give up on.
     fn given_up(&self) -> Option<u64> {
         match self {
-            Ask::Perm { id, .. } | Ask::Print { id, .. } => Some(*id),
+            Ask::Perm { id, .. } | Ask::Computer { id, .. } | Ask::Print { id, .. } => Some(*id),
             Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => None,
         }
     }

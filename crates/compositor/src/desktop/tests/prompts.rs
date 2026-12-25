@@ -332,6 +332,31 @@ fn secrets_are_zeroed_as_they_shrink() {
     assert_eq!(s.as_str(), "");
 }
 
+fn ask_computer(id: u64, from: &str) -> Call {
+    Call::Request {
+        id,
+        from: Some(Sender::Service(from.into())),
+        method: "ask_computer".into(),
+        params: json!({"name": "Studio Mac", "permission": "messages"}),
+        stream: false,
+    }
+}
+
+#[test]
+fn a_computer_is_asked_about_for_computers_alone_until_its_answered_or_given_up_on() {
+    let mut d = desk();
+    let out = d.call(ask_computer(1, "mail"));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "permission_denied"));
+    assert!(d.call(ask_computer(2, "computers")).is_empty());
+    let texts = prompt_texts(&mut d);
+    assert!(texts.contains(&"“Studio Mac” would like to".to_owned()), "{texts:?}");
+    assert!(texts.contains(&"•  show its messages on this device".to_owned()), "{texts:?}");
+    assert_eq!(key(&mut d, Key::Escape), [Out::Respond { id: 2, result: Ok(json!({"allow": false})) }]);
+    d.call(ask_computer(3, "computers"));
+    d.call(Call::Cancel { id: 3 });
+    assert!(d.scene.node(prompt::PROMPT).is_none(), "allowed in Settings, say");
+}
+
 fn ask_print(id: u64, from: &str) -> Call {
     Call::Request {
         id,

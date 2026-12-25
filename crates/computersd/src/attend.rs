@@ -217,10 +217,14 @@ impl Attending {
     /// List it as one that asks to do `what`. One that's removed while it's connected is
     /// listed again only when it asks again.
     pub fn meet(&mut self, what: Permission) -> Result<(), String> {
+        let new = !self.service.known.borrow().has_asked(&self.peer.key, what);
         if !self.service.known.borrow_mut().met(&self.peer, what, now_ms()) {
             return Err("the list of computers is full".into());
         }
         self.service.change();
+        if new {
+            self.service.ask_user(&self.peer, what);
+        }
         Ok(())
     }
 

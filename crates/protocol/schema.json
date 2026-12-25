@@ -508,6 +508,22 @@
       ],
       "type": "object"
     },
+    "AskComputerParams": {
+      "description": "Params of `ask_computer`: the computer called `name` asks to do `permission` here.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "permission": {
+          "$ref": "#/$defs/ComputerPermission"
+        }
+      },
+      "required": [
+        "name",
+        "permission"
+      ],
+      "type": "object"
+    },
     "AskPassphraseParams": {
       "description": "Params of `ask_passphrase`: `setup` to choose the vault's first passphrase\n(typed twice) rather than unlock it.",
       "properties": {

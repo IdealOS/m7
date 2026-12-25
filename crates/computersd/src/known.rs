@@ -93,6 +93,14 @@ impl Known {
         keys.filter(|k| self.allowed(k, what) == Some(true)).collect()
     }
 
+    /// Whether `key` has asked to do `what`, and wasn't removed since.
+    pub fn has_asked(&self, key: &str, what: Permission) -> bool {
+        self.kept.computers.iter().filter(|c| c.key == key).any(|c| match what {
+            Permission::Control => c.control.is_some(),
+            Permission::Messages => c.messages.is_some(),
+        })
+    }
+
     /// `peer` asked at `now` to do `what`: list it, or note it was here. When the list is
     /// full the one waiting longest makes room; false if all of them are allowed something.
     pub fn met(&mut self, peer: &Peer, what: Permission, now: i64) -> bool {

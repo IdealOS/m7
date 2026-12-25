@@ -623,6 +623,17 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
+            method::ASK_COMPUTER => {
+                if from != Sender::Service(protocol::computers::SERVICE.into()) {
+                    let message = "only computers may ask about other computers".to_owned();
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match parse::<AskComputerParams>(params) {
+                    Ok(params) => self.ask(Ask::Computer { id, params }),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
             method::ASK_PRINT => {
                 if from != Sender::Service(protocol::print::SERVICE.into()) {
                     let message = "only print may show the print dialog".to_owned();
