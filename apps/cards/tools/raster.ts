@@ -178,25 +178,15 @@ export class Canvas {
     const y1 = Math.min(this.height, Math.ceil(b.y1 * z));
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
-        const hits = this.hits(shape, x, y);
+        let hits = 0;
+        for (let sy = 0; sy < SAMPLES; sy++) {
+          for (let sx = 0; sx < SAMPLES; sx++) {
+            if (shape.inside((x + (sx + 0.5) / SAMPLES) / z, (y + (sy + 0.5) / SAMPLES) / z)) hits++;
+          }
+        }
         if (hits > 0) this.blend(x, y, color, hits / (SAMPLES * SAMPLES));
       }
     }
-  }
-
-  /** How many of pixel (`x`, `y`)'s sample points are in `shape`. When its four
-   * outermost ones agree the rest are taken to as well, which is most pixels and
-   * most of the time: only an edge's pixels are sampled in full. */
-  private hits(shape: Shape, x: number, y: number): number {
-    const at = (sx: number, sy: number) => shape.inside((x + (sx + 0.5) / SAMPLES) / this.zoom, (y + (sy + 0.5) / SAMPLES) / this.zoom);
-    const last = SAMPLES - 1;
-    const first = at(0, 0);
-    if (at(last, 0) === first && at(0, last) === first && at(last, last) === first) return first ? SAMPLES * SAMPLES : 0;
-    let hits = 0;
-    for (let sy = 0; sy < SAMPLES; sy++) {
-      for (let sx = 0; sx < SAMPLES; sx++) if (at(sx, sy)) hits++;
-    }
-    return hits;
   }
 
   private blend(x: number, y: number, [r, g, b, a]: Rgba, coverage: number): void {
