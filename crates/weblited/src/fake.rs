@@ -39,6 +39,9 @@ impl Fetch for Site {
                 };
                 found = format!(
                     "<title>Find a walk</title><link rel=stylesheet href=/style.css><h1>Find a walk</h1>\
+                     <style>@media (max-width: 900px) {{ .wide {{ display: none }} }}</style>\
+                     <form class=wide action=/find><input type=search name=q placeholder=\"Quick find\">\
+                     <button>Go</button></form>\
                      <form action=/find><input type=hidden name=in value=walks>\
                      <input type=search name=q placeholder=\"A place or a walk\"> \
                      <select name=length><option value=any>Any length<option value=short>Under an hour</select> \

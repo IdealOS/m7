@@ -1135,6 +1135,59 @@ fn a_help_pages_dialogs_and_popovers_open_and_close_without_the_app() {
 /// An app's widgets in a first-party page's host elements: each child
 /// naming a host goes in that host's box, the nth child of a name in the
 /// nth host of it, and the page doesn't draw those hosts' fallback (#1042).
+/// Wikipedia hides its header's search field on a narrow page, by a media
+/// query, so it's still one of the page's hosts but has no box. The widget
+/// for it filled the whole page, and sat in the middle of it (found on the
+/// Pi). (An element hidden whatever the width isn't in the tree at all.)
+#[test]
+fn a_widget_whose_host_the_page_hides_takes_no_room_and_keeps_its_place_in_the_count() {
+    const PAGE: &str = "<style>body { margin: 0 } @media (max-width: 5000px) { .narrow { display: none } } input { width: 150px }</style>\
+        <p>Encyclopedia</p>\
+        <form class=narrow action=/w><input type=search name=hidden-one></form>\
+        <form action=/w><input type=search name=shown-one></form>";
+    let web = serde_json::to_value(simplehtml::normalize_web(
+        PAGE,
+        Some("https://wiki.example/"),
+        &simplehtml::Limits::default(),
+    ))
+    .unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": web, "webPage": true}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"host": "search"}},
+            {"op": "create", "id": 5, "type": "text_field", "props": {"placeholder": "Hidden", "w": "100%"}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {"host": "search"}},
+            {"op": "create", "id": 7, "type": "text_field", "props": {"placeholder": "Shown", "w": "100%"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 3, "child": 6, "index": 1},
+            {"op": "insert", "parent": 6, "child": 7, "index": 0},
+        ]),
+    );
+    let page = global(&d, w, 3);
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    assert_eq!(laid.doc.hosts.len(), 2, "both are the page's hosts");
+    assert_eq!(laid.hosts.len(), 1, "one has a box");
+    let shown = laid.hosts[0].rect;
+    assert_eq!(shown.w, 150.0);
+    // The hidden one's widget, and what's in it, take no room.
+    for id in [4, 5] {
+        let r = d.scene.layout_rect(global(&d, w, id)).unwrap();
+        assert_eq!((r.w, r.h), (0.0, 0.0), "node {id}");
+    }
+    // The second widget is in the second host's box, not the first one to have a box.
+    let r = d.scene.layout_rect(global(&d, w, 6)).unwrap();
+    assert_eq!((r.x, r.y, r.w, r.h), (shown.x, shown.y, shown.w, shown.h));
+    let field = d.scene.layout_rect(global(&d, w, 7)).unwrap();
+    assert_eq!(field.w, 150.0);
+}
+
 #[test]
 fn an_apps_widgets_go_in_its_pages_host_elements() {
     const PAGE: &str = "<style>body { margin: 0 } div { height: 30px; width: 120px }</style>\

@@ -521,8 +521,19 @@ impl Layout {
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
         let floats = scene.node(root).is_some_and(|n| n.kind == NodeKind::Dialog);
-        // An app's widget in a page's host element fills the host's box.
-        let host = host_box(scene, out, root);
+        // An app's widget in a page's host element fills the host's box. One
+        // whose host has no box (the page hides it, as a narrow page hides
+        // its search field, or isn't laid out yet) takes no room at all: it
+        // mustn't fall back to filling the page.
+        let host = match host_box(scene, out, root) {
+            Hosted::No => None,
+            Hosted::At(rect) => Some(rect),
+            Hosted::Nowhere => {
+                let nowhere = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+                out.rects.extend(ids.iter().map(|&(_, id)| (id, nowhere)));
+                return ids.into_iter().map(|(_, id)| id).collect();
+            }
+        };
         let parent = if let Some(host) = host {
             Some(host)
         } else if in_vlist(scene, root) {
@@ -773,22 +784,34 @@ fn in_tree(scene: &Scene, roots: &HashSet<NodeId>, id: NodeId) -> bool {
         && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
 }
 
+/// Where a node goes that may be an app's widget in a page's host element.
+enum Hosted {
+    /// It isn't one: laid out as any node is.
+    No,
+    /// In its host's box, in the html node's coordinates.
+    At(Rect),
+    /// It is one, but its host has no box: the page doesn't show that
+    /// element (`display: none`), has no such host, or isn't laid out yet.
+    Nowhere,
+}
+
 /// Where `id`, a child of an html node naming one of its page's hosts by its
-/// `host` prop, goes: that host's box, in the html node's coordinates. The
-/// nth child naming a host takes the nth host of that name in the page.
-/// None for anything else, or a host the page hasn't laid out.
-fn host_box(scene: &Scene, out: &Computed, id: NodeId) -> Option<Rect> {
-    let name = scene.node(id)?.props.get("host")?.as_str()?;
-    let page = scene.parent(id)?;
-    let siblings = &scene.node(page).filter(|n| n.kind == NodeKind::Html)?.children;
-    let nth = siblings
-        .iter()
-        .take_while(|&&c| c != id)
-        .filter(|&&c| scene.node(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) == Some(name))
-        .count();
-    let laid = out.html.get(&page).or_else(|| scene.html_laid(page))?;
-    let b = laid.hosts.iter().filter(|b| laid.doc.host(b.node) == Some(name)).nth(nth)?;
-    Some(Rect { x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h })
+/// `host` prop, goes. The nth child naming a host takes the nth host of that
+/// name in the page, counting the ones the page doesn't show, so a hidden
+/// one doesn't hand its widget's place to the next.
+fn host_box(scene: &Scene, out: &Computed, id: NodeId) -> Hosted {
+    let named = |id: NodeId| scene.node(id).and_then(|n| n.props.get("host")).and_then(Value::as_str);
+    let (Some(name), Some(page)) = (named(id), scene.parent(id)) else { return Hosted::No };
+    let Some(siblings) = scene.node(page).filter(|n| n.kind == NodeKind::Html).map(|n| &n.children) else {
+        return Hosted::No;
+    };
+    let nth = siblings.iter().take_while(|&&c| c != id).filter(|&&c| named(c) == Some(name)).count();
+    let Some(laid) = out.html.get(&page).or_else(|| scene.html_laid(page)) else { return Hosted::Nowhere };
+    let host = laid.doc.hosts.iter().filter(|h| h.name == name).nth(nth);
+    match host.and_then(|h| laid.hosts.iter().find(|b| b.node == h.node)) {
+        Some(b) => Hosted::At(Rect { x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h }),
+        None => Hosted::Nowhere,
+    }
 }
 
 fn in_vlist(scene: &Scene, id: NodeId) -> bool {
