@@ -896,7 +896,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // wait with a frame that does: read all at once, not laid out move by move.
         let unread = start_at.filter(|_| desktop.holding().is_some());
         let mut ready = wait(
-            Some(reader.fd()).filter(|_| unread.is_none()),
+            unread.is_none().then_some(reader.fd()),
             flip_fd,
             signals.fd(),
             woken.as_fd(),
