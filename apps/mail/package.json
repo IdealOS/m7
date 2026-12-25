@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.mail",
     "name": "Mail",
+    "category": "Internet",
     "autostart": false,
     "opens": ["Email"],
     "permissions": [

@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.clipboard",
     "name": "Clipboard",
+    "category": "Utilities",
     "autostart": false,
     "permissions": [
       { "type": "Clip", "access": ["read", "write"] },
