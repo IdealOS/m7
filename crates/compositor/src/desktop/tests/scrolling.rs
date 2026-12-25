@@ -510,6 +510,11 @@ fn a_scroll_view_says_when_its_near_its_top_and_holds_its_place() {
     assert_eq!(scrolled(&d), 0.0);
     // Nothing changed: not again.
     assert_eq!(near(&mut d), 0);
+
+    // Too short to scroll: nothing's said, as when it opens, before it has any rows.
+    let few = (0..47).map(|i| json!({"op": "destroy", "id": if i < 40 { 10 + i } else { 20 + i }}));
+    let out = d.call(request(11, "commit", json!({"window": window, "ops": few.collect::<Vec<_>>()}), false));
+    assert_eq!(told(&out), 0);
 }
 
 #[test]
