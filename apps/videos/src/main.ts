@@ -74,8 +74,21 @@ const ROW = POSTER_H + 16;
 const [size, setSize] = signal({ width: 1100, height: 720 });
 const [ratio, setRatio] = signal(0.2);
 const player = createPlayer();
+const [full, setFull] = signal(false);
+const [pointer, setPointer] = signal(true);
 
-const win = await openWindow({ title: "Videos", width: 1100, height: 720, style }, () => {
+const options = {
+  title: "Videos",
+  width: 1100,
+  height: 720,
+  style,
+  onFullScreen: (on: boolean) => {
+    setFull(on);
+    setPointer(true);
+  },
+  onPointer: setPointer,
+};
+const win = await openWindow(options, () => {
   const docs = db.live({ type: "Video", fields: FIELDS, limit: 10_000 });
   const serverDocs = db.live({ type: SERVER, limit: 1 });
   const itemDocs = db.live({ type: ITEM, limit: 10_000 });
@@ -300,11 +313,15 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
         player.openItem(it.jid, name, resume ? (it.position ?? 0) : 0);
       },
     }),
-    playerView(player, playerTitle, size),
+    playerView(player, playerTitle, size, { on: full, pointer, ask: (on) => void win.setFullScreen(on).catch(() => {}) }),
   );
 });
 
 effect(() => setSize(win.size()));
+// The library doesn't fill the screen: only a video does.
+effect(() => {
+  if (full() && player.doc() === null) void win.setFullScreen(false).catch(() => {});
+});
 
 // A video opened from Files (or osctl) plays here, closing the one before.
 const stop = opens.onOpen(

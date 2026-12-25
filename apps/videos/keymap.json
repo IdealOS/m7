@@ -4,5 +4,8 @@
   "J": "videos.skip-back",
   "L": "videos.skip-forward",
   "0": "videos.to-start",
-  "Home": "videos.to-start"
+  "Home": "videos.to-start",
+  "Left": "videos.step-back",
+  "Right": "videos.step-forward",
+  "F": "videos.full-screen"
 }
