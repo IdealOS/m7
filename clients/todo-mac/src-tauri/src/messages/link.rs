@@ -38,6 +38,9 @@ const GROWN_OLD: Duration = Duration::from_secs(3600);
 /// How long the device may take over a batch, as long as it answers pings meanwhile. A long
 /// list that shrinks has it erase thousands of messages.
 const KEEPING: Duration = Duration::from_secs(600);
+/// How long what's new waits for a message that's being sent, so that the device hears what
+/// came of that before it gets the message itself.
+const HOLD: Duration = Duration::from_secs(3);
 /// Longer than this without a word from the device, by the clock, and the Mac was asleep.
 const ASLEEP: Duration = Duration::from_secs(20);
 /// How long to leave it before trying again: to pass messages on, and to take them back.
@@ -668,11 +671,14 @@ impl Inner {
         let mut progress = Progress::default();
         let (mut looked, mut pinged, mut sought) = (Instant::now(), Instant::now(), Instant::now());
         loop {
+            let hold = line.replies.as_ref().and_then(|r| r.sending()).is_some_and(|t| t < HOLD);
+            line.tell_outcomes()?;
             // Asked before reading, so that what's written meanwhile is read the next time.
             let newest = Some(messages.version()?);
             let names = self.sharing.names();
             let turned = turn != Some(seen.count);
-            if turned || newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD {
+            let new = newest != version || !Arc::ptr_eq(&names, &named) || looked.elapsed() > GROWN_OLD;
+            if turned || (new && !hold) {
                 turn = Some(seen.count);
                 let mut there = messages.conversations(usize::MAX)?;
                 let (shared, _) = self.sharing.shared(&there);

@@ -22,7 +22,8 @@ const MOST: usize = 100;
 /// The device tells the user after 90 seconds that nothing came of it. What has waited this
 /// long isn't begun, so that it's never sent after that.
 const TURN: Duration = Duration::from_secs(30);
-/// How long to look for one that was begun before the app was started again.
+/// The least time to look for one that was begun before the app was started again. The script
+/// may still be running.
 const LOOK_BACK: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// How long it's known what came of one.
@@ -53,8 +54,8 @@ struct State {
     /// By the id the device gave it.
     notes: BTreeMap<String, Note>,
     waiting: VecDeque<Job>,
-    /// The id of the one that's being sent.
-    going: Option<String>,
+    /// The id of the one that's being sent, and since when.
+    going: Option<(String, Instant)>,
     over: bool,
 }
 
@@ -98,7 +99,8 @@ impl Replies {
     pub fn take(&self, id: String, conversation: String, text: String) {
         let mut state = self.inner.state();
         let known = state.notes.get(&id).is_some_and(|n| n.outcome.is_some());
-        let there = state.going.as_ref() == Some(&id) || state.waiting.iter().any(|j| j.id == id);
+        let there = state.going.as_ref().is_some_and(|(going, _)| *going == id)
+            || state.waiting.iter().any(|j| j.id == id);
         if known || there {
             return;
         }
@@ -127,6 +129,11 @@ impl Replies {
     /// What came of `id`, once that's known.
     pub fn outcome(&self, id: &str) -> Option<Outcome> {
         self.inner.state().notes.get(id)?.outcome.clone()
+    }
+
+    /// How long the one that's being sent has taken.
+    pub fn sending(&self) -> Option<Duration> {
+        self.inner.state().going.as_ref().map(|(_, since)| since.elapsed())
     }
 
     /// Send nothing more.
@@ -169,12 +176,16 @@ impl Inner {
                 return;
             }
             let Some(job) = state.waiting.pop_front() else { continue };
-            state.going = Some(job.id.clone());
-            let begun = state.notes.get(&job.id).map(|n| n.after);
+            state.going = Some((job.id.clone(), Instant::now()));
+            let begun = state.notes.get(&job.id).map(|n| (n.at, n.after));
             drop(state);
             let outcome = match begun {
-                Some(after) => match self.sharing.messages() {
-                    Ok(messages) => self.look(&messages, &job, after, Instant::now() + LOOK_BACK),
+                Some((at, after)) => match self.sharing.messages() {
+                    Ok(messages) => {
+                        let since = Duration::from_millis((now_ms() - at).max(0) as u64);
+                        let left = self.hand.patience().saturating_sub(since).max(LOOK_BACK);
+                        self.look(&messages, &job, after, Instant::now() + left)
+                    }
                     Err(_) => None,
                 }
                 .unwrap_or_else(|| Outcome::Unsure { reason: UNSURE.into() }),

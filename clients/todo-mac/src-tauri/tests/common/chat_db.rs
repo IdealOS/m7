@@ -137,6 +137,8 @@ struct Texting {
     says: Option<Trouble>,
     /// What it's asked to send goes nowhere.
     loses: bool,
+    /// It takes this long.
+    slow: std::time::Duration,
     /// macOS asked the user this often.
     prompts: usize,
 }
@@ -149,6 +151,10 @@ impl Texter {
     pub fn does(&self, says: Option<Trouble>, loses: bool) {
         let mut state = self.state.lock().unwrap();
         (state.says, state.loses) = (says, loses);
+    }
+
+    pub fn takes(&self, time: std::time::Duration) {
+        self.state.lock().unwrap().slow = time;
     }
 
     pub fn prompts(&self) -> usize {
@@ -166,6 +172,10 @@ impl Hand for Texter {
     fn send(&self, chat: &str, text: &str) -> Result<(), Trouble> {
         let mut state = self.state.lock().unwrap();
         state.asked.push((chat.into(), text.into()));
+        let slow = state.slow;
+        drop(state);
+        std::thread::sleep(slow);
+        let state = self.state.lock().unwrap();
         let db = Connection::open(&self.path).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
         let date = apple(now.as_millis() as i64);
