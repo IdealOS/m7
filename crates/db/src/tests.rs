@@ -392,6 +392,16 @@ fn compiled_paths_match_expression_indexes() {
     assert!(plan.iter().any(|step| step.contains("email_date")), "{plan:?}");
 }
 
+/// A store in memory whose schema indexes hold documents of `types` too, which have no
+/// schema of their own.
+fn with_indexes_for(types: &[&str]) -> Store {
+    let mut indexes = schemas::wanted().unwrap();
+    for index in &mut indexes {
+        index.types.extend(types.iter().map(|t| (*t).to_owned()));
+    }
+    Store::init(Connection::open_in_memory().unwrap(), &indexes, u64::MAX).unwrap()
+}
+
 /// The plan SQLite makes for `q`, a step per line.
 fn plan(s: &Store, q: &Query) -> Vec<String> {
     let compiled = query::compile(q).unwrap();
@@ -410,7 +420,7 @@ fn plan(s: &Store, q: &Query) -> Vec<String> {
 /// way `optimize` samples them, each such filter is answered from its index.
 #[test]
 fn filters_for_the_few_emails_waiting_on_maild_use_an_index() {
-    let mut s = Store::open_in_memory().unwrap();
+    let mut s = with_indexes_for(&["Big"]);
     for i in 0..3000 {
         let data = if i % 1000 == 0 {
             json!({"n": i, "showWebImages": true, "pending": true})
@@ -462,7 +472,7 @@ fn a_missing_index_is_built_after_opening_without_stopping_queries() {
             s.create("Mail", &obj(json!({"rank": n % 100, "n": n})), "t").unwrap();
         }
     }
-    let rank = schemas::Index::for_field("rank").unwrap();
+    let rank = schemas::Index::for_field("rank", &["Mail"]).unwrap();
     let mut wanted = schemas::wanted().unwrap();
     wanted.push(rank.clone());
     // Every file counts as too big to build it while opening.
@@ -505,12 +515,143 @@ fn a_missing_index_is_built_after_opening_without_stopping_queries() {
 
     // A small enough file builds its missing indexes as it opens, as before.
     let mut more = wanted.clone();
-    more.push(schemas::Index::for_field("n").unwrap());
+    more.push(schemas::Index::for_field("n", &["Mail"]).unwrap());
     let s = Store::open_with(&path, &more, BUILD_INDEXES_AT_OPEN_BELOW).unwrap();
     assert!(s.missing_indexes().is_empty());
     assert!(plan(&s, &query("Mail", json!({"n": 5}))).iter().any(|step| step.contains("schema_n")));
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The schema indexes there are, with the types each holds documents of.
+fn held(s: &Store) -> std::collections::BTreeMap<String, Vec<String>> {
+    let conn = s.connection();
+    let mut out = std::collections::BTreeMap::new();
+    for index in schemas::wanted().unwrap() {
+        let sql = format!(
+            "SELECT DISTINCT type FROM doc_json INDEXED BY {} WHERE {} ORDER BY type",
+            index.name,
+            index.types.iter().map(|t| format!("type = '{t}'")).collect::<Vec<_>>().join(" OR ")
+        );
+        let mut stmt = conn.prepare(&sql).unwrap();
+        let types = stmt.query_map([], |r| r.get(0)).unwrap();
+        out.insert(index.name, types.collect::<rusqlite::Result<_>>().unwrap());
+    }
+    out
+}
+
+/// Every new document used to be added to the index of every field that any schema
+/// lists, so a chat message of 200 bytes wrote 67 pages of the database (#1361).
+#[test]
+fn a_document_is_only_in_the_indexes_of_its_type() {
+    let dir = std::env::temp_dir().join(format!("db-typed-index-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    let message = |n: i64| {
+        obj(json!({"conversation": link("c"), "remoteId": format!("m{n}"), "sent": n, "text": "hi"}))
+    };
+    for n in 0..300 {
+        s.create("Message", &message(n), "t").unwrap();
+    }
+    for (index, types) in held(&s) {
+        let listed = ["schema_outbox", "schema_pending", "schema_remoteId", "schema_sent"];
+        let expected: &[&str] = if listed.contains(&index.as_str()) { &["Message"] } else { &[] };
+        assert_eq!(types, expected, "{index}");
+    }
+    s.connection().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).unwrap();
+    for n in 300..310 {
+        s.create("Message", &message(n), "t").unwrap();
+    }
+    let pages = wal_bytes(&path) / 4096 / 10;
+    assert!(pages < 30, "{pages} pages for a message");
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A database from before the indexes held only some types has them over every document.
+/// They're built again under the same names, and used meanwhile, and by an older system
+/// afterwards, whose queries bind the type.
+#[test]
+fn indexes_over_every_type_are_built_again() {
+    let dir = std::env::temp_dir().join(format!("db-old-index-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let wanted = schemas::wanted().unwrap();
+    {
+        let mut s = Store::open(&path).unwrap();
+        for n in 0..400 {
+            let from = json!({"address": format!("a{n}@x")});
+            s.create("Email", &obj(json!({"from": from, "date": n, "threadId": format!("t{n}")})), "t")
+                .unwrap();
+            s.create("Note", &obj(json!({"date": n})), "t").unwrap();
+        }
+        let conn = s.connection();
+        for index in &wanted {
+            let sql: String = conn
+                .query_row("SELECT sql FROM sqlite_master WHERE name = ?1", [&index.name], |r| r.get(0))
+                .unwrap();
+            let old = sql.split(" WHERE ").next().unwrap();
+            conn.execute_batch(&format!("DROP INDEX {}; {old};", index.name)).unwrap();
+        }
+    }
+    // Every file counts as too big to build them while opening.
+    let mut s = Store::open_with(&path, &wanted, 0).unwrap();
+    assert_eq!(s.missing_indexes(), wanted);
+    let q = query("Email", json!({"threadId": "t7"}));
+    let used =
+        |s: &Store| plan(s, &q).iter().any(|step| step.contains("schema_threadId (type=? AND <expr>=?)"));
+    assert!(used(&s), "the old one until then");
+    let builder = s.index_builder().unwrap().unwrap();
+    for index in &wanted {
+        assert!(builder.replaces(index).unwrap());
+        builder.read_ahead(index).unwrap();
+        builder.build(index).unwrap();
+        s.index_built(index).unwrap();
+        assert_eq!(s.query(&q).unwrap().len(), 1);
+    }
+    assert!(used(&s));
+    assert_eq!(held(&s)["schema_date"], ["Email"]);
+    assert_eq!(
+        s.connection().query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(),
+        "ok"
+    );
+    let bound = "EXPLAIN QUERY PLAN SELECT doc FROM doc_json
+         WHERE doc_json.type = ?1 AND json_extract(doc_json.json, '$.threadId') = ?2";
+    let steps: String = s.connection().query_row(bound, ["Email", "t7"], |r| r.get(3)).unwrap();
+    assert!(steps.contains("schema_threadId"), "{steps}");
+    drop((s, builder));
+    assert!(Store::open_with(&path, &wanted, 0).unwrap().missing_indexes().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `PRAGMA optimize` reads all of a table's indexes again while one has no statistics,
+/// and ANALYZE writes none for an index without documents: every hour, for a type the
+/// user has none of.
+#[test]
+fn indexes_without_documents_have_statistics_too() {
+    let mut s = Store::open_in_memory().unwrap();
+    for n in 0..50 {
+        s.create("Message", &obj(json!({"conversation": link("c"), "sent": n})), "t").unwrap();
+    }
+    s.optimize().unwrap();
+    let stat = |s: &Store, index: &str| s.index_stat(index).unwrap();
+    for index in schemas::wanted().unwrap() {
+        assert!(stat(&s, &index.name).is_some(), "{}", index.name);
+    }
+    assert_eq!(stat(&s, "schema_sent"), Some((50, 50)));
+    // Nothing to do, so what's written here stays.
+    s.connection().execute("UPDATE sqlite_stat1 SET stat = '51 51 1' WHERE idx = 'schema_sent'", []).unwrap();
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_sent"), Some((51, 51)), "not read again");
+    // Until there is one.
+    for n in 0..5 {
+        s.create("Bookmark", &obj(json!({"url": format!("https://x/{n}")})), "t").unwrap();
+    }
+    s.optimize().unwrap();
+    assert_eq!(stat(&s, "schema_url"), Some((5, 5)));
 }
 
 /// maild asks for emails with changes to send Gmail, and for the outbox, before
@@ -534,9 +675,8 @@ fn the_mail_push_queries_use_indexes_not_a_scan() {
 /// only booleans: `true` isn't the number 1.
 #[test]
 fn boolean_filters_use_their_index_and_keep_their_types() {
-    let mut s = Store::open_in_memory().unwrap();
-    // The schema indexes cover every type; Mail has no schema, so a number can go
-    // where Email would only take a boolean.
+    let mut s = with_indexes_for(&["Mail"]);
+    // Mail has no schema, so a number can go where Email would only take a boolean.
     for i in 0..400 {
         s.create("Mail", &obj(json!({"n": i, "read": i % 3 == 0})), "t").unwrap();
     }
@@ -2438,7 +2578,7 @@ fn optimize_samples_big_indexes_rather_than_reading_them() {
 /// small index in full, and the lookup wins again.
 #[test]
 fn optimize_counts_each_type_exactly_so_lookups_beat_scanning_it() {
-    let mut s = Store::open_in_memory().unwrap();
+    let mut s = with_indexes_for(&["Big", "Note"]);
     for i in 0..5000 {
         s.create(if i % 10 == 0 { "Note" } else { "Big" }, &obj(json!({"gmailId": format!("g{i}")})), "t")
             .unwrap();
@@ -2546,7 +2686,9 @@ fn sorting_without_an_index_reads_only_the_documents_returned() {
             "no document is read to sort by {key}: {steps:?}"
         );
     }
-    assert!(!crate::query::sorts(&sorted("date", Desc, 1)), "an index has this order");
+    let by_date = |doc_type| Query { doc_type: String::from(doc_type), ..sorted("date", Desc, 1) };
+    assert!(!crate::query::sorts(&by_date("Email")), "an index has this order");
+    assert!(crate::query::sorts(&by_date("Mail")), "but only for the types it holds");
 }
 
 /// Regression (Pi, 2026-12-22): the newest email took 6 s, and the newest 7
@@ -2555,7 +2697,7 @@ fn sorting_without_an_index_reads_only_the_documents_returned() {
 /// rows SQLite read all 12,000 emails and sorted them instead.
 #[test]
 fn the_newest_few_of_a_type_come_from_the_index_unsorted() {
-    let mut s = Store::open_in_memory().unwrap();
+    let mut s = with_indexes_for(&["Mail", "Talk", "Note"]);
     for i in 0..5000 {
         let doc_type = ["Mail", "Mail", "Mail", "Talk", "Note"][i % 5];
         let data = json!({

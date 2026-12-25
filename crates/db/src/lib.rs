@@ -54,6 +54,7 @@ pub use refs::{Backlink, Link, valid_hash as valid_blob_hash};
 pub use retention::{Compacted, Retention, compact_history};
 pub use sync::{Outgoing, Record};
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use loro::{ExportMode, Frontiers, LoroDoc};
@@ -375,6 +376,8 @@ pub struct Store {
     peer: u64,
     /// While [`Store::guarded`] runs: what written documents must match.
     guard: Option<Map<String, Value>>,
+    /// The schema indexes there should be.
+    indexes: Vec<schemas::Index>,
     /// Schema indexes left to build after opening (see [`Store::missing_indexes`]).
     missing_indexes: Vec<schemas::Index>,
     /// Checkpoints the write-ahead log, once asked to (see [`checkpoint`]).
@@ -420,7 +423,14 @@ impl Store {
         sql::make_views(&conn)?;
         conn.pragma_update(None, "query_only", true)?;
         let peer = read_peer(&conn)?;
-        Ok(Store { conn, peer, guard: None, missing_indexes: Vec::new(), checkpointer: None })
+        Ok(Store {
+            conn,
+            peer,
+            guard: None,
+            indexes: Vec::new(),
+            missing_indexes: Vec::new(),
+            checkpointer: None,
+        })
     }
 
     pub fn begin_read(&self) -> Result<()> {
@@ -442,7 +452,8 @@ impl Store {
             }
         }
         let peer = read_peer(&conn)?;
-        let store = Store { conn, peer, guard: None, missing_indexes: missing, checkpointer: None };
+        let indexes = indexes.to_vec();
+        let store = Store { conn, peer, guard: None, indexes, missing_indexes: missing, checkpointer: None };
         store.optimize()?;
         Ok(store)
     }
@@ -848,24 +859,46 @@ impl Store {
     fn count_indexes(&self) -> Result<()> {
         // No limit: also samples of how many documents each type has (sqlite_stat4).
         self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
-        // None if there are no documents.
-        let Some(types) = self.index_stat("doc_json_type")? else { return Ok(()) };
-        let names: Vec<String> = self
+        // How many documents each type has.
+        let types: HashMap<String, u64> = self
             .conn
-            .prepare(schemas::INDEX_NAMES)?
-            .query_map([], |r| r.get(0))?
+            .prepare("SELECT type, count(*) FROM doc_json GROUP BY type")?
+            .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?
             .collect::<rusqlite::Result<_>>()?;
+        let Some((all, per_type)) = self.index_stat("doc_json_type")? else { return Ok(()) };
         // A limit too high to reach counts every row but takes no samples. Those
         // are of the indexed values, which SQLite reads the documents for: some 24
         // whole emails for each index.
         self.conn.execute_batch(&format!("PRAGMA analysis_limit = {}", i32::MAX))?;
-        for name in names {
-            let exact = self
-                .index_stat(&name)?
-                .is_some_and(|(rows, per_type)| about(rows, types.0) && about(per_type, types.1));
-            if !exact {
-                self.conn.execute_batch(&format!("ANALYZE \"{name}\""))?;
+        let mut guessed = false;
+        // One that isn't built yet is counted once it is.
+        for index in self.indexes.iter().filter(|i| !self.missing_indexes.contains(i)) {
+            let held: Vec<u64> = index.types.iter().filter_map(|t| types.get(t)).copied().collect();
+            let stat = self.index_stat(&index.name)?;
+            if held.is_empty() {
+                // ANALYZE says nothing of an empty index, and `PRAGMA optimize` reads all
+                // of a table's again as long as one has no statistics. A guess, for when
+                // the first documents come: as many as other types have, with few alike.
+                if !stat.is_some_and(|(r, t)| about(r, all) && about(t, per_type)) {
+                    let guess = format!("{all} {per_type} {}", per_type / 100 + 1);
+                    self.conn.execute("DELETE FROM sqlite_stat1 WHERE idx = ?1", [&index.name])?;
+                    self.conn.execute(
+                        "INSERT INTO sqlite_stat1 VALUES ('doc_json', ?1, ?2)",
+                        [&index.name, &guess],
+                    )?;
+                    guessed = true;
+                }
+                continue;
             }
+            let rows: u64 = held.iter().sum();
+            let per_type = rows.div_ceil(held.len() as u64);
+            if !stat.is_some_and(|(r, t)| about(r, rows) && about(t, per_type)) {
+                self.conn.execute_batch(&format!("ANALYZE \"{}\"", index.name))?;
+            }
+        }
+        if guessed {
+            // Have SQLite read what was written there.
+            self.conn.execute_batch("ANALYZE sqlite_schema")?;
         }
         Ok(())
     }

@@ -60,6 +60,9 @@ const LOCK_WAIT: Duration = Duration::from_millis(100);
 /// it themselves.
 const LONG: u32 = 16;
 
+/// How many more times a log that hasn't changed since a commit was heard of is looked at.
+const LOOKS: u32 = 50;
+
 /// The thread that checkpoints a store's log. It ends when this is dropped.
 pub(crate) struct Checkpointer {
     commits: SyncSender<()>,
@@ -126,6 +129,9 @@ impl Log {
         // Whether everything committed has been looked at, and whether the file is
         // then to be emptied.
         let (mut settled, mut grown) = (true, false);
+        // What the log held when last looked at, whether that has changed since the last
+        // commit was heard of, and how often it was looked at in vain.
+        let (mut held, mut changed, mut looks) = (0, true, 0);
         loop {
             let heard = match (settled, grown) {
                 (true, false) => committed.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -134,36 +140,44 @@ impl Log {
             };
             let done = match heard {
                 Ok(()) => {
-                    settled = false;
+                    (settled, changed, looks) = (false, false, 0);
                     std::thread::sleep(self.limits.settle);
                     let _ = committed.try_recv();
                     self.check()
                 }
                 Err(RecvTimeoutError::Timeout) if settled => {
                     grown = false;
-                    self.empty()
+                    self.empty().map(|()| 0)
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    settled = true;
+                    // SQLite tells of a commit before it writes it, which takes long on a
+                    // busy card. Until it's there, there's nothing to look at.
+                    looks += 1;
+                    settled = changed || looks == LOOKS;
                     let done = self.check();
                     grown = self.file_pages() > u64::from(self.limits.most() / 4);
                     done
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             };
-            if let Err(e) = done {
-                log::warn!("db: checkpoint: {e}");
+            match done {
+                Ok(now) => {
+                    // Emptied isn't changed: vacuuming does that.
+                    changed |= now != held && now > 0;
+                    held = now;
+                }
+                Err(e) => log::warn!("db: checkpoint: {e}"),
             }
         }
     }
 
-    /// Checkpoint if the log has enough to copy.
-    fn check(&self) -> Result<()> {
+    /// Checkpoint if the log has enough to copy. Returns the pages the log holds.
+    fn check(&self) -> Result<u32> {
         self.with(|conn| {
             let started = Instant::now();
             let before = checkpoint(conn, "NOOP")?;
             if before.left() < self.limits.pages {
-                return Ok(());
+                return Ok(before.held);
             }
             // Writes went on meanwhile, so there may be some more: a little, copied
             // quickly. Once none is left the next commit starts the log over. If
@@ -180,7 +194,7 @@ impl Log {
                 started.elapsed(),
                 now.left()
             );
-            Ok(())
+            Ok(now.held)
         })
     }
 
@@ -197,7 +211,7 @@ impl Log {
 
     /// Run `f` on a connection of its own, open only meanwhile: vacuuming needs the
     /// file to itself.
-    fn with(&self, f: impl FnOnce(&Connection) -> Result<()>) -> Result<()> {
+    fn with<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let _open = lock(&self.open);
         // Not created: the store may have closed, and its file gone.
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
