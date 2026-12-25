@@ -54,6 +54,8 @@ use crate::messages::address_book::AddressBook;
 #[cfg(target_os = "macos")]
 use crate::messages::contacts::{Contacts, Nobody};
 #[cfg(target_os = "macos")]
+use crate::messages::hand::{Hand, MessagesApp, Still};
+#[cfg(target_os = "macos")]
 use crate::messages::link::{Relay, Status as MessagesStatus};
 #[cfg(target_os = "macos")]
 use crate::messages::share::{self, Sharing};
@@ -285,6 +287,14 @@ fn ask_for_messages() {
     share::ask();
 }
 
+/// Have macOS ask whether this app may send with Messages, or show the user where to allow it.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn ask_to_send(relay: State<'_, Arc<Relay>>) -> Result<(), String> {
+    let relay = relay.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || relay.ask_to_send()).await.map_err(|e| e.to_string())
+}
+
 /// Have macOS ask whether this app may read the names in the user's contacts.
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -501,14 +511,20 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 // A trial has messages of its own, or none, and no contacts: never the user's.
-                let (messages, contacts): (_, Box<dyn Contacts>) = match throwaway_dir() {
-                    Some(dir) => (Some(dir.join("chat.db")), Box::new(Nobody)),
-                    None => (messages::default_path(), Box::new(AddressBook::default())),
+                type Friends = (Option<PathBuf>, Box<dyn Contacts>, Arc<dyn Hand>);
+                let (messages, contacts, hand): Friends = match throwaway_dir() {
+                    Some(dir) => (Some(dir.join("chat.db")), Box::new(Nobody), Arc::new(Still)),
+                    None => (
+                        messages::default_path(),
+                        Box::new(AddressBook::default()),
+                        Arc::new(MessagesApp::default()),
+                    ),
                 };
                 let window = app.handle().clone();
                 app.manage(Arc::new(Relay::start(
                     core.clone(),
                     Sharing::open(messages, contacts, &dir),
+                    hand,
                     Box::new(control::find),
                     send::this_mac(),
                     move || {
@@ -552,6 +568,8 @@ pub fn run() {
             set_message_sharing,
             #[cfg(target_os = "macos")]
             ask_for_messages,
+            #[cfg(target_os = "macos")]
+            ask_to_send,
             #[cfg(target_os = "macos")]
             ask_for_names,
             sending,

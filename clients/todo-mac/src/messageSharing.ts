@@ -11,6 +11,8 @@ export interface MessageSharingState {
   set(change: MessageChange): Promise<void>;
   /** Show where macOS lets this app read them. */
   ask(): Promise<void>;
+  /** Have macOS ask whether this app may send with Messages, or show where to allow it. */
+  askToSend(): Promise<void>;
   /** Have macOS ask for the names in the user's contacts. */
   askForNames(): Promise<void>;
 }
@@ -55,6 +57,7 @@ export function useMessageSharing(backend: Backend, showing: boolean): MessageSh
         await look();
       }),
     ask: () => act(() => backend.askForMessages()),
+    askToSend: () => act(() => backend.askToSend()),
     askForNames: () =>
       act(async () => {
         await backend.askForNames();
