@@ -11,7 +11,7 @@ use computer_link::relay::{Batch, NOT_OPEN, Open};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{AccountStatus, ChatStatus, State};
-use protocol::db::{self, CreateParams, Doc, DocsResult, EraseParams, MAX_ERASE, UpdateParams};
+use protocol::db::{self, CreateParams, Doc, DocsResult, EraseParams, UpdateParams};
 use serde_json::{Map, Value, json};
 
 use crate::convert::{self, KIND, READ_ONLY, changes};
@@ -26,6 +26,9 @@ const MESSAGE: &str = "Message";
 const FORMAT: u32 = 1;
 /// The most messages read at once: with the longest texts, they fit a bus message.
 const AT_ONCE: usize = 50;
+/// The most documents erased at once. Nothing else is written meanwhile, so what other
+/// apps write waits for no more than these.
+const ERASE_AT_ONCE: usize = 100;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 type Result<T> = std::result::Result<T, BusError>;
@@ -99,7 +102,7 @@ impl Keeper {
     }
 
     async fn erase(&self, ids: Vec<String>) -> Result<()> {
-        for ids in ids.chunks(MAX_ERASE) {
+        for ids in ids.chunks(ERASE_AT_ONCE) {
             let p = EraseParams { ids: ids.to_vec(), dry_run: false };
             self.ask::<Value>(db::method::ERASE, to_value(p)).await?;
         }
@@ -167,7 +170,7 @@ impl Keeper {
 
     /// Erase a conversation and all that was said in it.
     async fn forget(&self, conversation: &str) -> Result<()> {
-        let of = json!({"type": MESSAGE, "where": {"conversation": link(conversation)}, "limit": MAX_ERASE, "fields": ["sent"]});
+        let of = json!({"type": MESSAGE, "where": {"conversation": link(conversation)}, "limit": 1000, "fields": ["sent"]});
         loop {
             let found = self.query(of.clone()).await?;
             if found.is_empty() {
