@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, FullScreenParams, FullScreenResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -2443,6 +2443,16 @@ export interface WindowOptions {
    * anything secret, as it's written to disk.
    */
   keep?: () => unknown;
+  /**
+   * The window fills the screen now, or no longer does: the app asked
+   * (`AppWindow.setFullScreen`), or the user pressed Escape or went to something else.
+   */
+  onFullScreen?: (on: boolean) => void;
+  /**
+   * While the window fills the screen: the pointer hid, having lain still for a
+   * few seconds, or is back. Hide and show controls with it.
+   */
+  onPointer?: (shown: boolean) => void;
   /** A widget's top left corner, as it opened and whenever it's dragged. */
   onMoved?: (x: number, y: number) => void;
 }
@@ -2463,6 +2473,13 @@ export interface AppWindow {
    * keyboard: resolves to whether it was raised.
    */
   raise(): Promise<boolean>;
+  /**
+   * Have the window fill the whole screen, with no title bar or top bar, or put it
+   * back. Only while it's on top and just after the user pressed a key or clicked in
+   * it. The user leaves with Escape, which the app doesn't hear; `onFullScreen` hears
+   * each change. Resolves to whether it fills the screen (false on a system that can't).
+   */
+  setFullScreen(on: boolean): Promise<boolean>;
   /**
    * Restyle the window with `css` in place of its sheet (null for the system's
    * alone). Resolves to the sheet's mistakes, each also logged as a warning.
@@ -2645,6 +2662,13 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           });
           const raise = () =>
             request<RaiseWindowResult>("compositor", "raise_window", { window: event.window }).then((r) => r.raised);
+          const setFullScreen = (on: boolean) => {
+            const params: FullScreenParams = { window: event.window, on };
+            return request<FullScreenResult>("compositor", "full_screen", params).then(
+              (r) => r.full_screen,
+              () => false,
+            );
+          };
           const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
             // As it is now, with what was just changed.
             opened.flush();
@@ -2652,7 +2676,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
             const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
             return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });
           };
-          resolve({ id: event.window, size, close, closed, setStyle, raise, exportCanvas });
+          resolve({ id: event.window, size, close, closed, setStyle, raise, setFullScreen, exportCanvas });
         } else if (event.kind === "event") {
           try {
             w?.handlers.get(event.node)?.get(event.event)?.(event.value);
@@ -2667,6 +2691,10 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           options.onHidden?.();
         } else if (event.kind === "moved") {
           options.onMoved?.(event.x, event.y);
+        } else if (event.kind === "fullscreen") {
+          options.onFullScreen?.(event.on);
+        } else if (event.kind === "pointer") {
+          options.onPointer?.(event.shown);
         } else if (event.kind === "close") {
           const answer = options.onClose?.();
           if (answer !== false && answer !== "refuse") return close();

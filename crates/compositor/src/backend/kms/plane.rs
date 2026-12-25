@@ -76,6 +76,8 @@ impl Props {
 pub struct Atomic {
     primary: plane::Handle,
     primary_fb: property::Handle,
+    /// Its `CRTC_ID`, and the CRTC it shows on.
+    primary_crtc: (property::Handle, crtc::Handle),
     /// The primary plane's source and destination properties, where it has them:
     /// to show a background smaller than the screen, scaled up (#716).
     primary_size: Option<SizeProps>,
@@ -108,6 +110,7 @@ impl Atomic {
             .ok_or("no plane is showing the display's buffer")?;
         let primary_props = Props::of(card, primary)?;
         let primary_fb = primary_props.handle("FB_ID")?;
+        let primary_crtc = (primary_props.handle("CRTC_ID")?, crtc);
         let primary_size = SizeProps::of(&primary_props).ok();
         let primary_fence = primary_props.handle(IN_FENCE).ok();
         let video = match VideoPlane::find(card, crtc, &planes) {
@@ -135,7 +138,17 @@ impl Atomic {
                 log::warn!("kms: no canvas plane ({e})");
                 None
             });
-        Ok(Atomic { primary, primary_fb, primary_size, primary_fence, video, window, frame, canvas })
+        Ok(Atomic {
+            primary,
+            primary_fb,
+            primary_crtc,
+            primary_size,
+            primary_fence,
+            video,
+            window,
+            frame,
+            canvas,
+        })
     }
 
     /// The bytes of the planes' own buffers: the window's, the background's and the
@@ -151,9 +164,23 @@ impl Atomic {
         self.canvas.as_ref().and_then(|c| c.aliases())
     }
 
+    /// Take the desktop off the screen in `req`: the primary plane, and the frame's own.
+    pub fn no_desktop(&self, req: &mut AtomicModeReq, frame: (u32, u32), mode: (u32, u32)) {
+        self.primary_plane().off(req);
+        if let Some(f) = self.frame.as_ref().filter(|f| f.is_committed()) {
+            f.add(req, None, frame, mode);
+        }
+    }
+
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
-        PrimaryPlane(self.primary, self.primary_fb, self.primary_size, self.primary_fence)
+        PrimaryPlane {
+            plane: self.primary,
+            fb: self.primary_fb,
+            crtc: self.primary_crtc,
+            size: self.primary_size,
+            fence: self.primary_fence,
+        }
     }
 
     /// Whether a commit can be told to wait for a frame's fence, on whichever plane
@@ -195,25 +222,38 @@ pub(super) fn add_fence(
     }
 }
 
-/// The primary plane, its `FB_ID` property, and its size and fence properties if it
-/// has them.
+/// The primary plane, its `FB_ID` and `CRTC_ID` properties (with the CRTC), and its size
+/// and fence properties if it has them.
 #[derive(Clone, Copy)]
-pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>, Option<property::Handle>);
+pub struct PrimaryPlane {
+    plane: plane::Handle,
+    fb: property::Handle,
+    crtc: (property::Handle, crtc::Handle),
+    size: Option<SizeProps>,
+    fence: Option<property::Handle>,
+}
 
 impl PrimaryPlane {
-    /// Show `fb` on it, in `req`.
+    /// Show `fb` on it, in `req`, also if it was off.
     pub fn show(self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
-        req.add_raw_property(self.0.into(), self.1, u64::from(u32::from(fb)));
+        req.add_raw_property(self.plane.into(), self.fb, u64::from(u32::from(fb)));
+        req.add_raw_property(self.plane.into(), self.crtc.0, u64::from(u32::from(self.crtc.1)));
+    }
+
+    /// Show nothing on it, in `req`: black, where no other plane is.
+    pub fn off(self, req: &mut AtomicModeReq) {
+        req.add_raw_property(self.plane.into(), self.fb, 0);
+        req.add_raw_property(self.plane.into(), self.crtc.0, 0);
     }
 
     /// Have `req` wait for `fence` before showing the buffer it puts on it.
     pub fn fence(self, req: &mut AtomicModeReq, fence: Option<BorrowedFd<'_>>) {
-        add_fence(req, self.0, self.3, fence);
+        add_fence(req, self.plane, self.fence, fence);
     }
 
     /// Whether it can show a buffer smaller than the screen, scaled up.
     pub fn scales(self) -> bool {
-        self.2.is_some()
+        self.size.is_some()
     }
 
     /// Show `fb`, `size` pixels, over the whole `mode`, in `req`: scaled up by the
@@ -226,8 +266,8 @@ impl PrimaryPlane {
         mode: (u32, u32),
     ) {
         self.show(req, fb);
-        let Some(p) = self.2 else { return };
-        let id = self.0.into();
+        let Some(p) = self.size else { return };
+        let id = self.plane.into();
         // The source is in 16.16 fixed point.
         for (h, v) in p.src.into_iter().zip([0, 0, u64::from(size.0) << 16, u64::from(size.1) << 16]) {
             req.add_raw_property(id, h, v);

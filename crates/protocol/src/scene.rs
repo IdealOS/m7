@@ -230,6 +230,7 @@ pub const SERVICE: &str = "compositor";
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
 /// | `raise_app`   | [`RaiseAppParams`]   | [`RaiseWindowResult`] |
 /// | `keep_window` | [`KeepWindowParams`] | null                 |
+/// | `full_screen` | [`FullScreenParams`] | [`FullScreenResult`] |
 /// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
@@ -371,6 +372,7 @@ pub mod method {
     pub const ACTIVATE: &str = "activate";
     pub const RAISE_APP: &str = "raise_app";
     pub const KEEP_WINDOW: &str = "keep_window";
+    pub const FULL_SCREEN: &str = "full_screen";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
     pub const OFFER_SURFACE: &str = "offer_surface";
@@ -403,6 +405,26 @@ pub struct KeepWindowParams {
     /// At most [`MAX_KEPT`] bytes (more is refused, and what was kept before goes
     /// too, being out of date); `None` keeps nothing.
     pub state: Option<String>,
+}
+
+/// Params of `full_screen`: have the asking app's window `window` fill the whole
+/// screen, with no title bar and no top bar, or (`on` false) put it back. Only the
+/// window on top, within a few seconds of a key or press of the user's meant for it.
+/// It ends when the user presses Escape, which the app doesn't hear, or when
+/// anything else comes to the front: the app hears each change as
+/// [`WindowEvent::FullScreen`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FullScreenParams {
+    pub window: u64,
+    pub on: bool,
+}
+
+/// Result of `full_screen`: whether the window fills the screen now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FullScreenResult {
+    pub full_screen: bool,
 }
 
 /// Params of `raise_app`: bring app `app`'s topmost window forward (restored if
@@ -1781,6 +1803,12 @@ pub enum WindowEvent {
     /// A desktop widget was dragged to here: its top left corner, in logical
     /// pixels, as `open_window`'s `x` and `y` take it.
     Moved { x: i32, y: i32 },
+    /// The window fills the screen now (`full_screen`), or no longer does. A
+    /// `resized` follows.
+    FullScreen { on: bool },
+    /// While the window fills the screen: the pointer has hidden, having lain still
+    /// for a few seconds, or is back. For an app's controls to come and go with it.
+    Pointer { shown: bool },
 }
 
 /// What an app does about a [`WindowEvent::Close`], other than closing the window.

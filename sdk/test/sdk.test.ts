@@ -1845,6 +1845,26 @@ test("widgetHost opens a widget window per placed widget, keeps where it's moved
   assert.ok(s.cancelled, "closed");
 });
 
+test("a window fills the screen when it asks, and hears of it and of the pointer", async () => {
+  const host = fresh();
+  host.answer = (_to, method) => (method === "full_screen" ? { full_screen: true } : null);
+  const heard: string[] = [];
+  const opening = openWindow(
+    { title: "Film", onFullScreen: (on) => heard.push(`full ${on}`), onPointer: (shown) => heard.push(`pointer ${shown}`) },
+    () => label({ text: "Film" }),
+  );
+  const s = host.streams[0]!;
+  s.part({ kind: "opened", window: 5, width: 200, height: 80 });
+  const w = await opening;
+  assert.equal(await w.setFullScreen(true), true);
+  assert.deepEqual(host.requests.filter((r) => r.method === "full_screen").map((r) => r.params), [{ window: 5, on: true }]);
+  s.part({ kind: "fullscreen", on: true });
+  s.part({ kind: "pointer", shown: false });
+  s.part({ kind: "pointer", shown: true });
+  s.part({ kind: "fullscreen", on: false });
+  assert.deepEqual(heard, ["full true", "pointer false", "pointer true", "full false"]);
+});
+
 test("a widget's tick lands on the boundary, in local time for minutes", () => {
   const at = new Date(2026, 11, 18, 9, 41, 30, 250).getTime();
   assert.equal(nextBoundary(at, 60_000), new Date(2026, 11, 18, 9, 42).getTime());

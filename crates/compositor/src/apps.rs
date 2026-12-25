@@ -183,6 +183,9 @@ struct Window {
     restore: Option<(f32, f32, u32, u32)>,
     /// While tiled: the size it had before.
     untiled: Option<(u32, u32)>,
+    /// While it fills the screen: where its frame was, how big its content, and its
+    /// `untiled`.
+    unfilled: Option<Unfilled>,
     /// The app's node ids to scene ids.
     ids: HashMap<NodeId, NodeId>,
     /// A floating window (`OpenWindowParams::floating`): no title bar, shown and
@@ -193,6 +196,14 @@ struct Window {
     widget: bool,
     /// What the app keeps with it, for after a restart (`keep_window`).
     kept: Option<String>,
+}
+
+/// Where a window that fills the screen goes back to.
+#[derive(Debug, Clone, Copy)]
+struct Unfilled {
+    at: (f32, f32),
+    size: (u32, u32),
+    untiled: Option<(u32, u32)>,
 }
 
 impl Window {
@@ -605,6 +616,42 @@ impl Apps {
         self.resize(scene, window, w, h)
     }
 
+    /// Have window `window`'s content fill a screen this big, its title bar and edges
+    /// just off it, over the top bar's place too.
+    pub fn fill_screen(&mut self, scene: &mut Scene, window: u64, (w, h): (f32, f32)) -> Option<Reply> {
+        let win = self.windows.get_mut(&window)?;
+        if win.unfilled.is_none() {
+            let at = scene.local_rect(win.frame)?;
+            win.unfilled = Some(Unfilled { at: (at.x, at.y), size: win.size, untiled: win.untiled });
+        }
+        // No shadow, as when it's maximized.
+        let props = json!({"x": -FRAME_BORDER, "y": -content_top(win.bar), "_maximized": true});
+        scene.apply(set(win.frame, props));
+        self.resize(scene, window, w.round() as u32, h.round() as u32)
+    }
+
+    /// Put window `window` back where it was before it filled the screen.
+    pub fn unfill_screen(&mut self, scene: &mut Scene, window: u64) -> Option<Reply> {
+        let win = self.windows.get_mut(&window)?;
+        let was = win.unfilled.take()?;
+        let maximized = win.restore.is_some();
+        scene.apply(set(win.frame, json!({"x": was.at.0, "y": was.at.1, "_maximized": maximized})));
+        let reply = self.resize(scene, window, was.size.0, was.size.1);
+        self.windows.get_mut(&window)?.untiled = was.untiled;
+        reply
+    }
+
+    /// Whether window `window` fills the screen.
+    pub fn fills_screen(&self, window: u64) -> bool {
+        self.windows.get(&window).is_some_and(|w| w.unfilled.is_some())
+    }
+
+    /// The screen is this big now: a window that fills it still does.
+    pub fn refill_screen(&mut self, scene: &mut Scene, screen: (f32, f32)) -> Vec<Reply> {
+        let full: Vec<u64> = self.windows().filter(|&w| self.fills_screen(w)).collect();
+        full.into_iter().filter_map(|w| self.fill_screen(scene, w, screen)).collect()
+    }
+
     /// Put window `window` in a half of the work area, or in its middle at the
     /// size it had before it was tiled or maximized.
     pub fn tile(&mut self, scene: &mut Scene, window: u64, place: Place) -> Option<Reply> {
@@ -629,11 +676,12 @@ impl Apps {
         reply
     }
 
-    /// Where window `window`'s frame is and how big its content is: for a maximized
-    /// window, what it goes back to.
+    /// Where window `window`'s frame is and how big its content is: for a window that's
+    /// maximized or fills the screen, what it goes back to.
     pub fn unmaximized(&self, scene: &Scene, window: u64) -> Option<(f32, f32, u32, u32)> {
         let win = self.windows.get(&window)?;
-        win.restore.or_else(|| {
+        let before = win.unfilled.map(|u| (u.at.0, u.at.1, u.size.0, u.size.1));
+        win.restore.or(before).or_else(|| {
             let at = scene.local_rect(win.frame)?;
             Some((at.x, at.y, win.size.0, win.size.1))
         })
@@ -685,6 +733,13 @@ impl Apps {
             }
             win.bar = height;
             win.line = line;
+            if win.unfilled.is_some() {
+                // Its title bar stays off the screen, whose size hasn't changed.
+                let up = -content_top(height);
+                scene.apply(set(win.frame, json!({"y": up})));
+                scene.apply_all(frame_ops(win));
+                continue;
+            }
             if win.restore.is_some() {
                 let (w, h) = (win.size.0, content_size(height, (0.0, work_h)).1);
                 if let Some(r) = self.resize(scene, id, w, h) {
@@ -968,6 +1023,7 @@ impl Apps {
             size: (w, h),
             restore: None,
             untiled: None,
+            unfilled: None,
             ids: HashMap::new(),
             floating: floating && !widget,
             widget,

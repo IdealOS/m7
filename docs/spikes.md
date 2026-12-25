@@ -1564,8 +1564,17 @@ more, but nothing asks it to for this. So 4K near full height may work in fact.
 **The background gives up its plane where that's enough.** Taking it off saves about 46
 MHz. A 3840x1714 film in a maximized window needs about 303 MHz over the desktop's two
 planes and 257 over one, so while it plays the frame draws the background, and one commit
-swaps the two (`plane_load::room`). In a small window 4K is still too much. Not tried on
-the Pi yet.
+swaps the two (`plane_load::room`). On the Pi (2026-12-25) such a film played maximized on
+its plane, smooth to the eye, the monitor never black. In a small window 4K is still too
+much.
+
+**In full screen the film goes alone** (#1403). Where all else on the screen is black, no
+plane of the desktop's is shown at all, about 208 MHz for that film at the screen's full
+height. From the driver's source (6.18), vc4 needs no primary plane: its atomic check
+asks for none, and on the Pi 4 it always has the controller fill what no plane covers
+with the background colour, black (`vc4_hvs_atomic_flush`). The compositor makes a test
+commit before it relies on that. The frame is still drawn, so its plane comes back in the
+same commit as whatever shows over the film. Not tried on the Pi yet.
 
 What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
 second in a window, and later 14 maximized and 23 to 24 in a window. Cheaper ways looked

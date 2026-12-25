@@ -1746,6 +1746,19 @@ export type FrameStats = {
 };
 
 /**
+ * Params of `full_screen`: have the asking app's window `window` fill the whole
+ * screen, with no title bar and no top bar, or (`on` false) put it back. Only the
+ * window on top, within a few seconds of a key or press of the user's meant for it.
+ * It ends when the user presses Escape, which the app doesn't hear, or when
+ * anything else comes to the front: the app hears each change as
+ * `FullScreen`.
+ */
+export type FullScreenParams = { window: number; on: boolean };
+
+/** Result of `full_screen`: whether the window fills the screen now. */
+export type FullScreenResult = { full_screen: boolean };
+
+/**
  * Params of `get`. Web must name the page's `origin`, and gets the login only if
  * it's for that origin (or, with `related`, for another address of its site).
  */
@@ -5646,7 +5659,17 @@ export type WindowEvent =
    * A desktop widget was dragged to here: its top left corner, in logical
    * pixels, as `open_window`'s `x` and `y` take it.
    */
-  | { kind: "moved"; x: number; y: number };
+  | { kind: "moved"; x: number; y: number }
+  /**
+   * The window fills the screen now (`full_screen`), or no longer does. A
+   * `resized` follows.
+   */
+  | { kind: "fullscreen"; on: boolean }
+  /**
+   * While the window fills the screen: the pointer has hidden, having lain still
+   * for a few seconds, or is back. For an app's controls to come and go with it.
+   */
+  | { kind: "pointer"; shown: boolean };
 
 /**
  * The apps' windows as the compositor has them: params of `windows`, and result

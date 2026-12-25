@@ -3791,6 +3791,36 @@
       ],
       "type": "object"
     },
+    "FullScreenParams": {
+      "description": "Params of `full_screen`: have the asking app's window `window` fill the whole\nscreen, with no title bar and no top bar, or (`on` false) put it back. Only the\nwindow on top, within a few seconds of a key or press of the user's meant for it.\nIt ends when the user presses Escape, which the app doesn't hear, or when\nanything else comes to the front: the app hears each change as\n`FullScreen`.",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "on"
+      ],
+      "type": "object"
+    },
+    "FullScreenResult": {
+      "description": "Result of `full_screen`: whether the window fills the screen now.",
+      "properties": {
+        "full_screen": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "full_screen"
+      ],
+      "type": "object"
+    },
     "GetLoginParams": {
       "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin (or, with `related`, for another address of its site).",
       "properties": {
@@ -14496,6 +14526,40 @@
             "kind",
             "x",
             "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The window fills the screen now (`full_screen`), or no longer does. A\n`resized` follows.",
+          "properties": {
+            "kind": {
+              "const": "fullscreen",
+              "type": "string"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "on"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "While the window fills the screen: the pointer has hidden, having lain still\nfor a few seconds, or is back. For an app's controls to come and go with it.",
+          "properties": {
+            "kind": {
+              "const": "pointer",
+              "type": "string"
+            },
+            "shown": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "shown"
           ],
           "type": "object"
         }

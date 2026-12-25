@@ -1275,6 +1275,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
 | `keep_window` | `{window, state}` | null; keeps a string (at most 8 KB; null for none) of what one of the app's own windows is showing, for `session`'s `kept` to hand back after a restart. The SDK's `openWindow({keep})` and `windowsKept()` |
+| `full_screen` | `{window, on}` | `{full_screen}`: whether the asking app's own window now fills the screen, below. The SDK's `setFullScreen` |
 | `raise_app` | `{app, asker}` | `{raised}`: brings a running app's window forward for app `asker`, if `asker`'s window is on top. Never launches it. Only `session` may ask, when an app `launch`es one that's running |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
@@ -1289,6 +1290,22 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `prompt` | for permd only | the user's answer |
 | `ask_computer` | for computersd only: `{name, permission}` | `{allow}`: whether the user lets another of their computers do what it asks. Cancelling the request takes the prompt down |
 | `ask_print` | for printd only: `{name, title, pages?, can_save?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog; or `{save?}`: the `{paper}` to save a PDF for, offered if `can_save`. Cancelling the request takes the dialog down |
+
+**Full screen.** `full_screen` has an app's window fill the whole screen, with no title
+bar and no top bar. It's granted only to the window on top, within three seconds of a
+key or press of the user's meant for it, so an app can't cover the screen by itself; the
+answer says whether it was. The window hears `{kind: "fullscreen", on}` and `resized`, and
+a note says how to leave for a few seconds. It ends, the window going back where it was,
+when the app asks, when the user presses Escape (the app doesn't hear that one, and
+can't ask again until the user does something else), when anything else comes to the
+front (another window, the assistant, a prompt of the system's), or when the window
+closes, is minimized or is on another workspace. Maximizing or tiling it by the keys
+puts it back first. After a restart of the desktop it opens where it was before. While
+it lasts, the pointer hides after lying still for three seconds, and the window
+hears `{kind: "pointer", shown}` then and when it's back: controls can come and go with
+it. In the SDK, `setFullScreen`, `onFullScreen` and `onPointer`. A video with nothing
+but black (`#000000`) round it then goes to the display alone, without the desktop's
+planes (see [spikes.md](spikes.md)); anything drawn over it brings them back.
 
 `gpu_memory` is the compositor's own count, in bytes, made about once a second:
 `windows` (the buffers windows are drawn into), `images` (pictures uploaded),

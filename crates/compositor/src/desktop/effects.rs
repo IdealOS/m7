@@ -434,7 +434,10 @@ impl Desktop {
         let mut edges = Vec::new();
         for (k, &frame) in top.iter().enumerate() {
             if !wm::is_window(&self.scene, frame)
-                || self.apps.window_of(frame).is_some_and(|w| self.apps.is_maximized(w))
+                || self
+                    .apps
+                    .window_of(frame)
+                    .is_some_and(|w| self.apps.is_maximized(w) || self.apps.fills_screen(w))
             {
                 continue;
             }

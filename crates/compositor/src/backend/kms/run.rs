@@ -491,6 +491,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let mut list = desktop.draw_list();
             let listed = started.elapsed();
             let work_listed = gpu_work::so_far();
+            // In full screen, a video with only black round it needs none of the desktop.
+            let full = desktop.is_full_screen();
+            let black = full && crate::overlay::only_black(&list, (w as f32, h as f32));
+            display.set_full_screen(full, black);
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
             let video = if opts.video_plane && planes {
@@ -501,6 +505,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // Where that leaves the display controller too much to show, the frame
             // draws the background meanwhile.
             display.make_room(video.is_some());
+            if display.desktop_changes() {
+                damage.invalidate();
+            }
             // The window being dragged, or one opening or closing, goes on a plane of
             // its own while nothing covers it: drawn into the plane's buffer (once,
             // unless it changes), and out of what's drawn. One the plane can't show is

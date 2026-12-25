@@ -471,6 +471,13 @@ impl Desktop {
                     Err(e) => fail(e),
                 });
             }
+            method::FULL_SCREEN => {
+                let full = parse(params).and_then(|p| self.ask_full_screen(&from, p));
+                self.outbox.push(match full {
+                    Ok(full_screen) => Out::Respond { id, result: Ok(json!({"full_screen": full_screen})) },
+                    Err(e) => fail(e),
+                });
+            }
             method::RAISE_APP => {
                 if !matches!(&from, Sender::Service(s) if s == protocol::session::SERVICE) {
                     let message = format!("only session may ask for {method}");
