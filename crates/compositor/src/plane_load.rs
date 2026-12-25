@@ -120,6 +120,9 @@ pub enum Room {
     /// The video alone, with no plane of the desktop's: all else is black
     /// ([`crate::overlay::only_black`]).
     Alone,
+    /// With only what's drawn over it ([`crate::overlay::take_under`]): the desktop's
+    /// frame, cropped to that.
+    Under,
     /// Not at all: the video is drawn on the GPU.
     Not,
 }
@@ -129,6 +132,19 @@ pub enum Room {
 pub fn room_alone(timing: Timing, video: Shown, limit_hz: Option<f64>, on: bool) -> (Room, Load) {
     let load = Load::of(timing, &[video], limit_hz);
     (if load.fits(on) { Room::Alone } else { Room::Not }, load)
+}
+
+/// Whether there's room for `video` under what's drawn over it, `over` pixels of the
+/// desktop's frame, all else black. `on`: it's on its plane already.
+pub fn room_under(
+    timing: Timing,
+    video: Shown,
+    over: (u32, u32),
+    limit_hz: Option<f64>,
+    on: bool,
+) -> (Room, Load) {
+    let load = Load::of(timing, &[video, Shown::rgb(over, over)], limit_hz);
+    (if load.fits(on) { Room::Under } else { Room::Not }, load)
 }
 
 /// The room there is for `video` over a desktop of a frame and a background, each a
@@ -222,6 +238,21 @@ mod tests {
         // Alone, but small: too much even so, as three of its lines are read for one.
         let small = Shown { dest: (900, 402), ..film };
         assert_eq!(room_alone(WIDE, small, Some(250e6), false).0, Room::Not);
+    }
+
+    #[test]
+    fn a_4k_film_fits_under_its_controls() {
+        let film = Shown { src: (3840, 1714), dest: (3226, 1440), video: true };
+        // As wide as the screen, so on their lines they cost what the whole frame does.
+        let (room, load) = room_under(WIDE, film, (3440, 48), None, false);
+        assert_eq!(room, Room::Under);
+        assert!((250e6..260e6).contains(&load.needs_hz), "{load}");
+        // Something narrow costs less.
+        let (_, narrow) = room_under(WIDE, film, (400, 48), None, false);
+        assert!(narrow.needs_hz < 215e6, "{narrow}");
+        // On its plane it stays there; with less of a clock it doesn't get there.
+        assert_eq!(room_under(WIDE, film, (3440, 48), Some(260e6), true).0, Room::Under);
+        assert_eq!(room_under(WIDE, film, (3440, 48), Some(260e6), false).0, Room::Not);
     }
 
     #[test]

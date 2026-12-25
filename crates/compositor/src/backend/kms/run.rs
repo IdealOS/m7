@@ -497,14 +497,26 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             display.set_full_screen(full, black);
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
-            let video = if opts.video_plane && planes {
-                crate::overlay::take(&mut list, 1.0, (w, h), |p| display.video_fits(p))
+            // In full screen it also may with its player's controls over it: the frame
+            // then has only them, and goes over it.
+            let on_plane = opts.video_plane && planes;
+            let under = if on_plane && full && !black {
+                crate::overlay::take_under(&mut list, 1.0, (w, h), |p, area| {
+                    display.video_fits_under(p, area)
+                })
             } else {
                 None
             };
+            let (video, over) = match under {
+                Some((video, area)) => (Some(video), Some(area)),
+                None if on_plane => {
+                    (crate::overlay::take(&mut list, 1.0, (w, h), |p| display.video_fits(p)), None)
+                }
+                None => (None, None),
+            };
             // Where that leaves the display controller too much to show, the frame
             // draws the background meanwhile.
-            display.make_room(video.is_some());
+            display.make_room(video.is_some(), over);
             if display.desktop_changes() {
                 damage.invalidate();
             }
@@ -530,12 +542,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             target.hold(on_plane.as_ref().map(|b| b.list().layers).unwrap_or_default());
             desktop.set_background_on_plane(on_plane.as_ref().map(|b| b.scale(1.0)));
             plane_snow = on_plane.filter(|b| b.particles.is_some());
-            if elsewhere != target.transparent_backdrop() {
-                target.set_transparent_backdrop(elsewhere);
+            // So is the black round a video under the frame.
+            let clear = elsewhere || over.is_some();
+            if clear != target.transparent_backdrop() {
+                target.set_transparent_backdrop(clear);
                 // Each buffer redrawn whole: one cleared to transparent shows black
                 // on the primary plane, one with the background hides the plane's.
                 damage.invalidate();
-                log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
+                log::info!("kms: frames {} the background", if clear { "leave out" } else { "draw" });
             }
             let (dragged, may) = (desktop.wm.dragged(), |id| desktop.scene.animates_on_plane(id));
             let window_plane =

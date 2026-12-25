@@ -9,6 +9,9 @@
 //! its own layer) leaves it in the list, so the GPU draws it as before, in the same
 //! frame. What lies under the plane doesn't matter: an NV12 frame is opaque.
 //!
+//! In full screen, with only black round it, it stays there under a player's controls too:
+//! [`take_under`].
+//!
 //! One video at a time, the first one found: the display has planes to spare, but
 //! the Pi's memory bandwidth for scanning out more is another question.
 //!
@@ -24,7 +27,7 @@ use std::sync::Arc;
 
 use protocol::NodeId;
 
-use crate::scene::{DrawList, ImageItem, Layer, Rect};
+use crate::scene::{DrawList, ImageItem, Layer, QuadItem, Rect};
 use crate::surface::SharedBuffer;
 
 /// A video frame to show on the plane.
@@ -63,32 +66,115 @@ pub fn take(
 /// it shows black where there's no plane.
 pub fn only_black(list: &DrawList, screen: (f32, f32)) -> bool {
     let screen = Rect { x: 0.0, y: 0.0, w: screen.0, h: screen.1 };
-    let mut black = false;
-    for layer in &list.layers {
-        let moved = layer.effect.is_some() || layer.transform.is_some();
-        let seen = |r: Rect, clip: Rect| moved || !r.intersect(&clip).intersect(&screen).is_empty();
-        for q in layer.quads.iter().filter(|q| seen(q.rect, q.clip)) {
-            let plain = !moved && q.gradient.is_none() && q.border_gradient.is_none() && q.inset.is_none();
-            let clear = plain && q.color.0[3] == 0 && (q.border_width <= 0.0 || q.border_color.0[3] == 0);
-            if clear {
-                continue;
-            }
-            let square = q.radius <= 0.0 && q.corners.is_none() && q.border_width <= 0.0 && q.blur <= 0.0;
-            if !(plain && square && q.color.0 == [0, 0, 0, 255]) {
-                black = false;
-            } else if q.rect.intersect(&q.clip).intersect(&screen) == screen {
-                black = true;
-            }
+    list.layers.iter().fold(None, |black, l| black_after(black, l, &l.images, true, screen)).is_some()
+}
+
+/// Whether `q` draws nothing.
+fn is_clear(q: &QuadItem) -> bool {
+    q.gradient.is_none()
+        && q.border_gradient.is_none()
+        && q.inset.is_none()
+        && q.color.0[3] == 0
+        && (q.border_width <= 0.0 || q.border_color.0[3] == 0)
+}
+
+/// The rect that makes all of `screen` black, video frames aside, once `layer` is drawn
+/// over what `black` says that of: its rects, `images`, and, if `rest`, its paths and
+/// text. `None` if something else shows.
+fn black_after<'a>(
+    mut black: Option<&'a QuadItem>,
+    layer: &'a Layer,
+    images: &[ImageItem],
+    rest: bool,
+    screen: Rect,
+) -> Option<&'a QuadItem> {
+    let moved = layer.effect.is_some() || layer.transform.is_some();
+    let seen = |r: Rect, clip: Rect| moved || !r.intersect(&clip).intersect(&screen).is_empty();
+    for q in layer.quads.iter().filter(|q| seen(q.rect, q.clip)) {
+        let plain = !moved && q.gradient.is_none() && q.border_gradient.is_none() && q.inset.is_none();
+        if plain && is_clear(q) {
+            continue;
         }
-        let is_video = |i: &ImageItem| i.shared.as_ref().is_some_and(|b| b.format.colour().is_some());
-        if layer.images.iter().any(|i| seen(i.rect, i.clip) && !is_video(i))
-            || layer.texts.iter().any(|t| seen(t.rect, t.clip))
-            || layer.paths.iter().any(|p| seen(p.rect, p.clip))
-        {
-            black = false;
+        let square = q.radius <= 0.0 && q.corners.is_none() && q.border_width <= 0.0 && q.blur <= 0.0;
+        if !(plain && square && q.color.0 == [0, 0, 0, 255]) {
+            black = None;
+        } else if q.rect.intersect(&q.clip).intersect(&screen) == screen {
+            black = Some(q);
         }
     }
-    black
+    let is_video = |i: &ImageItem| i.shared.as_ref().is_some_and(|b| b.format.colour().is_some());
+    let shows = images.iter().any(|i| seen(i.rect, i.clip) && !is_video(i))
+        || rest
+            && (layer.texts.iter().any(|t| seen(t.rect, t.clip))
+                || layer.paths.iter().any(|p| seen(p.rect, p.clip)));
+    black.filter(|_| !shows)
+}
+
+/// Part of the screen, in frame pixels: x, y, width, height.
+pub type Area = (u32, u32, u32, u32);
+
+/// Take a video with something drawn over it, and nothing but black round and under it,
+/// out of `list`: what's left is only what's over it, on a black background a frame can
+/// leave out ([`crate::render::Renderer::set_transparent_backdrop`]). So the video keeps
+/// its plane while a player's controls show, and the frame goes over it, cropped to the
+/// area they take, which comes back with it. `scale` and `screen` as for [`take`];
+/// `fits` says whether the display can show a video with the frame's area over it.
+/// `None` (and `list` untouched) if not, or if nothing is over it: see [`only_black`].
+pub fn take_under(
+    list: &mut DrawList,
+    scale: f32,
+    screen: (u32, u32),
+    mut fits: impl FnMut(&Placement, Area) -> bool,
+) -> Option<(Placement, Area)> {
+    if list.particles.is_some() {
+        return None;
+    }
+    let all = Rect { x: 0.0, y: 0.0, w: screen.0 as f32 / scale, h: screen.1 as f32 / scale };
+    let (l, i, video) = list.layers.iter().enumerate().find_map(|(l, layer)| {
+        let mut images = layer.images.iter().enumerate();
+        images.find_map(|(i, item)| Some((l, i, placement(layer, item, scale, screen)?)))
+    })?;
+    let own = &list.layers[l];
+    let under = list.layers[..l].iter().fold(None, |b, l| black_after(b, l, &l.images, true, all));
+    let black = black_after(under, own, &own.images[..i], false, all)?.clone();
+    let mut bounds: Option<Rect> = None;
+    let mut add = |r: Rect| {
+        let r = r.intersect(&all);
+        if !r.is_empty() {
+            bounds = Some(bounds.map_or(r, |b| b.union(&r)));
+        }
+    };
+    // Its own layer's rects are under its pictures; its text and paths are over them.
+    let over = std::iter::once((&[][..], &own.images[i + 1..], own))
+        .chain(list.layers[l + 1..].iter().map(|l| (&l.quads[..], &l.images[..], l)));
+    for (quads, images, l) in over {
+        // Fading, or moving as a whole; bent, there's no saying where all of it is.
+        let effect = match l.effect {
+            Some(e) if e.warp.is_some() => return None,
+            Some(e) if e.opacity <= 0.0 => continue,
+            e => e,
+        };
+        // As far as each is drawn, as `render::layer_bounds` has it.
+        let mut add = |r: Rect| {
+            let r = l.transform.map_or(r, |t| t.bounds(r).expand(2.0));
+            add(effect.map_or(r, |e| e.map(r)));
+        };
+        quads.iter().filter(|q| !is_clear(q)).for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
+        images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
+        l.paths.iter().for_each(|p| add(p.rect.expand(2.0).intersect(&p.clip)));
+        l.texts.iter().for_each(|t| add(crate::render::text_bounds(t).expand(2.0)));
+    }
+    let b = rounded_out(bounds?, scale).intersect(&all);
+    let px = |v: f32| (v * scale).round() as u32;
+    let area = (px(b.x), px(b.y), px(b.w), px(b.h));
+    if !fits(&video, area) {
+        return None;
+    }
+    list.layers.drain(..l);
+    let own = &mut list.layers[0];
+    own.quads = vec![black];
+    own.images.drain(..=i);
+    Some((video, area))
 }
 
 /// Where `item` goes on the plane, if it's a video frame a plane can show as it's
@@ -307,7 +393,7 @@ pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::{Effect, QuadItem, Rgba, TextItem};
+    use crate::scene::{Effect, Rgba, TextItem};
     use crate::surface::SharedFormat;
     use protocol::surface::Colour;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -441,6 +527,68 @@ mod tests {
         assert!(!with(&|l| l.layers[1].images[0].shared = None), "a picture isn't a video");
         let clear = QuadItem { color: Rgba([255, 255, 255, 0]), ..quad(bar) };
         assert!(with(&over(Layer { quads: vec![clear], ..Default::default() })), "nothing to see");
+    }
+
+    /// A group drawn as one, as a player's controls are, over the video.
+    fn controls(r: Rect) -> ImageItem {
+        ImageItem { shared: None, blob: "group:8".into(), ..video(r) }
+    }
+
+    #[test]
+    fn a_film_keeps_its_plane_under_its_controls() {
+        let mut list = full_screen();
+        let bar = rect(0.0, 0.0, 3440.0, 48.0);
+        list.layers[1].images.push(controls(bar));
+        // A note in a layer of its own, and what can't be seen: a clear rect, and text
+        // off the screen.
+        let clear = QuadItem { color: Rgba([255, 255, 255, 0]), ..quad(rect(0.0, 0.0, 3440.0, 1440.0)) };
+        list.layers.push(Layer {
+            key: (3, 0),
+            quads: vec![clear, quad(rect(1600.0, 60.0, 240.0, 30.0))],
+            texts: vec![text(rect(1610.0, 64.0, 80.0, 20.0)), text(rect(0.0, 1500.0, 80.0, 20.0))],
+            ..Default::default()
+        });
+        let (film, area) = take_under(&mut list, 1.0, (3440, 1440), |_, _| true).expect("on its plane");
+        assert_eq!(film.dest, (107, 0, 3226, 1440));
+        assert_eq!(area, (0, 0, 3440, 92), "as far down as the note's edge");
+        // Left to draw: black the frame can leave out, and what's over the film.
+        assert!(crate::render::backdrop(&list, (3440, 1440), 1.0).is_some());
+        assert_eq!(list.layers.len(), 2);
+        assert_eq!((list.layers[0].quads.len(), list.layers[0].images.len()), (1, 1));
+        assert_eq!(list.layers[0].images[0].blob, "group:8");
+    }
+
+    #[test]
+    fn a_film_goes_under_the_frame_only_on_black_with_something_over_it() {
+        let bar = rect(0.0, 0.0, 3440.0, 48.0);
+        let with = |change: &dyn Fn(&mut DrawList), fits: bool| {
+            let mut list = full_screen();
+            list.layers[1].images.push(controls(bar));
+            change(&mut list);
+            let before = list.clone();
+            let taken = take_under(&mut list, 1.0, (3440, 1440), |_, _| fits);
+            assert!(taken.is_some() || list == before, "left as it was");
+            taken.map(|(_, area)| area)
+        };
+        assert_eq!(with(&|_| (), true), Some((0, 0, 3440, 50)));
+        assert_eq!(with(&|_| (), false), None, "the display can't");
+        assert_eq!(with(&|l| l.layers[1].images.truncate(1), true), None, "nothing over it");
+        assert_eq!(with(&|l| l.layers[1].quads[2].rect.w -= 1.0, true), None, "a desktop round it");
+        assert_eq!(with(&|l| l.layers[1].images.insert(0, controls(bar)), true), None, "a picture under it");
+        let snow = crate::background::Particles { time: 1.0, per_megapixel: 100.0 };
+        assert_eq!(with(&|l| l.particles = Some(snow), true), None, "snow");
+        let over = |effect| Layer {
+            key: (3, 0),
+            quads: vec![quad(bar)],
+            effect: Some(effect),
+            ..Default::default()
+        };
+        let fading = Effect { opacity: 0.5, from: bar, to: Rect { y: 100.0, ..bar }, warp: None };
+        let area = |e| with(&|l| l.layers.push(over(e)), true);
+        assert_eq!(area(fading), Some((0, 0, 3440, 150)), "where it's drawn");
+        assert_eq!(area(Effect { opacity: 0.0, ..fading }), Some((0, 0, 3440, 50)), "not seen yet");
+        let into = crate::scene::Genie { into: bar, t: 0.5 };
+        assert_eq!(area(Effect { warp: Some(into), ..fading }), None, "bent");
     }
 
     #[test]

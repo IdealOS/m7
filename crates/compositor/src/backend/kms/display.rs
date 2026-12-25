@@ -22,9 +22,9 @@ use super::canvas_plane::CanvasShow;
 use super::plane::{self, Atomic};
 use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
-use crate::overlay::Placement;
+use crate::overlay::{Area, Placement};
 use crate::pictures::Choice;
-use crate::plane_load::{Load, Room, Shown as Cost, Timing, room, room_alone};
+use crate::plane_load::{Load, Room, Shown as Cost, Timing, room, room_alone, room_under};
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
@@ -214,9 +214,23 @@ pub struct Display {
     black: bool,
     /// Whether the driver shows a video with no desktop plane, once asked.
     takes_alone: Option<bool>,
-    /// The next commit shows the video alone, and the latest one did.
-    alone: bool,
-    was_alone: bool,
+    /// The areas over a video the driver said it can or can't show the frame's part of,
+    /// with no other plane of the desktop's.
+    takes_over: std::collections::HashMap<Area, bool>,
+    /// What of the desktop the next commit shows, and the latest one did.
+    desktop: Desktop,
+    was: Desktop,
+}
+
+/// What of the desktop is on screen with a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Desktop {
+    /// Its frame, on the primary plane or its own.
+    Whole,
+    /// An area of its frame, over the video: what's drawn there. Else black.
+    Over(Area),
+    /// Nothing: all else is black.
+    Off,
 }
 
 /// A plane over the desktop's, as asked of [`Display::keeps_up`].
@@ -361,8 +375,9 @@ impl Display {
             full_screen: false,
             black: false,
             takes_alone: None,
-            alone: false,
-            was_alone: false,
+            desktop: Desktop::Whole,
+            was: Desktop::Whole,
+            takes_over: Default::default(),
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -898,7 +913,8 @@ impl Display {
         let scale = self.video_scale();
         let (mode, frame_size) = (self.mode_size(), self.render);
         // The frame is drawn all the same, for when something shows over the video.
-        let mut alone = self.alone && video.is_some();
+        let mut desktop = if video.is_some() { self.desktop } else { Desktop::Whole };
+        let shown = Shown(&self.buffers[self.back].buffer, frame_size);
         let mut check_alpha = false;
         if let Some(atomic) = &mut self.atomic {
             // The frame on its plane over the background, as `prepare_background`
@@ -917,12 +933,23 @@ impl Display {
             }
             let mut frame_on = false;
             let mut req = primary_only.clone();
-            if alone {
-                req = drm::control::atomic::AtomicModeReq::new();
-                atomic.no_desktop(&mut req, frame_size, mode);
+            match desktop {
+                Desktop::Whole => {}
+                Desktop::Off => {
+                    req = drm::control::atomic::AtomicModeReq::new();
+                    atomic.no_desktop(&mut req, frame_size, mode);
+                }
+                Desktop::Over(area) => {
+                    req = drm::control::atomic::AtomicModeReq::new();
+                    primary.off(&mut req);
+                    let f = atomic.frame.as_mut().ok_or("no plane for the frame")?;
+                    let alpha = f.alpha_fb(&self.card, self.back, &shown)?;
+                    f.add_over(&mut req, alpha, area);
+                    f.fence(&mut req, fence);
+                }
             }
             if let Some(f) = &atomic.frame
-                && let Some(((bg, bg_size), alpha)) = f.ready().filter(|_| !alone)
+                && let Some(((bg, bg_size), alpha)) = f.ready().filter(|_| desktop == Desktop::Whole)
             {
                 req = drm::control::atomic::AtomicModeReq::new();
                 primary.show_sized(&mut req, bg, bg_size, mode);
@@ -948,8 +975,14 @@ impl Display {
                 && (video.is_some() || window.is_some() || canvas.is_some() || frame_on)
             {
                 log::warn!("kms: a commit with planes failed ({e}); drawing on the GPU instead");
-                if std::mem::take(&mut alone) {
-                    self.takes_alone = Some(false);
+                // Over a video the frame has only what's drawn there, on black, so shows
+                // no video, once: the next is drawn with it.
+                match std::mem::replace(&mut desktop, Desktop::Whole) {
+                    Desktop::Whole => {}
+                    Desktop::Off => self.takes_alone = Some(false),
+                    Desktop::Over(area) => {
+                        self.takes_over.insert(area, false);
+                    }
                 }
                 if frame_on && let Some(f) = &mut atomic.frame {
                     // This frame left the background out, so shows black where it
@@ -992,9 +1025,12 @@ impl Display {
             }
             if let Some(f) = &mut atomic.frame {
                 f.committed(frame_on, self.flips_queued + 1);
+                if matches!(desktop, Desktop::Over(_)) {
+                    f.committed_over();
+                }
                 check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
             }
-            self.was_alone = alone;
+            self.was = desktop;
             self.pending = true;
             self.flips_queued += 1;
         } else if self.shown {
@@ -1071,9 +1107,13 @@ impl Display {
     /// Whether the display controller keeps up with a video of `cost` on its plane,
     /// if need be with the background drawn into the frame ([`crate::plane_load::room`]):
     /// [`Display::make_room`] then does that. `on`: a video is on the plane already.
-    fn has_room(&mut self, cost: Cost, on: bool, alone: bool) -> bool {
+    fn has_room(&mut self, cost: Cost, on: bool, desktop: Desktop) -> bool {
         if !self.driver.starts_with("vc4 ") {
-            self.video_room = if alone { Room::Alone } else { Room::AsItIs };
+            self.video_room = match desktop {
+                Desktop::Whole => Room::AsItIs,
+                Desktop::Over(_) => Room::Under,
+                Desktop::Off => Room::Alone,
+            };
             return true;
         }
         let frame = Cost::rgb(self.render, self.mode_size());
@@ -1082,10 +1122,10 @@ impl Display {
         let was = self.video_room;
         let now = if on { was } else { Room::Not };
         let (timing, limit) = (self.timing(), self.plane_limit);
-        let (room, load) = if alone {
-            room_alone(timing, cost, limit, now != Room::Not)
-        } else {
-            room(timing, frame, background, cost, limit, now)
+        let (room, load) = match desktop {
+            Desktop::Whole => room(timing, frame, background, cost, limit, now),
+            Desktop::Over((.., w, h)) => room_under(timing, cost, (w, h), limit, now != Room::Not),
+            Desktop::Off => room_alone(timing, cost, limit, now != Room::Not),
         };
         self.video_room = room;
         if room != was {
@@ -1097,6 +1137,7 @@ impl Display {
                     Room::AsItIs => "it can go on its plane",
                     Room::BackgroundInFrame => "it can go on its plane, the background drawn in the frame",
                     Room::Alone => "it can go on its plane, with no plane of the desktop's",
+                    Room::Under => "it can go on its plane, under only what's drawn over it",
                     Room::Not => "it's drawn on the GPU",
                 }
             );
@@ -1133,17 +1174,59 @@ impl Display {
         tested.is_ok()
     }
 
-    /// Whether the next commit shows the desktop's planes where the latest didn't, or
-    /// the other way round: it's to be a frame's, even if nothing drawn changed.
+    /// Whether the driver shows `video` with `area` of the frame over it and nothing else
+    /// of the desktop's: a test commit, once for each area.
+    fn takes_over(&mut self, video: &Placement, area: Area) -> bool {
+        if let Some(&takes) = self.takes_over.get(&area) {
+            return takes;
+        }
+        let (scale, frame_size) = (self.video_scale(), self.render);
+        if frame_size != self.mode_size() {
+            return false;
+        }
+        let Some(atomic) = self.atomic.as_mut() else { return false };
+        let primary = atomic.primary_plane();
+        let (Some(f), Some(v)) = (&mut atomic.frame, &mut atomic.video) else { return false };
+        if !f.goes_over() {
+            return false;
+        }
+        let shown = Shown(&self.buffers[self.back].buffer, frame_size);
+        let tested = f.alpha_fb(&self.card, self.back, &shown).and_then(|alpha| {
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            primary.off(&mut req);
+            f.add_over(&mut req, alpha, area);
+            v.add(&self.card, &mut req, Some(video), scale)?;
+            let test = drm::control::AtomicCommitFlags::TEST_ONLY;
+            self.card.atomic_commit(test, req).map_err(|e| format!("test commit: {e}"))
+        });
+        match &tested {
+            Ok(()) => log::info!("kms: a video can show under {area:?} of the frame"),
+            Err(e) => log::info!("kms: a video can't show under {area:?} of the frame ({e})"),
+        }
+        // A menu growing over it makes many.
+        if self.takes_over.len() >= 64 {
+            self.takes_over.clear();
+        }
+        self.takes_over.insert(area, tested.is_ok());
+        tested.is_ok()
+    }
+
+    /// Whether the next commit shows the desktop's planes another way than the latest
+    /// did: it's to be a frame's, even if nothing drawn changed.
     pub fn desktop_changes(&self) -> bool {
-        self.alone != self.was_alone
+        std::mem::discriminant(&self.desktop) != std::mem::discriminant(&self.was)
     }
 
     /// Have the next frame draw the background, if the `video` going on its plane needs
     /// the room ([`Display::video_fits`] found out), or have the background go on its
     /// own plane again. One commit does both, so the controller never shows all three.
-    pub fn make_room(&mut self, video: bool) {
-        self.alone = video && self.video_room == Room::Alone;
+    /// `over`: the video goes under that much of the frame ([`Display::video_fits_under`]).
+    pub fn make_room(&mut self, video: bool, over: Option<Area>) {
+        self.desktop = match over {
+            Some(area) => Desktop::Over(area),
+            None if video && self.video_room == Room::Alone => Desktop::Off,
+            None => Desktop::Whole,
+        };
         let aside = self.full_screen || (video && self.video_room == Room::BackgroundInFrame);
         if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
             f.set_aside(aside);
@@ -1181,12 +1264,23 @@ impl Display {
     /// keeps up with it (see [`Display::make_room`]), and the driver takes the frame
     /// placed so (its scaler has limits; asked once for each placement).
     pub fn video_fits(&mut self, video: &Placement) -> bool {
+        let alone = self.black && self.takes_alone(video);
+        self.fits(video, if alone { Desktop::Off } else { Desktop::Whole })
+    }
+
+    /// Whether `video` can go on the video plane with `area` of the desktop's frame over
+    /// it on the frame's, and nothing else.
+    pub fn video_fits_under(&mut self, video: &Placement, area: Area) -> bool {
+        self.takes_over(video, area) && self.fits(video, Desktop::Over(area))
+    }
+
+    /// [`Display::video_fits`], with that of the desktop.
+    fn fits(&mut self, video: &Placement, desktop: Desktop) -> bool {
         let scale = self.video_scale();
         let Some(on) = self.atomic.as_ref().and_then(|a| a.video.as_ref()).map(|v| v.is_on()) else {
             return false;
         };
-        let alone = self.black && self.takes_alone(video);
-        if !self.has_room(plane::VideoPlane::cost(video, scale), on, alone) {
+        if !self.has_room(plane::VideoPlane::cost(video, scale), on, desktop) {
             return false;
         }
         let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return false };

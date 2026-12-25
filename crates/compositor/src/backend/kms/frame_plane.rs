@@ -19,6 +19,10 @@
 //! it's done, the frame's or one of its own. Snow is drawn at half size and the HVS
 //! scales it up (the primary plane's source and destination sizes). Until a buffer
 //! is done the one on screen stays, so a frame never waits for the background.
+//!
+//! In full screen the plane has another use (#1403): over the video plane, cropped to
+//! what's drawn over the video, a player's controls ([`FramePlane::add_over`]). The
+//! frame then has nothing else in it, and the primary plane is off.
 
 use drm::buffer::DrmFourcc;
 use drm::control::atomic::AtomicModeReq;
@@ -34,6 +38,7 @@ use super::plane::{IN_FENCE, Props, add_fence};
 use super::window_plane::{PlaneBuffer, free, make};
 use crate::bg_plane::PlaneBackground;
 use crate::headless::Offscreen;
+use crate::overlay::Area;
 
 /// The frame plane's properties.
 struct FrameProps {
@@ -99,6 +104,8 @@ pub struct FramePlane {
     /// Wanted on (the setting), and on in the latest commit.
     pub wanted: bool,
     committed: bool,
+    /// The latest commit had the frame over the video, cropped ([`FramePlane::add_over`]).
+    over: bool,
     /// Kept off for now, to leave the display controller room for a video
     /// ([`crate::plane_load::room`]): the frame draws the background.
     aside: bool,
@@ -203,6 +210,7 @@ impl FramePlane {
                 alpha_fbs: Vec::new(),
                 wanted: false,
                 committed: false,
+                over: false,
                 aside: false,
                 refused: false,
                 alpha_checked: false,
@@ -222,9 +230,10 @@ impl FramePlane {
         add_fence(req, self.plane, self.props.fence, fence);
     }
 
-    /// Whether the latest commit had the frame on its plane.
+    /// Whether the latest commit had the frame on its plane, over the background or a
+    /// video.
     pub fn is_committed(&self) -> bool {
-        self.committed
+        self.committed || self.over
     }
 
     /// The next commit shows no background, unless [`FramePlane::prepare`] says so.
@@ -491,6 +500,7 @@ impl FramePlane {
     /// Commit number `flip`, showing the frame over the background (`on`) or
     /// without it, succeeded.
     pub fn committed(&mut self, on: bool, flip: u64) {
+        self.over = false;
         self.committed = on;
         self.show_next(if on { self.next } else { None }, flip);
     }
@@ -534,22 +544,48 @@ impl FramePlane {
             }
             return;
         };
-        req.add_raw_property(id, v.fb, u64::from(u32::from(fb)));
-        req.add_raw_property(id, v.crtc, u64::from(u32::from(self.crtc)));
-        req.add_raw_property(id, v.crtc_x, 0);
-        req.add_raw_property(id, v.crtc_y, 0);
-        req.add_raw_property(id, v.crtc_w, u64::from(mode.0));
-        req.add_raw_property(id, v.crtc_h, u64::from(mode.1));
-        // The source is in 16.16 fixed point.
-        req.add_raw_property(id, v.src_x, 0);
-        req.add_raw_property(id, v.src_y, 0);
-        req.add_raw_property(id, v.src_w, u64::from(frame.0) << 16);
-        req.add_raw_property(id, v.src_h, u64::from(frame.1) << 16);
-        req.add_raw_property(id, v.zpos, FRAME_ZPOS);
-        req.add_raw_property(id, v.blend.0, v.blend.1);
+        self.place(req, fb, (0, 0, frame.0, frame.1), (0, 0, mode.0, mode.1), FRAME_ZPOS);
         if let Some((plane, zpos, own)) = self.video {
             req.add_raw_property(plane.into(), zpos, own.max(FRAME_ZPOS + 1));
         }
+    }
+
+    /// Whether the frame can go over the video plane: there is one, and it can be moved.
+    pub fn goes_over(&self) -> bool {
+        self.video.is_some()
+    }
+
+    /// Add the frame plane's state to `req`: showing the `area` of `fb`, a frame of the
+    /// mode's size, where it is on screen, over the video plane.
+    pub fn add_over(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle, area: Area) {
+        let Some((video, zpos, own)) = self.video else { return };
+        let under = own.max(FRAME_ZPOS);
+        req.add_raw_property(video.into(), zpos, under);
+        self.place(req, fb, area, area, under + 1);
+    }
+
+    /// The commit just made had the frame over the video.
+    pub fn committed_over(&mut self) {
+        self.over = true;
+    }
+
+    /// Add to `req` the `src` of `fb` shown at `dest`, blended over what's under `z`.
+    fn place(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle, src: Area, dest: Area, z: u64) {
+        let v = &self.props;
+        let id = self.plane.into();
+        req.add_raw_property(id, v.fb, u64::from(u32::from(fb)));
+        req.add_raw_property(id, v.crtc, u64::from(u32::from(self.crtc)));
+        req.add_raw_property(id, v.crtc_x, u64::from(dest.0));
+        req.add_raw_property(id, v.crtc_y, u64::from(dest.1));
+        req.add_raw_property(id, v.crtc_w, u64::from(dest.2));
+        req.add_raw_property(id, v.crtc_h, u64::from(dest.3));
+        // The source is in 16.16 fixed point.
+        req.add_raw_property(id, v.src_x, u64::from(src.0) << 16);
+        req.add_raw_property(id, v.src_y, u64::from(src.1) << 16);
+        req.add_raw_property(id, v.src_w, u64::from(src.2) << 16);
+        req.add_raw_property(id, v.src_h, u64::from(src.3) << 16);
+        req.add_raw_property(id, v.zpos, z);
+        req.add_raw_property(id, v.blend.0, v.blend.1);
     }
 
     /// Let go of the background buffer and the ARGB framebuffers (the display is
