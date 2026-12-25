@@ -165,6 +165,11 @@ pub enum SoundEvent {
         #[serde(default)]
         seq: u64,
     },
+    /// How much of the file has been read ahead of the sound, as a part of all of it
+    /// (1 if that's the rest), after the `sound_set` numbered `seq`: only for a file on
+    /// a web server. Paused at a place, a sound goes on reading ahead from there, so
+    /// it can be waited for before it's played.
+    Ahead { part: f64, seq: u64 },
     /// It played to its end, and is paused there.
     Ended,
 }

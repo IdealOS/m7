@@ -42,6 +42,22 @@ struct State {
     /// Playing, the sound has said the same position since this moment: it
     /// ran dry (its server went quiet).
     still_since: Option<u64>,
+    /// It's a file on a server, read ahead over a connection of its own.
+    reads_ahead: bool,
+    /// How much of the file was read ahead of it, as a part of all of it, last said
+    /// after the latest set.
+    ahead: Option<f64>,
+}
+
+/// How much of a sound is read ahead of where it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ReadAhead {
+    /// It doesn't come from a server's file: there's nothing to wait for.
+    Here,
+    /// It hasn't said since the last set.
+    Unsaid,
+    /// This part of all of it: 1 if that's the rest.
+    Part(f64),
 }
 
 /// How long a playing sound stays at one position before it's taken to be held
@@ -62,6 +78,7 @@ impl SoundClock {
         s.clock = None;
         s.still_since = None;
         s.ended = false;
+        s.ahead = None;
         s.seq
     }
 
@@ -88,6 +105,34 @@ impl SoundClock {
     pub fn stalled(&self, now: u64) -> bool {
         let s = self.0.lock().unwrap();
         s.open && !s.ended && s.still_since.is_some_and(|t| now.saturating_sub(t) >= STILL)
+    }
+
+    /// Whether the sound, playing, said the same position twice: it ran dry, if only
+    /// just.
+    pub fn is_dry(&self) -> bool {
+        let s = self.0.lock().unwrap();
+        s.open && !s.ended && s.still_since.is_some()
+    }
+
+    /// How much of the sound is read ahead.
+    pub fn read_ahead(&self) -> ReadAhead {
+        let s = self.0.lock().unwrap();
+        match s.ahead {
+            _ if !s.reads_ahead || !s.open || s.ended => ReadAhead::Here,
+            None => ReadAhead::Unsaid,
+            Some(part) => ReadAhead::Part(part),
+        }
+    }
+
+    pub(crate) fn set_reads_ahead(&self) {
+        self.0.lock().unwrap().reads_ahead = true;
+    }
+
+    pub(crate) fn read(&self, part: f64, seq: u64) {
+        let mut s = self.0.lock().unwrap();
+        if seq == s.seq {
+            s.ahead = Some(part);
+        }
     }
 
     /// How long frames wait for the sound to say where it is after a play or
@@ -167,6 +212,9 @@ pub async fn link(bus: Client, from: From, clock: Arc<SoundClock>, mut sets: Unb
         From::Url(p) => {
             // A server converting the sound as it plays may take seconds to start.
             clock.set_patience(NETWORK_SOUND_WAIT);
+            if p.start.is_none() {
+                clock.set_reads_ahead();
+            }
             (serde_json::to_value(p).unwrap_or(Value::Null), Vec::new())
         }
     };
@@ -193,6 +241,7 @@ pub async fn link(bus: Client, from: From, clock: Arc<SoundClock>, mut sets: Unb
                         id = Some(opened);
                     }
                     Ok(SoundEvent::Clock { position, at, playing, seq }) => clock.heard(position, at, playing, seq),
+                    Ok(SoundEvent::Ahead { part, seq }) => clock.read(part, seq),
                     Ok(SoundEvent::Ended) => clock.ended(),
                     Err(e) => log::warn!("videod: audiod said something odd: {e}"),
                 },

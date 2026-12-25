@@ -201,7 +201,7 @@ impl Api for Fake {
         Ok(())
     }
 
-    /// Films are H.264 in MP4 with AAC sound, but Paper Kites is 4K HEVC; episodes
+    /// Films are H.264 in MP4 with AAC sound, but Paper Kites is 4K HDR HEVC; episodes
     /// are H.264 in Matroska with AC-3 sound. Northern Lights has sound in Norwegian
     /// too, and subtitles.
     fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo> {
@@ -221,7 +221,10 @@ impl Api for Fake {
             ..m
         };
         let (container, video, sound) = match id {
-            "m4" => ("mkv", stream("Video", "hevc", 0, Some((3840, 2160))), "eac3"),
+            "m4" => {
+                let hevc = stream("Video", "hevc", 0, Some((3840, 2160)));
+                ("mkv", MediaStream { video_range: Some("HDR".into()), ..hevc }, "eac3")
+            }
             _ if id.starts_with('e') => ("mkv", stream("Video", "h264", 0, Some((1280, 720))), "ac3"),
             _ => ("mov,mp4,m4a,3gp,3g2,mj2", stream("Video", "h264", 0, Some((1920, 1080))), "aac"),
         };

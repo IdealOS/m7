@@ -103,6 +103,10 @@ pub struct PlayParams {
     /// Where it's to play from, in seconds: a server converting it starts there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
+    /// Have the server convert it even if this device should play the file as it is:
+    /// it was tried, and couldn't be.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub convert: bool,
 }
 
 /// Params of `describe`: an item, by its id on the server (`jid`).

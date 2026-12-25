@@ -497,9 +497,14 @@ impl Api for Http {
 
 /// Codecs audiod decodes (symphonia's), as Jellyfin names them.
 const SOUND_CODECS: &[&str] = &["aac", "mp3", "flac", "vorbis", "alac"];
-/// The largest picture the Pi 4 decodes (1080p's lines are stored as 1088).
+/// The largest H.264 picture the Pi 4 decodes (1080p's lines are stored as 1088).
 const MAX_WIDTH: i64 = 1920;
 const MAX_HEIGHT: i64 = 1088;
+/// The largest H.265 picture it decodes.
+const MAX_HEVC: (i64, i64) = (4096, 2304);
+/// The most pictures a second it plays larger than 1080p: it decodes about 60, with
+/// nothing to spare for showing them.
+const MAX_4K_RATE: f64 = 31.0;
 /// The most a converted film may be, in bits a second: good 1080p, and well
 /// within what Wi-Fi carries.
 const MAX_BITRATE: i64 = 15_000_000;
@@ -592,14 +597,16 @@ pub struct Playable<'a> {
 
 /// How to play an item with sound track `audio` (the server's choice if `None`)
 /// and `subtitle` drawn into it; or why it can't be, in words for the user. A file
-/// that plays as it is comes before one to convert.
+/// that plays as it is comes before one to convert, unless `convert` says it's been
+/// tried and couldn't be.
 pub fn playable(
     info: &PlaybackInfo,
+    convert: bool,
     audio: Option<i64>,
     subtitle: Option<i64>,
 ) -> std::result::Result<Playable<'_>, String> {
     let films = || info.media_sources.iter().filter(|s| s.media_streams.iter().any(|m| m.is("Video")));
-    let direct = films().find(|s| subtitle.is_none() && decodable(s));
+    let direct = films().find(|s| !convert && subtitle.is_none() && decodable(s));
     let Some(source) = direct.or_else(|| films().next()) else {
         let none = info.media_sources.is_empty();
         return Err(if none { "The server has no file for it." } else { "It has no picture." }.into());
@@ -638,11 +645,30 @@ fn decodable(source: &MediaSource) -> bool {
     let container = source.container.as_deref().unwrap_or("").to_ascii_lowercase();
     let Some(video) = source.media_streams.iter().find(|m| m.is("Video")) else { return false };
     container.split(',').any(|c| matches!(c, "mp4" | "mov" | "m4v" | "mkv" | "matroska"))
-        && video.codec() == "h264"
-        // Ten bits a sample (High 10) the hardware can't do.
-        && video.bit_depth.is_none_or(|b| b <= 8)
+        && match video.codec().as_str() {
+            "h264" => decodable_h264(video),
+            "hevc" | "h265" => decodable_hevc(video),
+            _ => false,
+        }
+}
+
+fn decodable_h264(video: &MediaStream) -> bool {
+    // Ten bits a sample (High 10) the hardware can't do.
+    video.bit_depth.is_none_or(|b| b <= 8)
         && video.width.unwrap_or(0) <= MAX_WIDTH
         && video.height.unwrap_or(0) <= MAX_HEIGHT
+}
+
+/// Main and Main 10, up to 4K at 30 pictures a second. Not HDR: nothing here maps its
+/// brightness to an ordinary display's, and the server does when it converts.
+fn decodable_hevc(video: &MediaStream) -> bool {
+    let (w, h) = (video.width.unwrap_or(0), video.height.unwrap_or(0));
+    video.bit_depth.is_none_or(|b| matches!(b, 8 | 10))
+        && video.profile.as_deref().is_none_or(|p| matches!(p, "" | "Main" | "Main 10"))
+        && !video.video_range.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("hdr"))
+        && w <= MAX_HEVC.0
+        && h <= MAX_HEVC.1
+        && (w <= MAX_WIDTH && h <= MAX_HEIGHT || video.real_frame_rate.is_none_or(|r| r <= MAX_4K_RATE))
 }
 
 /// What to ask the server for an item converted.
@@ -707,6 +733,31 @@ pub fn convert_body(user_id: &str, c: &Convert) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hevc_plays_as_it_is_within_what_the_hardware_does() {
+        let video = |more: Value| {
+            let mut v = json!({"Type": "Video", "Codec": "hevc", "Width": 3840, "Height": 2160, "BitDepth": 10,
+                "Profile": "Main 10", "VideoRange": "SDR", "RealFrameRate": 23.976});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            v
+        };
+        let converts = |more: Value, asked: bool| {
+            let info =
+                json!({"MediaSources": [{"Id": "a", "Container": "mkv", "MediaStreams": [video(more)]}]});
+            playable(&serde_json::from_value(info).unwrap(), asked, None, None).unwrap().convert
+        };
+        assert!(!converts(json!({}), false), "4K, ten bits");
+        assert!(!converts(json!({"BitDepth": 8, "Profile": "Main"}), false));
+        assert!(!converts(json!({"Width": 1920, "Height": 1080, "RealFrameRate": 60}), false));
+        assert!(converts(json!({}), true), "asked to");
+        assert!(converts(json!({"VideoRange": "HDR"}), false));
+        assert!(converts(json!({"RealFrameRate": 59.94}), false), "4K at 60");
+        assert!(converts(json!({"Width": 7680, "Height": 4320}), false));
+        assert!(converts(json!({"BitDepth": 12, "Profile": "Rext"}), false));
+        assert!(converts(json!({"Codec": "av1"}), false));
+        assert!(converts(json!({"Codec": "h264"}), false), "H.264 keeps its own limits");
+    }
 
     #[test]
     fn an_address_is_made_scheme_host_and_port() {
