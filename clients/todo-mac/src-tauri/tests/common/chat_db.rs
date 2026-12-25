@@ -215,6 +215,17 @@ pub struct Mac {
     pub dir: TempDir,
 }
 
+/// A picture `side` pixels wide and high, all of one shade, as a PNG.
+pub fn picture(side: u32, shade: u8) -> Vec<u8> {
+    let mut made = Vec::new();
+    let mut to = png::Encoder::new(&mut made, side, side);
+    to.set_color(png::ColorType::Grayscale);
+    let mut to = to.write_header().unwrap();
+    to.write_image_data(&vec![shade; (side * side) as usize]).unwrap();
+    to.finish().unwrap();
+    made
+}
+
 pub fn mac() -> Mac {
     static MADE: AtomicUsize = AtomicUsize::new(0);
     let dir = temp(&format!("messages-{}", MADE.fetch_add(1, Ordering::Relaxed)));

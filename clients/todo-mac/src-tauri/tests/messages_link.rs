@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
-use chat_db::{ADA, GROUP, Mac, NOON, apple, mac};
+use chat_db::{ADA, GROUP, Mac, NOON, apple, mac, picture};
 use common::{BackupServer, TempDir, joined, temp};
 use computer_link::client::{read_frame, write_frame};
 use computer_link::messages::{Change as Said, MAX_TEXT, Message, Outcome, Reply, Request, VERSION};
@@ -320,17 +320,6 @@ fn only_whats_chosen_is_passed_on_and_then_whats_new() {
     desk.set(Change { unshare: vec![ADA.into()], ..Change::default() });
     until("one is taken back", 5, || device.has() == ["in the group"]);
     assert_eq!(device.connections.load(Ordering::Relaxed), 1);
-}
-
-/// A picture `side` pixels wide and high, all of one shade, as a PNG.
-fn picture(side: u32, shade: u8) -> Vec<u8> {
-    let mut made = Vec::new();
-    let mut to = png::Encoder::new(&mut made, side, side);
-    to.set_color(png::ColorType::Grayscale);
-    let mut to = to.write_header().unwrap();
-    to.write_image_data(&vec![shade; (side * side) as usize]).unwrap();
-    to.finish().unwrap();
-    made
 }
 
 #[test]
