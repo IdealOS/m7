@@ -6,6 +6,6 @@
     {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#1e293b", "#334155"], "angle": 135}}}
   ],
   "windows": [
-    {"app": "settings", "x": 90, "y": 70, "w": 920, "h": 620, "steps": ["Mouse"]}
+    {"app": "settings", "x": 90, "y": 70, "w": 920, "h": 620, "steps": ["Display"]}
   ]
 }
