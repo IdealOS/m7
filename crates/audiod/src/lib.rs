@@ -1117,7 +1117,7 @@ impl Service {
         let file = match <[_; 1]>::try_from(fds) {
             Ok([fd]) => Input::File(File::from(fd)),
             Err(fds) if fds.is_empty() => match parse::<SoundParams>(params)? {
-                SoundParams { url, start: None, .. } => Input::Url(url),
+                SoundParams { url, start: None, .. } => Input::Url { url, read: Default::default() },
                 SoundParams { url, start: Some(start), first } => {
                     Input::Live { url, start, first: first.unwrap_or(0.0) }
                 }
@@ -1143,7 +1143,7 @@ impl Service {
         }
         // Opening a server's file again to play it would read its header over the
         // network a second time.
-        if let (Some(track), Input::Url(url)) = (track, &file) {
+        if let (Some(track), Input::Url { url, .. }) = (track, &file) {
             let _ = self.voice.cmds.send(Cmd::Keep { url: url.clone(), track });
         }
         self.sounds += 1;

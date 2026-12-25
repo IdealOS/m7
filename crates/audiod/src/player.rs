@@ -35,8 +35,12 @@ pub struct Load {
 /// server) a file on a web server that takes Range requests.
 pub enum Input {
     File(File),
-    /// A file on a web server that takes Range requests.
-    Url(String),
+    /// A file on a web server that takes Range requests, and how much of it has been
+    /// read ahead.
+    Url {
+        url: String,
+        read: httpfile::Waiting,
+    },
     /// A live stream that can't seek: to start at a time, it's asked for again
     /// with query parameter `start` set to the time in 100 ns ticks. Its sound
     /// starts at `first` seconds (the stream itself doesn't say).
@@ -58,7 +62,7 @@ impl Input {
     pub fn try_clone(&self) -> std::io::Result<Input> {
         match self {
             Input::File(f) => f.try_clone().map(Input::File),
-            Input::Url(u) => Ok(Input::Url(u.clone())),
+            Input::Url { url, read } => Ok(Input::Url { url: url.clone(), read: read.clone() }),
             Input::Live { url, start, first } => {
                 Ok(Input::Live { url: url.clone(), start: start.clone(), first: *first })
             }
@@ -79,7 +83,7 @@ impl Input {
         };
         match self {
             Input::File(f) => seek(Track::open(f)?),
-            Input::Url(u) => seek(Track::open(httpfile::HttpFile::open(&u)?)?),
+            Input::Url { url, read } => seek(Track::open(httpfile::HttpFile::open(&url)?.watched_by(read))?),
             Input::Live { url, start, first } => {
                 // Before its first sound, the stream from the top starts there.
                 let first = first.max(0.0);
@@ -211,7 +215,7 @@ impl Player {
                 }
             };
             if let Some(cmd) = cmd {
-                self.handle(cmd);
+                self.handle_latest(cmd, &cmds);
                 // A command can leave samples to play: the resampler's last ones,
                 // when `Last` comes after the track has run out. Pushed now, or
                 // they'd wait for a next track that never comes, and the end
@@ -226,6 +230,23 @@ impl Player {
                 return;
             }
         }
+    }
+
+    /// Handle `cmd`, but for a start that another start or a stop already waits
+    /// behind: seeking a server's file takes a while, and a slider dragged along a
+    /// film asks for many.
+    fn handle_latest(&mut self, mut cmd: Cmd, cmds: &Receiver<Cmd>) {
+        while matches!(cmd, Cmd::Start { .. }) {
+            match cmds.try_recv() {
+                Ok(next @ (Cmd::Start { .. } | Cmd::Stop { .. })) => cmd = next,
+                Ok(next) => {
+                    self.handle(cmd);
+                    cmd = next;
+                }
+                Err(_) => break,
+            }
+        }
+        self.handle(cmd);
     }
 
     fn handle(&mut self, cmd: Cmd) {
@@ -282,7 +303,7 @@ impl Player {
     /// Start decoding `load` from `at` seconds, straight after what's pushed.
     fn begin(&mut self, load: Load, at: f64) {
         let (key, gain) = (load.key, load.gain);
-        let url = if let Input::Url(u) = &load.file { Some(u.clone()) } else { None };
+        let url = if let Input::Url { url, .. } = &load.file { Some(url.clone()) } else { None };
         let kept = self.kept.take().filter(|(u, _)| Some(u) == url.as_ref());
         let there = kept.and_then(|(_, mut track)| {
             let start = track.seek(at.max(track.first())).ok()?;
@@ -375,7 +396,7 @@ impl Player {
                 match cmds.recv_timeout(Duration::from_millis(5)) {
                     Ok(cmd) => {
                         let epoch = self.epoch;
-                        self.handle(cmd);
+                        self.handle_latest(cmd, cmds);
                         if self.epoch != epoch {
                             return true; // `out` belonged to the dropped stream
                         }
