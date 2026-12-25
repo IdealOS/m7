@@ -1879,23 +1879,34 @@ fn work(
 /// write lock (a burst of writes kept it out for its whole busy timeout).
 const BUILD_RETRY: Duration = Duration::from_secs(10);
 
+/// A build shorter than this has writes wait for it, rather than be refused.
+const QUICK_BUILD: Duration = Duration::from_secs(2);
+
+/// How long after building an index in the place of one that does until then, for what
+/// others want to write: a system that changes what they hold builds dozens.
+const REPLACE_PAUSE: Duration = Duration::from_secs(20);
+
 /// Build the schema indexes the store was too big to build as it opened, on
 /// its own connection, one at a time, telling the store's thread as each is done.
 ///
 /// Each build is one write transaction that reads every document, so for as long
-/// as it takes the store can't write: writes fail fast as `busy`. Reads and live
-/// queries carry on (WAL readers don't wait for the writer), answered without the
-/// index until it's done.
+/// as it takes the store can't write: writes wait if that's likely to be quick, or else
+/// fail fast as `busy`. What it needs is read beforehand, to make it quick. Reads and
+/// live queries carry on (WAL readers don't wait for the writer), answered without the
+/// index, or with the one it replaces, until it's done.
 fn build_indexes(builder: &db::schemas::IndexBuilder, missing: Vec<db::schemas::Index>, jobs: &WeakJobs) {
     // Jobs for the store's thread, in order; false once it has gone.
     let send = |job| jobs.upgrade().is_some_and(|jobs| jobs.blocking_send(job).is_ok());
     for index in missing {
+        let quick = quick_to_build(builder, &index);
+        let replaces = builder.replaces(&index).unwrap_or(false);
         // Writes stop waiting long for the lock first, so none holds up the store's
         // thread for the whole busy timeout while the build has it.
-        if !send(Job::BuildingIndex(true)) {
+        if !send(Job::BuildingIndex(!quick)) {
             return;
         }
-        log::info!("dbd: building index {} (writes will be refused as busy until it's done)", index.name);
+        let writes = if quick { "wait" } else { "will be refused as busy" };
+        log::info!("dbd: building index {} (writes {writes} until it's done)", index.name);
         let started = std::time::Instant::now();
         let built = loop {
             match builder.build(&index) {
@@ -1914,7 +1925,19 @@ fn build_indexes(builder: &db::schemas::IndexBuilder, missing: Vec<db::schemas::
         if !send(Job::IndexBuilt(index)) {
             return;
         }
+        if replaces {
+            std::thread::sleep(REPLACE_PAUSE);
+        }
     }
+}
+
+/// Read what building `index` reads, and say whether that will be quick: the second time,
+/// if the first had to read the disk.
+fn quick_to_build(builder: &db::schemas::IndexBuilder, index: &db::schemas::Index) -> bool {
+    (0..2).any(|_| {
+        let started = Instant::now();
+        builder.read_ahead(index).is_ok() && started.elapsed() < QUICK_BUILD
+    })
 }
 
 /// Bytes of live query parts waiting to be sent, past which the store's thread waits

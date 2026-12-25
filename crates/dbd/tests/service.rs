@@ -110,7 +110,7 @@ async fn bad_requests_get_error_codes() {
 /// queries on the field straight away, without it, and builds it in the background.
 #[tokio::test]
 async fn missing_indexes_are_built_after_serving_starts() {
-    let rank = db::schemas::Index::for_field("rank").unwrap();
+    let rank = db::schemas::Index::for_field("rank", &["Item"]).unwrap();
     let mut wanted = db::schemas::wanted().unwrap();
     wanted.push(rank.clone());
     let s = Setup::start_with("late-index", |path| {
