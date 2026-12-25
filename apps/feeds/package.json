@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.feeds",
     "name": "Feeds",
+    "category": "Internet",
     "autostart": false,
     "opens": ["FeedItem"],
     "permissions": [

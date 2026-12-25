@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.passwords",
     "name": "Passwords",
+    "category": "Utilities",
     "autostart": false,
     "permissions": [
       { "capability": "service:passwords" },

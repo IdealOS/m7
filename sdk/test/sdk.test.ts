@@ -575,6 +575,66 @@ test("an html page's hosts and forms are the app's widgets, and a form sends its
   assert.deepEqual(commands, [{ command: "--share" }]);
 });
 
+test("a web page's forms are widgets that follow the page, and say where a form would go", async () => {
+  const host = fresh();
+  const sent: unknown[] = [];
+  const search = {
+    forms: [{ node: 1, action: "https://shop.example/search", hidden: [["lang", "en"]] }, { node: 9, action: "https://shop.example/note", method: "post" }],
+    controls: [
+      { node: 2, form: 1, kind: "search", name: "q", placeholder: "Search" },
+      { node: 3, form: 1, kind: "checkbox", name: "new", value: "1", checked: true },
+      { node: 4, form: 1, kind: "button", name: "go", value: "find", placeholder: "Find it" },
+      { node: 5, form: 1, kind: "button", name: "go", value: "lucky", placeholder: "Lucky" },
+      { node: 10, form: 9, kind: "text_area", name: "note" },
+      { node: 11, form: 9, kind: "button", placeholder: "Send" },
+    ],
+  };
+  const [forms, setForms] = signal<unknown>(null);
+  const opened = openWindow({ title: "Web" }, () => html({ doc: null, webPage: true, forms, onSubmit: (f) => sent.push(f) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  type Op = { op: string; id?: number; type?: string; props?: Record<string, unknown>; parent?: number; child?: number };
+  const ops = () => host.commits().flat() as Op[];
+  const page = ops().find((o) => o.op === "create" && o.type === "html")!;
+  assert.ok(!("forms" in page.props!) && !("onSubmit" in page.props!), "both stay in the app");
+  const hosts = () => {
+    const all = ops();
+    const gone = new Set(all.filter((o) => o.op === "destroy").map((o) => o.id));
+    return all.filter((o) => o.op === "create" && o.type === "hstack" && !gone.has(o.id) && all.some((i) => i.op === "insert" && i.parent === page.id && i.child === o.id));
+  };
+  assert.deepEqual(hosts(), [], "a page with no forms has no widgets");
+
+  setForms(search);
+  await tick();
+  assert.deepEqual(hosts().map((o) => o.props!.host), ["search", "checkbox", "submit", "submit", "textarea", "submit"]);
+  const made = (type: string) => ops().filter((o) => o.op === "create" && o.type === type);
+  const event = (node: number, event: string, value?: unknown) => host.streams[0].part({ kind: "event", node, event, value });
+  const [find, lucky, note] = made("button");
+  assert.deepEqual([find, lucky, note].map((b) => b.props!.label), ["Find it", "Lucky", "Send"]);
+  const field = made("text_field")[0];
+  event(field.id!, "change", "tide tables");
+  // Return in the field: the form's first button goes with it, as in a browser.
+  event(field.id!, "submit", "tide tables");
+  // The other button: only it is sent.
+  event(lucky.id!, "click", {});
+  event(made("text_area")[0].id!, "change", "Hello");
+  event(note.id!, "click", {});
+  assert.deepEqual(sent, [
+    { action: "https://shop.example/search", method: "get", values: [["lang", "en"], ["q", "tide tables"], ["new", "1"], ["go", "find"]] },
+    { action: "https://shop.example/search", method: "get", values: [["lang", "en"], ["q", "tide tables"], ["new", "1"], ["go", "lucky"]] },
+    { action: "https://shop.example/note", method: "post", values: [["note", "Hello"]] },
+  ]);
+
+  // Another page: its widgets replace these.
+  setForms({ forms: [{ node: 1, action: "https://b.example/" }], controls: [{ node: 2, form: 1, kind: "text", name: "name" }] });
+  await tick();
+  assert.deepEqual(hosts().map((o) => o.props!.host), ["text"]);
+  setForms(null);
+  await tick();
+  assert.deepEqual(hosts(), []);
+});
+
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {
   const host = fresh();
   const [items, setItems] = signal([{ id: "a", t: "A" }, { id: "b", t: "B" }]);

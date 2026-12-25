@@ -279,6 +279,7 @@ fn icon_of(label: &str) -> &'static str {
         APPS_SLICE => "layout-grid",
         "Developer" => "code-xml",
         "Games" => "gamepad-2",
+        "Internet" => "globe",
         "System" => "cpu",
         "Utilities" => "wrench",
         WIDGETS_MENU => "shapes",

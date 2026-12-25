@@ -1,0 +1,1 @@
+{ "docs": [], "steps": ["Type an address", { "type": "harbour.example/find" }, { "key": "enter" }, "A place or a walk", { "type": "lighthouse" }, { "key": "enter" }] }

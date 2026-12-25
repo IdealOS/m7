@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.web",
     "name": "Web",
+    "category": "Internet",
     "autostart": false,
     "schemes": ["https", "http"],
     "permissions": [

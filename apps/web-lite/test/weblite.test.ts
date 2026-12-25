@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { WebLitePage } from "../../../sdk/src/protocol.ts";
-import { addressOf, canGoBack, canGoForward, current, currentVisit, emptyHistory, history, MAX_HISTORY, recentPages, shortAddress, STARTS, stepScale, type HistoryAction } from "../src/weblite.ts";
+import { addressOf, canGoBack, canGoForward, current, currentVisit, emptyHistory, formAddress, history, MAX_HISTORY, recentPages, shortAddress, STARTS, stepScale, type HistoryAction } from "../src/weblite.ts";
 
 const after = (...actions: HistoryAction[]) => actions.reduce(history, emptyHistory);
 const visit = (url: string): HistoryAction => ({ kind: "visit", url });
@@ -80,4 +80,15 @@ test("small things", () => {
   assert.equal(stepScale(1, 1), 1.1);
   assert.equal(stepScale(0.8, -1), 0.8);
   assert.equal(stepScale(2, 1), 2);
+});
+
+test("a GET form's address is its action with the values as a browser writes them", () => {
+  const values: [string, string][] = [["q", "tide tables & charts"], ["lang", "en"], ["note", "a\nb"], ["é", "~x!"]];
+  assert.equal(
+    formAddress("https://shop.example/search?old=1#top", "get", values),
+    "https://shop.example/search?q=tide+tables+%26+charts&lang=en&note=a%0D%0Ab&%C3%A9=%7Ex%21",
+  );
+  assert.equal(formAddress("https://shop.example/search?old=1", "get", []), "https://shop.example/search");
+  assert.equal(addressOf(formAddress("https://shop.example/s", "get", [["q", "a b"]])!), "https://shop.example/s?q=a+b");
+  assert.equal(formAddress("https://shop.example/note", "post", values), undefined, "not sent");
 });
