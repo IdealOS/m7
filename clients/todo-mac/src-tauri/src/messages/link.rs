@@ -477,7 +477,7 @@ impl Inner {
             return Err(Trouble::Stage(Stage::Changed));
         }
         *locked(&self.line) = Some(speaker.clone());
-        speaker.send(&computer_link::Request::Messages { version: VERSION })?;
+        speaker.send(&computer_link::Request::Messages { version: VERSION, sends: false })?;
         Ok(Line { speaker, listener, number: 0 })
     }
 

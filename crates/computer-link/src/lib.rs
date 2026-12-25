@@ -92,7 +92,13 @@ pub enum Request {
     Ping,
     /// This connection is to show the computer's messages here, not for its mouse. It
     /// must come first, and from there on both ends speak [`messages`].
-    Messages { version: u32 },
+    Messages {
+        version: u32,
+        /// The user of the Mac lets this device send messages through it. An older Mac doesn't
+        /// say, and an older device doesn't ask it to.
+        #[serde(default)]
+        sends: bool,
+    },
 }
 
 /// What the controlled computer says.

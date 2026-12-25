@@ -101,7 +101,7 @@ fn attend(
     let (mut link, peer) = shake.finish().map_err(fail)?;
     assert_eq!(peer.name, "Test Mac");
     let first: computer_link::Request = link.open(&read_frame(&mut socket)?).map_err(fail)?;
-    assert_eq!(first, computer_link::Request::Messages { version: VERSION });
+    assert_eq!(first, computer_link::Request::Messages { version: VERSION, sends: false });
     if state.lock().unwrap().old {
         return Ok(());
     }
