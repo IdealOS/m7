@@ -2,7 +2,11 @@
 
 /* A video plays on black. */
 .player { background: #000000; }
+/* Nothing but black round the picture: the display then shows it alone. */
+.full { border-width: 0; border-radius: 0; }
 .stage { background: #000000; }
+/* A click on the picture isn't choosing a control. */
+.stage:focus { outline: none; }
 /* Said over the picture while playing waits on the network. */
 .buffering { background: #000000; border-radius: 8px; }
 

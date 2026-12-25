@@ -87,24 +87,54 @@ export function frameAt(secs: number, frameRate: number, frames: number): number
   return Math.min(Math.max(0, frames - 1), Math.max(0, Math.round(secs * frameRate)));
 }
 
+/** Seconds an arrow key moves, on the seek slider or off it. */
+export const STEP = 5;
+
+/** Two clicks this close, in milliseconds, are a double click. */
+const DOUBLE_CLICK = 400;
+
+/** What hears clicks, calling `then` for each double one. */
+export function doubleClicks(then: () => void, now: () => number = Date.now): () => void {
+  let last = -Infinity;
+  return () => {
+    const at = now();
+    const twice = at - last <= DOUBLE_CLICK;
+    last = twice ? -Infinity : at;
+    if (twice) then();
+  };
+}
+
+/**
+ * Whether the player's controls show. In a window, always. Over a video that fills
+ * the screen, with the pointer, which hides when it's left alone; and whenever it
+ * isn't playing.
+ */
+export function controlsShow(at: { full: boolean; pointer: boolean; playing: boolean }): boolean {
+  return !at.full || at.pointer || !at.playing;
+}
+
 /** What one of the player's actions does. */
 export type Action =
   | { kind: "toggle" }
   | { kind: "skip"; by: number }
-  | { kind: "start" };
+  | { kind: "start" }
+  | { kind: "full" };
 
 /**
  * The player's own actions, which keymap.json gives keys: Space or K plays and
- * pauses, J and L go back and on ten seconds, 0 or Home to the start. (The seek
- * slider has the arrows, five seconds a step, and Home and End; Escape goes back
- * to the library.) Keys alone, they act only while the focus isn't in a text
+ * pauses, J and L go back and on ten seconds, the arrows five, 0 or Home to the
+ * start, F fills the screen or stops. (The seek slider has arrows, Home and End of
+ * its own; Escape leaves full screen, and else goes back to the library.) Keys alone, they act only while the focus isn't in a text
  * field, and a focused button keeps its Space.
  */
 export const PLAYER_ACTIONS: readonly { readonly id: string; readonly label: string; readonly does: Action }[] = [
   { id: "videos.play-pause", label: "Play or Pause", does: { kind: "toggle" } },
   { id: "videos.skip-back", label: "Back 10 Seconds", does: { kind: "skip", by: -10 } },
   { id: "videos.skip-forward", label: "Forward 10 Seconds", does: { kind: "skip", by: 10 } },
+  { id: "videos.step-back", label: "Back 5 Seconds", does: { kind: "skip", by: -STEP } },
+  { id: "videos.step-forward", label: "Forward 5 Seconds", does: { kind: "skip", by: STEP } },
   { id: "videos.to-start", label: "Go to Start", does: { kind: "start" } },
+  { id: "videos.full-screen", label: "Full Screen", does: { kind: "full" } },
 ];
 
 /**

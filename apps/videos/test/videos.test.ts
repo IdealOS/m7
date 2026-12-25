@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import { readFileSync } from "node:fs";
 
-import { clipOf, clock, details, fitted, frameAt, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";
+import { clipOf, clock, controlsShow, details, doubleClicks, fitted, frameAt, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, type: "Video", data }) as unknown as Doc;
 
@@ -65,7 +65,34 @@ test("the player's keys ask for its own actions", () => {
   assert.deepEqual(does("L"), { kind: "skip", by: 10 });
   assert.deepEqual(does("0"), { kind: "start" });
   assert.deepEqual(does("Home"), { kind: "start" });
+  assert.deepEqual(does("Left"), { kind: "skip", by: -5 });
+  assert.deepEqual(does("Right"), { kind: "skip", by: 5 });
+  assert.deepEqual(does("F"), { kind: "full" });
   for (const id of Object.values(keymap)) assert.ok(PLAYER_ACTIONS.some((a) => a.id === id), `${id} is declared`);
+});
+
+test("two quick clicks are a double click, and a third starts over", () => {
+  let at = 0;
+  let times = 0;
+  const click = doubleClicks(() => times++, () => at);
+  const clicks = (...when: number[]) => {
+    times = 0;
+    for (at of when) click();
+    return times;
+  };
+  assert.equal(clicks(1000), 0);
+  assert.equal(clicks(2000, 2300), 1);
+  assert.equal(clicks(4000, 4500), 0, "too slow");
+  assert.equal(clicks(6000, 6200, 6400), 1);
+  assert.equal(clicks(8000, 8100, 8200, 8300), 2);
+});
+
+test("over a video that fills the screen, the controls come with the pointer", () => {
+  const at = { full: true, pointer: false, playing: true };
+  assert.equal(controlsShow(at), false);
+  assert.equal(controlsShow({ ...at, pointer: true }), true);
+  assert.equal(controlsShow({ ...at, playing: false }), true, "paused, or over");
+  assert.equal(controlsShow({ ...at, full: false }), true, "in a window");
 });
 
 test("seeks go one at a time, the latest one waiting replacing the rest", async () => {
