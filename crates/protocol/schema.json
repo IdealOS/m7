@@ -14071,6 +14071,9 @@
           "description": "The pictures it carries in itself (`data:` pictures, and its SVG\ndrawings as PNGs): the blob of each, by its name in the tree. Kept\nfor about a day, as the others are.",
           "type": "object"
         },
+        "forms": {
+          "description": "The page's forms and their controls (`{\"forms\": […], \"controls\": […]}`,\nas the tree has them: simplehtml's `Form` and `Control`), for an `html`\nnode's `forms`, which draws their fields. The app has them here even\nwhen the tree is held. Each form names the address it would be sent\nto: weblited sends nothing itself. Null if the page has none."
+        },
         "htmlHeld": {
           "description": "The tree is held in weblited under this name, if the page was asked\nfor with `held`: an `html` node's `docFrom` is\n`{\"service\": \"weblite\", \"id\": …}`. The last dozen or so are held; one\nthat's gone is an `error` to the node, and the page is asked for again.",
           "type": [

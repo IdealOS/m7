@@ -281,11 +281,16 @@ fn first_part(body: &[u8]) -> Option<&[u8]> {
 fn answer(url: &str, mut doc: Box<simplehtml::Doc>, partial: bool) -> (WebLitePage, Vec<Embedded>, Tree) {
     let embedded = embedded::take(&mut doc);
     let pictures = if partial { Vec::new() } else { webimage::remote_srcs(&doc) };
+    let forms = match doc.forms.is_empty() {
+        true => Value::Null,
+        false => serde_json::json!({ "forms": doc.forms, "controls": doc.controls }),
+    };
     let page = WebLitePage {
         url: url.into(),
         title: doc.title.clone(),
         html_tree: Value::Null,
         html_held: None,
+        forms,
         pictures,
         embedded: Default::default(),
         partial,
@@ -601,6 +606,32 @@ mod tests {
         assert_eq!(ask(Some(&app), &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
         assert_eq!(ask(None, &id).unwrap_err().code, bus_code::PERMISSION_DENIED);
         assert_eq!(ask(Some(&compositor), "0123").unwrap_err().code, code::GONE);
+    }
+
+    /// A page's forms come with the page, held tree or not: where each would
+    /// be sent, and its controls.
+    #[test]
+    fn a_pages_forms_come_with_it() {
+        let (fetch, read) = weblited();
+        let (found, _, _) = page_and_tree(&fetch, &read, "https://harbour.example/find", None).unwrap();
+        let forms = found.forms["forms"].as_array().expect("forms");
+        assert_eq!(forms[0]["action"], "https://harbour.example/find");
+        assert_eq!(forms[0]["hidden"], json!([["in", "walks"]]));
+        assert_eq!(
+            (forms[1]["action"].as_str(), forms[1]["method"].as_str()),
+            (Some("https://harbour.example/notes"), Some("post"))
+        );
+        let kinds: Vec<&str> =
+            found.forms["controls"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["search", "select", "checkbox", "button", "text_area", "button"]);
+        // Sent as a browser sends it, it's a page like any other.
+        let url = "https://harbour.example/find?in=walks&q=lighthouse&length=any&dry=yes";
+        let (results, _) = page(&fetch, &read, url, None).unwrap();
+        assert!(serde_json::to_string(&results.html_tree).unwrap().contains("Walks matching lighthouse"));
+        // A page with none says nothing of them.
+        let (plain, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+        assert!(plain.forms.is_null());
+        assert!(!serde_json::to_string(&plain).unwrap().contains("forms"));
     }
 
     #[test]

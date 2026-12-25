@@ -5481,6 +5481,14 @@ export type WebLitePage = {
    */
   embedded?: Record<string, string>;
   /**
+   * The page's forms and their controls (`{"forms": […], "controls": […]}`,
+   * as the tree has them: simplehtml's `Form` and `Control`), for an `html`
+   * node's `forms`, which draws their fields. The app has them here even
+   * when the tree is held. Each form names the address it would be sent
+   * to: weblited sends nothing itself. Null if the page has none.
+   */
+  forms?: unknown;
+  /**
    * The tree is held in weblited under this name, if the page was asked
    * for with `held`: an `html` node's `docFrom` is
    * `{"service": "weblite", "id": …}`. The last dozen or so are held; one
