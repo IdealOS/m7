@@ -12,7 +12,8 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The member's id on the network." },
         "name": { "type": "string", "maxLength": 256 },
-        "contact": { "x-kind": "link", "description": "The Contact this is, where a match is clear." }
+        "contact": { "x-kind": "link", "description": "The Contact this is, where a match is clear." },
+        "photo": { "x-kind": "blob", "description": "A small picture of them, as a JPEG." }
       }
     }
   },

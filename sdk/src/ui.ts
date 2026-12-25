@@ -553,7 +553,8 @@ export interface ScrollProps extends StackProps {
    * comes before it (a conversation's older messages), after `control`'s
    * `holdPlace`. Called as the view gets there, and again while it's still
    * there each time its content's length changes, so do nothing when there's no
-   * more to add, or it's on its way.
+   * more to add, or it's on its way. It isn't called while everything fits the
+   * view, so start with enough to fill it.
    */
   onNearTop?: () => void;
 }

@@ -23,6 +23,8 @@ pub struct Passed {
     conversations: Prints,
     /// By conversation.
     messages: BTreeMap<String, Prints>,
+    /// People's photos, by conversation, then by their addresses.
+    photos: BTreeMap<String, Prints>,
 }
 
 /// Everything shared, as it is now.
@@ -43,6 +45,9 @@ impl Now {
                 Change::Conversation(c) => _ = prints.conversations.insert(c.id.clone(), print),
                 Change::Message(m) => {
                     prints.messages.entry(m.conversation.clone()).or_default().insert(m.id.clone(), print);
+                }
+                Change::Photo { conversation, address, .. } => {
+                    prints.photos.entry(conversation.clone()).or_default().insert(address.clone(), print);
                 }
                 Change::Gone { .. } => {}
             }
@@ -68,6 +73,9 @@ impl Passed {
             Change::Message(m) => {
                 self.print(&m.conversation, &m.id) != now.prints.print(&m.conversation, &m.id)
             }
+            Change::Photo { conversation, address, .. } => {
+                self.photo(conversation, address) != now.prints.photo(conversation, address)
+            }
             Change::Gone { .. } => false,
         });
         let gone = self.messages.iter().filter(|(id, _)| now.shared.contains(*id)).map(|(id, had)| {
@@ -76,7 +84,20 @@ impl Passed {
         });
         let gone = gone.filter(|(_, messages)| !messages.is_empty());
         let gone = gone.map(|(conversation, messages)| Change::Gone { conversation, messages });
-        new.cloned().chain(gone).collect()
+        let bare = self.photos.iter().filter(|(id, _)| now.shared.contains(*id)).flat_map(|(id, had)| {
+            let gone = had.keys().filter(|a| now.prints.photo(id, a).is_none());
+            gone.map(|a| Change::Photo { conversation: id.clone(), address: a.clone(), jpeg: None })
+        });
+        new.cloned().chain(gone).chain(bare).collect()
+    }
+
+    /// The device doesn't take photos, so it has none.
+    pub fn without_photos(&mut self) {
+        self.photos.clear();
+    }
+
+    fn photo(&self, conversation: &str, address: &str) -> Option<u64> {
+        self.photos.get(conversation)?.get(address).copied()
     }
 
     fn print(&self, conversation: &str, message: &str) -> Option<u64> {
@@ -102,6 +123,13 @@ impl Passed {
                         had.retain(|id, _| !messages.contains(id));
                     }
                 }
+                Change::Photo { conversation, address, .. } => {
+                    let had = self.photos.entry(conversation.clone()).or_default();
+                    match now.prints.photo(conversation, address) {
+                        Some(print) => _ = had.insert(address.clone(), print),
+                        None => _ = had.remove(address),
+                    }
+                }
             }
         }
     }
@@ -110,6 +138,7 @@ impl Passed {
     pub fn only(&mut self, shared: &BTreeSet<String>) {
         self.conversations.retain(|id, _| shared.contains(id));
         self.messages.retain(|id, _| shared.contains(id));
+        self.photos.retain(|id, _| shared.contains(id));
         self.holds = !shared.is_empty();
     }
 }
@@ -148,6 +177,9 @@ mod tests {
                 Change::Conversation(c) => c.id.clone(),
                 Change::Message(m) => format!("{}/{}", m.conversation, m.id),
                 Change::Gone { conversation, messages } => format!("-{conversation}/{}", messages.join("+")),
+                Change::Photo { conversation, address, jpeg } => {
+                    format!("{conversation}@{address}={}", jpeg.as_deref().unwrap_or("none"))
+                }
             })
             .collect();
         passed.only(&now.shared);
@@ -177,6 +209,28 @@ mod tests {
         assert_eq!(round(&mut passed, &now(&[("b", &[("3", "yes")])])), "b b/3");
         assert_eq!(round(&mut passed, &now(&[])), "");
         assert!(!passed.holds);
+    }
+
+    #[test]
+    fn a_photo_is_sent_once_until_it_changes_or_goes() {
+        let mut passed = Passed::default();
+        let now = |jpeg: Option<&str>| {
+            let mut now = now(&[("a", &[]), ("b", &[])]).changes;
+            now.extend(jpeg.map(|j| Change::Photo {
+                conversation: "a".into(),
+                address: "ada".into(),
+                jpeg: Some(j.into()),
+            }));
+            Now::new(["a", "b"].map(String::from).into(), now)
+        };
+        assert_eq!(round(&mut passed, &now(Some("one"))), "a b a@ada=one");
+        assert_eq!(round(&mut passed, &now(Some("one"))), "");
+        assert_eq!(round(&mut passed, &now(Some("two"))), "a@ada=two");
+        assert_eq!(round(&mut passed, &now(None)), "a@ada=none");
+        assert_eq!(round(&mut passed, &now(None)), "");
+        round(&mut passed, &now(Some("one")));
+        passed.without_photos();
+        assert_eq!(round(&mut passed, &now(None)), "", "one that takes none isn't told to drop any");
     }
 
     #[test]

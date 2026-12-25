@@ -1,15 +1,18 @@
-//! What the user's contacts call the people they write with (#1335).
+//! What the user's contacts call the people they write with, and their pictures (#1335).
 //!
 //! Messages has only their numbers and addresses. Contacts has the names, behind a
 //! permission of its own that the user can refuse: then people go by their numbers. What's
 //! read is kept in memory only, and forgotten when messages are turned off.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use computer_link::messages::Person;
+use base64::prelude::{BASE64_STANDARD, Engine};
+use computer_link::messages::{MAX_PHOTO, Person};
 use serde::Serialize;
+
+use super::photo;
 
 /// How long to go by the last answer on whether it's allowed, as macOS takes 15 ms to say.
 const ASK_EVERY: Duration = Duration::from_secs(10);
@@ -35,6 +38,8 @@ pub struct Contact {
     /// As the user wrote them.
     pub phones: Vec<String>,
     pub emails: Vec<String>,
+    /// Their picture, in whatever format it's in.
+    pub picture: Option<Vec<u8>>,
 }
 
 /// Where the names come from.
@@ -75,13 +80,34 @@ impl Contacts for Nobody {
     }
 }
 
-/// The names of all contacts, to look up by number or address.
+/// What's known of someone.
+#[derive(PartialEq, Eq)]
+struct Known {
+    name: String,
+    picture: Option<Picture>,
+}
+
+struct Picture {
+    whole: Vec<u8>,
+    /// As it's passed on. It's made only for those it's asked of.
+    small: OnceLock<Option<String>>,
+}
+
+impl PartialEq for Picture {
+    fn eq(&self, other: &Picture) -> bool {
+        self.whole == other.whole
+    }
+}
+
+impl Eq for Picture {}
+
+/// The names of all contacts, and their pictures, to look up by number or address.
 #[derive(Default, PartialEq, Eq)]
 pub struct Names {
     /// The calling code of the user's country.
     home: Option<&'static str>,
     /// By [`key`].
-    names: HashMap<String, String>,
+    known: HashMap<String, Arc<Known>>,
 }
 
 impl Names {
@@ -89,21 +115,30 @@ impl Names {
     pub fn new(mut contacts: Vec<Contact>, country: &str) -> Names {
         let home = calling_code(country);
         contacts.sort_by_cached_key(|c| (c.name.to_lowercase(), c.name.clone()));
-        let mut names = HashMap::new();
-        for Contact { name, phones, emails } in contacts {
+        let mut known = HashMap::new();
+        for Contact { name, phones, emails, picture } in contacts {
             let name = name.trim();
             if name.is_empty() {
                 continue;
             }
+            let picture = picture.map(|whole| Picture { whole, small: OnceLock::new() });
+            let who = Arc::new(Known { name: name.to_owned(), picture });
             for key in phones.iter().chain(&emails).filter_map(|a| key(a, home)) {
-                names.entry(key).or_insert_with(|| name.to_owned());
+                known.entry(key).or_insert_with(|| who.clone());
             }
         }
-        Names { home, names }
+        Names { home, known }
     }
 
     pub fn get(&self, address: &str) -> Option<&str> {
-        self.names.get(&key(address, self.home)?).map(String::as_str)
+        Some(&self.known.get(&key(address, self.home)?)?.name)
+    }
+
+    /// A small JPEG of whoever has `address`, in Base64.
+    pub fn photo(&self, address: &str) -> Option<&str> {
+        let picture = self.known.get(&key(address, self.home)?)?.picture.as_ref()?;
+        let small = || photo::small(&picture.whole).filter(|jpeg| jpeg.len() <= MAX_PHOTO);
+        picture.small.get_or_init(|| small().map(|jpeg| BASE64_STANDARD.encode(jpeg))).as_deref()
     }
 
     pub fn fill(&self, people: &mut [Person]) {
@@ -446,7 +481,7 @@ mod tests {
     fn names(country: &str, all: &[(&str, &[&str])]) -> Names {
         let contact = |(name, addresses): &(&str, &[&str])| {
             let (emails, phones) = addresses.iter().map(|a| (*a).to_owned()).partition(|a| a.contains('@'));
-            Contact { name: (*name).into(), phones, emails }
+            Contact { name: (*name).into(), phones, emails, picture: None }
         };
         Names::new(all.iter().map(contact).collect(), country)
     }

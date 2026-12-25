@@ -1003,6 +1003,7 @@ dependencies = [
 name = "chatd-imessage"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bus-client",
  "busd",
  "computer-link",

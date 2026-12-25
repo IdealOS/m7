@@ -12,8 +12,11 @@ import {
   deletePatch,
   EDIT,
   editPatch,
+  faceFor,
+  faceOf,
   firstSteps,
   formattedRuns,
+  initialsOf,
   inView,
   matches,
   messageActions,
@@ -213,4 +216,16 @@ test("simple formatting becomes runs of text; anything more is left to the html 
   const table = { styles: [{}], nodes: [{ role: "Document", style: 0, children: [1] }, { role: "Table", style: 0 }] };
   assert.equal(formattedRuns(table), null);
   assert.equal(formattedRuns(null), null);
+});
+
+test("people have their photo, or else their initials; a group has neither", () => {
+  for (const [name, letters] of [["Ada Okafor", "AO"], ["ada", "A"], ["Mary Ann (Work) Lee", "ML"], ["Élodie Ünal", "ÉÜ"], ["+1 555 0142", ""], ["ada@example.com", ""], ["", ""]] as const) {
+    assert.equal(initialsOf(name), letters, name);
+  }
+  assert.deepEqual(faceFor(ada), { photo: "", initials: "AO" });
+  assert.equal(faceFor(club), null);
+  const pictured = convo("p", { name: "Trail crew", kind: "group", members: [{ id: "+1", name: "Sam Reed", photo: { $blob: "abc" } }, { id: "+2", name: "+2" }] });
+  assert.deepEqual(faceOf(pictured, "+1", "Sam"), { photo: "abc", initials: "SR" });
+  assert.deepEqual(faceOf(pictured, "+2", ""), { photo: "", initials: "" });
+  assert.deepEqual(faceOf(pictured, "+3", "Someone New"), { photo: "", initials: "SN" });
 });

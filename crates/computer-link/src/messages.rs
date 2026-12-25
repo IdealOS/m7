@@ -32,6 +32,10 @@
 //! "Try again", once they were told that it wasn't sent or may not have been, gives a message
 //! another.
 //!
+//! If a device's [`Reply::Ready`] says it takes `photos`, the Mac also passes on a small
+//! picture of those its contacts have one of ([`Change::Photo`]). An older device would
+//! refuse a batch with one.
+//!
 //! The device takes nothing here for granted: it cuts what's too long, and refuses what
 //! makes no sense.
 
@@ -61,6 +65,8 @@ pub const MAX_PEOPLE: usize = 50;
 /// The most different reactions to a message, and the most files with one.
 pub const MAX_REACTIONS: usize = 20;
 pub const MAX_FILES: usize = 32;
+/// The most bytes of someone's picture.
+pub const MAX_PHOTO: usize = 12 * 1024;
 
 /// The most bytes of changes in one batch, which leaves room in the frame for the list of
 /// what's shared.
@@ -96,7 +102,12 @@ pub enum Reply {
     /// The user must allow this computer's messages first, in Settings there.
     Waiting,
     /// Batches can come. `store` says which database they go to.
-    Ready { store: String },
+    Ready {
+        store: String,
+        /// They can have a [`Change::Photo`].
+        #[serde(default)]
+        photos: bool,
+    },
     /// The device knows no such version, only up to this one.
     Unsupported { version: u32 },
     /// Batch `number` is in the database.
@@ -133,6 +144,15 @@ pub enum Change {
     Gone {
         conversation: String,
         messages: Vec<String>,
+    },
+    /// What someone in a conversation looks like. It comes after the conversation.
+    Photo {
+        conversation: String,
+        /// Their [`Person::address`].
+        address: String,
+        /// A JPEG in Base64, or none any more.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jpeg: Option<String>,
     },
 }
 
@@ -282,6 +302,11 @@ impl Change {
                 messages.truncate(MAX_MESSAGES);
                 messages.iter_mut().for_each(name);
             }
+            Change::Photo { conversation, address, jpeg } => {
+                name(conversation);
+                name(address);
+                jpeg.take_if(|j| j.len() > MAX_PHOTO.div_ceil(3) * 4);
+            }
         }
     }
 }
@@ -335,6 +360,8 @@ fn fitted(mut change: Change) -> (Change, usize) {
             Change::Gone { messages, .. } => {
                 messages.pop();
             }
+            // Within the limits it always fits.
+            Change::Photo { jpeg, .. } => *jpeg = None,
         }
         now = size(&change);
     }
@@ -371,6 +398,13 @@ mod tests {
         }));
         let person = Person { address: nul(), name: Some(nul()) };
         changes.push(Change::Conversation(Conversation { people: vec![person; 100], ..Default::default() }));
+        let photo = |bytes: usize| Change::Photo {
+            conversation: nul(),
+            address: nul(),
+            jpeg: Some("A".repeat(bytes.div_ceil(3) * 4)),
+        };
+        changes.push(photo(MAX_PHOTO));
+        changes.push(photo(MAX_PHOTO + 3));
         let old = (0..2000).map(|n| format!("old{n}")).collect::<Vec<_>>();
         changes.push(Change::Gone { conversation: "c".into(), messages: old.clone() });
 
@@ -400,6 +434,11 @@ mod tests {
         }
         let Change::Message(worst) = &back[201] else { panic!() };
         assert!(worst.cut && worst.id == "worst");
+        let photos = back.iter().filter_map(|c| match c {
+            Change::Photo { jpeg, .. } => Some(jpeg.is_some()),
+            _ => None,
+        });
+        assert_eq!(photos.collect::<Vec<_>>(), [true, false], "one that's too big is left out");
         let gone = back.iter().filter_map(|c| match c {
             Change::Gone { messages, .. } => Some(messages.clone()),
             _ => None,
@@ -426,6 +465,9 @@ mod tests {
         // A Mac from before it could send doesn't say, nor does what it says trouble an old device.
         let old: crate::Request = serde_json::from_str(r#"{"type":"messages","version":1}"#).unwrap();
         assert_eq!(old, crate::Request::Messages { version: 1, sends: false });
+        // A device from before there were photos doesn't say.
+        let old: Reply = serde_json::from_str(r#"{"type":"ready","store":"s"}"#).unwrap();
+        assert_eq!(old, Reply::Ready { store: "s".into(), photos: false });
         // What a later version leaves out or adds is no trouble.
         let short = r#"{"type":"message","id":"a","conversation":"c","sent":5,"later":true}"#;
         let Change::Message(m) = serde_json::from_str(short).unwrap() else { panic!() };

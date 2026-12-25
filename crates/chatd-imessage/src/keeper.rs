@@ -245,6 +245,13 @@ impl Keeper {
                     continue;
                 }
                 Change::Conversation(_) => continue,
+                Change::Photo { conversation, address, jpeg } => {
+                    if let Some(d) = conversations.remove(&conversation) {
+                        let d = self.keep_photo(d, &address, jpeg).await?;
+                        conversations.insert(conversation, d);
+                    }
+                    continue;
+                }
                 Change::Message(m) if m.id.is_empty() => continue,
                 Change::Message(m) => (m.conversation.clone(), Said::Message(Box::new(m))),
                 Change::Gone { conversation, messages } => (conversation, Said::Gone(messages)),
@@ -282,6 +289,7 @@ impl Keeper {
             want.insert("readUpTo".into(), read.into());
             return self.create(CONVERSATION, want).await;
         };
+        convert::keep_photos(&mut want, known.data.get("members"));
         // It may have been read here since.
         want.insert("readUpTo".into(), read.max(int_of(&known, "readUpTo")).into());
         let renamed = known.data.get("members") != want.get("members");
@@ -290,6 +298,22 @@ impl Keeper {
             self.rename_senders(&d).await?;
         }
         Ok(d)
+    }
+
+    /// Show the member of `conversation` at `address` as in `jpeg`, or not at all.
+    async fn keep_photo(&self, conversation: Doc, address: &str, jpeg: Option<String>) -> Result<Doc> {
+        let mut members = conversation.data.get("members").cloned().unwrap_or(Value::Null);
+        let member = members.as_array_mut().into_iter().flatten().find(|m| m["id"] == address);
+        let Some(member) = member.and_then(Value::as_object_mut) else { return Ok(conversation) };
+        match jpeg.as_deref().and_then(convert::photo) {
+            Some(bytes) => {
+                let hash = bus_client::service::put_blob(&self.bus, bytes).await;
+                let hash = hash.map_err(|e| error(bus_code::SERVICE_GONE, e))?;
+                member.insert("photo".into(), json!({ "$blob": hash }));
+            }
+            None => _ = member.remove("photo"),
+        }
+        self.set(conversation, Map::from_iter([("members".to_owned(), members)])).await
     }
 
     /// The Mac's contacts changed: call those who wrote in `conversation` as it does now.

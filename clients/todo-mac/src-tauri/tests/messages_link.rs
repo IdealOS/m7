@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chat_db::{ADA, GROUP, Mac, NOON, apple, mac};
+use base64::prelude::{BASE64_STANDARD, Engine};
+use chat_db::{ADA, GROUP, Mac, NOON, apple, mac, picture};
 use common::{BackupServer, TempDir, joined, temp};
 use computer_link::client::{read_frame, write_frame};
 use computer_link::messages::{Change as Said, MAX_TEXT, Message, Outcome, Reply, Request, VERSION};
@@ -35,6 +36,10 @@ struct State {
     /// What people are called, by conversation.
     people: BTreeMap<String, Vec<Option<String>>>,
     messages: BTreeMap<String, Message>,
+    /// It takes photos.
+    photos: bool,
+    /// The bytes of each, by conversation and address.
+    faces: BTreeMap<(String, String), Vec<u8>>,
     /// The changes it was sent, ever.
     sent: usize,
     /// Take this long over each batch, answering pings meanwhile.
@@ -125,7 +130,7 @@ fn attend(
     let answer = |link: &mut computer_link::Link, ready: &mut bool| {
         let state = state.lock().unwrap();
         let reply = match state.allowed {
-            true => Reply::Ready { store: state.store.clone() },
+            true => Reply::Ready { store: state.store.clone(), photos: state.photos },
             false => Reply::Waiting,
         };
         if !*ready {
@@ -195,6 +200,14 @@ fn attend(
                                 "its conversation is first"
                             );
                             s.messages.insert(m.id.clone(), m);
+                        }
+                        Said::Photo { conversation, address, jpeg } => {
+                            assert!(s.photos && s.conversations.contains_key(&conversation));
+                            let of = (conversation, address);
+                            match jpeg {
+                                Some(jpeg) => _ = s.faces.insert(of, BASE64_STANDARD.decode(jpeg).unwrap()),
+                                None => _ = s.faces.remove(&of).unwrap(),
+                            }
                         }
                         Said::Gone { messages, .. } => s.messages.retain(|id, _| !messages.contains(id)),
                     }
@@ -307,6 +320,41 @@ fn only_whats_chosen_is_passed_on_and_then_whats_new() {
     desk.set(Change { unshare: vec![ADA.into()], ..Change::default() });
     until("one is taken back", 5, || device.has() == ["in the group"]);
     assert_eq!(device.connections.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn photos_of_the_people_shared_are_passed_on_small_to_a_device_that_takes_them() {
+    let (desk, device) = desk("link-photos");
+    let friends = &desk.mac.friends;
+    friends.are(&[("Ada", "(555) 010-0001"), ("Ben", "ben@example.com"), ("Someone else", "555 010 0077")]);
+    friends.picture("Ada", Some(picture(640, 90)));
+    friends.picture("Ben", Some(b"not a picture".to_vec()));
+    friends.picture("Someone else", Some(picture(64, 1)));
+    friends.answer(Access::Allowed);
+    let faces = || device.state.lock().unwrap().faces.clone();
+    // As one from before there were photos.
+    desk.share_with(&device, &[ADA]);
+    until("the first ones", 10, || device.has() == ["one", "two"]);
+    desk.stage(Stage::Ready);
+    assert!(faces().is_empty());
+
+    // It's updated, which starts it again.
+    device.state.lock().unwrap().photos = true;
+    device.state.lock().unwrap().end = Some("It was started again".into());
+    desk.mac.say(1, 1, now() - 10, "d", "three");
+    until("a photo", 15, || faces().len() == 1);
+    let ada = faces()[&(ADA.to_owned(), ADA.to_owned())].clone();
+    assert!(ada.starts_with(&[0xff, 0xd8, 0xff]) && ada.len() < 4096, "a small JPEG: {}", ada.len());
+    desk.share_with(&device, &[GROUP]);
+    until("hers in the group", 5, || faces().len() == 2);
+    desk.stage(Stage::Ready);
+
+    let sent = device.sent();
+    friends.picture("Ada", Some(picture(640, 200)));
+    until("another photo", 5, || faces().values().all(|f| *f != ada));
+    assert_eq!(device.sent(), sent + 2, "nothing else");
+    friends.picture("Ada", None);
+    until("none", 5, || faces().is_empty());
 }
 
 #[test]

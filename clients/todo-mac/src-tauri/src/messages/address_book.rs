@@ -1,5 +1,5 @@
-//! The user's contacts, read with Apple's Contacts framework. Only names, phone numbers and
-//! email addresses are asked for.
+//! The user's contacts, read with Apple's Contacts framework. Only names, phone numbers,
+//! email addresses and small pictures are asked for.
 
 use std::cell::RefCell;
 use std::ptr::NonNull;
@@ -13,7 +13,8 @@ use objc2::{AnyThread, Message};
 use objc2_contacts::{
     CNAuthorizationStatus, CNContact, CNContactEmailAddressesKey, CNContactFetchRequest, CNContactFormatter,
     CNContactFormatterStyle, CNContactOrganizationNameKey, CNContactPhoneNumbersKey, CNContactStore,
-    CNContactStoreDidChangeNotification, CNContactsUserDefaults, CNEntityType, CNKeyDescriptor,
+    CNContactStoreDidChangeNotification, CNContactThumbnailImageDataKey, CNContactsUserDefaults,
+    CNEntityType, CNKeyDescriptor,
 };
 use objc2_foundation::{NSArray, NSError, NSNotification, NSNotificationCenter};
 
@@ -97,7 +98,8 @@ impl Contacts for AddressBook {
             let all = RefCell::new(Vec::new());
             let each = RcBlock::new(|c: NonNull<CNContact>, _: NonNull<Bool>| {
                 // SAFETY: it's a contact for as long as the block runs, with the keys asked for.
-                all.borrow_mut().push(unsafe { contact(c.as_ref()) });
+                let c = autoreleasepool(|_| unsafe { contact(c.as_ref()) });
+                all.borrow_mut().push(c);
             });
             let mut error = None;
             // SAFETY: the keys are Apple's own, and the block is called only until this returns.
@@ -131,6 +133,7 @@ fn keys() -> Retained<NSArray<ProtocolObject<dyn CNKeyDescriptor>>> {
             ProtocolObject::from_retained(CNContactOrganizationNameKey.retain()),
             ProtocolObject::from_retained(CNContactPhoneNumbersKey.retain()),
             ProtocolObject::from_retained(CNContactEmailAddressesKey.retain()),
+            ProtocolObject::from_retained(CNContactThumbnailImageDataKey.retain()),
         ])
     }
 }
@@ -146,6 +149,7 @@ unsafe fn contact(c: &CNContact) -> Contact {
             name: name.unwrap_or_else(|| c.organizationName().to_string()),
             phones: c.phoneNumbers().iter().map(|p| p.value().stringValue().to_string()).collect(),
             emails: c.emailAddresses().iter().map(|e| e.value().to_string()).collect(),
+            picture: c.thumbnailImageData().map(|d| d.to_vec()),
         }
     }
 }
@@ -184,6 +188,6 @@ mod tests {
             assert_eq!(contact(&shop).name, "Corner Shop");
             assert_eq!(contact(&CNMutableContact::new()).name, "");
         }
-        assert_eq!(keys().len(), 4);
+        assert_eq!(keys().len(), 5);
     }
 }

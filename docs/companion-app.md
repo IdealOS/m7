@@ -133,9 +133,10 @@ iMessage and SMS conversations the user chooses, to read on the device (#1335).
   Full Disk Access by then, but doesn't read Contacts' files with it. macOS asks only when
   the user presses "Show names from Contacts…" with messages on. If they refuse, all works
   as before, with numbers.
-  - *What's read:* everyone's name (or organization), phone numbers and email addresses,
-    to look up who a number is. Nothing else, and nothing is written there.
-  - *What's sent:* the names of people in shared conversations, with those conversations.
+  - *What's read:* everyone's name (or organization), phone numbers, email addresses and
+    small picture, to look up who a number is. Nothing else, and nothing is written there.
+  - *What's sent:* the names of people in shared conversations, with those conversations, and
+    their photos, made at most 96 pixels wide and high, to a device that takes them.
   - *What's kept on the Mac:* nothing. It's in memory while messages are on, and isn't logged.
   - Numbers are compared as they're dialled from abroad, with the country Contacts assumes
     for those written without a code (`messages/contacts.rs`). Short codes must be the same.

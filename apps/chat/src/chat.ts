@@ -13,6 +13,8 @@ import { timeText, whenText } from "../../../sdk/src/date.ts";
 export interface Member {
   id: string;
   name: string;
+  /** The blob of a small picture of them, or empty. */
+  photo: string;
 }
 
 /** A `Conversation` document, as the app uses it. */
@@ -111,7 +113,7 @@ export function conversationOf(d: Doc): Conversation {
     kind,
     network: str(x.network) || "matrix",
     space: str(space.id) ? { id: str(space.id), name: str(space.name) || str(space.id) } : null,
-    members: list(x.members).map((m) => ({ id: str(obj(m).id), name: str(obj(m).name) || str(obj(m).id) })),
+    members: list(x.members).map((m) => ({ id: str(obj(m).id), name: str(obj(m).name) || str(obj(m).id), photo: str(obj(obj(m).photo).$blob) })),
     memberCount: num(x.memberCount),
     lastMessage: x.lastMessage ? { text: str(last.text), sender: str(last.sender), sent: num(last.sent) } : null,
     unread: num(x.unread),
@@ -124,6 +126,34 @@ export function conversationOf(d: Doc): Conversation {
     readOnly: x.readOnly === true,
     textOnly: x.textOnly === true,
   };
+}
+
+/** Someone's picture: a photo's blob, or else the letters to stand for it. */
+export interface Face {
+  photo: string;
+  /** Empty for someone known only by a number, or nobody. */
+  initials: string;
+}
+
+/** The first letters of a name's first and last words. */
+export function initialsOf(name: string): string {
+  if (name.includes("@")) return "";
+  const letters = name.split(/\s+/).flatMap((w) => /^\P{L}*(\p{L})/u.exec(w)?.[1] ?? []);
+  const two = letters.length > 1 ? letters[0]! + letters[letters.length - 1]! : (letters[0] ?? "");
+  return two.toLocaleUpperCase();
+}
+
+/** The picture of member `id` of `c`, who's called `name` if they aren't among those listed. */
+export function faceOf(c: Conversation, id: string, name: string): Face {
+  const m = c.members.find((m) => m.id === id);
+  return { photo: m?.photo ?? "", initials: initialsOf(m?.name ?? name) };
+}
+
+/** What stands for a conversation: a direct one's other person. Null for a group. */
+export function faceFor(c: Conversation): Face | null {
+  if (c.kind !== "direct") return null;
+  const m = c.members[0];
+  return m ? faceOf(c, m.id, m.name) : { photo: "", initials: initialsOf(c.name) };
 }
 
 /** `read`, keeping what each document read as: a live query keeps the same

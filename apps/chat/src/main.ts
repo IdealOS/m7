@@ -21,6 +21,7 @@ import {
   hstack,
   html,
   icon,
+  image,
   label,
   listStatus,
   memo,
@@ -55,6 +56,8 @@ import {
   deletePatch,
   EDIT,
   editPatch,
+  faceFor,
+  faceOf,
   firstSteps,
   formattedRuns,
   inView,
@@ -88,6 +91,7 @@ import {
   whenShort,
   words,
   type Conversation,
+  type Face,
   type Message,
   type View,
 } from "./chat.ts";
@@ -96,6 +100,19 @@ const SERVICE = "chat";
 const VIEW_ROW = 30;
 /** A conversation's row: its name and when, then the last message. */
 const CONVO_ROW = 58;
+/** Someone's picture in a circle, `size` across: their photo, or else their
+ * initials. A group, whose `face` is null, has a sign of its own. */
+function avatar(face: () => Face | null, size: number): UiNode {
+  const photo = () => face()?.photo ?? "";
+  const letters = () => (photo() ? "" : (face()?.initials ?? ""));
+  return hstack(
+    { class: "avatar", w: size, h: size, align: "center", justify: "center" },
+    image({ blob: photo, w: size, h: size, radius: size / 2, fit: "cover", hidden: () => !photo() }),
+    label({ text: letters, size: Math.round(size * 0.38), weight: "bold", class: "avatar-text", hidden: () => !letters() }),
+    icon({ name: () => (face() ? "user" : "users"), size: Math.round(size * 0.5), class: "avatar-text", hidden: () => !!photo() || !!letters() }),
+  );
+}
+
 /** The newest this many formatted bodies are fetched (each up to 64 KB, within a bus message). */
 const FORMATTED = 40;
 /** Say the user is still typing at most this often. */
@@ -191,7 +208,8 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     const weight = () => (unread() ? "bold" : "normal");
     return hstack(
       { gap: 8, padding: [6, 12], hidden: () => c() === undefined },
-      vstack({ w: 8, padding: [7, 0, 0, 0] }, rect({ w: 8, h: 8, radius: 4, color: "$accent", hidden: () => !unread() })),
+      vstack({ w: 8, padding: [14, 0, 0, 0] }, rect({ w: 8, h: 8, radius: 4, color: "$accent", hidden: () => !unread() })),
+      vstack({ padding: [5, 2, 0, 0] }, avatar(() => (c() ? faceFor(c()!) : null), 36)),
       vstack(
         { gap: 2, grow: 1 },
         hstack(
@@ -372,8 +390,8 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       const runs = memo(() => (tree() === undefined ? null : formattedRuns(tree())));
       const page = () => (tree() !== undefined && runs() === null ? tree() : undefined);
       const reactions = () => m()?.reactions ?? [];
-      return vstack(
-        { gap: 4, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!, current()) : []), onContextMenu: (a) => m() && act(m()!, a) },
+      const said = vstack(
+        { gap: 4, grow: 1, align: () => (mine() ? "end" : "start"), contextMenu: () => (m() ? messageActions(m()!, current()) : []), onContextMenu: (a) => m() && act(m()!, a) },
         label({ text: () => m()?.sender.name ?? "", size: 12, weight: "bold", color: "$muted", hidden: () => mine() || !group() }),
         vstack(
           { gap: 4, padding: [8, 12], max_w: 520, class: () => (mine() ? "bubble-mine" : m()?.mentionsMe ? "bubble-mention" : "bubble") },
@@ -414,12 +432,17 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
           menu({ icon: "ellipsis", options: () => (m() ? messageActions(m()!, current()) : []), hidden: () => !m() || messageActions(m()!, current()).length === 0, onChoose: (a) => m() && act(m()!, a) }),
         ),
       );
+      // In a group, the picture of whoever says it. Who that is doesn't change.
+      if (mine() || !group()) return said;
+      const from = () => m()?.sender;
+      return hstack({ gap: 8, align: "start" }, avatar(() => faceOf(current(), from()?.id ?? "", from()?.name ?? ""), 32), said);
     };
 
     return vstack(
       { grow: 1 },
       hstack(
         { gap: 10, padding: [10, 14], align: "center" },
+        avatar(() => faceFor(current()), 40),
         vstack(
           { gap: 2, grow: 1 },
           label({ text: () => titleOf(current()), size: 20, weight: "bold", truncate: true }),

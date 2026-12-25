@@ -8,6 +8,8 @@
   }
 }
 
+.avatar { background: var(--surface-alt); border-radius: 999px; }
+.avatar-text { color: var(--muted); }
 .err { color: var(--danger); }
 .bubble { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 12px; }
 /* Classes stand alone: the user's own bubble is .bubble-mine, not .bubble.mine. */

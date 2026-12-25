@@ -36,16 +36,30 @@ computer-link = { path = "../../../crates/computer-link" }
 mdns = { path = "../../../crates/mdns" }
 core-foundation = "0.10"
 core-graphics = "0.25"
+base64 = "0.23"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSColor", "NSGraphics", "NSPanel", "NSResponder", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString"] }
 
 # The names of the people in the Mac's messages.
 [target.'cfg(target_os = "macos")'.dependencies.objc2-contacts]
 version = "0.3"
 default-features = false
 features = ["std", "block2", "CNContact", "CNContactFetchRequest", "CNContactFormatter", "CNContactStore", "CNContactsUserDefaults", "CNFetchRequest", "CNLabeledValue", "CNMutableContact", "CNPhoneNumber"]
+# Their pictures, made small.
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-foundation]
+version = "0.3"
+default-features = false
+features = ["std", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString"]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-graphics]
+version = "0.3"
+default-features = false
+features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-image-io]
+version = "0.3"
+default-features = false
+features = ["std", "CGImageDestination", "CGImageSource", "objc2-core-graphics"]
 
 # Reading the Mac's Messages database.
 [target.'cfg(target_os = "macos")'.dependencies.rusqlite]

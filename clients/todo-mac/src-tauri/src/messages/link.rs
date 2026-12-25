@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 use computer_link::PING_EVERY;
 use computer_link::client::{Listener, Speaker, connect};
 use computer_link::messages::{
-    Change as Said, Conversation, MAX_MESSAGES, OFF, Reply, Request, VERSION, batches,
+    Change as Said, Conversation, MAX_MESSAGES, MAX_PEOPLE, OFF, Reply, Request, VERSION, batches,
 };
 use serde::Serialize;
 
@@ -632,11 +632,11 @@ impl Inner {
         let ping_every = if sends { LOOK_EVERY } else { PING_EVERY };
         let mut reply = self.first(&mut line)?;
         let mut pinging = false;
-        let store = 'ready: loop {
+        let (store, photos) = 'ready: loop {
             // All it has to say, up to the answer to the last ping.
             while reply != Reply::Pong {
                 match reply {
-                    Reply::Ready { store } => break 'ready store,
+                    Reply::Ready { store, photos } => break 'ready (store, photos),
                     Reply::Waiting => {
                         // Whatever it had went when this Mac was turned away.
                         if locked(&self.passed).get(&to.key).is_some_and(|p| p.holds) {
@@ -662,6 +662,9 @@ impl Inner {
         self.passed(&to.key, |p| {
             to.name.clone_into(&mut p.name);
             p.at(&store);
+            if !photos {
+                p.without_photos();
+            }
         })?;
 
         let mut told: Option<BTreeSet<String>> = None;
@@ -684,7 +687,7 @@ impl Inner {
                 let (shared, _) = self.sharing.shared(&there);
                 there.retain(|c| shared.contains(&c.id));
                 let listed = told.as_ref() != Some(&shared);
-                let now = Now::new(shared.clone(), recent(messages, &names, there)?);
+                let now = Now::new(shared.clone(), recent(messages, &names, there, photos)?);
                 let lacks = locked(&self.passed).get(&to.key).map(|p| p.lacks(&now)).unwrap_or_default();
                 progress.of = progress.sent + count_messages(&lacks);
                 let mut all = batches(lacks);
@@ -772,11 +775,26 @@ fn count_messages(changes: &[Said]) -> usize {
     changes.iter().filter(|c| matches!(c, Said::Message(_))).count()
 }
 
-/// All there is of `shared`: each conversation, then their recent messages, in the same order.
-fn recent(messages: &Messages, names: &Names, shared: Vec<super::Conversation>) -> super::Result<Vec<Said>> {
+/// All there is of `shared`: each conversation, then their recent messages, in the same order,
+/// and then, with `photos`, what the people in them look like.
+fn recent(
+    messages: &Messages,
+    names: &Names,
+    shared: Vec<super::Conversation>,
+    photos: bool,
+) -> super::Result<Vec<Said>> {
     let ids: Vec<String> = shared.iter().map(|c| c.id.clone()).collect();
     if ids.is_empty() {
         return Ok(Vec::new());
+    }
+    let mut faces = Vec::new();
+    for c in shared.iter().filter(|_| photos) {
+        // Those past the most that are named aren't there to have one.
+        for p in c.people.iter().take(MAX_PEOPLE) {
+            let (conversation, address) = (c.id.clone(), p.address.clone());
+            let jpeg = names.photo(&address).map(str::to_owned);
+            faces.extend(jpeg.map(|jpeg| Said::Photo { conversation, address, jpeg: Some(jpeg) }));
+        }
     }
     let read = messages.read_until(&ids)?;
     let mut all: Vec<Said> = shared
@@ -798,5 +816,6 @@ fn recent(messages: &Messages, names: &Names, shared: Vec<super::Conversation>) 
     let place: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
     said.sort_by_key(|m| place.get(m.conversation.as_str()));
     all.extend(said.into_iter().map(Said::Message));
+    all.extend(faces);
     Ok(all)
 }

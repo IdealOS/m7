@@ -405,7 +405,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         assert_eq!(code(c.request(SERVICE, "allow", json!({"key": mac.key()})).await), "not_found");
         let params = json!({"key": mac.key(), "permission": "messages"});
         c.request(SERVICE, "allow", params.clone()).await.unwrap();
-        let messages::Reply::Ready { store } = hear(&l).await.unwrap() else { panic!("it's allowed") };
+        let messages::Reply::Ready { store, .. } = hear(&l).await.unwrap() else { panic!("it's allowed") };
 
         let batch = |number, text: &str| messages::Request::Batch {
             number,
@@ -437,7 +437,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         mac_says.close();
         until(&mut watch, |s| !s.computers[0].sharing).await;
         let (mac_says, l) = meet(messages::VERSION, false).await;
-        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone() });
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone(), photos: true });
         mac_says.send(&batch(1, "Hello again")).unwrap();
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Stored { number: 1 });
         assert_eq!(count("Message").await, 1);
@@ -447,7 +447,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         assert_eq!(of["data"]["readOnly"], true);
         mac_says.close();
         let (mac_says, l) = meet(messages::VERSION, true).await;
-        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone() });
+        assert_eq!(hear(&l).await.unwrap(), messages::Reply::Ready { store: store.clone(), photos: true });
         let data = json!({"conversation": {"$link": of["id"]}, "outbox": true, "text": "Hi", "sent": s.computers[0].seen, "txnId": "t"});
         c.request("db", "create", json!({"type": "Message", "data": data})).await.unwrap();
         let messages::Reply::Send { id, conversation, text } = hear(&l).await.unwrap() else { panic!() };
@@ -473,7 +473,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         let (_, l) = meet(messages::VERSION, false).await;
         assert_eq!(hear(&l).await.unwrap(), messages::Reply::Waiting);
         c.request(SERVICE, "allow", params).await.unwrap();
-        assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ready { store: s } if s != store));
+        assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ready { store: s, .. } if s != store));
         assert_eq!(count("ChatAccount").await, 1);
         c.request(SERVICE, "set", json!({"messages": false})).await.unwrap();
         assert!(matches!(hear(&l).await.unwrap(), messages::Reply::Ended { .. }));
