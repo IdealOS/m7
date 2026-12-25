@@ -29,9 +29,18 @@ import {
   union,
 } from "./raster.ts";
 
-/** The images' size in pixels: 2.5 times the 80 by 112 a card is laid out at. */
-export const WIDTH = 200;
-export const HEIGHT = 280;
+/** The card's size in the units everything below is drawn in. */
+const WIDTH = 200;
+const HEIGHT = 280;
+/** Pixels per unit. The compositor scales an image with one bilinear sample a
+ * pixel and no mipmaps, so this is a compromise: 300 pixels across is sharp on
+ * the big cards of a big window (187 logical pixels in one 1800 by 1000), and
+ * still even on the smallest at the window's first size (Spider's 93). At 400 the
+ * back's lattice breaks up there, and all 53 images take 45 MB of texture rather
+ * than 25. */
+const ZOOM = 1.5;
+/** The images' size in pixels. */
+export const PIXELS = { width: WIDTH * ZOOM, height: HEIGHT * ZOOM } as const;
 
 export const SUITS = ["S", "H", "D", "C"] as const;
 export const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
@@ -160,7 +169,7 @@ function pips(rank: Rank): Point[] {
 }
 
 function blank(): Canvas {
-  const c = new Canvas(WIDTH, HEIGHT);
+  const c = new Canvas(WIDTH, HEIGHT, ZOOM);
   c.fill(roundRect(0, 0, WIDTH, HEIGHT, RADIUS), EDGE);
   c.fill(roundRect(2, 2, WIDTH - 4, HEIGHT - 4, RADIUS - 2), PAPER);
   return c;
@@ -263,7 +272,7 @@ export function face(rank: Rank, suit: Suit): Uint8Array {
 
 /** The back every face-down card shows, as a PNG. */
 export function back(): Uint8Array {
-  const c = new Canvas(WIDTH, HEIGHT);
+  const c = new Canvas(WIDTH, HEIGHT, ZOOM);
   c.fill(roundRect(0, 0, WIDTH, HEIGHT, RADIUS), EDGE);
   c.fill(roundRect(2, 2, WIDTH - 4, HEIGHT - 4, RADIUS - 2), PAPER);
   const inner = roundRect(12, 12, WIDTH - 24, HEIGHT - 24, 7);

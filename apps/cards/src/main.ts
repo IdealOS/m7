@@ -213,7 +213,7 @@ const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, s
     radius: () => Math.round(table().w * 0.08),
     color: "#ffd54a26",
     border_color: "#ffd54a",
-    border_width: 3,
+    border_width: () => table().line,
   });
 
   // Where the keyboard is; outside the selection's outline, so both show.
@@ -226,7 +226,7 @@ const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, s
     radius: () => Math.round(table().w * 0.1),
     color: "#00000000",
     border_color: "#ffffff",
-    border_width: 3,
+    border_width: () => table().line,
   });
 
   const done = dialog(
