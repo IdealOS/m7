@@ -1,4 +1,4 @@
-//! One HTTP/1.1 GET over TLS, to an address already checked, read with a
+//! One HTTP/1.1 GET (or a form's POST) over TLS, to an address already checked, read with a
 //! deadline and size caps. Only as much HTTP as fetching a feed needs: no
 //! keep-alive, no cookies, gzip as the only encoding.
 
@@ -37,6 +37,7 @@ pub(crate) fn get(
     url: &Url,
     addrs: &[SocketAddr],
     req: &Request,
+    post: Option<&str>,
     conditional: bool,
     policy: &Policy,
     deadline: Instant,
@@ -44,7 +45,8 @@ pub(crate) fn get(
 ) -> Result<Raw, Error> {
     let sock = connect(addrs, deadline)?;
     let mut conn = handshake(url, sock, policy, deadline)?;
-    conn.write_all(request(url, req, conditional, policy).as_bytes()).map_err(|e| io_error(e, deadline))?;
+    conn.write_all(request(url, req, post, conditional, policy).as_bytes())
+        .map_err(|e| io_error(e, deadline))?;
     conn.flush().map_err(|e| io_error(e, deadline))?;
     let mut r = BufReader::with_capacity(16 * 1024, conn);
 
@@ -166,10 +168,13 @@ fn clean(v: &str) -> Option<&str> {
     (!v.is_empty() && v.len() <= 1024 && !v.contains(['\r', '\n', '\0'])).then_some(v)
 }
 
-fn request(url: &Url, req: &Request, conditional: bool, policy: &Policy) -> String {
+/// The request's text: a GET, or with `post` a POST whose body is those form
+/// values.
+fn request(url: &Url, req: &Request, post: Option<&str>, conditional: bool, policy: &Policy) -> String {
     let host = if url.host.contains(':') { format!("[{}]", url.host) } else { url.host.clone() };
     let host = if url.port == 443 { host } else { format!("{host}:{}", url.port) };
-    let mut s = format!("GET {} HTTP/1.1\r\nHost: {host}\r\n", url.target);
+    let method = if post.is_some() { "POST" } else { "GET" };
+    let mut s = format!("{method} {} HTTP/1.1\r\nHost: {host}\r\n", url.target);
     if let Some(ua) = clean(&policy.user_agent) {
         s += &format!("User-Agent: {ua}\r\n");
     }
@@ -183,7 +188,16 @@ fn request(url: &Url, req: &Request, conditional: bool, policy: &Policy) -> Stri
             s += &format!("If-Modified-Since: {date}\r\n");
         }
     }
-    s + "\r\n"
+    match post {
+        Some(body) => {
+            s += &format!(
+                "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            s + body
+        }
+        None => s + "\r\n",
+    }
 }
 
 /// One line, without its line ending, of at most `max` bytes.

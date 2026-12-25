@@ -30,19 +30,26 @@ export function addressOf(text: string): string | undefined {
 }
 
 /** An address as the window's title and status line say it. */
-/** The address a form sent with GET goes to: its `action` with the values as
- * its query, written as a browser writes them (a space as `+`). Undefined
- * for a form sent another way (POST), which Web Lite doesn't send. */
-export function formAddress(action: string, method: string, values: readonly (readonly [string, string])[]): string | undefined {
-  if (method !== "get") return undefined;
+/** A form's values as a browser writes them to send: `name=value` pairs
+ * joined with `&`, a space as `+`, a line end as CR LF. It's the query of a
+ * GET form's address and the body of a POST one. */
+export function formValues(values: readonly (readonly [string, string])[]): string {
   const part = (text: string) =>
     encodeURIComponent(text.replace(/\r?\n/g, "\r\n"))
       .replace(/%20/g, "+")
       .replace(/[!'()~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  // A GET form's values replace the action's own query; nothing follows a #.
-  const base = action.split("#")[0].split("?")[0];
-  const query = values.map(([name, value]) => `${part(name)}=${part(value)}`).join("&");
-  return query === "" ? base : `${base}?${query}`;
+  return values.map(([name, value]) => `${part(name)}=${part(value)}`).join("&");
+}
+
+/** Where a form goes and what's sent there. A GET form's values are its
+ * address's query, in place of the action's own, and nothing is sent; a
+ * POST form's go to its action as they are. Nothing follows a `#`. */
+export function formRequest(action: string, method: string, values: readonly (readonly [string, string])[]): { url: string; post?: string } {
+  const sent = formValues(values);
+  const plain = action.split("#")[0];
+  if (method === "post") return { url: plain, post: sent };
+  const base = plain.split("?")[0];
+  return { url: sent === "" ? base : `${base}?${sent}` };
 }
 
 export function shortAddress(url: string): string {

@@ -257,6 +257,7 @@ impl<D: Docs> Engine<D> {
                 max_body: None,
                 user_agent: None,
                 progress: false,
+                post: None,
             }
         };
         let fetch = self.fetch.clone();
@@ -870,6 +871,7 @@ impl<D: Docs> Engine<D> {
             max_body: None,
             user_agent: None,
             progress: false,
+            post: None,
         };
         let fetch = self.fetch.clone();
         let fetched = tokio::task::spawn_blocking(move || fetch.fetch(&req))

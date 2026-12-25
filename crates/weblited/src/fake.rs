@@ -44,10 +44,29 @@ impl Fetch for Site {
                      <select name=length><option value=any>Any length<option value=short>Under an hour</select> \
                      <label><input type=checkbox name=dry value=yes checked> Dry only</label> \
                      <input type=submit value=Find></form>{results}\
-                     <form action=/notes method=post><textarea name=note></textarea><button>Send a note</button></form>"
+                     <form action=/notes method=post><textarea name=note placeholder=\"A note for the harbour\"></textarea><button>Send a note</button></form>"
                 );
                 (200, "text/html; charset=utf-8", found.as_bytes())
             }
+            // A note is taken only when posted; the answer says what came,
+            // as if the server had sent the browser on to a page of thanks.
+            "/notes" => match req.post.as_deref().and_then(|p| p.strip_prefix("note=")) {
+                Some(note) => {
+                    let note = note.replace('+', " ").replace('<', "");
+                    let thanks = format!(
+                        "<title>Thanks</title><link rel=stylesheet href=/style.css><h1>Thanks</h1>\
+                         <p>Your note: {note}</p><p><a href=/find>Find another walk</a></p>"
+                    );
+                    return Ok(Fetched::Ok(Response {
+                        status: 200,
+                        url: "https://harbour.example/notes/thanks".into(),
+                        content_type: Some("text/html; charset=utf-8".into()),
+                        body: thanks.into_bytes(),
+                        ..Response::default()
+                    }));
+                }
+                None => (405, "text/plain", &b"Send a note with the form."[..]),
+            },
             "" | "/" => (200, "text/html; charset=utf-8", HOME.as_bytes()),
             "/style.css" => (200, "text/css", STYLE.as_bytes()),
             "/lighthouse.png" => (200, "image/png", PICTURE),

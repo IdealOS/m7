@@ -26,7 +26,7 @@ use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code};
 use protocol::db::{self, CacheBlobParams, DocsResult};
 use protocol::weblite::{
-    MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, WebLiteTreeParams, code, method,
+    MAX_POST, MAX_URL, WebLitePage, WebLiteParams, WebLitePicture, WebLiteTreeParams, code, method,
 };
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
@@ -145,9 +145,15 @@ impl Weblited {
             method::PICTURE => &self.pictures,
             other => return Err(error(bus_code::BAD_REQUEST, format!("weblite has no method {other:?}"))),
         };
-        let WebLiteParams { url, held } = parse(params)?;
+        let WebLiteParams { url, held, post } = parse(params)?;
         if url.len() > MAX_URL {
             return Err(error(bus_code::BAD_REQUEST, format!("an address is at most {MAX_URL} bytes")));
+        }
+        if post.is_some() && method != method::PAGE {
+            return Err(error(bus_code::BAD_REQUEST, "only a page may be sent a form"));
+        }
+        if post.as_ref().is_some_and(|p| p.len() > MAX_POST) {
+            return Err(error(code::UNREACHABLE, "This form holds too much to send from Web Lite."));
         }
         let _turn = turn.acquire().await.expect("never closed");
         let (fetch, read) = (self.fetch.clone(), self.read.clone());
@@ -159,7 +165,7 @@ impl Weblited {
                     let _ = tops.send((page, embedded, tree.json(held)));
                 };
                 let (page, embedded, tree) =
-                    page_and_tree(&fetch, &read, &url, stream.is_some().then_some(&early as &Early))?;
+                    page_and_tree(&fetch, &read, &url, post, stream.is_some().then_some(&early as &Early))?;
                 Ok::<_, BusError>((page, embedded, tree.json(held)))
             });
             tokio::pin!(work);
@@ -344,8 +350,21 @@ pub fn page(
         page
     };
     let early = early.map(|early| move |page, embedded, tree| early(with_tree(page, tree), embedded));
-    let (page, embedded, tree) = page_and_tree(fetch, read, url, early.as_ref().map(|e| e as &Early))?;
+    let (page, embedded, tree) = page_and_tree(fetch, read, url, None, early.as_ref().map(|e| e as &Early))?;
     Ok((with_tree(page, tree), embedded))
+}
+
+/// The page `url` answers with when sent `post`, a form's values: as
+/// [`page`], whole.
+pub fn posted(
+    fetch: &Fetcher,
+    read: &Read,
+    url: &str,
+    post: &str,
+) -> Result<(WebLitePage, Vec<Embedded>), BusError> {
+    let (mut page, embedded, tree) = page_and_tree(fetch, read, url, Some(post.into()), None)?;
+    page.html_tree = to_value(&tree.0);
+    Ok((page, embedded))
 }
 
 /// [`page`], with the tree apart from the page.
@@ -353,11 +372,12 @@ fn page_and_tree(
     fetch: &Fetcher,
     read: &Read,
     url: &str,
+    post: Option<String>,
     early: Option<&Early>,
 ) -> Result<(WebLitePage, Vec<Embedded>, Tree), BusError> {
     let url = webimage::fetch_url(url)
         .ok_or_else(|| error(code::UNREACHABLE, "Web Lite opens only web addresses (https://)."))?;
-    let r = get(fetch.as_ref(), url, ACCEPT_PAGE).map_err(|why| error(code::UNREACHABLE, why))?;
+    let r = get(fetch.as_ref(), url, ACCEPT_PAGE, post).map_err(|why| error(code::UNREACHABLE, why))?;
     let (kind, charset) = content_type(r.content_type.as_deref().unwrap_or(""));
     let (body, plain) = match kind.as_str() {
         "" | "text/html" | "application/xhtml+xml" => (r.body, false),
@@ -417,7 +437,7 @@ fn style_sheets(fetch: &Fetcher, urls: Vec<Option<String>>, time: Duration) -> V
 }
 
 fn style_sheet(fetch: &dyn Fetch, url: String) -> Option<String> {
-    let r = get(fetch, url, "text/css, */*;q=0.1").ok()?;
+    let r = get(fetch, url, "text/css, */*;q=0.1", None).ok()?;
     let (kind, _) = content_type(r.content_type.as_deref().unwrap_or(""));
     let ok = matches!(kind.as_str(), "" | "text/css") && r.body.len() <= MAX_SHEET_BYTES;
     ok.then(|| String::from_utf8_lossy(&r.body).into_owned())
@@ -426,7 +446,7 @@ fn style_sheet(fetch: &dyn Fetch, url: String) -> Option<String> {
 /// The picture at `url`, checked: an SVG as a PNG the worker draws of it.
 pub fn picture(fetch: &Fetcher, read: &Read, url: &str) -> Result<Vec<u8>, BusError> {
     let url = webimage::fetch_url(url).ok_or_else(|| error(code::UNREACHABLE, "not a web address"))?;
-    let r = get(fetch.as_ref(), url, ACCEPT_PICTURE).map_err(|why| error(code::UNREACHABLE, why))?;
+    let r = get(fetch.as_ref(), url, ACCEPT_PICTURE, None).map_err(|why| error(code::UNREACHABLE, why))?;
     let failed = |why| error(code::UNREADABLE, why);
     let (kind, charset) = content_type(r.content_type.as_deref().unwrap_or(""));
     let bytes = if kind == "image/svg+xml" {
@@ -442,12 +462,14 @@ pub fn picture(fetch: &Fetcher, read: &Read, url: &str) -> Result<Vec<u8>, BusEr
     Ok(bytes)
 }
 
-/// What's at `url`, if the server gives it; else why not, for the person.
-fn get(fetch: &dyn Fetch, url: String, accept: &str) -> Result<Response, String> {
+/// What's at `url`, if the server gives it (sent `post`, a form's values, if
+/// there are any); else why not, for the person.
+fn get(fetch: &dyn Fetch, url: String, accept: &str, post: Option<String>) -> Result<Response, String> {
     let req = Request {
         url,
         accept: Some(accept.into()),
         user_agent: Some(USER_AGENT.into()),
+        post,
         ..Request::default()
     };
     match fetch.fetch(&req) {
@@ -585,7 +607,7 @@ mod tests {
         let (whole, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
         // Held, the tree is apart from the page, as the JSON the answer would carry.
         let (mut held, _, tree) =
-            page_and_tree(&fetch, &read, "https://harbour.example/tides", None).unwrap();
+            page_and_tree(&fetch, &read, "https://harbour.example/tides", None, None).unwrap();
         assert!(held.html_tree.is_null());
         let TreeJson::Hold(json) = tree.json(true) else { panic!("not to hold") };
         // (The same tree: a size's digits differ, written straight from an f32.)
@@ -613,7 +635,7 @@ mod tests {
     #[test]
     fn a_pages_forms_come_with_it() {
         let (fetch, read) = weblited();
-        let (found, _, _) = page_and_tree(&fetch, &read, "https://harbour.example/find", None).unwrap();
+        let (found, _, _) = page_and_tree(&fetch, &read, "https://harbour.example/find", None, None).unwrap();
         let forms = found.forms["forms"].as_array().expect("forms");
         assert_eq!(forms[0]["action"], "https://harbour.example/find");
         assert_eq!(forms[0]["hidden"], json!([["in", "walks"]]));
@@ -628,6 +650,16 @@ mod tests {
         let url = "https://harbour.example/find?in=walks&q=lighthouse&length=any&dry=yes";
         let (results, _) = page(&fetch, &read, url, None).unwrap();
         assert!(serde_json::to_string(&results.html_tree).unwrap().contains("Walks matching lighthouse"));
+        // The other is posted: the answer is a page, at the address the
+        // server sent it on to. Only asked for, that address has nothing.
+        let (thanks, _) =
+            posted(&fetch, &read, "https://harbour.example/notes", "note=Low+tide+at+six").unwrap();
+        assert_eq!(thanks.url, "https://harbour.example/notes/thanks");
+        assert!(serde_json::to_string(&thanks.html_tree).unwrap().contains("Low tide at six"));
+        assert_eq!(
+            page(&fetch, &read, "https://harbour.example/notes", None).unwrap_err().code,
+            code::UNREACHABLE
+        );
         // A page with none says nothing of them.
         let (plain, _) = page(&fetch, &read, "https://harbour.example/tides", None).unwrap();
         assert!(plain.forms.is_null());

@@ -168,5 +168,13 @@ html({
 - **Return** in a field sends its form, with the form's first submit button
   if that has a name, as a browser does. A chosen button sends only itself.
 - **What's typed is the user's, and the address is the page's:** an app
-  should send a form only where it would follow a link. Web Lite sends
-  `get` forms (a search) as a visit to the address, and no `post` ones.
+  should send a form only where it would follow a link. Web Lite sends a
+  `get` form (a search) as a visit to the address, and a `post` form's
+  values through `weblite`'s `page` (`post`), showing the page that answers.
+- **A posted form goes alone:** no cookies, `Referer` or `Origin` with it,
+  at most 32 KB, and only over HTTPS to a public address. If the server
+  redirects with "see the answer there" (301, 302, 303) the new address is
+  only asked for; "send it again there" (307, 308) is followed on the same
+  host only, so a server can't pass what was typed to another one. Going
+  back to the answer, or reloading it, asks for its address and sends
+  nothing again.

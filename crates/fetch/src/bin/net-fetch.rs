@@ -34,7 +34,7 @@ enum Out {
 
 fn main() {
     let mut input = Vec::new();
-    if std::io::stdin().take(64 * 1024).read_to_end(&mut input).is_err() {
+    if std::io::stdin().take(4 * fetch::MAX_POST as u64 + 64 * 1024).read_to_end(&mut input).is_err() {
         std::process::exit(2);
     }
     let req: fetch::Request = match serde_json::from_slice(&input) {

@@ -5517,6 +5517,14 @@ export type WebLiteParams = {
    * node's `docFrom`) rather than giving it in the answer.
    */
   held?: boolean;
+  /**
+   * For `page`: send this to the address (a `POST`) rather than only
+   * asking for it: a form's values as a browser writes them
+   * (`a=1&b=two+words`), at most `MAX_POST` bytes. For a form the user
+   * chose to send. No cookies go with it, and a redirect never passes it
+   * on to another site.
+   */
+  post?: string | null;
 };
 
 /** A page's picture, kept for about a day. */
