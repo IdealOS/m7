@@ -88,7 +88,7 @@ pub struct Conversation {
     pub group: bool,
     /// The others in it. The database has no names for them: [`contacts`] does.
     pub people: Vec<Person>,
-    /// `iMessage`, `SMS` or `RCS`: what it used last.
+    /// `iMessage`, `SMS` or `RCS`: what its newest message was sent by.
     pub service: String,
     /// When its last message was sent, in ms since the Unix epoch.
     pub last: i64,
@@ -174,6 +174,14 @@ impl Messages {
              JOIN chat c ON c.ROWID = l.chat_id ORDER BY l.last DESC, c.ROWID DESC",
         )?;
         let mut rows = st.query([])?;
+        // What the chat itself says stays as it was when the person's messages change from
+        // one service to another in the same chat.
+        let service = self.column("service");
+        let mut newest = self.db.prepare(&format!(
+            "SELECT {service} FROM chat_message_join j JOIN message m ON m.ROWID = j.message_id
+             WHERE j.chat_id = ?1 AND ifnull({service}, '') != ''
+             ORDER BY j.message_date DESC, m.ROWID DESC LIMIT 1",
+        ))?;
         let mut all: Vec<Conversation> = Vec::new();
         let mut had = HashSet::new();
         while let Some(r) = rows.next()?
@@ -185,7 +193,12 @@ impl Messages {
             if !had.insert(id.clone()) {
                 continue;
             }
-            let mut people = people.remove(&r.get(0)?).unwrap_or_default();
+            let chat: i64 = r.get(0)?;
+            let service = match newest.query_row([chat], |r| r.get(0)).optional()? {
+                Some(service) => service,
+                None => r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            };
+            let mut people = people.remove(&chat).unwrap_or_default();
             people.dedup();
             let people = people.into_iter().map(|address| Person { address, name: None }).collect();
             all.push(Conversation {
@@ -193,7 +206,7 @@ impl Messages {
                 name: r.get::<_, Option<String>>(4)?.filter(|n| !n.trim().is_empty()),
                 group,
                 people,
-                service: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                service,
                 last: unix_ms(r.get(6)?),
             });
         }
