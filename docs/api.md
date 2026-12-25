@@ -80,8 +80,9 @@ lives in blobs, named by their SHA-256.
 | `take_restore_point` | none | `{taken?}`: the new one, or nothing if nothing changed |
 | `go_back` | `{taken, docs?, file?, replace?}` | `{change_set?, changed, brought_back, deleted, same}`: documents put back as they were |
 | `compact` | none | `{versions, change_sets, blobs, blob_bytes}`: what it removed |
+| `load` | none | `{up_ms, reads, writes, store_busy_ms, readers_busy_ms, readers, waiting, disk_read?, disk_written?}`: what dbd has done since it started, answered at once even while a request holds up the rest |
 
-`go_back` and `compact` are for system services and tools (an app may `pin`
+`go_back`, `compact` and `load` are for system services and tools (an app may `pin`
 versions of documents it may change); `stats` and
 the restore point methods need the `storage` capability.
 
@@ -806,7 +807,7 @@ Mac runs it so).
 ## sysmon: how busy the device is
 
 `sysmond` reads `/proc` and `/sys`, which apps can't see, and reports CPU, memory,
-GPU, disk, network and processes. Apps need `service:sysmon` (Activity Monitor has
+GPU, disk, database, network and processes. Apps need `service:sysmon` (Activity Monitor has
 it). It reads only while asked: for a `sample`, or while a `watch` is open.
 
 | method | params | result |
@@ -818,7 +819,7 @@ it). It reads only while asked: for a `sample`, or while a `watch` is open.
 `processes` is how many processes to list (0, the default, lists none; at most
 200), busiest first, largest first with `sort: "memory"`, or most GPU memory first
 with `sort: "gpu"`. A sample is
-`{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, net,
+`{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, database?, net,
 process_count, processes}`, rates over `interval_secs` since sysmond's previous
 reading:
 
@@ -848,9 +849,18 @@ reading:
   never 0 for that). Memory allocated only on the Pi's display device (vc4), which
   has no such counter, isn't in it; the display's buffers are, as the GPU opens them.
 - `volumes`: `{mount, total, available, used}` for `/` and `/data` (statvfs).
-- `disks`: `{name, read_rate, write_rate, read_total, written_total}` for whole
-  disks (`mmcblk0`, `vda`; not partitions, RAM disks or loops), in bytes
-  (`/proc/diskstats`).
+- `disks`: `{name, read_rate, write_rate, busy, wait_ms, read_total, written_total}` for
+  whole disks (`mmcblk0`, `vda`; not partitions, RAM disks or loops), in bytes
+  (`/proc/diskstats`). `busy` is the share of the time (0 to 1) the disk had anything to
+  do, and `wait_ms` how long a read or write took on average, queueing included. An SD
+  card near 1 can't keep up; an SSD, which does many things at once, may still.
+- `database`: `{busy, store_busy, readers_busy, reads, writes, waiting, read_rate?,
+  write_rate?}`, how busy dbd was, from its `load` method; absent when it hasn't answered
+  within 250 ms, or has only just begun to. `store_busy` is the share of the time its one
+  writing thread worked, `readers_busy` that of its reading threads together, and `busy`
+  the larger: near 1, requests wait, and `waiting` were when it was asked. `reads` and
+  `writes` are requests a second, and the rates the bytes a second the kernel says dbd
+  had the disk read and write (absent on a kernel that doesn't count them).
 - `net`: `{name, rx_rate, tx_rate, rx_total, tx_total}` per interface but
   loopback (`/proc/net/dev`).
 - `processes`: `{pid, name, app?, cpu, memory, threads, gpu_memory?}`. `name` is the

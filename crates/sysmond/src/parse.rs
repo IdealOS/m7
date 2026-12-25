@@ -88,6 +88,12 @@ pub struct DiskCounters {
     pub name: String,
     pub read: u64,
     pub written: u64,
+    /// Reads and writes finished.
+    pub requests: u64,
+    /// How long those took, each from when it was queued, added together, in ms.
+    pub requests_ms: u64,
+    /// How long it has had any under way, in ms.
+    pub busy_ms: u64,
 }
 
 /// `/proc/diskstats`, keeping only the disks `whole` accepts (sysmond passes the
@@ -96,13 +102,24 @@ pub struct DiskCounters {
 pub fn diskstats(text: &str, whole: impl Fn(&str) -> bool) -> Vec<DiskCounters> {
     let mut out = Vec::new();
     for line in text.lines() {
-        // major minor name reads merged sectors_read ms writes merged sectors_written ...
+        // major minor name reads merged sectors_read ms writes merged sectors_written ms
+        // under_way busy_ms ...
         let f: Vec<&str> = line.split_ascii_whitespace().collect();
-        if f.len() < 10 || !whole(f[2]) {
+        if f.len() < 13 || !whole(f[2]) {
             continue;
         }
-        let (Ok(read), Ok(written)) = (f[5].parse::<u64>(), f[9].parse::<u64>()) else { continue };
-        out.push(DiskCounters { name: f[2].to_owned(), read: read * 512, written: written * 512 });
+        let n: Vec<u64> = f[3..13].iter().map_while(|v| v.parse().ok()).collect();
+        let &[reads, _, read, reads_ms, writes, _, written, writes_ms, _, busy_ms] = n.as_slice() else {
+            continue;
+        };
+        out.push(DiskCounters {
+            name: f[2].to_owned(),
+            read: read * 512,
+            written: written * 512,
+            requests: reads + writes,
+            requests_ms: reads_ms + writes_ms,
+            busy_ms,
+        });
     }
     out
 }
@@ -369,6 +386,9 @@ mod tests {
         // major minor [name] reads merged sectors ...: f[4] is sectors read once the name is gone.
         assert_eq!(disks[0].read, f[4] * 512);
         assert_eq!(disks[0].written, f[8] * 512);
+        assert_eq!(disks[0].requests, f[2] + f[6]);
+        assert_eq!(disks[0].requests_ms, f[5] + f[9]);
+        assert_eq!(disks[0].busy_ms, f[11]);
         assert!(!real_disk("zram0") && real_disk("vda"));
     }
 

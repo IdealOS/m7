@@ -419,6 +419,7 @@ async fn types_counts_only_what_an_app_may_read_and_stats_need_storage() {
     let points = browser.request(SERVICE, "restore_points", Value::Null).await.unwrap();
     assert_eq!(points["points"].as_array().unwrap().len(), 1, "the one it took");
     assert!(denied(browser.request(SERVICE, "go_back", json!({"taken": 1})).await), "never goes back");
+    assert!(denied(browser.request(SERVICE, "load", Value::Null).await), "sysmond tells apps");
 }
 
 #[tokio::test]

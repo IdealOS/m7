@@ -1352,6 +1352,30 @@ export type DataRule = {
   filter?: Record<string, unknown>;
 };
 
+/** How busy the database service (`dbd`) was. */
+export type Database = {
+  /** The larger of `store_busy` and `readers_busy`: near 1, requests wait. */
+  busy: number;
+  /**
+   * The share of the time (0 to 1) its one thread that writes was working. It also
+   * refreshes live queries.
+   */
+  store_busy: number;
+  /** The same for the threads that only read, taken together. */
+  readers_busy: number;
+  /** Requests answered a second. */
+  reads: number;
+  writes: number;
+  /** Requests waiting their turn when it was asked. */
+  waiting: number;
+  /**
+   * Bytes per second it had read from and written to the disk; null where the kernel
+   * doesn't count them.
+   */
+  read_rate?: number | null;
+  write_rate?: number | null;
+};
+
 /** The `DEFAULT_KEY` setting's value. */
 export type DefaultPrinter = {
   /** Its `id`. */
@@ -1404,6 +1428,16 @@ export type Disk = {
   /** Bytes per second over the interval. */
   read_rate: number;
   write_rate: number;
+  /**
+   * The share of the time (0 to 1) it had anything to do. An SD card does one thing
+   * at a time, so near 1 it can't keep up; an SSD could still take more.
+   */
+  busy: number;
+  /**
+   * How long a read or write took on average, its wait in the queue included, in ms;
+   * 0 with none.
+   */
+  wait_ms: number;
   /** Bytes since the device started. */
   read_total: number;
   written_total: number;
@@ -2531,6 +2565,36 @@ export type Load =
   | "parsed"
   /** It and everything on it have loaded. */
   | "complete";
+
+/**
+ * Result of `load`: how much dbd has done since it started. Two of them give rates
+ * and how busy it was between them (sysmond does that, for `sysmon`'s samples).
+ */
+export type LoadResult = {
+  /** How long dbd has served, in ms: what the times below are measured against. */
+  up_ms: number;
+  /** Requests answered that only read, the first results of live queries included. */
+  reads: number;
+  /** Requests answered that change something. */
+  writes: number;
+  /**
+   * How long the store's thread has worked, in ms. It does every write, live query
+   * and piece of upkeep, one at a time. What it's in the middle of counts so far.
+   */
+  store_busy_ms: number;
+  /** How long the threads that only read have worked, in ms, added together. */
+  readers_busy_ms: number;
+  /** How many of those threads there are. */
+  readers: number;
+  /** Requests waiting their turn now. */
+  waiting: number;
+  /**
+   * Bytes dbd has had read from the disk and written to it, as the kernel counts
+   * them. Null where it doesn't.
+   */
+  disk_read?: number | null;
+  disk_written?: number | null;
+};
 
 /** How a record came to be. */
 export type LogLevel =
@@ -4148,6 +4212,8 @@ export type Sample = {
   net: NetInterface[];
   /** How many processes are running. */
   process_count: number;
+  /** The database service, or null when it isn't answering (or has only just begun to). */
+  database?: Database | null;
   /** The GPU, or null with no GPU device at all. */
   gpu?: Gpu | null;
   /** The processes asked for, in the order asked for. */

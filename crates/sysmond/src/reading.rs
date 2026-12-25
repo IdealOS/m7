@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use protocol::db::LoadResult;
 use protocol::sysmon::{
-    Cma, Cpu, Disk, Gpu, GpuEngine, GpuMemory, MAX_PROCESSES, Memory, NetInterface, Process,
+    Cma, Cpu, Database, Disk, Gpu, GpuEngine, GpuMemory, MAX_PROCESSES, Memory, NetInterface, Process,
     ProcessGpuMemory, ProcessSort, Sample, SampleParams, Volume,
 };
 
@@ -23,6 +24,8 @@ pub struct Reading {
     pub gpu: Option<GpuReading>,
     pub volumes: Vec<Volume>,
     pub disks: Vec<DiskCounters>,
+    /// What dbd says it has done. Asked over the bus, so not by [`ProcFs::read`].
+    pub database: Option<LoadResult>,
     pub net: Vec<NetCounters>,
     pub process_count: u32,
     /// Each process, if they were read this time.
@@ -105,6 +108,7 @@ impl ProcFs {
             gpu: self.gpu(),
             volumes: self.volumes(),
             disks,
+            database: None,
             net: self.text("proc/net/dev").map(|t| parse::net_dev(&t)).unwrap_or_default(),
             process_count: pids.len() as u32,
             processes: processes.then(|| pids.iter().filter_map(|&pid| self.process(pid)).collect()),
@@ -354,11 +358,17 @@ pub fn sample(prev: &Reading, now: &Reading) -> Sample {
                     name: d.name.clone(),
                     read_rate: was.map_or(0.0, |p| rate(p.read, d.read)),
                     write_rate: was.map_or(0.0, |p| rate(p.written, d.written)),
+                    busy: was.map_or(0.0, |p| part(d.busy_ms.saturating_sub(p.busy_ms) as f64, secs * 1e3)),
+                    wait_ms: was.map_or(0.0, |p| {
+                        let requests = d.requests.saturating_sub(p.requests).max(1);
+                        (d.requests_ms.saturating_sub(p.requests_ms) as f64 / requests as f64) as f32
+                    }),
                     read_total: d.read,
                     written_total: d.written,
                 }
             })
             .collect(),
+        database: prev.database.as_ref().zip(now.database.as_ref()).and_then(|(a, b)| database(a, b)),
         net: now
             .net
             .iter()
@@ -376,6 +386,33 @@ pub fn sample(prev: &Reading, now: &Reading) -> Sample {
         process_count: now.process_count,
         processes,
     }
+}
+
+/// `some` as a share of `all`, 0 to 1.
+fn part(some: f64, all: f64) -> f32 {
+    if all > 0.0 { (some / all).clamp(0.0, 1.0) as f32 } else { 0.0 }
+}
+
+/// How busy dbd was from `a` to `b`, by its own clock: an answer that took long to come
+/// says no less. None if it started again in between.
+fn database(a: &LoadResult, b: &LoadResult) -> Option<Database> {
+    let ms = b.up_ms - a.up_ms;
+    if ms <= 0.0 {
+        return None;
+    }
+    let rate = |a: u64, b: u64| b.saturating_sub(a) as f64 / ms * 1e3;
+    let store_busy = part(b.store_busy_ms - a.store_busy_ms, ms);
+    let readers_busy = part(b.readers_busy_ms - a.readers_busy_ms, ms * f64::from(b.readers));
+    Some(Database {
+        busy: store_busy.max(readers_busy),
+        store_busy,
+        readers_busy,
+        reads: rate(a.reads, b.reads),
+        writes: rate(a.writes, b.writes),
+        waiting: b.waiting,
+        read_rate: a.disk_read.zip(b.disk_read).map(|(a, b)| rate(a, b)),
+        write_rate: a.disk_written.zip(b.disk_written).map(|(a, b)| rate(a, b)),
+    })
 }
 
 /// Each engine's runtime over the elapsed GPU time, and the busiest as `busy`.
@@ -490,6 +527,9 @@ mod tests {
         n.cpu = CpuTimes { busy: r.cpu.busy + 100, total: r.cpu.total + 400 };
         n.cores[0] = CpuTimes { busy: r.cores[0].busy + 100, total: r.cores[0].total + 100 };
         n.disks[0].read += 1_000_000;
+        n.disks[0].requests += 20;
+        n.disks[0].requests_ms += 90;
+        n.disks[0].busy_ms += 500;
         n.net[1].tx += 500;
         let g = n.gpu.as_mut().unwrap().counters.as_mut().unwrap();
         g.timestamp += 1_000_000_000;
@@ -513,6 +553,8 @@ mod tests {
         assert_eq!(s.cpu.cores[1], 0.0, "no time passed on core 1's counters");
         assert_eq!(s.disks[0].read_rate, 500_000.0);
         assert_eq!(s.disks[0].write_rate, 0.0);
+        assert_eq!((s.disks[0].busy, s.disks[0].wait_ms), (0.25, 4.5));
+        assert_eq!(s.database, None, "nobody asked it");
         assert_eq!(s.net[1].tx_rate, 250.0);
         let gpu = s.gpu.unwrap();
         assert_eq!(gpu.busy, Some(0.25));
@@ -522,6 +564,36 @@ mod tests {
         assert_eq!(compositor.cpu, 0.25, "50 ticks at 100/s over 2 s");
         let reused = s.processes.iter().find(|p| p.pid == 566).unwrap();
         assert_eq!(reused.cpu, 0.0, "a new process behind an old pid starts from nothing");
+    }
+
+    #[test]
+    fn the_databases_load_is_measured_by_its_own_clock() {
+        let a = LoadResult {
+            up_ms: 10_000.0,
+            reads: 100,
+            writes: 10,
+            store_busy_ms: 400.0,
+            readers_busy_ms: 900.0,
+            readers: 2,
+            waiting: 0,
+            disk_read: None,
+            disk_written: Some(1000),
+        };
+        let b = LoadResult {
+            up_ms: 12_000.0,
+            reads: 180,
+            writes: 16,
+            store_busy_ms: 1400.0,
+            readers_busy_ms: 1300.0,
+            waiting: 3,
+            disk_written: Some(541_000),
+            ..a.clone()
+        };
+        let d = database(&a, &b).unwrap();
+        assert_eq!((d.store_busy, d.readers_busy, d.busy), (0.5, 0.1, 0.5));
+        assert_eq!((d.reads, d.writes, d.waiting), (40.0, 3.0, 3));
+        assert_eq!((d.read_rate, d.write_rate), (None, Some(270_000.0)));
+        assert_eq!(database(&b, &a), None, "it started again");
     }
 
     #[test]

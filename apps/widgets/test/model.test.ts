@@ -116,26 +116,26 @@ test("sleep times read as Settings says them", () => {
   assert.equal(sleepText(120), "2 hours");
 });
 
-test("system meters: CPU, memory, GPU only when counted, and /data", () => {
+test("system meters: CPU, memory, GPU only when counted, disk, database and /data", () => {
   const g = 1024 ** 3;
   const s = {
     cpu: { busy: 0.234, cores: [], load: [0, 0, 0] },
     memory: { total: 4 * g, available: 3 * g, used: g, cached: 0, swap_total: 0, swap_used: 0 },
+    disks: [{ busy: 0.02 }, { busy: 0.31 }],
+    database: { busy: 0.08 },
     volumes: [
       { mount: "/", total: 2 * g, available: g, used: g },
       { mount: "/data", total: 32 * g, available: 20 * g, used: 12 * g },
     ],
   } as unknown as Sample;
   assert.deepEqual(
-    meters(s).map((m) => [m.label, m.text]),
-    [
-      ["CPU", "23%"],
-      ["Memory", "1.0 GB / 4.0 GB"],
-      ["Disk", "12 GB / 32 GB"],
-    ],
+    meters(s).map((row) => row.map((m) => `${m.label} ${m.text}`)),
+    [["CPU 23%"], ["Memory 1.0 GB / 4.0 GB"], ["Disk 31%", "Database 8%"], ["Storage 12 GB / 32 GB"]],
   );
+  const stuck = meters({ ...s, database: null } as unknown as Sample)[2]![1];
+  assert.deepEqual(stuck, { label: "Database", fraction: 0, text: "–" });
   const withGpu = { ...s, gpu: { driver: "v3d", busy: 0.5, engines: [] } } as unknown as Sample;
-  assert.deepEqual(meters(withGpu)[2], { label: "GPU", fraction: 0.5, text: "50%" });
+  assert.deepEqual(meters(withGpu)[0]![1], { label: "GPU", fraction: 0.5, text: "50%" });
   assert.equal(gb(1.25 * g, "en-US"), "1.3 GB");
   assert.equal(gb(1.25 * g, "de-DE"), "1,3 GB");
 });

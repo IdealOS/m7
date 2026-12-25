@@ -83,6 +83,7 @@ pub const SERVICE: &str = "db";
 /// | `blob_info` | [`HashParams`] | [`BlobInfo`] |
 /// | `splice`  | [`SpliceParams`] | [`UndoResult`] (the change set) |
 /// | `pin`     | [`PinParams`]  | null |
+/// | `load`    | none            | [`LoadResult`] (system services) |
 /// | `compact` | none            | [`CompactResult`] |
 /// | `trim`    | [`TrimParams`]  | [`TrimResult`] |
 /// | `vacuum`  | none            | [`VacuumResult`] |
@@ -117,6 +118,9 @@ pub const SERVICE: &str = "db";
 /// the blobs nothing else needs. An app may erase what it may delete; of deleted
 /// documents, those it made or whose type it may change all of. A type this device
 /// syncs is refused, since other devices would never hear of it.
+///
+/// `load` is for system services and tools only. It's answered at once, whatever dbd is
+/// in the middle of, so it also says when requests are stuck behind a slow one.
 ///
 /// `compact`, `trim` and `vacuum` are for system services and tools only; an app
 /// may `pin` versions of documents it may change. dbd compacts history once a day
@@ -169,6 +173,7 @@ pub mod method {
     pub const TYPES: &str = "types";
     pub const STATS: &str = "stats";
     pub const USAGE: &str = "usage";
+    pub const LOAD: &str = "load";
     pub const RESTORE_POINTS: &str = "restore_points";
     pub const TAKE_RESTORE_POINT: &str = "take_restore_point";
     pub const GO_BACK: &str = "go_back";
@@ -712,6 +717,34 @@ pub struct StatsResult {
     /// This device, as backups name it: its database's peer id, in hex.
     #[serde(default)]
     pub device: String,
+}
+
+/// Result of `load`: how much dbd has done since it started. Two of them give rates
+/// and how busy it was between them (sysmond does that, for `sysmon`'s samples).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LoadResult {
+    /// How long dbd has served, in ms: what the times below are measured against.
+    pub up_ms: f64,
+    /// Requests answered that only read, the first results of live queries included.
+    pub reads: u64,
+    /// Requests answered that change something.
+    pub writes: u64,
+    /// How long the store's thread has worked, in ms. It does every write, live query
+    /// and piece of upkeep, one at a time. What it's in the middle of counts so far.
+    pub store_busy_ms: f64,
+    /// How long the threads that only read have worked, in ms, added together.
+    pub readers_busy_ms: f64,
+    /// How many of those threads there are.
+    pub readers: u32,
+    /// Requests waiting their turn now.
+    pub waiting: u32,
+    /// Bytes dbd has had read from the disk and written to it, as the kernel counts
+    /// them. Null where it doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_written: Option<u64>,
 }
 
 /// A restore point: every document but mail as it was then, kept on the device.

@@ -187,7 +187,7 @@ const STATS_EVERY = 5_000;
 
 const meterRow = (m: () => Meter | undefined) =>
   vstack(
-    { gap: 3, align: "stretch" },
+    { gap: 3, align: "stretch", grow: 1, w: 0 },
     hstack(
       { gap: 6 },
       label({ text: () => m()?.label ?? "", size: 12, grow: 1 }),
@@ -219,9 +219,13 @@ export const stats: WidgetKind = {
     return vstack(
       { padding: [10, 12], gap: 8, grow: 1, align: "stretch" },
       each(
-        () => rows().map((r) => r.label),
-        (l) => l,
-        (l) => meterRow(() => rows().find((r) => r.label === l())),
+        () => rows().map((row) => row.map((m) => m.label)),
+        (labels) => labels.join(),
+        (labels) =>
+          hstack(
+            { gap: 12 },
+            ...labels().map((l) => meterRow(() => rows().flat().find((m) => m.label === l))),
+          ),
         { gap: 8, align: "stretch" },
       ),
       note(() => (problem() ? `No numbers: ${problem()}` : sample() ? "" : "Reading…")),

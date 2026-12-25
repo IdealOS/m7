@@ -14,11 +14,13 @@ import {
   bytes,
   cmaLine,
   cpuDetail,
+  databaseDetail,
+  databaseHeadline,
+  diskDetail,
+  diskLoad,
   emptyFrameHistories,
   emptyHistories,
-  fpsDetail,
   fpsHeadline,
-  frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
   gpuMemoryLine,
@@ -26,6 +28,7 @@ import {
   memoryHeadline,
   meterWidth,
   ms,
+  perSecond,
   percent,
   processCpu,
   processGpu,
@@ -56,7 +59,8 @@ function sample(over: Partial<Sample> = {}): Sample {
     memory: { total: 2 * GiB, available: 1.5 * GiB, used: 0.5 * GiB, cached: 400 * MiB, swap_total: 0, swap_used: 0 },
     gpu: { driver: "v3d", busy: 0.3, engines: [{ name: "render", busy: 0.3 }, { name: "bin", busy: 0.04 }, { name: "tfu", busy: 0 }] },
     volumes: [{ mount: "/data", total: 28 * GiB, available: 24 * GiB, used: 3 * GiB }],
-    disks: [{ name: "mmcblk0", read_rate: 1000, write_rate: 24, read_total: 0, written_total: 0 }],
+    disks: [{ name: "mmcblk0", read_rate: 1000, write_rate: 24, busy: 0.4, wait_ms: 4.25, read_total: 0, written_total: 0 }],
+    database: { busy: 0.5, store_busy: 0.5, readers_busy: 0.1, reads: 41.2, writes: 3, waiting: 0, read_rate: 0, write_rate: 270 * 1024 },
     net: [
       { name: "eth0", rx_rate: 0, tx_rate: 0, rx_total: 0, tx_total: 0 },
       { name: "wlan0", rx_rate: 2048, tx_rate: 512, rx_total: 0, tx_total: 0 },
@@ -191,7 +195,6 @@ test("the compositor's frames are kept a minute, a second at a time", () => {
   for (let i = 0; i < HISTORY + 5; i++) h = recordFrames(h, { fps: i, avg_ms: 1, max_ms: 2 });
   assert.equal(h.fps.length, HISTORY);
   assert.equal(h.fps.at(-1), HISTORY + 4);
-  assert.deepEqual(h.avgMs.slice(0, 2), [1, 1]);
   assert.deepEqual(h.maxMs.slice(0, 2), [2, 2]);
 });
 
@@ -206,11 +209,6 @@ test("the frame tiles read as rates and times, and say when nothing was drawn", 
   assert.equal(fpsHeadline({ fps: 60, avg_ms: 2.44, max_ms: 5.1 }), "60 fps");
   assert.equal(fpsHeadline({ fps: 0, avg_ms: 0, max_ms: 0 }), "Idle");
   assert.equal(fpsHeadline(null), "–");
-  assert.match(fpsDetail({ fps: 60, avg_ms: 2, max_ms: 3 }), /every frame/);
-  assert.match(fpsDetail({ fps: 3, avg_ms: 2, max_ms: 3 }), /only when/);
-  assert.match(fpsDetail({ fps: 0, avg_ms: 0, max_ms: 0 }), /Nothing/);
-  assert.equal(frameTimeHeadline({ fps: 60, avg_ms: 2.44, max_ms: 5.1 }), "2.4 ms");
-  assert.equal(frameTimeHeadline({ fps: 0, avg_ms: 0, max_ms: 0 }), "–");
   assert.equal(ms(0.04), "0.0 ms");
   assert.equal(ms(16.66), "16.7 ms");
   assert.equal(ms(120.4), "120 ms");
@@ -254,4 +252,28 @@ test("wakeups read as who set them, when, and how soon", () => {
 
   assert.equal(scheduledTab(0), "Scheduled");
   assert.equal(scheduledTab(2), "Scheduled (2)");
+});
+
+test("the disk's load is the busiest disk's", () => {
+  const card = sample().disks[0]!;
+  const s = sample({ disks: [card, { ...card, name: "sda", busy: 0.9, wait_ms: 12 }] });
+  assert.equal(diskLoad(s).busy, 0.9);
+  assert.equal(diskDetail(s), "12.0 ms a request");
+  assert.equal(diskDetail(sample({ disks: [] })), "Idle");
+  assert.deepEqual(record(emptyHistories(), s).disk, [0.9]);
+});
+
+test("the database's load, and one that doesn't answer", () => {
+  const s = sample();
+  const db = s.database!;
+  assert.equal(databaseHeadline(db), "50%");
+  assert.equal(databaseDetail(db), "Writes 270 KB/s to disk");
+  assert.equal(databaseDetail({ ...db, waiting: 3, write_rate: null }), "3 waiting");
+  const h = record(emptyHistories(), s);
+  assert.deepEqual([h.database, h.databaseReads, h.databaseWrites], [[0.5], [0.1], [0.5]]);
+  const gone = sample({ uptime_secs: 101, database: null });
+  assert.equal(databaseHeadline(gone.database), "Not answering");
+  assert.equal(databaseDetail(gone.database), "");
+  assert.deepEqual(record(h, gone).database, [0.5, 0], "the graph keeps time");
+  assert.deepEqual([perSecond(undefined), perSecond(0), perSecond(0.42), perSecond(41.2)], ["–", "0", "0.4", "41"]);
 });

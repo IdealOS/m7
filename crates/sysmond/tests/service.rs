@@ -149,3 +149,57 @@ async fn the_logs_line_asks_the_compositor_what_it_holds() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// dbd's load is in each sample; a sample goes without it, soon, when dbd isn't there or
+/// says nothing.
+#[tokio::test]
+async fn a_sample_has_the_databases_load_and_doesnt_wait_long_for_it() {
+    use protocol::db::LoadResult;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let fs = sysmond::reading::ProcFs {
+        root: concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/pi4").into(),
+        mounts: vec!["/".into()],
+        page_size: 4096,
+        ticks_per_sec: 100.0,
+    };
+    let (bus, dir) = start("database", Source::Proc(fs)).await;
+    let app = bus.app("org.idealos.monitor").await;
+    let sample = async || -> Sample {
+        serde_json::from_value(app.request("sysmon", "sample", json!({})).await.unwrap()).unwrap()
+    };
+    assert_eq!(sample().await.database, None, "no dbd");
+
+    let dbd = bus.system().await;
+    dbd.claim("db").await.unwrap();
+    let mut requests = dbd.take_requests().unwrap();
+    let mute = std::sync::Arc::new(AtomicBool::new(false));
+    let muted = mute.clone();
+    tokio::spawn(async move {
+        let mut load = LoadResult { readers: 2, ..Default::default() };
+        while let Some(incoming) = requests.next().await {
+            let bus_client::Incoming::Request { id, method, .. } = incoming else { continue };
+            assert_eq!(method, "load");
+            load.up_ms += 1000.0;
+            load.writes += 4;
+            load.store_busy_ms += 250.0;
+            if !muted.load(Ordering::SeqCst) {
+                let _ = dbd.respond(id, Ok(serde_json::to_value(&load).unwrap())).await;
+            }
+        }
+    });
+    let next = async || {
+        // Sooner, the last sample is answered again.
+        tokio::time::sleep(Duration::from_millis(550)).await;
+        sample().await.database
+    };
+    assert_eq!(next().await, None, "one answer gives no rate yet");
+    let d = next().await.expect("two do");
+    assert_eq!((d.busy, d.store_busy, d.writes), (0.25, 0.25, 4.0));
+
+    mute.store(true, Ordering::SeqCst);
+    let began = Instant::now();
+    assert_eq!(next().await, None);
+    assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
+    let _ = std::fs::remove_dir_all(&dir);
+}
