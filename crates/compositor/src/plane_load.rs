@@ -12,6 +12,10 @@
 //! pixels a clock copied and 2 scaled, 60% of the sum for one monitor, and a clock held
 //! at about the mode's. What differs is that the source's lines count.
 //!
+//! The desktop takes two planes itself, the frame and the background under it. A video
+//! there's no room for over both may fit over one, the background drawn into the frame
+//! while it plays ([`room`]).
+//!
 //! It's an estimate: nobody has measured where the controller gives up. `--plane-limit`
 //! moves the limit, for finding out with someone watching the monitor.
 
@@ -106,6 +110,44 @@ impl std::fmt::Display for Load {
     }
 }
 
+/// How the desktop goes under a video on its plane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Room {
+    /// As without it: the background may have a plane of its own.
+    AsItIs,
+    /// The background drawn into the frame, which leaves one plane more of the clock.
+    BackgroundInFrame,
+    /// Not at all: the video is drawn on the GPU.
+    Not,
+}
+
+/// The room there is for `video` over a desktop of a frame and a background, each a
+/// plane of `desktop`, or (`background` false) of the frame alone. `now`: how it goes
+/// already. A background in the frame comes back out only with as much to spare as a
+/// plane needs to come on, so near the limit it doesn't go back and forth.
+pub fn room(
+    timing: Timing,
+    desktop: Shown,
+    background: bool,
+    video: Shown,
+    limit_hz: Option<f64>,
+    now: Room,
+) -> (Room, Load) {
+    let one = Load::of(timing, &[desktop, video], limit_hz);
+    let on = now != Room::Not;
+    if background {
+        let two = Load::of(timing, &[desktop, desktop, video], limit_hz);
+        if two.fits(now == Room::AsItIs) {
+            return (Room::AsItIs, two);
+        }
+        if one.fits(on) {
+            return (Room::BackgroundInFrame, one);
+        }
+        return (Room::Not, one);
+    }
+    (if one.fits(on) { Room::AsItIs } else { Room::Not }, one)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,6 +179,56 @@ mod tests {
     fn a_4k_film_as_big_as_the_screen_is_near_the_limit() {
         let film = video(WIDE, (3440, 1440), (3840, 1714), (3213, 1434));
         assert!(film.fits(true) && !film.fits(false), "{film}");
+    }
+
+    /// The room for a video over the desktop, with a background plane, going `now`.
+    fn room_for(src: (u32, u32), dest: (u32, u32), now: Room) -> Room {
+        let desktop = Shown::rgb((3440, 1440), (3440, 1440));
+        room(WIDE, desktop, true, Shown { src, dest, video: true }, None, now).0
+    }
+
+    #[test]
+    fn a_4k_film_in_a_maximized_window_fits_without_the_background_plane() {
+        // As big as the Videos app shows it there, under its bars.
+        let film = |now| room_for((3840, 1714), (2959, 1321), now);
+        assert_eq!(film(Room::Not), Room::BackgroundInFrame);
+        // It stays so: the background's plane doesn't come and go.
+        assert_eq!(film(Room::BackgroundInFrame), Room::BackgroundInFrame);
+        // In a small window it's too much even so: the monitor went black (#1312).
+        for now in [Room::Not, Room::BackgroundInFrame, Room::AsItIs] {
+            assert_eq!(room_for((3840, 1714), (1100, 491), now), Room::Not);
+        }
+    }
+
+    #[test]
+    fn a_video_with_room_leaves_the_background_on_its_plane() {
+        for now in [Room::Not, Room::BackgroundInFrame, Room::AsItIs] {
+            for dest in [(1100, 619), (2560, 1440)] {
+                assert_eq!(room_for((1920, 1080), dest, now), Room::AsItIs);
+            }
+        }
+    }
+
+    #[test]
+    fn a_desktop_of_one_plane_has_no_background_to_draw_in() {
+        let desktop = Shown::rgb((3440, 1440), (3440, 1440));
+        let film = |dest| Shown { src: (3840, 1714), dest, video: true };
+        let room = |dest| room(WIDE, desktop, false, film(dest), None, Room::Not).0;
+        assert_eq!(room((2959, 1321)), Room::AsItIs);
+        assert_eq!(room((1100, 491)), Room::Not);
+    }
+
+    #[test]
+    fn a_video_resized_near_the_limit_moves_the_background_once() {
+        let mut now = Room::AsItIs;
+        let mut changes = 0;
+        // Shrunk a little at a time, back and forth, round where both planes just fit.
+        for h in [1440, 1300, 1180, 1100, 1180, 1100, 1180, 1300, 1440] {
+            let next = room_for((3840, 1714), (h * 2240 / 1000, h), now);
+            changes += u32::from(next != now);
+            now = next;
+        }
+        assert_eq!((now, changes), (Room::BackgroundInFrame, 1));
     }
 
     #[test]

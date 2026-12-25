@@ -24,7 +24,7 @@ use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
 use crate::overlay::Placement;
 use crate::pictures::Choice;
-use crate::plane_load::{Load, Shown as Cost, Timing};
+use crate::plane_load::{Load, Room, Shown as Cost, Timing, room};
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
@@ -205,13 +205,14 @@ pub struct Display {
     /// [`crate::plane_load`] works out for the mode.
     plane_limit: Option<f64>,
     /// Which planes were too much for it when last asked: said once, when it changes.
-    too_much: [bool; 3],
+    too_much: [bool; 2],
+    /// How the desktop makes room for the video last asked about.
+    video_room: Room,
 }
 
 /// A plane over the desktop's, as asked of [`Display::keeps_up`].
 #[derive(Debug, Clone, Copy)]
 enum Over {
-    Video,
     Window,
     Canvas,
 }
@@ -346,7 +347,8 @@ impl Display {
             flips_queued: 0,
             flips_done: 0,
             plane_limit: None,
-            too_much: [false; 3],
+            too_much: [false; 2],
+            video_room: Room::AsItIs,
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -1032,6 +1034,54 @@ impl Display {
         self.plane_limit = limit;
     }
 
+    /// The mode's timing.
+    fn timing(&self) -> Timing {
+        let mode = self.output.mode;
+        Timing {
+            clock_hz: f64::from(mode.clock()) * 1e3,
+            width: u32::from(mode.size().0),
+            total: u32::from(mode.hsync().2),
+        }
+    }
+
+    /// Whether the display controller keeps up with a video of `cost` on its plane,
+    /// if need be with the background drawn into the frame ([`crate::plane_load::room`]):
+    /// [`Display::make_room`] then does that. `on`: a video is on the plane already.
+    fn has_room(&mut self, cost: Cost, on: bool) -> bool {
+        if !self.driver.starts_with("vc4 ") {
+            return true;
+        }
+        let frame = Cost::rgb(self.render, self.mode_size());
+        let background = self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.usable());
+        let was = self.video_room;
+        let now = if on { was } else { Room::Not };
+        let (room, load) = room(self.timing(), frame, background, cost, self.plane_limit, now);
+        self.video_room = room;
+        if room != was {
+            log::info!(
+                "kms: Video of {:?} shown at {:?} needs {load}: {}",
+                cost.src,
+                cost.dest,
+                match room {
+                    Room::AsItIs => "it can go on its plane",
+                    Room::BackgroundInFrame => "it can go on its plane, the background drawn in the frame",
+                    Room::Not => "it's drawn on the GPU",
+                }
+            );
+        }
+        room != Room::Not
+    }
+
+    /// Have the next frame draw the background, if the `video` going on its plane needs
+    /// the room ([`Display::video_fits`] found out), or have the background go on its
+    /// own plane again. One commit does both, so the controller never shows all three.
+    pub fn make_room(&mut self, video: bool) {
+        let aside = video && self.video_room == Room::BackgroundInFrame;
+        if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
+            f.set_aside(aside);
+        }
+    }
+
     /// Whether the display controller keeps up with `cost` on a plane over the
     /// desktop's ([`crate::plane_load`]). The Pi's driver doesn't say, and shows black
     /// where it doesn't (#1312). Other drivers are taken at their word. `on`: it's
@@ -1040,12 +1090,7 @@ impl Display {
         if !self.driver.starts_with("vc4 ") {
             return true;
         }
-        let mode = self.output.mode;
-        let timing = Timing {
-            clock_hz: f64::from(mode.clock()) * 1e3,
-            width: u32::from(mode.size().0),
-            total: u32::from(mode.hsync().2),
-        };
+        let timing = self.timing();
         // The frame, and the background under it if that's a plane of its own.
         let frame = Cost::rgb(self.render, self.mode_size());
         let background = self.atomic.as_ref().and_then(|a| a.frame.as_ref()).is_some_and(|f| f.on());
@@ -1065,14 +1110,14 @@ impl Display {
     }
 
     /// Whether `video` can go on the video plane: there is one, the display controller
-    /// keeps up with it, and the driver takes the frame placed so (its scaler has
-    /// limits; asked once for each placement).
+    /// keeps up with it (see [`Display::make_room`]), and the driver takes the frame
+    /// placed so (its scaler has limits; asked once for each placement).
     pub fn video_fits(&mut self, video: &Placement) -> bool {
         let scale = self.video_scale();
         let Some(on) = self.atomic.as_ref().and_then(|a| a.video.as_ref()).map(|v| v.is_on()) else {
             return false;
         };
-        if !self.keeps_up(Over::Video, plane::VideoPlane::cost(video, scale), on) {
+        if !self.has_room(plane::VideoPlane::cost(video, scale), on) {
             return false;
         }
         let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return false };

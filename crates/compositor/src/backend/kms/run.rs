@@ -498,6 +498,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
+            // Where that leaves the display controller too much to show, the frame
+            // draws the background meanwhile.
+            display.make_room(video.is_some());
             // The window being dragged, or one opening or closing, goes on a plane of
             // its own while nothing covers it: drawn into the plane's buffer (once,
             // unless it changes), and out of what's drawn. One the plane can't show is

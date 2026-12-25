@@ -99,6 +99,9 @@ pub struct FramePlane {
     /// Wanted on (the setting), and on in the latest commit.
     pub wanted: bool,
     committed: bool,
+    /// Kept off for now, to leave the display controller room for a video
+    /// ([`crate::plane_load::room`]): the frame draws the background.
+    aside: bool,
     /// A commit with it failed: off until the setting is turned off and on again.
     refused: bool,
     /// The background and frame framebuffers the next commit shows, once
@@ -200,6 +203,7 @@ impl FramePlane {
                 alpha_fbs: Vec::new(),
                 wanted: false,
                 committed: false,
+                aside: false,
                 refused: false,
                 alpha_checked: false,
                 ready: None,
@@ -253,7 +257,17 @@ impl FramePlane {
 
     /// Whether the next commit puts the frame on its plane.
     pub fn on(&self) -> bool {
+        self.usable() && !self.aside
+    }
+
+    /// Whether it would, but for a video that needs the room.
+    pub fn usable(&self) -> bool {
         self.wanted && !self.refused
+    }
+
+    /// Leave the room to a video from the next commit, or take it back.
+    pub fn set_aside(&mut self, aside: bool) {
+        self.aside = aside;
     }
 
     /// Follow the setting. Turning it off forgets a refusal, so it can be tried again.
@@ -318,9 +332,10 @@ impl FramePlane {
         }
     }
 
-    /// Whether the GPU is drawing a background, or one waits to be drawn.
+    /// Whether the GPU is drawing a background, or one waits to be drawn, that a commit
+    /// is to show. (While it's off nothing takes a finished one in, so nobody waits.)
     pub fn drawing(&self) -> bool {
-        self.drawing.is_some() || self.deferred.is_some()
+        self.on() && (self.drawing.is_some() || self.deferred.is_some())
     }
 
     /// The buffer a new background is drawn into: the one not on screen. Also
