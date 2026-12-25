@@ -63,7 +63,34 @@ impl Desktop {
         match self.kind(id) {
             Some(NodeKind::Vlist) => self.vlist_range(id),
             Some(NodeKind::TextArea) => self.show_gutter(id),
+            Some(NodeKind::Scroll) => self.scroll_near_top(id),
             _ => {}
+        }
+    }
+
+    /// Tell a scroll view's app that asked (`near_top`) when less than a view's
+    /// height is left above what shows: once as it gets there, and again if it's
+    /// still so when its content's length changes, so an app adding a little at
+    /// a time goes on until there's enough.
+    pub(super) fn scroll_near_top(&mut self, id: NodeId) {
+        // One about to be scrolled to a point isn't where it will be.
+        if self.prop(id, "near_top").and_then(Value::as_bool) != Some(true)
+            || self.prop(id, "_scroll_y").is_some_and(|v| !v.is_null())
+        {
+            return;
+        }
+        let Some(view) = self.scene.layout_rect(id) else { return };
+        if view.h <= 0.0 {
+            return;
+        }
+        let p = &self.scene.node(id).expect("has a rect").props;
+        let near = num(p, "_scroll", 0.0) < view.h;
+        let at = if near { json!(num(p, "_content", 0.0)) } else { Value::Null };
+        if p.get("_near_top").unwrap_or(&Value::Null) != &at {
+            self.set(id, json!({"_near_top": at}));
+            if near {
+                self.event(id, "near_top", Value::Null);
+            }
         }
     }
 

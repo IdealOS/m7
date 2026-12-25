@@ -2109,7 +2109,9 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `addUndo(changeSets)` from code. A `virtualList` hears which rows show in
   `onVisibleRows(first, last)`, may take a signal as its `rowHeight`, scrolls
   with the keyboard with `scrollKeys` (a list without a selection), and given a
-  `control` from `listControl()` can be told to `scrollTo(row)` and `focus()`.
+  `control` from `listControl()` can be told to `scrollTo(row)` and `focus()`. A `scroll` hears `onNearTop()`
+  when it's nearly at its top, to add what comes before, with its `scrollControl()`'s
+  `holdPlace()` called first so what shows stays where it is.
 - **Assets**: files in an app's `assets/` folder (images it ships with).
   `tools/build-app.ts` copies them to `dist/assets/` and puts each one's
   SHA-256 in `dist/sources.json`; installing stores them as blobs, listed by name in
