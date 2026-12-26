@@ -12,6 +12,12 @@
 #          fields of each; dbd's peak memory
 #          for 200 whole emails. It only reads.
 #   store  store-bench on 2,000 documents in a database of its own, deleted after
+#   stress opens the Widget Gallery and drags it while the device is loaded four
+#          ways: busy loops on every core; an app flooding the compositor with
+#          commits (tools/stress/flood, run from its source and never installed);
+#          memory nearly used up; and the gallery's own app stopped. A desktop that
+#          is built right keeps the pointer on time through all four (#1432). About
+#          two minutes; left out, like input, if anyone is using the device.
 #   input  opens the Widget Gallery and moves, resizes and scrolls it with a virtual
 #          pointer (crates/compositor/src/bin/input-bench.rs), then closes it. It takes
 #          over the pointer for about a minute, so it's left out if anyone touches the
@@ -22,7 +28,7 @@
 # device it needs this checkout's exclusive lease (tools/pi-claim).
 set -eu
 . "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-latency HOST [PORT] [--no-build] [bus] [db] [store] [input]}"
+HOST="${1:?usage: tools/pi-latency HOST [PORT] [--no-build] [bus] [db] [store] [stress] [input]}"
 shift
 PORT=22
 BUILD=1
@@ -30,7 +36,7 @@ PARTS=
 for arg in "$@"; do
 	case "$arg" in
 	--no-build) BUILD= ;;
-	bus | db | store | input) PARTS="$PARTS $arg" ;;
+	bus | db | store | stress | input) PARTS="$PARTS $arg" ;;
 	*[!0-9]* | "") echo "pi-latency: unknown argument $arg"; exit 2 ;;
 	*) PORT="$arg" ;;
 	esac
@@ -57,6 +63,12 @@ for bin in input-bench store-bench; do
 	[ -f "$OUT/$bin" ] || { echo "No $OUT/$bin: run without --no-build first."; exit 1; }
 	remote "mkdir -p '$DIR/bin' && cat >'$DIR/bin/$bin.new' && chmod 755 '$DIR/bin/$bin.new' && mv '$DIR/bin/$bin.new' '$DIR/bin/$bin'" <"$OUT/$bin"
 done
+
+# The flood app and the SDK it's built on, as app-host --source wants them: the app's
+# folder with the SDK's sources two levels up.
+remote "rm -rf '$DIR/stress' && mkdir -p '$DIR/stress/apps/flood' '$DIR/stress/sdk'"
+tar -C "$REPO/tools/stress/flood" -cf - src | remote "tar -C '$DIR/stress/apps/flood' -xf -"
+tar -C "$REPO/sdk" -cf - src | remote "tar -C '$DIR/stress/sdk' -xf -"
 
 mkdir -p "$REPO/image/output/reports"
 REPORT="$REPO/image/output/reports/latency-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$(date +%Y%m%d-%H%M%S).txt"

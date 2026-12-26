@@ -14,8 +14,9 @@
 //   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
 //                  load, scrolling and memory (the live sites change daily, so not them).
 //   latency.txt    tools/pi-latency's report: bus round trips, database waits, the
-//                  store's writes, and input to screen for moving and resizing a
-//                  window and for a wheel step after a pause.
+//                  store's writes, input to screen for moving and resizing a
+//                  window and for a wheel step after a pause, and the same drags
+//                  under load (the stress part).
 //   scroll-bench.md  tools/pi-bench scroll-bench's reports, plain and --late-rows: a
 //                  wheel step with what scrolls on a display plane, and the frames a
 //                  list's rows cost out of sight.
@@ -246,6 +247,9 @@ export function stepsToScreen(trace: string): number[] {
   return out;
 }
 
+/** What the pointer's delay is recorded as when a drag under load was never drawn. */
+const NEVER_DRAWN_MS = 20000;
+
 /** tools/pi-latency's report. A part that's missing or failed adds nothing. */
 export function latency(text: string): Metrics {
   const m: Metrics = {};
@@ -275,12 +279,31 @@ export function latency(text: string): Metrics {
       m[`pi.store.${name}_p99_ms`] = round(p99);
     }
   }
+  // The input part's drags, not the stress part's.
   for (const what of ["move", "resize"]) {
-    const drags = [...text.matchAll(new RegExp(`drag \\(${what}\\): .*input to screen p50 ([\\d.]+) p99 ([\\d.]+) ms`, "g"))];
+    const drags = [...text.matchAll(new RegExp(`(?<!^STRESS \\w+ )drag \\(${what}\\): .*input to screen p50 ([\\d.]+) p99 ([\\d.]+) ms`, "gm"))];
     if (!drags.length) continue;
     m[`pi.input.${what}_ms`] = round(median(drags.map((d) => Number(d[1]))));
     m[`pi.input.${what}_p99_ms`] = round(median(drags.map((d) => Number(d[2]))));
   }
+  // The stress part: for each load, the share of refreshes its drags missed and how
+  // late the pointer was at worst. A load under which the drags were never drawn at
+  // all is the worst there is, and is recorded as that: every refresh missed, and
+  // the pointer as late as the test waited. tools/pi-alert.ts holds the pass marks.
+  for (const load of ["busy", "flood", "memory", "stopped"]) {
+    const drags = [...text.matchAll(new RegExp(`^STRESS ${load} drag \\(\\w+\\): .*refreshes apart 1 ×(\\d+) 2 ×(\\d+) 3\\+ ×(\\d+) .*input to screen p50 [\\d.]+ p99 ([\\d.]+) ms`, "gm"))];
+    if (new RegExp(`^FAILED stress ${load}: the drags were never drawn`, "m").test(text)) {
+      m[`pi.stress.${load}.missed_pct`] = 100;
+      m[`pi.stress.${load}.input_p99_ms`] = NEVER_DRAWN_MS;
+      continue;
+    }
+    if (!drags.length) continue;
+    const [on, late] = drags.reduce(([a, b], d) => [a + Number(d[1]), b + Number(d[2]) + Number(d[3])], [0, 0]);
+    m[`pi.stress.${load}.missed_pct`] = round((100 * late) / Math.max(1, on + late), 1);
+    m[`pi.stress.${load}.input_p99_ms`] = round(Math.max(...drags.map((d) => Number(d[4]))));
+  }
+  const [other] = numbers(text, /^TIME stress_flood_other ([\d.]+)$/gm);
+  if (other !== undefined) m["pi.stress.flood.other_request_ms"] = round(other);
   const steps = stepsToScreen(text);
   if (steps.length >= 5) {
     m["pi.input.scroll_after_pause_ms"] = round(median(steps));
