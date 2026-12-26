@@ -87,9 +87,11 @@ impl WindowManager {
         if self.drag.is_some() {
             return None;
         }
-        let bottom = scene.top_level().iter().copied().find(|&id| {
-            (is_window(scene, id) || self.restorable(scene, id)) && !is_desktop_widget(scene, id)
-        })?;
+        let bottom = scene
+            .top_level()
+            .iter()
+            .copied()
+            .find(|&id| (is_window(scene, id) || self.restorable(scene, id)) && takes_turns(scene, id))?;
         scene.raise(bottom);
         Some(bottom)
     }
@@ -105,9 +107,7 @@ impl WindowManager {
             .top_level()
             .iter()
             .copied()
-            .filter(|&id| {
-                (is_window(scene, id) || self.restorable(scene, id)) && !is_desktop_widget(scene, id)
-            })
+            .filter(|&id| (is_window(scene, id) || self.restorable(scene, id)) && takes_turns(scene, id))
             .collect();
         let (&bottom, &top) = (order.first()?, order.last()?);
         if order.len() == 1 || self.is_minimized(top) {
@@ -184,6 +184,18 @@ impl WindowManager {
 /// How tall window `id`'s title bar is.
 pub fn title_height(scene: &Scene, id: NodeId) -> f32 {
     scene.node(id).map_or(TITLE_BAR_HEIGHT, |n| num(&n.props, "title_height", TITLE_BAR_HEIGHT))
+}
+
+/// Whether root child `id` is kept above every other window
+/// (`OpenWindowParams::on_top`).
+pub fn is_on_top(scene: &Scene, id: NodeId) -> bool {
+    scene.node(id).is_some_and(|n| n.props.get("on_top").and_then(Value::as_bool) == Some(true))
+}
+
+/// Whether window `id` can be the active one, and the switcher visits it: one that
+/// is neither under all the others for good nor over them.
+pub fn takes_turns(scene: &Scene, id: NodeId) -> bool {
+    !is_desktop_widget(scene, id) && !is_on_top(scene, id)
 }
 
 /// Whether root child `id` is a desktop widget's frame.

@@ -2117,6 +2117,8 @@ impl Desktop {
                 }
             }
         }
+        // Magnifiers show what's below them, now that it has its pictures.
+        crate::lens::fill(&mut list, self.pixel_scale);
         self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);
         self.inspect_chosen();
         if self.inspector.active() {

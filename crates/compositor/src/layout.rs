@@ -1225,7 +1225,7 @@ fn natural(
         NodeKind::Graph => (120.0, 40.0),
         // As wide as a slider; as thick as the sheet says.
         NodeKind::Progress => (160.0, style.height.unwrap_or(PROGRESS_HEIGHT)),
-        NodeKind::Shader => (320.0, 200.0),
+        NodeKind::Shader | NodeKind::Magnifier => (320.0, 200.0),
         NodeKind::Terminal | NodeKind::Surface => (480.0, 300.0),
         _ => (0.0, 0.0),
     }

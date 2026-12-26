@@ -3029,7 +3029,7 @@ impl Renderer {
                         drawn.push((image_instances.len() as u32, item.blob.clone(), true));
                         image_instances.push(ImageInstance {
                             rect: s.rect,
-                            params: [0.0, 0.0, 0.0, g.opacity],
+                            params: [f32::from(u8::from(g.lens.is_some())), 0.0, 0.0, g.opacity],
                             clip: phys(item.clip, scale),
                             uv: s.uv,
                         });

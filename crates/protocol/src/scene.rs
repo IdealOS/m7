@@ -120,6 +120,11 @@ pub enum NodeKind {
     /// shadows and glows. With `animate: true` it's redrawn every frame, for
     /// effects that move with time. An effect it doesn't have draws nothing.
     Shader,
+    /// What's under the window on the screen, enlarged `zoom` times (a whole
+    /// number, 1 to 32, default 8) with hard-edged pixels: its middle shows what's
+    /// right under its middle. The app can't read what it shows. For a window
+    /// opened `on_top`. It's drawn, not interactive.
+    Magnifier,
     /// A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn
     /// at `size` in `color` (default: the text colour) like a character of text.
     /// An unknown name draws nothing.
@@ -1741,6 +1746,11 @@ pub struct OpenWindowParams {
     /// It opens at `x`, `y` (kept on the screen), or where the system puts it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub widget: bool,
+    /// Kept above every other window (a magnifier, say), under the top bar, menus
+    /// and prompts. It's never the active window: keys, and what acts on the active
+    /// window, go to the topmost of the others.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_top: bool,
     /// Where a widget opens: its top left corner, in logical pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<i32>,

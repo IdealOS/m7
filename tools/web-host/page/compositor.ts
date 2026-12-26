@@ -1167,7 +1167,8 @@ export class Win {
       case "terminal":
       case "surface":
       case "shader":
-        el.textContent = n.kind === "terminal" ? "Terminal" : n.kind === "surface" ? `${String(p.service ?? "surface")}` : `${String(p.effect ?? "shader")} effect`;
+      case "magnifier":
+        el.textContent = n.kind === "terminal" ? "Terminal" : n.kind === "surface" ? `${String(p.service ?? "surface")}` : n.kind === "magnifier" ? "Magnifier" : `${String(p.effect ?? "shader")} effect`;
         break;
     }
   }
