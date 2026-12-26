@@ -65,6 +65,9 @@ jobs:
       # Type-checks and tests tools/, including that sdk/src/protocol.ts is
       # current with crates/protocol/schema.json (the rust job checks the schema).
       - run: tools/check-tools
+      # Warns (and never fails) about files over 2,000 lines and functions over 200
+      # that aren't in tools/size-limits.json, and about those in it that grew.
+      - run: node tools/size-limits.ts
       # Type-checks the SDK and its tests, and runs them against a fake app-host.
       - run: sdk/check
       # Type-checks each app's tests and runs them (make apps-check).
