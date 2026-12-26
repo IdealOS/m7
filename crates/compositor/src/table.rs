@@ -9,7 +9,7 @@
 //!
 //! Columns keep their `width`; space left over goes to the columns with `grow`,
 //! in proportion. Dragging the divider at a column's right edge resizes it (or,
-//! for a growing column, the fixed one after it), held in the list's `_widths`
+//! for a growing column, the one after it, the other way), held in the list's `_widths`
 //! until the app sets `columns` again; the app hears the new widths once, in a
 //! `columns` event, when the drag ends. Clicking a sortable column's title sends
 //! a `sort` event naming its key: sorting is the app's, since it has the data.
@@ -236,10 +236,17 @@ pub fn header_hit(p: &Props, rect: Rect, m: Metrics, x: f32, y: f32) -> Option<H
 }
 
 /// The widths (by key) after dragging the divider at column `n`'s right edge
-/// `dx` pixels from where it was when the columns were `start`: that column
-/// grows or shrinks, or, if it's one that takes spare space (whose width
-/// follows the table's), the fixed column after it does, the other way.
-pub fn resized(start: &[Column], n: usize, dx: f32) -> Map<String, Value> {
+/// `dx` pixels from where it was when the columns were `start`, laid out across
+/// `width`: that column grows or shrinks, or, if it's one that takes spare space
+/// (whose width follows the table's), the fixed column after it does, the other
+/// way. Between two that take spare space, one gives the other what it gains.
+pub fn resized(start: &[Column], width: f32, n: usize, dx: f32) -> Map<String, Value> {
+    if let (Some(a), Some(b)) = (start.get(n), start.get(n + 1))
+        && a.grow > 0.0
+        && b.grow > 0.0
+    {
+        return traded(start, width, n, dx);
+    }
     let mut widths: Vec<f32> = start.iter().map(|c| c.width).collect();
     if let Some(c) = start.get(n) {
         if c.grow == 0.0 {
@@ -249,6 +256,27 @@ pub fn resized(start: &[Column], n: usize, dx: f32) -> Map<String, Value> {
         }
     }
     start.iter().zip(widths).map(|(c, w)| (c.key.clone(), json!(w.round()))).collect()
+}
+
+/// [`resized`] where columns `n` and `n + 1` both take spare space: the edge
+/// between them moves, and every other column stays as it's shown. The spare
+/// space stays spare, so they go on following the table's width, except what
+/// must become a column's own for one of the two to get down to its least.
+fn traded(start: &[Column], width: f32, n: usize, dx: f32) -> Map<String, Value> {
+    let mut shown: Vec<f32> = spans(start, width).into_iter().map(|(_, w)| w).collect();
+    let dx = dx.min(shown[n + 1] - start[n + 1].min).max(start[n].min - shown[n]);
+    shown[n] += dx;
+    shown[n + 1] -= dx;
+    let growth: f32 = start.iter().map(|c| c.grow).sum();
+    let spare = (width - start.iter().map(|c| c.width).sum::<f32>()).max(0.0);
+    let spare = (n..=n + 1)
+        .map(|i| (shown[i] - start[i].min) * growth / start[i].grow)
+        .fold(spare, f32::min)
+        .max(0.0);
+    // Rounded down, so they never add up to more than the table and scroll it
+    // (but not for the hair a sum of floats can fall short by).
+    let own = |c: &Column, shown: f32| (shown - spare * c.grow / growth + 0.01).floor();
+    start.iter().zip(shown).map(|(c, w)| (c.key.clone(), json!(own(c, w)))).collect()
 }
 
 /// The column the `sort` prop names, and whether it sorts descending.
@@ -347,17 +375,46 @@ mod tests {
     fn dragging_a_divider_resizes_its_column_or_the_one_after_a_growing_one() {
         let cols = columns(&table());
         let w = |m: &Map<String, Value>, k: &str| m[k].as_f64().unwrap();
-        let m = resized(&cols, 0, 25.0);
+        let m = resized(&cols, 400.0, 0, 25.0);
         assert_eq!((w(&m, "n"), w(&m, "title"), w(&m, "time")), (65.0, 120.0, 60.0));
-        assert_eq!(w(&resized(&cols, 0, -100.0), "n"), MIN_WIDTH as f64, "no narrower than the least");
+        assert_eq!(w(&resized(&cols, 400.0, 0, -100.0), "n"), MIN_WIDTH as f64, "no narrower than the least");
         // Title grows to fill, so moving its right edge resizes Time instead.
-        let m = resized(&cols, 1, -30.0);
+        let m = resized(&cols, 400.0, 1, -30.0);
         assert_eq!((w(&m, "title"), w(&m, "time")), (120.0, 90.0));
-        assert_eq!(w(&resized(&cols, 1, 30.0), "time"), 50.0, "its own least");
+        assert_eq!(w(&resized(&cols, 400.0, 1, 30.0), "time"), 50.0, "its own least");
         // Held widths come back as the columns' widths.
         let mut p = table();
         p.insert("_widths".into(), Value::Object(m));
         assert_eq!(columns(&p)[2].width, 90.0);
+    }
+
+    #[test]
+    fn dragging_the_divider_between_two_growing_columns_moves_it() {
+        // The Reader's documents: Name and Title share what's left over.
+        let mut p = props(json!({"columns": [
+            {"key": "name", "width": 160, "grow": 1},
+            {"key": "title", "width": 180, "grow": 1},
+            {"key": "tags", "width": 150, "grow": 2},
+            {"key": "pages", "width": 70},
+        ]}));
+        let start = columns(&p);
+        // 560 of 960: 400 spare, so they're shown 260, 280, 350 and 70 wide.
+        let mut shown = |width: f32, dx: f32| {
+            p.insert("_widths".into(), Value::Object(resized(&start, width, 0, dx)));
+            assert_eq!(content_width(&p, width), width.max(560.0), "it never makes the table scroll");
+            spans(&columns(&p), width).into_iter().map(|(_, w)| w).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(960.0, 0.0), [260.0, 280.0, 350.0, 70.0]);
+        assert_eq!(shown(960.0, 50.0), [310.0, 230.0, 350.0, 70.0]);
+        assert_eq!(shown(960.0, -50.0), [210.0, 330.0, 350.0, 70.0]);
+        // Down to the least either can be, past its share of the spare space.
+        assert_eq!(shown(960.0, -500.0), [24.0, 516.0, 350.0, 70.0]);
+        assert_eq!(shown(960.0, 500.0), [516.0, 24.0, 350.0, 70.0]);
+        // With nothing to spare, too.
+        assert_eq!(shown(400.0, 30.0), [190.0, 150.0, 150.0, 70.0]);
+        // What's spare still is, for when the table's width changes.
+        let m = resized(&start, 960.0, 0, 50.0);
+        assert_eq!(Value::Object(m), json!({"name": 210.0, "title": 130.0, "tags": 150.0, "pages": 70.0}));
     }
 
     #[test]
