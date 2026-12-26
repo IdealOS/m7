@@ -78,12 +78,32 @@ const RARE_LIMIT = 0.5;
 
 const THREADS = /^pi\.shader\.\w+\.threads$/;
 
+/** The stress tests (tools/pi-latency's stress part) have pass marks, not medians:
+ * near zero, a number's move from night to night is all noise, and a desktop that
+ * froze under load moves it a hundredfold. */
+const STRESS = /^pi\.stress\./;
+/** The pointer's worst delay under any of the loads, in ms. */
+export const STRESS_INPUT_MS = 250;
+/** The share of refreshes a drag may miss under any of the loads. */
+export const STRESS_MISSED_PCT = 25;
+
+/** The stress numbers over their pass marks tonight, however few nights there are
+ * ("median" is the mark). */
+export function overMarks(tonight: Metrics): Moved[] {
+  const out: Moved[] = [];
+  for (const [key, value] of Object.entries(tonight)) {
+    const mark = /^pi\.stress\.\w+\.input_p99_ms$/.test(key) ? STRESS_INPUT_MS : /^pi\.stress\.\w+\.missed_pct$/.test(key) ? STRESS_MISSED_PCT : undefined;
+    if (mark !== undefined && value > mark) out.push({ key, tonight: value, median: mark, change: value / mark - 1 });
+  }
+  return out.sort((a, b) => b.change - a.change);
+}
+
 /** Tonight's numbers more than `limit` from their median over the last `count`
  * nights that have them, biggest move first. Shaders' threads are fewerThreads()'. */
 export function moved(tonight: Metrics, before: Metrics[], limit = LIMIT, count = NIGHTS): Moved[] {
   const out: Moved[] = [];
   for (const [key, value] of Object.entries(tonight)) {
-    if (THREADS.test(key) || FOLLOWS_USE.test(key)) continue;
+    if (THREADS.test(key) || FOLLOWS_USE.test(key) || STRESS.test(key)) continue;
     const past = before.map((m) => m[key]).filter((v): v is number => Number.isFinite(v));
     if (past.length < count) continue;
     const mid = median(past.slice(-count));
@@ -108,7 +128,17 @@ export function fewerThreads(tonight: Metrics, before: Metrics[]): Moved[] {
 
 /** The report: a table of what moved, and of shaders on fewer threads, or ""
  * when nothing did. */
-export function report(list: Moved[], runUrl = "", threads: Moved[] = []): string {
+export function report(list: Moved[], runUrl = "", threads: Moved[] = [], stress: Moved[] = []): string {
+  const failed = stress.length
+    ? [
+        `${stress.length} of the stress tests' numbers are over their pass marks${runUrl ? ` (${runUrl})` : ""}: the desktop didn't stay responsive under that load (latency.txt's "Stress" part; tools/pi-latency HOST stress runs it again).`,
+        "",
+        "| number | tonight | pass mark |",
+        "|---|---:|---:|",
+        ...stress.map((m) => `| \`${m.key}\` | ${Math.round(m.tonight * 10) / 10} | ${m.median} |`),
+        "",
+      ]
+    : [];
   const lines = threads.length
     ? [
         `${threads.length} of the quad shaders run on fewer threads on the Pi's GPU than the night before${runUrl ? ` (${runUrl})` : ""}: each pixel they draw is slower. html-bench.md's "Quad shaders on the GPU" has them all; a shader needing more registers than about 40 drops from 4 threads to 2 (#1073).`,
@@ -119,6 +149,7 @@ export function report(list: Moved[], runUrl = "", threads: Moved[] = []): strin
         "",
       ]
     : [];
+  lines.unshift(...failed);
   if (list.length === 0) return lines.join("\n");
   const n = (v: number) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
   lines.push(
@@ -151,5 +182,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     : "";
   const past = nights(historyFile ? readFileSync(historyFile, "utf8") : history());
   const tonight = parseMetrics(readFileSync(file, "utf8"));
-  process.stdout.write(report(moved(tonight, past), runUrl, fewerThreads(tonight, past)));
+  process.stdout.write(report(moved(tonight, past), runUrl, fewerThreads(tonight, past), overMarks(tonight)));
 }

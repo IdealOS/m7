@@ -224,6 +224,31 @@ test("latency: each part's numbers, in ms", () => {
   assert.deepEqual(latency("FAILED input: org.idealos.gallery is in use\n"), {});
 });
 
+test("latency: the stress part gives each load's missed refreshes and worst pointer delay", () => {
+  const line = (load: string, what: string, on: number, two: number, more: number, p99: number) =>
+    `STRESS ${load} drag (${what}): 118 frames in 1.97 s · refreshes apart 1 ×${on} 2 ×${two} 3+ ×${more} · draw p50 5.0 p99 23.7 max 24.2 ms · input to screen p50 32.9 p99 ${p99} ms · cursor off by p50 0.0 max 0.0 px`;
+  const report = [
+    "## Stress",
+    line("busy", "move", 115, 2, 0, 48.7),
+    line("busy", "resize", 113, 4, 1, 64.7),
+    line("flood", "move", 118, 0, 0, 49.7),
+    line("flood", "resize", 118, 0, 0, 66.3),
+    "TIME stress_flood_other 41.250",
+    "STRESS flood sent 5123 commits/s, 4800 refused",
+    "FAILED stress memory: 120 MB available, or /tmp isn't in memory",
+    "FAILED stress stopped: the drags were never drawn",
+  ].join("\n");
+  assert.deepEqual(latency(report), {
+    "pi.stress.busy.missed_pct": 3,
+    "pi.stress.busy.input_p99_ms": 64.7,
+    "pi.stress.flood.missed_pct": 0,
+    "pi.stress.flood.input_p99_ms": 66.3,
+    "pi.stress.flood.other_request_ms": 41.25,
+    "pi.stress.stopped.missed_pct": 100,
+    "pi.stress.stopped.input_p99_ms": 20000,
+  });
+});
+
 test("latency: scrolling after a pause, once enough steps were seen", () => {
   const steps = [18, 20, 22, 24, 60].map((ms, i) => `  a-1 [0] ..... ${10 + i}.000000: tracing_mark_write: input-bench: scroll\n  b-0 [0] d.h1. ${10 + i}.0${ms}000: drm_vblank_event_delivered: seq=1\n`);
   assert.deepEqual(latency(steps.join("")), { "pi.input.scroll_after_pause_ms": 22, "pi.input.scroll_after_pause_p90_ms": 60 });

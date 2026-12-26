@@ -16,8 +16,10 @@
 #    the build VM; --no-deploy measures what's there), so the Pi runs main afterwards.
 # 3. Waits for the desktop to settle, then records memory in use and each of our
 #    processes' resident set.
-# 4. Runs tools/pi-latency: bus and database waits, and input to screen with a virtual
-#    pointer on the real desktop. It restarts nothing. The slow frames logged since the
+# 4. Runs tools/pi-latency: bus and database waits, input to screen with a virtual
+#    pointer on the real desktop, and the same drags under four kinds of load (its
+#    stress part, whose numbers have pass marks in tools/pi-alert.ts). It restarts
+#    nothing. The slow frames logged since the
 #    night before were copied before the deploy.
 #    Then tools/pi-weblite: what Web Lite and the compositor hold with a fixed
 #    Wikipedia page open (it needs the network, and adds nothing without it).

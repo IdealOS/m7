@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fewerThreads, moved, nights, parseMetrics, report } from "./pi-alert.ts";
+import { fewerThreads, moved, nights, overMarks, parseMetrics, report } from "./pi-alert.ts";
 
 const record = (source: string, recorded: string, metrics: Record<string, number>) =>
   JSON.stringify({ schema: 1, sha: "x", date: recorded, recorded, source, subject: "s", metrics });
@@ -76,4 +76,28 @@ test("moved: a wait's worst cases need 50%, and what follows the person's use is
   const before = Array.from({ length: 7 }, () => ({ "pi.input.move_ms": 30, "pi.input.move_p99_ms": 50, "pi.store.update_p99_ms": 10, "pi.used.slow_frames": 10, "pi.db.newest50_bytes": 1000 }));
   const tonight = { "pi.input.move_ms": 36, "pi.input.move_p99_ms": 70, "pi.store.update_p99_ms": 16, "pi.used.slow_frames": 90, "pi.db.newest50_bytes": 9000 };
   assert.deepEqual(moved(tonight, before).map((m) => m.key), ["pi.store.update_p99_ms", "pi.input.move_ms"]);
+});
+
+test("the stress tests have pass marks, whatever the nights before were", () => {
+  const tonight = {
+    "pi.stress.busy.input_p99_ms": 64.7,
+    "pi.stress.busy.missed_pct": 3,
+    "pi.stress.flood.input_p99_ms": 20000,
+    "pi.stress.flood.missed_pct": 100,
+    "pi.stress.flood.other_request_ms": 45,
+  };
+  assert.deepEqual(
+    overMarks(tonight).map((m) => [m.key, m.tonight, m.median]),
+    [
+      ["pi.stress.flood.input_p99_ms", 20000, 250],
+      ["pi.stress.flood.missed_pct", 100, 25],
+    ],
+  );
+  // Never as a move from a median: 1% missed to 3% is noise.
+  const seven = Array.from({ length: 7 }, () => ({ "pi.stress.busy.missed_pct": 1, "pi.stress.busy.input_p99_ms": 20 }));
+  assert.deepEqual(moved(tonight, seven), []);
+  const text = report([], "", [], overMarks(tonight));
+  assert.match(text, /^2 of the stress tests' numbers are over their pass marks/);
+  assert.match(text, /\| `pi\.stress\.flood\.input_p99_ms` \| 20000 \| 250 \|/);
+  assert.equal(report([], "", [], []), "");
 });
