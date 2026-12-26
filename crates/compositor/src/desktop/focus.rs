@@ -103,6 +103,12 @@ impl Desktop {
         for id in [DESKTOP_PHOTO, DESKTOP] {
             self.scene.sink(id);
         }
+        // Windows kept on top go over the others, in the order they were in.
+        let on_top: Vec<NodeId> =
+            self.scene.top_level().iter().copied().filter(|&id| wm::is_on_top(&self.scene, id)).collect();
+        for id in on_top {
+            self.scene.raise(id);
+        }
         for id in [
             TOP_BAR,
             MENU,
@@ -252,15 +258,16 @@ impl Desktop {
             && self.prop(id, "scroll_keys") == Some(&Value::Bool(true))
     }
 
-    /// The topmost visible window: an app's, not a desktop widget, which never
-    /// has the keyboard (nor the keys that close, move or minimize the top window).
+    /// The topmost visible window: an app's, not a desktop widget or one kept on
+    /// top (a magnifier), which never have the keyboard (nor the keys that close,
+    /// move or minimize the top window).
     pub(super) fn top_window(&self) -> Option<NodeId> {
         self.scene
             .top_level()
             .iter()
             .rev()
             .copied()
-            .find(|&id| wm::is_window(&self.scene, id) && !wm::is_desktop_widget(&self.scene, id))
+            .find(|&id| wm::is_window(&self.scene, id) && wm::takes_turns(&self.scene, id))
     }
 
     pub(super) fn move_focus(&mut self, back: bool) {

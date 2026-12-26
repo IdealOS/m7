@@ -7,9 +7,10 @@
 import { type Direction, MOVES, type Point, type Topology, wrap } from "./topology.ts";
 
 const MARGIN = 16;
-/** The biggest and smallest a cell gets, in logical pixels. */
-const MOST = 48;
+/** The smallest a cell gets, in logical pixels. It grows with the window. */
 const LEAST = 14;
+/** Up to this size a cell has the thinnest lines and gaps; past it, they grow too. */
+const PLAIN = 48;
 
 /** How wide the strip is, in cells. */
 const STRIP = 1;
@@ -21,15 +22,17 @@ export interface Place {
   readonly y: number;
   /** A cell's size. */
   readonly cell: number;
+  /** How much thicker than usual lines, gaps and corners are, to suit the cells: 1 or more. */
+  readonly scale: number;
 }
 
 /** Where `topology`'s board goes in an area `width` by `height`. */
 export function place(topology: Topology, area: { width: number; height: number }): Place {
   const [across, down] = [topology.width + 2 * stripOf(topology), topology.height + 2 * stripOf(topology)];
   const fit = Math.min((area.width - 2 * MARGIN) / across, (area.height - 2 * MARGIN) / down);
-  const cell = Math.floor(Math.max(LEAST, Math.min(MOST, fit)));
+  const cell = Math.floor(Math.max(LEAST, fit));
   const middle = (room: number, cells: number) => Math.max(0, Math.round((room - cells * cell) / 2));
-  return { x: middle(area.width, across), y: middle(area.height, down), cell };
+  return { x: middle(area.width, across), y: middle(area.height, down), cell, scale: Math.max(1, cell / PLAIN) };
 }
 
 /** Where a cell is drawn, in cells from the frame's top left. */

@@ -28,6 +28,7 @@ mod images;
 mod inspector;
 mod keymaps;
 mod keys;
+mod lens;
 mod lists;
 mod objects;
 mod paths;

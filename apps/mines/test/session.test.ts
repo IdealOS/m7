@@ -12,7 +12,7 @@ import { classic, customSize, MODES, piled } from "../src/modes.ts";
 import { restore, saved, timeOf } from "../src/save.ts";
 import { type Action, reduce, type Session, start } from "../src/session.ts";
 import { empty, keyOf, outcomes, record, type Stats, statsOf, timeText, winRate } from "../src/stats.ts";
-import { place } from "../src/table.ts";
+import { place, stripOf } from "../src/table.ts";
 
 const [beginner, intermediate, expert] = classic.sizes;
 const run = (s: Session, ...actions: Action[]) => actions.reduce(reduce, s);
@@ -171,6 +171,33 @@ test("times, and the board in the window", () => {
     const p = place(t, { width: 900, height: 576 });
     assert.ok(p.x >= 0 && p.x + t.width * p.cell <= 900 && p.y >= 0 && p.y + t.height * p.cell <= 576);
   }
+});
+
+test("in every mode and size, the board grows with the window and fills it one way", () => {
+  // The window's first size, big, very wide, very tall and small, less the toolbar.
+  const areas = [[900, 576], [1800, 956], [3440, 1316], [900, 1900], [700, 440]].map(([width, height]) => ({ width, height }));
+  for (const mode of MODES) {
+    for (const size of mode.sizes) {
+      const t = mode.topology(size.cols, size.rows);
+      const cells = (n: number) => n + 2 * stripOf(t);
+      for (const area of areas) {
+        const p = place(t, area);
+        const [w, h] = [cells(t.width) * p.cell, cells(t.height) * p.cell];
+        const at = `${mode.id} ${size.id} ${area.width}x${area.height}: ${p.cell}`;
+        assert.ok(p.x >= 0 && p.x + w <= area.width && p.y >= 0 && p.y + h <= area.height, `${at} fits`);
+        // A cell one pixel bigger wouldn't, with a margin of 16 on each side.
+        assert.ok(w + cells(t.width) > area.width - 32 || h + cells(t.height) > area.height - 32, `${at} is as big as fits`);
+      }
+      const [first, big] = [place(t, areas[0]), place(t, { width: 1800, height: 1152 })];
+      assert.ok(big.cell >= 2 * first.cell, `${mode.id} ${size.id}: ${first.cell} to ${big.cell}`);
+    }
+  }
+});
+
+test("lines and corners stay as they are on small cells, and thicken with big ones", () => {
+  const t = classic.topology(9, 9);
+  assert.equal(place(t, { width: 400, height: 400 }).scale, 1);
+  assert.equal(place(t, { width: 896, height: 896 }).scale, 2);
 });
 
 test("piled mines: the settings are kept for the next game and in a saved one, and Hint knows them", () => {

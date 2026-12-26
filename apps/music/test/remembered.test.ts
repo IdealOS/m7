@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_SORTS, sortsFrom, widthsFrom, withSort } from "../src/remembered.ts";
+import { browserFrom, MAX_SORTS, playerFrom, sortsFrom, widthsFrom, withSort } from "../src/remembered.ts";
 
 test("remembered widths keep sensible numbers and leave the rest out", () => {
   assert.deepEqual(widthsFrom({ title: 210.4, artist: 5, album: 99999, rating: "wide", time: Number.NaN }), {
@@ -23,6 +23,16 @@ test("remembered sorts keep well-formed ones", () => {
   };
   assert.deepEqual(sortsFrom(stored), { songs: { key: "artist", dir: "desc" } });
   assert.deepEqual(sortsFrom("songs"), {});
+});
+
+test("the player's bar goes along the bottom unless it was put at the top", () => {
+  assert.equal(playerFrom("top"), "top");
+  for (const v of ["bottom", "left", undefined, null, true]) assert.equal(playerFrom(v), "bottom");
+});
+
+test("songs have no column browser until it's turned on", () => {
+  assert.equal(browserFrom(true), true);
+  for (const v of [false, undefined, null, "yes", 1]) assert.equal(browserFrom(v), false);
 });
 
 test("a new sort goes last, the table's own order is forgotten, and only the latest are kept", () => {

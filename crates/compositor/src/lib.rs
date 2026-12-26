@@ -51,6 +51,7 @@ pub mod input;
 pub mod inspect;
 pub mod key_repeat;
 pub mod layout;
+pub mod lens;
 pub mod media;
 pub mod memory;
 pub mod monitor;

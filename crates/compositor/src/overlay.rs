@@ -327,7 +327,8 @@ fn lift(
             return None;
         }
         let effect = run[0].effect;
-        if run.iter().any(|l| l.transform.is_some() || l.effect != effect) {
+        // A lens shows something else wherever it goes.
+        if run.iter().any(|l| l.transform.is_some() || l.effect != effect || crate::lens::has_lens(l)) {
             return None;
         }
         if effect.is_some() && !on_plane(window) {

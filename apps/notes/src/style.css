@@ -1,0 +1,21 @@
+/* Notes' look: a title without a box, tags as pills, and a red Delete. */
+:root { --tag: #fff0dc; --tag-text: #8a4b00; }
+@dark { :root { --tag: #4a3417; --tag-text: #ffd9a8; } }
+
+.title, .tag-entry { background: transparent; border-color: transparent; }
+.title:focus, .tag-entry:focus { border-color: var(--focus); }
+.title { font-weight: bold; }
+
+.note-plain { font-size: 15px; }
+.note-mono { font-family: "DejaVu Sans Mono", monospace; font-size: 14px; }
+
+.tag { background: var(--tag); border-radius: 999px; }
+.tag-text { color: var(--tag-text); }
+.flat { background: transparent; border-color: transparent; color: var(--tag-text); }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
+
+.err { color: var(--danger); }
+.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.danger:hover { background: #c92a2a; border-color: #c92a2a; }
+.danger:pressed { background: #a51d1d; border-color: #a51d1d; }

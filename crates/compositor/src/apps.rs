@@ -936,7 +936,8 @@ impl Apps {
                 frame,
                 NodeKind::Group,
                 json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace,
-                       "floating": (floating && !widget).then_some(true), "desktop_widget": widget.then_some(true)}),
+                       "floating": (floating && !widget).then_some(true), "desktop_widget": widget.then_some(true),
+                       "on_top": (params.on_top && !floating).then_some(true)}),
             ),
             // The frame's border, corners and shadows come from the system sheet
             // (`.window`, and `.window:focus` while it's the active window).
@@ -1904,6 +1905,7 @@ mod tests {
             app: None,
             floating: false,
             widget: false,
+            on_top: false,
             x: None,
             y: None,
         };
@@ -2091,6 +2093,7 @@ mod tests {
                 app: None,
                 floating: false,
                 widget: false,
+                on_top: false,
                 x: None,
                 y: None,
             };

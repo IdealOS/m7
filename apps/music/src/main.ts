@@ -5,11 +5,12 @@
 // playlists: smart ones built in, and the listener's own. Opening an album shows
 // its tracks; playing one plays the album from there. audiod owns the queue, so
 // music keeps playing when this window closes,
-// and the bar along the bottom follows it whoever changes it (the top bar,
-// `osctl audio`, another window).
+// and the bar along the bottom (or the top, if the listener puts it there)
+// follows it whoever changes it (the top bar, `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack } from "@idealos/sdk";
+import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack, type AppAction } from "@idealos/sdk";
+import { albumOf, artistOf, genreOf, shelve } from "./browse.ts";
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
@@ -31,9 +32,9 @@ import {
 } from "./library.ts";
 import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
-import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
+import { BROWSER_KEY, browserFrom, COLUMNS_KEY, PLAYER_KEY, playerFrom, SORTS_KEY, sortsFrom, widthsFrom, type PlayerPlace } from "./remembered.ts";
 import { stored } from "@idealos/sdk";
-import { albumGrid, albumPage, artistsPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE, unqueue } from "./views.ts";
+import { albumGrid, albumPage, artistsPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songsPage, TILE, unqueue } from "./views.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
@@ -65,14 +66,46 @@ const [width, setWidth] = signal(WIDTH);
 const [ratio, setRatio] = signal(0.2);
 /** The artists list's share of the main area; their albums have the rest. */
 const [artistRatio, setArtistRatio] = signal(0.3);
+/** The column browser's share of the height over the songs. */
+const [browserRatio, setBrowserRatio] = signal(0.32);
 
 const searchField = textControl();
 
-const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style, menu: [{ action: "find" }], actions: () => [findAction(searchField, "Find Music")] }, () => {
+/** What Music does, by name, besides finding: set once the window is built. */
+let views: () => AppAction[] = () => [];
+const MENU = ["find", "music.browser", "music.player-place"].map((action) => ({ action }));
+
+const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style, menu: MENU, actions: () => [findAction(searchField, "Find Music"), ...views()] }, () => {
   const docs = db.live({ type: TYPE, limit: 10_000 });
   const p = player();
   const c = collection();
   rememberViews({ widths: stored(COLUMNS_KEY, widthsFrom), sorts: stored(SORTS_KEY, sortsFrom) });
+  // The bar goes where it was last put: here at once, and in later runs.
+  const storedPlace = stored(PLAYER_KEY, playerFrom);
+  const [chosenPlace, setChosenPlace] = signal<PlayerPlace | null>(null);
+  const place = () => chosenPlace() ?? storedPlace.value();
+  const movePlayer = () => {
+    const to = place() === "top" ? "bottom" : "top";
+    setChosenPlace(to);
+    storedPlace.save(to);
+  };
+  // Whether songs have the column browser over them: remembered the same way.
+  const storedBrowser = stored(BROWSER_KEY, browserFrom);
+  const [chosenBrowser, setChosenBrowser] = signal<boolean | null>(null);
+  const browsing = () => chosenBrowser() ?? storedBrowser.value();
+  const toggleBrowser = () => {
+    const on = !browsing();
+    batch(() => {
+      setChosenBrowser(on);
+      // Asked for from another page, it's to see it, so go there.
+      if (on && route().kind !== "songs") go("songs");
+    });
+    storedBrowser.save(on);
+  };
+  views = () => [
+    { id: "music.browser", label: browsing() ? "Hide Column Browser" : "Show Column Browser", run: toggleBrowser },
+    { id: "music.player-place", label: place() === "top" ? "Player at Bottom" : "Player at Top", run: movePlayer },
+  ];
   const [draft, setDraft] = signal<Draft | null>(null);
   /** The album a cover is being found for. */
   const [coverless, setCoverless] = signal<Album | null>(null);
@@ -100,6 +133,13 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
   const shownGenres = shown(genres);
   const shownYears = shown(years);
   const songs = memo(() => songsOf(tracks().filter((t) => matches(t, ws()))));
+  // The column browser: each column has what the ones before it leave.
+  const [genre, setGenre] = signal<string | null>(null);
+  const [byArtist, setByArtist] = signal<string | null>(null);
+  const [onAlbum, setOnAlbum] = signal<string | null>(null);
+  const genreColumn = memo(() => shelve(songs(), genreOf, genre()));
+  const artistColumn = memo(() => shelve(genreColumn().tracks, artistOf, byArtist()));
+  const albumColumn = memo(() => shelve(artistColumn().tracks, albumOf, onAlbum()));
   const openAlbum = (a: Album) => {
     const r = route();
     if (r.kind !== "album" || r.key !== a.key) push({ kind: "album", key: a.key });
@@ -321,6 +361,13 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
       { gap: 10, align: "center", padding: [10, 16], hidden: () => route().kind === "playlist" || route().kind === "playing" },
       button({ icon: "chevron-left", label: "Back", hidden: () => routes().length < 2, onClick: back }),
       label({ text: heading, size: 20, weight: "bold", grow: 1 }),
+      button({
+        icon: "columns-3",
+        label: "Browser",
+        class: () => (browsing() ? "on" : ""),
+        hidden: () => route().kind !== "songs",
+        onClick: toggleBrowser,
+      }),
     ),
     label({
       text: () => p.problem() || p.status()?.error || c.problem(),
@@ -362,7 +409,17 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
           case "year":
             return albumGrid(p, c, () => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum, setCoverless);
           case "songs":
-            return songList(p, c, songs);
+            return songsPage(p, c, {
+              songs,
+              browsing,
+              columns: [
+                { one: "Genre", many: "Genres", column: genreColumn, pick: setGenre },
+                { one: "Artist", many: "Artists", column: artistColumn, pick: setByArtist },
+                { one: "Album", many: "Albums", column: albumColumn, pick: setOnAlbum },
+              ],
+              ratio: browserRatio,
+              setRatio: setBrowserRatio,
+            });
           case "playing":
             return nowPlayingPage(p, c, (id) => trackById().get(id), (id) => byTrack().get(id), openAlbum);
           case "playlist":
@@ -373,10 +430,19 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style,
     ),
   );
 
+  /** The bar with what's playing, while it goes `at` this end of the window. */
+  const playerBar = (at: PlayerPlace) =>
+    each(
+      () => (place() === at ? [at] : []),
+      (k) => k,
+      () => nowPlaying(p, c, (id) => trackById().get(id), (id) => byTrack().get(id), () => go("playing"), at, movePlayer),
+    );
+
   return vstack(
     { grow: 1 },
+    playerBar("top"),
     split({ ratio, grow: 1, onChange: setRatio }, sidebar, main),
-    nowPlaying(p, c, (id) => trackById().get(id), (id) => byTrack().get(id), () => go("playing")),
+    playerBar("bottom"),
     playlistDialog({ draft, setDraft, artists: () => artists().map((a) => a.name), genres: () => genres().map((g) => g.name), save: saveDraft }),
     coverDialog({ album: coverless, close: () => setCoverless(null), pick: (a, blob) => c.setCover(a.tracks.map((t) => t.id), blob) }),
     eraseDialog(c, (ids) => unqueue(p, ids)),

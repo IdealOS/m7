@@ -12,7 +12,10 @@ fn fs_group(in: VOut) -> @location(0) vec4<f32> {
     if (clipped(in)) {
         discard;
     }
-    let uv = in.uv.xy + in.local / in.size * in.uv.zw;
+    var uv = in.uv.xy + in.local / in.size * in.uv.zw;
+    // Enlarged (`params.x`): a texel's middle, so it's all that texel's colour.
+    let texels = vec2<f32>(textureDimensions(tex));
+    uv = select(uv, (floor(uv * texels) + 0.5) / texels, in.params.x > 0.5);
     return textureSample(tex, samp, uv) * in.params.w;
 }
 

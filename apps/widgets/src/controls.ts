@@ -90,7 +90,9 @@ export const volume: WidgetKind = {
         class: "flat",
         onClick: () => set(level() > 0 ? 0 : 50),
       }),
-      slider({ value: () => Math.round(level() * 100), min: 0, max: 100, grow: 1, onChange: set }),
+      // A slider never gets narrower than its width, 160 unless given, which would
+      // push the number off the widget's edge: a small one, grown to fit.
+      slider({ value: () => Math.round(level() * 100), min: 0, max: 100, w: 60, grow: 1, onChange: set }),
       label({ text: () => `${Math.round(level() * 100)}`, color: "$muted", size: 12, w: 26, align: "right" }),
     );
   },
