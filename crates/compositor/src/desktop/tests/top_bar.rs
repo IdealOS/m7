@@ -111,6 +111,31 @@ fn the_top_bar_says_when_backups_need_looking_at() {
 }
 
 #[test]
+fn the_top_bar_says_when_the_disk_is_nearly_full() {
+    let mut d = desk();
+    let hidden = |d: &Desktop| prop(d, 34, "hidden") == json!(true);
+    assert!(hidden(&d));
+    d.call(Call::DiskLow(true));
+    assert!(!hidden(&d));
+    // Beside the backup notice, not on it.
+    d.call(Call::BackupProblem(true));
+    let (disk, backup) = (center(&mut d, 34), center(&mut d, 32));
+    assert!(disk.0 + 65.0 <= backup.0 - 65.0, "{disk:?} {backup:?}");
+    // A resize puts the bar back together, with the notice still on it.
+    d.set_screen(1600.0, 900.0);
+    assert!(!hidden(&d));
+    let notice = center(&mut d, 34);
+    let out = click(&mut d, notice);
+    assert!(
+        out.iter().any(|o| matches!(o, Out::Request { to, method, params, .. }
+            if to == "session" && method == "open_url" && params["url"] == "settings:storage")),
+        "{out:?}"
+    );
+    d.call(Call::DiskLow(false));
+    assert!(hidden(&d));
+}
+
+#[test]
 fn clicking_whats_playing_shows_music() {
     let mut d = desk();
     d.call(audio_status("playing", 1.0));
