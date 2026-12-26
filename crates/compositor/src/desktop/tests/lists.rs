@@ -482,6 +482,33 @@ fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
 }
 
 #[test]
+fn the_divider_between_two_growing_columns_follows_the_pointer() {
+    let mut d = desk();
+    let (w, list) = song_table(&mut d);
+    let columns = json!([
+        {"key": "name", "title": "Name", "width": 60, "grow": 1, "sortable": true},
+        {"key": "title", "title": "Title", "width": 80, "grow": 1, "sortable": true},
+        {"key": "time", "title": "Time", "width": 60},
+    ]);
+    let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"columns": columns}}]});
+    d.call(request(9, "commit", ops, false));
+    d.relayout();
+    let r = list_rect(&mut d, list);
+    let pad = d.scene.table_metrics(list).pad;
+    let lefts = |d: &mut Desktop| {
+        d.relayout();
+        [200, 300].map(|id| d.scene.screen_rects()[&global(d, w, id)].0.x - r.x - pad)
+    };
+    let [edge, time] = lefts(&mut d);
+    let out = drag(&mut d, (r.x + edge, r.y + 10.0), (r.x + edge - 30.0, r.y + 10.0));
+    let heard = events(&out).into_iter().filter(|(_, e, _)| e == "columns").count();
+    assert_eq!(heard, 1, "the app hears once, at the end");
+    let [now, still] = lefts(&mut d);
+    assert!((now - (edge - 30.0)).abs() <= 1.0, "{edge} to {now}");
+    assert!((still - time).abs() <= 1.0, "the columns after them stay: {time} to {still}");
+}
+
+#[test]
 fn dragging_a_lists_row_moves_it_and_the_app_hears_once_on_drop() {
     let mut d = desk();
     let (_, list) = reorderable(&mut d);

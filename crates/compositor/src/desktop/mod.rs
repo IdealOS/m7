@@ -736,12 +736,14 @@ enum Drag {
         last: (f32, f32),
     },
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
-    /// `from` (the pointer's x then), with the columns as they were then.
+    /// `from` (the pointer's x then), with the columns as they were then,
+    /// laid out across `width`.
     Column {
         list: NodeId,
         col: usize,
         from: f32,
         start: Vec<table::Column>,
+        width: f32,
     },
     /// A sortable column's title held: letting go on it sorts by it.
     Header {

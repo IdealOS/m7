@@ -70,10 +70,11 @@ const ROW = 54;
 /** A sync chip's colour: the accent when synced, muted while waiting, red when refused. */
 const chipColor = (state: "synced" | "pending" | "error") => (state === "error" ? "$danger" : state === "pending" ? "$muted" : "$accent");
 
-/** Initials in a circle, `size` across. */
+/** Initials in a circle, `size` across (`min_w` too, or a long name or company
+ * beside it squeezes it). */
 function avatar(text: () => string, size: number): UiNode {
   return vstack(
-    { class: "avatar", w: size, h: size, align: "center", justify: "center" },
+    { class: "avatar", w: size, h: size, min_w: size, align: "center", justify: "center" },
     label({ text, size: Math.round(size * 0.38), weight: "bold", class: "avatar-text" }),
   );
 }
