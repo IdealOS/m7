@@ -5,7 +5,8 @@ persistent, versioned, syncable database replaced the filesystem?
 
 It is a minimal Linux with its own hardware-accelerated scene-graph compositor, a
 message bus that brokers permissions, a CRDT document database, and TypeScript apps.
-Targets: Raspberry Pi 4 (8 GB) and an aarch64 QEMU VM on Apple Silicon.
+Targets: Raspberry Pi 4 (the baseline is the 2 GB model with a 16 GB SD card) and an
+aarch64 QEMU VM on Apple Silicon.
 
 - [docs/feature-list.md](docs/feature-list.md): vision, decisions, architecture, risks
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14

@@ -68,6 +68,9 @@ jobs:
       # Warns (and never fails) about files over 2,000 lines and functions over 200
       # that aren't in tools/size-limits.json, and about those in it that grew.
       - run: node tools/size-limits.ts
+      # Fails if a crate depends on one its kind may not (tools/system-map.json), or
+      # if docs/system-map.md is out of date.
+      - run: node tools/system-map.ts
       # Type-checks the SDK and its tests, and runs them against a fake app-host.
       - run: sdk/check
       # Type-checks each app's tests and runs them (make apps-check).
