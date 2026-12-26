@@ -26,6 +26,11 @@ pub struct Spent {
     pub commits: Duration,
     /// The slowest statement that wasn't a commit, and how long it took.
     pub slowest: Option<(Duration, String)>,
+    /// Checkpoints run inside commits, because the log had grown past what the
+    /// checkpointing thread is left to handle (see [`crate::checkpoint`]): their
+    /// time, which is not part of `total`, and the log's pages at the longest.
+    pub checkpoints: Duration,
+    pub log_pages: u32,
 }
 
 thread_local! {
@@ -42,6 +47,14 @@ pub fn follow(conn: &mut Connection) -> rusqlite::Result<()> {
             }
         }),
     )
+}
+
+/// Count a checkpoint that a commit on this thread ran itself, with `pages` in the log.
+pub(crate) fn checkpointed(pages: u32, took: Duration) {
+    SPENT.with_borrow_mut(|spent| {
+        spent.checkpoints += took;
+        spent.log_pages = spent.log_pages.max(pages);
+    });
 }
 
 /// What has been counted on this thread since the last call, which starts it again.
@@ -78,6 +91,14 @@ impl fmt::Display for Spent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = |d: Duration| format!("{:.0} ms", d.as_secs_f64() * 1000.0);
         write!(f, "{} statements {}, of that commits {}", self.statements, s(self.total), s(self.commits))?;
+        if !self.checkpoints.is_zero() {
+            write!(
+                f,
+                "; checkpoints inside commits {} with {} pages in the log",
+                s(self.checkpoints),
+                self.log_pages
+            )?;
+        }
         if let Some((took, sql)) = &self.slowest {
             write!(f, "; slowest {}: {sql}", s(*took))?;
         }
@@ -121,6 +142,14 @@ mod tests {
         assert_eq!(spent.statements, 4);
         assert!(spent.total >= spent.commits);
         assert!(spent.slowest.is_some());
+        checkpointed(16_000, Duration::from_millis(4500));
+        checkpointed(16_020, Duration::from_millis(500));
+        let spent = take();
+        assert_eq!((spent.checkpoints, spent.log_pages), (Duration::from_secs(5), 16_020));
+        assert!(
+            spent.to_string().ends_with("; checkpoints inside commits 5000 ms with 16020 pages in the log"),
+            "{spent}"
+        );
         // Taken: it starts again.
         assert_eq!(take(), Spent::default());
     }
