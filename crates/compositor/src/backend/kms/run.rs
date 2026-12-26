@@ -994,11 +994,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             while matches!(woken.read(&mut sink), Ok(n) if n > 0) {}
             if let Some(b) = &bridge {
                 let cursor = desktop.seat.cursor();
-                for call in b.calls() {
+                // For a few milliseconds only, and then the rest after input and the
+                // frame have had their turn: `drain` wakes this loop again (#1430).
+                b.drain(crate::bus::CALL_BUDGET, |call| {
                     let took = Instant::now();
                     b.send(desktop.call(call));
                     slow("a call", took);
-                }
+                });
                 reader.with(|d| {
                     d.set_caps_lock_control(desktop.caps_lock_control());
                     let (delay, rate) = desktop.key_repeat();

@@ -18,10 +18,14 @@ use protocol::keymap::{Bindings, Profile};
 use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
+use crate::turns::{Refused, Turns};
 
 /// The most one part of the selected text takes to say: 2,000 bytes are about two
 /// minutes, and the voice may have to be loaded first.
 const SPEECH_ENDS: Duration = Duration::from_secs(600);
+
+/// The error code of a request refused because its sender has too many waiting.
+pub const BUSY: &str = "busy";
 
 /// Why a request failed, as the bus says it.
 fn bus_error(e: bus_client::CallError) -> protocol::BusError {
@@ -31,16 +35,68 @@ fn bus_error(e: bus_client::CallError) -> protocol::BusError {
     }
 }
 
+/// How long the frame loop handles requests before it goes back to input and
+/// drawing: a quarter of a 60 Hz frame. An app that sends requests as fast as they're
+/// handled would otherwise keep the loop in them for as long as it does (#1430: the
+/// pointer was 18 to 66 s late on the Pi 4).
+pub const CALL_BUDGET: Duration = Duration::from_millis(4);
+
 /// The frame loop's end of the bridge.
 pub struct Bridge {
     calls: mpsc::Receiver<Call>,
     out: tokio::sync::mpsc::UnboundedSender<Out>,
+    /// Wakes the frame loop, as the bus thread does after queueing a request.
+    wake: Arc<dyn Fn() + Send + Sync>,
+    /// What has arrived, in the order it's handled (see [`crate::turns`]).
+    turns: std::cell::RefCell<Turns>,
 }
 
 impl Bridge {
-    /// Requests waiting for the frame loop.
-    pub fn calls(&self) -> mpsc::TryIter<'_, Call> {
-        self.calls.try_iter()
+    /// Hand the requests waiting for the frame loop to `handle` in turn, for at most
+    /// `budget`: always one if there is one, then more until the time is up. If
+    /// some are left then, it wakes the loop again, so they're handled after the loop
+    /// has had its turn at input and drawing. Returns whether some were left.
+    pub fn drain(&self, budget: Duration, mut handle: impl FnMut(Call)) -> bool {
+        let started = std::time::Instant::now();
+        loop {
+            self.take_arrivals();
+            // Not borrowed while `handle` runs.
+            let next = self.turns.borrow_mut().pop();
+            let Some(call) = next else { return false };
+            handle(call);
+            if started.elapsed() >= budget {
+                self.take_arrivals();
+                let more = !self.turns.borrow().is_empty();
+                if more {
+                    (self.wake)();
+                }
+                return more;
+            }
+        }
+    }
+
+    /// Move what the bus thread queued into the line, refusing the requests of a
+    /// sender that has too many waiting.
+    fn take_arrivals(&self) {
+        let mut turns = self.turns.borrow_mut();
+        for call in self.calls.try_iter() {
+            let Err(Refused { call, nth }) = turns.push(call) else { continue };
+            let (Call::Request { id, from, .. }
+            | Call::Screenshot { id, from, .. }
+            | Call::DrawSurface { id, from, .. }) = call
+            else {
+                continue; // only requests are refused
+            };
+            if nth == 1 {
+                log::warn!(
+                    "bus: {from:?} has {} requests waiting; refusing more until they're handled",
+                    crate::turns::AHEAD + crate::turns::WAITING
+                );
+            }
+            let error =
+                protocol::BusError { code: BUSY.into(), message: "too many requests are waiting".into() };
+            let _ = self.out.send(Out::Respond { id, result: Err(error) });
+        }
     }
 
     /// Send answers and window events back to apps.
@@ -64,6 +120,7 @@ pub fn connect_with(
     wake: impl Fn() + Send + Sync + 'static,
 ) -> Option<Bridge> {
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+    let wake_again = wake.clone();
     let (calls_tx, calls) = mpsc::channel();
     let (out, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Out>();
     let (ready_tx, ready) = mpsc::channel::<Result<(), String>>();
@@ -331,7 +388,7 @@ pub fn connect_with(
     match ready.recv_timeout(Duration::from_secs(3)) {
         Ok(Ok(())) => {
             log::info!("bus: serving {SERVICE}");
-            Some(Bridge { calls, out })
+            Some(Bridge { calls, out, wake: wake_again, turns: Default::default() })
         }
         Ok(Err(e)) => {
             log::warn!("bus: {e}; running without app windows");
@@ -1077,6 +1134,103 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A bridge with no bus behind it: where to queue calls, what it sends back, and
+    /// how often it woke the loop.
+    #[allow(clippy::type_complexity)]
+    fn bridge() -> (
+        Bridge,
+        mpsc::Sender<Call>,
+        tokio::sync::mpsc::UnboundedReceiver<Out>,
+        Arc<std::sync::atomic::AtomicU32>,
+    ) {
+        let (tx, calls) = mpsc::channel();
+        let (out, outs) = tokio::sync::mpsc::unbounded_channel();
+        let woken = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = woken.clone();
+        let wake = Arc::new(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        (Bridge { calls, out, wake, turns: Default::default() }, tx, outs, woken)
+    }
+
+    fn woken(count: &std::sync::atomic::AtomicU32) -> u32 {
+        count.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn id(call: Call) -> u64 {
+        match call {
+            Call::Cancel { id } | Call::Request { id, .. } => id,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn requests_are_handled_in_order_until_the_budget_runs_out() {
+        let (bridge, tx, _outs, wakes) = bridge();
+        for id in 0..5 {
+            tx.send(Call::Cancel { id }).unwrap();
+        }
+        // No time at all still takes one, so a slow request can't block the line; and
+        // the loop is woken to come back for the rest.
+        let mut seen = Vec::new();
+        assert!(bridge.drain(Duration::ZERO, |c| seen.push(id(c))));
+        assert_eq!((seen.as_slice(), woken(&wakes)), ([0].as_slice(), 1));
+        // Time to spare takes the rest, and there's nothing to come back for.
+        assert!(!bridge.drain(Duration::from_secs(60), |c| seen.push(id(c))));
+        assert_eq!((seen.as_slice(), woken(&wakes)), ([0, 1, 2, 3, 4].as_slice(), 1));
+        assert!(!bridge.drain(Duration::ZERO, |_| unreachable!()));
+        // The last one taken as the time runs out isn't "more".
+        tx.send(Call::Cancel { id: 9 }).unwrap();
+        assert!(!bridge.drain(Duration::ZERO, |_| {}));
+        assert_eq!(woken(&wakes), 1);
+    }
+
+    #[test]
+    fn a_sender_that_never_stops_does_not_hold_the_loop() {
+        // A request queued for each one handled: taking them until none are left
+        // would never end.
+        let (bridge, tx, _outs, wakes) = bridge();
+        tx.send(Call::Cancel { id: 0 }).unwrap();
+        let mut handled = 0u64;
+        let more = bridge.drain(Duration::from_millis(5), |_| {
+            handled += 1;
+            tx.send(Call::Cancel { id: handled }).unwrap();
+        });
+        assert!(more && handled > 0);
+        assert_eq!(woken(&wakes), 1);
+    }
+
+    #[test]
+    fn a_sender_with_too_many_waiting_is_told_so_and_others_are_still_heard() {
+        let (bridge, tx, mut outs, _wakes) = bridge();
+        let ask = |conn: u64, id: u64| Call::Request {
+            id,
+            from: Some(protocol::Sender::App { app: "org.example.flood".into(), conn }),
+            method: "commit".into(),
+            params: json!({}),
+            stream: false,
+        };
+        let limit = (crate::turns::AHEAD + crate::turns::WAITING) as u64;
+        for n in 0..limit + 3 {
+            tx.send(ask(1, n)).unwrap();
+        }
+        tx.send(ask(2, 9000)).unwrap();
+        let mut seen = Vec::new();
+        assert!(!bridge.drain(Duration::from_secs(60), |c| seen.push(id(c))));
+        // The three over the limit were answered with an error and never handled.
+        let refused: Vec<u64> = std::iter::from_fn(|| outs.try_recv().ok())
+            .map(|out| match out {
+                Out::Respond { id, result: Err(e) } if e.code == BUSY => id,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(refused, [limit, limit + 1, limit + 2]);
+        assert_eq!(seen.len() as u64, limit + 1);
+        // The other sender's request came after hundreds of the first's and is handled
+        // ninth.
+        assert_eq!(seen.iter().position(|id| *id == 9000), Some(crate::turns::AHEAD));
+    }
 
     #[test]
     fn a_place_setting_gives_its_latitude_and_longitude() {
