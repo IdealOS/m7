@@ -31,6 +31,9 @@ pub struct Spent {
     /// time, which is not part of `total`, and the log's pages at the longest.
     pub checkpoints: Duration,
     pub log_pages: u32,
+    /// Waiting after commits for the checkpointing thread to catch a long log up.
+    /// Not part of `total` either.
+    pub held_back: Duration,
 }
 
 thread_local! {
@@ -55,6 +58,11 @@ pub(crate) fn checkpointed(pages: u32, took: Duration) {
         spent.checkpoints += took;
         spent.log_pages = spent.log_pages.max(pages);
     });
+}
+
+/// Count a wait after a commit on this thread for the log to be caught up.
+pub(crate) fn held_back(waited: Duration) {
+    SPENT.with_borrow_mut(|spent| spent.held_back += waited);
 }
 
 /// What has been counted on this thread since the last call, which starts it again.
@@ -98,6 +106,9 @@ impl fmt::Display for Spent {
                 s(self.checkpoints),
                 self.log_pages
             )?;
+        }
+        if !self.held_back.is_zero() {
+            write!(f, "; held back for the log {}", s(self.held_back))?;
         }
         if let Some((took, sql)) = &self.slowest {
             write!(f, "; slowest {}: {sql}", s(*took))?;
