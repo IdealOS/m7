@@ -593,6 +593,24 @@ mod tests {
     }
 
     #[test]
+    fn a_magnifier_over_a_film_keeps_its_own_copy_of_it() {
+        let mut list = full_screen();
+        let node = rect(400.0, 300.0, 240.0, 160.0);
+        let lens = crate::lens::item(9, 8.0, node, Rect::INFINITE);
+        list.layers.push(Layer { key: (3, 0), images: vec![lens], ..Default::default() });
+        crate::lens::fill(&mut list, 1.0);
+        let lens = list.layers[2].images[0].clone();
+        let (_, area) = take_under(&mut list, 1.0, (3440, 1440), |_, _| true).expect("on its plane");
+        assert_eq!(area, (400, 300, 240, 160), "no more than its window, enlarged or not");
+        // The film is gone from under it, not from what it shows.
+        assert!(list.layers[0].images.is_empty());
+        assert_eq!(list.layers[1].images[0], lens);
+        let shown = lens.group.as_ref().unwrap();
+        assert!(shown.any_image(&|i| i.shared.is_some()), "the film, enlarged");
+        assert!(shown.layers.iter().any(|l| l.quads.iter().any(|q| q.color.0 == [0, 0, 0, 255])));
+    }
+
+    #[test]
     fn a_window_says_whether_a_surface_is_in_it() {
         let lifted = |images| Lifted {
             window: 1,

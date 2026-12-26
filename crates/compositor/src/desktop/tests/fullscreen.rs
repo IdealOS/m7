@@ -191,3 +191,25 @@ fn a_pointer_left_alone_hides_and_moving_brings_it_back() {
     key(&mut d, Key::Escape);
     assert_ne!(d.cursor_shape(), Shape::Away);
 }
+
+/// A window kept over the others, the magnifier's, isn't in front in that sense: it
+/// shows over the full screen one, however either came first.
+#[test]
+fn a_window_kept_on_top_shows_over_it() {
+    let on_top = json!({"title": "Magnifier", "width": 240, "height": 160, "on_top": true});
+    let mut d = desk();
+    let (w, _) = full(&mut d);
+    let out = d.call(request(8, "open_window", on_top, true));
+    assert!(!told(&out).contains(&WindowEvent::FullScreen { on: false }));
+    assert!(d.is_full_screen());
+    let list = d.draw_list();
+    let film = d.apps.frame_of(w).unwrap();
+    let above = list.layers.iter().rposition(|l| l.key.0 == film).unwrap() + 1;
+    let kept = d
+        .scene
+        .top_level()
+        .iter()
+        .copied()
+        .find(|&f| f != film && list.layers[above..].iter().any(|l| l.key.0 == f && !l.quads.is_empty()));
+    assert!(kept.is_some(), "drawn over it");
+}
