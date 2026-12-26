@@ -117,12 +117,17 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    height: 32px;
-    padding: 0 14px;
+    /* The compositor draws a control's border inside its padding, where CSS adds
+       the two, so the line is 2px shorter than the compositor's 1.3. */
+    line-height: calc(1.3em - 2px);
+    padding: 7.5px 14px;
     white-space: nowrap;
     cursor: pointer;
   }
   .icon { font-family: "Lucide"; font-style: normal; font-weight: normal; line-height: 1; speak: never; }
+  button[data-kind] > .icon { line-height: inherit; }
+  /* A browser's own select ignores line-height, and centres its text itself. */
+  select[data-kind] { height: calc(1.3em + 2 * var(--control-pad-y)); padding-block: 0 !important; }
   icon { display: inline-flex; align-items: center; font-size: 16px; }
   label[data-check] { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   label[data-check] input { accent-color: var(--accent); margin: 0; width: 16px; height: 16px; }
@@ -164,6 +169,8 @@
     color: inherit;
     resize: none;
   }
+  /* Its line and the field's border, as with buttons. */
+  text_field > input { margin: -1px 0; }
   text_area > textarea.code { font-family: "Space Mono", monospace; font-size: 12px; tab-size: 4; white-space: pre; }
   text_field:focus-within, text_area:focus-within { border-color: var(--focus); }
   progress[data-kind] { appearance: none; width: 100%; height: 6px; border: 0; overflow: hidden; }

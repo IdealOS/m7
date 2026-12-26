@@ -8,12 +8,13 @@
 //!
 //! Leaves are measured from their content: text by shaping it with the same fonts
 //! and metrics the renderer uses (so wrapping matches what's drawn), controls by
-//! their label plus fixed chrome. Results go into the scene as each node's
+//! their label plus their style's padding. Results go into the scene as each node's
 //! rectangle relative to its parent, which drawing and hit-testing both read.
 //!
 //! Props: `w`/`h` (a number of pixels, `"50%"`, or `"fill"` to take the free
-//! space), `grow`, `min_w`/`min_h`/`max_w`/`max_h`, `padding` (one number, or
-//! `[vertical, horizontal]`, or `[top, right, bottom, left]`), `gap`, `align`
+//! space), `grow`, `min_w`/`min_h`/`max_w`/`max_h`, `padding` (one length, or
+//! `[vertical, horizontal]`, or `[top, right, bottom, left]`), `gap` (a length:
+//! a number of pixels, `"8px"` or `"0.5rem"`), `align`
 //! (`start`, `center`, `end`, `stretch`) and `justify` (`start`, `center`, `end`,
 //! `between`, `around`); `wrap` (true) on a `vstack`, `hstack` or `toolbar` puts
 //! children that don't fit on further lines, as CSS `flex-wrap` does, the lines
@@ -1004,8 +1005,8 @@ fn style_for(kind: NodeKind, p: &Props) -> Style {
     if let Some(pad) = padding(p.get("padding")) {
         s.padding = pad.into();
     }
-    if let Some(g) = p.get("gap").and_then(Value::as_f64) {
-        s.gap = Size { width: length(g as f32), height: length(g as f32) };
+    if let Some(g) = p.get("gap").and_then(px) {
+        s.gap = Size { width: length(g), height: length(g) };
     }
     if let Some(a) = p.get("align").and_then(Value::as_str) {
         s.align_items = match a {
@@ -1074,10 +1075,28 @@ pub(crate) fn padding_sides(v: Option<&Value>) -> Option<[f32; 4]> {
     padding(v).map(|p| p.0)
 }
 
+/// A `gap`, or one length of a `padding`, in pixels: a number of them, `"8px"`
+/// or `"0.5rem"`.
+pub(crate) fn px(v: &Value) -> Option<f32> {
+    match v {
+        Value::Number(n) => n.as_f64().map(|n| n as f32),
+        Value::String(s) => {
+            let s = s.trim();
+            let (n, unit) = match s.strip_suffix("rem") {
+                Some(n) => (n, crate::style::REM),
+                None => (s.strip_suffix("px")?, 1.0),
+            };
+            let n = n.parse::<f32>().ok()? * unit;
+            (n.is_finite() && n >= 0.0).then_some(n)
+        }
+        _ => None,
+    }
+}
+
 fn padding(v: Option<&Value>) -> Option<Rect4> {
-    let n = |v: &Value| v.as_f64().map(|n| n as f32);
+    let n = px;
     Some(match v? {
-        Value::Number(_) => Rect4::uniform(n(v?)?),
+        v @ (Value::Number(_) | Value::String(_)) => Rect4::uniform(n(v)?),
         Value::Array(a) => match a.len() {
             2 => {
                 let (vert, horiz) = (n(&a[0])?, n(&a[1])?);
@@ -1090,15 +1109,16 @@ fn padding(v: Option<&Value>) -> Option<Rect4> {
     })
 }
 
-/// A leaf's size: its `w` and `h` if it has them, else what its content needs,
-/// `width` limiting text (None for no limit).
-/// How tall a button, select, menu or text field is where no rule sets `height`.
-pub const CONTROL_HEIGHT: f32 = 32.0;
+/// The room above and below the text of a button, select, menu or text field
+/// where no rule sets `padding`.
+pub const CONTROL_PAD_Y: f32 = 7.5;
 /// The room either side of a button's label where no rule sets `padding`.
 pub const BUTTON_PAD: f32 = 14.0;
 /// A progress bar's thickness where no rule sets `height`.
 pub const PROGRESS_HEIGHT: f32 = 6.0;
 
+/// A leaf's size: its `w` and `h` if it has them, else what its content needs,
+/// `width` limiting text (None for no limit).
 fn measure(
     fonts: &mut FontSystem,
     cache: &mut Measured,
@@ -1113,13 +1133,13 @@ fn measure(
     (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
 }
 
-/// The size a leaf's content needs, whatever `w` and `h` it's given, `width`
-/// limiting text (None for no limit).
 /// A slider's or toggle's thumb's size: its part's `height`, as drawn.
 fn thumb_size(scene: &Scene, id: NodeId, part: &str) -> f32 {
     scene.part_style(id, part).height.unwrap_or(16.0).clamp(4.0, 64.0)
 }
 
+/// The size a leaf's content needs, whatever `w` and `h` it's given, `width`
+/// limiting text (None for no limit).
 fn natural(
     fonts: &mut FontSystem,
     cache: &mut Measured,
@@ -1134,8 +1154,12 @@ fn natural(
     // As [`Scene::style`] gives it, without cloning it.
     let style = styles.get(&id).or_else(|| styles.get(&crate::scene::ROOT)).expect("the root has a style");
     let font = crate::draw::text_font(style, p);
-    // A control's height and side padding: the sheet's `height` and `padding`.
-    let tall = style.height.unwrap_or(CONTROL_HEIGHT);
+    // A control is as tall as a line of its text and the padding above and
+    // below it, unless the sheet gives it a `height`. Its border is drawn inside
+    // the padding, so a focused field's thicker one doesn't make it taller.
+    let tall = style.height.unwrap_or_else(|| {
+        (font.size * 1.3).ceil() + style.pad(0, CONTROL_PAD_Y) + style.pad(2, CONTROL_PAD_Y)
+    });
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
     let icon = crate::draw::icon_of(p, style);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
@@ -2120,7 +2144,7 @@ mod tests {
         ]));
         let (play, plain, with_icon, more, music) =
             (rect(&s, 3), rect(&s, 4), rect(&s, 5), rect(&s, 6), rect(&s, 7));
-        assert_eq!(play.h, 26.0, "the system sheet's height");
+        assert_eq!(play.h, 26.0, "a line of text and the system sheet's padding");
         assert!(play.w >= play.h, "an icon alone is at least square: {play:?}");
         assert_eq!(
             (more.w, more.h),
@@ -2208,7 +2232,11 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 3, "index": 0},
             {"op": "insert", "parent": 2, "child": 4, "index": 1}
         ]));
-        assert_eq!((rect(&s, 3).w, rect(&s, 3).h), (200.0, 26.0), "the system sheet's height");
+        assert_eq!(
+            (rect(&s, 3).w, rect(&s, 3).h),
+            (200.0, 26.0),
+            "a line of text and the system sheet's padding"
+        );
         assert_eq!(rect(&s, 4).y, 30.0);
     }
 
@@ -2591,5 +2619,61 @@ mod tests {
         ]));
         assert_eq!(rect(&s, 3).h, (48.0_f32 * 1.3).ceil());
         assert_eq!(rect(&s, 5).h, ((16.0 + 32.0) * 1.3_f32).ceil(), "each row its own height");
+    }
+
+    /// The height of a control of `kind` with `props`, with `css` over the
+    /// system's sheet.
+    fn control_height(kind: &str, props: &Value, css: &str) -> f32 {
+        let mut s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "vstack", "props": {"w": 400, "h": 300, "align": "start"}},
+            {"op": "create", "id": 2, "type": kind, "props": props},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0}
+        ]));
+        let edits = crate::style::Sheet::parse(css).strict().expect("no mistakes");
+        s.set_system_edits(Some(Arc::new(edits)));
+        Layout::new(crate::fonts::ui_only()).run(&mut s);
+        rect(&s, 2).h
+    }
+
+    #[test]
+    fn controls_are_as_tall_as_their_text_and_padding() {
+        let line = |size: f32| (size * 1.3).ceil();
+        for (kind, props) in [
+            ("button", json!({"label": "Go"})),
+            ("button", json!({"icon": "play"})),
+            ("select", json!({"options": ["One"]})),
+            ("menu", json!({"label": "More"})),
+            ("text_field", json!({})),
+        ] {
+            let tall = |rule: &str| control_height(kind, &props, &format!("{kind} {{ {rule} }}"));
+            assert_eq!(tall(""), 26.0, "{kind}: the system's padding");
+            assert_eq!(tall("padding: 0.5rem 7px 2px"), line(13.0) + 10.0, "{kind}: top and bottom");
+            assert_eq!(tall("font-size: 20px"), line(20.0) + 9.0, "{kind}: bigger text");
+            assert_eq!(tall("border-width: 6px"), 26.0, "{kind}: a border is inside the padding");
+            assert_eq!(tall("height: 40px"), 40.0, "{kind}: a rule's height wins");
+        }
+    }
+
+    #[test]
+    fn gap_and_padding_take_px_and_rem() {
+        let good = [json!(6), json!("6px"), json!("0.5rem"), json!(" 1.5rem ")];
+        assert_eq!(good.each_ref().map(px), [Some(6.0), Some(6.0), Some(8.0), Some(24.0)]);
+        for bad in [json!("6"), json!("2em"), json!("-1px"), json!("rem"), json!("infpx"), json!(true)] {
+            assert_eq!(px(&bad), None, "{bad}");
+        }
+        assert_eq!(padding_sides(Some(&json!("0.25rem"))), Some([4.0; 4]));
+        assert_eq!(padding_sides(Some(&json!([4, "1rem"]))), Some([4.0, 16.0, 4.0, 16.0]));
+        assert_eq!(padding_sides(Some(&json!(["1px", 2, "3px", "wide"]))), None);
+        let s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "vstack",
+             "props": {"w": 100, "h": 100, "padding": ["0.5rem", 3], "gap": "1rem"}},
+            {"op": "create", "id": 2, "type": "rect", "props": {"h": 10}},
+            {"op": "create", "id": 3, "type": "rect", "props": {"h": 10}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0}
+        ]));
+        assert_eq!((rect(&s, 2).x, rect(&s, 2).y, rect(&s, 3).y), (3.0, 8.0, 34.0));
     }
 }

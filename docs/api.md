@@ -1464,7 +1464,9 @@ than 50,000 curves, draws nothing: a commit sending it in `d` is refused, saying
 why, and a bad blob is reported in an `error` event, `{message}`.
 
 **Common props**: `x`, `y`, `w`, `h` (pixels, `"50%"` or `"fill"`), `grow`,
-`min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
+`min_w`/`min_h`/`max_w`/`max_h`, `padding` (one length, `[vertical, horizontal]`
+or `[top, right, bottom, left]`), `gap` (a length: pixels, `"8px"` or
+`"0.5rem"`, a rem being 16px), `align`, `justify`,
 `wrap` (on a `vstack`, `hstack` or `toolbar`: children that don't fit go on
 further lines, as CSS `flex-wrap: wrap` does, the lines placed as `align`
 places children, so a stack that fits on one line looks the same either way),
@@ -1554,9 +1556,10 @@ own, sent with `open_window`. Layout stays in props.
 - **Lengths**: sizes are px, `rem` (16px) or `calc()` of them. A `:root`
   variable can hold one (`--pad: 0.25rem`), and `var(--pad)` is that length
   wherever it's used. As with colours, the sheet that sets a variable last
-  wins everywhere: the system sheet's `--radius`, `--control-height`,
-  `--control-pad-y` and `--control-pad-x` size every control, and an app that
-  sets them changes its windows' controls. One set in an `@dark` or `@light`
+  wins everywhere: the system sheet's `--control-pad-y` and `--control-pad-x`
+  size every control, and an app that sets them changes its windows' controls.
+  A button, select, menu or text field is as tall as a line of its text and the
+  `padding` above and below it, unless a rule gives it a `height`. One set in an `@dark` or `@light`
   section holds only in that theme. `set_style` swaps a window's sheet
   while it's open.
 - **Primary buttons**: `class: "primary"` on a button gives it the accent,

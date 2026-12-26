@@ -12,5 +12,5 @@
 .status { color: var(--muted); font-size: 12px; }
 .ring-title { font-size: 22px; font-weight: bold; }
 .ring-time { font-family: "Space Mono"; font-size: 40px; }
-.day { padding: 4px 12px; }
+.day { padding-left: 12px; padding-right: 12px; }
 .ring-note { font-size: 16px; color: var(--muted); }

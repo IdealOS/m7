@@ -19,14 +19,14 @@ button.task-check {
   background: transparent;
   border-color: transparent;
   color: var(--muted);
-  padding: 0;
+  padding: var(--control-pad-y) 0;
 }
 
 button.task-due {
   background: transparent;
   border-color: transparent;
   color: var(--danger);
-  padding: 0;
+  padding: var(--control-pad-y) 0;
 }
 
 .news-row:hover {

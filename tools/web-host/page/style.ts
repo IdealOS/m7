@@ -41,13 +41,18 @@ export function size(value: unknown): string | undefined {
   return undefined;
 }
 
-/** A `padding` prop (one number, `[v, h]` or `[t, r, b, l]`) as CSS. */
-export function padding(value: unknown): string | undefined {
-  if (typeof value === "number") return `${value}px`;
-  if (Array.isArray(value) && (value.length === 2 || value.length === 4) && value.every((n) => typeof n === "number")) {
-    return value.map((n) => `${n}px`).join(" ");
-  }
+/** A `gap`, or one length of a `padding`: pixels, or `"8px"` or `"0.5rem"`. */
+export function length(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return `${value}px`;
+  if (typeof value === "string" && /^\d*\.?\d+(px|rem)$/.test(value.trim())) return value.trim();
   return undefined;
+}
+
+/** A `padding` prop (one length, `[v, h]` or `[t, r, b, l]`) as CSS. */
+export function padding(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return length(value);
+  const sides = value.map(length);
+  return (sides.length === 2 || sides.length === 4) && sides.every((s) => s !== undefined) ? sides.join(" ") : undefined;
 }
 
 /** A rect's `gradient` (one colour or a list) from `color`, as CSS. */

@@ -479,11 +479,16 @@ export interface Common {
 /** A transition's duration in milliseconds, or that and an easing. */
 export type Transition = number | [number, "linear" | "ease-in" | "ease-out" | "ease-in-out"];
 
+/** A distance: a number of pixels, or a string with its unit, `"8px"` or
+ * `"0.5rem"` (a rem is 16px, as in style sheets). */
+export type Length = number | `${number}px` | `${number}rem`;
+
 export interface StackProps extends Common {
-  /** Pixels between children. */
-  gap?: Prop<number>;
-  /** One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. */
-  padding?: Prop<number | number[]>;
+  /** Room between children: pixels, or a string such as `"0.5rem"`. */
+  gap?: Prop<Length>;
+  /** One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`,
+   * each pixels or a string such as `"0.5rem"`. */
+  padding?: Prop<Length | Length[]>;
   /** Where children sit across the stack (left to right in a column): `stretch` fills it. */
   align?: Prop<"start" | "center" | "end" | "stretch">;
   /** Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. */
@@ -843,10 +848,10 @@ export interface DetailsProps extends Common {
   name?: Prop<string | undefined>;
   /** It was opened or closed, by the user or by another of its name opening. */
   onToggle?: (open: boolean) => void;
-  /** Pixels between the body's nodes. */
-  gap?: Prop<number>;
+  /** Room between the body's nodes, as a stack's `gap`. */
+  gap?: Prop<Length>;
   /** Room round the body, as a stack's `padding`. */
-  padding?: Prop<number | number[]>;
+  padding?: Prop<Length | Length[]>;
 }
 
 /** A {@link details} as the others of its window see it. */
@@ -2447,7 +2452,7 @@ export interface WindowOptions {
    *
    * A function of signals restyles the window whenever it changes, as if it had
    * opened with the new sheet: a tight or comfortable spacing setting, say, that
-   * adds `:root { --control-pad-x: 6px; --control-height: 26px }`.
+   * adds `:root { --control-pad-x: 6px; --control-pad-y: 2px }`.
    */
   style?: string | (() => string);
   /**

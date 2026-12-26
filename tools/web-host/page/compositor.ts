@@ -10,7 +10,7 @@
 // effects, terminals and other processes' surfaces show as placeholders.
 
 import type { MemDb } from "./db.ts";
-import { chord, color, gradient, padding, size, textShadow, toCss } from "./style.ts";
+import { chord, color, gradient, length, padding, size, textShadow, toCss } from "./style.ts";
 
 type Props = Record<string, unknown>;
 type Op =
@@ -921,7 +921,7 @@ export class Win {
     if (COLUMNS.has(n.kind) || ROWS.has(n.kind) || n.kind === "grid") {
       const s = box.style;
       s.padding = padding(p.padding) ?? "";
-      s.gap = typeof p.gap === "number" ? `${p.gap}px` : "";
+      s.gap = length(p.gap) ?? "";
       const align: Record<string, string> = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" };
       s.alignItems = align[String(p.align)] ?? "";
       const justify: Record<string, string> = { start: "flex-start", center: "center", end: "flex-end", between: "space-between", around: "space-around" };

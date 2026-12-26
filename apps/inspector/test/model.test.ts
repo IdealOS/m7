@@ -95,6 +95,7 @@ test("typed text: as it is for text props, JSON for numbers, and empty removes",
   assert.equal(parseValue("size", "20"), 20);
   assert.equal(parseValue("hidden", "true"), true);
   assert.deepEqual(parseValue("padding", "[4, 8]"), [4, 8]);
+  assert.equal(parseValue("gap", "0.5rem"), "0.5rem");
   assert.equal(parseValue("w", "fill"), "fill");
   assert.equal(parseValue("w", "50%"), "50%");
   assert.equal(parseValue("icon", ""), null);
@@ -185,6 +186,9 @@ test("steppers go by their step and stop at 0", () => {
   assert.equal(stepped(undefined, 1), 1, "unset counts from 0");
   assert.equal(stepped("fill", 1), 1);
   assert.equal(stepped(0.1, 0.2), 0.3, "no float dust");
+  assert.equal(stepped("8px", 1), 9);
+  assert.equal(stepped("0.5rem", 1), "0.5625rem", "a pixel more, still in rem");
+  assert.equal(stepped("0rem", -1), "0rem");
 });
 
 test("a menu shows the prop's value, or the default for anything else", () => {

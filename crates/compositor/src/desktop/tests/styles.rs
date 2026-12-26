@@ -362,7 +362,7 @@ fn set_style_restyles_a_window_with_a_new_sheet_at_once() {
     let set = |d: &mut Desktop, id: u64, css: Value| {
         d.call(request(id, "set_style", json!({"window": w, "style": css}), false))
     };
-    let out = set(&mut d, 2, json!(":root { --control-height: 20px } label { colour: red }"));
+    let out = set(&mut d, 2, json!(":root { --control-pad-y: 1.5px } label { colour: red }"));
     let [Out::Respond { result: Ok(v), .. }] = &out[..] else { panic!("{out:?}") };
     assert_eq!(v["errors"].as_array().map(Vec::len), Some(1), "its mistakes come back");
     assert_eq!(height(&mut d), 20.0);

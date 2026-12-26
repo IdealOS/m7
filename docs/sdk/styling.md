@@ -131,16 +131,22 @@ these, which its rules use for every control:
 | variable | built in | used for |
 | --- | --- | --- |
 | `--radius` | `3px` | the corners of controls, groups and progress bars |
-| `--control-height` | `26px` | how tall a button, select, menu or text field is |
-| `--control-pad-y` | `3px` | the room above and below a control's content, and between an icon and its label |
+| `--control-pad-y` | `4.5px` | the room above and below a control's content |
 | `--control-pad-x` | `7px` | the room either side of a control's content |
+| `--control-gap` | `3px` | the room between a button's icon and its label |
+
+Padding is what sizes a control. A button, select, menu or text field is as tall
+as a line of its text and the padding above and below it (26px with the system's
+13px font), so one with bigger text is taller. The border is drawn inside the
+padding and adds nothing. Where a control has to be one height whatever its text,
+a rule can still say so (`.key { height: 32px }`), and so can a node's `h`.
 
 An app's sheet can use them (`padding: 0 calc(var(--control-pad-x) * 2)`), and
 can set them: as with colours, the value an app sets holds everywhere inside its
 windows, in the system's rules too. So one line gives an app roomier controls:
 
 ```css
-:root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px; }
+:root { --control-pad-x: 0.875rem; --control-pad-y: 0.5rem; }
 ```
 
 To let the user choose, make the window's `style` follow a signal (see
@@ -173,7 +179,7 @@ applies only in the dark theme, and an `@light { ... }` block (or
 theme, so a sheet that uses `var(--surface)`, `var(--text)` and the rest, and
 props that use theme tokens (`color: "$muted"`), needs no `@dark` block at all.
 Fixed colours are what need one. A block can set lengths for its theme too:
-`@dark { :root { --control-height: 30px; } }`.
+`@dark { :root { --control-pad-y: 6px; } }`.
 
 To see both, switch the theme in Settings > Display while the app is open.
 
@@ -233,7 +239,7 @@ changes, as if it had opened with the new sheet:
 ```ts
 import style from "./style.css";
 
-const ROOMY = ":root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px }";
+const ROOMY = ":root { --control-pad-x: 0.875rem; --control-pad-y: 0.5rem }";
 const [roomy, setRoomy] = signal(false);
 
 await openWindow({ title: "Notes", style: () => (roomy() ? `${style}\n${ROOMY}` : style) }, () =>

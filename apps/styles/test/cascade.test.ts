@@ -129,10 +129,10 @@ test("a length set for one theme holds only in it, above where it's set too", ()
 test("the built-in sheet's own rules come out as it says", () => {
   const at = (s: string, theme: "light" | "dark" = "light") => look({ builtin: SYSTEM }, s, theme);
   assert.deepEqual(at("button:hover").background, ["#ececec", "builtin"]);
-  assert.deepEqual(at("button:hover").height, ["26px", "normal-state"]);
+  assert.deepEqual(at("button:hover").gap, ["3px", "normal-state"]);
   assert.deepEqual(at("button:hover", "dark").background, ["#444444", "builtin"]);
   assert.deepEqual(at("button.primary:active").background, ["#f08c00", "builtin"]);
-  assert.deepEqual(at("button.primary").padding, ["3px 7px", "builtin"]);
+  assert.deepEqual(at("button.primary").padding, ["4.5px 7px", "builtin"]);
   assert.deepEqual(at(".window:focus", "dark")["box-shadow"], ["0 8px 48px #00000080", "builtin"]);
   assert.deepEqual(at(":root")["accent-color"], ["#ffa733", "builtin"]);
   // Every variable it names is one it sets.

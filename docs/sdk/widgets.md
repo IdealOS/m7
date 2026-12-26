@@ -13,7 +13,7 @@ and dragging.
 <!-- Written by tools/widget-docs.ts from sdk/widget-examples/ and the SDK's types: edit those, then run make widget-docs. -->
 
 - **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
-- **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader)
+- **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader), [magnifier](#magnifier)
 - **Layout**: [vstack](#vstack), [hstack](#hstack), [pressable](#pressable), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
 - **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
@@ -101,8 +101,8 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -452,8 +452,8 @@ export default () =>
 | `text` | `Prop<boolean>` | Show the words (`progressText`) under the bar (default true). |
 | `noun` | `string` | Names the items for `progressText` ("files"). |
 | `thickness` | `number` | The bar's height in px (default: the style sheet's `progress` height, 6 in the built-in one). |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -497,6 +497,16 @@ No picture: It runs one of the compositor's effects over a picture from a blob.
 | `animate` | `Prop<boolean>` | Redraw every frame, for effects that move with time (default false: they hold still). |
 | `radius` | `Prop<number>` | Its corners' radius in pixels. |
 
+### magnifier
+
+What's under the window on the screen, enlarged with hard-edged pixels: the middle of it shows what's right under its middle.
+
+No picture: It shows the screen under its window.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `zoom` | `Prop<number>` | How many of the screen's pixels each one shown is across: a whole number, 1 to 32 (default 8). |
+
 ## Layout
 
 ### vstack
@@ -517,8 +527,8 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -542,8 +552,8 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -578,8 +588,8 @@ export default () => {
 | `onClick` (required) | `() => void` | It was clicked, or pressed with Enter or Space while it had the focus. |
 | `label` (required) | `Prop<string>` | Its name, said for it as a button's label is (`"Wednesday, December 2, 3 events"`): what its children show may not say what pressing it does. |
 | `row` | `boolean` | Its children in a row, not a column. |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -602,8 +612,8 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -630,8 +640,8 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -677,8 +687,8 @@ export default () =>
 | `control` | `ScrollControl` | Scrolls it from the app: see {@link scrollControl}. |
 | `place` | `Prop<string>` | A name for what it shows now, for a view that shows one thing after another (a browser's pages). When it changes, the view remembers how far the old one was scrolled, and goes to where the new one was left, or to its top if it hasn't shown it. Change it together with the content, from the same signal, so the place isn't cut to the old content's length. |
 | `onNearTop` | `() => void` | Less than a view's height is left above what shows: the time to add what comes before it (a conversation's older messages), after `control`'s `holdPlace`. Called as the view gets there, and again while it's still there each time its content's length changes, so do nothing when there's no more to add, or it's on its way. It isn't called while everything fits the view, so start with enough to fill it. |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -708,8 +718,8 @@ export default () =>
 | `open` | `Prop<boolean>` | Whether the body shows (closed unless given). The user's clicks change it too; a signal that changes sets it again. |
 | `name` | `Prop<string \| undefined>` | Those of a window with the same name have at most one open: opening one closes the others, and of several already open the first stays. It may follow a signal; undefined for no group. |
 | `onToggle` | `(open: boolean) => void` | It was opened or closed, by the user or by another of its name opening. |
-| `gap` | `Prop<number>` | Pixels between the body's nodes. |
-| `padding` | `Prop<number \| number[]>` | Room round the body, as a stack's `padding`. |
+| `gap` | `Prop<Length>` | Room between the body's nodes, as a stack's `gap`. |
+| `padding` | `Prop<Length \| Length[]>` | Room round the body, as a stack's `padding`. |
 
 ### group
 
@@ -806,8 +816,8 @@ export default () => {
 | --- | --- | --- |
 | `onCancel` | `() => void` | Escape was pressed. |
 | `actions` | `Prop<readonly AppAction[]>` | What can be asked for while it's open, as `openWindow`'s `actions`: the window's own wait until it closes. |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
@@ -980,8 +990,8 @@ export default () =>
 | --- | --- | --- |
 | `loading` (required) | `Prop<boolean>` | The list's rows are on their way, such as a live query's first result (`db.live(...).loading`): it says "Loading…". |
 | `empty` | `Prop<string>` | Once loaded, why the list has no rows ("No mail yet."), or "" while it has some. |
-| `gap` | `Prop<number>` | Pixels between children. |
-| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `gap` | `Prop<Length>` | Room between children: pixels, or a string such as `"0.5rem"`. |
+| `padding` | `Prop<Length \| Length[]>` | One length, `[vertical, horizontal]`, or `[top, right, bottom, left]`, each pixels or a string such as `"0.5rem"`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
