@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.photos",
     "name": "Photos",
+    "category": "Media",
     "autostart": false,
     "permissions": [
       { "capability": "service:print" },

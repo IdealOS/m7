@@ -5,7 +5,7 @@
   "docs": [
     {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#dbeafe", "#ede9fe"], "angle": 150}}},
     {"type": "Setting", "data": {"key": "desktop.pie_menu", "value": true}},
-    {"type": "App", "data": {"id": "org.idealos.ask", "name": "Ask"}},
+    {"type": "App", "data": {"id": "org.idealos.ask", "name": "Ask", "category": "Utilities"}},
     {"type": "App", "data": {"id": "org.idealos.assistant", "name": "Assistant"}},
     {"type": "App", "data": {"id": "org.idealos.browser", "name": "Database", "category": "Utilities"}},
     {"type": "App", "data": {"id": "org.idealos.calendar", "name": "Calendar"}},
@@ -23,9 +23,9 @@
     {"type": "App", "data": {"id": "org.idealos.mandelbrot", "name": "Mandelbrot", "category": "Games"}},
     {"type": "App", "data": {"id": "org.idealos.mines", "name": "Mines", "category": "Games"}},
     {"type": "App", "data": {"id": "org.idealos.monitor", "name": "Activity Monitor", "category": "System"}},
-    {"type": "App", "data": {"id": "org.idealos.music", "name": "Music"}},
+    {"type": "App", "data": {"id": "org.idealos.music", "name": "Music", "category": "Media"}},
     {"type": "App", "data": {"id": "org.idealos.passwords", "name": "Passwords", "category": "Utilities"}},
-    {"type": "App", "data": {"id": "org.idealos.photos", "name": "Photos"}},
+    {"type": "App", "data": {"id": "org.idealos.photos", "name": "Photos", "category": "Media"}},
     {"type": "App", "data": {"id": "org.idealos.reader", "name": "Reader"}},
     {"type": "App", "data": {"id": "org.idealos.settings", "name": "Settings", "category": "System"}},
     {"type": "App", "data": {"id": "org.idealos.shader-lab", "name": "Shader Lab", "category": "Developer"}},
@@ -35,12 +35,12 @@
     {"type": "App", "data": {"id": "org.idealos.terminal", "name": "Terminal", "category": "System"}},
     {"type": "App", "data": {"id": "org.idealos.todo", "name": "Tasks"}},
     {"type": "App", "data": {"id": "org.idealos.type-lab", "name": "Type Lab", "category": "Developer"}},
-    {"type": "App", "data": {"id": "org.idealos.videos", "name": "Videos"}},
+    {"type": "App", "data": {"id": "org.idealos.videos", "name": "Videos", "category": "Media"}},
     {"type": "App", "data": {"id": "org.idealos.voice-lab", "name": "Voice Lab", "category": "Developer"}},
     {"type": "App", "data": {"id": "org.idealos.web-lite", "name": "Web Lite", "category": "Internet"}},
     {"type": "App", "data": {"id": "org.idealos.web", "name": "Web", "category": "Internet"}},
     {"type": "App", "data": {"id": "org.idealos.widgets", "name": "Widgets", "widgets": [{"id": "digital-clock", "name": "Digital Clock"}, {"id": "analog-clock", "name": "Analog Clock"}, {"id": "weather", "name": "Weather"}, {"id": "tasks", "name": "Today's Tasks"}, {"id": "now-playing", "name": "Now Playing"}, {"id": "volume", "name": "Volume"}, {"id": "caffeine", "name": "Caffeine"}, {"id": "theme", "name": "Light & Dark"}, {"id": "stats", "name": "System Stats"}, {"id": "news", "name": "Unread News"}]}},
-    {"type": "App", "data": {"id": "org.idealos.wiki", "name": "Wiki"}}
+    {"type": "App", "data": {"id": "org.idealos.wiki", "name": "Wiki", "category": "Internet"}}
   ],
   "windows": [
     {"app": "todo", "x": 30, "y": 50, "w": 560, "h": 420, "steps": [{"secondary_at": [870, 410]}, {"wait": 300}, {"move_to": [870, 330]}, {"wait": 300}]}

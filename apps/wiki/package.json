@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.wiki",
     "name": "Wiki",
+    "category": "Internet",
     "autostart": false,
     "permissions": [
       { "capability": "service:zim" },

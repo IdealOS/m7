@@ -280,6 +280,7 @@ fn icon_of(label: &str) -> &'static str {
         "Developer" => "code-xml",
         "Games" => "gamepad-2",
         "Internet" => "globe",
+        "Media" => "clapperboard",
         "System" => "cpu",
         "Utilities" => "wrench",
         WIDGETS_MENU => "shapes",
