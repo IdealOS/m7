@@ -126,14 +126,16 @@ Layout is props, not CSS. A window's content is a tree of containers:
 | `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
 | `pressable({ label, onClick, row }, ...children)` | as one control: a stack that takes focus, a click, Space or Return |
 
-Stacks take `gap`, `padding` (one number, `[vertical, horizontal]`, or `[top,
-right, bottom, left]`), `align` (across: `start`, `center`, `end`, `stretch`),
+Stacks take `gap`, `padding` (one length, `[vertical, horizontal]`, or `[top,
+right, bottom, left]`; a length is a number of pixels, or a string with its unit,
+`"8px"` or `"0.5rem"`, a rem being 16px as in style sheets), `align` (across: `start`, `center`, `end`, `stretch`),
 `justify` (along: `start`, `center`, `end`, `between`, `around`) and `wrap`.
 
 Every node takes sizes: `w` and `h` as pixels, a percentage of the parent
 (`"50%"`) or `"fill"`; `grow` for a share of the space left over; `min_w`,
 `max_w`, `min_h`, `max_h`; and `hidden`. Without a size a node takes what its
-content needs.
+content needs: a button, select, menu or text field is its text and the
+[padding](styling.md#lengths-and-spacing) the style sheet gives it.
 
 The usual window is a column with a fixed bar and a part that grows:
 

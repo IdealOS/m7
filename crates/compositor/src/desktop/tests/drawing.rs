@@ -575,7 +575,7 @@ fn a_length_set_in_dark_resizes_controls_as_the_theme_switches() {
             {"op": "insert", "parent": 1, "child": 2, "index": 0}
         ]),
     );
-    let css = "@media (prefers-color-scheme: dark) { :root { --control-height: 40px } }";
+    let css = "@media (prefers-color-scheme: dark) { :root { --control-pad-y: 11.5px } }";
     let edits = crate::style::Sheet::parse(css).strict().unwrap();
     d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
     let button = global(&d, a, 3);

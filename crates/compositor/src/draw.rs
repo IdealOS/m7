@@ -691,6 +691,13 @@ pub fn scroll_metrics(parts: Option<&Parts>) -> crate::table::Metrics {
     }
 }
 
+/// `rect` moved so a line centred in it is centred in the room its style's
+/// `padding` leaves: down by half of what the top has more than the bottom.
+fn in_padding(rect: Rect, style: &Style) -> Rect {
+    let pad = |side| style.pad(side, crate::layout::CONTROL_PAD_Y);
+    Rect { y: rect.y + (pad(0) - pad(2)) / 2.0, ..rect }
+}
+
 /// One line of text at `size`, vertically centered in `rect`.
 fn line_in(rect: Rect, size: f32) -> Rect {
     let line = (size * 1.3).ceil();
@@ -1045,7 +1052,7 @@ pub fn draw(
                 text,
                 Align::Center,
                 true,
-                line_in(rect, size),
+                line_in(in_padding(rect, style), size),
                 label_clip,
             );
         }
@@ -1138,7 +1145,7 @@ pub fn draw(
                     style.color,
                     Align::Center,
                     false,
-                    line_in(rect, size),
+                    line_in(in_padding(rect, style), size),
                     inner,
                 );
             } else {
@@ -1146,7 +1153,7 @@ pub fn draw(
                 let text_rect = Rect {
                     x: rect.x + pad,
                     w: (rect.w - pad - CARET_ROOM + 6.0).max(0.0),
-                    ..line_in(rect, size)
+                    ..line_in(in_padding(rect, style), size)
                 };
                 o.label(0, icon, chosen, &font, style.color, Align::Left, true, text_rect, inner);
                 if let Some(chevron) = crate::fonts::icon("chevron-down") {
@@ -1176,25 +1183,28 @@ pub fn draw(
                 radius(p, style, theme::radius::M),
             );
             let (pad_l, pad_r) = text_pad(style, p);
+            let multiline = node.kind == NodeKind::TextArea;
+            let line = (size * 1.3).ceil();
+            // Text stops 4px short of the top and bottom, or a field's one line
+            // would be cut off where its padding is less than that.
+            let margin = if multiline { 4.0 } else { ((rect.h - line) / 2.0).clamp(0.0, 4.0) };
             let inner = Rect {
                 x: rect.x + pad_l,
-                y: rect.y + 4.0,
+                y: rect.y + margin,
                 w: (rect.w - pad_l - pad_r).max(0.0),
-                h: (rect.h - 8.0).max(0.0),
+                h: (rect.h - 2.0 * margin).max(0.0),
             };
             let inner_clip = clip.intersect(&inner);
             let value =
                 p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
             // A password: one bullet per character (the desktop measures the same).
             let value = if flag(p, "secret") { "•".repeat(value.chars().count()) } else { value };
-            let multiline = node.kind == NodeKind::TextArea;
             let (sx, sy) = (num(p, "_scroll_x", 0.0), num(p, "_scroll", 0.0));
-            let line = (size * 1.3).ceil();
             // The text's origin: one line centered in a field, the top of an area.
             let origin = if multiline {
                 (inner.x, inner.y + 2.0 - sy)
             } else {
-                (inner.x - sx, rect.y + ((rect.h - line) / 2.0).max(0.0))
+                (inner.x - sx, line_in(in_padding(rect, style), size).y)
             };
             // Code's line numbers (`_gutter`: each shown paragraph's top and
             // number, and the caret's), and a faint band on the caret's row.

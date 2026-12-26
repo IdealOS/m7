@@ -6,14 +6,14 @@
  * redefines variables. */
 
 :root {
-  /* Lengths, for the rules below: the corners, and the controls' height and
-     padding. A length variable is px, rem (16px) or a calc() of them. An app's
+  /* Lengths, for the rules below: the corners, and the controls' padding, which
+     sizes them, and the gap between an icon and its label. A length variable is px, rem (16px) or a calc() of them. An app's
      sheet may set these too (a roomier spacing, say), and its value holds in
      the rules below inside its windows. */
   --radius: 3px;
-  --control-height: 26px;
-  --control-pad-y: 3px;
+  --control-pad-y: 4.5px;
   --control-pad-x: 7px;
+  --control-gap: 3px;
   /* How tall a window's title bar is. */
   --titlebar-height: 28px;
   /* Icons, by their Lucide names: what opens a tree's row or a section, and
@@ -103,19 +103,19 @@
 }
 
 /* Borders: border-width and border-radius, in px. An app's own `radius` prop
-   wins over border-radius. Sizes: `height` is how tall a control is, and
-   `padding` the room round its content. Only the sides count for now: either
-   side of a button's label or icon (an icon-only button is at least square),
-   left of a select's or menu's text, and either side of a text field's text. */
+   wins over border-radius. Sizes: a control is as big as its content and the
+   `padding` round it, the border drawn inside that: as tall as a line of its
+   text (17px at 13px) and the padding above and below. An icon-only button is at
+   least square, and a select's or menu's caret has its own room on the right. A
+   `height` fixes how tall one is instead. */
 button, select, menu {
   background: var(--control);
   border-color: var(--control-border);
   border-width: 1px;
   border-radius: var(--radius);
-  height: var(--control-height);
   padding: var(--control-pad-y) var(--control-pad-x);
   /* Between an icon and the label after it. */
-  gap: var(--control-pad-y);
+  gap: var(--control-gap);
 }
 /* Hovered, a control lightens and its outline softens. */
 button:hover, select:hover, menu:hover { background: var(--control-hover); border-color: var(--track-hover); }
@@ -158,7 +158,8 @@ progress { background: var(--track); border-radius: var(--radius); height: 6px; 
   border-width: 1px;
   border-radius: var(--radius);
 }
-.segment { border-width: 0; border-radius: 0; height: calc(var(--control-height) - 2px); }
+/* 1px less above and below, for the group's outline: as tall as a button. */
+.segment { border-width: 0; border-radius: 0; padding: calc(var(--control-pad-y) - 1px) var(--control-pad-x); }
 .segment-first { border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px); }
 .segment-last { border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0; }
 .segment-only { border-radius: calc(var(--radius) - 1px); }
@@ -194,7 +195,6 @@ text_field, text_area {
   placeholder-color: var(--muted);
   border-width: 1px;
   border-radius: var(--radius);
-  height: var(--control-height);
   padding: var(--control-pad-y) var(--control-pad-x);
 }
 /* What has keyboard focus gets a 2px ring a pixel out in --focus, unless a

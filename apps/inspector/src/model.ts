@@ -185,8 +185,12 @@ export function editorFor(type: NodeKind, key: string): Editor {
 /**
  * The number a stepper makes from `value` going `by` (a step up or down): not
  * below 0 (no prop it edits can be negative), and from 0 when it isn't a number.
+ * A gap in rem stays in rem, `by` still being pixels.
  */
-export function stepped(value: unknown, by: number): number {
+export function stepped(value: unknown, by: number): number | string {
+  const length = typeof value === "string" ? /^(\d*\.?\d+)(px|rem)$/.exec(value.trim()) : null;
+  if (length?.[2] === "rem") return `${Math.max(0, Number(length[1]) + by / 16)}rem`;
+  if (length) return stepped(Number(length[1]), by);
   const n = typeof value === "number" && Number.isFinite(value) ? value : 0;
   return Math.max(0, Math.round((n + by) * 100) / 100);
 }
@@ -205,7 +209,7 @@ export function formatValue(v: unknown): string {
 /**
  * What typing `text` into prop `key`'s field means: "" removes the prop (null),
  * numbers and the like are read as JSON (`w` and `h` may also be `fill` or
- * `50%`), and text props take the text as it is, so a label can say "42".
+ * `50%`, and `gap` and `padding` `0.5rem`), and text props take the text as it is, so a label can say "42".
  */
 export function parseValue(key: string, text: string): unknown {
   if (text === "") return null;

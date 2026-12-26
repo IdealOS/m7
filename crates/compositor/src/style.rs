@@ -41,8 +41,8 @@
 //! px, a colour and maybe `inset`): outer ones drawn soft under the node's
 //! background, inset ones over it inside the border; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
-//! `height` (px), which size buttons, selects, menus and text fields (only
-//! their side padding counts so far), title bars (`.titlebar`) and a table's
+//! `height` (px), which size buttons, selects, menus and text fields (as tall
+//! as a line of text and their padding, or as `height` says), title bars (`.titlebar`) and a table's
 //! header (`.table-header`); and `gap` (px), the space between a button's icon
 //! and its label (not inherited); and `background-grain` (0 to 1, or `none`),
 //! still film-like noise over the background, which a rule with a state may set
@@ -250,7 +250,7 @@ enum Decl {
     /// One side of `padding` (top, right, bottom, left: 0 to 3), in px. The
     /// `padding` shorthand gives all four.
     Padding(usize, f32),
-    /// `height`, in px: how tall a control is.
+    /// `height`, in px: how tall a control is, whatever its content and padding.
     Height(f32),
     /// `outline-width` (and `outline`'s width, 0 for `none`), in px.
     OutlineWidth(f32),
@@ -2930,10 +2930,10 @@ mod tests {
         let css = "button { height: var(--b); padding-left: var(--a) } :root { --b: calc(var(--a) * 2); --a: 1px; --a: 4px }";
         assert_eq!(button_sizes(css, None)[0], [Some(8.0), Some(4.0)], "and the last one wins");
         // One that names itself is a mistake, so the system's stands.
-        let parsed = Sheet::parse(":root { --control-height: calc(var(--control-height) * 2) }");
+        let parsed = Sheet::parse(":root { --control-pad-y: calc(var(--control-pad-y) * 2) }");
         assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
         let app = Scope::system(Arc::new(Sheet::system()), false).with_app(Arc::new(parsed.sheet));
-        assert_eq!(style_of(&app, NodeKind::Button, json!({})).height, Some(26.0));
+        assert_eq!(style_of(&app, NodeKind::Button, json!({})).padding[0], Some(4.5));
         // Variables that name each other many times over don't grow.
         let many = |n: usize| vec![format!("var(--v{n})"); 200].join(" + ");
         let vars: String = (0..8).map(|n| format!("--v{n}: calc({}); ", many(n + 1))).collect();
@@ -2948,7 +2948,7 @@ mod tests {
         assert!(Arc::ptr_eq(&scope.sheets[0], &system));
         let app = scope.with_app(Arc::new(Sheet::parse(".a { color: red }").sheet));
         assert!(Arc::ptr_eq(&app.sheets[0], &system));
-        let roomy = scope.with_app(Arc::new(Sheet::parse(":root { --control-height: 34px }").sheet));
+        let roomy = scope.with_app(Arc::new(Sheet::parse(":root { --control-pad-y: 8px }").sheet));
         assert!(!Arc::ptr_eq(&roomy.sheets[0], &system));
     }
 

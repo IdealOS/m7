@@ -194,9 +194,10 @@ function cityTable(): UiNode {
 const note = await scratchpad();
 const blob = await picture();
 
-// Roomy spacing: the system's length variables, set by the gallery's own sheet
-// while the toolbar's toggle is on. The window restyles as it changes.
-const ROOMY = ":root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px }";
+// Roomy spacing: the padding the system gives every control, which sizes it, set
+// by the gallery's own sheet while the toolbar's toggle is on. The window
+// restyles as it changes.
+const ROOMY = ":root { --control-pad-x: 0.875rem; --control-pad-y: 0.5rem; --control-gap: 6px }";
 const [roomy, setRoomy] = signal(false);
 
 await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () => (roomy() ? `${style}\n${ROOMY}` : style) }, () => {

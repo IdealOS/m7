@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { type Doc, MemDb, matches, mergePatch } from "./page/db.ts";
-import { chord, color, gradient, padding, size, toCss } from "./page/style.ts";
+import { chord, color, gradient, length, padding, size, toCss } from "./page/style.ts";
 import { SEEDED, docId, hash, seed } from "./seed.ts";
 import { appInfo, appNames, asModule, parseArgs, servedFile } from "./serve.ts";
 
@@ -104,6 +104,11 @@ test("props as CSS", () => {
   assert.equal(size("fill"), undefined);
   assert.equal(padding([4, 8]), "4px 8px");
   assert.equal(padding([1, 2, 3]), undefined);
+  assert.equal(padding("0.5rem"), "0.5rem");
+  assert.equal(padding([4, "1rem"]), "4px 1rem");
+  assert.equal(padding([4, "wide"]), undefined);
+  assert.equal(length("8px"), "8px");
+  assert.equal(length("2em"), undefined);
   assert.equal(gradient("#000", "#fff", undefined, undefined), "linear-gradient(180deg, #000, #fff)");
   assert.equal(gradient("#000", ["$accent", "red", "blue"], "radial", 0), "radial-gradient(var(--accent), red, blue)");
 });

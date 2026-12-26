@@ -374,15 +374,13 @@ pub fn check_edit(kind: NodeKind, props: &Props) -> Result<(), String> {
         let number = |v: &Value| v.is_number();
         let fits = match k.as_str() {
             "hidden" | "truncate" | "wrap" => v.is_boolean(),
-            "border_width" | "radius" | "size" | "gap" | "grow" | "min_w" | "min_h" | "max_w" | "max_h" => {
-                number(v)
-            }
+            "border_width" | "radius" | "size" | "grow" | "min_w" | "min_h" | "max_w" | "max_h" => number(v),
             // Pixels, or `"50%"` or `"fill"`.
             "w" | "h" => number(v) || v.is_string(),
-            // One number, or two or four.
-            "padding" => {
-                number(v) || v.as_array().is_some_and(|a| matches!(a.len(), 2 | 4) && a.iter().all(number))
-            }
+            // Pixels, or `"8px"` or `"0.5rem"`.
+            "gap" => crate::layout::px(v).is_some(),
+            // One such length, or two or four.
+            "padding" => crate::layout::padding_sides(Some(v)).is_some(),
             _ => v.is_string(),
         };
         if !fits {

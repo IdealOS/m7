@@ -7,6 +7,6 @@
 .library { border-right: 1px solid var(--border); }
 .sound { background: transparent; border-color: transparent; }
 .sound-on, .sound-on:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.key { padding: 10px 0px; }
-.black-key { padding: 10px 0px; }
+.key { padding: var(--control-pad-y) 0px; }
+.black-key { padding: var(--control-pad-y) 0px; }
 .black-key, .black-key:hover { background: var(--text); color: var(--surface); border-color: var(--text); }
