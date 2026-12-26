@@ -16,3 +16,4 @@ reason, what follows from it, and where the work is (issue or pull request).
 | 2026-12-26 | [Crates have kinds, and programs don't link each other](2026-12-26-dependency-rules.md) |
 | 2026-12-26 | [Size limits on files and functions warn, and don't fail](2026-12-26-size-limits-warn.md) |
 | 2026-12-26 | [Services stop running as root, on the development image too](2026-12-26-services-not-root.md) |
+| 2026-12-26 | [Dependencies are checked for advisories, licences and sources](2026-12-26-dependency-checks.md) |

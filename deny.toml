@@ -1,0 +1,65 @@
+# cargo deny: what the workspace's dependencies may be (issue #1434).
+#
+#   cargo deny check          (cargo install cargo-deny --locked)
+#
+# CI runs it on every pull request. It fails for a dependency with a known security
+# advisory, a licence that isn't on the list below, or a source that isn't crates.io
+# or one of the repositories named here.
+#
+# crates/browser-host and spikes/servo-offscreen build on their own (Servo is
+# hundreds of crates only they need) and aren't covered.
+
+[graph]
+all-features = true
+
+[advisories]
+# Known today, each with where it's tracked. Take a line out when the dependency is
+# upgraded: an entry that no longer matches anything is reported.
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek's AVX-512 backend; the Pi and Apple Silicon have none. Upgrade tracked in #1459" },
+    { id = "RUSTSEC-2026-0649", reason = "serde_json RawValue from a map, which nothing here uses. Upgrade tracked in #1459" },
+    { id = "RUSTSEC-2026-0650", reason = "serde_json: deeply nested untrusted JSON can overflow the stack. Upgrade tracked in #1459" },
+    { id = "RUSTSEC-2026-0659", reason = "serde_json: a non-UTF-8 error message. Upgrade tracked in #1459" },
+    { id = "RUSTSEC-2026-0709", reason = "rquickjs-sys before 0.15 vendors a QuickJS with use-after-free bugs. Upgrade tracked in #1459" },
+]
+# A yanked version still builds from the lock file; it's a reason to update, not to stop.
+yanked = "warn"
+unused-ignored-advisory = "deny"
+
+[licenses]
+# The project is Apache-2.0. Permissive licences, and MPL-2.0, whose terms stop at
+# the files it covers. A crate offered under several needs one of them here.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "IJG",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    "bzip2-1.0.6",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "warn"
+
+[bans]
+# Several versions of one crate cost build time and size, not safety.
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The system's own document engine, pinned by revision.
+allow-git = ["https://github.com/IdealOS/simplehtml"]
