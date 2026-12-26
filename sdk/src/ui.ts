@@ -201,6 +201,8 @@ class Win {
   nextId = CONTENT + 1;
   ops: SceneOp[] = [];
   scheduled = false;
+  /** How many commits the compositor hasn't answered yet. */
+  unanswered = 0;
   closed = false;
   handlers = new Map<number, Map<string, Handler>>();
   /** The window's `details`, in the order they were made. */
@@ -220,15 +222,31 @@ class Win {
     }
   }
 
-  flush() {
+  /**
+   * Send what has gathered as one commit. One is sent at a time: while the
+   * compositor hasn't answered the last, later changes gather here and go together
+   * when it does. So an app that changes its window faster than the compositor
+   * takes the changes sends fewer, larger commits, not a queue of them that only
+   * grows (#1430). `now` sends regardless, for a request that must come after
+   * these changes.
+   */
+  flush(now = false) {
     this.scheduled = false;
     if (this.closed || this.ops.length === 0) return;
+    if (this.unanswered > 0 && !now) return;
     const ops = this.ops;
     this.ops = [];
-    request<CommitResult | null>("compositor", "commit", { window: this.id, ops }).then(
-      (r) => r?.style_errors?.forEach((s) => logStyleErrors(s.errors)),
-      (e: Error) => logError(`commit to window ${this.id} failed: ${e.message}`),
-    );
+    this.unanswered++;
+    request<CommitResult | null>("compositor", "commit", { window: this.id, ops })
+      .then(
+        (r) => r?.style_errors?.forEach((s) => logStyleErrors(s.errors)),
+        (e: Error) => logError(`commit to window ${this.id} failed: ${e.message}`),
+      )
+      .finally(() => {
+        this.unanswered--;
+        // What gathered meanwhile.
+        if (this.unanswered === 0) this.flush();
+      });
   }
 
   on(id: number, event: string, handler: Handler) {
@@ -2718,8 +2736,9 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
             );
           };
           const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
-            // As it is now, with what was just changed.
-            opened.flush();
+            // As it is now, with what was just changed: sent before the export is asked
+            // for, even with a commit unanswered.
+            opened.flush(true);
             const canvases = (Array.isArray(canvas) ? canvas : [canvas]).map((c: UiNode) => c.id);
             const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
             return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });

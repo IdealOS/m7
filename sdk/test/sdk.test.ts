@@ -250,6 +250,85 @@ test("clicks and tracks say what the modifiers held ask, by name", async () => {
   ]);
 });
 
+test("a window sends one commit at a time: changes made while one is unanswered go together when it is answered", async () => {
+  const host = fresh();
+  // Commits are answered when the test says so.
+  const unanswered: ((r: null) => void)[] = [];
+  host.answer = (_to, method) => (method === "commit" ? new Promise<null>((r) => unanswered.push(r)) : null);
+  const [n, setN] = signal(0);
+  const opened = openWindow({ title: "Fast" }, () => label({ text: () => `n ${n()}` }));
+  host.streams[0].part({ kind: "opened", window: 7, width: 300, height: 200 });
+  await opened;
+  await tick();
+  assert.equal(host.commits().length, 1, "the build");
+  const texts = (ops: SceneOp[]) => ops.map((op) => (op.op === "set" ? op.props.text : undefined));
+
+  // As fast as it likes, the app sends nothing more until that's answered.
+  for (let i = 1; i <= 5; i++) {
+    setN(i);
+    await tick();
+  }
+  assert.equal(host.commits().length, 1);
+  unanswered.shift()!(null);
+  await tick();
+  assert.equal(host.commits().length, 2);
+  assert.deepEqual(texts(host.commits()[1]), ["n 1", "n 2", "n 3", "n 4", "n 5"], "in the order they were made");
+
+  // And the next waits for that one in turn.
+  setN(6);
+  await tick();
+  assert.equal(host.commits().length, 2);
+  unanswered.shift()!(null);
+  await tick();
+  assert.deepEqual(texts(host.commits()[2]), ["n 6"]);
+
+  // With nothing unanswered, a change goes at the end of its turn, as ever.
+  unanswered.shift()!(null);
+  await tick();
+  setN(7);
+  await tick();
+  assert.deepEqual(texts(host.commits()[3]), ["n 7"]);
+});
+
+test("a commit that fails doesn't hold back the ones after it", async () => {
+  const host = fresh();
+  const failing: ((e: Error) => void)[] = [];
+  host.answer = (_to, method) => (method === "commit" ? new Promise<null>((_, reject) => failing.push(reject)) : null);
+  const [n, setN] = signal(0);
+  const opened = openWindow({ title: "Fails" }, () => label({ text: () => `n ${n()}` }));
+  host.streams[0].part({ kind: "opened", window: 8, width: 300, height: 200 });
+  await opened;
+  await tick();
+  setN(1);
+  await tick();
+  assert.equal(host.commits().length, 1);
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    failing.shift()!(new Error("the service didn't answer in time"));
+    await tick();
+  } finally {
+    console.error = logged;
+  }
+  assert.equal(host.commits().length, 2);
+});
+
+test("an export is asked for after the changes made before it, even with a commit unanswered", async () => {
+  const host = fresh();
+  host.answer = (_to, method) => (method === "commit" ? new Promise<null>(() => {}) : null);
+  const [n, setN] = signal(0);
+  let shown: ReturnType<typeof label> | undefined;
+  const opened = openWindow({ title: "Export" }, () => (shown = label({ text: () => `n ${n()}` })));
+  host.streams[0].part({ kind: "opened", window: 9, width: 300, height: 200 });
+  const win = await opened;
+  await tick();
+  setN(1);
+  void win.exportCanvas(shown!, { format: "svg" });
+  const sent = host.requests.filter((r) => r.to === "compositor").map((r) => r.method);
+  assert.deepEqual(sent, ["commit", "commit", "export_canvas"]);
+  assert.deepEqual(host.commits()[1].map((op) => (op.op === "set" ? op.props.text : undefined)), ["n 1"]);
+});
+
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {
   const host = fresh();
   const opened = openWindow({ title: "Counter", width: 300 }, () => {
