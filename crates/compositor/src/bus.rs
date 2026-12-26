@@ -160,6 +160,7 @@ pub fn connect_with(
                 tokio::spawn(ask_saved_windows(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_disk(calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
                 let woken = wake.clone();
@@ -1046,6 +1047,38 @@ async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
             }
         }
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    }
+}
+
+/// Where documents are kept on a device.
+const DATA: &str = "/data";
+
+/// Tell the frame loop when the disk documents are kept on becomes nearly full, and
+/// when it no longer is: looked at once a minute, on a device only.
+async fn follow_disk(calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    let data = std::path::Path::new(DATA);
+    if !data.join("etc").is_dir() {
+        return;
+    }
+    let mut low = false;
+    loop {
+        if let Some((total, free)) = crate::disk_space::space(data) {
+            let now = crate::disk_space::is_low(low, total, free);
+            if now != low {
+                low = now;
+                log::info!(
+                    "disk: {} MB of {} MB free; the notice is {}",
+                    free >> 20,
+                    total >> 20,
+                    if low { "shown" } else { "hidden" }
+                );
+                if calls.send(Call::DiskLow(low)).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }
 }
 
