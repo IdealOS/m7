@@ -4,7 +4,13 @@
 //! sync token gives only what changed (deletions too). An expired token means
 //! reading them all again, deleting documents for contacts Google no longer has.
 //! Where it got to is in `MailAccount.contacts` (`syncToken`, `count`, `synced`,
-//! `error`).
+//! `error`), with the fields that were read (`fields`): once maild reads more of
+//! them, it reads every contact again, as Google asks.
+//!
+//! **Photos**: a contact's `photoUrl` is where Google has its photo, and
+//! [`Contacts::fetch_photos`] fetches it, after a sync and apart from it, the
+//! safe way ([`crate::pictures`]), as `photo`. One whose address changes is
+//! fetched again.
 //!
 //! **From apps**, as with mail: an app edits a Contact and sets `pending: true`;
 //! maild writes it to Google and the document becomes Google's copy. A Contact
@@ -15,9 +21,11 @@
 //! no older copy to tell which side changed what). A change Google refuses gets `syncError` and stops being
 //! pending; editing it again tries again. With no network it waits.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use fetch::helper::Fetch;
 use protocol::db::{Doc, Query};
 use serde_json::{Map, Value, json};
 
@@ -33,10 +41,18 @@ pub const CONTACT: &str = "Contact";
 /// not overwritten at all).
 const OURS: &[&str] = &["pending", "deleted", "syncError"];
 
+/// The largest photo kept, in bytes. Google's addresses are of ones 100 pixels
+/// across, a few KB each.
+const MAX_PHOTO: usize = 128 * 1024;
+/// After this many photos in a row that can't be fetched now, the rest wait.
+const MAX_LATER: usize = 3;
+
 pub struct Contacts<D> {
     docs: D,
     people: Arc<dyn People>,
     clock: Box<dyn Fn() -> i64>,
+    /// Addresses with no photo to be had, not asked for again.
+    gone: RefCell<HashSet<String>>,
 }
 
 fn text<'a>(d: &'a Doc, key: &str) -> Option<&'a str> {
@@ -45,6 +61,17 @@ fn text<'a>(d: &'a Doc, key: &str) -> Option<&'a str> {
 
 fn is_true(d: &Doc, key: &str) -> bool {
     d.data.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+/// `data`, Google's copy of the contact in `old`, with the photo already
+/// fetched for it, if that's still its photo.
+fn with_photo(old: &Map<String, Value>, mut data: Map<String, Value>) -> Map<String, Value> {
+    if let Some(photo) = old.get("photo")
+        && old.get("photoUrl") == data.get("photoUrl")
+    {
+        data.insert("photo".into(), photo.clone());
+    }
+    data
 }
 
 /// What to tell the user about a contacts error.
@@ -61,7 +88,7 @@ fn plain(e: &Error) -> String {
 
 impl<D: Docs> Contacts<D> {
     pub fn new(docs: D, people: Arc<dyn People>) -> Contacts<D> {
-        Contacts { docs, people, clock: Box::new(now_ms) }
+        Contacts { docs, people, clock: Box::new(now_ms), gone: RefCell::default() }
     }
 
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + 'static) -> Contacts<D> {
@@ -94,12 +121,15 @@ impl<D: Docs> Contacts<D> {
         }
     }
 
-    /// The sync token kept in the account's document, if it has synced contacts.
+    /// The sync token kept in the account's document, if it has synced contacts
+    /// with the fields maild reads now (a token is only good for the same ones).
     async fn sync_token(&self) -> Result<Option<String>> {
         let q = Query { limit: Some(1), ..Query::all(crate::sync::ACCOUNT) };
         let account = self.docs.query(q).await?.into_iter().next();
         Ok(account.and_then(|a| {
-            a.data.get("contacts").and_then(|c| c.get("syncToken")).and_then(Value::as_str).map(str::to_owned)
+            let c = a.data.get("contacts")?;
+            let same = c.get("fields").and_then(Value::as_str) == Some(people::PERSON_FIELDS);
+            c.get("syncToken").filter(|_| same).and_then(Value::as_str).map(str::to_owned)
         }))
     }
 
@@ -109,7 +139,10 @@ impl<D: Docs> Contacts<D> {
         let result = self.sync_inner().await;
         let fields = match &result {
             Ok((token, count)) => {
-                json!({"contacts": {"syncToken": token, "count": count, "synced": (self.clock)(), "error": null}})
+                json!({"contacts": {
+                    "syncToken": token, "fields": people::PERSON_FIELDS, "count": count,
+                    "synced": (self.clock)(), "error": null,
+                }})
             }
             Err(e) => json!({"contacts": {"error": plain(e)}}),
         };
@@ -178,7 +211,7 @@ impl<D: Docs> Contacts<D> {
             Some(d) => {
                 let mut old = d.data.clone();
                 old.retain(|k, _| !OURS.contains(&k.as_str()));
-                let patch = replacing(&old, &data);
+                let patch = replacing(&old, &with_photo(&old, data));
                 if !patch.is_empty() {
                     self.docs.update(&d.id, patch).await?;
                 }
@@ -186,6 +219,61 @@ impl<D: Docs> Contacts<D> {
             }
             None => self.docs.create(CONTACT, data).await.map(|_| ()).map_err(Error::Docs),
         }
+    }
+
+    /// The contacts whose photo is still to be fetched: all, or only `id` if it's one.
+    async fn without_photo(&self, id: Option<&str>) -> Result<Vec<Doc>> {
+        let mut filter = Map::from_iter([
+            ("photoUrl".to_owned(), json!({"$exists": true})),
+            ("photo".to_owned(), json!({"$exists": false})),
+        ]);
+        if let Some(id) = id {
+            filter.insert("$id".into(), id.into());
+        }
+        let q = Query { filter, fields: vec!["photoUrl".into()], limit: Some(10_000), ..Query::all(CONTACT) };
+        Ok(self.docs.query(q).await?)
+    }
+
+    /// Fetch the photos not fetched yet with `fetch`. One that can't be had now
+    /// is asked for again next time.
+    pub async fn fetch_photos(&self, fetch: Arc<dyn Fetch + Send + Sync>) -> Result<()> {
+        let mut later = 0;
+        for d in self.without_photo(None).await? {
+            let Some(url) = text(&d, "photoUrl").map(str::to_owned) else { continue };
+            if self.gone.borrow().contains(&url) {
+                continue;
+            }
+            let (f, u) = (fetch.clone(), url.clone());
+            let got = tokio::task::spawn_blocking(move || webimage::fetch_up_to(f.as_ref(), &u, MAX_PHOTO))
+                .await
+                .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+            let why = match got {
+                webimage::Outcome::Got(bytes) => {
+                    later = 0;
+                    let hash = self.docs.put_blob(bytes).await?;
+                    // Google may have said meanwhile that it's another.
+                    let now = self.without_photo(Some(&d.id)).await?;
+                    if now.first().and_then(|n| text(n, "photoUrl")) == Some(url.as_str()) {
+                        let patch = Map::from_iter([("photo".to_owned(), json!({ "$blob": hash }))]);
+                        self.docs.update(&d.id, patch).await?;
+                    }
+                    continue;
+                }
+                webimage::Outcome::Later(why) => {
+                    log::info!("maild: couldn't fetch a contact's photo now: {why}");
+                    later += 1;
+                    if later == MAX_LATER {
+                        break;
+                    }
+                    continue;
+                }
+                webimage::Outcome::Gone(why) => why,
+                webimage::Outcome::TooBig(_) => "it's too big".into(),
+            };
+            log::info!("maild: a contact's photo can't be had: {why}");
+            self.gone.borrow_mut().insert(url);
+        }
+        Ok(())
     }
 
     /// Write what apps changed to Google. Unreachable Google stops it (the rest
@@ -245,7 +333,7 @@ impl<D: Docs> Contacts<D> {
         let data = people::contact_from(&saved)
             .ok_or_else(|| Error::Gmail(gmail::Error::Rejected("Google's answer had no contact".into())))?;
         // The document becomes Google's copy; `pending` and any old error go.
-        let patch = replacing(&d.data, &data);
+        let patch = replacing(&d.data, &with_photo(&d.data, data));
         if !patch.is_empty() {
             self.docs.update(&d.id, patch).await?;
         }
@@ -329,6 +417,114 @@ mod tests {
         assert!(docs(&c).await.iter().all(|d| text(d, "name") != Some("Priya Natarajan")));
         named(&c, "Ada").await;
         assert_ne!(account(&c).await["contacts"]["syncToken"].as_str().unwrap(), token);
+    }
+
+    /// Pretend photos: what's asked for, and whether the network is there.
+    #[derive(Default)]
+    struct Photos {
+        asked: std::sync::Mutex<Vec<String>>,
+        down: std::sync::atomic::AtomicBool,
+    }
+
+    impl Fetch for Photos {
+        fn fetch(&self, req: &fetch::Request) -> std::result::Result<fetch::Fetched, fetch::Error> {
+            if self.down.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(fetch::Error::Timeout);
+            }
+            self.asked.lock().unwrap().push(req.url.clone());
+            let side = match req.url.as_str() {
+                "https://photos.example/rosa" => 10,
+                "https://photos.example/rosa-2" => 20,
+                _ => return Ok(fetch::Fetched::Ok(fetch::Response { status: 404, ..Default::default() })),
+            };
+            Ok(fetch::Fetched::Ok(fetch::Response { status: 200, body: png(side), ..Default::default() }))
+        }
+    }
+
+    fn png(side: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, side, side);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.write_header().unwrap().write_image_data(&vec![90u8; (side * side) as usize]).unwrap();
+        out
+    }
+
+    #[tokio::test]
+    async fn photos_are_fetched_once_and_again_when_they_change() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let fake = Arc::new(Fake::new("you@example.com"));
+        let photo = |url: &str| json!([{"url": url}]);
+        let rosa = fake.add_contact(
+            json!({"names": [{"givenName": "Rosa"}], "photos": photo("https://photos.example/rosa")}),
+        );
+        fake.add_contact(
+            json!({"names": [{"givenName": "Gone"}], "photos": photo("https://photos.example/x")}),
+        );
+        fake.add_contact(json!({"names": [{"givenName": "Letter"}],
+            "photos": [{"url": "https://photos.example/letter", "default": true}]}));
+        let c = contacts(&fake);
+        with_account(&c).await;
+        let web = Arc::new(Photos::default());
+        let blob = |side| json!({"$blob": ::db::sha256::hex(&png(side))});
+        c.sync().await.unwrap();
+
+        // With no network they wait.
+        web.down.store(true, Relaxed);
+        c.fetch_photos(web.clone()).await.unwrap();
+        assert!(!named(&c, "Rosa").await.data.contains_key("photo"));
+        web.down.store(false, Relaxed);
+        for _ in 0..2 {
+            c.fetch_photos(web.clone()).await.unwrap();
+        }
+        assert_eq!(named(&c, "Rosa").await.data["photo"], blob(10));
+        assert!(!named(&c, "Gone").await.data.contains_key("photo"));
+        let mut asked = std::mem::take(&mut *web.asked.lock().unwrap());
+        asked.sort();
+        assert_eq!(
+            asked,
+            ["https://photos.example/rosa", "https://photos.example/x"],
+            "each once, no letters"
+        );
+
+        // Edits, at Google or here, keep it.
+        fake.edit_contact(&rosa, |p| p["organizations"] = json!([{"name": "Tram 28"}]));
+        c.sync().await.unwrap();
+        let d = named(&c, "Rosa").await;
+        assert_eq!((&d.data["organization"], &d.data["photo"]), (&json!("Tram 28"), &blob(10)));
+        edit(&c, &d, json!({"title": "Driver", "pending": true})).await;
+        c.push().await.unwrap();
+        let d = named(&c, "Rosa").await;
+        assert_eq!((&d.data["title"], &d.data["photo"]), (&json!("Driver"), &blob(10)));
+        assert!(!d.data.contains_key("pending"));
+        c.fetch_photos(web.clone()).await.unwrap();
+        assert!(web.asked.lock().unwrap().is_empty());
+
+        // Another photo, then none.
+        fake.edit_contact(&rosa, |p| p["photos"] = photo("https://photos.example/rosa-2"));
+        c.sync().await.unwrap();
+        c.fetch_photos(web.clone()).await.unwrap();
+        assert_eq!(named(&c, "Rosa").await.data["photo"], blob(20));
+        fake.edit_contact(&rosa, |p| p["photos"] = json!([]));
+        c.sync().await.unwrap();
+        assert!(!named(&c, "Rosa").await.data.contains_key("photo"));
+    }
+
+    #[tokio::test]
+    async fn contacts_read_with_other_fields_are_all_read_again() {
+        let fake = Arc::new(Fake::sample());
+        let c = contacts(&fake);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        let q = Query { limit: Some(1), ..Query::all(crate::sync::ACCOUNT) };
+        let account = c.docs.query(q).await.unwrap().remove(0);
+        // As a maild that read no photos left it.
+        edit(&c, &account, json!({"contacts": {"fields": null}})).await;
+        assert_eq!(c.sync_token().await.unwrap(), None);
+        let sam = named(&c, "Sam Okafor").await;
+        edit(&c, &sam, json!({"title": "Stale"})).await;
+        c.sync().await.unwrap();
+        assert_ne!(named(&c, "Sam Okafor").await.data.get("title"), Some(&json!("Stale")));
+        assert!(c.sync_token().await.unwrap().is_some());
     }
 
     #[tokio::test]
