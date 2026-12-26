@@ -16,10 +16,7 @@ all-features = true
 # Known today, each with where it's tracked. Take a line out when the dependency is
 # upgraded: an entry that no longer matches anything is reported.
 ignore = [
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek's AVX-512 backend; the Pi and Apple Silicon have none. Upgrade tracked in #1459" },
-    { id = "RUSTSEC-2026-0649", reason = "serde_json RawValue from a map, which nothing here uses. Upgrade tracked in #1459" },
-    { id = "RUSTSEC-2026-0650", reason = "serde_json: deeply nested untrusted JSON can overflow the stack. Upgrade tracked in #1459" },
-    { id = "RUSTSEC-2026-0659", reason = "serde_json: a non-UTF-8 error message. Upgrade tracked in #1459" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1's AVX-512 backend, which needs a nightly compiler and an x86 CPU with AVX-512; the fix is 5.1, with ed25519-dalek 3. Tracked in #1459" },
     { id = "RUSTSEC-2026-0709", reason = "rquickjs-sys before 0.15 vendors a QuickJS with use-after-free bugs. Upgrade tracked in #1459" },
 ]
 # A yanked version still builds from the lock file; it's a reason to update, not to stop.
