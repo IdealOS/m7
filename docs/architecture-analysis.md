@@ -406,7 +406,32 @@ On the Pi for this round: an exclusive lease for about 15 minutes; the Gallery o
 
 ## Security
 
-Left out of this public copy: the list of open security issues. It is in the live version linked at the top.
+Apps are confined well. The exposure is on the other side of the bus: every system service runs as root with all capabilities, including the web engine, and any root process may do anything on the bus. Data on the card is not encrypted, and nothing that runs is signed.
+
+### What is already strong
+
+- Each app runs as its own Unix user, in its own mount and network namespace, under Landlock and seccomp, with no capabilities. Seen on the Pi: app-host processes show seccomp filter mode, no-new-privileges and an empty capability set.
+- Apps cannot reach the bus socket at all. session hands each one a connection that already carries its identity.
+- Untrusted input is parsed in sandboxed helpers under another user with no network and nowhere to write: mail HTML, feeds, PDFs, wiki archives, imported files, SSH, OCR and speech.
+- The broker bounds every queue, and the router and the HTML renderer are fuzzed.
+- The password vault is locked by a passphrase, and backups are encrypted with a recovery code.
+
+### Issues to look into, by risk
+
+| # | Issue | Evidence | Direction |
+| --- | --- | --- | --- |
+| 1 | **The web engine runs as root with no sandbox.** Servo runs arbitrary JavaScript from the internet with its JIT on. A bug in it is root on the device, with the database, secrets and bus. | browser-host on the Pi: uid 0, full capabilities, no seccomp. Servo is pinned at 0.9.0 with `js_jit`. | Run it as its own user with Landlock and seccomp, a GPU device and network as its only reach, and a bus connection that carries a service identity limited to `web`. Highest priority in this list. |
+| 2 | **All 30 services are root, and root may do anything on the bus.** A flaw in any one network-facing or media-parsing service is a flaw in all of them. | `policy.rs`: “System services and tools may do anything.” videod and audiod parse media containers as root; maild, feedd, sociald, jellyfind and weatherd talk to the internet as root. | A Unix user per service, started by session as it already does for apps. Then a per-service bus policy: which services each may call. Start with videod, audiod, maild and computersd. |
+| 3 | **Data at rest is not encrypted.** Anyone who takes the SD card reads all mail, documents and the secrets store, whose key sits in a file beside it. | `/data` is plain ext4. `/data/secrets/key` is 32 bytes next to `secrets.db`. | Encrypt `/data` (dm-crypt or fscrypt; ChaCha20-based Adiantum suits a CPU without AES). The key has to come from a passphrase at start-up, since the Pi 4 has no secure element. That is a product decision: a passphrase on every boot, or accept the risk for a desk machine. |
+| 4 | **A network service listens on all interfaces.** computersd accepts connections on TCP 7381 from any address once it is on. | `netstat` on the Pi: `0.0.0.0:7381`. Its doc says “on the home network”. | I did not review its handshake. It deserves a focused review and fuzzing, since it can inject mouse and keyboard input. Bind it to the local subnet, and run it unprivileged with only the right to send input. |
+| 5 | **Nothing is signed.** Apps install with whatever permissions their manifest lists, granted without a prompt for bundled apps. System updates are copied over SSH and checked only against the sender’s own hash. | `install.rs` grants `manifest.permissions`; `tools/update-pi` compares SHA-256. No signature checks outside backups and remote files. | Fine while every image is a dev image. Before anyone else runs it: signed app bundles with a prompt for what they ask, signed system images, and the Pi 4’s signed boot. Blocks the app store. |
+| 6 | **Every image is a dev image.** A root shell runs on the console with no login, root has an empty password, SSH allows root with the dev key, and programs in the writable `/opt/idealos` overlay replace the image’s own. | `session.conf`, `/etc/shadow` on the Pi, `dev-exec`, `post-build.sh` (“A release defconfig will drop this marker”). | Define the release configuration now, even if unused: no console shell, no dev key, no overlay, no `/data/session.conf` override. Dropbear should refuse the empty password by default, but that is worth confirming. |
+| 7 | **No dependency auditing in CI.** | No `cargo audit`, `cargo deny` or Dependabot in `.github`. The workspace pulls in Servo, Wasmtime, swc and wgpu. | Add `cargo deny` (advisories and licences) to CI and a weekly advisory run. |
+| 8 | **`db`, `secrets`, `perm` and `compositor` are open to every app.** Each checks callers itself. | `OPEN_SERVICES` in `protocol/src/perm.rs`. | These four are the trusted core, so their request handling is where a confined app would attack. `db` filters by grant in SQL, which is a good design. The compositor’s request handler (467 lines in one function) and `secrets` deserve the same fuzzing the router has. |
+| 9 | **Kernel settings left at permissive defaults.** | `protected_symlinks=0`, `protected_hardlinks=0`, `kptr_restrict=0`, `dmesg_restrict=0`; no module signing. | One sysctl file (see Linux changes). Cheap. |
+| 10 | **The SQL the language model writes runs against real data.** | `db/src/sql.rs` | Already handled with care: an authorizer allows only named views, one statement, read-only, with a time limit. Listed so it keeps its tests as views are added. |
+
+Issues 1 and 2 are one project: give services identities the way apps have them. It reuses the sandbox crate and session’s existing code for starting apps, and it turns the bus from “apps are checked, services are trusted” into least privilege for everything.
 
 ## Further suggestions
 
@@ -520,7 +545,16 @@ These are 90 more ideas beyond the ranked items above, kept short. None has been
 
 ### Security
 
-Left out of this public copy: the list of open security issues. It is in the live version linked at the top.
+86. A firewall. The image has no nftables or iptables, so every listening port is open to the whole network. **checked**
+87. Build the image’s C code with full RELRO, PIE and stack protection. The defconfig sets none explicitly. **checked** (not set; defaults not confirmed)
+88. A policy for new USB devices: a new keyboard is accepted silently, which is how a malicious USB stick types commands. **checked** (no such policy found)
+89. A mark only the system can draw on permission prompts, so an app cannot imitate one. **idea**
+90. Wipe secrets from memory after use in secretsd and passwordsd, and turn off core dumps for them. **idea**
+91. Permissions for reading the clipboard, taking screenshots and injecting input, each asked per app. Review which exist. **idea**
+92. In the Web app: HTTPS-only mode, a tracker blocklist, and storage kept apart per site. **idea**
+93. Track CVEs for the image’s packages with Buildroot’s `pkg-stats`, and for the kernel on a schedule. **idea**
+94. Start SSH with password login explicitly off, and off altogether in a release image. **checked** (dropbear runs with `-R` only; root’s password is empty)
+95. Limit attempts and add a delay on computersd’s port. **idea**
 
 ### The ideas, checked against the code
 
