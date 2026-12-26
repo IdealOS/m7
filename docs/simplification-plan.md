@@ -28,6 +28,8 @@ The plan has 14 items in five stages. Nothing here has been started. Each item s
 
 The rank is the order I would do them in. Stage 1 is small and fixes failures I measured, so it goes first even though it removes little complexity. Stages 2 and 3 are where most of the complexity goes away.
 
+**Baseline hardware (decided by Josh on 2026-12-26): the 2 GB Pi 4 with a 16 GB SD card.** Every item is judged on that machine. Three things follow. Item 2 (memory and disk rules) matters more, because the data partition on a 16 GB card is 11.6 GB and is 94% full today. Item 14 (fewer services running all the time) is worth more at 2 GB than I first weighed it. And nothing in the plan may depend on an 8 GB board or a USB SSD. The README and feature list still name 8 GB and should be corrected as part of item 4’s documentation step.
+
 ## How I ranked, and rules for the work
 
 **Simpler** means fewer places to look to understand one behaviour, fewer special cases, and less code repeated between services. **More reliable** means a failure I measured or found in the logs stops happening, or a class of failure gets a test.

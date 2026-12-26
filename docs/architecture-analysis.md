@@ -600,7 +600,7 @@ I searched the code for each item above that was marked “idea”. A search tha
 
 ### Decisions that are Josh’s
 
-- [ ] Is the 2 GB board the reference machine, or should the work target an 8 GB board as the docs say? Several recommendations (zram size, starting services on demand, splitting email bodies) matter much more at 2 GB.
+- [x] **Decided by Josh on 2026-12-26: the baseline hardware is the 2 GB Pi 4 with a 16 GB SD card.** So memory and disk decisions are made against 2 GB and a 16 GB card, the README and feature list should stop naming 8 GB, and an 8 GB board or a USB SSD is an optional extra, not something the system may rely on.
 - [ ] Is a USB 3 SSD for `/data` acceptable hardware for the reference machine?
 - [ ] Would a passphrase at every start be acceptable in exchange for an encrypted `/data`?
 - [ ] May the leftover test folders on the Pi’s `/data` (about 4.2 GB) be deleted?
