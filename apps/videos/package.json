@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.videos",
     "name": "Videos",
+    "category": "Media",
     "autostart": false,
     "opens": ["Video"],
     "permissions": [

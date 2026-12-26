@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.music",
     "name": "Music",
+    "category": "Media",
     "autostart": false,
     "permissions": [
       { "type": "Track", "access": ["read", "write"] },
