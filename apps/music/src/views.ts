@@ -17,6 +17,7 @@ import {
   menu,
   nextSort,
   onCleanup,
+  rect,
   signal,
   slider,
   split,
@@ -30,6 +31,7 @@ import {
   type Sort,
   type UiNode,
 } from "@idealos/sdk";
+import type { Shelving } from "./browse.ts";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
 import { coverColor, initials, queueFrom, queuePlaces, sortBy, type Album, type Shelf, type Track } from "./library.ts";
@@ -47,6 +49,8 @@ const TRACK_ROW = 30;
 const PLAY = "Play";
 const PLAY_NEXT = "Play next";
 const ADD = "Add to Up Next";
+/** The column browser's rows, closer still. */
+const BROWSE_ROW = 24;
 /** An action in a track's ⋯ menu: what it says, and what it does. */
 type RowAction = [string, () => void];
 const MOVE_UP = "Move up";
@@ -278,6 +282,9 @@ interface TableOptions {
   /** Rows can be dragged to new places, while the table is in its own order
    * (a playlist's); the first column, #, shows each one's place. */
   onReorder?: (from: number, to: number) => void;
+  /** What of the library it shows: when this changes, other songs are in the
+   * rows, so none is selected any more, and it goes back to the top. */
+  of?: () => string;
 }
 
 /** A row of a song table: a track, and where it is in the table's own order. */
@@ -343,8 +350,23 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
     }
     if (o === PLAY_NEXT || o === ADD) p.enqueue(ids, o === PLAY_NEXT);
   };
+  const control = listControl();
+  const of = opts.of;
+  if (of) {
+    let whose = untrack(of);
+    effect(() => {
+      const now = of();
+      if (now === whose) return;
+      whose = now;
+      untrack(() => {
+        setSelected([]);
+        control.scrollTo(0);
+      });
+    });
+  }
   const node = table(
     {
+      control,
       count: () => shown().length,
       rowHeight: TRACK_ROW,
       grow: 1,
@@ -492,9 +514,88 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
   );
 }
 
-/** Every song, as a list made as it scrolls into view. */
-export function songList(p: Player, c: Collection, songs: () => Track[]): UiNode {
-  return trackTable(p, c, songs, { view: () => "songs", artist: (t) => t.artist, album: true });
+/** Songs, as a table made as it scrolls into view; `of` says which of the
+ * library's they are (see `TableOptions.of`). */
+export function songList(p: Player, c: Collection, songs: () => Track[], of?: () => string): UiNode {
+  return trackTable(p, c, songs, { view: () => "songs", artist: (t) => t.artist, album: true, of });
+}
+
+/** A column of the column browser: what it's of, and what's in it. */
+export interface BrowseColumn {
+  one: string;
+  many: string;
+  column: () => Shelving;
+  /** One of its names was picked, or null for All. */
+  pick: (name: string | null) => void;
+}
+
+export interface SongsProps {
+  songs: () => Track[];
+  /** Whether the column browser is over the songs. */
+  browsing: () => boolean;
+  /** Its columns, each narrowing the next; the last one's tracks are shown. */
+  columns: readonly BrowseColumn[];
+  /** Its share of the height, and what dragging the divider makes it. */
+  ratio: () => number;
+  setRatio: (r: number) => void;
+}
+
+/** Every song, with the column browser over them if the listener wants that. */
+export function songsPage(p: Player, c: Collection, props: SongsProps): UiNode {
+  const { columns } = props;
+  const last = columns[columns.length - 1];
+  const picked = () => columns.map(({ column }) => column().names[column().at] ?? "").join("\n");
+  return each(
+    () => [props.browsing()],
+    String,
+    (browsing) =>
+      browsing()
+        ? split(
+            { ratio: props.ratio, vertical: true, grow: 1, onChange: props.setRatio },
+            hstack({ grow: 1, align: "stretch", class: "border-top" }, ...columns.flatMap((col, i) => [...(i > 0 ? [rect({ w: 1, class: "browse-divider" })] : []), browseColumn(col)])),
+            songList(p, c, () => last.column().tracks, picked),
+          )
+        : songList(p, c, props.songs),
+    { grow: 1 },
+  );
+}
+
+/** One column of the browser: its title, All, then its names. */
+function browseColumn({ one, many, column, pick }: BrowseColumn): UiNode {
+  const names = memo(() => column().names, (a, b) => a.length === b.length && a.every((n, i) => n === b[i]));
+  const control = listControl();
+  // With other names in it, what's picked (or All) is put in view.
+  effect(() => {
+    names();
+    untrack(() => control.scrollTo(column().at + 1));
+  });
+  return vstack(
+    { grow: 1, w: 0, min_w: 0 },
+    hstack({ padding: [4, 10], class: "browse-title" }, label({ text: one, size: 13, weight: "bold" })),
+    virtualList(
+      {
+        count: () => names().length + 1,
+        rowHeight: BROWSE_ROW,
+        grow: 1,
+        control,
+        selectable: "single",
+        selected: () => [column().at + 1],
+        onSelectionChange: (rows) => {
+          if (rows[0] !== undefined) pick(rows[0] === 0 ? null : (names()[rows[0] - 1] ?? null));
+        },
+      },
+      (i) =>
+        hstack(
+          { align: "center", padding: [0, 10] },
+          label({
+            text: () => (i === 0 ? `All (${countText(names().length, one, many)})` : (names()[i - 1] ?? "")),
+            size: 13,
+            truncate: true,
+            grow: 1,
+          }),
+        ),
+    ),
+  );
 }
 
 /** A playlist's heading: its name, what it holds, and what can be done with it. */

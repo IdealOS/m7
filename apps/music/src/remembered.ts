@@ -1,6 +1,7 @@
 // What Music remembers between runs, as the values of Setting documents: the
-// song tables' column widths, how each kind of table is sorted, and where the
-// bar with what's playing goes. This is the checking and trimming of those values, apart from the database so it can
+// song tables' column widths, how each kind of table is sorted, where the
+// bar with what's playing goes, and whether songs have the column browser. This
+// is the checking and trimming of those values, apart from the database so it can
 // be tested on its own; the SDK's `stored` reads and writes them.
 
 import type { Sort } from "@idealos/sdk";
@@ -9,6 +10,7 @@ import type { Sort } from "@idealos/sdk";
 export const COLUMNS_KEY = "music.columns";
 export const SORTS_KEY = "music.sorts";
 export const PLAYER_KEY = "music.player";
+export const BROWSER_KEY = "music.browser";
 
 /** The narrowest and widest a remembered column can be. */
 const MIN_WIDTH = 24;
@@ -45,6 +47,9 @@ export type PlayerPlace = "top" | "bottom";
 
 /** Where the bar goes, from a stored value: along the bottom unless it says the top. */
 export const playerFrom = (v: unknown): PlayerPlace => (v === "top" ? "top" : "bottom");
+
+/** Whether songs have the column browser over them, from a stored value: not unless it says so. */
+export const browserFrom = (v: unknown): boolean => v === true;
 
 /** `sorts` with `view` sorted by `sort` now: none, or the table's own order
  * (`order`, ascending), forgets it. The latest goes last, and only the

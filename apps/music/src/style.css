@@ -14,3 +14,7 @@
 
 .album-title { font-size: 26px; font-weight: bold; }
 .err { color: var(--danger); }
+
+/* The column browser: a column's title, and the line between columns. */
+.browse-title { background: var(--header); }
+.browse-divider { background: var(--control-border); }
