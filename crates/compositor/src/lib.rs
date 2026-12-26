@@ -35,6 +35,7 @@ pub mod damage;
 pub mod decode;
 pub mod demo;
 pub mod desktop;
+pub mod disk_space;
 pub mod draw;
 pub mod export;
 pub mod follow;

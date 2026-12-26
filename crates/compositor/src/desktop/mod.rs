@@ -326,6 +326,8 @@ pub enum Call {
     Audio(Option<Box<protocol::audio::AudioStatus>>),
     /// Whether backups need looking at, as backupd says.
     BackupProblem(bool),
+    /// Whether the disk documents are kept on is nearly full ([`crate::disk_space`]).
+    DiskLow(bool),
 }
 
 /// An open `inspect_highlight` request: its bus id, and the node it boxes.
@@ -1112,6 +1114,8 @@ pub struct Desktop {
     audio: Option<Box<protocol::audio::AudioStatus>>,
     /// Whether the top bar says backups need looking at.
     backup_problem: bool,
+    /// The disk documents are kept on is nearly full.
+    disk_low: bool,
     /// The volume Mute took away, for the next Mute to give back.
     muted_from: Option<f64>,
     outbox: Vec<Out>,
@@ -1392,6 +1396,7 @@ impl Desktop {
             next_token: 1,
             audio: None,
             backup_problem: false,
+            disk_low: false,
             muted_from: None,
             outbox: Vec::new(),
             shots: Vec::new(),
@@ -1726,6 +1731,7 @@ impl Desktop {
         // install puts the media control back as it started: hidden.
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
         shell::set_backup_notice(&mut self.scene, self.backup_problem);
+        shell::set_disk_notice(&mut self.scene, self.disk_low);
         self.show_prompt();
     }
 

@@ -218,6 +218,10 @@ impl Desktop {
                     let url = json!({"url": "settings:backup"});
                     self.request(None, "session", protocol::session::method::OPEN_URL, url);
                 }
+                shell::Action::Storage => {
+                    let url = json!({"url": "settings:storage"});
+                    self.request(None, "session", protocol::session::method::OPEN_URL, url);
+                }
                 shell::Action::Restore(frame) => self.restore(frame),
                 shell::Action::Media(media::Action::Open) => self.open_app(media::MUSIC_APP),
                 shell::Action::Media(action) => {
