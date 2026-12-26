@@ -123,14 +123,25 @@ fn email(rng: &mut Rng, i: usize, contacts: &[String]) -> Map<String, Value> {
 }
 
 #[derive(Default)]
-struct Samples(Vec<Duration>);
+struct Samples(Vec<Duration>, Option<(Duration, db::spent::Spent)>);
 
 impl Samples {
     fn time<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        db::spent::take();
         let start = Instant::now();
         let out = f();
-        self.0.push(start.elapsed());
+        let took = start.elapsed();
+        self.0.push(took);
+        if self.1.as_ref().is_none_or(|(slowest, _)| took > *slowest) {
+            self.1 = Some((took, db::spent::take()));
+        }
         out
+    }
+
+    /// Where the slowest one's time went, if it was slow enough to notice.
+    fn slowest(&self, name: &str) -> Option<String> {
+        let (took, spent) = self.1.as_ref().filter(|(took, _)| *took > SLOW)?;
+        Some(format!("Slowest \"{name}\": {} [{spent}]", ms(*took)))
     }
 
     fn pct(&self, p: f64) -> Duration {
@@ -383,6 +394,15 @@ fn run(c: &Config) -> Result<Report> {
     ));
 
     out.push(live_note);
+    // Where the slowest write of each kind went (#1433).
+    for (samples, name) in [
+        (&creates, "Create"),
+        (&updates, "Update"),
+        (&paced, "Update, 20 a second"),
+        (&undos, "Undo an update"),
+    ] {
+        out.extend(samples.slowest(name));
+    }
     out.push(format!("Refreshing query statistics after the load (PRAGMA optimize) took {}.", ms(optimized)));
     // Consistency.
     let mut differ = 0;

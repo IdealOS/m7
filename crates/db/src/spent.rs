@@ -76,7 +76,7 @@ fn shortened(sql: &str) -> String {
 
 impl fmt::Display for Spent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = |d: Duration| format!("{:.2} s", d.as_secs_f64());
+        let s = |d: Duration| format!("{:.0} ms", d.as_secs_f64() * 1000.0);
         write!(f, "{} statements {}, of that commits {}", self.statements, s(self.total), s(self.commits))?;
         if let Some((took, sql)) = &self.slowest {
             write!(f, "; slowest {}: {sql}", s(*took))?;
@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(spent.slowest, Some((ms(40), "INSERT INTO docs (id, data) VALUES (?1, ?2)".into())));
         assert_eq!(
             spent.to_string(),
-            "5 statements 2.16 s, of that commits 2.10 s; slowest 0.04 s: INSERT INTO docs (id, data) VALUES (?1, ?2)"
+            "5 statements 2161 ms, of that commits 2105 ms; slowest 40 ms: INSERT INTO docs (id, data) VALUES (?1, ?2)"
         );
         let long = format!("SELECT {}", "x, ".repeat(100));
         spent.add(&long, ms(50));
