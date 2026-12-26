@@ -1,2 +1,5 @@
 /* The table. */
 .felt { background: linear-gradient(160deg, #2f7a4f, #1d5536); }
+
+/* Round the cards under the pointer: a soft light behind them. */
+.hovered { box-shadow: 0 0 16px 4px #ffe08299; }

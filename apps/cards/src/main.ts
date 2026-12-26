@@ -3,7 +3,8 @@
 // so the compositor decodes and uploads each picture once however many cards
 // show it. Click a card to pick it up (with the cards on it), then click where
 // it goes, or drag it there; click a picked-up card again to send it where it
-// best goes. The keys
+// best goes. The card under the pointer lights up if a click would do
+// something with it (hover.ts). The keys
 // do the same: the arrows move a cursor, Space or Enter is a click where it is,
 // Escape puts cards back (cursor.ts); D deals, and it, undo and the rest are actions. The game
 // in progress and each game's statistics are kept in the database (store.ts).
@@ -22,6 +23,7 @@ import {
   image,
   label,
   layers,
+  memo,
   openWindow,
   rect,
   scroll,
@@ -34,11 +36,13 @@ import {
 import { BACK_FILE, faceFile } from "./cards.ts";
 import { keyAction } from "./cursor.ts";
 import { GAMES } from "./games.ts";
+import { boxOf, type Hovered, lit } from "./hover.ts";
 import { CONTROLS, guide } from "./howto.ts";
 import { layout, type CardSpot } from "./layout.ts";
 import { newGameDialog } from "./newgame.ts";
 import { type Frame, frames } from "./playback.ts";
 import { type Stats, winRate } from "./stats.ts";
+import { find } from "./session.ts";
 import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
 
@@ -53,6 +57,7 @@ const { session, dispatch, stats, problem } = await openStore();
 const [area, setArea] = signal({ width: 1080, height: 620 - BAR });
 const [showStats, setShowStats] = signal(false);
 const [showHelp, setShowHelp] = signal(false);
+const [hovered, setHovered] = signal<Hovered | null>(null);
 
 /** How a game and variant are named in the statistics: "Klondike, Draw three". */
 function title(s: Stats): string {
@@ -111,11 +116,11 @@ let actions: () => AppAction[] = () => [];
 const MENU = ["new-document", "cards.restart", "cards.help"].map((action) => ({ action }));
 
 const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, style, width: 1080, height: 620, menu: MENU, actions: () => actions() }, () => {
-  const table = () => {
+  const table = memo(() => {
     const s = session();
     const f = shown();
     return layout(f.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, f.moved, s.rules.rows, s.cursor);
-  };
+  });
   // Keys come here from the table, or from the toolbar when a key isn't one its
   // focused control uses (the arrows past a button, say).
   const onKey = (e: KeyEvent) => {
@@ -191,7 +196,19 @@ const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, s
       },
       dropTarget: () => String(spot().pile),
       onClick: () => dispatch({ type: "card", id: spot().card.id }),
-      onDragDrop: (to) => dispatch({ type: "drag", id: spot().card.id, to: to === null ? null : Number(to) }),
+      // Going from one card to the next, this one's left as that one's come onto, in either order.
+      onHover: (over) => {
+        const { card, pile } = spot();
+        if (over) setHovered({ id: card.id, pile });
+        else if (untrack(hovered)?.id === card.id) setHovered(null);
+      },
+      onDragDrop: (to) => {
+        const { id } = spot().card;
+        dispatch({ type: "drag", id, to: to === null ? null : Number(to) });
+        // The pointer's still on it, in the pile it's in now.
+        const at = find(untrack(session).state, id);
+        if (at && untrack(hovered)?.id === id) setHovered({ id, pile: at.pile });
+      },
     });
 
   const cards = layers(
@@ -201,6 +218,33 @@ const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, s
     },
     (c) => c.card.id,
     card,
+  );
+
+  // Around the cards the pointer is on, just outside them: pictures are drawn
+  // over shapes, so a card would hide anything inside its edges. A new one for each card, so it comes up
+  // in place rather than sliding from the last; and it's in their pile's drag
+  // group, so it goes along when they're dragged, and slides back as they do.
+  const glow = layers(
+    () => {
+      const at = playing() ? null : lit(session(), hovered());
+      const box = at && boxOf(table(), at, table().line);
+      return at && box ? [{ ...at, ...box }] : [];
+    },
+    (g) => `${g.pile}:${g.index}`,
+    (g) =>
+      rect({
+        class: "hovered",
+        x: () => g().x,
+        y: () => g().y,
+        w: () => g().w,
+        h: () => g().h,
+        radius: () => Math.round(table().w * 0.08),
+        color: "#00000000",
+        border_color: "#fff3c4",
+        border_width: () => table().line,
+        transition: { x: [SLIDE, "ease-out"], y: [SLIDE, "ease-out"] },
+        drag: () => ({ group: String(g().pile), rank: g().index }),
+      }),
   );
 
   // Around the picked-up cards; it hears no clicks, so they reach the cards.
@@ -307,7 +351,7 @@ const win = await openWindow({ title: () => `Cards - ${session().rules.name}`, s
     bar,
     // Its green is its own background, so it always fills the window, even while
     // that's being resized. A Tab stop, so the keyboard can get back to the table from the toolbar.
-    group({ grow: 1, clip: true, onKey, focusable: true, class: "felt" }, slots, cards, highlight, cursor),
+    group({ grow: 1, clip: true, onKey, focusable: true, class: "felt" }, slots, cards, glow, highlight, cursor),
     done,
     statsDialog,
     helpDialog,
