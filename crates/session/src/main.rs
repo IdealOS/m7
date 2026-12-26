@@ -67,6 +67,7 @@ macro_rules! say {
 mod about;
 mod applog;
 mod bus;
+mod killorder;
 mod log;
 mod open;
 mod windows;
@@ -764,6 +765,7 @@ impl Service {
         match spawn_noted(logs, app, || cmd.spawn()) {
             Ok(child) => {
                 say!("started {} (pid {})", self.spec.name, child.id());
+                killorder::apply(child.id(), killorder::score(&self.spec.name, &self.spec.bus));
                 self.child = Some(child);
                 self.started = Instant::now();
                 if new_link.is_some() {
@@ -970,6 +972,8 @@ fn main() {
         say!("{path}: {e}");
         std::process::exit(1);
     });
+    // When memory runs out, session goes last (see killorder).
+    killorder::apply(std::process::id(), killorder::SESSION);
     let specs = config.services;
     let device = (started_by_init() && std::path::Path::new("/data").is_dir()).then(|| WINDOWS_FILE.into());
     let mut keeper = windows::Keeper::load(config.windows.or(device));
