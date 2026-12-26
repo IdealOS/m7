@@ -2330,6 +2330,17 @@ export function each<T>(
   return keyed(vstack(props), items, key, render);
 }
 
+/** A row with a child for each item, as {@link each} keeps them: tags, say, or
+ * with `wrap: true` as many lines of them as they need. */
+export function eachInRow<T>(
+  items: () => T[],
+  key: (item: T) => string,
+  render: (item: () => T) => UiNode,
+  props: StackProps = {},
+): UiNode {
+  return keyed(hstack(props), items, key, render);
+}
+
 /** A group with a child for each item, as {@link each} keeps them, drawn in the
  * items' order: a later item's node is on top. Moving an item later in the list
  * raises its node, which keeps its id, props and any transition under way (a

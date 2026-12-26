@@ -19,15 +19,16 @@ import {
   TextField,
 } from "react-aria-components";
 import type { Selection } from "react-aria-components";
-import { FORMATS, formatOf } from "../../../apps/editor/src/library.ts";
+import { formatOf } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
+import { findNotes, noteFormats, noteSnippet, noteTagLine, noteTitle } from "../../../apps/notes/src/notes.ts";
+import type { NoteField } from "../../../apps/notes/src/notes.ts";
 import { since } from "./hooks.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import { NoteTags } from "./NoteTags.tsx";
 import type { NoteText } from "./noteText.ts";
-import { findNotes, noteSnippet, noteTitle } from "./noteStore.ts";
-import type { NoteField, NoteStore, NotesState } from "./noteStore.ts";
+import type { NoteStore, NotesState } from "./noteStore.ts";
 
 interface Props extends NotesState {
   selected: string | null;
@@ -110,13 +111,7 @@ export function Notes(p: Props) {
                   <span className="note-about">
                     <span>{since(d.updated, p.now)}</span> {noteSnippet(d) || "No text"}
                   </span>
-                  {tagsOf(d).length > 0 && (
-                    <span className="note-about note-row-tags">
-                      {tagsOf(d)
-                        .map((t) => `#${t}`)
-                        .join(" ")}
-                    </span>
-                  )}
+                  {tagsOf(d).length > 0 && <span className="note-about note-row-tags">{noteTagLine(d)}</span>}
                 </GridListItem>
               )}
             </GridList>
@@ -189,7 +184,7 @@ interface FormatProps {
 
 /** What a note is written in: Markdown or plain text, or what it is already. */
 function FormatChoice({ format, onFormat }: FormatProps) {
-  const formats = FORMATS.filter(([id]) => id === "markdown" || id === "plain" || id === format);
+  const formats = noteFormats(format);
   return (
     <Select
       aria-label="Format"

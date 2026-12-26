@@ -210,6 +210,9 @@ destroyed with their effects.
 each(books, (b) => b.id, (book) => label({ text: () => book().title }), { gap: 4 })
 ```
 
+`eachInRow` is the same across a row (tags; with `wrap: true`, on as many lines
+as they need).
+
 `each` makes nodes for every item. For long lists, hundreds of rows or more,
 use `virtualList`, which makes nodes only for the rows on screen:
 

@@ -3,18 +3,14 @@
 // tells of an older state than the one before it.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { tagsOf } from "../../../apps/editor/src/tags.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
+import { changedTags, newNote, NOTE, noteField } from "../../../apps/notes/src/notes.ts";
+import type { NoteField } from "../../../apps/notes/src/notes.ts";
 import type { Backend, Patch } from "./backend.ts";
 import { errorText } from "./hooks.ts";
 import { noteText } from "./noteText.ts";
 import type { NoteText } from "./noteText.ts";
 import type { Doc } from "./sdk-types.ts";
-
-export const NOTE = "TextDocument";
-
-/** The parts of a note that are edited as text. */
-export type NoteField = "title" | "body";
 
 export interface NotesState {
   /** False on an iPhone, which has to-dos only for now. */
@@ -41,29 +37,8 @@ export interface NoteStore {
   clearError(): void;
 }
 
-export const noteField = (d: Doc, field: NoteField): string => {
-  const text = d.data[field];
-  return typeof text === "string" ? text : "";
-};
-
-export const noteTitle = (d: Doc): string => noteField(d, "title").trim() || "Untitled";
-
-/** The start of the body, on one line. */
-export const noteSnippet = (d: Doc): string => noteField(d, "body").slice(0, 300).replace(/\s+/g, " ").trim();
-
 const newestFirst = (docs: readonly Doc[]) =>
   [...docs].sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-
-/** The notes with every word of `query` in the title, body or tags, in any case. */
-export function findNotes(notes: readonly Doc[], query: string): readonly Doc[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return notes;
-  return notes.filter((d) => {
-    const tags = tagsOf(d).map((t) => `#${t}`);
-    const text = [noteField(d, "title"), noteField(d, "body"), ...tags].join("\n").toLowerCase();
-    return words.every((w) => text.includes(w));
-  });
-}
 
 export function noteStore(backend: Backend): NoteStore {
   let state: NotesState = { available: false, loaded: false, notes: [], error: null };
@@ -159,12 +134,11 @@ export function noteStore(backend: Backend): NoteStore {
     },
     create: () =>
       inTurn(async () => {
-        const doc = await backend.create(NOTE, { title: "", body: "", format: "markdown", tags: [] });
+        const doc = await backend.create(NOTE, newNote());
         await load();
         return doc.id;
       }),
-    tag: (id, { add = [], remove = [] }) =>
-      update(id, (d) => ({ tags: [...new Set([...tagsOf(d).filter((t) => !remove.includes(t)), ...add])] })),
+    tag: (id, change) => update(id, (d) => ({ tags: changedTags(d, change) })),
     setFormat: (id, format) => update(id, () => ({ format })),
     remove: async (id) => {
       await inTurn(async () => {
