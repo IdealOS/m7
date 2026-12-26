@@ -1653,6 +1653,8 @@ impl SlowJob {
             Job::MoveBodies(_) => "moving bodies".into(),
             Job::ReleasePages(_) => "giving pages back".into(),
         };
+        // What SQLite does from here on is this job's.
+        db::spent::take();
         SlowJob { waited: started - sent, started, what }
     }
 }
@@ -1661,7 +1663,14 @@ impl Drop for SlowJob {
     fn drop(&mut self) {
         let took = self.started.elapsed();
         if took >= SLOW_JOB {
-            log::warn!("dbd: slow: {:.1} s on {}", took.as_secs_f64(), self.what);
+            // Where it went (#1433): what's not in the statements was outside SQLite.
+            log::warn!(
+                "dbd: slow: {:.1} s on {} [after waiting {:.1} s; {}]",
+                took.as_secs_f64(),
+                self.what,
+                self.waited.as_secs_f64(),
+                db::spent::take()
+            );
         } else if took + self.waited >= LATE_JOB {
             log::debug!("dbd: {took:.0?} after waiting {:.0?} on {}", self.waited, self.what);
         }

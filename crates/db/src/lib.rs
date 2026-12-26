@@ -34,6 +34,7 @@ mod reclaim;
 mod refs;
 pub mod retention;
 pub mod schemas;
+pub mod spent;
 pub mod sql;
 /// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
 pub use protocol::sha256;
@@ -1007,7 +1008,8 @@ fn about(count: u64, actual: u64) -> bool {
 
 /// A connection to the database file at `path`, set up as the store uses it.
 fn connect(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
+    let mut conn = Connection::open(path)?;
+    spent::follow(&mut conn)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
