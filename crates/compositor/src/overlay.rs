@@ -66,7 +66,15 @@ pub fn take(
 /// it shows black where there's no plane.
 pub fn only_black(list: &DrawList, screen: (f32, f32)) -> bool {
     let screen = Rect { x: 0.0, y: 0.0, w: screen.0, h: screen.1 };
-    list.layers.iter().fold(None, |black, l| black_after(black, l, &l.images, true, screen)).is_some()
+    let black = list.layers.iter().fold(None, |black, l| black_after(black, l, &l.images, true, screen));
+    black.is_some_and(|b| !snow_shows(list, b))
+}
+
+/// Whether falling snow shows over `black`, a rect of `list`'s that hides what's under
+/// it: snow is over the desktop's own first rect and under all else.
+fn snow_shows(list: &DrawList, black: &QuadItem) -> bool {
+    let first = list.layers.first().and_then(|l| l.quads.first());
+    list.particles.is_some() && first.is_some_and(|q| std::ptr::eq(q, black))
 }
 
 /// Whether `q` draws nothing.
@@ -126,9 +134,6 @@ pub fn take_under(
     screen: (u32, u32),
     mut fits: impl FnMut(&Placement, Area) -> bool,
 ) -> Option<(Placement, Area)> {
-    if list.particles.is_some() {
-        return None;
-    }
     let all = Rect { x: 0.0, y: 0.0, w: screen.0 as f32 / scale, h: screen.1 as f32 / scale };
     let (l, i, video) = list.layers.iter().enumerate().find_map(|(l, layer)| {
         let mut images = layer.images.iter().enumerate();
@@ -136,7 +141,11 @@ pub fn take_under(
     })?;
     let own = &list.layers[l];
     let under = list.layers[..l].iter().fold(None, |b, l| black_after(b, l, &l.images, true, all));
-    let black = black_after(under, own, &own.images[..i], false, all)?.clone();
+    let black = black_after(under, own, &own.images[..i], false, all)?;
+    if snow_shows(list, black) {
+        return None;
+    }
+    let black = black.clone();
     let mut bounds: Option<Rect> = None;
     let mut add = |r: Rect| {
         let r = r.intersect(&all);
@@ -170,6 +179,9 @@ pub fn take_under(
     if !fits(&video, area) {
         return None;
     }
+    // What's under the black goes, snow with it. The first layer is no longer the
+    // desktop's, so what changes in it is damage wherever it is.
+    (list.particles, list.backdrop_damage) = (None, None);
     list.layers.drain(..l);
     let own = &mut list.layers[0];
     own.quads = vec![black];
@@ -576,8 +588,6 @@ mod tests {
         assert_eq!(with(&|l| l.layers[1].images.truncate(1), true), None, "nothing over it");
         assert_eq!(with(&|l| l.layers[1].quads[2].rect.w -= 1.0, true), None, "a desktop round it");
         assert_eq!(with(&|l| l.layers[1].images.insert(0, controls(bar)), true), None, "a picture under it");
-        let snow = crate::background::Particles { time: 1.0, per_megapixel: 100.0 };
-        assert_eq!(with(&|l| l.particles = Some(snow), true), None, "snow");
         let over = |effect| Layer {
             key: (3, 0),
             quads: vec![quad(bar)],
@@ -590,6 +600,38 @@ mod tests {
         assert_eq!(area(Effect { opacity: 0.0, ..fading }), Some((0, 0, 3440, 50)), "not seen yet");
         let into = crate::scene::Genie { into: bar, t: 0.5 };
         assert_eq!(area(Effect { warp: Some(into), ..fading }), None, "bent");
+    }
+
+    #[test]
+    fn snow_falling_behind_a_film_changes_nothing() {
+        let snow = Some(crate::background::Particles { time: 1.0, per_megapixel: 100.0 });
+        let screen = (3440.0, 1440.0);
+        let mut list = full_screen();
+        list.particles = snow;
+        assert!(only_black(&list, screen), "it's under the window");
+        list.layers[1].images.push(controls(rect(0.0, 0.0, 3440.0, 48.0)));
+        // Only where the desktop shows, which is nowhere.
+        list.backdrop_damage = Some(Vec::new());
+        let on_black = |mut list: DrawList| {
+            // The film straight on a black desktop: snow falls between them.
+            list.layers.remove(0);
+            list.layers[0].quads.drain(..2);
+            list
+        };
+        let mut bare = on_black(list.clone());
+        assert!(take_under(&mut bare, 1.0, (3440, 1440), |_, _| true).is_none());
+        bare.layers[0].images.truncate(1);
+        assert!(!only_black(&bare, screen));
+
+        let (_, area) = take_under(&mut list, 1.0, (3440, 1440), |_, _| true).expect("on its plane");
+        assert_eq!(area, (0, 0, 3440, 50));
+        // The frame can leave the black out, and draws the controls when they change.
+        assert_eq!((list.particles, &list.backdrop_damage), (None, &None));
+        let mut damage = crate::damage::DamageTracker::new(1);
+        damage.next_frame_under(&list, screen, None);
+        list.layers[0].images[0].blob = "group:9".into();
+        let changed = damage.next_frame_under(&list, screen, None).expect("not all of it");
+        assert!(changed.iter().any(|r| r.contains(100.0, 24.0)), "{changed:?}");
     }
 
     #[test]
