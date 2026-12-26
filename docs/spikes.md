@@ -1573,8 +1573,21 @@ plane of the desktop's is shown at all, about 208 MHz for that film at the scree
 height. From the driver's source (6.18), vc4 needs no primary plane: its atomic check
 asks for none, and on the Pi 4 it always has the controller fill what no plane covers
 with the background colour, black (`vc4_hvs_atomic_flush`). The compositor makes a test
-commit before it relies on that. The frame is still drawn, so its plane comes back in the
-same commit as whatever shows over the film. Not tried on the Pi yet.
+commit before it relies on that. On the Pi (2026-12-25, 3440x1440) it did: with only the
+video's plane and the pointer's on, the GPU drew nothing and the film was smooth to the
+eye. While the controls showed the GPU drew it, at 15 of its 24 pictures a second.
+
+**So the controls go over it, on the frame's plane.** With only black round a film, a
+frame is cleared to transparent and has nothing but what's drawn over the film, and its
+plane goes over the video's, cropped to that area (`overlay::take_under`). No other buffer
+is needed, and a commit goes between that and the film alone. In vc4 an overlay's place in
+the stack can be set, and it may be any part of the screen at 1:1 (`vc4_plane_mode_set`),
+with black under what's transparent. The clock is counted for the lines that cross
+everything, so controls as wide as the screen need as much of it as a whole frame, 254
+MHz with that film, and a narrow note less; what the crop saves is reading the rest of
+the frame 60 times a second. It's one rectangle: a note further down makes it taller. A
+test commit says whether the driver takes each area; if not, the GPU draws the film as
+before. Not tried on the Pi yet.
 
 What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
 second in a window, and later 14 maximized and 23 to 24 in a window. Cheaper ways looked

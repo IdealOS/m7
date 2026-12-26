@@ -4632,6 +4632,47 @@ mod background_tests {
         }
     }
 
+    /// A film with the frame over it, cropped to what's drawn there
+    /// ([`crate::overlay::take_under`]), looks like the frame that has both.
+    #[test]
+    fn a_film_under_its_controls_looks_as_if_drawn_with_them() {
+        let (w, h) = (240u32, 150u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let film = Rgba([60, 120, 200, 255]);
+        let film_at = Rect { x: 20.0, w: 200.0, ..screen };
+        let bar = quad(Rect { h: 20.0, ..screen }, Rgba([40, 40, 44, 242]));
+        let button = QuadItem {
+            radius: 6.0,
+            ..quad(Rect { x: 100.0, y: 30.0, w: 40.0, h: 20.0 }, Rgba([236, 236, 240, 255]))
+        };
+        let frame = |l: &DrawList, transparent: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            t.render(l, 1.0, Rgba::BLACK, None, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let black = quad(screen, Rgba::BLACK);
+        let both = list(vec![black.clone(), quad(film_at, film), bar.clone(), button.clone()]);
+        let Some(want) = frame(&both, false) else { return eprintln!("no GPU adapter: skipped") };
+        let over = frame(&list(vec![black, bar, button]), true).unwrap();
+        let mut worst = 0;
+        for (i, (over, want)) in over.chunks(4).zip(want.chunks(4)).enumerate() {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            // Outside the area shown, 2 px round what's drawn, there's nothing to miss.
+            assert!(y < 52 || over == [0; 4], "{over:?} at {x}, {y}");
+            let film = if (20..220).contains(&x) { film } else { Rgba::BLACK };
+            let a = f32::from(over[3]) / 255.0;
+            for c in 0..3 {
+                let shown = f32::from(over[c]) + f32::from(film.0[c]) * (1.0 - a);
+                worst = worst.max((shown.round().min(255.0) as u8).abs_diff(want[c]));
+            }
+        }
+        eprintln!("a film under its controls: values off by at most {worst}");
+        // The button's corners, as with the background on its plane (above).
+        assert!(worst <= 70, "a value is {worst} off");
+    }
+
     /// Snow drawn on its plane at half size (#716), scaled up as the display does
     /// and the frame without it blended over, looks like snow drawn with the frame:
     /// the same flakes in the same places, only softer.
