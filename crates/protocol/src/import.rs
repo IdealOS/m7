@@ -325,6 +325,8 @@ pub mod code {
     pub const UNREACHABLE: &str = "unreachable";
     /// An import is already running.
     pub const BUSY: &str = "busy";
+    /// The disk documents are kept on is nearly full, or these files wouldn't fit.
+    pub const NO_ROOM: &str = "no_room";
 }
 
 /// Where files come from.
