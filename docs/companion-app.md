@@ -42,6 +42,8 @@ Done in the pull request that adds this plan.
   database keeps them (`crates/db/src/body_refs.rs`), not the Editor.
 - Notes have tags, with a filter for the list. Tags changed on two devices at once
   are all kept (`docs/sync-protocol.md`).
+- The device has the same notes in its Notes app (`apps/notes`), laid out as here. Both take
+  what a note is, and how the list reads and is searched, from `apps/notes/src/notes.ts`.
 - `Core` re-reads the vault from the start when it syncs a new type, as backupd
   does (`offsite::sync::cursor_for`).
 

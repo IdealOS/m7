@@ -21,6 +21,7 @@ import {
   clipboard,
   db,
   each,
+  eachInRow,
   effect,
   graph,
   group,
@@ -797,6 +798,20 @@ test("text widgets report selections to apps that listen, and a control selects 
     { op: "set", id: area.id, props: { focus: true } },
     { op: "set", id: area.id, props: { undo_group: [7, 8] } },
   ], "each call is sent, repeats too (an empty undo group isn't)");
+});
+
+test("eachInRow keeps its children in a row", async () => {
+  const host = fresh();
+  const [tags, setTags] = signal(["home"]);
+  const opened = openWindow({ title: "Tags" }, () => eachInRow(tags, (t) => t, (t) => label({ text: t }), { wrap: true }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 360, height: 240 });
+  await opened;
+  await tick();
+  const row = host.commits().flat().find((op) => op.op === "create" && op.type === "hstack") as { id: number };
+  host.requests.length = 0;
+  setTags(["home", "travel"]);
+  await tick();
+  assert.ok(host.commits().flat().some((op) => op.op === "insert" && op.parent === row.id && op.index === 1));
 });
 
 test("the Find action shows its field, then focuses it with all its text selected", async () => {
