@@ -160,12 +160,22 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
   const [boxKey, setBoxKey] = signal("INBOX");
   const [search, setSearch] = signal("");
   const [openId, setOpenId] = signal<string | null>(null);
-  /** A web link followed in an email, shown to copy: Mail can't open it yet. */
+  /** A web link followed in an email that couldn't be opened, shown to copy, and why. */
   const [webLink, setWebLink] = signal<string | null>(null);
+  const [linkError, setLinkError] = signal("");
+  /** The latest link followed, so an older one that fails late isn't shown. */
+  let linkAsked = 0;
   const followLink = (href: string) => {
     const action = linkAction(href);
-    if (action?.kind === "compose") write(action.draft);
-    else if (action?.kind === "show") setWebLink(action.href);
+    if (!action) return;
+    const asked = ++linkAsked;
+    setWebLink(null);
+    if (action.kind === "compose") return write(action.draft);
+    opens.openUrl(action.href).catch((e: Error) => {
+      if (asked !== linkAsked) return;
+      setLinkError(`Couldn’t open the link: ${e.message}`);
+      setWebLink(action.href);
+    });
   };
   const [problem, setProblem] = signal("");
   const [now, setNow] = signal(Date.now());
@@ -837,12 +847,16 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         }),
       ),
       label({ text: printError, class: "err", hidden: () => printError() === "" }),
-      hstack(
-        { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => webLink() === null },
-        icon({ name: "link", color: "$muted" }),
-        label({ text: () => webLink() ?? "", size: 12, grow: 1, truncate: true }),
-        button({ label: "Copy link", onClick: () => webLink() && void setClipboard(webLink()!) }),
-        button({ icon: "x", onClick: () => setWebLink(null) }),
+      vstack(
+        { gap: 4, padding: [0, 14, 8, 14], hidden: () => webLink() === null },
+        label({ text: linkError, class: "err" }),
+        hstack(
+          { gap: 8, align: "center" },
+          icon({ name: "link", color: "$muted" }),
+          label({ text: () => webLink() ?? "", size: 12, grow: 1, truncate: true }),
+          button({ label: "Copy link", onClick: () => webLink() && void setClipboard(webLink()!) }),
+          button({ icon: "x", onClick: () => setWebLink(null) }),
+        ),
       ),
       scroll(
         { grow: 1, gap: 10, padding: [0, 14, 14, 14] },

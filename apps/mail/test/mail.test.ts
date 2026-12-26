@@ -254,7 +254,7 @@ test("a change Gmail refused is said once, until the next change", () => {
   assert.equal(refusedText(undefined, 0), "");
 });
 
-test("a mailto link starts a message, a web link is shown, and anything else does nothing", () => {
+test("a mailto link starts a message, a web link is opened, and anything else does nothing", () => {
   const mail = linkAction("mailto:ada%40example.com?subject=Hello%20there&body=Hi");
   assert.equal(mail?.kind, "compose");
   if (mail?.kind === "compose") {
@@ -262,7 +262,7 @@ test("a mailto link starts a message, a web link is shown, and anything else doe
     assert.equal(mail.draft.subject, "Hello there");
     assert.equal(mail.draft.text, "Hi");
   }
-  assert.deepEqual(linkAction("https://example.com/a?b=c"), { kind: "show", href: "https://example.com/a?b=c" });
+  assert.deepEqual(linkAction("https://example.com/a?b=c"), { kind: "open", href: "https://example.com/a?b=c" });
   assert.equal(linkAction("ftp://example.com"), null);
   const bad = linkAction("mailto:%E0%A4%A");
   assert.ok(bad?.kind === "compose" && bad.draft.to === "%E0%A4%A", "a bad escape is kept as written");
