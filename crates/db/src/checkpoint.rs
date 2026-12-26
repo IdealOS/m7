@@ -14,14 +14,28 @@
 //! stalled a commit for 6 s.
 //!
 //! The log starts over from its beginning only when a commit finds all of it
-//! copied. Writes that outrun the card don't allow that, so past [`LONG`] times the
-//! usual size SQLite checkpoints inside commits after all, which slows them to what
-//! the card can take. (A checkpoint that holds writes back while it catches up can
+//! copied. Steady writes never leave such a moment: there is always a commit since
+//! the thread last looked. Left at that, the log grew to [`LONG`] times the usual
+//! size, where a commit checkpoints it itself, and copying the scattered pages of
+//! the last half second took one write 3 to 5 s on the Pi's card (#1433).
+//!
+//! So past [`HELD`] times the usual size each commit asks the thread to catch up
+//! and waits for it: [`NAP`] at first, and longer the longer the log has grown, up
+//! to [`LONG_NAP`] at [`LONG`] times the usual size. While commits wait the thread
+//! copies without a pause, each pass taking what was written during the one before,
+//! until one ends with nothing left; the commit that was waiting goes on at once
+//! and the next starts the log over. Writes that outrun the card are slowed to
+//! what it can take a nap at a time, and none waits for seconds. (The card copies
+//! about 300 scattered pages a second. With a nap of 40 ms however long the log,
+//! a bulk load still outran it: the log reached 48,000 pages.)
+//!
+//! A commit checkpoints the log itself only past [`LONG`] times the usual size
+//! with no thread to ask: it has failed, or a reader holds the log where it is. (A checkpoint that holds writes back while it catches up can
 //! hold them for longer than a write waits, on a busy card: the write is refused.)
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, OpenFlags};
@@ -45,6 +59,10 @@ impl Limits {
     fn most(&self) -> u32 {
         self.pages.saturating_mul(LONG)
     }
+
+    fn held(&self) -> u32 {
+        self.pages.saturating_mul(HELD)
+    }
 }
 
 impl Default for Limits {
@@ -60,6 +78,88 @@ const LOCK_WAIT: Duration = Duration::from_millis(100);
 /// it themselves.
 const LONG: u32 = 16;
 
+/// How many times [`Limits::pages`] the log may grow to before each commit waits a
+/// moment for the thread to catch it up.
+const HELD: u32 = 4;
+
+/// How long a commit waits for the thread to catch the log up, once the log is
+/// [`HELD`] times the usual size: short of what a person notices.
+const NAP: Duration = Duration::from_millis(40);
+
+/// And how long once it is [`LONG`] times the usual size: a quarter of the card's
+/// pace at its worst, and still half of what a save may take (500 ms, #1433).
+const LONG_NAP: Duration = Duration::from_millis(250);
+
+/// How long a commit that leaves `pages` in the log waits for the thread: from
+/// [`NAP`] at `held` pages evenly up to [`LONG_NAP`] at `most` and beyond.
+fn nap(pages: u32, held: u32, most: u32) -> Duration {
+    let over = pages.saturating_sub(held).min(most.saturating_sub(held));
+    let span = most.saturating_sub(held).max(1);
+    NAP + (LONG_NAP - NAP) * over / span
+}
+
+/// How long the thread goes on catching up before it looks at what else there is.
+const CATCH_UP: Duration = Duration::from_secs(2);
+
+/// After a catch-up that got nowhere (a reader still needs the log), how long
+/// commits don't ask for another.
+const REST: Duration = Duration::from_secs(1);
+
+/// What commits ask of the thread once the log is long, and its answer.
+#[derive(Default)]
+struct CatchUp {
+    state: Mutex<Asked>,
+    asked: Condvar,
+    answered: Condvar,
+}
+
+#[derive(Default)]
+struct Asked {
+    wanted: bool,
+    /// How many times the thread has answered.
+    answers: u64,
+    /// Until when there's no use asking.
+    rest_until: Option<Instant>,
+}
+
+impl CatchUp {
+    fn state(&self) -> MutexGuard<'_, Asked> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ask the thread to catch the log up, and wait for its answer for `wait` at
+    /// most. False if it was no use asking.
+    fn ask(&self, wait: Duration) -> bool {
+        let mut state = self.state();
+        if state.rest_until.is_some_and(|until| Instant::now() < until) {
+            return false;
+        }
+        state.wanted = true;
+        self.asked.notify_one();
+        let answers = state.answers;
+        let _ = self.answered.wait_timeout_while(state, wait, |s| s.answers == answers);
+        true
+    }
+
+    fn wanted(&self) -> bool {
+        self.state().wanted
+    }
+
+    /// Wait for `time`, or until a commit asks.
+    fn wait(&self, time: Duration) {
+        let _ = self.asked.wait_timeout_while(self.state(), time, |s| !s.wanted);
+    }
+
+    /// The thread has done what it could: all of it, or with `rest`, nothing for now.
+    fn answer(&self, rest: Option<Duration>) {
+        let mut state = self.state();
+        state.wanted = false;
+        state.answers += 1;
+        state.rest_until = rest.map(|rest| Instant::now() + rest);
+        self.answered.notify_all();
+    }
+}
+
 /// How many more times a log that hasn't changed since a commit was heard of is looked at.
 const LOOKS: u32 = 50;
 
@@ -70,6 +170,9 @@ pub(crate) struct Checkpointer {
     open: Arc<Mutex<()>>,
     /// The pages in the log past which commits checkpoint it themselves.
     most: u32,
+    /// The pages in the log past which commits wait for the thread to catch up.
+    held: u32,
+    catch_up: Arc<CatchUp>,
 }
 
 impl Checkpointer {
@@ -77,23 +180,32 @@ impl Checkpointer {
         // One message waiting says all there is to say: something was committed.
         let (commits, committed) = sync_channel(1);
         let open = Arc::new(Mutex::new(()));
-        let log = Log { path: path.into(), open: open.clone(), limits };
+        let catch_up = Arc::new(CatchUp::default());
+        let log = Log { path: path.into(), open: open.clone(), limits, catch_up: catch_up.clone() };
         std::thread::Builder::new().name("checkpoint".into()).spawn(move || log.follow(&committed))?;
-        Ok(Checkpointer { commits, open, most: limits.most() })
+        Ok(Checkpointer { commits, open, most: limits.most(), held: limits.held(), catch_up })
     }
 
     /// Have `conn` leave checkpoints to the thread, short of a log gone wild, and tell it of each commit.
     pub(crate) fn attach(&self, conn: &mut Connection) -> Result<()> {
-        // What SQLite's own wal_autocheckpoint does, done here so that it's timed:
-        // such a checkpoint runs after the commit's statement has finished, where
-        // nothing else counts it.
-        let most = i32::try_from(self.most).unwrap_or(i32::MAX);
+        let (held, most) = (self.held, self.most);
+        let (catch_up, wake) = (self.catch_up.clone(), self.commits.clone());
         conn.wal_hook(Some(move |wal: &mut rusqlite::hooks::Wal, pages: i32| {
-            if pages >= most {
-                let start = Instant::now();
-                // One that can't run now (a reader, the thread's own) is left for the next commit.
+            let pages = u32::try_from(pages).unwrap_or(0);
+            if pages < held {
+                return Ok(());
+            }
+            let start = Instant::now();
+            // The thread may be waiting to hear of a commit.
+            let _ = wake.try_send(());
+            if catch_up.ask(nap(pages, held, most)) {
+                crate::spent::held_back(start.elapsed());
+            } else if pages >= most {
+                // What SQLite's own wal_autocheckpoint does, timed: it runs after the
+                // commit's statement has finished, where nothing else counts it. One
+                // that can't run now is left for the next commit.
                 let _ = wal.checkpoint();
-                crate::spent::checkpointed(u32::try_from(pages).unwrap_or(0), start.elapsed());
+                crate::spent::checkpointed(pages, start.elapsed());
             }
             Ok(())
         }))?;
@@ -133,6 +245,7 @@ struct Log {
     path: PathBuf,
     open: Arc<Mutex<()>>,
     limits: Limits,
+    catch_up: Arc<CatchUp>,
 }
 
 impl Log {
@@ -145,6 +258,16 @@ impl Log {
         // commit was heard of, and how often it was looked at in vain.
         let (mut held, mut changed, mut looks) = (0, true, 0);
         loop {
+            if self.catch_up.wanted() {
+                match self.catch_up() {
+                    Ok(now) => held = now,
+                    Err(e) => {
+                        log::warn!("db: checkpoint: {e}");
+                        self.catch_up.answer(Some(REST));
+                    }
+                }
+                continue;
+            }
             let heard = match (settled, grown) {
                 (true, false) => committed.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 (true, true) => committed.recv_timeout(self.limits.quiet),
@@ -153,8 +276,11 @@ impl Log {
             let done = match heard {
                 Ok(()) => {
                     (settled, changed, looks) = (false, false, 0);
-                    std::thread::sleep(self.limits.settle);
+                    self.catch_up.wait(self.limits.settle);
                     let _ = committed.try_recv();
+                    if self.catch_up.wanted() {
+                        continue;
+                    }
                     self.check()
                 }
                 Err(RecvTimeoutError::Timeout) if settled => {
@@ -210,6 +336,37 @@ impl Log {
         })
     }
 
+    /// Copy until nothing is left, while commits wait for it a nap at a time: each
+    /// pass has less to copy than the one before. Returns the pages the log holds.
+    fn catch_up(&self) -> Result<u32> {
+        self.with(|conn| {
+            let started = Instant::now();
+            let mut now = copy(conn)?;
+            let (first, mut passes) = (now, 1);
+            // A reader that still needs the log stops the copying where it reads.
+            let mut stuck = false;
+            while now.left() > 0 && !stuck && started.elapsed() < CATCH_UP {
+                let was = now.copied;
+                now = copy(conn)?;
+                passes += 1;
+                stuck = now.copied == was;
+            }
+            log::debug!(
+                "db: caught the log up in {passes} passes and {:.0?}: {} pages held, {} left",
+                started.elapsed(),
+                first.held,
+                now.left()
+            );
+            if now.left() == 0 {
+                self.catch_up.answer(None);
+            } else if stuck {
+                self.catch_up.answer(Some(REST));
+            }
+            // Else it goes on, after a look at what else there is.
+            Ok(now.held)
+        })
+    }
+
     /// Copy what's left and cut the file to nothing.
     fn empty(&self) -> Result<()> {
         self.with(|conn| {
@@ -254,4 +411,20 @@ fn checkpoint(conn: &Connection, kind: &str) -> Result<Frames> {
     Ok(conn.query_row(&format!("PRAGMA wal_checkpoint({kind})"), [], |r| {
         Ok(Frames { held: frames(r.get(1)?), copied: frames(r.get(2)?) })
     })?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commits_wait_longer_the_longer_the_log() {
+        let ms = Duration::from_millis;
+        assert_eq!(nap(4_000, 4_000, 16_000), ms(40));
+        assert_eq!(nap(10_000, 4_000, 16_000), ms(145));
+        assert_eq!(nap(16_000, 4_000, 16_000), ms(250));
+        assert_eq!(nap(48_000, 4_000, 16_000), ms(250));
+        // Limits that leave no room between the two.
+        assert_eq!(nap(5, 5, 5), ms(40));
+    }
 }

@@ -3921,10 +3921,12 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
 
 #[test]
 fn a_log_gone_wild_is_checkpointed_inside_a_commit_and_that_is_counted() {
-    // A thread that sleeps a minute after the first commit it hears of: as good as none.
     let limits = checkpoint::Limits { pages: 2, settle: millis(60_000), quiet: millis(60_000) };
     let (path, s) = checkpointed("wild", limits);
     s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    // A reader in the middle of a read, so the thread can't catch the log up.
+    let reader = rusqlite::Connection::open(&path).unwrap();
+    reader.execute_batch("BEGIN; SELECT count(*) FROM filler").unwrap();
     spent::take();
     // 40 KB a commit, past 16 times the 2 pages.
     for _ in 0..8 {
@@ -3933,7 +3935,52 @@ fn a_log_gone_wild_is_checkpointed_inside_a_commit_and_that_is_counted() {
     let spent = spent::take();
     assert!(!spent.checkpoints.is_zero(), "{spent}");
     assert!(spent.log_pages >= 32, "{spent}");
-    assert!(wal_frames(&s).0 < 80, "and the log started over: {:?}", wal_frames(&s));
+    reader.execute_batch("COMMIT").unwrap();
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn steady_writes_wait_for_the_thread_and_the_log_starts_over_without_a_checkpoint_in_a_commit() {
+    // A thread that would look only a minute after a commit: it acts when asked.
+    let limits = checkpoint::Limits { pages: 100, settle: millis(60_000), quiet: millis(60_000) };
+    let (path, s) = checkpointed("steady", limits);
+    s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    let first = wal_restarts(&path);
+    spent::take();
+    let mut most = 0;
+    // 40 KB a commit, with never a pause: 4,000 pages in all, and commits wait from 400.
+    for _ in 0..400 {
+        s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+        most = most.max(wal_bytes(&path));
+    }
+    let spent = spent::take();
+    assert!(
+        wal_restarts(&path) >= first + 3,
+        "the log kept starting over: {} times",
+        wal_restarts(&path) - first
+    );
+    assert!(spent.checkpoints.is_zero(), "no commit copied the log itself: {spent}");
+    assert!(!spent.held_back.is_zero(), "commits waited for the thread: {spent}");
+    assert!(most < 1600 * 4096, "short of where commits checkpoint: {most}");
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_reader_that_holds_the_log_does_not_keep_commits_waiting() {
+    let limits = checkpoint::Limits { pages: 10, settle: millis(60_000), quiet: millis(60_000) };
+    let (path, s) = checkpointed("pinned", limits);
+    s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    // A reader in the middle of a read: the log from here on can't be copied past it.
+    let reader = rusqlite::Connection::open(&path).unwrap();
+    reader.execute_batch("BEGIN; SELECT count(*) FROM filler").unwrap();
+    let started = std::time::Instant::now();
+    spent::take();
+    // 100 commits past where they wait (40 pages). Waiting a nap for each would be over 4 s.
+    for _ in 0..104 {
+        s.connection().execute("INSERT INTO filler VALUES (randomblob(4000))", []).unwrap();
+    }
+    assert!(started.elapsed() < millis(2_000), "{:?}: {}", started.elapsed(), spent::take());
+    reader.execute_batch("COMMIT").unwrap();
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
