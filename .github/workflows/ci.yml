@@ -91,6 +91,21 @@ jobs:
           echo "$PWD/shellcheck-v0.12.0" >> "$GITHUB_PATH"
       - run: tools/check-shell
 
+  # The workspace's dependencies against deny.toml: no known security advisory, a
+  # licence on the list, and crates.io or a named repository as the source. The
+  # advisories come from a database that grows, so this can start failing with no
+  # change here: upgrade the crate, or list the advisory in deny.toml with a reason.
+  # cargo-deny is pinned; keep it in step with the one used locally.
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny check
+
   # Pictures of the apps, each window alone, as on a device but with stand-in
   # services and sample documents (make app-shots; see tools/app-shots.ts). The
   # same app gives the same picture, so on main the ones that changed are
