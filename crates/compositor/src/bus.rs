@@ -75,6 +75,14 @@ impl Bridge {
         }
     }
 
+    /// Everything waiting now, in the order it's handled, with no limit on time: for
+    /// the tests and tools that poll, which draw nothing in between.
+    pub fn calls(&self) -> std::vec::IntoIter<Call> {
+        self.take_arrivals();
+        let mut turns = self.turns.borrow_mut();
+        std::iter::from_fn(|| turns.pop()).collect::<Vec<_>>().into_iter()
+    }
+
     /// Move what the bus thread queued into the line, refusing the requests of a
     /// sender that has too many waiting.
     fn take_arrivals(&self) {
