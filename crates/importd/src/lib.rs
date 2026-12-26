@@ -36,6 +36,7 @@ pub mod heif;
 pub mod kinds;
 pub mod photo;
 pub mod reader;
+pub mod room;
 pub mod smb;
 pub mod source;
 pub mod thumb;
@@ -458,6 +459,11 @@ impl Service {
                 return Err(e);
             }
         };
+        // Not onto a disk it would fill.
+        if let Some(why) = room::refusal_here(files.iter().map(|f| f.size).sum()) {
+            self.update(|s| s.running = false);
+            return Err(error(code::NO_ROOM, why));
+        }
         self.update(|s| {
             s.total = files.len() as u64;
             s.progress = Some(Progress::items(0, Some(s.total)));
