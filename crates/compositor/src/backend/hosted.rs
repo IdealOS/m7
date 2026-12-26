@@ -198,9 +198,9 @@ impl App {
 impl ApplicationHandler<Wake> for App {
     fn user_event(&mut self, _: &ActiveEventLoop, _: Wake) {
         let Some(bridge) = &self.bridge else { return };
-        for call in bridge.calls() {
-            bridge.send(self.desktop.call(call));
-        }
+        // What's left when the time is up comes with the next `Wake`, which `drain` sends.
+        let desktop = &mut self.desktop;
+        bridge.drain(bus::CALL_BUDGET, |call| bridge.send(desktop.call(call)));
         if self.desktop.scene.is_dirty()
             && let Some(gpu) = &self.gpu
         {

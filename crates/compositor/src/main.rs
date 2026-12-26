@@ -433,9 +433,7 @@ fn serve(desktop: &mut Desktop, secs: f64, steps: &[Step]) -> Result<(), Box<dyn
         .collect();
     pending.reverse();
     while start.elapsed() < total {
-        for call in bridge.calls() {
-            bridge.send(desktop.call(call));
-        }
+        bridge.drain(bus::CALL_BUDGET, |call| bridge.send(desktop.call(call)));
         desktop.tick(std::time::Instant::now());
         if let Some((at, step)) = pending.last()
             && start.elapsed() >= *at
