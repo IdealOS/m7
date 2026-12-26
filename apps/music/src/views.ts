@@ -35,7 +35,7 @@ import type { Collection } from "./collection.ts";
 import { coverColor, initials, queueFrom, queuePlaces, sortBy, type Album, type Shelf, type Track } from "./library.ts";
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
-import { withSort } from "./remembered.ts";
+import { withSort, type PlayerPlace } from "./remembered.ts";
 import type { Stored } from "@idealos/sdk";
 import { countText } from "../../../sdk/src/count.ts";
 
@@ -765,15 +765,18 @@ function volume(p: Player): UiNode {
   );
 }
 
-/** The bar along the bottom: what's playing, where it is, and the controls.
- * Its cover opens the Now Playing page (`show`); `albumOf` finds a track's
- * album in the library, for the cover. */
+/** The bar along the bottom or the top (`place`): what's playing, where it is,
+ * and the controls, with a button that moves it to the other end (`move`). Its
+ * cover opens the Now Playing page (`show`); `albumOf` finds a track's album in
+ * the library, for the cover. */
 export function nowPlaying(
   p: Player,
   c: Collection,
   trackOf: (id: string) => Track | undefined,
   albumOf: (id: string) => Album | undefined,
   show: () => void,
+  place: PlayerPlace,
+  move: () => void,
 ): UiNode {
   const item = () => playingItem(p);
   const album = () => {
@@ -781,7 +784,7 @@ export function nowPlaying(
     return it ? albumOf(it.id) : undefined;
   };
   return toolbar(
-    { padding: [8, 16], gap: 16, align: "center" },
+    { padding: [8, 16], gap: 16, align: "center", class: place === "top" ? "border-bottom" : "" },
     cover(album, 52, show),
     vstack(
       { gap: 2, w: 230 },
@@ -799,6 +802,7 @@ export function nowPlaying(
     ),
     vstack({ gap: 4, grow: 1 }, transport(p), progress(p, { size: 12, time: 52 })),
     volume(p),
+    button({ icon: place === "top" ? "panel-bottom" : "panel-top", class: "flat", onClick: move }),
   );
 }
 
