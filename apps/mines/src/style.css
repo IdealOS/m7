@@ -47,13 +47,14 @@
   }
 }
 
+/* The cells' corners are rounded in main.ts, to suit their size. */
 .board { background: var(--board); }
-.closed { background: linear-gradient(180deg, var(--closed), var(--closed-end)); border: 1px solid var(--closed-edge); border-radius: 4px; }
-.held { background: var(--closed-end); border: 1px solid var(--closed-edge); border-radius: 4px; }
-.sunk { background: var(--sunk); border: 1px solid var(--sunk-edge); border-radius: 4px; }
-.exploded { background: #e5484d; border: 1px solid #b42318; border-radius: 4px; }
-.doubt { background: var(--suspect); border: 1px solid var(--suspect-edge); border-radius: 4px; }
-.liar { background: #7c3aed; border: 1px solid #5b21b6; border-radius: 4px; }
+.closed { background: linear-gradient(180deg, var(--closed), var(--closed-end)); border: 1px solid var(--closed-edge); }
+.held { background: var(--closed-end); border: 1px solid var(--closed-edge); }
+.sunk { background: var(--sunk); border: 1px solid var(--sunk-edge); }
+.exploded { background: #e5484d; border: 1px solid #b42318; }
+.doubt { background: var(--suspect); border: 1px solid var(--suspect-edge); }
+.liar { background: #7c3aed; border: 1px solid #5b21b6; }
 .lie { color: #ffffff; font-weight: bold; }
 .count { font-weight: bold; font-size: 16px; }
 .n1 { color: var(--n1); font-weight: bold; }
@@ -72,10 +73,10 @@
 .night-quiet { color: #a3b3bf; }
 .xp { background: #2b3946; border-radius: 5px; }
 .xp-done { background: #ffd479; border-radius: 5px; }
-.night-closed { background: linear-gradient(180deg, #4c6b4f, #39543f); border: 1px solid #64876a; border-radius: 4px; }
-.night-held { background: #39543f; border: 1px solid #64876a; border-radius: 4px; }
-.night-sunk { background: #22303c; border: 1px solid #2e3f4d; border-radius: 4px; }
-.night-exploded { background: #a8323a; border: 1px solid #ff7a8a; border-radius: 4px; }
+.night-closed { background: linear-gradient(180deg, #4c6b4f, #39543f); border: 1px solid #64876a; }
+.night-held { background: #39543f; border: 1px solid #64876a; }
+.night-sunk { background: #22303c; border: 1px solid #2e3f4d; }
+.night-exploded { background: #a8323a; border: 1px solid #ff7a8a; }
 .mark { color: #ffe9a8; font-weight: bold; }
 .corner { color: #cfe0ea; font-weight: bold; }
 .g1 { color: #7fb0ff; font-weight: bold; }

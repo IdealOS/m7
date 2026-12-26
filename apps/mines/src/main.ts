@@ -264,6 +264,8 @@ const win = await openWindow(
     /** How big a cell's box is. */
     const w = () => topology().shape.w * at().cell;
     const h = () => topology().shape.h * at().cell;
+    /** Whole pixels for what's `n` px at a cell's usual size, more on a bigger one. */
+    const thick = (n: number) => Math.round(n * at().scale);
     /** A cell's edge as path data, `inset` px in from it. */
     const edge = (inset: number): string => {
       const { corners } = topology().shape;
@@ -305,7 +307,7 @@ const win = await openWindow(
       exploded: ["#e5484d", "#b42318"],
     };
     const cornered = () => topology().shape.corners !== null;
-    const inside = memo(() => edge(1.5));
+    const inside = memo(() => edge(1.5 * at().scale));
     type Box = { x: () => number; y: () => number; w: () => number; h: () => number; align: "center"; justify: "center" };
     /** What's on a cell in Night Garden: a mark, a number, or a picture, with the
      * number in its corner once the cell is open. */
@@ -320,7 +322,7 @@ const win = await openWindow(
         { x: box.x, y: box.y, w: box.w, h: box.h },
         image({ blob: asset(file), x: () => Math.round((at().cell - side()) / (opened ? 3.5 : 2)), y: () => Math.round((at().cell - side()) / (opened ? 3.5 : 2)), w: side, h: side }),
         vstack(
-          { x: 0, y: 0, w: box.w, h: box.h, padding: [0, 3, 1, 0], align: "end", justify: "end" },
+          { x: 0, y: 0, w: box.w, h: box.h, padding: () => [0, thick(3), thick(1), 0], align: "end", justify: "end" },
           label({ text: opened && n > 0 ? String(n) : "", size: () => Math.round(at().cell * 0.36), class: "corner" }),
         ),
       );
@@ -335,7 +337,7 @@ const win = await openWindow(
           return path({ x, y, w, h, d: inside, fill: () => FILLS[ground(cell)][0], stroke: () => FILLS[ground(cell)][1], stroke_width: 1 });
         }
         // A little gap between cells.
-        return rect({ x: () => x() + 1, y: () => y() + 1, w: () => at().cell - 2, h: () => at().cell - 2, class: () => (night() ? `night-${ground(cell)}` : ground(cell)) });
+        return rect({ x: () => x() + thick(1), y: () => y() + thick(1), w: () => at().cell - 2 * thick(1), h: () => at().cell - 2 * thick(1), radius: () => thick(4), class: () => (night() ? `night-${ground(cell)}` : ground(cell)) });
       });
       // What's on the cells: only those with something to show have a node.
       const marks = memo(() => {
@@ -361,7 +363,7 @@ const win = await openWindow(
             return group(
               { x: box.x, y: box.y, w, h },
               vstack({ x: 0, y: 0, w, h, align: "center", justify: "center" }, label({ text: String(n), size: () => Math.round(at().cell * 0.5), class: "lie" })),
-              vstack({ x: 0, y: 0, w, h, padding: [0, 3, 1, 0], align: "end", justify: "end" }, label({ text: String(truth), size: () => Math.round(at().cell * 0.34), class: "lie" })),
+              vstack({ x: 0, y: 0, w, h, padding: () => [0, thick(3), thick(1), 0], align: "end", justify: "end" }, label({ text: String(truth), size: () => Math.round(at().cell * 0.34), class: "lie" })),
             );
           }
           if (!shown) return vstack(box, label({ text: String(n), size, class: `n${Math.min(n, 8)}` }));
@@ -387,7 +389,7 @@ const win = await openWindow(
       d: () => (lies() ? blockLines(topology(), at().cell) : ""),
       fill: "none",
       stroke: "$block",
-      stroke_width: 2,
+      stroke_width: () => thick(2),
     });
 
     // Outlines round a cell: paths, which are drawn over the cells.
@@ -398,10 +400,10 @@ const win = await openWindow(
         y: () => px(framed(topology(), pan(), cell() ?? 0).y),
         w,
         h,
-        d: () => edge(1.5),
+        d: () => edge(1.5 * at().scale),
         fill: "none",
         stroke,
-        stroke_width: 3,
+        stroke_width: () => thick(3),
       });
     const hinted = () => {
       const { hint } = session();
