@@ -32,6 +32,8 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
   measurements on the Pi 4: what to reshape, speed up and add (findings and suggestions).
 - **[Simplification and reliability plan](simplification-plan.md)**: the items from that analysis that most
   reduce complexity and improve reliability, in order (a plan).
+- **[System map](system-map.md)**: which crate owns what and which may depend on which, checked in CI.
+- **[Decisions](decisions/README.md)**: a short dated note for each choice about how the system is put together.
 - **[HTML renderer roadmap](https://github.com/IdealOS/simplehtml/blob/main/docs/roadmap.md)**: what
   simplehtml, the system's document engine, does and what's open (in its own repository).
 - **[Spikes](spikes.md)**: the experiments and their measurements, Servo on aarch64

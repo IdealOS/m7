@@ -65,6 +65,9 @@ jobs:
       # Type-checks and tests tools/, including that sdk/src/protocol.ts is
       # current with crates/protocol/schema.json (the rust job checks the schema).
       - run: tools/check-tools
+      # Fails if a crate depends on one its kind may not (tools/system-map.json), or
+      # if docs/system-map.md is out of date.
+      - run: node tools/system-map.ts
       # Type-checks the SDK and its tests, and runs them against a fake app-host.
       - run: sdk/check
       # Type-checks each app's tests and runs them (make apps-check).

@@ -11,7 +11,7 @@ A research desktop OS built around one question: what would a desktop look like 
 - **Audience:** the author and other people who want to experiment. The goal is a research OS the author can use every day.
 - **Core idea:** every piece of user data is a database document. That includes contacts, email, settings, app state, documents, and the apps themselves. Users never see files.
 - **Base:** a minimal Linux. The kernel, drivers and CLI utilities are reused under the hood. No existing GUI apps run.
-- **Target hardware:** Raspberry Pi 4 with 8 GB RAM. The development target is an aarch64 QEMU VM on Apple Silicon macOS.
+- **Target hardware:** Raspberry Pi 4. The baseline is the 2 GB model with a 16 GB SD card: what runs must fit there ([decision](decisions/2026-12-26-baseline-hardware.md)). The development target is an aarch64 QEMU VM on Apple Silicon macOS.
 
 ## Decisions made
 
