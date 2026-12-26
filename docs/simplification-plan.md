@@ -264,6 +264,8 @@ These are in the analysis and are worth doing, but they add speed or features an
 
 ### Decisions for you
 
+**Answered by Josh on 2026-12-26.** The order is right. The items are filed under the epic [#1445](https://github.com/IdealOS/m7/issues/1445) (issues 1430 to 1444). Stage 1 may start. The CI limit on function and file size only warns at first. Services stop running as root on the dev image too.
+
 - [ ] Is this the right order, or should the compositor work (stage 3) come before the service base (stage 2)?
 - [ ] Should I file these 14 items as GitHub issues under one epic?
 - [ ] May I start stage 1 once the issues exist? It is four small items and fixes the desktop freeze.
