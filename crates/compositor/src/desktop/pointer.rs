@@ -268,10 +268,13 @@ impl Desktop {
         // A table's header: a divider resizes its column; a sortable column's
         // title sorts by it, once let go.
         if let Some((list, hit)) = self.header_at(root, x, y) {
-            let columns = table::columns(&self.scene.node(list).expect("found").props);
+            let p = &self.scene.node(list).expect("found").props;
+            let columns = table::columns(p);
             match hit {
                 table::Hit::Divider(col) => {
-                    self.drag = Some(Drag::Column { list, col, from: x, start: columns });
+                    let view = self.scene.screen_rects().get(&list).map_or(0.0, |r| r.0.w);
+                    let width = table::content_width(p, view);
+                    self.drag = Some(Drag::Column { list, col, from: x, start: columns, width });
                 }
                 table::Hit::Title(col) if columns.get(col).is_some_and(|c| c.sortable) => {
                     self.set(list, json!({"_header_pressed": col}));
@@ -1254,12 +1257,12 @@ impl Desktop {
                 }
                 Drag::ThumbX { node, grab }
             }
-            Drag::Column { list, col, from, start } => {
+            Drag::Column { list, col, from, start, width } => {
                 if self.scene.node(list).is_some() {
-                    let widths = table::resized(&start, col, x - from);
+                    let widths = table::resized(&start, width, col, x - from);
                     self.set(list, json!({"_widths": widths}));
                 }
-                Drag::Column { list, col, from, start }
+                Drag::Column { list, col, from, start, width }
             }
             Drag::Header { list, col } => {
                 // Shown pressed only while the pointer's still on its title.
