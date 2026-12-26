@@ -84,10 +84,9 @@ impl Checkpointer {
 
     /// Have `conn` leave checkpoints to the thread, short of a log gone wild, and tell it of each commit.
     pub(crate) fn attach(&self, conn: &mut Connection) -> Result<()> {
-        conn.pragma_update(None, "wal_autocheckpoint", self.most)?;
-        // And then what that setting does, done here so that it's timed: such a
-        // checkpoint runs after the commit's statement has finished, where nothing
-        // else counts it. (The setting still reads back as it was set.)
+        // What SQLite's own wal_autocheckpoint does, done here so that it's timed:
+        // such a checkpoint runs after the commit's statement has finished, where
+        // nothing else counts it.
         let most = i32::try_from(self.most).unwrap_or(i32::MAX);
         conn.wal_hook(Some(move |wal: &mut rusqlite::hooks::Wal, pages: i32| {
             if pages >= most {

@@ -3905,8 +3905,6 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
     let limits = checkpoint::Limits { pages: 100, settle: millis(50), quiet: millis(200) };
     let (path, mut s) = checkpointed("quiet", limits);
     s.create("Note", &obj(json!({"n": 0})), "t").unwrap();
-    let auto: i64 = s.connection().query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0)).unwrap();
-    assert_eq!(auto, 1600, "commits leave it to the thread, but for a log gone wild");
     // One big commit, past the size a quiet log is left at.
     s.connection().execute_batch("CREATE TABLE filler AS SELECT randomblob(5000000) AS bytes").unwrap();
     assert!(wal_frames(&s).0 > 800, "{:?}", wal_frames(&s));
@@ -3918,6 +3916,24 @@ fn a_quiet_store_is_checkpointed_and_its_grown_log_emptied() {
     assert!(held > 0 && copied == 0, "{held} {copied}");
     assert_eq!(s.count(&Query::all("Note")).unwrap(), 2);
     // The checkpoint thread may have a file open there yet.
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_log_gone_wild_is_checkpointed_inside_a_commit_and_that_is_counted() {
+    // A thread that sleeps a minute after the first commit it hears of: as good as none.
+    let limits = checkpoint::Limits { pages: 2, settle: millis(60_000), quiet: millis(60_000) };
+    let (path, s) = checkpointed("wild", limits);
+    s.connection().execute_batch("CREATE TABLE filler (bytes BLOB)").unwrap();
+    spent::take();
+    // 40 KB a commit, past 16 times the 2 pages.
+    for _ in 0..8 {
+        s.connection().execute("INSERT INTO filler VALUES (randomblob(40000))", []).unwrap();
+    }
+    let spent = spent::take();
+    assert!(!spent.checkpoints.is_zero(), "{spent}");
+    assert!(spent.log_pages >= 32, "{spent}");
+    assert!(wal_frames(&s).0 < 80, "and the log started over: {:?}", wal_frames(&s));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
