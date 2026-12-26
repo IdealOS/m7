@@ -35,7 +35,7 @@ const PAGE = join(REPO, "docs", "sdk", "widgets.md");
 /** The page's sections, and the widgets in each, in order. */
 export const SECTIONS: [string, string[]][] = [
   ["Text and controls", ["label", "button", "buttonGroup", "checkbox", "toggle", "slider", "select", "menu", "textField", "textArea"]],
-  ["Shapes and pictures", ["icon", "rect", "path", "image", "graph", "progressBar", "progress", "shader"]],
+  ["Shapes and pictures", ["icon", "rect", "path", "image", "graph", "progressBar", "progress", "shader", "magnifier"]],
   ["Layout", ["vstack", "hstack", "pressable", "grid", "toolbar", "split", "scroll", "details", "group", "canvas", "dialog"]],
   ["Lists", ["each", "virtualList", "table", "treeTable", "listStatus"]],
   ["Ready-made dialogs", ["datePicker", "timePicker", "colorPicker"]],
@@ -45,6 +45,7 @@ export const SECTIONS: [string, string[]][] = [
 /** Why a widget has no picture: it needs a blob, a service or data the example can't make up. */
 const NO_PICTURE: Record<string, string> = {
   image: "It shows a picture from a blob: an asset (`asset(\"logo.png\")`) or a document's.",
+  magnifier: "It shows the screen under its window.",
   shader: "It runs one of the compositor's effects over a picture from a blob.",
   each: "It makes a column of whatever `render` makes; see [ui.md](ui.md#lists).",
   treeTable: "It needs a tree model (`treeModel`, `loadChildren`); Files and the Inspector use it.",

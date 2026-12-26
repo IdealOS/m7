@@ -1477,6 +1477,11 @@ pub fn draw(
                 });
             }
         }
+        // What's under it is put in when the whole frame is known (Desktop::draw_list).
+        NodeKind::Magnifier => {
+            let zoom = num(p, "zoom", crate::lens::DEFAULT_ZOOM as f32);
+            o.layer.images.push(crate::lens::item(id, zoom, rect, clip));
+        }
         // Drawn from its laid-out page: see `crate::html::draw`.
         NodeKind::Html => {}
         NodeKind::Progress => {

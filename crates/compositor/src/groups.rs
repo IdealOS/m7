@@ -140,6 +140,16 @@ pub struct Group {
     pub mask: Option<(MaskBy, Vec<Layer>)>,
     pub opacity: f32,
     pub blend: Blend,
+    /// Enlarged, for a magnifier (see [`crate::lens`]).
+    pub lens: Option<Lens>,
+}
+
+/// A group shown enlarged with hard edges: its texture is `size` physical pixels,
+/// each drawn `zoom` a side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lens {
+    pub zoom: u32,
+    pub size: (u32, u32),
 }
 
 impl Group {
@@ -180,7 +190,11 @@ impl Group {
 
 impl PartialEq for Group {
     fn eq(&self, o: &Group) -> bool {
-        std::ptr::eq(self, o) || (self.opacity == o.opacity && self.blend == o.blend && self.same_pixels(o))
+        std::ptr::eq(self, o)
+            || (self.opacity == o.opacity
+                && self.blend == o.blend
+                && self.lens == o.lens
+                && self.same_pixels(o))
     }
 }
 
@@ -246,7 +260,7 @@ pub fn item(
     if let Some(p) = &mut path {
         *p = p.shifted(-area.x, -area.y);
     }
-    let group = Group { layers, clip: path, mask, opacity: spec.opacity, blend: spec.blend };
+    let group = Group { layers, clip: path, mask, opacity: spec.opacity, blend: spec.blend, lens: None };
     Some(ImageItem {
         node: id,
         blob: format!("group:{id}"),
@@ -318,6 +332,17 @@ impl Place {
             rect: [(l - e * scale) / k, (t - f * scale) / k, size.0 / k, size.1 / k],
             size: (size.0 as u32, size.1 as u32),
             map: Affine { a: k, d: k, e: off(x - l), f: off(y - t), ..Affine::IDENTITY },
+        })
+    }
+
+    /// For a lens whose texture goes, enlarged, at `rect`.
+    fn enlarged(rect: Rect, lens: Lens, scale: f32, limit: u32) -> Option<Place> {
+        let (w, h) = lens.size;
+        let rect = [rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale];
+        (w > 0 && h > 0 && w <= limit && h <= limit).then_some(Place {
+            rect,
+            size: lens.size,
+            map: Affine::IDENTITY,
         })
     }
 
@@ -554,7 +579,11 @@ impl Renderer {
     ) {
         let Some(group) = &item.group else { return };
         let limit = device.limits().max_texture_dimension_2d;
-        let Some(place) = Place::of(item.rect, xf, scale, limit) else { return };
+        let place = match group.lens {
+            Some(l) => Place::enlarged(item.rect, l, scale, limit),
+            None => Place::of(item.rect, xf, scale, limit),
+        };
+        let Some(place) = place else { return };
         if self.groups.pipelines.is_none() {
             self.groups.pipelines = Some(Pipelines::new(device, self));
         }

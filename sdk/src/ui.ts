@@ -1730,6 +1730,20 @@ export function shader(props: ShaderProps): UiNode {
   return node("shader", { ...props });
 }
 
+export interface MagnifierProps extends Common {
+  /** How many of the screen's pixels each one shown is across: a whole number, 1 to 32 (default 8). */
+  zoom?: Prop<number>;
+}
+
+/**
+ * What's under the window on the screen, enlarged with hard-edged pixels: the
+ * middle of it shows what's right under its middle. The app can't read what it
+ * shows. Open its window with `onTop`, so it stays over what's looked at.
+ */
+export function magnifier(props: MagnifierProps = {}): UiNode {
+  return node("magnifier", { ...props });
+}
+
 export interface TerminalProps extends Common {
   /** The pty session to show, from `pty.open`. */
   pty: string;
@@ -2450,6 +2464,13 @@ export interface WindowOptions {
    * again or a press elsewhere hides it. `onShown` and `onHidden` hear both.
    */
   floating?: boolean;
+  /**
+   * Keep the window above every other, under the top bar, menus and prompts: a
+   * magnifier, say. It's never the active window, so keys, and what acts on the
+   * active window, go to the topmost of the others: give it buttons, not
+   * shortcuts or text fields.
+   */
+  onTop?: boolean;
   /** The window was shown again: a floating one by the launch key, or one restored. */
   onShown?: () => void;
   /** The window was hidden: a floating one put away, or one minimized. */
@@ -2658,7 +2679,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: firstTitle, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
+      { title: firstTitle, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...(options.onTop ? { on_top: true } : {}), ...widgetParams(options.widget) },
       (event) => {
         if (event.kind === "opened") {
           logStyleErrors(event.style_errors ?? []);

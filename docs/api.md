@@ -1268,7 +1268,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 
 | method | params | result |
 | --- | --- | --- |
-| `open_window` | `{title, width?, height?, style?, floating?, widget?, x?, y?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
+| `open_window` | `{title, width?, height?, style?, floating?, widget?, x?, y?, on_top?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
 | `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
 | `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
@@ -1349,6 +1349,10 @@ top of the screen and opens hidden, sending `hidden`. The launch key
 field focused, sending `shown`; Escape, the launch key again or a press outside
 it hides it again. It's never in the top bar's minimized windows or the switcher.
 
+An `on_top` window stays above every other window, under the top bar, menus and
+prompts. It's never the active window and the switcher doesn't visit it: keys, and
+what acts on the active window, go to the topmost of the others.
+
 A `widget` window is a desktop widget: no title bar or edges, on the desktop
 under every app's window (a click doesn't raise it over them, and it never has
 the keyboard), on every workspace, never minimized, maximized or in the
@@ -1377,6 +1381,11 @@ of it applies.
 with `reorder: true` lets its rows be dragged to new places: the compositor runs
 the drag (a line where the row would drop, scrolling near the list's edges,
 Escape to cancel) and sends one `reorder` event, `[from, to]`, on the drop.
+A `magnifier` shows what's under its window on the screen, enlarged `zoom` times (a
+whole number, 1 to 32, default 8), each pixel a hard-edged square; its middle shows
+what's right under its middle. The app can't read what it shows. The pointer and
+falling snow don't show in it. Open its window `on_top` (the SDK's `onTop`).
+
 A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
 over its style's background; with `count` fixed it scrolls left as values are

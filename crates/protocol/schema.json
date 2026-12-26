@@ -7109,6 +7109,11 @@
           "type": "string"
         },
         {
+          "const": "magnifier",
+          "description": "What's under the window on the screen, enlarged `zoom` times (a whole\nnumber, 1 to 32, default 8) with hard-edged pixels: its middle shows what's\nright under its middle. The app can't read what it shows. For a window\nopened `on_top`. It's drawn, not interactive.",
+          "type": "string"
+        },
+        {
           "const": "icon",
           "description": "A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn\nat `size` in `color` (default: the text colour) like a character of text.\nAn unknown name draws nothing.",
           "type": "string"
@@ -7649,6 +7654,10 @@
             "integer",
             "null"
           ]
+        },
+        "on_top": {
+          "description": "Kept above every other window (a magnifier, say), under the top bar, menus\nand prompts. It's never the active window: keys, and what acts on the active\nwindow, go to the topmost of the others.",
+          "type": "boolean"
         },
         "style": {
           "description": "The app's style sheet: CSS-like rules for colours and fonts, applied inside\nthe window over the system's (see the compositor's `style` module). At most\n64 KiB; a sheet with a mistake fails `open_window`, saying where.",
