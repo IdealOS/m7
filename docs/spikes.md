@@ -1587,7 +1587,10 @@ everything, so controls as wide as the screen need as much of it as a whole fram
 MHz with that film, and a narrow note less; what the crop saves is reading the rest of
 the frame 60 times a second. It's one rectangle: a note further down makes it taller. A
 test commit says whether the driver takes each area; if not, the GPU draws the film as
-before. Not tried on the Pi yet.
+before. On the Pi (2026-12-25, the same screen and film) it took them all: nine times in
+75 seconds the controls came up with the film still on its plane, no commit was refused,
+and the film was smooth to the eye. A rough sample, mostly with the controls up, counted
+at least 20 pictures a second.
 
 What's too much is drawn on the GPU, which showed 15 of a 4K 10-bit film's 24 pictures a
 second in a window, and later 14 maximized and 23 to 24 in a window. Cheaper ways looked
