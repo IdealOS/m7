@@ -4,7 +4,7 @@ description = "The web service: runs Servo and draws pages into surfaces the com
 version = "0.1.0"
 edition = "2024"
 # src/gl.rs (the Mac's GPU context) is adapted from Servo, and stays MPL-2.0.
-license = "(MIT OR Apache-2.0) AND MPL-2.0"
+license = "Apache-2.0 AND MPL-2.0"
 publish = false
 
 # Outside the main workspace: Servo is several hundred crates (and SpiderMonkey)

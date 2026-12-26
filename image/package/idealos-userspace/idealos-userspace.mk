@@ -7,7 +7,8 @@
 IDEALOS_USERSPACE_VERSION = 0.1.0
 IDEALOS_USERSPACE_SITE = $(BR2_EXTERNAL_IDEALOS_PATH)/..
 IDEALOS_USERSPACE_SITE_METHOD = local
-IDEALOS_USERSPACE_LICENSE = MIT or Apache-2.0
+IDEALOS_USERSPACE_LICENSE = Apache-2.0
+IDEALOS_USERSPACE_LICENSE_FILES = LICENSE
 
 # The compositor's KMS backend links libinput (which finds devices through udev)
 # and libxkbcommon; the udev crate finds libudev with pkg-config. audiod's sound
