@@ -2,6 +2,11 @@
 # Started by init on the console. Prefers a session binary pushed to the dev
 # overlay (/opt/idealos/bin) over the one baked into the read-only image, and on dev
 # images a /data/session.conf over /etc/idealos/session.conf.
+# With idealos.shell on the kernel's command line (the PC image's "Text console" boot
+# menu entry), a shell instead of the desktop, to see what's wrong.
+case " $(cat /proc/cmdline) " in
+*" idealos.shell "*) exec /bin/sh -l ;;
+esac
 # Caches go on /data: the root filesystem and HOME (/) are read-only. Mesa keeps its
 # compiled shaders under here, so the compositor doesn't recompile them every start.
 export XDG_CACHE_HOME=/data/cache

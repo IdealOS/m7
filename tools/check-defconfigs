@@ -9,4 +9,4 @@ set -eu
 . "$(dirname "$0")/_vm.sh"
 vm_require
 vm_sync
-vm_run "BUILDROOT_VERSION=${BUILDROOT_VERSION:-2026.08.2} sh ~/idealos/tools/vm/check-defconfigs.sh"
+vm_run "BUILDROOT_VERSION=${BUILDROOT_VERSION:-2026.08.2} VM_IMAGE_SRC=$VM_IMAGE_SRC sh ~/$VM_IMAGE_SRC/tools/vm/check-defconfigs.sh"

@@ -7,7 +7,7 @@ cpus: 6
 # 10 GiB leaves room for macOS on a 24 GiB Mac; more pushes the host into swap,
 # which comes out of free disk.
 memory: "10GiB"
-disk: "100GiB"
+disk: "160GiB"
 # The repo is copied in with rsync (Buildroot rejects paths with spaces), so the
 # host home directory only needs to be readable.
 mounts:

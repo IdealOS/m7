@@ -1,0 +1,18 @@
+#!/bin/sh
+# Turn the sound on. A PC's sound chip (HD Audio) starts muted, and audiod only plays
+# into it: it sets no mixer. Speakers and headphones at full, and audiod's own volume
+# decides how loud it is. (The Pi's HDMI sound has no mixer, so other images don't
+# need this.) The driver mutes the speakers itself while headphones are plugged in.
+
+case "$1" in
+start)
+	for card in /proc/asound/card[0-9]*; do
+		[ -d "$card" ] || continue
+		n=${card##*card}
+		for control in Master PCM Speaker Headphone; do
+			amixer -q -c "$n" sset "$control" 100% unmute 2>/dev/null
+		done
+	done
+	;;
+esac
+exit 0

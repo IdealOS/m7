@@ -50,15 +50,21 @@ fn root() -> Option<String> {
     cmdline.split_whitespace().rev().find_map(|w| w.strip_prefix("root=")).map(str::to_owned)
 }
 
+/// The slot a root partition is: the Pi's by name, the PC image's by the partition
+/// UUIDs in `image/board/x86_64/genimage.cfg`.
+fn slot(root: &str) -> &'static str {
+    match root {
+        "/dev/mmcblk0p2" | "PARTUUID=1dea105a-0000-4000-8000-00000000000a" => "a",
+        "/dev/mmcblk0p3" | "PARTUUID=1dea105a-0000-4000-8000-00000000000b" => "b",
+        _ => "unknown",
+    }
+}
+
 /// Print the boot state as `key=value` lines: `root`, `slot` (a or b), `tryboot`
 /// (whether this boot was one) and `next_tryboot` (whether the next will be).
 pub fn status(out: &mut impl std::io::Write) -> Result<(), String> {
     let root = root().unwrap_or_default();
-    let slot = match root.as_str() {
-        "/dev/mmcblk0p2" => "a",
-        "/dev/mmcblk0p3" => "b",
-        _ => "unknown",
-    };
+    let slot = slot(&root);
     let this = bootloader("tryboot").map(|t| t != 0);
     let next = property(GET_REBOOT_FLAGS, 0).map(|f| f & TRYBOOT != 0);
     let show = |b: Option<bool>| match b {
@@ -78,4 +84,24 @@ pub fn tryboot(out: &mut impl std::io::Write) -> Result<(), String> {
         return Err("the firmware didn't keep the tryboot flag".into());
     }
     writeln!(out, "The next boot is a tryboot (tryboot.txt), once.").map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slot;
+
+    #[test]
+    fn slots_of_the_pi_and_the_pc() {
+        assert_eq!(slot("/dev/mmcblk0p2"), "a");
+        assert_eq!(slot("/dev/mmcblk0p3"), "b");
+        // The PC's as its genimage.cfg and grub.cfg have them.
+        let disk = include_str!("../../../image/board/x86_64/genimage.cfg");
+        let menu = include_str!("../../../image/board/x86_64/grub.cfg");
+        for (id, name) in [("1dea105a-0000-4000-8000-00000000000a", "a"), ("1dea105a-0000-4000-8000-00000000000b", "b")] {
+            assert!(disk.contains(id));
+            assert_eq!(slot(&format!("PARTUUID={id}")), name);
+        }
+        assert!(menu.contains("root=PARTUUID=1dea105a-0000-4000-8000-00000000000a "));
+        assert_eq!(slot("/dev/sda2"), "unknown");
+    }
 }

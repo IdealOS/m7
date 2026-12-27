@@ -1,0 +1,50 @@
+#!/bin/sh
+# Write the PC image (tools/build-image x86_64) to a USB drive (macOS).
+# Usage: tools/flash-usb /dev/diskN [IMAGE]
+#   Find N with: diskutil list external
+#   IMAGE defaults to image/output/x86_64/idealos-x86_64.img.
+# Then, on the PC: turn Secure Boot off in its firmware settings, and start from the
+# USB drive with its boot menu. The system runs from the drive and leaves the disk
+# inside the PC alone. Preset Wi-Fi first, if you like: tools/sd-wifi /dev/diskN
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DISK="${1:?usage: tools/flash-usb /dev/diskN [IMAGE] (see: diskutil list external)}"
+IMG="${2:-$REPO/image/output/x86_64/idealos-x86_64.img}"
+[ -f "$IMG" ] || { echo "No image $IMG. Run: tools/build-image x86_64"; exit 1; }
+case "$DISK" in
+/dev/disk*[!0-9]* | /dev/disk) echo "$DISK is not a whole disk (/dev/diskN)."; exit 1 ;;
+/dev/disk*) ;;
+*) echo "$DISK is not a whole disk (/dev/diskN)."; exit 1 ;;
+esac
+
+INFO="$(diskutil info "$DISK")" || exit 1
+echo "$INFO" | grep -Eq "Device Location: +External|Removable Media: +Removable" \
+	|| { echo "$DISK is not an external or removable disk. Refusing."; exit 1; }
+echo "$INFO" | grep -E "Device / Media Name|Disk Size"
+printf "Erase everything on %s and write %s? Type yes: " "$DISK" "$(basename "$IMG")"
+read -r answer
+[ "$answer" = yes ] || { echo "Cancelled."; exit 1; }
+
+RDISK="$(echo "$DISK" | sed 's|/dev/disk|/dev/rdisk|')"
+diskutil unmountDisk "$DISK"
+sudo dd if="$IMG" of="$RDISK" bs=4m status=progress
+sync
+# Read some of it back, as a worn-out drive can report writes it never kept: 16 MB of
+# the first root partition, which macOS can't mount and so won't have changed. Its
+# first sector is in the second entry of the partition table (GPT, at sector 2).
+ROOT_LBA=$(od -An -tu4 -j $((1024 + 128 + 32)) -N4 "$IMG" | tr -d ' ')
+ROOT_MB=$(((ROOT_LBA * 512 + 1048575) / 1048576))
+if ! sudo dd if="$RDISK" bs=1m skip="$ROOT_MB" count=16 2>/dev/null |
+	cmp -s -n $((16 * 1048576)) - "$IMG" 0 $((ROOT_MB * 1048576)); then
+	echo "The drive doesn't hold what was written: its root partition differs from the image."
+	echo "It is probably failing. Try another one."
+	diskutil eject "$DISK" >/dev/null 2>&1 || true
+	exit 1
+fi
+echo "Verified 16 MB of the drive's root partition."
+printf "Preset a Wi-Fi network, so the PC joins it on first boot? [y/N]: "
+read -r answer
+case "$answer" in
+	y | Y | yes) exec "$REPO/tools/sd-wifi" "$DISK" ;;
+esac
+diskutil eject "$DISK"
