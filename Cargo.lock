@@ -5681,6 +5681,7 @@ dependencies = [
  "simplehtml",
  "simplehtml-fonts",
  "unicode-script",
+ "unicode-segmentation",
 ]
 
 [[package]]

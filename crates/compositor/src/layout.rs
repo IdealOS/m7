@@ -1316,7 +1316,7 @@ pub fn text_size(
 fn shaped_buffer(fonts: &mut FontSystem, text: &str, font: &Font) -> Buffer {
     let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
     let attrs = crate::fonts::attrs(fonts.db(), font);
-    buffer.set_text(text, &attrs, Shaping::Advanced, None);
+    crate::fonts::set_text(&mut buffer, text, &attrs, None);
     buffer
 }
 
