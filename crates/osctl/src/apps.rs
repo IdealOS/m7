@@ -212,6 +212,44 @@ pub async fn control(bus: &Client, method: &str, id: &str) -> Result<(), String>
     bus.request(session::SERVICE, method, json!({"app": id})).await.map(drop).map_err(|e| e.to_string())
 }
 
+/// Say what removing installed app `id` would take away; with `yes`, stop it and
+/// remove it. The documents it worked on stay.
+pub async fn uninstall(bus: &Client, id: &str, yes: bool, out: &mut impl Write) -> Result<(), String> {
+    let w = |e: std::io::Error| e.to_string();
+    if yes {
+        install::stop(bus, id).await.map_err(|e| format!("stopping {id}: {e}"))?;
+    }
+    let gone = install::uninstall(bus, id, !yes).await.map_err(|e| e.to_string())?;
+    let (verb, were) = if yes { ("Removed", "") } else { ("Would remove", " it has") };
+    writeln!(out, "{verb} {} ({id}):", gone.name).map_err(w)?;
+    let files = gone.erased.blobs;
+    writeln!(
+        out,
+        "  its code and the files it came with: {files} file{}, {}",
+        if files == 1 { "" } else { "s" },
+        size(gone.erased.blob_bytes + gone.erased.bytes)
+    )
+    .map_err(w)?;
+    let n = gone.grants;
+    writeln!(out, "  the {n} permission{}{were}", if n == 1 { "" } else { "s" }).map_err(w)?;
+    if gone.style_edits {
+        writeln!(out, "  the edits made to its look in the Style Editor").map_err(w)?;
+    }
+    writeln!(out, "The documents it worked on stay.").map_err(w)?;
+    if !yes {
+        writeln!(out, "To remove it: osctl app uninstall {id} --yes yes").map_err(w)?;
+    }
+    Ok(())
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1 << 20) as f64),
+        b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / (1 << 10) as f64),
+        b => format!("{b} bytes"),
+    }
+}
+
 /// Print app `id`'s logs as session kept them; with `follow`, keep printing what
 /// arrives until the stream ends.
 pub async fn logs(bus: &Client, id: &str, follow: bool, out: &mut impl Write) -> Result<(), String> {

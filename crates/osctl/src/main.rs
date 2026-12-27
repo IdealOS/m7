@@ -199,7 +199,16 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     };
     let count = flags.iter().any(|(f, _)| f == "count").then(|| number("count", 0)).transpose()?;
     if group == "app" {
-        allowed(if sub == "logs" { &["follow"] } else { &[] })?;
+        allowed(match sub.as_str() {
+            "logs" => &["follow"],
+            "uninstall" => &["yes"],
+            _ => &[],
+        })?;
+        let yes_or_no = |flag: &str| match flags.iter().find(|(f, _)| f == flag).map(|(_, v)| v.as_str()) {
+            None | Some("no") => Ok(false),
+            Some("yes") => Ok(true),
+            Some(v) => Err(format!("--{flag} is yes or no, not {v}")),
+        };
         let command = match sub.as_str() {
             "install" => {
                 arity(1, 1)?;
@@ -224,12 +233,11 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
             }
             "logs" => {
                 arity(1, 1)?;
-                let follow = match flags.iter().find(|(f, _)| f == "follow").map(|(_, v)| v.as_str()) {
-                    None | Some("no") => false,
-                    Some("yes") => true,
-                    Some(v) => return Err(format!("--follow is yes or no, not {v}")),
-                };
-                Command::AppLogs { id: positional[0].clone(), follow }
+                Command::AppLogs { id: positional[0].clone(), follow: yes_or_no("follow")? }
+            }
+            "uninstall" => {
+                arity(1, 1)?;
+                Command::AppUninstall { id: positional[0].clone(), yes: yes_or_no("yes")? }
             }
             other => return Err(format!("unknown app subcommand {other}")),
         };
@@ -915,6 +923,16 @@ mod tests {
             Command::AppControl { method: "stop", id: "org.idealos.notes".into() }
         );
         assert_eq!(parse_str("app open d1").unwrap().1, Command::AppOpen { doc: "d1".into() });
+        assert_eq!(
+            parse_str("app uninstall org.example.cards").unwrap().1,
+            Command::AppUninstall { id: "org.example.cards".into(), yes: false },
+            "without --yes it only says what would go"
+        );
+        assert_eq!(
+            parse_str("app uninstall org.example.cards --yes yes").unwrap().1,
+            Command::AppUninstall { id: "org.example.cards".into(), yes: true }
+        );
+        assert!(parse_str("app stop a.b --yes yes").is_err(), "only uninstall asks");
         assert_eq!(
             parse_str("app logs org.idealos.notes").unwrap().1,
             Command::AppLogs { id: "org.idealos.notes".into(), follow: false }

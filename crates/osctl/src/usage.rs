@@ -61,6 +61,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("app list", "installed apps, and which are running"),
     ("app launch ID", "(re)start an installed app through session"),
     ("app stop ID", ""),
+    (
+        "app uninstall ID [--yes yes]",
+        "say what removing an app would take away; with --yes, stop it and remove it (its documents stay)",
+    ),
     ("app open DOC", "show a document in the app that opens its type (a PDF in Reader)"),
     ("app logs ID [--follow yes]", "what an app printed, kept by session; --follow waits for more"),
     ("perm list [APP]", "grants: every app's, or one app's"),
