@@ -1,126 +1,13 @@
 //! `osctl`: command-line tool for a running idealos system.
 //!
 //! ```text
-//! osctl boot status                                  this Pi's root slot and tryboot state
-//! osctl boot tryboot                                 make the next boot (only) boot tryboot.txt
-//! osctl [--socket PATH] bus list                      services and connection count
-//! osctl [--socket PATH] bus health                    how every service is: its build, memory, and whether it is behind
-//! osctl [--socket PATH] bus hello                     this connection's number and identity
-//! osctl [--socket PATH] bus call TO METHOD [JSON] [--timeout MS]
-//! osctl [--socket PATH] bus stream TO METHOD [JSON] [--count N]   a streamed request; parts as JSON lines
-//! osctl [--socket PATH] bus pub TOPIC [JSON]
-//! osctl [--socket PATH] bus sub PATTERN               print publications as JSON lines
-//! osctl [--socket PATH] bus tap                       print every message the broker sees
-//! osctl [--socket PATH] bus echo NAME                 serve NAME, answering with the params
-//! osctl [--socket PATH] bus bench [--seconds N] [--size BYTES]
-//! osctl [--socket PATH] db create TYPE [JSON]         create a document; prints it
-//! osctl [--socket PATH] db get ID
-//! osctl [--socket PATH] db update ID JSON             apply a JSON merge patch
-//! osctl [--socket PATH] db delete ID
-//! osctl [--socket PATH] db query JSON                 e.g. '{"type": "Note", "where": {"done": false}}'
-//! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N] [--fields F,G]
-//! osctl [--socket PATH] db find TEXT... [--types A,B] [--limit N] [--fields F,G]
-//! osctl [--socket PATH] db history ID                 every change to a document
-//! osctl [--socket PATH] db at ID CHANGE_SET           a document as it was then
-//! osctl [--socket PATH] db changes [--limit N]        recent change sets
-//! osctl [--socket PATH] db undo CHANGE_SET            revert a change set (undo an undo to redo)
-//! osctl [--socket PATH] db watch JSON [--count N]     a live query: its result, then changes, as JSON lines
-//! osctl [--socket PATH] db diff ID FROM TO            fields changed between two change sets (FROM 0: creation)
-//! osctl [--socket PATH] db link ID FIELD TARGET        set FIELD of ID to a link to TARGET
-//! osctl [--socket PATH] db links ID                    links out of and into a document
-//! osctl [--socket PATH] db schemas                     the system types' JSON Schemas
-//! osctl [--socket PATH] db restore-points              list restore points (all documents but mail), newest first
-//! osctl [--socket PATH] db take-restore-point          take one now, if anything changed (dbd does hourly)
-//! osctl [--socket PATH] db go-back TAKEN [ID...]       put everything, or those documents, back as it was in one
-//! osctl [--socket PATH] db pin ID CHANGE_SET          keep a version through history compaction
-//! osctl [--socket PATH] db unpin ID CHANGE_SET
-//! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
-//! osctl [--socket PATH] db trim TYPE [WHERE] [--unset F,G] [--batch N]   drop matching documents' history (and fields F, G) for good
-//! osctl [--socket PATH] db vacuum                      shrink the database file to what's in use (stops dbd meanwhile)
-//! osctl [--socket PATH] db bodies [apart | together]    say where emails' text is kept, or move it: compressed on its own, or back
-//! osctl [--socket PATH] db put-blob FILE               store a file as a blob; prints its hash
-//! osctl [--socket PATH] db get-blob HASH [OUT]         write a blob to OUT (default: standard output)
-//! osctl [--socket PATH] db blob-info HASH
-//! osctl [--socket PATH] app install DIR [--watch]     build (if DIR is sources), install and launch an app
-//! osctl [--socket PATH] app list                      installed apps, and which are running
-//! osctl [--socket PATH] app launch ID                 (re)start an installed app through session
-//! osctl [--socket PATH] app stop ID
-//! osctl [--socket PATH] app open DOC                  show a document in the app that opens its type (a PDF in Reader)
-//! osctl [--socket PATH] app logs ID [--follow yes]    what an app printed, kept by session; --follow waits for more
-//! osctl [--socket PATH] perm list [APP]              grants: every app's, or one app's
-//! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'; lasts until the app is next installed (at each start, for the image's apps)
-//! osctl [--socket PATH] perm revoke ID...            remove grants by id
-//! osctl [--socket PATH] perm revoke --app APP        remove every grant of an app
-//! osctl [--socket PATH] perm audit [--limit N]       the audit log, newest first
-//! osctl [--socket PATH] style get [TARGET]           a sheet's edits (TARGET: system, app:ID, or builtin)
-//! osctl [--socket PATH] style set TARGET FILE         make FILE (- for standard input) TARGET's edits, listing what its mistakes leave out
-//! osctl [--socket PATH] style check FILE              check a sheet; lists each mistake and where it is
-//! osctl [--socket PATH] import drives                the USB drives plugged in, as usb:SERIAL sources
-//! osctl [--socket PATH] import computers             computers sharing files on the local network (Bonjour)
-//! osctl [--socket PATH] import shares HOST USER       the folders HOST shares with USER (signing in with the kept password)
-//! osctl [--socket PATH] import login HOST USER        keep a share's password (read from standard input)
-//! osctl [--socket PATH] import browse SOURCE [PATH]   list a folder of usb:SERIAL, smb://user@host[:port]/share (or dir:/path)
-//! osctl [--socket PATH] import run SOURCE PATH...     import files and folders, following progress
-//! osctl [--socket PATH] import status
-//! osctl [--socket PATH] import refresh               fill in thumbnails and dates for pictures imported before
-//! osctl [--socket PATH] import undo CHANGE_SET        take an import back
-//! osctl [--socket PATH] pdf render DOC PAGES          have pdfd draw pages (3, 1-14 or 1,5) of a Document, written as page-N.png
-//!                       [--width W[,W2...]] [--height H] [--out FILE.png] [--hold SECS] [--pause MS]   (1200 wide and as tall as the page, unless asked;
-//!                       further widths resize each page as zooming does; --hold keeps them all attached that long,
-//!                       and --pause waits after each page, as someone reading does)
-//! osctl [--socket PATH] print DOC [--printer NAME|URI]   print a Document (on the default printer), following it to the end
-//! osctl [--socket PATH] print jobs | cancel JOB      what's printing; cancel a job
-//! osctl [--socket PATH] print default [NAME|none]    which printer is the default, or make it one
-//! osctl printers                                      the printers on the network, and what they can do (needs no bus)
-//! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
-//! osctl [--socket PATH] audio status                  what's playing, and the queue
-//! osctl [--socket PATH] audio watch                   a line for each change
-//! osctl [--socket PATH] audio play ID... [--start N]  play tracks (or --album NAME [--artist NAME])
-//! osctl [--socket PATH] audio enqueue ID... [--next yes]
-//! osctl [--socket PATH] audio pause|resume|toggle|stop|next|previous|clear
-//! osctl [--socket PATH] audio jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one
-//! osctl [--socket PATH] bluetooth status | watch     the adapter and its devices
-//! osctl [--socket PATH] bluetooth scan [--seconds N]  look for devices nearby (10 s)
-//! osctl [--socket PATH] bluetooth pair|connect|disconnect|forget DEVICE   by address or name
-//! osctl [--socket PATH] bluetooth power on|off
-//! osctl [--socket PATH] backup forget-drives          no more reminders to back up to a USB drive
-//! osctl [--socket PATH] backup status                 drives, and any backup or restore in progress
-//! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
-//! osctl [--socket PATH] backup now DRIVE              back up to it now
-//! osctl [--socket PATH] backup list DRIVE             the backups on it, newest first
-//! osctl [--socket PATH] backup restore DRIVE NAME     restore one (undoable, with db undo)
-//! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
-//! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
-//! osctl [--socket PATH] backup offsite test [keep]    restore the newest offsite backup into a scratch directory and compare it with the live data
-//! osctl [--socket PATH] backup offsite check-code     check the recovery code (typed, not shown), so it can also reset the password vault's passphrase
-//! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
-//! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
-//! osctl [--socket PATH] jellyfin status               the Jellyfin server signed in to, and how syncing goes
-//! osctl [--socket PATH] jellyfin login ADDRESS USER   sign in (the password read from standard input)
-//! osctl [--socket PATH] jellyfin sync                 sync the library now
-//! osctl [--socket PATH] jellyfin logout               sign out, deleting the library's documents
-//! osctl [--socket PATH] passwords status              whether the password vault is set up and unlocked
-//! osctl [--socket PATH] passwords setup               give the vault its passphrase (read from standard input)
-//! osctl [--socket PATH] passwords unlock | lock       unlock the vault (the passphrase read from standard input), or lock it
-//! osctl [--socket PATH] passwords passphrase          change the vault's passphrase
-//! osctl [--socket PATH] passwords reset               set a new passphrase with the backup recovery code
-//! osctl [--socket PATH] passwords list                every login's title, username and sites; never a password
-//! osctl [--socket PATH] mail status                   the account, and how syncing goes
-//! osctl [--socket PATH] mail sync                     sync now
-//! osctl [--socket PATH] mail login [--client FILE [--print yes]]   sign in to Gmail: on the device in Web, or with --client in this computer's browser (see mail.rs)
-//! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
-//! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
-//! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD | --days N]   fetch older mail (back to a date, or the last N days), or stop
-//! osctl [--socket PATH] mail css                    how many emails use each CSS feature the renderer leaves out (counts only)
-//! osctl [--socket PATH] inspect windows               app windows, frontmost first
-//! osctl [--socket PATH] inspect background            the desktop background and what animating it costs
-//! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
-//! osctl [--socket PATH] inspect at X Y                the nodes under a point, outermost first
-//! osctl [--socket PATH] inspect overlay [off | PART on|off ...]   the on-screen overlay: hover, outlines, flash
-//! osctl [--socket PATH] inspect lint [--window N | --app ID]   layout mistakes, in one window or all of them
-//! osctl [--socket PATH] inspect set NODE PROP=VALUE... [--window N | --app ID]   change how a node looks while it runs
-//! osctl [--socket PATH] inspect reset [NODE [PROP...]] [--window N | --app ID]   put back the app's own props
+//! osctl [--socket PATH] GROUP COMMAND ARGUMENTS...
+//! osctl help [GROUP]
 //! ```
+//!
+//! Every command is listed once, in [`usage::COMMANDS`], with what it does:
+//! `osctl help` prints them, and a mistake on the command line prints the ones
+//! of its group.
 //!
 //! Without `--socket`, osctl uses the bus connection session gave it, if it was
 //! started as a `bus=` service, and otherwise the default socket.
@@ -145,47 +32,13 @@ mod pdf;
 mod print;
 mod printers;
 mod style;
+mod usage;
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use commands::Command;
-
-const USAGE: &str = "usage: osctl [--socket PATH] bus (list | health | hello | call TO METHOD [JSON] [--timeout MS] \
-| stream TO METHOD [JSON] [--count N] | pub TOPIC [JSON] \
-| sub PATTERN | tap | echo NAME | bench [--seconds N] [--size BYTES])
-       osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
-| search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
-| watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas \
-| restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
-| vacuum | bodies [apart|together] | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
-       osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
-       osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
-       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
-       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | check-code | mail leave-out|include | limit BYTES)
-       osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
-       osctl [--socket PATH] pdf render DOC PAGES [--width W[,W2...]] [--height H] [--out FILE.png] [--hold SECS] [--pause MS]
-       osctl [--socket PATH] print DOC [--printer NAME|ID|ipp://HOST/ipp/print] [--pages N[-M]] [--copies N] [--media NAME] \
-[--sides one|long|short] [--color yes|no] [--dpi N] [--out FILE.pwg]
-       osctl [--socket PATH] print (jobs | cancel JOB | default [NAME|none])
-       osctl printers
-       osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
-       osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
-| enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
-| jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
-       osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
-| pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
-       osctl [--socket PATH] passwords (status | setup | unlock | lock | passphrase | reset | list)
-       osctl [--socket PATH] mail (status | sync | login [--client FILE [--print yes]] | connect | disconnect \
-| backfill on|off [--since YYYY-MM-DD | --days N])
-       osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
-| set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
-       osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
-| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | action ID | scroll DX DY [X Y | --node N | --text T] \
-| drag X1 Y1 X2 Y2 [--steps N] [--pace MS]) [--window N | --app ID] [--settle MS]
-       osctl [--socket PATH] screenshot OUT.png [--app ID] [--drawn]
-       osctl boot (status | tryboot)";
 
 fn main() {
     // The Pi's boot slots need no bus: tools/update-pi uses them around reboots.
@@ -203,6 +56,16 @@ fn main() {
         }
         return;
     }
+    // Nor does saying what the commands are.
+    if args.first().map(String::as_str) == Some("help") {
+        let group = args.get(1).map(String::as_str);
+        if args.len() > 2 || group.is_some_and(|g| !usage::groups().contains(&g)) {
+            eprintln!("osctl: help takes one of: {}", usage::groups().join(", "));
+            std::process::exit(2);
+        }
+        println!("{}", usage::help(group));
+        return;
+    }
     // Nor does finding printers, which asks the network.
     if args == ["printers"] {
         if let Err(e) = printers::run(&mut std::io::stdout().lock()) {
@@ -211,10 +74,15 @@ fn main() {
         }
         return;
     }
+    // What a mistake is about: the first word that isn't --socket or its path.
+    let about = match args.first().map(String::as_str) {
+        Some("--socket") => args.get(2).cloned(),
+        _ => args.first().cloned(),
+    };
     let (socket, command) = match parse(args) {
         Ok(parsed) => parsed,
         Err(e) => {
-            eprintln!("osctl: {e}\n{USAGE}");
+            eprintln!("osctl: {e}\n{}", usage::after_mistake(about.as_deref()));
             std::process::exit(2);
         }
     };
@@ -276,27 +144,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
         return Ok((socket, Command::Print(print::parse(args)?)));
     }
     let group = match args.next() {
-        Some(g)
-            if [
-                "bus",
-                "db",
-                "app",
-                "perm",
-                "backup",
-                "import",
-                "pdf",
-                "style",
-                "audio",
-                "bluetooth",
-                "mail",
-                "jellyfin",
-                "passwords",
-                "inspect",
-            ]
-            .contains(&g.as_str()) =>
-        {
-            g
-        }
+        // The rest of the groups in the table (boot, printers, help, screenshot
+        // and print were taken above, or in main).
+        Some(g) if usage::groups().contains(&g.as_str()) => g,
         Some(other) => return Err(format!("unknown command {other}")),
         None => return Err("missing command".into()),
     };
@@ -917,6 +767,30 @@ mod tests {
 
     fn parse_str(line: &str) -> Result<(Option<PathBuf>, Command), String> {
         parse(line.split(' ').map(str::to_owned).collect())
+    }
+
+    /// The table and the parser agree: a command line made from each listed
+    /// command is taken. (`boot` and `printers` are handled in `main`.)
+    #[test]
+    fn every_listed_command_is_one_the_parser_takes() {
+        let mut refused = Vec::new();
+        for (form, _) in usage::COMMANDS {
+            if ["boot", "printers"].contains(&usage::group(form)) {
+                continue;
+            }
+            let args = usage::sample(form);
+            if let Err(e) = parse(args.clone()) {
+                refused.push(format!("{form}: the parser refused {args:?}: {e}"));
+            }
+        }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
+    }
+
+    /// And the other way, as far as groups go: the parser takes no group the
+    /// table doesn't list.
+    #[test]
+    fn a_group_the_table_lacks_is_refused() {
+        assert_eq!(parse_str("nonsense list").unwrap_err(), "unknown command nonsense");
     }
 
     #[test]
