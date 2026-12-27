@@ -1352,7 +1352,7 @@ mod tests {
         let text = include_str!("../../../image/board/common/rootfs-overlay/etc/idealos/session.conf");
         let config = parse_config(text).unwrap();
         let mut users: Vec<u32> = config.services.iter().filter_map(|s| s.own.user).collect();
-        assert!(users.len() >= 15, "{users:?}");
+        assert!(users.len() >= 20, "{users:?}");
         users.sort_unstable();
         let all = users.len();
         users.dedup();

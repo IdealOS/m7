@@ -77,27 +77,32 @@ impl Own {
 }
 
 /// Make `dir`, private to its owner, and give it and everything in it to `user`
-/// (and the group of the same number). Cheap when it's theirs already: only the
-/// folder itself is looked at, since what a service makes in its folder is its own.
+/// (and the group of the same number). The whole folder is looked through each
+/// time, and only what isn't the user's is changed: root may have put a file
+/// there since (a restore, a copy over SSH) that the service couldn't then write.
+/// Looking is cheap: the database's 3,800 files take 20 ms on a Pi 4.
 fn give(dir: &Path, user: u32) -> Result<(), String> {
     let say = |e: std::io::Error| format!("{}: {e}", dir.display());
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(say)?;
-    let meta = std::fs::metadata(dir).map_err(say)?;
-    if meta.uid() == user && meta.gid() == user {
-        return Ok(());
-    }
     give_all(dir, user).map_err(say)?;
     // Others could read what root made here: not any more.
-    let mut mode = meta.permissions();
-    mode.set_mode(mode.mode() & 0o700);
-    std::fs::set_permissions(dir, mode).map_err(say)
+    let mut mode = std::fs::metadata(dir).map_err(say)?.permissions();
+    if mode.mode() & 0o077 != 0 {
+        mode.set_mode(mode.mode() & 0o700);
+        std::fs::set_permissions(dir, mode).map_err(say)?;
+    }
+    Ok(())
 }
 
-/// `path` and everything under it to `user`. Links are given themselves, and not
-/// followed: one in a service's folder mustn't hand the service a file elsewhere.
+/// `path` and everything under it to `user`, where it isn't already. Links are
+/// given themselves, and not followed: one in a service's folder mustn't hand the
+/// service a file elsewhere.
 fn give_all(path: &Path, user: u32) -> std::io::Result<()> {
-    std::os::unix::fs::lchown(path, Some(user), Some(user))?;
-    if std::fs::symlink_metadata(path)?.is_dir() {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.uid() != user || meta.gid() != user {
+        std::os::unix::fs::lchown(path, Some(user), Some(user))?;
+    }
+    if meta.is_dir() {
         for entry in std::fs::read_dir(path)? {
             give_all(&entry?.path(), user)?;
         }
