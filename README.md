@@ -491,6 +491,7 @@ make vm            # create the aarch64 Linux build VM (once)
 tools/vm-clean     # list what's safe to delete in the VM, with sizes; --yes deletes it (--lint-target, --apt for more)
 make check-defconfigs  # seconds: fail if Buildroot would silently drop a defconfig option
 make image-qemu    # Buildroot image for QEMU  -> image/output/qemu (first build ~3 h)
+make smoke-kms     # no image needed: the compositor's real display loop in the VM on a pretend display (vkms), ~20 s once built
 make smoke-qemu    # boot it headless and check it, input included (~20 s); exits 1 on any failure
 make smoke-deploy  # ...then rebuild, deploy binaries and apps over SSH, check everything restarted from them
 make smoke-report  # ...then run the Pi's first-boot hardware report against it

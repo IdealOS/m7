@@ -1,0 +1,41 @@
+#!/bin/sh
+# The desktop's real display loop (crates/compositor/src/backend/kms/run.rs), run
+# without a display: in the build VM, on Linux's pretend display (vkms) with a
+# software renderer, in a session of its own with one app. Nothing else runs that
+# loop off a device: CI only compiles it. In about 20 seconds once built, it checks
+# that
+#   the first frame comes up and an app's window opens,
+#   a mouse click (through the kernel and libinput, as a real mouse) reaches the app,
+#   a window dragged by its title bar is drawn and timed,
+#   a call from the bus is handled,
+#   a screenshot is taken,
+#   and it stops on SIGTERM, without having crashed or logged an error.
+# It leaves the log and the screenshot in target/kms-smoke/. Exits 1 on a failure.
+#
+# The software renderer copies each frame to the display, so direct scanout, planes
+# with the GPU's own buffers and screen sharing are not run: those need the Pi.
+#
+# The VM needs vkms and the input libraries once (it asks for nothing if they're there):
+#   linux-modules-extra-$(uname -r) libinput-dev libudev-dev libxkbcommon-dev
+#
+# Usage: tools/kms-smoke
+set -eu
+. "$(dirname "$0")/_vm.sh"
+
+# The app is gathered here: the VM has no node.
+node "$REPO/tools/build-app.ts" "$REPO/fixtures/apps/counter" >/dev/null
+vm_require
+vm_run 'dpkg -s libinput-dev libudev-dev libxkbcommon-dev "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 ||
+	sudo apt-get install -y -q libinput-dev libudev-dev libxkbcommon-dev "linux-modules-extra-$(uname -r)" >/dev/null'
+vm_sync_src
+out="/tmp/kms-smoke-$(basename "$REPO")"
+# shellcheck disable=SC2016 # expanded in the VM
+vm_cargo_shared '$HOME/kms-smoke-target' "" "
+	cargo build -q --locked -p busd -p permd -p dbd -p session -p osctl -p app-host
+	cargo build -q --locked -p compositor --bin compositor --bin input-bench --no-default-features --features kms
+	sudo sh tools/kms-smoke.remote.sh \$CARGO_TARGET_DIR/debug \$PWD $out || true
+	sudo chown -R \$(id -u) $out" || true
+rm -rf "$REPO/target/kms-smoke"
+vm_fetch "$out" "$REPO/target/kms-smoke" 2>/dev/null || true
+# The VM's side writes this last, when every check held.
+[ -e "$REPO/target/kms-smoke/passed" ] || { echo "kms-smoke: failed; see target/kms-smoke/session.log"; exit 1; }
