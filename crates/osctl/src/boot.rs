@@ -97,7 +97,9 @@ mod tests {
         // The PC's as its genimage.cfg and grub.cfg have them.
         let disk = include_str!("../../../image/board/x86_64/genimage.cfg");
         let menu = include_str!("../../../image/board/x86_64/grub.cfg");
-        for (id, name) in [("1dea105a-0000-4000-8000-00000000000a", "a"), ("1dea105a-0000-4000-8000-00000000000b", "b")] {
+        for (id, name) in
+            [("1dea105a-0000-4000-8000-00000000000a", "a"), ("1dea105a-0000-4000-8000-00000000000b", "b")]
+        {
             assert!(disk.contains(id));
             assert_eq!(slot(&format!("PARTUUID={id}")), name);
         }
