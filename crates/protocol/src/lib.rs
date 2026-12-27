@@ -5,6 +5,23 @@
 //! exports them to `schema.json`, and `sdk/src/protocol.ts` is generated from that
 //! (`make protocol`). A test fails when either is out of date.
 
+/// The version of the bus protocols as a whole: every service's methods, params
+/// and results as this build has them. It goes up by one with any change that an
+/// older client would trip on: a method or field removed or renamed, a meaning
+/// changed, a param newly required. Adding a method or an optional field isn't
+/// one.
+///
+/// An app is packed with the SDK it was built against, so an installed app can be
+/// older than the services it calls. A client may tell the broker which version it
+/// speaks ([`broker::method::SPEAKS`]), and a service the oldest it still serves
+/// ([`broker::NameParams::oldest`]); the broker refuses a request from a client
+/// older than that with [`bus::code::TOO_OLD`], which says what to do about it,
+/// in place of whatever error the mismatch itself would cause somewhere later.
+///
+/// When raising this: say what broke in the pull request, and give the services
+/// whose protocol changed the new number as their `oldest`.
+pub const VERSION: u32 = 1;
+
 pub mod activity;
 pub mod audio;
 pub mod backup;

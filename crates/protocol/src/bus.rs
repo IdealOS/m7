@@ -69,6 +69,9 @@ pub mod code {
         /// The connection is at one of the broker's per-connection limits (pending
         /// requests, subscriptions or names).
         LIMIT_EXCEEDED = "limit_exceeded";
+        /// The client speaks an older version of the protocols than the service
+        /// still serves: it was built before a change it would trip on.
+        TOO_OLD = "too_old";
     }
 }
 

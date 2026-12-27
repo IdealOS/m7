@@ -32,6 +32,9 @@ pub mod method {
     pub const LIST: &str = "list";
     pub const ADOPT: &str = "adopt";
     pub const TAP_APP: &str = "tap_app";
+    /// A client says which version of the protocols it speaks
+    /// ([`super::SpeaksParams`]). One that doesn't say is taken to be current.
+    pub const SPEAKS: &str = "speaks";
 }
 
 /// How much of a message's body (params, result, data, as JSON) a `tap_app`
@@ -61,6 +64,20 @@ pub struct HelloResult {
 pub struct NameParams {
     /// A service name: lowercase letters, digits, `-` and `.`.
     pub name: String,
+    /// For `claim`: the oldest version of the protocols ([`crate::VERSION`]) this
+    /// service still serves. Requests from a client that said it speaks an older
+    /// one are refused by the broker. Left out, every client is served.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest: Option<u32>,
+}
+
+/// Params of `speaks`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SpeaksParams {
+    /// The version of the protocols ([`crate::VERSION`]) the client was built
+    /// against.
+    pub protocol: u32,
 }
 
 /// Result of `list`.

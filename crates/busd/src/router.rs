@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 
 use protocol::broker::{
     AdoptApp, AdoptParams, AdoptResult, AdoptSystem, HelloResult, ListResult, MAX_TAPS, NameParams,
-    REDACTED_SERVICES, SystemTrust, TAP_BODY_BYTES, TapAppEvent, TapAppParams, TapDir, TapEvent, method,
+    REDACTED_SERVICES, SpeaksParams, SystemTrust, TAP_BODY_BYTES, TapAppEvent, TapAppParams, TapDir,
+    TapEvent, method,
 };
 use protocol::bus::{
     self, BROKER, BusError, DEFAULT_TIMEOUT_MS, MAX_NAMES, MAX_PENDING_REQUESTS, MAX_STREAMS,
@@ -118,6 +119,8 @@ struct Conn {
     waiting: usize,
     /// Streamed requests this connection sent that are still open.
     streams: usize,
+    /// The version of the protocols it said it speaks (`speaks`), if it said.
+    speaks: Option<u32>,
 }
 
 struct Pending {
@@ -139,6 +142,9 @@ pub struct Router {
     policy: Box<dyn Policy>,
     conns: HashMap<ConnId, Conn>,
     names: HashMap<String, ConnId>,
+    /// The oldest version of the protocols each name's service still serves, for
+    /// those that said (`claim`'s `oldest`).
+    oldest: HashMap<String, u32>,
     /// Keyed by the id the broker gave the forwarded request.
     pending: HashMap<u64, Pending>,
     /// (requester, client id) to broker id, for cancels.
@@ -155,6 +161,7 @@ impl Router {
             policy,
             conns: HashMap::new(),
             names: HashMap::new(),
+            oldest: HashMap::new(),
             pending: HashMap::new(),
             by_client: HashMap::new(),
             deadlines: BTreeSet::new(),
@@ -173,7 +180,7 @@ impl Router {
             Event::Opened { conn, trust, adopted_for } => {
                 self.conns.insert(
                     conn,
-                    Conn { trust, names: Vec::new(), subs: Vec::new(), waiting: 0, streams: 0 },
+                    Conn { trust, names: Vec::new(), subs: Vec::new(), waiting: 0, streams: 0, speaks: None },
                 );
                 // Session may have gone while the connection was being set up.
                 if let Some((requester, id)) = adopted_for
@@ -254,6 +261,18 @@ impl Router {
                     return reply(Message::err(id, code::BAD_REQUEST, "a streamed request has no timeout"));
                 }
                 let c = self.conns.get(&conn).expect("sender exists");
+                if let (Some(speaks), Some(&oldest)) = (c.speaks, self.oldest.get(&to))
+                    && speaks < oldest
+                {
+                    return reply(Message::err(
+                        id,
+                        code::TOO_OLD,
+                        format!(
+                            "this program was built for an older idealos (protocol {speaks}), and {to} \
+                             now needs protocol {oldest} or newer: update or reinstall it"
+                        ),
+                    ));
+                }
                 if stream && c.streams >= MAX_STREAMS {
                     return reply(Message::err(
                         id,
@@ -586,9 +605,18 @@ impl Router {
 
     /// The broker's own methods.
     fn broker(&mut self, conn: ConnId, sender: &Sender, id: u64, method: &str, params: &Value) -> Message {
-        let name = parse::<NameParams>(params).map(|p| p.name);
+        let named = parse::<NameParams>(params);
+        let oldest = named.as_ref().and_then(|p| p.oldest);
+        let name = named.map(|p| p.name);
         let name = name.as_deref();
         match method {
+            method::SPEAKS => match parse::<SpeaksParams>(params) {
+                Some(p) => {
+                    self.conns.get_mut(&conn).expect("sender exists").speaks = Some(p.protocol);
+                    Message::ok(id, Value::Null)
+                }
+                None => Message::err(id, code::BAD_REQUEST, "speaks needs {\"protocol\": N}"),
+            },
             method::HELLO => Message::ok(id, to_value(HelloResult { conn, sender: sender.clone() })),
             method::CLAIM => {
                 let Some(name) = name.filter(|n| valid_name(n)) else {
@@ -617,6 +645,9 @@ impl Router {
                         }
                         names.push(name.to_owned());
                         self.names.insert(name.to_owned(), conn);
+                        if let Some(oldest) = oldest {
+                            self.oldest.insert(name.to_owned(), oldest);
+                        }
                         Message::ok(id, Value::Null)
                     }
                 }
@@ -627,6 +658,7 @@ impl Router {
                 };
                 if self.names.get(name) == Some(&conn) {
                     self.names.remove(name);
+                    self.oldest.remove(name);
                     self.conns.get_mut(&conn).expect("sender exists").names.retain(|n| n != name);
                 }
                 Message::ok(id, Value::Null)
@@ -714,6 +746,7 @@ impl Router {
         self.taps.retain(|(tapper, _), _| *tapper != conn);
         for name in &c.names {
             self.names.remove(name);
+            self.oldest.remove(name);
         }
         let mut ended: Vec<u64> = self
             .pending
