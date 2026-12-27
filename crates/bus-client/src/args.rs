@@ -95,6 +95,12 @@ impl Args {
         self.values.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
     }
 
+    /// The value given for the option `name`, read as a `T`. One that isn't a `T`
+    /// ends the process: "`name` takes `what`", and the usage line.
+    pub fn parsed<T: std::str::FromStr>(&self, name: &str, what: &str) -> Option<T> {
+        self.value(name).map(|v| v.parse().unwrap_or_else(|_| self.fail(&format!("{name} takes {what}"))))
+    }
+
     /// The value given for the option `name`, as a path.
     pub fn path(&self, name: &str) -> Option<PathBuf> {
         self.value(name).map(PathBuf::from)
@@ -168,6 +174,18 @@ mod tests {
         assert_eq!(parse(&["--socket"]).unwrap_err(), "--socket needs a path");
         assert!(parse(&["--fake", "--help"]).unwrap().is_none());
         assert!(parse(&["-h"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_value_is_read_as_the_type_asked_for() {
+        const SPEC: Spec =
+            Spec { program: "pdfd", flags: &[], values: &[("--cache-mb", "N"), ("--volume", "V")] };
+        let args =
+            Args::parse(&SPEC, ["--cache-mb", "64", "--volume", "0.5"].map(String::from)).unwrap().unwrap();
+        assert_eq!(args.parsed::<u64>("--cache-mb", "a number of megabytes"), Some(64));
+        assert_eq!(args.parsed::<f32>("--volume", "a number from 0 to 1"), Some(0.5));
+        let none = Args::parse(&SPEC, []).unwrap().unwrap();
+        assert_eq!(none.parsed::<u64>("--cache-mb", "a number of megabytes"), None);
     }
 
     #[test]

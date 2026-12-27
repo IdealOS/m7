@@ -3,26 +3,24 @@
 //! contains NAME). With no sound device, or `--silent`, it plays to nowhere,
 //! keeping time, so everything else still works.
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec =
+    Spec { program: "audiod", flags: &["--silent"], values: &[("--device", "NAME"), ("--volume", "V")] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut config = audiod::Config::default();
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--device" => config.device = args.next(),
-            "--silent" => config.silent = true,
-            "--volume" => match args.next().and_then(|v| v.parse::<f32>().ok()) {
-                Some(v) => config.volume = v,
-                None => usage("--volume takes a number from 0 to 1"),
-            },
-            other => usage(&format!("unknown argument {other}")),
-        }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let defaults = audiod::Config::default();
+    let mut config = audiod::Config {
+        device: args.value("--device").map(str::to_owned).or(defaults.device.clone()),
+        silent: args.flag("--silent") || defaults.silent,
+        ..defaults
+    };
+    if let Some(volume) = args.parsed::<f32>("--volume", "a number from 0 to 1") {
+        config.volume = volume;
     }
     service::run("audiod", async move {
         let bus = service::connect_and_claim(socket, protocol::audio::SERVICE).await?;
@@ -31,12 +29,4 @@ fn main() {
         log::info!("audiod: serving audio");
         audiod::serve(bus, engine).await
     });
-}
-
-fn usage(problem: &str) -> ! {
-    service::usage_error(
-        "audiod",
-        problem,
-        "usage: audiod [--device NAME] [--silent] [--volume V] [--socket PATH]",
-    )
 }
