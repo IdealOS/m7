@@ -168,7 +168,17 @@ export interface Sources {
   entry: string;
   imports: Record<string, string>;
   assets: Record<string, string>;
+  /** The version of the bus protocols of the SDK packed with the app
+   * (`PROTOCOL_VERSION` in its sdk/src/protocol.ts), which app-host tells the
+   * broker. Left out for an SDK from before there was one. */
+  protocol?: number;
   files: Record<string, string>;
+}
+
+/** `PROTOCOL_VERSION` in the text of an SDK's protocol.ts, if it has one. */
+export function protocolVersion(protocolTs: string): number | undefined {
+  const found = /^export const PROTOCOL_VERSION = (\d+);$/m.exec(protocolTs);
+  return found ? Number(found[1]) : undefined;
 }
 
 /** The kinds of file an app may import: what app-host can make a module of. */
@@ -217,7 +227,11 @@ export function gather(entry: string, sdk: string, assetHashes: Record<string, s
   const files: Record<string, string> = {};
   for (const file of [...found.keys()].sort()) files[name(file)] = found.get(file)!;
   const imports: Record<string, string> = found.has(resolve(sdk)) ? { [SDK]: name(resolve(sdk)) } : {};
-  return { entry: name(resolve(entry)), imports, assets: assetHashes, files };
+  // The SDK's protocol.ts is mostly types, which an app may never import: read it
+  // from beside the SDK's entry and not from what was gathered.
+  const types = resolve(dirname(sdk), "protocol.ts");
+  const protocol = found.has(resolve(sdk)) && existsSync(types) ? protocolVersion(readFileSync(types, "utf8")) : undefined;
+  return { entry: name(resolve(entry)), imports, assets: assetHashes, ...(protocol === undefined ? {} : { protocol }), files };
 }
 
 /** `file`'s path from `folder`, `/`-separated, if it's inside it. */

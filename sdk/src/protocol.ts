@@ -249,6 +249,13 @@ export const PRINT_DEFAULT_KEY = "print.default";
 /** The name printd claims. */
 export const PRINT_SERVICE = "print";
 
+/**
+ * The version of the bus protocols these types are: it goes up with any change an older client
+ * would trip on. An app's is packed with it, and the broker refuses the app's requests to a service
+ * that no longer serves that version (`too_old`).
+ */
+export const PROTOCOL_VERSION = 1;
+
 /** The name ptyd claims. */
 export const PTY_SERVICE = "pty";
 

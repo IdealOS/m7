@@ -102,6 +102,14 @@ test("an app's sources are its entry and every file it imports, named from the f
       "shaders/wave.wgsl",
     ], "type-only imports and files nothing imports are left out");
     assert.equal(s.files["apps/x/src/style.css"], "a {}", "as written");
+    // The SDK's protocol version goes with the app, though the app imports none
+    // of protocol.ts; an SDK from before there was one leaves it out.
+    assert.equal(s.protocol, undefined);
+    assert.ok(!("protocol" in s));
+    write("sdk/src/protocol.ts", "export type A = 1;\n/** The version. */\nexport const PROTOCOL_VERSION = 7;\n");
+    const versioned = gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts"));
+    assert.equal(versioned.protocol, 7);
+    assert.ok(!("sdk/src/protocol.ts" in versioned.files), "read, not packed");
     // An app kept elsewhere is named as if it were in apps/, not by where it is.
     const away = join(repo, "..", `${basename(repo)}-away`, "hello");
     mkdirSync(join(away, "src"), { recursive: true });

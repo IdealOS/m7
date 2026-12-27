@@ -51,6 +51,11 @@ pub struct Sources {
     /// `asset(name)` looks up, as `__IDEALOS_ASSETS__`.
     #[serde(default)]
     pub assets: BTreeMap<String, String>,
+    /// The version of the bus protocols ([`protocol::VERSION`]) of the SDK the app
+    /// was packed with: `PROTOCOL_VERSION` in its `sdk/src/protocol.ts`. An app
+    /// packed before there was one has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<u32>,
     /// Every file the app imports, by path from the root, as written.
     pub files: BTreeMap<String, String>,
 }
@@ -97,6 +102,11 @@ pub struct App {
     pub imports: BTreeMap<String, String>,
     pub assets: BTreeMap<String, String>,
     files: Files,
+    /// The version of the bus protocols the app speaks, to tell the broker: a
+    /// packed app's is its SDK's (1 for one packed before versions, which is what
+    /// the protocols were then). An app run from a folder is as current as this
+    /// build, and says nothing.
+    pub speaks: Option<u32>,
     /// Time spent stripping types so far.
     strip_time: Cell<Duration>,
     /// Modules loaded so far.
@@ -106,7 +116,11 @@ pub struct App {
 impl App {
     /// The app packed in `sources`.
     pub fn packed(sources: Sources) -> App {
-        App::new(sources.entry, sources.imports, sources.assets, Files::Packed(sources.files))
+        let speaks = Some(sources.protocol.unwrap_or(1));
+        App {
+            speaks,
+            ..App::new(sources.entry, sources.imports, sources.assets, Files::Packed(sources.files))
+        }
     }
 
     /// The app in folder `dir` (with `src/main.ts`), read from disk as it's
@@ -135,7 +149,15 @@ impl App {
         assets: BTreeMap<String, String>,
         files: Files,
     ) -> App {
-        App { entry, imports, assets, files, strip_time: Cell::default(), loaded: Cell::default() }
+        App {
+            entry,
+            imports,
+            assets,
+            files,
+            speaks: None,
+            strip_time: Cell::default(),
+            loaded: Cell::default(),
+        }
     }
 
     /// How long stripping types has taken so far, and how many modules have loaded.
@@ -329,6 +351,7 @@ mod tests {
             entry: files[0].0.into(),
             imports: BTreeMap::from([(SDK.into(), SDK_ENTRY.into())]),
             assets: BTreeMap::new(),
+            protocol: None,
             files: files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect(),
         })
     }
@@ -373,6 +396,22 @@ mod tests {
         assert_eq!(style("apps/a/src/main.ts", &files).as_deref(), Some("/* apps/a/src/style.css */"));
         assert_eq!(style("main.ts", &files).as_deref(), Some("/* style.css */"));
         assert_eq!(style("apps/b/src/main.ts", &files), None);
+    }
+
+    #[test]
+    fn a_packed_app_speaks_its_sdks_protocols_and_one_from_a_folder_this_builds() {
+        let sources = |protocol: &str| {
+            let text = format!(r#"{{"entry": "a/main.ts", {protocol} "files": {{"a/main.ts": ""}}}}"#);
+            serde_json::from_str::<Sources>(&text).unwrap()
+        };
+        assert_eq!(App::packed(sources(r#""protocol": 3,"#)).speaks, Some(3));
+        // Packed before there were versions: what the protocols were then.
+        assert_eq!(sources("").protocol, None);
+        assert_eq!(App::packed(sources("")).speaks, Some(1));
+        // One run from its folder is built with the SDK beside it: current.
+        let new =
+            App::new("a/main.ts".into(), BTreeMap::new(), BTreeMap::new(), Files::Packed(BTreeMap::new()));
+        assert_eq!(new.speaks, None);
     }
 
     #[test]
