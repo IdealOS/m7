@@ -11,52 +11,27 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bus_client::service;
+use bus_client::args::{Args, Spec};
+use bus_client::{paths, service};
 use speechd::listen::{FakeListener, Listener};
 use speechd::synth::{Fake, Runtime, Synth};
 use speechd::{AudiodPlayer, Speechd};
 
-const USAGE: &str = "usage: speechd [--socket PATH] [--voices DIR] [--scratch DIR] [--fake WAV]";
-
-/// Where the voices are on the device.
-const DEVICE_VOICES: &str = "/data/voices";
-
-/// The voices directory when none is given: the device's, or one in the user's
-/// data directory away from it.
-fn default_voices() -> PathBuf {
-    let device = PathBuf::from(DEVICE_VOICES);
-    if device.is_dir() || std::path::Path::new("/data").is_dir() {
-        return device;
-    }
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
-    data.map(|d| d.join("idealos/voices")).unwrap_or(device)
-}
+const SPEC: Spec = Spec {
+    program: "speechd",
+    flags: &[],
+    values: &[("--voices", "DIR"), ("--scratch", "DIR"), ("--fake", "WAV")],
+};
 
 fn main() {
     speechd::engine::serve_if_asked();
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut voices: Option<PathBuf> = None;
-    let mut scratch: Option<PathBuf> = None;
-    let mut fake: Option<PathBuf> = None;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        let mut value = || {
-            args.next()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| service::usage_error("speechd", &format!("{arg} needs a value"), USAGE))
-        };
-        match arg.as_str() {
-            "--socket" => socket = Some(value()),
-            "--voices" => voices = Some(value()),
-            "--scratch" => scratch = Some(value()),
-            "--fake" => fake = Some(value()),
-            other => service::usage_error("speechd", &format!("unknown argument {other}"), USAGE),
-        }
-    }
-    let voices = voices.unwrap_or_else(default_voices);
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let voices = args.path("--voices");
+    let scratch = args.path("--scratch");
+    let fake = args.path("--fake");
+    let voices = voices.unwrap_or_else(|| paths::data("voices", "voices"));
     // Not under /run/idealos, where the bus's socket is: that directory stays root's.
     let scratch = scratch.unwrap_or_else(|| {
         // SAFETY: geteuid(2) takes nothing and can't fail.
