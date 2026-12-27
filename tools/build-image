@@ -1,17 +1,20 @@
 #!/bin/sh
 # Build a device image in the idealos-build VM and copy it to image/output/<board>.
-# Usage: [DEMO=1] tools/build-image qemu|rpi3|rpi4 [buildroot make args...]
+# Usage: [DEMO=1] tools/build-image qemu|rpi3|rpi4|x86_64 [buildroot make args...]
+# x86_64 is a 64-bit PC (an IdeaPad 130S), started from a USB drive: tools/flash-usb.
 # DEMO=1 makes a demo image: it carries the demo library (crates/demo-content:
 # generated music, photos, PDFs and Markdown, all CC0), imports it on the first
 # boot, and uses a pretend Gmail account (maild --fake).
 set -eu
 . "$(dirname "$0")/_vm.sh"
-BOARD="${1:?usage: tools/build-image qemu|rpi3|rpi4}"
+BOARD="${1:?usage: tools/build-image qemu|rpi3|rpi4|x86_64}"
 shift
+ARCH=aarch64
 case "$BOARD" in
 	qemu) DEFCONFIG=qemu_aarch64_idealos_defconfig ;;
 	rpi3) DEFCONFIG=rpi3_idealos_defconfig ;;
 	rpi4) DEFCONFIG=rpi4_idealos_defconfig ;;
+	x86_64) DEFCONFIG=x86_64_idealos_defconfig ARCH=x86_64 ;;
 	*) echo "unknown board: $BOARD"; exit 2 ;;
 esac
 
@@ -37,11 +40,19 @@ else
 fi
 
 vm_require
-# Every board builds with the shared cross-toolchain; make it first if it's missing.
-vm_run "[ -x ~/toolchains/idealos-aarch64/bin/aarch64-buildroot-linux-gnu-gcc ]" || "$REPO/tools/build-toolchain"
+# Every board builds with its architecture's shared cross-toolchain; make it first if
+# it's missing.
+vm_run "[ -x ~/toolchains/idealos-$ARCH/bin/$ARCH-buildroot-linux-gnu-gcc ]" || "$REPO/tools/build-toolchain" "$ARCH"
 vm_sync
-# Servo's browser-host builds natively in the VM; post-build.sh installs it.
-"$REPO/tools/build-browser-host"
+# Servo's browser-host builds natively in the VM; post-build.sh installs it. For x86_64
+# it's cross-built instead, against libraries in the board's own tree, so those first.
+if [ "$ARCH" = x86_64 ]; then
+	vm_run "set -e
+	export BR2_DL_DIR=\$HOME/br-dl
+	make -C ~/buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
+	make -C \$HOME/out/$BOARD fontconfig mesa3d"
+fi
+"$REPO/tools/build-browser-host" "$ARCH"
 # Source downloads live outside the Buildroot tree so they survive version bumps.
 # idealos-userspace is a local package: Buildroot copies it once and never notices
 # later edits, so clean it each time to build the repo as it is now. dropbear and
@@ -55,14 +66,14 @@ vm_run "set -e
 		wget -q https://buildroot.org/downloads/buildroot-$BUILDROOT_VERSION.tar.gz
 		tar xf buildroot-$BUILDROOT_VERSION.tar.gz
 	fi
-	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/idealos/image $DEFCONFIG
+	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
 	make -C \$HOME/out/$BOARD idealos-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
 # ~/idealos is shared: another checkout's build-image (or a later one from this
 # checkout) may have synced its own source over it mid-build, and the image would
 # be a mix of the two (once, without the dev key). The stamp names the sync.
-if [ "$(vm_run "cat ~/idealos/build-stamp.env")" != "$(cat "$REPO/build-stamp.env")" ]; then
-	echo "build-image: another build synced ~/idealos while this one ran, so the image mixes two sources. Build again."
+if [ "$(vm_run "cat ~/$VM_IMAGE_SRC/build-stamp.env")" != "$(cat "$REPO/build-stamp.env")" ]; then
+	echo "build-image: another build synced ~/$VM_IMAGE_SRC while this one ran, so the image mixes two sources. Build again."
 	exit 1
 fi
 vm_fetch "out/$BOARD/images" "$REPO/image/output/$BOARD"

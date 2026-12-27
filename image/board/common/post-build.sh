@@ -46,11 +46,14 @@ ln -snf /run/audiod/alsa "$TARGET_DIR/var/lib/alsa/conf.d"
 ln -snf ../run/NetworkManager/resolv.conf "$TARGET_DIR/etc/resolv.conf"
 
 # browser-host (the web service: Servo) builds natively in the VM, not as a
-# Buildroot package; tools/build-browser-host leaves it here.
-if [ -x "$HOME/browser-host/browser-host" ]; then
-	install -D -m 0755 "$HOME/browser-host/browser-host" "$TARGET_DIR/usr/bin/browser-host"
+# Buildroot package; tools/build-browser-host leaves it here. The x86_64 one is
+# cross-built, and kept apart: the VM's own is aarch64.
+BROWSER_HOST="$HOME/browser-host/browser-host"
+grep -q '^BR2_x86_64=y' "$BR2_CONFIG" && BROWSER_HOST="$HOME/browser-host-x86_64/browser-host"
+if [ -x "$BROWSER_HOST" ]; then
+	install -D -m 0755 "$BROWSER_HOST" "$TARGET_DIR/usr/bin/browser-host"
 else
-	echo "post-build: no ~/browser-host/browser-host (run tools/build-browser-host); the image has no web service" >&2
+	echo "post-build: no $BROWSER_HOST (run tools/build-browser-host); the image has no web service" >&2
 	rm -f "$TARGET_DIR/usr/bin/browser-host"
 fi
 

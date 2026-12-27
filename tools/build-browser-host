@@ -1,21 +1,52 @@
 #!/bin/sh
 # Build browser-host (crates/browser-host: the web service, Servo inside) in the
-# idealos-build VM, and copy it to target/device for tools/deploy-to-pi.
+# idealos-build VM, and copy it to target/device (target/device-x86_64 for a PC).
 #
-# Servo builds natively in the VM rather than with the image's cross-toolchain:
-# the VM is aarch64 like the Pi, its glibc (Ubuntu 24.04, 2.39) is older than the
-# image's, and the binary needs only libstdc++, zlib and fontconfig from the
-# image. tools/build-image runs this, and post-build.sh installs the result from
+# For the Pis, Servo builds natively in the VM rather than with the image's
+# cross-toolchain: the VM is aarch64 like the Pi, its glibc (Ubuntu 24.04, 2.39) is
+# older than the image's, and the binary needs only libstdc++, zlib and fontconfig from
+# the image. tools/build-image runs this, and post-build.sh installs the result from
 # ~/browser-host/browser-host in the VM. The first build takes about ten minutes.
-# Usage: tools/build-browser-host
+#
+# For x86_64 it's cross-built, against the libraries of the x86_64 image's own build
+# tree (fontconfig and EGL have to be in it: tools/build-image builds those first), and
+# kept in ~/browser-host-x86_64. SpiderMonkey comes ready-built for both.
+# Usage: tools/build-browser-host [aarch64|x86_64]
 set -eu
 . "$(dirname "$0")/_vm.sh"
+ARCH="${1:-aarch64}"
+case "$ARCH" in
+aarch64) DIR=browser-host OUT=device CROSS= ;;
+x86_64)
+	DIR=browser-host-x86_64 OUT=device-x86_64
+	# Expanded in the VM. The cc and pkg-config crates and bindgen look for these.
+	# shellcheck disable=SC2016
+	CROSS='
+	H=$HOME/out/x86_64/host
+	S=$H/x86_64-buildroot-linux-gnu/sysroot
+	T=x86_64_unknown_linux_gnu
+	[ -f "$S/usr/lib/libfontconfig.so" ] && [ -f "$S/usr/lib/libEGL.so" ] || {
+		echo "build-browser-host: no fontconfig or EGL in ~/out/x86_64 yet: run tools/build-image x86_64" >&2
+		exit 1
+	}
+	rustup target add x86_64-unknown-linux-gnu
+	export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu
+	export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$H/bin/x86_64-buildroot-linux-gnu-gcc
+	export CC_$T=$H/bin/x86_64-buildroot-linux-gnu-gcc CXX_$T=$H/bin/x86_64-buildroot-linux-gnu-g++
+	export AR_$T=$H/bin/x86_64-buildroot-linux-gnu-gcc-ar
+	export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_x86_64_unknown_linux_gnu=$H/bin/pkg-config
+	export BINDGEN_EXTRA_CLANG_ARGS_$T="--sysroot=$S"
+	' ;;
+*) echo "usage: tools/build-browser-host [aarch64|x86_64]"; exit 2 ;;
+esac
 vm_require
 vm_sync
 vm_run "set -e
-	cd ~/idealos/crates/browser-host
-	CARGO_TARGET_DIR=\$HOME/browser-host/target cargo build --release --locked
-	install -m 0755 \$HOME/browser-host/target/release/browser-host \$HOME/browser-host/browser-host"
-mkdir -p "$REPO/target/device"
-rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:browser-host/browser-host" "$REPO/target/device/browser-host"
-echo "browser-host in target/device"
+	$CROSS
+	cd ~/$VM_IMAGE_SRC/crates/browser-host
+	export CARGO_TARGET_DIR=\$HOME/$DIR/target
+	cargo build --release --locked
+	install -m 0755 \$CARGO_TARGET_DIR/\${CARGO_BUILD_TARGET:-}/release/browser-host \$HOME/$DIR/browser-host"
+mkdir -p "$REPO/target/$OUT"
+rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$DIR/browser-host" "$REPO/target/$OUT/browser-host"
+echo "browser-host in target/$OUT"

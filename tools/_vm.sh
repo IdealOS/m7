@@ -12,7 +12,13 @@ vm_require() {
 	limactl start "$VM" >/dev/null 2>&1 || true
 }
 
-# Copy the repo to ~/idealos inside the VM (a path without spaces).
+# The copy of the repo Buildroot builds from in the VM. Every checkout shares
+# ~/idealos, so a sync from another one during a build mixes the two; set
+# VM_IMAGE_SRC to a folder of its own for a long build (one path, no spaces). An
+# output tree remembers the folder it was configured from.
+VM_IMAGE_SRC="${VM_IMAGE_SRC:-idealos}"
+
+# Copy the repo to ~/$VM_IMAGE_SRC inside the VM.
 vm_sync() {
 	# The source synced has no .git, so say which branch and commit it is for the
 	# build stamp each binary carries (crates/protocol/build.rs reads these; the
@@ -23,7 +29,7 @@ vm_sync() {
 		"$(git -C "$REPO" log -1 --format=%ct 2>/dev/null)" >"$REPO/build-stamp.env"
 	rsync -a --delete -e "ssh -F $SSH_CONFIG" \
 		--exclude target --exclude node_modules --exclude image/output --exclude .git \
-		"$REPO/" "lima-$VM:idealos/"
+		"$REPO/" "lima-$VM:$VM_IMAGE_SRC/"
 }
 
 # Cargo checks in the VM (tools/lint-device) run from a copy of this checkout of its

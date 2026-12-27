@@ -1,5 +1,5 @@
 # Added to Buildroot's default BusyBox config.
-# S05data finds the data partition by label.
+# Finding a partition by label, by hand.
 CONFIG_FINDFS=y
 # tools/pi-report's on-device script (hw-report) bounds the compositor run with
 # timeout and polls in half seconds.

@@ -14,8 +14,8 @@ IDEALOS_LLAMA_CPP_LICENSE = MIT
 IDEALOS_LLAMA_CPP_LICENSE_FILES = LICENSE
 IDEALOS_LLAMA_CPP_INSTALL_STAGING = YES
 
-# GGML_NATIVE off: the toolchain already targets the Pi 4's Cortex-A72, and the
-# build machine has instructions the A72 lacks. No OpenMP (ggml's own thread
+# GGML_NATIVE off: the toolchain already targets the board's CPU (the Pi 4's
+# Cortex-A72, say), and the build machine has instructions it lacks. No OpenMP (ggml's own thread
 # pool), no curl (models are downloaded by modeld, not by llama.cpp).
 IDEALOS_LLAMA_CPP_CONF_OPTS = \
 	-DBUILD_SHARED_LIBS=ON \
@@ -35,6 +35,19 @@ IDEALOS_LLAMA_CPP_CONF_OPTS = \
 
 ifeq ($(BR2_TOOLCHAIN_HAS_LIBATOMIC),y)
 IDEALOS_LLAMA_CPP_CONF_OPTS += -DCMAKE_SHARED_LINKER_FLAGS=-latomic
+endif
+
+# With GGML_NATIVE off, ggml still assumes AVX2, FMA, F16C and BMI2 on x86, and the
+# library dies of an illegal instruction where they're missing (Celerons and other
+# Atom-derived chips). Build for what the board's CPU has.
+ifeq ($(BR2_x86_64),y)
+IDEALOS_LLAMA_CPP_CONF_OPTS += \
+	-DGGML_SSE42=$(if $(BR2_X86_CPU_HAS_SSE42),ON,OFF) \
+	-DGGML_AVX=$(if $(BR2_X86_CPU_HAS_AVX),ON,OFF) \
+	-DGGML_AVX2=$(if $(BR2_X86_CPU_HAS_AVX2),ON,OFF) \
+	-DGGML_BMI2=$(if $(BR2_X86_CPU_HAS_AVX2),ON,OFF) \
+	-DGGML_FMA=$(if $(BR2_X86_CPU_HAS_AVX2),ON,OFF) \
+	-DGGML_F16C=$(if $(BR2_X86_CPU_HAS_AVX2),ON,OFF)
 endif
 
 # Only the libraries reach the image; headers, CMake and pkg-config files stay

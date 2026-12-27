@@ -1,6 +1,6 @@
 #!/bin/sh
-# Preset a Wi-Fi network on a flashed Pi SD card (macOS), so the Pi joins it on its
-# next boot and can be reached over SSH without a keyboard or Ethernet.
+# Preset a Wi-Fi network on a flashed Pi SD card, or a PC's USB drive (macOS), so the
+# device joins it on its next boot and can be reached over SSH without a keyboard or Ethernet.
 # Usage: tools/sd-wifi /dev/diskN [SSID [PASSWORD]]   Find N with: diskutil list external
 #
 # Asks for whatever isn't given: the network's name, then its password (not
@@ -21,7 +21,11 @@ PART="${DISK}s1"
 # partition table, and the boot partition can't be mounted until it has.
 MNT=
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-	diskutil mount "$PART" >/dev/null 2>&1 || true
+	diskutil mount "$PART" >/dev/null 2>&1 || {
+		# macOS lets only root mount an EFI system partition, which a PC's is.
+		diskutil info "$PART" 2>/dev/null | grep -Eq "Partition Type: +EFI" &&
+			sudo diskutil mount "$PART" >/dev/null 2>&1
+	} || true
 	MNT="$(diskutil info "$PART" 2>/dev/null | sed -n 's/^ *Mount Point: *//p')"
 	[ -n "$MNT" ] && [ -d "$MNT" ] && break
 	sleep 1
@@ -30,8 +34,8 @@ if [ -z "$MNT" ] || [ ! -d "$MNT" ]; then
 	echo "Can't mount the boot partition $PART. Remove the card, put it back, and run this again."
 	exit 1
 fi
-if [ ! -f "$MNT/start4.elf" ] && [ ! -f "$MNT/start.elf" ]; then
-	echo "$MNT doesn't look like a Pi boot partition (no start.elf). Flash the card first: tools/flash-sd"
+if [ ! -f "$MNT/start4.elf" ] && [ ! -f "$MNT/start.elf" ] && [ ! -f "$MNT/EFI/BOOT/bootx64.efi" ]; then
+	echo "$MNT doesn't look like our boot partition (no start.elf or bootx64.efi). Flash it first: tools/flash-sd or tools/flash-usb"
 	exit 1
 fi
 
@@ -61,8 +65,8 @@ if [ -n "$PASSWORD" ]; then
 fi
 
 # Readable only by this user while it's on the Mac side; FAT has no permissions
-# once the card is in the Pi, which is why the Pi deletes it after reading it.
+# once the card is in the device, which is why the device deletes it after reading it.
 (umask 077 && printf 'ssid=%s\npassword=%s\n' "$SSID" "$PASSWORD" >"$MNT/wifi.txt")
 sync
-echo "Saved \"$SSID\" to $MNT/wifi.txt. The Pi joins it on its next boot."
+echo "Saved \"$SSID\" to $MNT/wifi.txt. The device joins it on its next boot."
 diskutil eject "$DISK"

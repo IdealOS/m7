@@ -1,0 +1,50 @@
+#!/bin/sh
+# Find partitions of the disk the system runs from, and only that disk. A PC started
+# from a USB drive has other disks inside it, which may well have a FAT first
+# partition (Windows' boot files) or one labelled "data": they aren't ours, and
+# nothing at boot may write to them.
+#   boot-disk data    the partition labelled "data" (/data), e.g. /dev/mmcblk0p4
+#   boot-disk boot    the first partition, FAT: the firmware and kernel, wifi.txt
+# Prints the device, or says why not and exits 1.
+set -u
+# (Overridable for tools/boot-disk.test.ts.)
+SYS=${BOOT_SYS:-/sys}
+DEV=${BOOT_DEV:-/dev}
+MOUNTS=${BOOT_MOUNTS:-/proc/self/mountinfo}
+
+# The root file system by device number (field 3), since its name may be /dev/root.
+# The last line for / wins: later mounts cover earlier ones.
+number=$(awk '$5 == "/" { n = $3 } END { print n }' "$MOUNTS")
+root=$(readlink -f "$SYS/dev/block/$number") && [ -n "$number" ] && [ -f "$root/partition" ] || {
+	echo "boot-disk: the root file system (device ${number:-unknown}) isn't on a partition" >&2
+	exit 1
+}
+disk=$(dirname "$root")
+
+case "${1:-}" in
+data)
+	for part in "$disk"/*/partition; do
+		dev=$DEV/$(basename "$(dirname "$part")")
+		if [ "$(blkid -p -o value -s LABEL "$dev" 2>/dev/null)" = data ]; then
+			echo "$dev"
+			exit 0
+		fi
+	done
+	echo "boot-disk: no partition labelled data on $(basename "$disk")" >&2
+	exit 1
+	;;
+boot)
+	for part in "$disk"/*/partition; do
+		if [ "$(cat "$part")" = 1 ]; then
+			echo "$DEV/$(basename "$(dirname "$part")")"
+			exit 0
+		fi
+	done
+	echo "boot-disk: no first partition on $(basename "$disk")" >&2
+	exit 1
+	;;
+*)
+	echo "usage: boot-disk data|boot" >&2
+	exit 2
+	;;
+esac

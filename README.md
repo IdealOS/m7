@@ -497,6 +497,9 @@ make smoke-report  # ...then run the Pi's first-boot hardware report against it
 make qemu          # boot it; serial console here, display in a window
 make image-rpi4    # Buildroot image for the Pi 4 -> image/output/rpi4
 make image-rpi3    # ...or for a Pi 3, rendering in software -> image/output/rpi3 (first build ~2-3 h)
+make image-x86_64  # ...or for a 64-bit PC, started from a USB drive -> image/output/x86_64
+make smoke-x86_64  # boot that in QEMU as a laptop would, beside a disk it mustn't touch (emulated: minutes)
+tools/flash-usb /dev/diskN       # write the PC image to a USB drive
 tools/flash-sd /dev/diskN        # write the Pi 4 image to an SD card (diskutil list external)
 tools/flash-sd /dev/diskN rpi3   # ...or the Pi 3 image; both offer to preset Wi-Fi afterwards
 tools/flash-sd /dev/diskN rpi3 MyWifi   # ...and preset that network without asking (prompts for its password)
@@ -509,6 +512,31 @@ tools/update-pi 192.168.1.50 --status    # which slot runs, which boots next, wh
 make pi-state HOST=192.168.1.50         # what's running, power, network, display, kernel warnings, session's log
 make pi-report HOST=192.168.1.50        # hardware report + Spike A-D numbers -> image/output/reports
 ```
+
+### On a PC
+
+The x86_64 image (`image/board/x86_64`) starts 64-bit PCs with UEFI firmware from a USB
+drive (8 GB or more). It was made for a Lenovo IdeaPad 130S-11IGM: Celeron N4000,
+Intel graphics, and Wi-Fi by Realtek, Intel or Qualcomm, whose drivers and firmware it
+all carries. Nothing in it needs AVX. Other PCs with Intel graphics should work; with
+other makers' graphics the desktop is drawn on the CPU.
+
+1. `tools/flash-usb /dev/diskN`, which offers to preset Wi-Fi as `flash-sd` does.
+2. In the PC's firmware settings, turn **Secure Boot** off: GRUB and the kernel aren't
+   signed.
+3. Start from the USB drive with the firmware's boot menu. On Lenovo laptops F2 (or
+   Fn+F2) at power-on usually opens the settings and F12 the boot menu.
+
+GRUB's menu has "safe graphics" (no graphics driver, drawing on the CPU) and "Text
+console" (kernel messages, then a shell) for when the desktop doesn't come up.
+
+The system runs from the USB drive. At boot, `boot-disk` finds `/data` and the boot
+partition only on the disk the root file system is on, so nothing is written to the disk
+inside the PC, whatever is on it; `make smoke-x86_64` checks that by checksum. There's
+no installer, and `tools/update-pi` is only for the Pi.
+
+A long image build is best given its own copy of the source in the VM, as every
+checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
 
 The image doesn't answer mDNS, so `idealos.local` doesn't resolve: use the Pi's
 address, which Settings → Network shows (or `ip -4 addr` in Terminal).

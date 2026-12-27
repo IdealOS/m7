@@ -4,7 +4,9 @@
 
 case "$1" in
 start)
-	dev=$(findfs LABEL=data) || { echo "S05data: no partition labelled data"; exit 1; }
+	# Only on the disk the system runs from (see boot-disk): another disk may have a
+	# partition labelled data too, and this one gets grown and written to.
+	dev=$(/usr/libexec/idealos/boot-disk data) || { echo "S05data: no /data"; exit 1; }
 	# The image's data partition is a fixed size: stretch it to fill the card (once),
 	# then its file system once mounted.
 	/usr/libexec/idealos/grow-data partition "$dev"
@@ -23,12 +25,12 @@ start)
 	# bluetoothd's paired devices and their link keys (/data/var/lib made above).
 	# shellcheck disable=SC2174 # likewise
 	mkdir -p -m 0700 /data/var/lib/bluetooth
-	# A Wi-Fi preset written to the Pi's boot partition from another computer
+	# A Wi-Fi preset written to our boot partition from another computer
 	# (tools/sd-wifi): save it as a NetworkManager profile, which starts next, then
 	# delete it, so the password doesn't stay readable on the card's FAT partition.
-	if [ -b /dev/mmcblk0p1 ]; then
+	if boot=$(/usr/libexec/idealos/boot-disk boot) && [ -b "$boot" ]; then
 		mkdir -p /run/boot-fat
-		if mount -t vfat -o rw,noatime /dev/mmcblk0p1 /run/boot-fat 2>/dev/null; then
+		if mount -t vfat -o rw,noatime "$boot" /run/boot-fat 2>/dev/null; then
 			if [ -f /run/boot-fat/wifi.txt ]; then
 				if ssid=$(/usr/libexec/idealos/import-wifi /run/boot-fat/wifi.txt \
 					/data/etc/NetworkManager/system-connections); then

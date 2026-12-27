@@ -8,11 +8,12 @@ if [ ! -d "$br" ]; then
 	tar xf "$br.tar.gz"
 fi
 
+src="${VM_IMAGE_SRC:-idealos}"
 failed=0
-for defconfig in idealos/image/configs/*_defconfig; do
+for defconfig in "$src"/image/configs/*_defconfig; do
 	name=$(basename "$defconfig")
 	out=$(mktemp -d)
-	make -s -C "$br" O="$out" BR2_EXTERNAL="$HOME/idealos/image" "$name" >/dev/null 2>&1
+	make -s -C "$br" O="$out" BR2_EXTERNAL="$HOME/$src/image" "$name" >/dev/null 2>&1
 	# Strings are written back with $(...) unexpanded, so kept lines match exactly.
 	dropped=$(grep -E '^BR2_[A-Z0-9_]+=' "$defconfig" | while read -r line; do
 		grep -qxF "$line" "$out/.config" || echo "  $line"
