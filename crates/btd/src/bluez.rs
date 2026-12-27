@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use protocol::bluetooth::{BtDevice, BtStatus, SCAN_SECONDS, method};
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant};
 
 use crate::{Error, kind, order};
 
@@ -43,10 +43,10 @@ pub const AUDIO_GRACE: Duration = Duration::from_secs(4);
 /// The least time between btd's tries at one headset's music profile.
 const AUDIO_RETRY: Duration = Duration::from_secs(15);
 
-type Interfaces = HashMap<String, HashMap<String, OwnedValue>>;
+type Interfaces = HashMap<String, HashMap<String, OwnedVariant>>;
 /// BlueZ's objects by path.
 type Objects = HashMap<String, Interfaces>;
-type Props = HashMap<String, OwnedValue>;
+type Props = HashMap<String, OwnedVariant>;
 
 pub struct Bluez {
     conn: zbus::Connection,
@@ -82,7 +82,7 @@ fn failed(e: zbus::Error) -> Error {
     }
 }
 
-fn get<T: TryFrom<OwnedValue>>(props: &Props, key: &str) -> Option<T> {
+fn get<T: TryFrom<OwnedVariant>>(props: &Props, key: &str) -> Option<T> {
     T::try_from(props.get(key)?.try_clone().ok()?).ok()
 }
 
@@ -107,7 +107,7 @@ impl Bluez {
         let agent = Agent { pairing: bluez.pairing.clone() };
         bluez.conn.object_server().at(AGENT_PATH, agent).await?;
         let manager = bluez.proxy("/org/bluez", AGENT_MANAGER).await?;
-        let path = ObjectPath::try_from(AGENT_PATH).map_err(zbus::Error::from)?;
+        let path = ObjectPath::try_from(AGENT_PATH)?;
         manager.call::<_, _, ()>("RegisterAgent", &(&path, "NoInputNoOutput")).await?;
         manager.call::<_, _, ()>("RequestDefaultAgent", &(&path,)).await?;
         // Not pairable (bondable) but while btd pairs: see `device`.
@@ -119,9 +119,9 @@ impl Bluez {
 
     async fn proxy<'a>(&'a self, path: &'a str, iface: &'a str) -> Result<zbus::Proxy<'a>, Error> {
         Ok(zbus::proxy::Builder::new(&self.conn)
-            .destination(BLUEZ)?
-            .path(path)?
-            .interface(iface)?
+            .destination(BLUEZ)
+            .path(path)
+            .interface(iface)
             .cache_properties(CacheProperties::No)
             .build()
             .await?)
@@ -228,7 +228,7 @@ impl Bluez {
             method::DISCONNECT => device.call::<_, _, ()>("Disconnect", &()).await.map_err(failed)?,
             method::FORGET => {
                 let adapter = self.proxy(&self.adapter, ADAPTER).await?;
-                let path = ObjectPath::try_from(path.as_str()).map_err(zbus::Error::from)?;
+                let path = ObjectPath::try_from(path.as_str())?;
                 adapter.call::<_, _, ()>("RemoveDevice", &(&path,)).await.map_err(failed)?;
             }
             _ => unreachable!("lib.rs sends only device methods"),
