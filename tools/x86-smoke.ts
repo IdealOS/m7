@@ -273,7 +273,7 @@ async function run(): Promise<void> {
   check("no crashes in the kernel log", traps === "", traps || "none");
   writeFileSync(join(OUT, "smoke-dmesg.log"), await guest("dmesg"));
   writeFileSync(join(OUT, "smoke-session.log"), log);
-  await guest("sync; poweroff");
+  if (!keep) await guest("sync; poweroff");
 }
 
 try {
