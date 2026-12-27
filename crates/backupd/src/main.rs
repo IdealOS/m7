@@ -13,36 +13,26 @@
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
 
 use backupd::drives::Drives;
 
+const SPEC: Spec = Spec {
+    program: "backupd",
+    flags: &["--manual"],
+    values: &[("--db-dir", "DIR"), ("--state-dir", "DIR"), ("--passwords-dir", "DIR"), ("--dir", "PATH")],
+};
+
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut db_dir = PathBuf::from("/data/db");
-    let mut dir: Option<PathBuf> = None;
-    let mut state_dir = PathBuf::from("/data/backup");
-    let mut passwords_dir = PathBuf::from("/data/passwords");
-    let mut automatic = true;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        let mut value = || args.next().map(PathBuf::from);
-        match arg.as_str() {
-            "--socket" => socket = value(),
-            "--db-dir" => db_dir = value().unwrap_or(db_dir),
-            "--dir" => dir = value(),
-            "--state-dir" => state_dir = value().unwrap_or(state_dir),
-            "--passwords-dir" => passwords_dir = value().unwrap_or(passwords_dir),
-            "--manual" => automatic = false,
-            other => {
-                let usage = "usage: backupd [--db-dir DIR] [--state-dir DIR] [--passwords-dir DIR] [--dir PATH] [--manual] [--socket PATH]";
-                service::usage_error("backupd", &format!("unknown argument {other}"), usage);
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let db_dir = args.path("--db-dir").unwrap_or_else(|| "/data/db".into());
+    let dir = args.path("--dir");
+    let state_dir = args.path("--state-dir").unwrap_or_else(|| "/data/backup".into());
+    let passwords_dir = args.path("--passwords-dir").unwrap_or_else(|| "/data/passwords".into());
+    let automatic = !args.flag("--manual");
     let drives = match dir {
         Some(path) => Drives::Dir(path),
         None => Drives::Block { mounts: "/run/idealos/backup".into() },

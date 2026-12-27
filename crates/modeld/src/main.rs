@@ -15,60 +15,23 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bus_client::service;
+use bus_client::args::{Args, Spec};
+use bus_client::{paths, service};
 
-const USAGE: &str = "usage: modeld [--socket PATH] [--models DIR] [--threads N]";
-
-/// Where the models are on the device.
-const DEVICE_MODELS: &str = "/data/models";
-
-/// The models directory when none is given: the device's, or one in the user's
-/// data directory away from it.
-fn default_models() -> PathBuf {
-    let device = PathBuf::from(DEVICE_MODELS);
-    if device.is_dir() || std::path::Path::new("/data").is_dir() {
-        return device;
-    }
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
-    data.map(|d| d.join("idealos/models")).unwrap_or(device)
-}
+const SPEC: Spec = Spec { program: "modeld", flags: &[], values: &[("--models", "DIR"), ("--threads", "N")] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut models: Option<PathBuf> = None;
-    let mut threads = 2;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => {
-                socket = Some(
-                    args.next()
-                        .map(PathBuf::from)
-                        .unwrap_or_else(|| service::usage_error("modeld", "--socket needs a path", USAGE)),
-                )
-            }
-            "--models" => {
-                models =
-                    Some(args.next().map(PathBuf::from).unwrap_or_else(|| {
-                        service::usage_error("modeld", "--models needs a directory", USAGE)
-                    }))
-            }
-            "--threads" => {
-                threads = args
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .filter(|n| *n > 0)
-                    .unwrap_or_else(|| service::usage_error("modeld", "--threads needs a number", USAGE))
-            }
-            other => service::usage_error("modeld", &format!("unknown argument {other}"), USAGE),
-        }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let threads: usize = args.parsed("--threads", "a number").unwrap_or(2);
+    if threads == 0 {
+        args.fail("--threads takes a number");
     }
+    let models = args.path("--models");
     let here = std::env::current_exe().ok().and_then(|me| Some(me.parent()?.to_path_buf()));
     let beside = |name: &str| here.as_ref().map(|d| d.join(name)).unwrap_or_else(|| PathBuf::from(name));
-    let models = models.unwrap_or_else(default_models);
+    let models = models.unwrap_or_else(|| paths::data("models", "models"));
     let ocr = modeld::ocr::Ocrs {
         worker: beside("ocr-worker"),
         models: models.clone(),

@@ -44,6 +44,7 @@ pub struct Args {
     usage: String,
     flags: Vec<&'static str>,
     values: Vec<(&'static str, String)>,
+    rest: Option<(&'static str, Vec<String>)>,
 }
 
 impl Args {
@@ -63,8 +64,13 @@ impl Args {
     /// `args` against `spec`: `None` for `--help`. An option given twice keeps the
     /// last value.
     pub fn parse(spec: &Spec, args: impl IntoIterator<Item = String>) -> Result<Option<Args>, String> {
-        let mut found =
-            Args { program: spec.program, usage: spec.usage(), flags: Vec::new(), values: Vec::new() };
+        let mut found = Args {
+            program: spec.program,
+            usage: spec.usage(),
+            flags: Vec::new(),
+            values: Vec::new(),
+            rest: None,
+        };
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--help" || arg == "-h" {
@@ -75,6 +81,11 @@ impl Args {
             } else if let Some((name, what)) =
                 std::iter::once(&SOCKET).chain(spec.values).find(|(n, _)| *n == arg)
             {
+                if what.ends_with("...") {
+                    // The rest of the line is this option's, dashes and all.
+                    found.rest = Some((name, args.by_ref().collect()));
+                    break;
+                }
                 let value = args.next().ok_or_else(|| format!("{name} needs a {}", what.to_lowercase()))?;
                 found.values.retain(|(n, _)| n != name);
                 found.values.push((name, value));
@@ -93,6 +104,13 @@ impl Args {
     /// The value given for the option `name`.
     pub fn value(&self, name: &str) -> Option<&str> {
         self.values.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
+    }
+
+    /// What followed the option `name`, to the end of the line: for an option
+    /// declared with a placeholder ending in `...` (`("--shell", "CMD...")`), which
+    /// takes a command and its own arguments. Empty when it wasn't given.
+    pub fn rest(&self, name: &str) -> &[String] {
+        self.rest.as_ref().filter(|(n, _)| *n == name).map(|(_, r)| r.as_slice()).unwrap_or_default()
     }
 
     /// The value given for the option `name`, read as a `T`. One that isn't a `T`
@@ -174,6 +192,18 @@ mod tests {
         assert_eq!(parse(&["--socket"]).unwrap_err(), "--socket needs a path");
         assert!(parse(&["--fake", "--help"]).unwrap().is_none());
         assert!(parse(&["-h"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn an_option_can_take_the_rest_of_the_line() {
+        const SPEC: Spec = Spec { program: "ptyd", flags: &[], values: &[("--shell", "CMD...")] };
+        assert_eq!(SPEC.usage(), "usage: ptyd [--socket PATH] [--shell CMD...]");
+        let line = ["--socket", "/tmp/bus", "--shell", "/bin/sh", "-l", "--socket", "x"].map(String::from);
+        let args = Args::parse(&SPEC, line).unwrap().unwrap();
+        assert_eq!(args.rest("--shell"), ["/bin/sh", "-l", "--socket", "x"]);
+        assert_eq!(args.value("--socket"), Some("/tmp/bus"), "what follows --shell is the shell's");
+        let none = Args::parse(&SPEC, []).unwrap().unwrap();
+        assert!(none.rest("--shell").is_empty());
     }
 
     #[test]
