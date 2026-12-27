@@ -39,6 +39,10 @@ its next start would install them again. `osctl app uninstall ID` does the same.
 
 ![Settings' Apps panel](screenshots/apps/settings-apps.png)
 
+Remove asks first:
+
+![Settings asking before it removes an app](screenshots/apps/settings-apps-remove.png)
+
 ## Permissions
 
 What each app may do, with a button to take each permission back, and the latest
