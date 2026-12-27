@@ -17,8 +17,15 @@ import { arc, Canvas, circle, ellipse, hex, type Point, polygon, type Rgba, roun
 import { FACE_H, FACE_W, SIDE } from "../src/table.ts";
 import { DRAGONS, FLOWERS, type Kind, KINDS, SEASONS, SUITS, tileFile, WINDS } from "../src/tiles.ts";
 
-export const WIDTH = FACE_W + SIDE;
-export const HEIGHT = FACE_H + SIDE;
+/** The tile's size in the units everything below is drawn in. */
+const WIDTH = FACE_W + SIDE;
+const HEIGHT = FACE_H + SIDE;
+/** Pixels per unit, as for the Cards app's cards: sharp on the big tiles of a big
+ * window, and still even on small ones, as the compositor scales an image with one
+ * bilinear sample a pixel and no mipmaps. */
+const ZOOM = 1.5;
+/** The images' size in pixels. */
+export const PIXELS = { width: Math.round(WIDTH * ZOOM), height: Math.round(HEIGHT * ZOOM) } as const;
 
 const RADIUS = 14;
 const IVORY = hex("#fbf7ec");
@@ -91,7 +98,7 @@ function strokes(lines: readonly (readonly Point[])[], x: number, y: number, w: 
 
 /** A blank tile: the jade back and bone layer showing below and to the right, and the face. */
 function blank(): Canvas {
-  const c = new Canvas(WIDTH, HEIGHT);
+  const c = new Canvas(WIDTH, HEIGHT, ZOOM);
   for (let t = SIDE; t >= 1; t--) {
     const back = t > SIDE * 0.45;
     const deep = t === SIDE || t === Math.ceil(SIDE * 0.45) + 1;

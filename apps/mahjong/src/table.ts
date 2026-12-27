@@ -9,14 +9,14 @@ import { isFree } from "./board.ts";
 import type { Layout } from "./layouts.ts";
 import type { Kind } from "./tiles.ts";
 
-/** The tile pictures' size in pixels: the face, and the side's width. */
+/** A tile's proportions, in the units its picture is drawn in: the face, and the side's width. */
 export const FACE_W = 144;
 export const FACE_H = 192;
 export const SIDE = 17;
 
 const MARGIN = 18;
-/** The biggest a tile's face gets across, in logical pixels. */
-const MOST = 76;
+/** The smallest a tile's face gets across, in logical pixels. It grows with the window. */
+const LEAST = 16;
 
 export interface TileSpot {
   readonly spot: number;
@@ -39,6 +39,8 @@ export interface Table {
   readonly h: number;
   readonly imageW: number;
   readonly imageH: number;
+  /** How thick outlines are, in proportion to the tiles. */
+  readonly line: number;
   /** Every tile on the table, bottom to top in drawing order. */
   readonly tiles: readonly TileSpot[];
   /** Outlines round the selected tile, the hinted pair and the keyboard's cursor. */
@@ -64,13 +66,13 @@ function extent(layout: Layout) {
   };
 }
 
-/** A tile face's width for `layout` on a table `width` by `height`. */
+/** A tile face's width for `layout` on a table `width` by `height`: as big as fits both ways. */
 export function tileWidth(layout: Layout, width: number, height: number): number {
   const e = extent(layout);
   const side = SIDE / FACE_W;
   const byWidth = (width - 2 * MARGIN) / (e.across + e.layers * side);
   const byHeight = (height - 2 * MARGIN) / ((e.down * FACE_H) / FACE_W + e.layers * side);
-  return Math.max(16, Math.min(byWidth, byHeight, MOST));
+  return Math.max(LEAST, Math.min(byWidth, byHeight));
 }
 
 export function layOut(
@@ -86,6 +88,7 @@ export function layOut(
   const w = tileWidth(layout, size.width, size.height);
   const h = (w * FACE_H) / FACE_W;
   const d = (w * SIDE) / FACE_W;
+  const line = Math.max(3, Math.round(w * 0.04));
   const totalW = e.across * w + e.layers * d;
   const totalH = e.down * h + e.layers * d;
   // Centred, leaving room up and left for the layers' rise.
@@ -110,10 +113,12 @@ export function layOut(
     h: Math.round(h),
     imageW: Math.round(w + d),
     imageH: Math.round(h + d),
+    line,
     tiles,
     selected: box(selected, 0),
     hint: (hint ?? []).flatMap((spot) => box(spot, 0) ?? []),
-    cursor: box(cursor, 4),
+    // A pixel clear of the other outlines, so both show.
+    cursor: box(cursor, line + 1),
     hovered: box(hovered !== null && board.tiles[hovered] != null && isFree(layout, board, hovered) ? hovered : null, 0),
   };
 }

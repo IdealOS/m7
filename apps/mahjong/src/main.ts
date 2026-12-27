@@ -165,25 +165,25 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
 
   // Outlines over the faces. They're paths, as a window draws its rects under
   // its images and its paths over them; they hear no clicks, so those reach the tiles.
-  const outline = (box: () => Box | null | undefined, fill: string, border: string, width: number) =>
+  const outline = (box: () => Box | null | undefined, fill: string, border: string) =>
     path({
       hidden: () => !box(),
       x: () => box()?.x ?? 0,
       y: () => box()?.y ?? 0,
       w: () => box()?.w ?? 0,
       h: () => box()?.h ?? 0,
-      d: () => roundedBox(box(), Math.round(table().w * 0.1), width),
+      d: () => roundedBox(box(), Math.round(table().w * 0.1), table().line),
       fill,
       stroke: border,
-      stroke_width: width,
+      stroke_width: () => table().line,
     });
   const highlights = group(
     {},
-    outline(() => table().hovered, "#ffd54a1c", "#f5b82e", 3),
-    outline(() => table().hint[0], "#4fc3f733", "#29b6f6", 3),
-    outline(() => table().hint[1], "#4fc3f733", "#29b6f6", 3),
-    outline(() => table().selected, "#ffd54a40", "#ffb300", 3),
-    outline(() => table().cursor, "none", "#ffffff", 3),
+    outline(() => table().hovered, "#ffd54a1c", "#f5b82e"),
+    outline(() => table().hint[0], "#4fc3f733", "#29b6f6"),
+    outline(() => table().hint[1], "#4fc3f733", "#29b6f6"),
+    outline(() => table().selected, "#ffd54a40", "#ffb300"),
+    outline(() => table().cursor, "none", "#ffffff"),
   );
 
   const done = dialog(
