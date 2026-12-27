@@ -1345,6 +1345,20 @@ mod tests {
         assert!(parse_config("a always owns=/data/a /bin/a").unwrap_err().contains("needs a user="));
     }
 
+    /// The image's own file: it parses, and no two services share a user (a shared
+    /// one could read the other's folder).
+    #[test]
+    fn the_images_services_each_have_their_own_user() {
+        let text = include_str!("../../../image/board/common/rootfs-overlay/etc/idealos/session.conf");
+        let config = parse_config(text).unwrap();
+        let mut users: Vec<u32> = config.services.iter().filter_map(|s| s.own.user).collect();
+        assert!(users.len() >= 11, "{users:?}");
+        users.sort_unstable();
+        let all = users.len();
+        users.dedup();
+        assert_eq!(users.len(), all, "a user given to two services");
+    }
+
     #[test]
     fn parses_bus_roles() {
         let specs = parse_config(
