@@ -9,7 +9,7 @@
 // message and mark it pending; reading a conversation sets its readUpTo. The
 // service tells the network: chatd-imessage on the device, for reading a Mac's
 // messages only, and chatd-dummy, with made-up friends, under `make mac`. Presence and
-// typing come on the service's `presence` stream.
+// typing come on each service's `presence` stream.
 
 import style from "./style.css";
 import {
@@ -49,6 +49,7 @@ import {
   accountOf,
   bannerText,
   byActivity,
+  canAct,
   clockText,
   conversationOf,
   COPY,
@@ -62,17 +63,18 @@ import {
   formattedRuns,
   inView,
   keeping,
+  kindsOf,
   loadProblem,
+  MAC,
   matches,
   messageActions,
   messageOf,
-  moreMessages,
-  PAGE,
-  MAC,
   MESSAGES_SETTINGS,
+  moreMessages,
   networkName,
-  canAct,
   outboxMessage,
+  PAGE,
+  personKey,
   photosOf,
   previewText,
   quoteText,
@@ -80,6 +82,7 @@ import {
   READ_ONLY,
   readPatch,
   REPLY,
+  serviceName,
   statusLine,
   subtitle,
   titleOf,
@@ -97,7 +100,6 @@ import {
   type View,
 } from "./chat.ts";
 
-const SERVICE = "chat";
 const VIEW_ROW = 30;
 /** A conversation's row: its name and when, then the last message. */
 const CONVO_ROW = 58;
@@ -118,6 +120,8 @@ function avatar(face: () => Face | null, size: number): UiNode {
 const FORMATTED = 40;
 /** Say the user is still typing at most this often. */
 const TYPING_EVERY = 4000;
+/** How long until a chat service that went away is asked for its presence again. */
+const LISTEN_AGAIN = 5000;
 
 await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const convoDocs = db.live({ type: "Conversation", orderBy: [["lastMessage.sent", "desc"]], limit: 2000 });
@@ -150,15 +154,40 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
 
-  // Presence and typing, for now only: from the service's stream.
+  // Presence and typing, for now only: from the stream of each service with an account.
   const [presence, setPresence] = signal<Record<string, string>>({});
   const [typing, setTyping] = signal<Record<string, string[]>>({});
-  onCleanup(
-    stream<PresenceEvent>(SERVICE, "presence", null, (e) => {
-      if ("presence" in e) setPresence({ ...presence(), [e.presence.user]: e.presence.state });
-      else setTyping({ ...typing(), [e.typing.conversation]: e.typing.users });
-    }),
-  );
+  const kinds = memo(() => kindsOf(accounts()).join(" "));
+  const listening = new Map<string, () => void>();
+  const listen = (kind: string) => {
+    const stop = stream<PresenceEvent>(
+      serviceName(kind),
+      "presence",
+      null,
+      (e) => {
+        if ("presence" in e) setPresence({ ...presence(), [personKey(kind, e.presence.user)]: e.presence.state });
+        else setTyping({ ...typing(), [e.typing.conversation]: e.typing.users });
+      },
+      // It isn't running, or stopped: ask again in a while.
+      () => {
+        const again = setTimeout(() => listen(kind), LISTEN_AGAIN);
+        listening.set(kind, () => clearTimeout(again));
+      },
+    );
+    listening.set(kind, stop);
+  };
+  effect(() => {
+    const now = kinds().split(" ").filter((k) => k !== "");
+    untrack(() => {
+      for (const [kind, stop] of [...listening]) {
+        if (now.includes(kind)) continue;
+        listening.delete(kind);
+        stop();
+      }
+      for (const kind of now) if (!listening.has(kind)) listen(kind);
+    });
+  });
+  onCleanup(() => listening.forEach((stop) => stop()));
 
   // Reading what's open: as it opens, and as messages come while it's open.
   effect(() => {
@@ -339,7 +368,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
     if (!c.readOnly) setTimeout(() => field.focus(), 0);
     let lastTyped = 0;
     const sayTyping = (yes: boolean) => {
-      request(SERVICE, "typing", { conversation: c.id, typing: yes }).catch(() => {});
+      request(serviceName(current().service), "typing", { conversation: c.id, typing: yes }).catch(() => {});
     };
     const onType = (v: string) => {
       setText(v);
@@ -450,7 +479,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
         vstack(
           { gap: 2, grow: 1 },
           label({ text: () => titleOf(current()), size: 20, weight: "bold", truncate: true }),
-          label({ text: () => subtitle(current(), (u) => presence()[u]), size: 12, color: "$muted" }),
+          label({ text: () => subtitle(current(), (u) => presence()[personKey(current().service, u)]), size: 12, color: "$muted" }),
         ),
       ),
       hstack({ padding: [0, 14], hidden: () => current().syncError === "" }, label({ text: () => current().syncError, class: "err" })),

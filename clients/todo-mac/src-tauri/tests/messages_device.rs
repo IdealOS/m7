@@ -138,7 +138,7 @@ impl Device {
     fn start_chat(&mut self) {
         let socket = self.socket.clone();
         self.chat = Some(Running::start(async move || {
-            let _ = chatd_imessage::serve(claim(&socket, "chat").await).await;
+            let _ = chatd_imessage::serve(claim(&socket, "chat-imessage").await).await;
         }));
     }
 

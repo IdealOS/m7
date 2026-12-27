@@ -64,6 +64,13 @@ impl Drop for Session {
 /// `app_host` for each app, with an app as a build leaves it (a file it ships,
 /// a permission) in the folder's `cards`.
 fn start(name: &str, app_host: &str) -> (Session, PathBuf, PathBuf) {
+    start_with(name, app_host, &[])
+}
+
+/// [`start`], with stand-in apps `askers` (a name and an app id each): once the
+/// folder's `go` file is there, each asks session to uninstall the app in `cards`,
+/// writing the answer to its `NAME.out`.
+fn start_with(name: &str, app_host: &str, askers: &[(&str, &str)]) -> (Session, PathBuf, PathBuf) {
     // Short: Unix socket paths are limited to about 100 bytes on macOS.
     let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -78,13 +85,27 @@ fn start(name: &str, app_host: &str) -> (Session, PathBuf, PathBuf) {
     let manifest = r#"{"id": "org.example.cards", "name": "Cards", "version": "1.0.0",
         "permissions": [{"capability": "network"}]}"#;
     std::fs::write(app.join("manifest.json"), manifest).unwrap();
+    let mut asking = String::new();
+    for (name, id) in askers {
+        let script = dir.join(format!("{name}.sh"));
+        let (d, bin) = (dir.display(), env!("CARGO_BIN_EXE_osctl"));
+        // A handed connection belongs to one process: one osctl each.
+        let ask = format!(
+            "until [ -f {d}/go ]; do sleep 0.05; done\n\
+             {bin} bus call session uninstall '{{\"app\": \"org.example.cards\"}}' >> {d}/{name}.out 2>&1\n\
+             echo done >> {d}/{name}.out\n\
+             exec sleep 1000\n"
+        );
+        std::fs::write(&script, ask).unwrap();
+        asking += &format!("{name}  always  bus=app:{id}  /bin/sh {}\n", script.display());
+    }
     let conf = dir.join("session.conf");
     std::fs::write(
         &conf,
         format!(
             "bus   always  bus=broker  {busd} --socket {socket}\n\
              perm  always  bus=system  {permd}\n\
-             db    always  bus=system  {dbd}\n",
+             db    always  bus=system  {dbd}\n{asking}",
             busd = sibling("busd").display(),
             permd = sibling("permd").display(),
             dbd = sibling("dbd").display(),
@@ -164,4 +185,37 @@ fn session_has_app_host_remove_an_app() {
     let (ok, said) =
         osctl(&socket, &["bus", "call", "session", "uninstall", r#"{"app": "org.example.cards"}"#]);
     assert!(ok, "{said}");
+}
+
+/// What the Remove button does: Settings, an app, asks session. Another app that
+/// may reach session is refused, and the app it asked about stays.
+#[test]
+fn settings_may_have_an_app_removed_and_no_other_app_may() {
+    let askers = [("settings", "org.idealos.settings"), ("nosy", "org.example.nosy")];
+    let (session, socket, app) = start_with("unap", sibling("app-host").to_str().unwrap(), &askers);
+    let cards = "org.example.cards";
+    osctl_until(&socket, &["app", "install", app.to_str().unwrap()], |t| t.contains("launched"));
+    for (_, id) in askers {
+        osctl_until(&socket, &["perm", "grant", id, r#"{"capability": "service:session"}"#], |_| true);
+    }
+    // session and the broker follow permd's table as it's published: a moment.
+    std::thread::sleep(Duration::from_millis(500));
+    std::fs::write(session.dir.join("go"), "").unwrap();
+    let said = |name: &str| {
+        let path = session.dir.join(format!("{name}.out"));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            if text.contains("done") {
+                return text;
+            }
+            assert!(Instant::now() < deadline, "{name} never finished: {text}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let nosy = said("nosy");
+    assert!(nosy.contains("permission_denied"), "{nosy}");
+    let settings = said("settings");
+    assert!(!settings.contains("permission_denied") && settings.contains("null"), "{settings}");
+    osctl_until(&socket, &["app", "list"], |t| !t.contains(cards));
 }

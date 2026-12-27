@@ -434,7 +434,7 @@ fn document() -> Value {
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
         "MAX_TIMELINE_LIMIT": constant(protocol::social::MAX_TIMELINE_LIMIT.into(), "The most posts one social timeline page has."),
         "BLUESKY_MAX_GRAPHEMES": constant(protocol::social::BLUESKY_MAX_GRAPHEMES.into(), "The most characters (graphemes) a Bluesky post may have."),
-        "CHAT_SERVICE": constant(protocol::chat::SERVICE.into(), "The name the running chat service claims."),
+        "CHAT_SERVICE_PREFIX": constant(protocol::chat::SERVICE_PREFIX.into(), "What a chat service's name starts with; the rest is its kind (ChatAccount.service)."),
         "CHAT_MAX_TEXT_BYTES": constant(protocol::chat::MAX_TEXT_BYTES.into(), "Largest Message.text a chat service keeps, in bytes."),
         "CHAT_SNIPPET_CHARS": constant(protocol::chat::SNIPPET_CHARS.into(), "Longest Conversation.lastMessage.text, in characters."),
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),

@@ -1,5 +1,5 @@
-//! `chatd-dummy [--socket PATH] [--still]`: run the `chat` service with
-//! made-up friends (see the crate's docs). `--still` keeps it from changing on
+//! `chatd-dummy [--socket PATH] [--still]`: run the `chat-dummy`
+//! service with made-up friends (see the crate's docs). `--still` keeps it from changing on
 //! its own: nobody chats unprompted or comes and goes, and no send is refused
 //! unless it says `/fail`.
 
@@ -14,7 +14,7 @@ fn main() {
     let socket = args.socket();
     let still = args.flag("--still");
     service::run("chatd-dummy", async move {
-        let bus = service::connect_and_claim(socket, protocol::chat::SERVICE).await?;
+        let bus = service::connect_and_claim(socket, protocol::chat::DUMMY_SERVICE).await?;
         let config = if still {
             let clock = chatd_dummy::Config::default().clock;
             chatd_dummy::Config {
@@ -27,7 +27,7 @@ fn main() {
         } else {
             chatd_dummy::Config::default()
         };
-        log::info!("chatd-dummy: serving chat");
+        log::info!("chatd-dummy: serving chat-dummy");
         chatd_dummy::serve(bus, config).await
     });
 }

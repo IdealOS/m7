@@ -1,4 +1,4 @@
-//! `chatd-imessage [--socket PATH]`: run the `chat` service with the messages of the
+//! `chatd-imessage [--socket PATH]`: run the `chat-imessage` service with the messages of the
 //! user's Mac (see the crate's docs).
 
 use bus_client::args::{Args, Spec};
@@ -11,8 +11,8 @@ fn main() {
     let args = Args::from_env(&SPEC);
     let socket = args.socket();
     service::run("chatd-imessage", async move {
-        let bus = service::connect_and_claim(socket, protocol::chat::SERVICE).await?;
-        log::info!("chatd-imessage: serving chat");
+        let bus = service::connect_and_claim(socket, protocol::chat::IMESSAGE_SERVICE).await?;
+        log::info!("chatd-imessage: serving chat-imessage");
         chatd_imessage::serve(bus).await
     });
 }
