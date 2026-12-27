@@ -208,6 +208,110 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
     assert!(!again.changed);
 }
 
+/// Installing an app and then uninstalling it leaves the database, the blobs and
+/// the grants as they were, and the documents the app worked on where they are.
+#[tokio::test]
+async fn uninstalling_an_app_leaves_things_as_they_were_before_it_was_installed() {
+    use app_host::install;
+    let s = Stack::start("uninstall").await;
+    let tool = s.tool().await;
+    // What there is of everything an install touches.
+    async fn census(tool: &Client) -> Value {
+        let mut all = serde_json::Map::new();
+        for kind in ["App", "StyleSheet", "Note"] {
+            let docs = tool.request("db", "query", json!({"type": kind, "limit": 100})).await.unwrap();
+            all.insert(kind.into(), docs["docs"].clone());
+        }
+        all.insert(
+            "grants".into(),
+            tool.request("perm", "grants", json!({})).await.unwrap()["grants"].clone(),
+        );
+        Value::Object(all)
+    }
+    // Someone's note, and another app, which must both be as they were after.
+    tool.request("db", "create", json!({"type": "Note", "data": {"title": "mine"}})).await.unwrap();
+    let other = install::Manifest {
+        id: "org.example.other".into(),
+        name: "Other".into(),
+        version: Some("1.0.0".into()),
+        autostart: false,
+        permissions: vec![serde_json::from_value(json!({"type": "Note", "access": ["read"]})).unwrap()],
+        opens: Vec::new(),
+        schemes: Vec::new(),
+        category: None,
+        keymap: None,
+        widgets: Vec::new(),
+    };
+    let other_dir = s.dir.join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    std::fs::write(other_dir.join("app.js"), "__idealos.exit(0); // other").unwrap();
+    install::install(&tool, &other, &other_dir.join("app.js")).await.unwrap();
+    install::grant(&tool, &other).await.unwrap();
+    // An app that came with the system stays: the next start would bring it back.
+    let builtin =
+        install::Manifest { id: "org.example.builtin".into(), name: "Built In".into(), ..other.clone() };
+    install::install_from_system(&tool, &builtin, &other_dir.join("app.js")).await.unwrap();
+    // Installing it by hand, as a developer does, doesn't make it removable.
+    assert!(!install::install(&tool, &builtin, &other_dir.join("app.js")).await.unwrap().changed);
+    let refused = install::uninstall(&tool, "org.example.builtin", false).await.unwrap_err();
+    assert!(matches!(&refused, bus_client::CallError::Bus(e) if e.code == install::SYSTEM_APP), "{refused}");
+    assert!(refused.to_string().contains("Built In came with the system"), "{refused}");
+    let before = census(&tool).await;
+
+    // Install an app with code, an asset, grants, and an edit to its style sheet.
+    let app_dir = s.dir.join("cards");
+    std::fs::create_dir_all(app_dir.join("assets")).unwrap();
+    std::fs::write(app_dir.join("app.js"), "__idealos.exit(0); // cards").unwrap();
+    std::fs::write(app_dir.join("assets").join("back.png"), b"a card's back").unwrap();
+    let cards = install::Manifest {
+        id: "org.example.cards".into(),
+        name: "Cards".into(),
+        permissions: vec![
+            serde_json::from_value(json!({"type": "Note", "access": ["read", "write", "create"]})).unwrap(),
+            serde_json::from_value(json!({"capability": "network"})).unwrap(),
+        ],
+        ..other.clone()
+    };
+    let done = install::install(&tool, &cards, &app_dir.join("app.js")).await.unwrap();
+    assert_eq!(install::grant(&tool, &cards).await.unwrap().len(), 2);
+    let sheet = json!({"type": "StyleSheet", "data": {"target": "app:org.example.cards", "css": "button { gap: 4 }"}});
+    tool.request("db", "create", sheet).await.unwrap();
+    let doc = tool.request("db", "get", json!({"id": done.doc})).await.unwrap();
+    let asset = doc["data"]["assets"]["back.png"]["$blob"].as_str().unwrap().to_owned();
+    // While it is installed, the app writes a note: that is the person's, and stays.
+    assert_eq!(s.run("org.example.cards", CREATE).await, 0);
+    assert_ne!(census(&tool).await, before);
+
+    // Asking what would go changes nothing.
+    let would = install::uninstall(&tool, "org.example.cards", true).await.unwrap();
+    assert_eq!(
+        (would.name.as_str(), would.grants, would.style_edits, would.erased.docs),
+        ("Cards", 2, true, 2)
+    );
+    assert_eq!(would.erased.blobs, 2, "its code and its asset");
+    assert!(install::find(&tool, "org.example.cards").await.unwrap().is_some());
+
+    install::stop(&tool, "org.example.cards").await.expect("no session here: as stopped as it needs to be");
+    let gone = install::uninstall(&tool, "org.example.cards", false).await.unwrap();
+    assert_eq!(gone, would, "what went is what it said would");
+
+    // As before, but for the note the app wrote.
+    let mut after = census(&tool).await;
+    let notes = after["Note"].as_array_mut().unwrap();
+    assert_eq!(notes.len(), 2, "the app's note stays");
+    notes.retain(|n| n["data"]["title"] == "mine");
+    assert_eq!(after, before);
+    // Its code and asset are gone from the blob store.
+    for hash in [done.hash.as_str(), asset.as_str()] {
+        let info = tool.request("db", "blob_info", json!({"hash": hash})).await;
+        assert!(info.is_err(), "{hash}: {info:?}");
+    }
+    // It may do nothing now, and uninstalling it again says it isn't installed.
+    assert_eq!(s.run("org.example.cards", CREATE).await, 1);
+    let again = install::uninstall(&tool, "org.example.cards", false).await.unwrap_err();
+    assert!(again.to_string().contains("no app org.example.cards is installed"), "{again}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_app_stores_a_blob() {
     let stack = Stack::start("store-blob").await;

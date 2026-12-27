@@ -196,6 +196,26 @@ pub struct Installed {
 
 /// Install the code at `bundle` (see [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
+    install_as(bus, manifest, bundle, false).await
+}
+
+/// [`install`], for an app that comes with the system (`app-host --install` at
+/// every start): its document says so (`system`), and it can't be uninstalled,
+/// since the next start would install it again.
+pub async fn install_from_system(
+    bus: &Client,
+    manifest: &Manifest,
+    bundle: &Path,
+) -> Result<Installed, CallError> {
+    install_as(bus, manifest, bundle, true).await
+}
+
+async fn install_as(
+    bus: &Client,
+    manifest: &Manifest,
+    bundle: &Path,
+    system: bool,
+) -> Result<Installed, CallError> {
     let mut style = None;
     let entry = match bundle.file_name().and_then(|n| n.to_str()) {
         Some(SOURCES_FILE) => {
@@ -250,12 +270,20 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     if let Some(css) = style {
         data["style"] = json!(css);
     }
+    // Only the system's own apps have the field.
+    if system {
+        data["system"] = json!(true);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);
     }
     match find(bus, &manifest.id).await? {
         Some(doc) => {
+            // Installed by hand, the system's own app is still the system's own.
+            if let Some(system) = doc.data.get("system").filter(|_| !system) {
+                data["system"] = system.clone();
+            }
             let changed = doc.data.iter().any(|(k, v)| data.get(k) != Some(v))
                 || data.as_object().is_some_and(|d| d.keys().any(|k| !doc.data.contains_key(k)));
             if changed {
@@ -356,6 +384,79 @@ pub async fn grant(bus: &Client, manifest: &Manifest) -> Result<Vec<Grant>, Call
     let made = bus.request(perm::SERVICE, perm::method::GRANT, params).await?;
     let made: GrantsResult = serde_json::from_value(made).map_err(|e| local(e.to_string()))?;
     Ok(made.grants)
+}
+
+/// The error code of [`uninstall`] for an app that came with the system.
+pub const SYSTEM_APP: &str = "system_app";
+
+/// What uninstalling an app takes away, or would.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Uninstalled {
+    /// The app's name, as its document had it.
+    pub name: String,
+    /// Its permission grants: how many there were (before), or were removed.
+    pub grants: u64,
+    /// Whether it had edits to its style sheet (the Style Editor's), which go too.
+    pub style_edits: bool,
+    /// Its documents (its `App` document and those edits) and the blobs only they
+    /// used: its code and the files it shipped with.
+    pub erased: db::EraseResult,
+}
+
+/// Take installed app `id` off the system for good: its `App` document, with its
+/// code and the assets it shipped with, its permission grants, and the edits made
+/// to its style sheet. With `dry_run` nothing changes, and the answer is what
+/// would go.
+///
+/// An app that came with the system is refused ([`SYSTEM_APP`]). The documents
+/// the app worked on stay: a `Note` belongs to the person, not to
+/// the app that shows it, and another app may open it. The app must be stopped
+/// first ([`stop`]); one still running keeps running, with nothing it may do.
+///
+/// The grants go first. If something then fails, what's left is an app that is
+/// installed and may do nothing, which uninstalling again finishes.
+pub async fn uninstall(bus: &Client, id: &str, dry_run: bool) -> Result<Uninstalled, CallError> {
+    let app = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
+    let name = app.data.get("name").and_then(Value::as_str).unwrap_or(id).to_owned();
+    if app.data.get("system").and_then(Value::as_bool) == Some(true) {
+        let why =
+            format!("{name} came with the system, which would install it again the next time it starts");
+        return Err(CallError::Bus(protocol::BusError { code: SYSTEM_APP.into(), message: why }));
+    }
+    let sheets = bus
+        .request(
+            db::SERVICE,
+            db::method::QUERY,
+            json!({"type": "StyleSheet", "where": {"target": format!("app:{id}")}, "limit": 100}),
+        )
+        .await?;
+    let sheets: DocsResult = serde_json::from_value(sheets).map_err(|e| local(e.to_string()))?;
+    let style_edits = !sheets.docs.is_empty();
+    let mut ids = vec![app.id];
+    ids.extend(sheets.docs.into_iter().map(|d| d.id));
+    let grants = if dry_run {
+        let held = bus.request(perm::SERVICE, perm::method::GRANTS, json!({"app": id})).await?;
+        let held: GrantsResult = serde_json::from_value(held).map_err(|e| local(e.to_string()))?;
+        held.grants.len() as u64
+    } else {
+        let revoked = bus.request(perm::SERVICE, perm::method::REVOKE, json!({"app": id})).await?;
+        revoked["revoked"].as_u64().unwrap_or(0)
+    };
+    let erased = bus.request(db::SERVICE, db::method::ERASE, json!({"ids": ids, "dry_run": dry_run})).await?;
+    let erased = serde_json::from_value(erased).map_err(|e| local(e.to_string()))?;
+    Ok(Uninstalled { name, grants, style_edits, erased })
+}
+
+/// Ask session to stop app `id`. An app that isn't running, or a system with no
+/// session (a test's), is as stopped as it needs to be.
+pub async fn stop(bus: &Client, id: &str) -> Result<(), CallError> {
+    match bus.request(session::SERVICE, session::method::STOP, json!({"app": id})).await {
+        Ok(_) => Ok(()),
+        Err(CallError::Bus(e)) if e.code == protocol::bus::code::NO_SUCH_SERVICE || e.code == "not_found" => {
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// The installed `App` document for app `id`, if there is one.

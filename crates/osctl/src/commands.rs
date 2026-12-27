@@ -87,6 +87,12 @@ pub enum Command {
     AppOpen {
         doc: String,
     },
+    /// Say what removing an installed app would take away; with `yes`, stop it
+    /// and remove it.
+    AppUninstall {
+        id: String,
+        yes: bool,
+    },
     /// Print what an app printed, as session kept it; with `follow`, then what
     /// it prints next, until interrupted.
     AppLogs {
@@ -330,6 +336,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             }
         }
         Command::AppControl { method, id } => crate::apps::control(bus, method, &id).await,
+        Command::AppUninstall { id, yes } => crate::apps::uninstall(bus, &id, yes, out).await,
         Command::AppLogs { id, follow } => crate::apps::logs(bus, &id, follow, out).await,
         Command::AppOpen { doc } => {
             let app = crate::apps::open(bus, &doc).await?;

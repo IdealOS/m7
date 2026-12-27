@@ -157,7 +157,7 @@ async fn install_all(bus: &Client, dir: &Path) -> Result<(), String> {
     }
     for (app, manifest) in scan.apps {
         let Some(code) = install::code_file(&app) else { continue };
-        match install::install(bus, &manifest, &code).await {
+        match install::install_from_system(bus, &manifest, &code).await {
             Ok(done) => log::info!(
                 "app-host: {} {}",
                 manifest.id,
