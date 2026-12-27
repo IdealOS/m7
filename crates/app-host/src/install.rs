@@ -358,6 +358,70 @@ pub async fn grant(bus: &Client, manifest: &Manifest) -> Result<Vec<Grant>, Call
     Ok(made.grants)
 }
 
+/// What uninstalling an app takes away, or would.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Uninstalled {
+    /// The app's name, as its document had it.
+    pub name: String,
+    /// Its permission grants: how many there were (before), or were removed.
+    pub grants: u64,
+    /// Whether it had edits to its style sheet (the Style Editor's), which go too.
+    pub style_edits: bool,
+    /// Its documents (its `App` document and those edits) and the blobs only they
+    /// used: its code and the files it shipped with.
+    pub erased: db::EraseResult,
+}
+
+/// Take installed app `id` off the system for good: its `App` document, with its
+/// code and the assets it shipped with, its permission grants, and the edits made
+/// to its style sheet. With `dry_run` nothing changes, and the answer is what
+/// would go.
+///
+/// The documents the app worked on stay: a `Note` belongs to the person, not to
+/// the app that shows it, and another app may open it. The app must be stopped
+/// first ([`stop`]); one still running keeps running, with nothing it may do.
+///
+/// The grants go first. If something then fails, what's left is an app that is
+/// installed and may do nothing, which uninstalling again finishes.
+pub async fn uninstall(bus: &Client, id: &str, dry_run: bool) -> Result<Uninstalled, CallError> {
+    let app = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
+    let name = app.data.get("name").and_then(Value::as_str).unwrap_or(id).to_owned();
+    let sheets = bus
+        .request(
+            db::SERVICE,
+            db::method::QUERY,
+            json!({"type": "StyleSheet", "where": {"target": format!("app:{id}")}, "limit": 100}),
+        )
+        .await?;
+    let sheets: DocsResult = serde_json::from_value(sheets).map_err(|e| local(e.to_string()))?;
+    let style_edits = !sheets.docs.is_empty();
+    let mut ids = vec![app.id];
+    ids.extend(sheets.docs.into_iter().map(|d| d.id));
+    let grants = if dry_run {
+        let held = bus.request(perm::SERVICE, perm::method::GRANTS, json!({"app": id})).await?;
+        let held: GrantsResult = serde_json::from_value(held).map_err(|e| local(e.to_string()))?;
+        held.grants.len() as u64
+    } else {
+        let revoked = bus.request(perm::SERVICE, perm::method::REVOKE, json!({"app": id})).await?;
+        revoked["revoked"].as_u64().unwrap_or(0)
+    };
+    let erased = bus.request(db::SERVICE, db::method::ERASE, json!({"ids": ids, "dry_run": dry_run})).await?;
+    let erased = serde_json::from_value(erased).map_err(|e| local(e.to_string()))?;
+    Ok(Uninstalled { name, grants, style_edits, erased })
+}
+
+/// Ask session to stop app `id`. An app that isn't running, or a system with no
+/// session (a test's), is as stopped as it needs to be.
+pub async fn stop(bus: &Client, id: &str) -> Result<(), CallError> {
+    match bus.request(session::SERVICE, session::method::STOP, json!({"app": id})).await {
+        Ok(_) => Ok(()),
+        Err(CallError::Bus(e)) if e.code == protocol::bus::code::NO_SUCH_SERVICE || e.code == "not_found" => {
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The installed `App` document for app `id`, if there is one.
 pub async fn find(bus: &Client, id: &str) -> Result<Option<Doc>, CallError> {
     let found = bus
