@@ -76,7 +76,7 @@ The service watches for these with live queries on `outbox` and `pending`, so ch
 
 ## Bus methods
 
-The running chat service claims `chat`, and the app holds the `service:chat` grant. One chat service runs at a time. These methods are for tools and Settings, and for what isn't kept:
+Several chat services run at once, one for each network. Each claims a name of its own: `chat-` and its kind, which is its accounts' `service` (`chat-imessage`, `chat-dummy`). One that fails or signs out leaves the others running. A grant covers one service, so the app holds one for each it knows (`service:chat-imessage`). It opens a `presence` stream on each service that has an account, and sends `typing` to the one that keeps the conversation. These methods are for tools and Settings, and for what isn't kept:
 
 | method | params | result |
 |---|---|---|
@@ -94,6 +94,7 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 
 ## Rules for every service
 
+- Leave other services' documents alone. The live queries on `outbox` and `pending` find every service's messages: act only on those in your own conversations, and say nothing of the rest.
 - Chat content is untrusted input. Bound every field to the schema's limits, cut long bodies, and turn HTML into a `simplehtml` tree in a sandboxed worker (as maild's `html-worker` does) before it goes into `formatted`.
 - Write nothing that wouldn't change.
 - Bulk queries ask db for only the fields they need, since a bus message is at most 4 MiB. The Chat app reads a timeline's `formatted` trees in a query of their own, at most 40 of them.

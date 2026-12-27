@@ -23,14 +23,20 @@
 //! - **Everything else** here is for tools and Settings: signing in and out,
 //!   a sync now, and the status.
 //!
-//! One chat service runs at a time, and it claims [`SERVICE`]. Chat content is
+//! Several chat services run at once, each for one network, and each claims a name of
+//! its own: [`SERVICE_PREFIX`] and its kind (`ChatAccount.service`). Chat content is
 //! untrusted input: services bound every field with the limits below, and
 //! nothing renders a message's HTML except as a `simplehtml` tree.
 
 use serde::{Deserialize, Serialize};
 
-/// The name the running chat service claims.
-pub const SERVICE: &str = "chat";
+/// What every chat service's name starts with: the rest is its kind, which is the
+/// `service` of its `ChatAccount`s and `Conversation`s.
+pub const SERVICE_PREFIX: &str = "chat-";
+/// The name chatd-imessage claims.
+pub const IMESSAGE_SERVICE: &str = "chat-imessage";
+/// The name chatd-dummy claims.
+pub const DUMMY_SERVICE: &str = "chat-dummy";
 
 /// The document types a chat service keeps. They're what people wrote to the user, and
 /// their network has them too: no backup or restore point holds them, they can't be

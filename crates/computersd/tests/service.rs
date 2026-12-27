@@ -358,7 +358,7 @@ fn a_mac_shows_its_messages_once_allowed() {
         let db = dir.join("idealos.db");
         let store = db::Store::open(&db).unwrap();
         tokio::spawn(dbd::serve(bus(&socket, "db").await, store, dbd::Config::beside(&db)));
-        tokio::task::spawn_local(chatd_imessage::serve(bus(&socket, "chat").await));
+        tokio::task::spawn_local(chatd_imessage::serve(bus(&socket, "chat-imessage").await));
         let listen = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let config = Config { state_dir: dir.clone(), listen, name: "Kitchen".into(), offer: false };
         tokio::task::spawn_local(computersd::serve(bus(&socket, SERVICE).await, config));

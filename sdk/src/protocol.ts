@@ -48,8 +48,8 @@ export const BROKER = "bus";
 /** Largest Message.text a chat service keeps, in bytes. */
 export const CHAT_MAX_TEXT_BYTES = 65536;
 
-/** The name the running chat service claims. */
-export const CHAT_SERVICE = "chat";
+/** What a chat service's name starts with; the rest is its kind (ChatAccount.service). */
+export const CHAT_SERVICE_PREFIX = "chat-";
 
 /** Longest Conversation.lastMessage.text, in characters. */
 export const CHAT_SNIPPET_CHARS = 200;

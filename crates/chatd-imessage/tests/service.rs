@@ -7,7 +7,7 @@ use bus_client::{CallError, Client, Stream};
 use computer_link::messages::{
     Change, Conversation, DAYS, File, Kind, MAX_MESSAGES, MAX_TEXT, Message, Person, Reaction,
 };
-use protocol::chat::{ChatStatus, SERVICE};
+use protocol::chat::{ChatStatus, DUMMY_SERVICE, IMESSAGE_SERVICE as SERVICE};
 use protocol::db::Doc;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -556,4 +556,54 @@ fn nothing_the_mac_says_is_trusted() {
         assert_eq!(m.len(), MAX_MESSAGES);
         assert_eq!(m[0].data["remoteId"], "2-1");
     });
+}
+
+#[tokio::test]
+async fn another_chat_service_runs_beside_it() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let t = Test::start("beside").await;
+            let dummy = Client::connect(t.dir.join("bus.sock")).await.unwrap();
+            dummy.claim(DUMMY_SERVICE).await.unwrap();
+            tokio::task::spawn_local(chatd_dummy::serve(dummy, chatd_dummy::Config::still(now())));
+
+            // A Mac's messages arrive as they do without it.
+            let mut to_send = t.sends("a").await;
+            t.batch(
+                "a",
+                Some(&["ada"]),
+                vec![ada(Some("Ada")), Change::Message(from_ada("1", now(), "Hello"))],
+            )
+            .await;
+            let macs = t.conversation("ada").await;
+            let friends = loop {
+                let q = json!({"type": "Conversation", "where": {"remoteId": "!ada:dummy.example"}});
+                match t.docs(q).await.pop() {
+                    Some(d) if d.data.contains_key("lastMessage") => break d,
+                    _ => tokio::time::sleep(std::time::Duration::from_millis(10)).await,
+                }
+            };
+
+            // Each sends what's in its own conversations, and leaves the other's alone.
+            let through_mac = t.write(&macs.id, "Through the Mac", now()).await;
+            let to_friend = t.write(&friends.id, "To the friend", now()).await;
+            let handed = to_send.next().await.unwrap().unwrap();
+            assert_eq!(handed["text"], "Through the Mac");
+            t.until(&to_friend, |d| d["remoteId"].is_string() && d["outbox"] != true).await;
+            let waits = t.until(&through_mac, |_| true).await;
+            assert_eq!((&waits["outbox"], &waits["sendError"]), (&json!(true), &Value::Null));
+            t.outcome("a", &handed["id"], json!({"type": "sent", "message": "mine"})).await;
+            t.until(&through_mac, |d| d["remoteId"] == "mine" && d["outbox"] != true).await;
+            let more = tokio::time::timeout(std::time::Duration::from_millis(200), to_send.next()).await;
+            assert!(more.is_err(), "the Mac was handed {more:?}");
+
+            // Each says how its own accounts are.
+            for (name, kind) in [(SERVICE, "imessage"), (DUMMY_SERVICE, "dummy")] {
+                let status = t.app.request(name, "status", Value::Null).await.unwrap();
+                let status: ChatStatus = serde_json::from_value(status).unwrap();
+                assert_eq!((status.service.as_str(), status.accounts.len()), (kind, 1));
+            }
+            assert_eq!(t.all("ChatAccount").await.len(), 2);
+        })
+        .await;
 }

@@ -1,5 +1,5 @@
 //! What computersd, which holds the connection to a Mac, asks chatd-imessage, which
-//! keeps the Mac's messages, over the bus. They're methods of its `chat` service that it
+//! keeps the Mac's messages, over the bus. They're methods of its `chat-imessage` service that it
 //! takes from computersd alone.
 
 use serde::{Deserialize, Serialize};

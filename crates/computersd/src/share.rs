@@ -28,7 +28,7 @@ const MAX_SENT: usize = 100;
 /// Ask chatd-imessage. The error is for the user of the Mac.
 pub(crate) async fn relay(bus: &Client, method: &str, params: impl Serialize) -> Result<Value, String> {
     let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
-    bus.request(chat::SERVICE, method, params)
+    bus.request(chat::IMESSAGE_SERVICE, method, params)
         .await
         .map_err(|e| format!("It couldn't keep the messages: {e}"))
 }
@@ -113,7 +113,7 @@ impl Attending {
                             if sends && !ready {
                                 let of = serde_json::to_value(Sends { computer: self.peer.key.clone() });
                                 let of = of.map_err(|e| e.to_string())?;
-                                let stream = self.service.bus.request_stream(chat::SERVICE, relay::method::SENDS, of);
+                                let stream = self.service.bus.request_stream(chat::IMESSAGE_SERVICE, relay::method::SENDS, of);
                                 to_send = Some(stream.await.map_err(|e| e.to_string())?);
                             }
                             ready = true;

@@ -40,6 +40,9 @@ import {
   viewsOf,
   words,
   type Conversation,
+  kindsOf,
+  personKey,
+  serviceName,
 } from "../src/chat.ts";
 
 const doc = (type: string, data: Record<string, unknown>, id = "d1"): Doc => ({ id, type, created: 0, updated: 0, data });
@@ -256,4 +259,12 @@ test("someone without a photo of their own has their contact's", () => {
   assert.equal(faceFor(c, photos)?.photo, "sam");
   const own = convo("o", { kind: "direct", members: [{ id: "+15555550100", name: "Sam Reed", photo: { $blob: "mac" } }] });
   assert.equal(faceFor(own, photos)?.photo, "mac", "their own first");
+});
+
+test("each service with an account is asked by its own name, and people are told apart by it", () => {
+  const of = (service: string, user: string) => accountOf(doc("ChatAccount", { service, user }));
+  assert.deepEqual(kindsOf([of("imessage", "a"), of("dummy", "b"), of("imessage", "c")]), ["dummy", "imessage"]);
+  assert.deepEqual(kindsOf([]), []);
+  assert.equal(serviceName("imessage"), "chat-imessage");
+  assert.notEqual(personKey("dummy", "ada"), personKey("imessage", "ada"));
 });
