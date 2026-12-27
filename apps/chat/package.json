@@ -14,6 +14,7 @@
       { "type": "Contact", "access": ["read"] },
       { "capability": "service:chat-dummy" },
       { "capability": "service:chat-imessage" },
+      { "capability": "service:chat-matrix" },
       { "capability": "service:session" }
     ]
   },

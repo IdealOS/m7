@@ -10,6 +10,7 @@
     "busd": "program",
     "chatd-dummy": "program",
     "chatd-imessage": "program",
+    "chatd-matrix": "program",
     "compositor": "program",
     "computer-link": "library",
     "computersd": "program",

@@ -5,7 +5,10 @@ import type { ChatSignInParams, ChatSignInWith, ChatStatus, Doc } from "@idealos
 import { whenText } from "../../../sdk/src/date.ts";
 
 /** The chat services whose accounts are added here, by kind, and what they're called. */
-export const KINDS: Readonly<Record<string, string>> = { dummy: "Made-up friends" };
+export const KINDS: Readonly<Record<string, string>> = { matrix: "Matrix", dummy: "Made-up friends" };
+
+/** The server to start with, by kind: the one most accounts are on. */
+export const USUAL_SERVER: Readonly<Record<string, string>> = { matrix: "matrix.org" };
 
 /** `ChatAccount.service` for a Mac's messages, which have a part of their own. */
 const MAC = "imessage";
