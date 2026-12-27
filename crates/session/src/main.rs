@@ -197,6 +197,9 @@ impl Service {
     }
 }
 
+/// What the name of a service that uninstalls an app begins with, before its id.
+const UNINSTALL: &str = "uninstall ";
+
 /// The command that runs one app, before `--app ID`.
 fn app_host_command() -> Vec<String> {
     if let Ok(cmd) = std::env::var("IDEALOS_APP_HOST") {
@@ -251,8 +254,11 @@ fn apply_request(
         Some(Sender::App { app, .. }) => Some(app),
         _ => None,
     };
+    // And Settings alone may have one uninstalled.
+    let settings = asker.is_some_and(|a| a == protocol::session::SETTINGS_APP);
     if !matches!(from, Some(Sender::Service(_) | Sender::Conn(_)))
         && !(asker.is_some() && method == method::LAUNCH)
+        && !(settings && method == method::UNINSTALL)
     {
         return refuse(code::PERMISSION_DENIED, "only system services and tools may manage apps".into());
     }
@@ -320,6 +326,39 @@ fn apply_request(
                 }
                 (_, None) => refuse("not_found", format!("app {app} isn't running")),
             }
+        }
+        method::UNINSTALL => {
+            let Ok(AppParams { app }) = serde_json::from_value::<AppParams>(params) else {
+                return refuse(code::BAD_REQUEST, "uninstall takes {\"app\": \"<app id>\"}".into());
+            };
+            if bus::Role::parse(&format!("app:{app}")).is_err() || !valid_app_id(&app) {
+                return refuse(code::BAD_REQUEST, format!("{app:?} is not an app id"));
+            }
+            if app == protocol::session::SETTINGS_APP {
+                return refuse(code::BAD_REQUEST, "Settings can't be uninstalled".into());
+            }
+            // Stopped first, then removed by app-host, on a system connection:
+            // session itself only starts and stops things. What it finds (an app
+            // that came with the system stays) is in the log.
+            let stop = match find(services, &app) {
+                Some(i) => {
+                    services[i].removed = true;
+                    if services[i].child.is_some() { Action::Terminate(i) } else { Action::None }
+                }
+                None => Action::None,
+            };
+            let mut argv = app_host.to_vec();
+            argv.extend(["--uninstall".into(), app.clone()]);
+            let spec = ServiceSpec {
+                name: format!("{UNINSTALL}{app}"),
+                restart: Restart::Never,
+                console: false,
+                bus: bus::Role::System,
+                own: Default::default(),
+                argv,
+            };
+            services.push(Service::new(spec, now));
+            (Ok(Value::Null), stop)
         }
         method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
         method::TIME_ZONE => {
@@ -1229,6 +1268,8 @@ fn main() {
             stop_bus_services(&mut services);
         }
         services.retain(|s| !(s.removed && s.child.is_none()));
+        // An uninstall runs once, and is then forgotten.
+        services.retain(|s| !(s.spec.name.starts_with(UNINSTALL) && s.launched && s.child.is_none()));
         std::thread::sleep(Duration::from_millis(200));
     }
 }
@@ -1571,6 +1612,24 @@ mod tests {
         services.clear();
         let (r, _) = apply_request(&mut services, None, "apps", Value::Null, &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        // Tools and Settings may have an app uninstalled; other apps may not, and
+        // Settings may not have itself removed.
+        let cards = serde_json::json!({"app": "org.example.cards"});
+        let settings = Some(Sender::App { app: "org.idealos.settings".into(), conn: 9 });
+        let (r, _) = apply_request(&mut services, app.as_ref(), "uninstall", cards.clone(), &host, now);
+        assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        for from in [&settings, &tool()] {
+            let (r, a) = apply_request(&mut services, from.as_ref(), "uninstall", cards.clone(), &host, now);
+            assert_eq!((r, a), (Ok(Value::Null), Action::None), "it wasn't running: nothing to stop");
+            let made = services.pop().unwrap().spec;
+            assert_eq!(made.name, "uninstall org.example.cards");
+            assert_eq!(made.argv, ["app-host", "--uninstall", "org.example.cards"]);
+            assert_eq!((made.restart, made.bus), (Restart::Never, bus::Role::System));
+        }
+        let own = serde_json::json!({"app": "org.idealos.settings"});
+        let (r, _) = apply_request(&mut services, settings.as_ref(), "uninstall", own, &host, now);
+        assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
+        assert!(services.is_empty());
         for bad in
             [serde_json::json!({}), serde_json::json!({"app": "notes"}), serde_json::json!({"app": "a b.c"})]
         {

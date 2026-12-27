@@ -10,6 +10,8 @@
 //! app-host --install DIR   install each DIR/*/{manifest.json,sources.json}
 //!                          (or app.wasm, or app.js), launching the ones marked autostart;
 //!                          then exit
+//! app-host --uninstall ID  remove installed app ID (what session's `uninstall`
+//!                          starts, once it has stopped the app); then exit
 //! ```
 //!
 //! It uses the bus connection session made for it (which identifies an app by its
@@ -28,6 +30,7 @@ enum Mode {
     Source(PathBuf),
     Bundle(PathBuf),
     Install(PathBuf),
+    Uninstall(String),
 }
 
 fn main() -> ExitCode {
@@ -45,7 +48,7 @@ fn main() -> ExitCode {
         Ok(m) => m,
         Err(e) => {
             eprintln!(
-                "app-host: {e}\nusage: app-host (--app ID | --source DIR | --bundle FILE | --install DIR)"
+                "app-host: {e}\nusage: app-host (--app ID | --source DIR | --bundle FILE | --install DIR | --uninstall ID)"
             );
             return ExitCode::from(2);
         }
@@ -72,6 +75,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Mode, String> {
         "--source" => Ok(Mode::Source(value.into())),
         "--bundle" => Ok(Mode::Bundle(value.into())),
         "--install" => Ok(Mode::Install(value.into())),
+        "--uninstall" => Ok(Mode::Uninstall(value)),
         other => Err(format!("unknown argument {other}")),
     }
 }
@@ -80,6 +84,17 @@ async fn run(mode: Mode) -> Result<ExitCode, String> {
     let bus = Client::connect_default().await.map_err(|e| format!("cannot reach the bus: {e}"))?;
     let (name, program, app) = match mode {
         Mode::Install(dir) => return install_all(&bus, &dir).await.map(|()| ExitCode::SUCCESS),
+        Mode::Uninstall(id) => {
+            let gone =
+                install::uninstall(&bus, &id, false).await.map_err(|e| format!("uninstalling {id}: {e}"))?;
+            log::info!(
+                "app-host: uninstalled {} ({id}): {} files, {} permissions",
+                gone.name,
+                gone.erased.blobs,
+                gone.grants
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
         Mode::Source(dir) => {
             let app = App::from_dir(&dir)?;
             (app.entry.clone(), Program::Sources(app), None)
