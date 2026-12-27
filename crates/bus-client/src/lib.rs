@@ -27,6 +27,8 @@
 //! [`Publication`].
 
 pub mod activity;
+pub mod args;
+pub mod paths;
 pub mod service;
 pub mod wire;
 

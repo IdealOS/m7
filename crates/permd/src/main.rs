@@ -9,42 +9,19 @@
 
 use std::path::PathBuf;
 
-use bus_client::service;
+use bus_client::args::{Args, Spec};
+use bus_client::{paths, service};
+
+const SPEC: Spec = Spec { program: "permd", flags: &[], values: &[("--db", "PATH")] };
 
 fn main() {
     service::init_logging();
-    let (db, socket) = match parse_args(std::env::args().skip(1)) {
-        Ok(a) => a,
-        Err(e) => {
-            service::usage_error("permd", &e, "usage: permd [--db PATH] [--socket PATH]");
-        }
-    };
-    service::run("permd", run(db, socket));
-}
-
-fn parse_args(mut args: impl Iterator<Item = String>) -> Result<(PathBuf, Option<PathBuf>), String> {
-    let mut db = std::env::var_os("IDEALOS_PERM_DB").map(PathBuf::from).unwrap_or_else(default_path);
-    let mut socket = None;
-    while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or(format!("{arg} needs a path"));
-        match arg.as_str() {
-            "--db" => db = value()?.into(),
-            "--socket" => socket = Some(value()?.into()),
-            other => return Err(format!("unknown argument {other}")),
-        }
-    }
-    Ok((db, socket))
-}
-
-fn default_path() -> PathBuf {
-    // On the device, /data is the one writable filesystem (the root is read-only).
-    if cfg!(target_os = "linux") && std::path::Path::new("/data/etc").is_dir() {
-        return "/data/perm/grants.db".into();
-    }
-    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into())).join(".local/share")
-    });
-    base.join("idealos/grants.db")
+    let args = Args::from_env(&SPEC);
+    let db = args
+        .path("--db")
+        .or_else(|| std::env::var_os("IDEALOS_PERM_DB").map(PathBuf::from))
+        .unwrap_or_else(|| paths::data("perm/grants.db", "grants.db"));
+    service::run("permd", run(db, args.socket()));
 }
 
 async fn run(db: PathBuf, socket: Option<PathBuf>) -> Result<(), String> {
