@@ -139,7 +139,7 @@ impl Link {
             grants: HashMap::new(),
             grants_version: -1,
         };
-        let claim = to_value(NameParams { name: "session".into() });
+        let claim = to_value(NameParams { name: "session".into(), oldest: None });
         link.send(Message::request(0, BROKER, method::CLAIM, claim), None, "claim session")?;
         // Which apps may use the network, for their sandboxes. Subscribed before
         // permd starts, so its first table isn't missed.
