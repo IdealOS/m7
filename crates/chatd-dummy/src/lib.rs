@@ -283,7 +283,7 @@ async fn liven(s: Rc<Shared>) {
     }
 }
 
-/// Serve on `bus`, which must already have claimed `chat`, until it closes.
+/// Serve on `bus`, which must already have claimed `chat-dummy`, until it closes.
 /// Call it inside a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };

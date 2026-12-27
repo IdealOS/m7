@@ -14801,9 +14801,9 @@
       "description": "Largest Message.text a chat service keeps, in bytes.",
       "value": 65536
     },
-    "CHAT_SERVICE": {
-      "description": "The name the running chat service claims.",
-      "value": "chat"
+    "CHAT_SERVICE_PREFIX": {
+      "description": "What a chat service's name starts with; the rest is its kind (ChatAccount.service).",
+      "value": "chat-"
     },
     "CHAT_SNIPPET_CHARS": {
       "description": "Longest Conversation.lastMessage.text, in characters.",

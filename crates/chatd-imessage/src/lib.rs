@@ -141,7 +141,7 @@ async fn follow(service: Rc<Service>, q: Value) {
     }
 }
 
-/// Serve on `bus`, which must already have claimed `chat`, until it closes. Call it inside
+/// Serve on `bus`, which must already have claimed `chat-imessage`, until it closes. Call it inside
 /// a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };

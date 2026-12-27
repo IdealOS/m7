@@ -44,7 +44,9 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `audio       always  bus=system  ${bin}/audiod`,
     `mail        always  bus=system  ${bin}/maild --fake`,
     // Made-up friends to chat with, for the Chat app.
-    `chat        always  bus=system  ${bin}/chatd-dummy`,
+    `chat-dummy  always  bus=system  ${bin}/chatd-dummy`,
+    // The messages of a Mac, through computersd: none until it's turned on.
+    `chat-imessage always bus=system  ${bin}/chatd-imessage`,
     // Pretend Bluetooth devices, for Settings.
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.

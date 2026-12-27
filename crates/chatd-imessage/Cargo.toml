@@ -22,3 +22,4 @@ tokio = { workspace = true, features = ["test-util"] }
 db = { path = "../db" }
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
+chatd-dummy = { path = "../chatd-dummy" }

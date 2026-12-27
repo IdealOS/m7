@@ -6,7 +6,7 @@
 // it reads documents, and changes them to act.
 
 import type { Doc } from "@idealos/sdk";
-import { CHAT_MAX_TEXT_BYTES } from "../../../sdk/src/protocol.ts";
+import { CHAT_MAX_TEXT_BYTES, CHAT_SERVICE_PREFIX } from "../../../sdk/src/protocol.ts";
 import { timeText, whenText } from "../../../sdk/src/date.ts";
 
 /** Someone in a conversation. */
@@ -20,6 +20,8 @@ export interface Member {
 /** A `Conversation` document, as the app uses it. */
 export interface Conversation {
   id: string;
+  /** The kind of chat service that keeps it (`ChatAccount.service`). */
+  service: string;
   name: string;
   kind: "direct" | "group" | "channel";
   /** `matrix`, or the network it's bridged from. */
@@ -91,6 +93,21 @@ export interface Account {
   bridges: Bridge[];
 }
 
+/** The bus name of the chat service of this kind (`ChatAccount.service`). */
+export function serviceName(kind: string): string {
+  return CHAT_SERVICE_PREFIX + kind;
+}
+
+/** The kinds of chat service that keep `accounts`, each once, in order. */
+export function kindsOf(accounts: readonly Account[]): string[] {
+  return [...new Set(accounts.map((a) => a.service).filter((s) => s !== ""))].sort();
+}
+
+/** A person's key among everyone's presence: the same id on two services is two people. */
+export function personKey(kind: string, user: string): string {
+  return `${kind} ${user}`;
+}
+
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -109,6 +126,7 @@ export function conversationOf(d: Doc): Conversation {
   const last = obj(x.lastMessage);
   return {
     id: d.id,
+    service: str(x.service),
     name: str(x.name) || "Conversation",
     kind,
     network: str(x.network) || "matrix",

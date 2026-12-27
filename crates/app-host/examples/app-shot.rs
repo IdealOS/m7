@@ -691,7 +691,7 @@ async fn start_services(
     }
     if chat {
         let config = chatd_dummy::Config::still(NOW);
-        tokio::task::spawn_local(chatd_dummy::serve(claim(protocol::chat::SERVICE).await?, config));
+        tokio::task::spawn_local(chatd_dummy::serve(claim(protocol::chat::DUMMY_SERVICE).await?, config));
     }
     Ok(())
 }

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bus_client::Client;
 use chatd_dummy::Config;
-use protocol::chat::{ChatStatus, SERVICE, State, code};
+use protocol::chat::{ChatStatus, DUMMY_SERVICE as SERVICE, State, code};
 use protocol::db::Doc;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
