@@ -974,6 +974,20 @@ fn main() {
     });
     // When memory runs out, session goes last (see killorder).
     killorder::apply(std::process::id(), killorder::SESSION);
+    // And the kernel stops a program rather than let the desktop thrash. Only on a
+    // device: a developer's machine keeps its own settings.
+    if started_by_init() {
+        match killorder::keep_working_memory(std::path::Path::new(killorder::WORKING_MEMORY_FILE)) {
+            Ok(Some(was)) => say!(
+                "memory in use is now kept for {} ms (it was {was}): a program is stopped before the desktop thrashes",
+                killorder::WORKING_MEMORY_MS
+            ),
+            Ok(None) => {}
+            Err(e) => {
+                say!("memory in use isn't protected, so running out of memory can freeze the desktop: {e}")
+            }
+        }
+    }
     let specs = config.services;
     let device = (started_by_init() && std::path::Path::new("/data").is_dir()).then(|| WINDOWS_FILE.into());
     let mut keeper = windows::Keeper::load(config.windows.or(device));

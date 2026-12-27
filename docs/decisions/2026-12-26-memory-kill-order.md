@@ -8,6 +8,11 @@ out-of-memory killer (`oom_score_adj`): apps 800, the web engine 600, ordinary s
 session itself at −900. The kernel also keeps the last second's working memory
 (`min_ttl_ms`), so it stops a program sooner than it lets the desktop thrash.
 
+Session sets that itself at every start (since issue
+[#1473](https://github.com/IdealOS/m7/issues/1473)): at first only a boot script in
+the system image did, a deploy doesn't replace the image, and so the Pi ran without it
+and froze for five minutes when a web page grew to 900 MB.
+
 **Why.** On 2 GB with no order set, the kernel picks by size, and the biggest program
 is often the database or the compositor. Losing an app costs one window; losing the
 database or the compositor costs the session.
