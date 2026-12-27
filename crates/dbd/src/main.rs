@@ -27,7 +27,13 @@ fn main() {
         points: beside.points.filter(|_| !args.flag("--no-restore-points")),
         blobs: args.path("--blobs").unwrap_or(beside.blobs),
     };
-    service::run("dbd", run(db, config, args.socket()));
+    // Asked to stop, it leaves the database whole in its one file: what was only
+    // in the write-ahead log is copied in, and the log emptied.
+    let file = db.clone();
+    service::run_then("dbd", run(db, config, args.socket()), move || match db::put_away(&file) {
+        Ok(()) => log::info!("dbd: the database is whole in {}", file.display()),
+        Err(e) => log::warn!("dbd: left the write-ahead log beside {}: {e}", file.display()),
+    });
 }
 
 async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> Result<(), String> {
