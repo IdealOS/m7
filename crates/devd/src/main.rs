@@ -4,27 +4,19 @@
 
 use std::path::PathBuf;
 
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec = Spec { program: "devd", flags: &[], values: &[("--repo", "DIR"), ("--node", "PATH")] };
 
 fn main() {
     service::init_logging();
-    let usage = "usage: devd --repo DIR [--node PATH] [--socket PATH]";
-    let mut socket: Option<PathBuf> = None;
-    let mut repo: Option<PathBuf> = None;
-    let mut node = PathBuf::from("node");
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match (arg.as_str(), args.next()) {
-            ("--socket", Some(v)) => socket = Some(v.into()),
-            ("--repo", Some(v)) => repo = Some(v.into()),
-            ("--node", Some(v)) => node = v.into(),
-            (other, _) => {
-                service::usage_error("devd", &format!("unknown argument {other}"), usage);
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let repo = args.path("--repo");
+    let node = args.path("--node").unwrap_or_else(|| PathBuf::from("node"));
     let Some(repo) = repo else {
-        service::usage_error("devd", "which repository? (--repo)", usage);
+        args.fail("which repository? (--repo)");
     };
     if !repo.join("tools/ui-save.ts").is_file() {
         eprintln!("devd: {} has no tools/ui-save.ts; --repo is the idealos repository", repo.display());
