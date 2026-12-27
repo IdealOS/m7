@@ -17,6 +17,13 @@
 //! it, and what's in it, to the service's user, which also moves over what root
 //! wrote there before the service had a user.
 //!
+//! Two more words, for the services that drive hardware. `groups=N,M` adds
+//! groups, by number: the kernel's device nodes belong to groups (sound to 29,
+//! `audio`; video and the display to 28, `video`), and a service in the group can
+//! open them without being root. `nice=N` lets the service raise its threads'
+//! priority as far as nice level N (audiod plays at -20), which otherwise only
+//! root may: session raises the service's limit before it starts.
+//!
 //! A service keeps its bus connection (session opens it and hands it over), can
 //! read what everyone can (its program, the system's files) and can use the
 //! network. It can't write outside what it owns, read other services' folders
@@ -36,10 +43,15 @@ pub struct Own {
     /// `user=` means.
     pub user: Option<u32>,
     pub owns: Vec<PathBuf>,
+    /// Groups it is in besides its own, by number.
+    pub groups: Vec<u32>,
+    /// The highest priority (lowest nice level, -20 to 19) it may give its threads.
+    pub nice: Option<i32>,
 }
 
 impl Own {
-    /// Take `word` if it's `user=N` or `owns=/PATH`: whether it was one.
+    /// Take `word` if it's `user=N`, `owns=/PATH`, `groups=N,M` or `nice=N`:
+    /// whether it was one.
     pub fn take(&mut self, word: &str) -> Result<bool, String> {
         if let Some(n) = word.strip_prefix("user=") {
             let user: u32 = n.parse().map_err(|_| format!("user= takes a number, not {n}"))?;
@@ -47,6 +59,27 @@ impl Own {
                 return Err("user=0 is root: leave user= out for a service that must be root".into());
             }
             self.user = Some(user);
+            return Ok(true);
+        }
+        if let Some(list) = word.strip_prefix("groups=") {
+            for n in list.split(',') {
+                match n.parse() {
+                    Ok(0) => {
+                        return Err(
+                            "group 0 is root's: a service in it can write what root's group can".into()
+                        );
+                    }
+                    Ok(group) => self.groups.push(group),
+                    Err(_) => return Err(format!("groups= takes numbers with commas between, not {list}")),
+                }
+            }
+            return Ok(true);
+        }
+        if let Some(n) = word.strip_prefix("nice=") {
+            match n.parse() {
+                Ok(nice) if (-20..=19).contains(&nice) => self.nice = Some(nice),
+                _ => return Err(format!("nice= takes a level from -20 to 19, not {n}")),
+            }
             return Ok(true);
         }
         if let Some(path) = word.strip_prefix("owns=") {
@@ -64,7 +97,45 @@ impl Own {
         if self.user.is_none() && !self.owns.is_empty() {
             return Err("owns= needs a user=: root owns everything already".into());
         }
+        if self.user.is_none() && (!self.groups.is_empty() || self.nice.is_some()) {
+            return Err("groups= and nice= need a user=: root may do both already".into());
+        }
         Ok(())
+    }
+
+    /// Have `cmd` start as the user: its groups, its priority limit, then the
+    /// user itself, in the new process before the program runs. Only root can.
+    pub fn apply(&self, cmd: &mut std::process::Command) {
+        use std::os::unix::process::CommandExt;
+        let Some(user) = self.user else { return };
+        let groups: Vec<libc::gid_t> = self.groups.iter().map(|g| *g as libc::gid_t).collect();
+        // The limit counts up from 1 at nice 19: 20 - nice (setrlimit(2)). Linux
+        // only: elsewhere session isn't root, and this isn't reached.
+        let nice = self.nice.map(|n| (20 - n) as libc::rlim_t);
+        // SAFETY: the closure runs between fork and exec and makes only system
+        // calls, on values built before the fork (no allocation, no locks).
+        unsafe {
+            cmd.pre_exec(move || {
+                let fail = || Err(std::io::Error::last_os_error());
+                #[cfg(target_os = "linux")]
+                if let Some(limit) = nice {
+                    let limit = libc::rlimit { rlim_cur: limit, rlim_max: limit };
+                    if libc::setrlimit(libc::RLIMIT_NICE, &limit) != 0 {
+                        return fail();
+                    }
+                }
+                #[cfg(not(target_os = "linux"))]
+                let _ = nice;
+                // Groups first, replacing root's: once it isn't root it can't.
+                if libc::setgroups(groups.len() as _, groups.as_ptr()) != 0
+                    || libc::setgid(user) != 0
+                    || libc::setuid(user) != 0
+                {
+                    return fail();
+                }
+                Ok(())
+            });
+        }
     }
 
     /// Before the service starts: make its folders and give them to its user.
@@ -123,8 +194,24 @@ mod tests {
         assert_eq!(own.take("bus=system"), Ok(false), "another word: not taken");
         assert_eq!(own.take("/usr/bin/weatherd"), Ok(false));
         let owns = vec![PathBuf::from("/data/weather"), PathBuf::from("/data/weather-cache")];
-        assert_eq!(own, Own { user: Some(2101), owns });
+        assert_eq!(own, Own { user: Some(2101), owns, ..Own::default() });
         assert_eq!(own.check(), Ok(()));
+    }
+
+    #[test]
+    fn a_line_says_which_groups_and_how_high_a_priority() {
+        let mut own = Own::default();
+        for word in ["user=2121", "groups=29,28", "nice=-20"] {
+            assert_eq!(own.take(word), Ok(true), "{word}");
+        }
+        assert_eq!(own, Own { user: Some(2121), owns: vec![], groups: vec![29, 28], nice: Some(-20) });
+        assert_eq!(own.check(), Ok(()));
+        for bad in ["groups=audio", "groups=0", "groups=29,", "nice=-21", "nice=high"] {
+            assert!(Own::default().take(bad).is_err(), "{bad}");
+        }
+        let mut rootly = Own::default();
+        rootly.take("groups=29").unwrap();
+        assert!(rootly.check().unwrap_err().contains("need a user="));
     }
 
     #[test]
@@ -149,7 +236,7 @@ mod tests {
         // same number may not be ours to give, so this covers making the folders,
         // and that nothing is touched when they're the user's already.
         let dir = root.join("state/inner");
-        let own = Own { user: Some(me), owns: vec![dir.clone()] };
+        let own = Own { user: Some(me), owns: vec![dir.clone()], ..Own::default() };
         let problems = own.prepare();
         let meta = std::fs::metadata(&dir).unwrap();
         assert!(meta.is_dir());
@@ -160,7 +247,10 @@ mod tests {
         }
         // No user: nothing is made.
         let untouched = root.join("other");
-        assert_eq!(Own { user: None, owns: vec![untouched.clone()] }.prepare(), Vec::<String>::new());
+        assert_eq!(
+            Own { user: None, owns: vec![untouched.clone()], ..Own::default() }.prepare(),
+            Vec::<String>::new()
+        );
         assert!(!untouched.exists());
         std::fs::remove_dir_all(&root).unwrap();
     }

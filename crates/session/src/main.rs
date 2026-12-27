@@ -684,9 +684,7 @@ impl Service {
                 for problem in self.spec.own.prepare() {
                     say!("{}: couldn't give it its folder {problem}", self.spec.name);
                 }
-                // The user and the group both; as root this also drops root's other
-                // groups, before the program starts.
-                cmd.uid(user).gid(user);
+                self.spec.own.apply(&mut cmd);
             } else if !SAID_NOT_ROOT.swap(true, Ordering::Relaxed) {
                 say!("{} runs as session's user, not user {user}: session isn't root", self.spec.name);
             }
@@ -1333,7 +1331,10 @@ mod tests {
         )
         .unwrap();
         let weather = &c.services[0];
-        assert_eq!(weather.own, users::Own { user: Some(2101), owns: vec!["/data/weather".into()] });
+        assert_eq!(
+            weather.own,
+            users::Own { user: Some(2101), owns: vec!["/data/weather".into()], ..Default::default() }
+        );
         assert_eq!(weather.bus, bus::Role::System);
         assert_eq!(weather.argv, ["/bin/weatherd", "--socket", "x"]);
         assert_eq!(c.services[1].own, users::Own::default(), "no user=: as session, which is root");
