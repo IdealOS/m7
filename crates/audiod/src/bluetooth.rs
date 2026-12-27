@@ -108,7 +108,7 @@ mod linux {
     use std::collections::HashMap;
     use std::time::Duration;
 
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    use zbus::{OwnedObjectPath, OwnedVariant};
 
     use super::{CONF, Headset, address, config, plays};
 
@@ -149,12 +149,12 @@ mod linux {
         let manager =
             zbus::Proxy::new(&conn, "org.bluealsa", "/org/bluealsa", "org.freedesktop.DBus.ObjectManager")
                 .await?;
-        let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> =
+        let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>> =
             manager.call("GetManagedObjects", &()).await?;
         let mut headsets = Vec::new();
         for (_, mut interfaces) in objects {
             let Some(mut props) = interfaces.remove("org.bluealsa.PCM1") else { continue };
-            let text = |v: Option<OwnedValue>| v.and_then(|v| String::try_from(v).ok()).unwrap_or_default();
+            let text = |v: Option<OwnedVariant>| v.and_then(|v| String::try_from(v).ok()).unwrap_or_default();
             let (transport, mode) = (text(props.remove("Transport")), text(props.remove("Mode")));
             let Some(device) = props.remove("Device").and_then(|v| OwnedObjectPath::try_from(v).ok()) else {
                 continue;
