@@ -54,6 +54,7 @@ pub const SERVICE: &str = "session";
 /// |----------|---------------|--------------|
 /// | `launch` | [`AppParams`] | null         |
 /// | `stop`   | [`AppParams`] | null         |
+/// | `uninstall` | [`AppParams`] | null: the app is stopped, then removed (tools and Settings only) |
 /// | `apps`   | none          | [`AppsResult`] |
 /// | `info`   | none          | [`InfoResult`] |
 /// | `about`  | none          | [`AboutResult`]: each binary's build, the third-party crates, the displays |
@@ -70,6 +71,7 @@ pub const SERVICE: &str = "session";
 pub mod method {
     pub const LAUNCH: &str = "launch";
     pub const STOP: &str = "stop";
+    pub const UNINSTALL: &str = "uninstall";
     pub const APPS: &str = "apps";
     pub const INFO: &str = "info";
     pub const ABOUT: &str = "about";
@@ -256,7 +258,10 @@ pub struct Space {
     pub free: u64,
 }
 
-/// Params of `launch` and `stop`.
+/// The one app that may ask session to uninstall another: Settings.
+pub const SETTINGS_APP: &str = "org.idealos.settings";
+
+/// Params of `launch`, `stop` and `uninstall`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AppParams {

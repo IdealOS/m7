@@ -30,6 +30,19 @@ the default. Every app's print jobs are listed here and can be cancelled.
 
 ![Settings' Printers panel](screenshots/apps/settings-printers.png)
 
+## Apps
+
+The apps on this device. One you added yourself has a Remove button: the app is
+closed and removed, with its permissions and any changes made to its look, and the
+documents it worked on stay. The apps that came with the system have none, since
+its next start would install them again. `osctl app uninstall ID` does the same.
+
+![Settings' Apps panel](screenshots/apps/settings-apps.png)
+
+Remove asks first:
+
+![Settings asking before it removes an app](screenshots/apps/settings-apps-remove.png)
+
 ## Permissions
 
 What each app may do, with a button to take each permission back, and the latest

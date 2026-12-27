@@ -184,6 +184,7 @@ import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions,
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, kindSyncs, recoveryCodeText, SYNC_KINDS, syncChange, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 import { keymapPart, shortcutSearch } from "./keyboard.ts";
+import { appDetail, appRows, removeWarning, type AppRow } from "./apps.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
 
@@ -192,6 +193,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Network: "wifi",
   Bluetooth: "bluetooth",
   Printers: "printer",
+  Apps: "layout-grid",
   Permissions: "shield-check",
   Display: "monitor",
   Desktop: "image",
@@ -554,6 +556,62 @@ function bluetoothSection(shown: () => boolean): UiNode {
       ),
     ),
     note(message),
+  );
+}
+
+// --- Apps ----------------------------------------------------------------------
+
+/** The installed apps, each with a button to remove it unless it came with the system. */
+function appsSection(shown: () => boolean): UiNode {
+  // Followed live: a removed app's row goes when its document does.
+  const apps = db.live({ type: "App", limit: 500 });
+  const [confirm, setConfirm] = signal<AppRow | null>(null);
+  const [message, setMessage] = signal("");
+  const remove = async (row: AppRow) => {
+    try {
+      // Session stops it and has it removed: an app may not do either itself.
+      await request("session", "uninstall", { app: row.id });
+      setMessage(`Removing ${row.name}…`);
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Apps"),
+    muted("The apps on this device. Those you added can be removed; their documents stay."),
+    each(
+      () => appRows(apps()),
+      (a) => a.id,
+      (a) =>
+        hstack(
+          { gap: 10, align: "center" },
+          vstack({ gap: 2, grow: 1 }, label({ text: () => a().name, weight: "bold" }), muted(() => appDetail(a()))),
+          button({ label: "Remove…", hidden: () => !a().removable, onClick: () => setConfirm(a()) }),
+        ),
+      { gap: 8 },
+    ),
+    note(message),
+    dialog(
+      { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16, w: 440 },
+      label({ text: () => `Remove ${confirm()?.name ?? ""}?`, size: 16, weight: "bold" }),
+      muted(() => {
+        const c = confirm();
+        return c ? removeWarning(c) : "";
+      }),
+      hstack(
+        { gap: 8 },
+        button({ label: "Cancel", onClick: () => setConfirm(null) }),
+        button({
+          label: "Remove",
+          onClick: () => {
+            const c = confirm();
+            setConfirm(null);
+            if (c) void remove(c);
+          },
+        }),
+      ),
+    ),
   );
 }
 
@@ -2186,6 +2244,7 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 600, me
     vstack({ hidden: () => section() !== "Network" }, network()),
     bluetoothSection(pane("Bluetooth")),
     printersSection(pane("Printers")),
+    appsSection(pane("Apps")),
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),
