@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use protocol::net::{BandSignal, Connection, NetState, NetStatus, WifiBand, WifiNetwork};
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::Error;
 
@@ -44,7 +44,7 @@ impl From<zbus::Error> for Error {
     }
 }
 
-type Settings = HashMap<String, HashMap<String, OwnedValue>>;
+type Settings = HashMap<String, HashMap<String, OwnedVariant>>;
 
 /// The settings group of a Wi-Fi profile, and the one with its password.
 const WIFI_GROUP: &str = "802-11-wireless";
@@ -75,7 +75,7 @@ fn nm_band(band: WifiBand) -> &'static str {
     }
 }
 
-fn text(v: &OwnedValue) -> Option<String> {
+fn text(v: &OwnedVariant) -> Option<String> {
     v.try_clone().ok()?.try_into().ok()
 }
 
@@ -127,9 +127,9 @@ impl Nm {
 
     async fn proxy<'a>(&'a self, path: &'a str, iface: &'a str) -> Result<zbus::Proxy<'a>, Error> {
         Ok(zbus::proxy::Builder::new(&self.conn)
-            .destination(NM)?
-            .path(path)?
-            .interface(iface)?
+            .destination(NM)
+            .path(path)
+            .interface(iface)
             .cache_properties(CacheProperties::No)
             .build()
             .await?)
@@ -137,8 +137,7 @@ impl Nm {
 
     async fn prop<T>(&self, path: &str, iface: &str, name: &str) -> Result<T, Error>
     where
-        T: TryFrom<OwnedValue>,
-        T::Error: Into<zbus::Error>,
+        T: serde::de::DeserializeOwned + zbus::Type,
     {
         Ok(self.proxy(path, iface).await?.get_property::<T>(name).await?)
     }
@@ -198,7 +197,7 @@ impl Nm {
 
     /// An IP4Config's first address, as `address/prefix`.
     async fn address(&self, config: &str) -> Option<String> {
-        let data: Vec<HashMap<String, OwnedValue>> = self.prop(config, IP4, "AddressData").await.ok()?;
+        let data: Vec<HashMap<String, OwnedVariant>> = self.prop(config, IP4, "AddressData").await.ok()?;
         let first = data.first()?;
         let address: String = first.get("address")?.try_clone().ok()?.try_into().ok()?;
         let prefix: u32 =
@@ -260,7 +259,7 @@ impl Nm {
         let Some(device) = self.wifi_device().await? else { return Ok(Vec::new()) };
         if rescan {
             let wireless = self.proxy(&device, WIRELESS).await?;
-            let opts: HashMap<&str, Value> = HashMap::new();
+            let opts: HashMap<&str, Variant> = HashMap::new();
             // A scan already under way is fine.
             let _: Result<(), _> = wireless.call("RequestScan", &(opts,)).await;
             tokio::time::sleep(Duration::from_secs(3)).await;
@@ -273,45 +272,49 @@ impl Nm {
     pub async fn connect_wifi(&self, ssid: &str, password: Option<&str>) -> Result<(), Error> {
         let device = self.wifi_device().await?.ok_or_else(|| Error::unavailable("no Wi-Fi device"))?;
         let nm = self.proxy(NM_PATH, NM).await?;
-        let dev = ObjectPath::try_from(device.as_str()).map_err(zbus::Error::from)?;
-        let none = ObjectPath::try_from("/").map_err(zbus::Error::from)?;
-        let (active, made): (OwnedObjectPath, Option<OwnedObjectPath>) =
-            match self.profiles().await?.get(ssid) {
-                Some(profile) => {
-                    let profile = ObjectPath::try_from(profile.path.as_str()).map_err(zbus::Error::from)?;
-                    (nm.call("ActivateConnection", &(profile, &dev, &none)).await?, None)
-                }
-                None => {
-                    let Ap { path: ap, secure, .. } =
-                        self.access_points(&device).await?.into_iter().find(|a| a.ssid == ssid).ok_or_else(
-                            || Error::not_found(format!("no network called {ssid:?} in range")),
-                        )?;
-                    let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::new();
+        let dev = ObjectPath::try_from(device.as_str())?;
+        let none = ObjectPath::try_from("/")?;
+        let (active, made): (OwnedObjectPath, Option<OwnedObjectPath>) = match self
+            .profiles()
+            .await?
+            .get(ssid)
+        {
+            Some(profile) => {
+                let profile = ObjectPath::try_from(profile.path.as_str())?;
+                (nm.call("ActivateConnection", &(profile, &dev, &none)).await?, None)
+            }
+            None => {
+                let Ap { path: ap, secure, .. } = self
+                    .access_points(&device)
+                    .await?
+                    .into_iter()
+                    .find(|a| a.ssid == ssid)
+                    .ok_or_else(|| Error::not_found(format!("no network called {ssid:?} in range")))?;
+                let mut settings: HashMap<&str, HashMap<&str, Variant>> = HashMap::new();
+                settings.insert(
+                    "connection",
+                    HashMap::from([("id", Variant::from(ssid)), ("type", Variant::from("802-11-wireless"))]),
+                );
+                settings.insert(
+                    "802-11-wireless",
+                    HashMap::from([
+                        ("ssid", Variant::from(ssid.as_bytes().to_vec())),
+                        ("mode", Variant::from("infrastructure")),
+                    ]),
+                );
+                if secure {
+                    let psk = password.ok_or_else(|| Error::failed(format!("{ssid:?} needs a password")))?;
                     settings.insert(
-                        "connection",
-                        HashMap::from([("id", Value::from(ssid)), ("type", Value::from("802-11-wireless"))]),
+                        "802-11-wireless-security",
+                        HashMap::from([("key-mgmt", Variant::from("wpa-psk")), ("psk", Variant::from(psk))]),
                     );
-                    settings.insert(
-                        "802-11-wireless",
-                        HashMap::from([
-                            ("ssid", Value::from(ssid.as_bytes().to_vec())),
-                            ("mode", Value::from("infrastructure")),
-                        ]),
-                    );
-                    if secure {
-                        let psk =
-                            password.ok_or_else(|| Error::failed(format!("{ssid:?} needs a password")))?;
-                        settings.insert(
-                            "802-11-wireless-security",
-                            HashMap::from([("key-mgmt", Value::from("wpa-psk")), ("psk", Value::from(psk))]),
-                        );
-                    }
-                    let ap = ObjectPath::try_from(ap.as_str()).map_err(zbus::Error::from)?;
-                    let (profile, active): (OwnedObjectPath, OwnedObjectPath) =
-                        nm.call("AddAndActivateConnection", &(settings, &dev, ap)).await?;
-                    (active, Some(profile))
                 }
-            };
+                let ap = ObjectPath::try_from(ap.as_str())?;
+                let (profile, active): (OwnedObjectPath, OwnedObjectPath) =
+                    nm.call("AddAndActivateConnection", &(settings, &dev, ap)).await?;
+                (active, Some(profile))
+            }
+        };
         if self.joined(active.as_str()).await {
             return Ok(());
         }
@@ -375,7 +378,7 @@ impl Nm {
         // A profile tied to one channel of the other band couldn't be joined.
         wifi.remove("channel");
         match band {
-            Some(b) => wifi.insert("band".into(), OwnedValue::from(zbus::zvariant::Str::from(nm_band(b)))),
+            Some(b) => wifi.insert("band".into(), OwnedVariant::from(zbus::Str::from(nm_band(b)))),
             None => wifi.remove("band"),
         };
         let _: () = profile.call("Update", &(settings,)).await?;
