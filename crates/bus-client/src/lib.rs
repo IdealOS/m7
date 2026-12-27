@@ -28,6 +28,7 @@
 
 pub mod activity;
 pub mod args;
+pub mod live;
 pub mod paths;
 pub mod service;
 pub mod wire;

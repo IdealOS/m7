@@ -1292,76 +1292,40 @@ enum Setting {
 /// report says so). If dbd isn't there (yet, or any more), try again a little
 /// later.
 async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSender<Setting>) {
-    use protocol::db::{Doc, WatchEvent};
+    use std::ops::ControlFlow;
     let query = json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY, ALARMS_AT_ZERO_KEY]}}});
-    loop {
-        let mut stream = match bus.request_stream(db::SERVICE, "watch", query.clone()).await {
-            Ok(s) => s,
-            Err(_) => {
-                tokio::time::sleep(Duration::from_secs(3)).await;
-                continue;
-            }
-        };
-        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>, Option<bool>) =
-            (None, None, None, None);
-        while let Some(Ok(part)) = stream.next().await {
-            match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all, .. }) => {
-                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
-                }
-                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
-                    for id in removed {
-                        docs.remove(&id);
-                    }
-                    for d in added.into_iter().chain(changed) {
-                        docs.insert(d.id.clone(), d);
-                    }
-                }
-                Err(_) => continue,
-            }
-            // For each key, the most recently changed document decides.
-            let value = |key: &str| {
-                docs.values()
-                    .filter(|d| d.data.get("key") == Some(&json!(key)))
-                    .max_by_key(|d| d.updated)
-                    .and_then(|d| d.data.get("value").cloned())
-            };
-            let output =
-                value(OUTPUT_KEY).and_then(|v| v.as_str().map(str::to_owned)).filter(|s| !s.is_empty());
-            let leveling = value(LEVELING_KEY).and_then(|v| serde_json::from_value::<Leveling>(v).ok());
-            if last.0.as_ref() != Some(&output) {
-                last.0 = Some(output.clone());
-                if changes.send(Setting::Output(output)).is_err() {
-                    return;
-                }
-            }
-            let leveling = leveling.unwrap_or_default();
-            if last.1 != Some(leveling) {
-                last.1 = Some(leveling);
-                if changes.send(Setting::Leveling(leveling)).is_err() {
-                    return;
-                }
-            }
-            // On unless switched off.
-            let auto_switch = value(AUTO_SWITCH_KEY).and_then(|v| v.as_bool()).unwrap_or(true);
-            if last.2 != Some(auto_switch) {
-                last.2 = Some(auto_switch);
-                if changes.send(Setting::AutoSwitch(auto_switch)).is_err() {
-                    return;
-                }
-            }
-            // Off unless switched on.
-            let at_zero = value(ALARMS_AT_ZERO_KEY).and_then(|v| v.as_bool()).unwrap_or(false);
-            if last.3 != Some(at_zero) {
-                last.3 = Some(at_zero);
-                if changes.send(Setting::AlarmsAtZero(at_zero)).is_err() {
-                    return;
-                }
-            }
+    let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>, Option<bool>) =
+        (None, None, None, None);
+    bus_client::live::follow(&bus, query, |docs| {
+        let value = |key: &str| bus_client::live::setting(docs, key).cloned();
+        let output = value(OUTPUT_KEY).and_then(|v| v.as_str().map(str::to_owned)).filter(|s| !s.is_empty());
+        let leveling = value(LEVELING_KEY).and_then(|v| serde_json::from_value::<Leveling>(v).ok());
+        let mut sent = true;
+        if last.0.as_ref() != Some(&output) {
+            last.0 = Some(output.clone());
+            sent &= changes.send(Setting::Output(output)).is_ok();
         }
-        tokio::time::sleep(Duration::from_secs(3)).await;
-    }
+        let leveling = leveling.unwrap_or_default();
+        if last.1 != Some(leveling) {
+            last.1 = Some(leveling);
+            sent &= changes.send(Setting::Leveling(leveling)).is_ok();
+        }
+        // On unless switched off.
+        let auto_switch = value(AUTO_SWITCH_KEY).and_then(|v| v.as_bool()).unwrap_or(true);
+        if last.2 != Some(auto_switch) {
+            last.2 = Some(auto_switch);
+            sent &= changes.send(Setting::AutoSwitch(auto_switch)).is_ok();
+        }
+        // Off unless switched on.
+        let at_zero = value(ALARMS_AT_ZERO_KEY).and_then(|v| v.as_bool()).unwrap_or(false);
+        if last.3 != Some(at_zero) {
+            last.3 = Some(at_zero);
+            sent &= changes.send(Setting::AlarmsAtZero(at_zero)).is_ok();
+        }
+        // Nobody is listening any more.
+        if sent { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+    })
+    .await;
 }
 
 fn empty() -> BusError {
