@@ -2,7 +2,7 @@
 
 Common shapes of real-world HTML mail, for timing what an email costs to
 normalize, lay out, resize and draw. A copy of simplehtml's
-(`simplehtml/tests/perf/` in [IdealOS/simplehtml](https://github.com/IdealOS/simplehtml)),
+(`simplehtml/tests/perf/` in [moxonhq/simplehtml](https://github.com/moxonhq/simplehtml)),
 whose `tools/gen-email-corpus` writes them from templates with made-up names,
 sites and text: change them there, then copy them here.
 

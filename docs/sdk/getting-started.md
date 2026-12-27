@@ -7,7 +7,7 @@ apps on a Mac.
 ## 1. Unpack the SDK
 
 Download the latest `idealos-sdk-VERSION.tar.gz` from the [SDK
-releases](https://github.com/IdealOS/m7/releases?q=sdk-v) (releases tagged
+releases](https://github.com/moxonhq/moxon-os/releases?q=sdk-v) (releases tagged
 `sdk-v`), then:
 
 ```sh
@@ -93,7 +93,7 @@ device. For now it's built from the system's source, which needs
 --install`). The first build takes about five minutes; later ones take seconds.
 
 ```sh
-git clone https://github.com/IdealOS/m7 ~/code/m7
+git clone https://github.com/moxonhq/moxon-os ~/code/m7
 cd ~/code/m7
 make mac        # builds everything the first time (Rust, a few minutes), then opens the desktop
 ```

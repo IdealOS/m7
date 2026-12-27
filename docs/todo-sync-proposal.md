@@ -1,7 +1,7 @@
 # Syncing Todo between IdealOS and the Mac
 
 A proposal to decide from. No code yet. It is the first slice of the sync half
-of epic [#142](https://github.com/IdealOS/m7/issues/142) (design in Spike K,
+of epic [#142](https://github.com/moxonhq/moxon-os/issues/142) (design in Spike K,
 `docs/spikes.md`), narrowed to the Todo types and a Mac client.
 
 ## Decided so far

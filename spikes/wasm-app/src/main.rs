@@ -1,4 +1,4 @@
-//! Spike O (IdealOS/m7#840): app-host with Wasmtime in it. It stands in for
+//! Spike O (moxonhq/moxon-os#840): app-host with Wasmtime in it. It stands in for
 //! app-host (`--app`, `--install`, `--bundle`), and also:
 //!
 //! ```text

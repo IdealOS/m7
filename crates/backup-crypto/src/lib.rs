@@ -1,4 +1,4 @@
-//! Encryption for offsite backups (epic IdealOS/m7#142, step #145).
+//! Encryption for offsite backups (epic moxonhq/moxon-os#142, step #145).
 //!
 //! Everything is encrypted on the device before it leaves; the server stores bytes and
 //! names it can't read. The pieces:

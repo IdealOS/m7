@@ -228,7 +228,7 @@ left out, and the icon before it stays. A button of your own shows them with
 `icon: "$disclosure-icon"`.
 
 The full sheet, with the dark values, is
-[`crates/compositor/src/system.css`](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/system.css).
+[`crates/compositor/src/system.css`](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/system.css).
 
 ## Restyling while it runs
 

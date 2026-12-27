@@ -14,7 +14,7 @@ A first version would do this:
 
 It would leave out sending reactions, edits, typing indicators and read receipts. Those need either Accessibility control of the Messages window or macOS security turned off.
 
-The app on Ideal OS is partly built already. [PR 697](https://github.com/idealos/m7/pull/697), open since December 11, has a Chat app and a chat service that runs on made-up data. The relay could become its first real source.
+The app on Ideal OS is partly built already. [PR 697](https://github.com/moxonhq/moxon-os/pull/697), open since December 11, has a Chat app and a chat service that runs on made-up data. The relay could become its first real source.
 
 The main costs are that the Mac must be on and awake, and that the app needs access to your message history. Start with a small test on one Mac, then a version that only reads.
 

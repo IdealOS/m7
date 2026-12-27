@@ -26,6 +26,8 @@ pub mod find;
 mod history;
 pub mod import;
 pub mod live;
+mod put_away;
+pub use put_away::put_away;
 mod loro_json;
 pub mod points;
 mod purge;

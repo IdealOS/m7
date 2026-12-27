@@ -11,6 +11,6 @@ about memory and disk. The README used to say 8 GB, which no test ever ran on.
 **What follows.**
 
 - Memory and disk are things to manage, not assume: the kill order, the low-disk
-  notice and the import check ([#1431](https://github.com/IdealOS/m7/issues/1431)) exist because of this.
+  notice and the import check ([#1431](https://github.com/moxonhq/moxon-os/issues/1431)) exist because of this.
 - Measurements that count are the ones from this board (the nightly, `tools/pi-latency`).
 - A feature that needs more than the baseline has to say so and degrade without it.

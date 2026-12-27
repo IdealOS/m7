@@ -1,4 +1,4 @@
-//! The offsite backup server (epic IdealOS/m7#142, step #143).
+//! The offsite backup server (epic moxonhq/moxon-os#142, step #143).
 //!
 //! It stores what enrolled devices upload: objects (packs of snapshot pages, and
 //! blobs) and snapshot manifests, encrypted on the device, named by the device and

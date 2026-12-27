@@ -28,11 +28,11 @@ pub struct Download {
     pub size: u64,
 }
 
-/// The model IdealOS uses: Qwen3.5-0.8B fine-tuned (in IdealOS/model-training)
+/// The model IdealOS uses: Qwen3.5-0.8B fine-tuned (in moxonhq/model-training)
 /// to sort mail, write SQL and summarize, at 4 bits. v2 added summaries.
 pub const MODEL: Download = Download {
     name: "idealos-0.8b",
-    url: "https://github.com/IdealOS/m7/releases/download/llm-idealos-0.8b-v2/idealos-0.8b-v2-q4_0.gguf",
+    url: "https://github.com/moxonhq/moxon-os/releases/download/llm-idealos-0.8b-v2/idealos-0.8b-v2-q4_0.gguf",
     file: "idealos-0.8b-v2-q4_0.gguf",
     sha256: "771fb0d1e499a2cc35ca60fe3e699f41555b2a1d27479df4f292628663326aae",
     size: 501_450_368,

@@ -9,7 +9,7 @@
 //   node tools/css-conformance.ts radial-    # only cases whose name starts so
 //
 // The Ahem layout references (--layout) are simplehtml's, and its copy of this
-// script in IdealOS/simplehtml writes them.
+// script in moxonhq/simplehtml writes them.
 //
 // CHROME names the browser if it isn't in the usual place.
 

@@ -5,7 +5,7 @@
 # guards against breakage runs on every PR, in ci.yml.
 #
 # The HTML renderer's hour-long fuzzing (#460) moved with it to its own
-# repository, IdealOS/simplehtml. The Pi 4 numbers come
+# repository, moxonhq/simplehtml. The Pi 4 numbers come
 # from a self-hosted runner (#463), and instruction-count gates, being
 # repeatable, go in ci.yml (#462).
 name: Nightly

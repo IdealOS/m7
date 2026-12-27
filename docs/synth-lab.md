@@ -1,7 +1,7 @@
 # Synth Lab
 
 Research and plan, recorded 2026-12-11. Tracked in epic
-[#650](https://github.com/IdealOS/m7/issues/650) (steps #651 to #657).
+[#650](https://github.com/moxonhq/moxon-os/issues/650) (steps #651 to #657).
 
 Synth Lab makes synth voices, short tones and melodies that apps use as sound
 effects and alarms, and an app to design them.
@@ -115,34 +115,34 @@ the MDN Web Audio docs closely.
 
 ## Steps
 
-1. **[#651](https://github.com/IdealOS/m7/issues/651) Engine spike.** Build
+1. **[#651](https://github.com/moxonhq/moxon-os/issues/651) Engine spike.** Build
    web-audio-api-rs without cpal, run voices (oscillator, filter, ADSR) with
    `sink_id: "none"`, and pull frames out through an AudioWorklet tap. Measure
    CPU per voice, latency and binary size on the Mac, then on the Pi under the
    lease; compare with fundsp. Done 2026-12-11
-   ([results](https://github.com/IdealOS/m7/issues/651#issuecomment-7636155322)).
+   ([results](https://github.com/moxonhq/moxon-os/issues/651#issuecomment-7636155322)).
    On the Pi, with notes scheduled 200 ms ahead, 8 voices use 10% of one core,
    32 voices 25% and 64 voices 48%, with no underruns and render gaps under
    5 ms; the static binary is 3.2 MB. fundsp costs about 2.4 times less per
    voice (0.31% of a core). Scheduling every note up front makes the cost grow
    with the notes waiting, so synthd keeps only a short horizon scheduled.
-2. **[#652](https://github.com/IdealOS/m7/issues/652) synthd and the synth
+2. **[#652](https://github.com/moxonhq/moxon-os/issues/652) synthd and the synth
    voice.** The new service, a fourth ring in audiod, and a bus call that plays
    a JSON graph: oscillator, filter, gain with ADSR.
-3. **[#653](https://github.com/IdealOS/m7/issues/653) Tones, melodies and the
+3. **[#653](https://github.com/moxonhq/moxon-os/issues/653) Tones, melodies and the
    sound library.** Note lists, sounds saved as db documents or shipped as JSON
    in an app, and an SDK call apps use for effects and alarms.
-4. **[#654](https://github.com/IdealOS/m7/issues/654) Alarms.** Duck the
+4. **[#654](https://github.com/moxonhq/moxon-os/issues/654) Alarms.** Duck the
    music while an alarm plays, with a Settings switch to play alarms even at
    zero volume.
-5. **[#655](https://github.com/IdealOS/m7/issues/655) Synth Lab app.** A
+5. **[#655](https://github.com/moxonhq/moxon-os/issues/655) Synth Lab app.** A
    voice editor (waveform, ADSR, filter type, cutoff, Q), an on-screen
    keyboard, a melody strip, and an sfxr-style randomize button, all
    previewing live.
-6. **[#656](https://github.com/IdealOS/m7/issues/656) Pipelines.** Effects
+6. **[#656](https://github.com/moxonhq/moxon-os/issues/656) Pipelines.** Effects
    chains (delay, reverb by convolver, compressor), then a node editor if it's
    still wanted.
-7. **[#657](https://github.com/IdealOS/m7/issues/657) MIDI.** midir in
+7. **[#657](https://github.com/moxonhq/moxon-os/issues/657) MIDI.** midir in
    synthd, so a USB keyboard plays the current voice.
 
 Step 1 decides the engine. Step 2 comes next; 3, 5 and 7 need 2; 4 needs 3;
@@ -162,5 +162,5 @@ Pi), text to speech (speechd, done), and recording from a microphone.
 - [midir](https://docs.rs/crate/midir/)
 - [rsfxr](https://lib.rs/crates/rsfxr)
 - [Glicol](https://github.com/chaosprint/glicol)
-- IdealOS/m7 main: `crates/audiod/src/chime.rs`, `output.rs`, `lib.rs`;
+- moxonhq/moxon-os main: `crates/audiod/src/chime.rs`, `output.rs`, `lib.rs`;
   `crates/protocol/src/audio.rs`

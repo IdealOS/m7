@@ -9,7 +9,7 @@ example apps, and this guide.
 
 ## What's in the download
 
-Download it from the [SDK releases](https://github.com/IdealOS/m7/releases?q=sdk-v)
+Download it from the [SDK releases](https://github.com/moxonhq/moxon-os/releases?q=sdk-v)
 on GitHub, or build it from the repository with `make sdk-pack`.
 
 ```

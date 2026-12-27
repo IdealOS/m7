@@ -1,7 +1,7 @@
 # backup-server: running the offsite backup server
 
 `backup-server` (`crates/backup-server`) is where devices send offsite backups: step
-#143 of the offsite backup and sync epic (IdealOS/m7#142, design in Spike K). It
+#143 of the offsite backup and sync epic (moxonhq/moxon-os#142, design in Spike K). It
 stores encrypted objects and snapshot manifests it never reads. Devices can add and
 read but never delete or overwrite, so a compromised device can't destroy old
 backups; pruning takes an admin credential.

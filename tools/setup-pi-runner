@@ -6,7 +6,7 @@
 #
 # Needs: the build VM (tools/setup-build-vm), the Pi's login key (image/output/dev-key,
 # from tools/build-image, in this checkout or its main checkout), node and limactl on
-# PATH, and gh signed in as someone who administers IdealOS/m7.
+# PATH, and gh signed in as someone who administers moxonhq/moxon-os.
 #
 # It downloads GitHub's runner into DIR, registers it with the repository under the
 # label idealos-pi, copies the login key and known_hosts into DIR/device (so jobs
@@ -23,11 +23,11 @@
 #   - The Mac has to be awake at 3 AM: sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00
 #   - Stop the nightly start: launchctl bootout gui/$(id -u)/org.idealos.pi-nightly
 #   - Stop the runner: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
-#     DIR/config.sh remove --token "$(gh api -X POST repos/IdealOS/m7/actions/runners/remove-token --jq .token)"
+#     DIR/config.sh remove --token "$(gh api -X POST repos/moxonhq/moxon-os/actions/runners/remove-token --jq .token)"
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DIR="${1:-$HOME/projects/idealos-pi-runner}"
-GH_REPO=IdealOS/m7
+GH_REPO=moxonhq/moxon-os
 [ "$(uname -s)" = Darwin ] || { echo "setup-pi-runner: for macOS (the Mac with the build VM)"; exit 2; }
 for cmd in gh node limactl curl; do
 	command -v "$cmd" >/dev/null || { echo "setup-pi-runner: needs $cmd on PATH"; exit 1; }

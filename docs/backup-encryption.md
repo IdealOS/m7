@@ -1,6 +1,6 @@
 # Offsite backup encryption and the recovery code
 
-Step #145 of the offsite backup epic (IdealOS/m7#142): everything a device sends to
+Step #145 of the offsite backup epic (moxonhq/moxon-os#142): everything a device sends to
 its backup server (`docs/backup-server.md`) is encrypted on the device first, under
 keys that come from a twelve-word **recovery code**. The code is in
 `crates/backup-crypto`; backupd uses it from #144 on, and restore from #146.

@@ -34,7 +34,7 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
   reduce complexity and improve reliability, in order (a plan).
 - **[System map](system-map.md)**: which crate owns what and which may depend on which, checked in CI.
 - **[Decisions](decisions/README.md)**: a short dated note for each choice about how the system is put together.
-- **[HTML renderer roadmap](https://github.com/IdealOS/simplehtml/blob/main/docs/roadmap.md)**: what
+- **[HTML renderer roadmap](https://github.com/moxonhq/simplehtml/blob/main/docs/roadmap.md)**: what
   simplehtml, the system's document engine, does and what's open (in its own repository).
 - **[Spikes](spikes.md)**: the experiments and their measurements, Servo on aarch64
   (Spike E) the latest.
@@ -45,4 +45,4 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 - **[Offsite backup](offsite-backup.md)**: backupd's side: setting it up, what goes up, and how it stays incremental.
 
 The code, the build instructions and the status of each part are in the
-[repository](https://github.com/IdealOS/m7).
+[repository](https://github.com/moxonhq/moxon-os).
