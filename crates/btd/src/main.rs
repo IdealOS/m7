@@ -2,28 +2,16 @@
 //! the system D-Bus), or, with `--fake`, pretend devices for development.
 //! Without BlueZ or an adapter it still serves, reporting no Bluetooth.
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec = Spec { program: "btd", flags: &["--fake"], values: &[] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut fake = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--fake" => fake = true,
-            other => {
-                service::usage_error(
-                    "btd",
-                    &format!("unknown argument {other}"),
-                    "usage: btd [--fake] [--socket PATH]",
-                );
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let fake = args.flag("--fake");
     service::run("btd", async move {
         let backend = if fake {
             log::info!("btd: using pretend devices (--fake)");

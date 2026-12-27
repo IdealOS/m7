@@ -3,27 +3,17 @@
 //! out like `/`, with `--root`), or, with `--fake`, a pretend device for
 //! development on a computer without `/proc`.
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec = Spec { program: "sysmond", flags: &["--fake"], values: &[("--root", "DIR")] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut root: Option<PathBuf> = None;
-    let mut fake = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--root" => root = args.next().map(PathBuf::from),
-            "--fake" => fake = true,
-            other => {
-                let usage = "usage: sysmond [--fake] [--root DIR] [--socket PATH]";
-                service::usage_error("sysmond", &format!("unknown argument {other}"), usage);
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let fake = args.flag("--fake");
+    let root = args.path("--root");
     let source = if fake {
         log::info!("sysmond: using a pretend device (--fake)");
         sysmond::Source::Fake(Default::default())

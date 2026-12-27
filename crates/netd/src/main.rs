@@ -2,28 +2,16 @@
 //! (on the system D-Bus), or, with `--fake`, a pretend network for development.
 //! Without NetworkManager it still serves, reporting the network unavailable.
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec = Spec { program: "netd", flags: &["--fake"], values: &[] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut fake = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--fake" => fake = true,
-            other => {
-                service::usage_error(
-                    "netd",
-                    &format!("unknown argument {other}"),
-                    "usage: netd [--fake] [--socket PATH]",
-                );
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let fake = args.flag("--fake");
     service::run("netd", async move {
         let backend = if fake {
             log::info!("netd: using a pretend network (--fake)");
