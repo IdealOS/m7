@@ -208,7 +208,11 @@ impl Host {
         });
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
         let budget = crate::budget::Budget::from_env();
-        log::info!("browser-host: memory budget {} MB", budget.limit >> 20);
+        log::info!(
+            "browser-host: memory budget {} MB (no new pages over it), limit {} MB (a fresh start over it)",
+            budget.limit >> 20,
+            budget.hard >> 20
+        );
         Host {
             servo,
             pages: HashMap::new(),
@@ -570,6 +574,26 @@ impl Host {
                 self.respond(s.req, Ok(Value::Null));
             }
         }
+    }
+
+    /// Whether browser-host holds more memory than its limit ([`crate::budget`]):
+    /// a line for the log, with how much and which pages were open.
+    pub fn over_limit(&mut self) -> Option<String> {
+        let held = self.budget.over_limit()?;
+        let pages: Vec<String> = self
+            .pages
+            .iter()
+            .map(|(pid, p)| {
+                let url = p.view.url().map(|u| u.to_string()).unwrap_or_default();
+                format!("{pid} {url}{}", if p.hidden { " (hidden)" } else { "" })
+            })
+            .collect();
+        Some(format!(
+            "{} MB in use, over the {} MB limit. Open: {}",
+            held >> 20,
+            self.budget.hard >> 20,
+            if pages.is_empty() { "no pages".to_owned() } else { pages.join(", ") }
+        ))
     }
 
     /// Whether closed pages are still running, with no page open ([`crate::runaway`]).

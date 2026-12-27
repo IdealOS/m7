@@ -203,6 +203,15 @@ fn main() {
             }
         }
         host.run();
+        if let Some(why) = host.over_limit() {
+            log::error!(
+                "browser-host: {why}. Exiting, for session to start a fresh one: \
+                 the pages that were open are lost, before the whole system runs short"
+            );
+            // Not `exit`, as below: and cleanup would only touch more memory.
+            // Safety: _exit ends the process and touches nothing in it.
+            unsafe { libc::_exit(0) };
+        }
         if host.ran_away() {
             log::warn!(
                 "browser-host: still busy with no pages open: a closed page's script won't stop. \
