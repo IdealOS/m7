@@ -22,7 +22,8 @@ start)
 	echo 10 >/proc/sys/vm/swappiness
 	# Keep what was used in the last second in memory, and stop a program rather than
 	# swap that out: a desktop that thrashes is frozen, one that loses an app is not.
-	# (Which program goes first is session's doing: crates/session/src/killorder.rs.)
+	# (Which program goes first is session's doing: crates/session/src/killorder.rs.
+	# Session sets this too, at every start, so an older image gets it as well.)
 	[ -w /sys/kernel/mm/lru_gen/min_ttl_ms ] && echo 1000 >/sys/kernel/mm/lru_gen/min_ttl_ms
 	;;
 stop)

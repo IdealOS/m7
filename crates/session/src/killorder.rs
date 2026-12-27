@@ -10,7 +10,24 @@
 //! The score is written after the program starts and is inherited by what it starts,
 //! so a service's workers go with it.
 
+//!
+//! The order only helps if the kernel stops a program in time. Left alone it stops
+//! one only when it can free nothing at all, and before that it spends minutes
+//! swapping out memory that is in use: the desktop is frozen long before anything
+//! is stopped (a web page that grew to 900 MB froze a 2 GB Pi for five minutes;
+//! #1473). So session also tells the kernel to keep what was used in the last
+//! second in memory, and to stop a program when it can't ([`keep_working_memory`]).
+
 use crate::bus::Role;
+use std::path::Path;
+
+/// The kernel's setting for how long memory in use is kept from being swapped out
+/// or dropped, in milliseconds. 0, the kernel's own default, is no protection.
+pub const WORKING_MEMORY_FILE: &str = "/sys/kernel/mm/lru_gen/min_ttl_ms";
+
+/// How long memory in use is kept: long enough that what the desktop touches every
+/// frame stays, short enough that memory really idle can still be packed away.
+pub const WORKING_MEMORY_MS: u32 = 1000;
 
 /// An app: first to go.
 pub const APP: i16 = 800;
@@ -46,9 +63,43 @@ pub fn apply(pid: u32, score: i16) {
     }
 }
 
+/// Have the kernel keep memory used in the last [`WORKING_MEMORY_MS`], through the
+/// setting in `file`, unless it already keeps it for longer. Returns what the
+/// setting was when this changed it. Session does this itself, at every start, so
+/// that it holds whatever the system image's boot scripts did.
+pub fn keep_working_memory(file: &Path) -> std::io::Result<Option<u32>> {
+    let was: u32 = std::fs::read_to_string(file)?.trim().parse().unwrap_or(0);
+    if was >= WORKING_MEMORY_MS {
+        return Ok(None);
+    }
+    std::fs::write(file, WORKING_MEMORY_MS.to_string())?;
+    Ok(Some(was))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn working_memory_is_kept_for_a_second_unless_already_kept_for_longer() {
+        let dir = std::env::temp_dir().join(format!("session-killorder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("min_ttl_ms");
+        // The kernel's default: no protection.
+        std::fs::write(&file, "0\n").unwrap();
+        assert_eq!(keep_working_memory(&file).unwrap(), Some(0));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1000");
+        // Already set: left alone, and so is a longer time someone chose.
+        assert_eq!(keep_working_memory(&file).unwrap(), None);
+        std::fs::write(&file, "5000\n").unwrap();
+        assert_eq!(keep_working_memory(&file).unwrap(), None);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "5000\n");
+        // A kernel without the setting says so, and nothing is made.
+        let missing = dir.join("absent");
+        assert!(keep_working_memory(&missing).is_err());
+        assert!(!missing.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn apps_go_first_then_services_and_the_desktops_core_last() {
