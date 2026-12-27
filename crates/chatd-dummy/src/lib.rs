@@ -28,12 +28,13 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{
-    AccountParams, AccountStatus, ChatStatus, Presence, PresenceEvent, SignInParams, SignInWith, State,
-    Typing, TypingParams, UserPresence, code, method,
+    AccountParams, AccountStatus, ChatStatus, Presence, PresenceEvent, RecoverParams, SignInParams,
+    SignInWith, State, Typing, TypingParams, UserPresence, VerifyAnswerParams, VerifyEmoji, VerifyEvent,
+    code, method,
 };
 use protocol::db;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, watch};
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::docs::{BusDocs, Docs};
 use crate::engine::{ACCOUNT, CONVERSATION, Engine, KIND, MESSAGE, Sent};
@@ -94,6 +95,10 @@ struct Shared {
     engine: Engine<BusDocs>,
     status: watch::Sender<ChatStatus>,
     signed_in: Cell<bool>,
+    /// The user has compared the emoji, or typed a recovery key.
+    verified: Cell<bool>,
+    /// Takes whether the emoji shown now are the same.
+    comparing: RefCell<Option<oneshot::Sender<bool>>>,
     /// Held by a push, so one runs at a time.
     busy: Mutex<()>,
     /// An app changed something: push now.
@@ -113,6 +118,7 @@ impl Shared {
                 state: if self.signed_in.get() { State::Idle } else { State::SignedOut },
                 message: None,
                 last_sync: Some(self.engine.now()),
+                verified: Some(self.verified.get()),
             }],
             None => Vec::new(),
         };
@@ -174,6 +180,34 @@ impl Shared {
         }
     }
 
+    /// Fails unless `account` is the one account, signed in.
+    fn is_mine(&self, account: &str) -> Result<(), BusError> {
+        if self.signed_in.get() && self.engine.account().as_deref() == Some(account) {
+            return Ok(());
+        }
+        Err(error(code::NOT_FOUND, "no such chat account is signed in"))
+    }
+
+    /// Verify the device over the stream `id`: another device that isn't there accepts at
+    /// once, and always shows these.
+    async fn verify(&self, params: Value, id: u64) -> Result<Value, BusError> {
+        let p: AccountParams = parse(params)?;
+        self.is_mine(&p.account)?;
+        let (tell, told) = oneshot::channel();
+        *self.comparing.borrow_mut() = Some(tell);
+        let emoji =
+            world::EMOJI.map(|(symbol, name)| VerifyEmoji { symbol: symbol.into(), name: name.into() });
+        let _ = self.bus.stream(id, to_value(VerifyEvent::Compare { emoji: emoji.into() })).await;
+        match told.await {
+            Ok(true) => {
+                self.verified.set(true);
+                self.tell_status().await;
+                Ok(Value::Null)
+            }
+            _ => Err(error(code::REFUSED, "The emoji weren't the same, so the other device isn't trusted.")),
+        }
+    }
+
     async fn handle(&self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::STATUS => Ok(to_value(self.status_now())),
@@ -185,6 +219,26 @@ impl Shared {
                 // The dummy takes anyone, and keeps its one account.
                 self.sign_in(true).await;
                 Ok(to_value(self.status_now()))
+            }
+            method::VERIFY_ANSWER => {
+                let p: VerifyAnswerParams = parse(params)?;
+                self.is_mine(&p.account)?;
+                let comparing = self.comparing.take();
+                let comparing =
+                    comparing.ok_or_else(|| error(code::NOT_FOUND, "nothing is being compared"))?;
+                let _ = comparing.send(p.same);
+                Ok(Value::Null)
+            }
+            method::RECOVER => {
+                let p: RecoverParams = parse(params)?;
+                self.is_mine(&p.account)?;
+                // Any key is right but this one.
+                if p.key.trim() == "wrong" {
+                    return Err(error(code::REFUSED, "That isn't this account's recovery key."));
+                }
+                self.verified.set(true);
+                self.tell_status().await;
+                Ok(Value::Null)
             }
             method::SIGN_OUT => {
                 let p: AccountParams = parse(params)?;
@@ -297,6 +351,8 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         engine,
         status,
         signed_in: Cell::new(true),
+        verified: Cell::new(false),
+        comparing: RefCell::default(),
         busy: Mutex::new(()),
         push: Notify::new(),
         status_watchers: RefCell::new(Vec::new()),
@@ -365,13 +421,18 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             Incoming::Request { id, method, params, stream, .. } => {
                 let s = shared.clone();
                 tokio::task::spawn_local(async move {
-                    if method == method::WATCH || method == method::PRESENCE {
+                    if [method::WATCH, method::PRESENCE, method::VERIFY].contains(&method.as_str()) {
                         if !stream {
                             let e = error(
                                 bus_code::BAD_REQUEST,
                                 format!("{method} must be sent as a streamed request"),
                             );
                             let _ = s.bus.respond(id, Err(e)).await;
+                            return;
+                        }
+                        if method == method::VERIFY {
+                            let answer = s.verify(params, id).await;
+                            let _ = s.bus.respond(id, answer).await;
                             return;
                         }
                         if method == method::WATCH {

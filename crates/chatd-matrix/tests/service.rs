@@ -10,6 +10,12 @@ use std::time::Duration;
 
 use bus_client::Client;
 use chatd_matrix::Config;
+use futures_util::StreamExt;
+use matrix_sdk::encryption::verification::{SasState, VerificationRequestState};
+use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings};
+use matrix_sdk::ruma::events::key::verification::request::ToDeviceKeyVerificationRequestEvent;
+use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+use matrix_sdk_ui::sync_service::SyncService;
 use pretend::{ADA, ME, PASSWORD, Server};
 use protocol::chat::{ChatStatus, MATRIX_SERVICE as SERVICE, SignInWith, State, code};
 use protocol::db::Doc;
@@ -242,6 +248,147 @@ async fn it_stays_signed_in_until_its_signed_out() {
             server.end_sessions();
             eventually("it's signed out", async || status(&c).await.accounts[0].state == State::SignedOut)
                 .await;
+        })
+        .await;
+}
+
+/// Another device of mine, which has the account's own keys and accepts being asked to
+/// verify a new one. It says what emoji it shows, and answers as told.
+async fn other_device(server: &Arc<Server>, says_same: bool) -> (matrix_sdk::Client, SyncService, Emoji) {
+    let client = matrix_sdk::Client::builder()
+        .http_client(chatd_matrix::signin::http().unwrap())
+        .homeserver_url(&server.url)
+        .with_encryption_settings(EncryptionSettings {
+            auto_enable_cross_signing: true,
+            auto_enable_backups: true,
+            backup_download_strategy: BackupDownloadStrategy::Manual,
+        })
+        .build()
+        .await
+        .unwrap();
+    client.matrix_auth().login_username("me", PASSWORD).send().await.unwrap();
+    client.encryption().wait_for_e2ee_initialization_tasks().await;
+    let sync = SyncService::builder(client.clone()).build().await.unwrap();
+    sync.start().await;
+    let shown = Emoji::default();
+    let s = shown.clone();
+    client.add_event_handler(async move |e: ToDeviceKeyVerificationRequestEvent, c: matrix_sdk::Client| {
+        let id = e.content.transaction_id.as_str();
+        let request = c.encryption().get_verification_request(&e.sender, id).await.unwrap();
+        tokio::spawn(async move {
+            let mut states = request.changes();
+            request.accept().await.unwrap();
+            let sas = loop {
+                if let VerificationRequestState::Transitioned { verification } = states.next().await.unwrap()
+                {
+                    break verification.sas().unwrap();
+                }
+            };
+            let mut states = sas.changes();
+            sas.accept().await.unwrap();
+            while let Some(state) = states.next().await {
+                if let SasState::KeysExchanged { emojis, .. } = state {
+                    *s.lock().unwrap() = emojis.unwrap().emojis.iter().map(|e| e.symbol.to_owned()).collect();
+                    if says_same { sas.confirm().await.unwrap() } else { sas.mismatch().await.unwrap() }
+                }
+            }
+        });
+    });
+    (client, sync, shown)
+}
+
+type Emoji = Arc<std::sync::Mutex<Vec<String>>>;
+
+/// Ask to verify, and the emoji it shows.
+async fn verify(c: &Client, account: &str) -> (bus_client::Stream, Vec<String>) {
+    let mut asked = c.request_stream(SERVICE, "verify", json!({"account": account})).await.unwrap();
+    let shown = tokio::time::timeout(Duration::from_secs(20), asked.next()).await.expect("emoji in time");
+    let shown = shown.unwrap().unwrap();
+    let emoji = shown["compare"]["emoji"].as_array().unwrap();
+    (asked, emoji.iter().map(|e| e["symbol"].as_str().unwrap().to_owned()).collect())
+}
+
+#[tokio::test]
+async fn once_verified_it_reads_what_was_encrypted_before() {
+    let _ = env_logger::try_init();
+    LocalSet::new()
+        .run_until(async {
+            let dir = temp_dir("verify");
+            let server = Server::start().await;
+            server.room(DEN, "The den");
+            server.encrypt(DEN);
+            let (other, _sync, shown) = other_device(&server, true).await;
+            let den = <&matrix_sdk::ruma::RoomId>::try_from(DEN).unwrap();
+            eventually("the other device knows the room", async || other.get_room(den).is_some()).await;
+            let den = other.get_room(den).unwrap();
+            den.send(RoomMessageEventContent::text_plain("a secret from before")).await.unwrap();
+            assert!(server.asked("/send/m.room.message/").is_empty(), "it's encrypted");
+            other.encryption().backups().wait_for_steady_state().await.unwrap();
+            assert!(server.backed_up() > 0, "its key is backed up");
+
+            let c = start(&dir.0).await;
+            let _chatd = chatd(&dir.0).await;
+            sign_in(&c, &server, Some(PASSWORD)).await.unwrap();
+            let locked = until(&c, "Message", "a message it can't read", |m| {
+                m["text"] == chatd_matrix::matrix::LOCKED
+            })
+            .await;
+            eventually("it knows it isn't verified", async || {
+                status(&c).await.accounts[0].verified == Some(false)
+            })
+            .await;
+            let account = status(&c).await.accounts[0].account.clone();
+
+            let wrong = c.request(SERVICE, "recover", json!({"account": account, "key": "nonsense"})).await;
+            assert_eq!(wrong.unwrap_err().code(), code::REFUSED);
+            let early = c.request(SERVICE, "verify_answer", json!({"account": account, "same": true})).await;
+            assert_eq!(early.unwrap_err().code(), code::NOT_FOUND);
+
+            let (mut asked, emoji) = verify(&c, &account).await;
+            assert_eq!(emoji.len(), 7);
+            eventually("the other device shows them too", async || *shown.lock().unwrap() == emoji).await;
+            c.request(SERVICE, "verify_answer", json!({"account": account, "same": true})).await.unwrap();
+            assert!(asked.next().await.is_none(), "it's done");
+            eventually("it's verified", async || status(&c).await.accounts[0].verified == Some(true)).await;
+
+            let read =
+                until(&c, "Message", "the message from before", |m| m["text"] == "a secret from before")
+                    .await;
+            assert_eq!(read.id, locked.id);
+            den.send(RoomMessageEventContent::text_plain("and one from now")).await.unwrap();
+            until(&c, "Message", "a new message", |m| m["text"] == "and one from now").await;
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn different_emoji_verify_nothing() {
+    let _ = env_logger::try_init();
+    LocalSet::new()
+        .run_until(async {
+            let dir = temp_dir("mismatch");
+            let server = Server::start().await;
+            server.room(DEN, "The den");
+            let (_other, _sync, _) = other_device(&server, false).await;
+            let c = start(&dir.0).await;
+            let _chatd = chatd(&dir.0).await;
+            sign_in(&c, &server, Some(PASSWORD)).await.unwrap();
+            eventually("it knows it isn't verified", async || {
+                status(&c).await.accounts[0].verified == Some(false)
+            })
+            .await;
+            let account = status(&c).await.accounts[0].account.clone();
+            let mut asked = c.request_stream(SERVICE, "verify", json!({"account": account})).await.unwrap();
+            // The emoji may show first, if there's time before the other device says no.
+            let why = tokio::time::timeout(Duration::from_secs(20), async {
+                loop {
+                    if let Err(e) = asked.next().await.expect("it doesn't succeed") {
+                        break e;
+                    }
+                }
+            });
+            assert_eq!(why.await.expect("an answer in time").code(), code::REFUSED);
+            assert_eq!(status(&c).await.accounts[0].verified, Some(false));
         })
         .await;
 }

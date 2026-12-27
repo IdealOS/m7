@@ -255,6 +255,17 @@ pub const CHATTER: &[&str] = &[
 /// Reactions friends leave.
 pub const REACTIONS: &[&str] = &["👍", "❤️", "😂", "🎉"];
 
+/// What the user compares to verify the device: some of Matrix's own.
+pub const EMOJI: [(&str, &str); 7] = [
+    ("\u{1f436}", "Dog"),
+    ("\u{1f332}", "Tree"),
+    ("\u{1f34e}", "Apple"),
+    ("\u{1f3b8}", "Guitar"),
+    ("\u{2693}", "Anchor"),
+    ("\u{1f680}", "Rocket"),
+    ("\u{1f514}", "Bell"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

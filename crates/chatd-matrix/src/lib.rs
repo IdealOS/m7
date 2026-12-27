@@ -19,6 +19,7 @@ pub mod matrix;
 pub mod net;
 pub mod secrets;
 pub mod signin;
+pub mod verify;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -29,6 +30,7 @@ use std::time::Duration;
 use bus_client::service::{error, parse, to_value, wait_for_service};
 use bus_client::{Client as Bus, Incoming, live};
 use futures_util::StreamExt;
+use matrix_sdk::encryption::verification::SasVerification;
 use matrix_sdk::ruma::RoomId;
 use matrix_sdk::ruma::events::typing::SyncTypingEvent;
 use matrix_sdk::{Client, Room, SessionChange};
@@ -36,8 +38,8 @@ use matrix_sdk_ui::sync_service::{State as SyncState, SyncService};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{
-    AccountParams, AccountStatus, ChatStatus, PresenceEvent, SignInEvent, SignInParams, SignInWith, State,
-    Typing, TypingParams, code, method,
+    AccountParams, AccountStatus, ChatStatus, PresenceEvent, RecoverParams, SignInEvent, SignInParams,
+    SignInWith, State, Typing, TypingParams, VerifyAnswerParams, VerifyEvent, code, method,
 };
 use protocol::db;
 use serde_json::{Value, json};
@@ -83,6 +85,8 @@ struct Account {
     /// An app changed something.
     asked: Cell<bool>,
     wake: Notify,
+    /// The emoji the user is comparing with another device's.
+    comparing: RefCell<Option<SasVerification>>,
     tasks: RefCell<Vec<AbortHandle>>,
 }
 
@@ -120,8 +124,8 @@ struct Service {
     changing: Mutex<()>,
     status_watchers: RefCell<Vec<u64>>,
     presence_watchers: RefCell<Vec<u64>>,
-    /// Sign-ins under way, by request.
-    signing_in: RefCell<HashMap<u64, AbortHandle>>,
+    /// Sign-ins and verifications under way, by request.
+    streaming: RefCell<HashMap<u64, AbortHandle>>,
 }
 
 fn now_ms() -> i64 {
@@ -146,6 +150,7 @@ impl Service {
                     state: a.state.get(),
                     message: a.message.borrow().clone(),
                     last_sync: a.last_sync.get(),
+                    verified: verify::verified(&a.client),
                 },
                 None => AccountStatus {
                     account: d.id,
@@ -153,6 +158,7 @@ impl Service {
                     state: State::SignedOut,
                     message: None,
                     last_sync: d.data.get("lastSync").and_then(Value::as_i64),
+                    verified: None,
                 },
             });
         }
@@ -309,6 +315,7 @@ impl Service {
             news: RefCell::default(),
             asked: Cell::new(true),
             wake: Notify::new(),
+            comparing: RefCell::default(),
             tasks: RefCell::default(),
         });
         self.accounts.borrow_mut().insert(id.clone(), account.clone());
@@ -317,6 +324,7 @@ impl Service {
             spawn_local(listen(account.clone())),
             spawn_local(watch_sync(self.clone(), id.clone(), account.clone())),
             spawn_local(keep_session(self.clone(), id.clone(), account.clone(), changes)),
+            spawn_local(watch_verified(self.clone(), account.clone())),
             spawn_local(watch_typing(self.clone(), account.clone())),
             spawn_local(learn_name(self.clone(), id, account.clone())),
         ];
@@ -366,7 +374,7 @@ impl Service {
         let (client, saved) = signin::sign_in(&p, &self.config.state, say).await?;
         // From here on it's signed in, whether or not anyone still listens.
         if let Some(id) = stream {
-            self.signing_in.borrow_mut().remove(&id);
+            self.streaming.borrow_mut().remove(&id);
         }
         let _changing = self.changing.lock().await;
         let user = client.user_id().map(ToString::to_string).unwrap_or_default();
@@ -385,9 +393,38 @@ impl Service {
         Ok(to_value(self.status().await.map_err(no_db)?))
     }
 
+    fn signed_in(&self, account: &str) -> Result<Rc<Account>, BusError> {
+        let found = self.accounts.borrow().get(account).cloned();
+        found.ok_or_else(|| error(code::NOT_FOUND, "no such chat account is signed in"))
+    }
+
+    /// Verify this device from another one, over the stream `id`.
+    async fn verify(&self, p: AccountParams, id: u64) -> Result<Value, BusError> {
+        let a = self.signed_in(&p.account)?;
+        let say = async |e: VerifyEvent| _ = self.bus.stream(id, to_value(e)).await;
+        let done = verify::verify(&a.client, say, &a.comparing).await;
+        a.comparing.take();
+        done.map(|()| Value::Null)
+    }
+
     async fn call(&self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::STATUS => Ok(to_value(self.status().await.map_err(no_db)?)),
+            method::VERIFY_ANSWER => {
+                let p: VerifyAnswerParams = parse(params)?;
+                let sas = self.signed_in(&p.account)?.comparing.borrow().clone();
+                let sas = sas.ok_or_else(|| error(code::NOT_FOUND, "nothing is being compared"))?;
+                verify::answer(sas, p.same).await?;
+                Ok(Value::Null)
+            }
+            method::RECOVER => {
+                let p: RecoverParams = parse(params)?;
+                if p.key.len() > 1024 {
+                    return Err(error(bus_code::BAD_REQUEST, "a recovery key"));
+                }
+                verify::recover(&self.signed_in(&p.account)?.client, &p.key).await?;
+                Ok(Value::Null)
+            }
             method::SIGN_OUT => {
                 let AccountParams { account } = parse(params)?;
                 let _changing = self.changing.lock().await;
@@ -541,6 +578,16 @@ async fn keep_session(s: Rc<Service>, id: String, a: Rc<Account>, mut changes: R
     }
 }
 
+/// Say when the device is verified, or no longer is.
+async fn watch_verified(s: Rc<Service>, a: Rc<Account>) {
+    let mut states = a.client.encryption().verification_state();
+    while states.next().await.is_some() {
+        s.tell_status().await;
+        // Keys may have come for messages that couldn't be read.
+        a.look_again();
+    }
+}
+
 /// Pass on who is typing.
 async fn watch_typing(s: Rc<Service>, a: Rc<Account>) {
     let events = a.client.observe_events::<SyncTypingEvent, Room>();
@@ -601,7 +648,7 @@ pub async fn serve(bus: Bus, config: Config) -> Result<(), String> {
         changing: Mutex::new(()),
         status_watchers: RefCell::default(),
         presence_watchers: RefCell::default(),
-        signing_in: RefCell::default(),
+        streaming: RefCell::default(),
     });
     let s = service.clone();
     let restoring = spawn_local(async move {
@@ -632,7 +679,20 @@ pub async fn serve(bus: Bus, config: Config) -> Result<(), String> {
                     };
                 });
             }
-            Incoming::Request { id, method, .. } if method == method::WATCH || method == method::PRESENCE => {
+            Incoming::Request { id, method, params, stream: true, .. } if method == method::VERIFY => {
+                let task = spawn_local(async move {
+                    let answer = match parse(params) {
+                        Ok(p) => s.verify(p, id).await,
+                        Err(e) => Err(e),
+                    };
+                    s.streaming.borrow_mut().remove(&id);
+                    let _ = s.bus.respond(id, answer).await;
+                });
+                service.streaming.borrow_mut().insert(id, task.abort_handle());
+            }
+            Incoming::Request { id, method, .. }
+                if [method::WATCH, method::PRESENCE, method::VERIFY].contains(&method.as_str()) =>
+            {
                 let e = error(bus_code::BAD_REQUEST, format!("{method} must be sent as a streamed request"));
                 let _ = bus.respond(id, Err(e)).await;
             }
@@ -642,10 +702,10 @@ pub async fn serve(bus: Bus, config: Config) -> Result<(), String> {
                         Ok(p) => s.sign_in(p, stream.then_some(id)).await,
                         Err(e) => Err(e),
                     };
-                    s.signing_in.borrow_mut().remove(&id);
+                    s.streaming.borrow_mut().remove(&id);
                     let _ = s.bus.respond(id, answer).await;
                 });
-                service.signing_in.borrow_mut().insert(id, task.abort_handle());
+                service.streaming.borrow_mut().insert(id, task.abort_handle());
             }
             Incoming::Request { id, method, params, .. } => {
                 spawn_local(async move {
@@ -656,7 +716,7 @@ pub async fn serve(bus: Bus, config: Config) -> Result<(), String> {
             Incoming::Cancel { id } => {
                 s.status_watchers.borrow_mut().retain(|w| *w != id);
                 s.presence_watchers.borrow_mut().retain(|w| *w != id);
-                if let Some(task) = s.signing_in.borrow_mut().remove(&id) {
+                if let Some(task) = s.streaming.borrow_mut().remove(&id) {
                     task.abort();
                 }
             }
