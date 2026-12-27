@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo image-x86_64 smoke-x86_64 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: smoke-kms web browser-test hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-compare bench-html slug-bench scroll-bench drag-bench bus bus-bench db audio load-bench mail-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo image-x86_64 smoke-x86_64 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -170,6 +170,9 @@ image-rpi4-demo:   ## A Pi 4 image that starts with the demo library and a prete
 
 qemu:              ## Boot the QEMU image (needs: brew install qemu)
 	tools/run-qemu
+
+smoke-kms:         ## The compositor's real display loop in the build VM on a pretend display (vkms): first frame, mouse, a drag, a bus call, a screenshot, a clean stop (~20 s once built)
+	tools/kms-smoke
 
 smoke-qemu:        ## Boot the QEMU image headless and check it (session, /data, compositor on KMS, input)
 	node tools/qemu-smoke.ts --screenshot docs/screenshots/m1-kms-qemu.png
