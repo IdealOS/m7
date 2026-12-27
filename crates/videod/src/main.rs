@@ -3,26 +3,18 @@
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
 
-use std::path::PathBuf;
 use std::time::Duration;
 
+use bus_client::args::{Args, Spec};
 use bus_client::service;
 use tokio::signal::unix::{SignalKind, signal};
 
-const USAGE: &str = "usage: videod [--socket PATH]";
+const SPEC: Spec = Spec { program: "videod", flags: &[], values: &[] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            other => {
-                service::usage_error("videod", &format!("unknown argument {other}"), USAGE);
-            }
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
     service::run("videod", async move {
         let mut term = signal(SignalKind::terminate()).map_err(|e| format!("SIGTERM: {e}"))?;
         tokio::spawn(async move {

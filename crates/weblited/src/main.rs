@@ -4,25 +4,20 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bus_client::args::{Args, Spec};
 use bus_client::service;
 use fetch::helper::NetFetch;
 use weblited::Weblited;
 
-const USAGE: &str = "usage: weblited [--socket PATH]";
+const SPEC: Spec = Spec { program: "weblited", flags: &[], values: &[] };
 
 fn main() {
     weblited::malloc::tune();
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            other => service::usage_error("weblited", &format!("unknown argument {other}"), USAGE),
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
     let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) else {
-        service::usage_error("weblited", "can't find its own program", USAGE);
+        args.fail("can't find its own program");
     };
     let (net_fetch, worker) = (dir.join("net-fetch"), dir.join("weblite-worker"));
     for helper in [&net_fetch, &worker] {

@@ -5,31 +5,25 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bus_client::args::{Args, Spec};
 use bus_client::service;
 use zimd::Zimd;
 
-const USAGE: &str = "usage: zimd [--socket PATH] [--dir DIR]";
+const SPEC: Spec = Spec { program: "zimd", flags: &[], values: &[("--dir", "DIR")] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut dir: Option<PathBuf> = None;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--dir" => dir = args.next().map(PathBuf::from),
-            other => service::usage_error("zimd", &format!("unknown argument {other}"), USAGE),
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let dir = args.path("--dir");
     let Some(dir) =
         dir.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/idealos/zim")))
     else {
-        service::usage_error("zimd", "no --dir, and no HOME to find one in", USAGE);
+        args.fail("no --dir, and no HOME to find one in");
     };
     let Some(worker) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("zim-worker")))
     else {
-        service::usage_error("zimd", "can't find its own program", USAGE);
+        args.fail("can't find its own program");
     };
     if !worker.is_file() {
         log::warn!("zimd: no {} beside zimd, so no article can be shown", worker.display());
