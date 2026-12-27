@@ -10,6 +10,7 @@
 //! Without a bus (hosted development with no `busd` running) the compositor still
 //! runs; it just has no app windows.
 
+use std::ops::ControlFlow;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -596,7 +597,7 @@ fn place_setting(value: Option<&serde_json::Value>) -> Option<(f32, f32)> {
 /// Without a setting, things stay as the compositor started (`--theme`,
 /// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
-    use protocol::db::{Doc, WatchEvent};
+    use protocol::db::WatchEvent;
     let keys: Vec<&str> = [
         THEME_KEY,
         crate::background::KEY,
@@ -633,7 +634,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             }
         };
         // The setting's documents, by id (there should be one).
-        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
+        let mut docs = bus_client::live::Docs::new();
         let mut last_dark: Option<bool> = None;
         // The background's value as last passed on; `Some(None)` for none.
         let mut last_background: Option<Option<serde_json::Value>> = None;
@@ -651,20 +652,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
-            match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all, .. }) => {
-                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
-                }
-                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
-                    for id in removed {
-                        docs.remove(&id);
-                    }
-                    for d in added.into_iter().chain(changed) {
-                        docs.insert(d.id.clone(), d);
-                    }
-                }
-                Err(_) => continue,
-            }
+            let Ok(event) = serde_json::from_value::<WatchEvent>(part) else { continue };
+            bus_client::live::apply(&mut docs, event);
             // For each key, the most recently changed document decides.
             let latest = |key: &str| {
                 docs.values()
@@ -801,94 +790,51 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
 /// a live query, passing the newest per target to the frame loop whenever one
 /// changes, so a sheet being edited restyles the screen as it's typed.
 async fn follow_style_sheets(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
-    use protocol::db::{Doc, WatchEvent};
+    use protocol::db::Doc;
     let query = serde_json::json!({"type": protocol::scene::STYLE_SHEET_TYPE});
-    loop {
-        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
-            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            continue;
-        };
-        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let mut last: Option<Vec<(String, String)>> = None;
-        while let Some(Ok(part)) = stream.next().await {
-            match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all, .. }) => {
-                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
-                }
-                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
-                    for id in removed {
-                        docs.remove(&id);
-                    }
-                    for d in added.into_iter().chain(changed) {
-                        docs.insert(d.id.clone(), d);
-                    }
-                }
-                Err(_) => continue,
-            }
-            let mut newest: std::collections::BTreeMap<String, &Doc> = std::collections::BTreeMap::new();
-            for d in docs.values() {
-                let Some(target) = d.data.get("target").and_then(serde_json::Value::as_str) else { continue };
-                if newest.get(target).is_none_or(|o| o.updated < d.updated) {
-                    newest.insert(target.to_owned(), d);
-                }
-            }
-            let sheets: Vec<(String, String)> = newest
-                .into_iter()
-                .map(|(t, d)| {
-                    (t, d.data.get("css").and_then(serde_json::Value::as_str).unwrap_or("").to_owned())
-                })
-                .collect();
-            if last.as_ref() != Some(&sheets) {
-                last = Some(sheets.clone());
-                if calls.send(Call::StyleSheets { sheets }).is_err() {
-                    return;
-                }
-                wake();
+    let mut last: Option<Vec<(String, String)>> = None;
+    bus_client::live::follow(&bus, query, |docs| {
+        let mut newest: std::collections::BTreeMap<String, &Doc> = std::collections::BTreeMap::new();
+        for d in docs.values() {
+            let Some(target) = d.data.get("target").and_then(serde_json::Value::as_str) else { continue };
+            if newest.get(target).is_none_or(|o| o.updated < d.updated) {
+                newest.insert(target.to_owned(), d);
             }
         }
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    }
+        let sheets: Vec<(String, String)> = newest
+            .into_iter()
+            .map(|(t, d)| (t, d.data.get("css").and_then(serde_json::Value::as_str).unwrap_or("").to_owned()))
+            .collect();
+        if last.as_ref() != Some(&sheets) {
+            last = Some(sheets.clone());
+            if calls.send(Call::StyleSheets { sheets }).is_err() {
+                return ControlFlow::Break(());
+            }
+            wake();
+        }
+        ControlFlow::Continue(())
+    })
+    .await;
 }
 
 /// Follow the keys installed apps' packages give their actions (an `App`
 /// document's `keymap`), passing them all to the frame loop whenever they change.
 async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
-    use protocol::db::{Doc, WatchEvent};
     let query = serde_json::json!({"type": "App", "fields": ["id", "keymap"], "limit": 1000});
-    loop {
-        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
-            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            continue;
-        };
-        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let mut last: Option<Vec<(String, Bindings)>> = None;
-        while let Some(Ok(part)) = stream.next().await {
-            match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all, .. }) => {
-                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
-                }
-                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
-                    for id in removed {
-                        docs.remove(&id);
-                    }
-                    for d in added.into_iter().chain(changed) {
-                        docs.insert(d.id.clone(), d);
-                    }
-                }
-                Err(_) => continue,
+    let mut last: Option<Vec<(String, Bindings)>> = None;
+    bus_client::live::follow(&bus, query, |docs| {
+        let mut keymaps: Vec<(String, Bindings)> = docs.values().filter_map(app_keymap).collect();
+        keymaps.sort_by(|a, b| a.0.cmp(&b.0));
+        if last.as_ref() != Some(&keymaps) {
+            last = Some(keymaps.clone());
+            if calls.send(Call::AppKeymaps { keymaps }).is_err() {
+                return ControlFlow::Break(());
             }
-            let mut keymaps: Vec<(String, Bindings)> = docs.values().filter_map(app_keymap).collect();
-            keymaps.sort_by(|a, b| a.0.cmp(&b.0));
-            if last.as_ref() != Some(&keymaps) {
-                last = Some(keymaps.clone());
-                if calls.send(Call::AppKeymaps { keymaps }).is_err() {
-                    return;
-                }
-                wake();
-            }
+            wake();
         }
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    }
+        ControlFlow::Continue(())
+    })
+    .await;
 }
 
 /// Follow the user's keymap profiles, which one is in use, and what they set for
@@ -896,7 +842,6 @@ async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dy
 /// change.
 async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use crate::desktop::{DEVICE_PREFIX, KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
-    use protocol::db::{Doc, WatchEvent};
     // Everything that starts with a prefix: '0' comes after '/'.
     let starts = |prefix: &str| serde_json::json!({"$gte": prefix, "$lt": prefix.replace('/', "0")});
     let query = serde_json::json!({"type": "Setting", "limit": 1000, "where": {"$or": [
@@ -904,36 +849,16 @@ async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
         {"key": starts(KEYMAP_PROFILE_PREFIX)},
         {"key": starts(DEVICE_PREFIX)},
     ]}});
-    loop {
-        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
-            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            continue;
-        };
-        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        while let Some(Ok(part)) = stream.next().await {
-            match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all, .. }) => {
-                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
-                }
-                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
-                    for id in removed {
-                        docs.remove(&id);
-                    }
-                    for d in added.into_iter().chain(changed) {
-                        docs.insert(d.id.clone(), d);
-                    }
-                }
-                Err(_) => continue,
+    bus_client::live::follow(&bus, query, |docs| {
+        for call in keymaps(docs.values()) {
+            if calls.send(call).is_err() {
+                return ControlFlow::Break(());
             }
-            for call in keymaps(docs.values()) {
-                if calls.send(call).is_err() {
-                    return;
-                }
-            }
-            wake();
         }
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    }
+        wake();
+        ControlFlow::Continue(())
+    })
+    .await;
 }
 
 /// What keymap settings say, the newest of any that are there twice.
