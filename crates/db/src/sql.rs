@@ -2,7 +2,7 @@
 //! turns into SQL (modeld's `write_sql`, then dbd's `sql`), and for the Companion
 //! app's queries.
 //!
-//! The model was trained to write SQLite for three tables (IdealOS/model-training):
+//! The model was trained to write SQLite for three tables (moxonhq/model-training):
 //! `emails`, `contacts` and `tracks`. These, and a few more, are views over the live
 //! documents of a type, made as TEMP views on the store's own connection. A query
 //! may read only those views: an authorizer refuses everything else while it's

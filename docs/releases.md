@@ -5,7 +5,7 @@ before the first beta tester gets a device, alongside or ahead of M8.
 
 ## Where releases live
 
-GitHub Releases on IdealOS/m7, not Actions artifacts. Artifacts expire (90 days by
+GitHub Releases on moxonhq/moxon-os, not Actions artifacts. Artifacts expire (90 days by
 default) and need a GitHub login to download; a release asset on a public repo has
 a stable public URL that a person, a script or a device can fetch. Each asset may
 be up to 2 GiB.
@@ -38,7 +38,7 @@ Reflashing wipes `/data`, so updates go through RAUC (planned for M8):
   slot, switches the boot slot and reboots. If the new slot doesn't boot and
   confirm itself healthy, the bootloader falls back to the old one.
 - Devices find updates from a plain file, without the GitHub API's rate limit:
-  `https://github.com/IdealOS/m7/releases/latest/download/manifest.json` always
+  `https://github.com/moxonhq/moxon-os/releases/latest/download/manifest.json` always
   points at the newest stable release. "Latest" skips prereleases, so the beta
   channel needs its own pointer: a moving `beta` tag, or a JSON file on GitHub
   Pages.

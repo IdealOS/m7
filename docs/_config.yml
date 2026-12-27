@@ -1,4 +1,4 @@
-# GitHub Pages builds this folder into https://idealos.github.io/m7/ with Jekyll
+# GitHub Pages builds this folder into https://moxonhq.github.io/moxon-os/ with Jekyll
 # and the Just the Docs theme, which adds the sidebar and search. Markdown pages
 # need no front matter: each page's sidebar title, its group and its place are
 # set under `defaults` below, so a new page shows up in the sidebar once it's
@@ -17,17 +17,17 @@ heading_anchors: true
 back_to_top: true
 back_to_top_text: "Back to top"
 aux_links:
-  "IdealOS on GitHub": https://github.com/IdealOS/m7
+  "IdealOS on GitHub": https://github.com/moxonhq/moxon-os
 nav_external_links:
   - title: Architecture map
-    url: https://idealos.github.io/m7/architecture.html
+    url: https://moxonhq.github.io/moxon-os/architecture.html
     hide_icon: true
   - title: Metrics
-    url: https://idealos.github.io/m7/metrics/
+    url: https://moxonhq.github.io/moxon-os/metrics/
     hide_icon: true
 gh_edit_link: true
 gh_edit_link_text: "Edit this page on GitHub"
-gh_edit_repository: https://github.com/IdealOS/m7
+gh_edit_repository: https://github.com/moxonhq/moxon-os
 gh_edit_branch: main
 gh_edit_source: docs
 gh_edit_view_mode: tree

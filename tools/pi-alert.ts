@@ -159,7 +159,7 @@ export function report(list: Moved[], runUrl = "", threads: Moved[] = [], stress
     "|---|---:|---:|---:|",
     ...list.map((m) => `| \`${m.key}\` | ${n(m.tonight)} | ${n(m.median)} | ${m.change >= 0 ? "+" : "−"}${Math.abs(m.change * 100).toFixed(1)}% |`),
     "",
-    `Times are milliseconds and memory KiB unless the name says otherwise; a wait's p90, p99 and worst count from ${RARE_LIMIT * 100}%. The history is charted at https://idealos.github.io/m7/metrics/.`,
+    `Times are milliseconds and memory KiB unless the name says otherwise; a wait's p90, p99 and worst count from ${RARE_LIMIT * 100}%. The history is charted at https://moxonhq.github.io/moxon-os/metrics/.`,
     "",
   );
   return lines.join("\n");

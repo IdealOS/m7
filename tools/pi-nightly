@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Pi's nightly numbers: deploy this checkout to the Pi, measure it, and add the
 # numbers to the project's metrics (tools/metrics.ts record --source pi), where
-# https://idealos.github.io/m7/metrics/ charts them.
+# https://moxonhq.github.io/moxon-os/metrics/ charts them.
 #
 # Usage: tools/pi-nightly HOST [--no-deploy] [--no-record]
 #   tools/pi-nightly 192.168.86.51
