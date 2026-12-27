@@ -208,5 +208,5 @@ These types have JSON schemas, and writes of them are checked: `Album`, `App`,
 `StyleSheet`, `TextDocument`, `Thread`,
 `Track` and `Video`. Use them when your app works with those things, so other
 apps see its data and it sees theirs. The schemas are in the repository's
-[`schemas/`](https://github.com/IdealOS/m7/tree/main/schemas) folder; fields
+[`schemas/`](https://github.com/moxonhq/moxon-os/tree/main/schemas) folder; fields
 they don't list are allowed, so an app can add its own.

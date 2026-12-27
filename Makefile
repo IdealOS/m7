@@ -40,7 +40,7 @@ html-replay:       ## Real mail through the HTML renderer: every .eml and .html 
 	cargo run --release -p compositor --bin html-replay -- $(ARGS)
 html-compare:      ## A page (target/html-compare/index.html) of each HTML corpus case in Chrome beside the compositor's drawing, most different first (ARGS="--only PREFIX --width 600 DIR")
 	cargo run --release -p compositor --bin html-compare -- $(ARGS)
-bench-html:        ## Instruction counts (Valgrind) of the compositor scrolling HTML pages, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main'). simplehtml's own counts: make bench in IdealOS/simplehtml
+bench-html:        ## Instruction counts (Valgrind) of the compositor scrolling HTML pages, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main'). simplehtml's own counts: make bench in moxonhq/simplehtml
 	cd crates/compositor/bench && cargo bench -- $(ARGS)
 
 slug-bench:        ## Large text drawn from its curves against glyphon's atlas: ms per frame, still and zooming (ARGS="--size 1920x1080 --frames 60")

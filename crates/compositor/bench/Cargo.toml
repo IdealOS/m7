@@ -8,7 +8,7 @@ publish = false
 # Instruction counts of the compositor scrolling HTML pages, under Valgrind
 # (Linux only). A workspace of its own, so the device build never vendors
 # gungraun. simplehtml's own counts (normalize, layout, resize) are kept and
-# gated in its repository, IdealOS/simplehtml.
+# gated in its repository, moxonhq/simplehtml.
 [workspace]
 
 # build.rs normalizes each page into a tree ahead of time, so the benchmark
@@ -17,7 +17,7 @@ publish = false
 [build-dependencies]
 serde_json = "1"
 # The rev the workspace's Cargo.toml pins.
-simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "a84c459a452139727840aef7108e0fa23d871d21" }
+simplehtml = { git = "https://github.com/moxonhq/simplehtml", rev = "a84c459a452139727840aef7108e0fa23d871d21" }
 
 [dev-dependencies]
 compositor = { path = ".." }

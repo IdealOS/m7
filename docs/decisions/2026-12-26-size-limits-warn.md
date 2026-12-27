@@ -1,6 +1,6 @@
 # Size limits on files and functions warn, and don't fail
 
-2026-12-26, Josh. Issue [#1434](https://github.com/IdealOS/m7/issues/1434).
+2026-12-26, Josh. Issue [#1434](https://github.com/moxonhq/moxon-os/issues/1434).
 
 **Decision.** CI warns about a file over 2,000 lines or a function over 200 that is
 new, and about one already over that has grown (`tools/size-limits.ts`, with today's

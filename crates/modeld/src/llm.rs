@@ -100,7 +100,7 @@ pub fn prompt(messages: &[ChatMessage]) -> Result<String, &'static str> {
     Ok(p)
 }
 
-/// What the model was trained to sort email with (IdealOS/model-training's
+/// What the model was trained to sort email with (moxonhq/model-training's
 /// `EMAIL_SYSTEM`): it must stay word for word the same.
 pub const EMAIL_SYSTEM: &str = "You sort email into exactly one of five categories:
 personal: a person writing to me or a few people, replies in a conversation, and calendar invitations from people

@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   pi:
-    if: github.repository == 'IdealOS/m7'
+    # By id, not name, so moving or renaming the repository doesn't stop it.
+    if: github.repository_id == '1467795219'
     runs-on: [self-hosted, idealos-pi]
     timeout-minutes: 360
     steps:

@@ -20,8 +20,8 @@
 // push appends records (files of JSON lines) to metrics.jsonl on the `metrics`
 // branch and pushes it, retrying if someone else pushed first. CI runs it on every
 // merge to main and nightly (.github/workflows/metrics.yml); the history is public at
-// https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl, and
-// docs/metrics/ (https://idealos.github.io/m7/metrics/) charts it.
+// https://raw.githubusercontent.com/moxonhq/moxon-os/metrics/metrics.jsonl, and
+// docs/metrics/ (https://moxonhq.github.io/moxon-os/metrics/) charts it.
 //
 // record is collect then push with just the numbers given: for numbers only a device
 // can measure, such as a Pi's frame times or a built image's size, as in

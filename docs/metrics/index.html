@@ -7,7 +7,7 @@
 <!--
   Charts of the project's numbers over time, from metrics.jsonl on the metrics
   branch (tools/metrics.ts, .github/workflows/metrics.yml). Served by GitHub Pages
-  at https://idealos.github.io/m7/metrics/. ?data=URL reads another file (a local
+  at https://moxonhq.github.io/moxon-os/metrics/. ?data=URL reads another file (a local
   backfill, say: python3 -m http.server in docs/, then ?data=/metrics.jsonl).
   No libraries: the charts are SVG drawn below.
 -->
@@ -107,7 +107,7 @@
 </main>
 <script type="module">
 const DATA = new URLSearchParams(location.search).get("data")
-  ?? "https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl";
+  ?? "https://raw.githubusercontent.com/moxonhq/moxon-os/metrics/metrics.jsonl";
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
 const NS = "http://www.w3.org/2000/svg";
 
