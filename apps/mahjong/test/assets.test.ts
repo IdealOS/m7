@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 import { KINDS, tileFile } from "../src/tiles.ts";
-import { all, HEIGHT, WIDTH } from "../tools/draw-tiles.ts";
+import { all, PIXELS } from "../tools/draw-tiles.ts";
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), "..", "assets");
 
@@ -44,6 +44,6 @@ test("every kind of tile has a picture, and they're all PNGs of one size", () =>
   for (const k of KINDS) assert.ok(files.has(tileFile(k)), tileFile(k));
   const png = readFileSync(join(ASSETS, "dots5.png"));
   assert.equal(png.subarray(1, 4).toString(), "PNG");
-  assert.equal(png.readUInt32BE(16), WIDTH);
-  assert.equal(png.readUInt32BE(20), HEIGHT);
+  assert.equal(png.readUInt32BE(16), PIXELS.width);
+  assert.equal(png.readUInt32BE(20), PIXELS.height);
 });
