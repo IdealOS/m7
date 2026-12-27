@@ -1,0 +1,11 @@
+{
+  "docs": [
+    { "type": "App", "data": { "id": "org.idealos.calendar", "name": "Calendar", "version": "1.0.0", "system": true } },
+    { "type": "App", "data": { "id": "org.example.cards", "name": "Card Counter", "version": "0.3.1" } },
+    { "type": "App", "data": { "id": "org.idealos.mail", "name": "Mail", "version": "1.0.0", "system": true } },
+    { "type": "App", "data": { "id": "org.idealos.music", "name": "Music", "version": "1.0.0", "system": true } },
+    { "type": "App", "data": { "id": "org.example.tides", "name": "Tide Tables", "version": "2.0.0" } },
+    { "type": "App", "data": { "id": "org.idealos.web", "name": "Web", "version": "1.0.0", "system": true } }
+  ],
+  "steps": ["Printers", { "key": "down" }]
+}

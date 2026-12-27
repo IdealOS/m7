@@ -60,10 +60,12 @@ impl Drop for Session {
     }
 }
 
-#[test]
-fn uninstall_says_what_would_go_then_stops_and_removes_the_app() {
+/// Start session with the bus, permd and dbd in a new folder `name`, running
+/// `app_host` for each app, with an app as a build leaves it (a file it ships,
+/// a permission) in the folder's `cards`.
+fn start(name: &str, app_host: &str) -> (Session, PathBuf, PathBuf) {
     // Short: Unix socket paths are limited to about 100 bytes on macOS.
-    let dir = std::env::temp_dir().join(format!("unin-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("data")).unwrap();
     let socket = dir.join("bus.sock");
@@ -76,10 +78,6 @@ fn uninstall_says_what_would_go_then_stops_and_removes_the_app() {
     let manifest = r#"{"id": "org.example.cards", "name": "Cards", "version": "1.0.0",
         "permissions": [{"capability": "network"}]}"#;
     std::fs::write(app.join("manifest.json"), manifest).unwrap();
-    // What session runs for an app here: something that only waits.
-    let host = dir.join("host.sh");
-    std::fs::write(&host, "exec sleep 1000\n").unwrap();
-
     let conf = dir.join("session.conf");
     std::fs::write(
         &conf,
@@ -97,16 +95,23 @@ fn uninstall_says_what_would_go_then_stops_and_removes_the_app() {
     let child = Command::new(sibling("session"))
         .arg(&conf)
         .env("IDEALOS_NO_SANDBOX", "1")
-        .env("IDEALOS_APP_HOST", format!("/bin/sh {}", host.display()))
+        .env("IDEALOS_APP_HOST", app_host)
         .env("XDG_DATA_HOME", dir.join("data"))
         .stderr(std::fs::File::create(dir.join("session.log")).unwrap())
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
-    let _session = Session { child, dir: dir.clone() };
-
-    let cards = "org.example.cards";
     osctl_until(&socket, &["app", "list"], |_| true);
+    (Session { child, dir }, socket, app)
+}
+
+#[test]
+fn uninstall_says_what_would_go_then_stops_and_removes_the_app() {
+    // What session runs for an app here: something that only waits.
+    let host = std::env::temp_dir().join(format!("unin-host-{}.sh", std::process::id()));
+    std::fs::write(&host, "exec sleep 1000\n").unwrap();
+    let (_session, socket, app) = start("unin", &format!("/bin/sh {}", host.display()));
+    let cards = "org.example.cards";
     let installed =
         osctl_until(&socket, &["app", "install", app.to_str().unwrap()], |t| t.contains("launched"));
     assert!(installed.contains("granted org.example.cards"), "{installed}");
@@ -138,4 +143,25 @@ fn uninstall_says_what_would_go_then_stops_and_removes_the_app() {
     // There is nothing to remove a second time.
     let (ok, again) = osctl(&socket, &["app", "uninstall", cards, "--yes", "yes"]);
     assert!(!ok && again.contains("no app org.example.cards is installed"), "{again}");
+    let _ = std::fs::remove_file(&host);
+}
+
+/// Session's own `uninstall`, which Settings asks for: it runs the real app-host
+/// to remove the app, and forgets about it.
+#[test]
+fn session_has_app_host_remove_an_app() {
+    let (_session, socket, app) = start("unse", sibling("app-host").to_str().unwrap());
+    let cards = "org.example.cards";
+    osctl_until(&socket, &["app", "install", app.to_str().unwrap()], |t| t.contains("launched"));
+    osctl_until(&socket, &["app", "list"], |t| t.contains(cards));
+    let (ok, said) =
+        osctl(&socket, &["bus", "call", "session", "uninstall", r#"{"app": "org.example.cards"}"#]);
+    assert!(ok, "{said}");
+    osctl_until(&socket, &["app", "list"], |t| !t.contains(cards));
+    let (_, grants) = osctl(&socket, &["bus", "call", "perm", "grants", "{}"]);
+    assert!(!grants.contains(cards), "{grants}");
+    // Asked again, there is nothing to remove, which only the log says.
+    let (ok, said) =
+        osctl(&socket, &["bus", "call", "session", "uninstall", r#"{"app": "org.example.cards"}"#]);
+    assert!(ok, "{said}");
 }
