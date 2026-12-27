@@ -92,8 +92,15 @@ pub fn usage_error(program: &str, problem: &str, usage: &str) -> ! {
     std::process::exit(2);
 }
 
+/// This program's name: its file's, such as `maild`.
+fn program() -> String {
+    let exe = std::env::current_exe().ok();
+    exe.as_deref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 /// Connects to the bus at `socket`, or the connection session handed this process,
-/// or the default socket, and claims `name` on it.
+/// or the default socket, and claims `name` on it. From then on the connection
+/// answers `health` ([`protocol::health`]) for the service.
 pub async fn connect_and_claim(socket: Option<PathBuf>, name: &str) -> Result<Client, String> {
     let bus = match &socket {
         Some(path) => Client::connect(path).await,
@@ -101,6 +108,7 @@ pub async fn connect_and_claim(socket: Option<PathBuf>, name: &str) -> Result<Cl
     }
     .map_err(|e| format!("cannot reach the bus: {e}"))?;
     bus.claim(name).await.map_err(|e| format!("cannot claim {name}: {e}"))?;
+    bus.answer_health(&program());
     Ok(bus)
 }
 

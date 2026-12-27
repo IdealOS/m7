@@ -4,6 +4,7 @@
 //! osctl boot status                                  this Pi's root slot and tryboot state
 //! osctl boot tryboot                                 make the next boot (only) boot tryboot.txt
 //! osctl [--socket PATH] bus list                      services and connection count
+//! osctl [--socket PATH] bus health                    how every service is: its build, memory, and whether it is behind
 //! osctl [--socket PATH] bus hello                     this connection's number and identity
 //! osctl [--socket PATH] bus call TO METHOD [JSON] [--timeout MS]
 //! osctl [--socket PATH] bus stream TO METHOD [JSON] [--count N]   a streamed request; parts as JSON lines
@@ -151,7 +152,7 @@ use std::time::Duration;
 
 use commands::Command;
 
-const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO METHOD [JSON] [--timeout MS] \
+const USAGE: &str = "usage: osctl [--socket PATH] bus (list | health | hello | call TO METHOD [JSON] [--timeout MS] \
 | stream TO METHOD [JSON] [--count N] | pub TOPIC [JSON] \
 | sub PATTERN | tap | echo NAME | bench [--seconds N] [--size BYTES])
        osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
@@ -474,6 +475,11 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
             arity(0, 0)?;
             allowed(&[])?;
             Command::List
+        }
+        "health" => {
+            arity(0, 0)?;
+            allowed(&[])?;
+            Command::Health
         }
         "hello" => {
             arity(0, 0)?;
@@ -917,6 +923,7 @@ mod tests {
     fn parses_each_subcommand() {
         assert_eq!(parse_str("bus list").unwrap(), (None, Command::List));
         assert_eq!(parse_str("bus hello").unwrap().1, Command::Hello);
+        assert_eq!(parse_str("bus health").unwrap().1, Command::Health);
         assert_eq!(
             parse_str("--socket /tmp/b.sock bus call db query {\"a\":1} --timeout 250").unwrap(),
             (
