@@ -2,7 +2,7 @@
 //! writing results ([`error`], [`bad_request`], [`parse`], [`to_value`]), storing
 //! a blob ([`put_blob`]), waiting for a service it needs ([`wait_for_service`],
 //! [`is_up`]), and the start-up and shut-down a service's `main` goes through
-//! ([`init_logging`], [`run`], [`connect_and_claim`], [`usage_error`]).
+//! ([`init_logging`], [`run`], [`run_then`], [`connect_and_claim`], [`usage_error`]).
 //!
 //! A service's `main`, once it has read its arguments:
 //!
@@ -114,17 +114,74 @@ pub async fn connect_and_claim(socket: Option<PathBuf>, name: &str) -> Result<Cl
 
 /// Runs a service's `serve` future on a current-thread runtime (inside a
 /// `LocalSet`, so `spawn_local` works too) and exits. A service serves until the
-/// bus goes away, so this never returns: it logs why it stopped (the error, or
-/// that the bus closed the connection) and exits 1.
+/// bus goes away or it's asked to stop, so this never returns.
+///
+/// - The bus closed the connection, or `serve` failed: logged, exit 1.
+/// - SIGTERM or SIGINT (session stopping it, a deploy replacing it, Ctrl-C): the
+///   service stops where it is. `serve` and the tasks it spawned are dropped,
+///   which runs what their values do when dropped (a database closes its file, a worker process is ended, a
+///   temporary file goes), and it exits 0. Before, the signal killed it outright,
+///   and none of that ran.
 pub fn run(program: &str, serve: impl Future<Output = Result<(), String>>) -> ! {
+    run_then(program, serve, || {})
+}
+
+/// [`run`], with something to do once `serve` has been dropped and before the
+/// exit, when the service was asked to stop: for what dropping can't do, such as
+/// waiting for another thread to put a device away. session kills a service two
+/// seconds after asking it to stop, so it has less than that.
+pub fn run_then(program: &str, serve: impl Future<Output = Result<(), String>>, stopped: impl FnOnce()) -> ! {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
     let local = tokio::task::LocalSet::new();
-    let why = match local.block_on(&runtime, serve) {
-        Ok(()) => "the bus closed the connection".to_owned(),
-        Err(e) => e,
+    let code = match local.block_on(&runtime, until_asked_to_stop(serve)) {
+        Ended::Served(Ok(())) => {
+            log::error!("{program}: the bus closed the connection");
+            1
+        }
+        Ended::Served(Err(why)) => {
+            log::error!("{program}: {why}");
+            1
+        }
+        Ended::Asked(signal) => {
+            // The tasks it spawned hold things too (a worker process, an open
+            // file): drop them where they wait. Work on other threads gets a
+            // moment to finish, and no longer.
+            drop(local);
+            runtime.shutdown_timeout(STOP_WAIT);
+            stopped();
+            log::info!("{program}: stopped ({signal})");
+            0
+        }
     };
-    log::error!("{program}: {why}");
-    std::process::exit(1);
+    std::process::exit(code);
+}
+
+/// How long a stopping service waits for work on its other threads (a query, a
+/// file being written) before it exits anyway. session allows two seconds in all.
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// How a service's run ended.
+#[derive(Debug, PartialEq)]
+enum Ended {
+    /// `serve` returned.
+    Served(Result<(), String>),
+    /// A signal asked it to stop; `serve` has been dropped.
+    Asked(&'static str),
+}
+
+/// `serve`, until it returns or a signal asks the process to stop, whichever is
+/// first. If the signals can't be listened for, `serve` runs as it would without.
+async fn until_asked_to_stop(serve: impl Future<Output = Result<(), String>>) -> Ended {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+    else {
+        return Ended::Served(serve.await);
+    };
+    tokio::select! {
+        served = serve => Ended::Served(served),
+        _ = term.recv() => Ended::Asked("SIGTERM"),
+        _ = int.recv() => Ended::Asked("SIGINT"),
+    }
 }
 
 /// Gives memory freed in every one of glibc's arenas back to the system. glibc keeps
@@ -201,6 +258,40 @@ mod tests {
         let e = parse::<Params>(serde_json::json!({"n": "three"})).unwrap_err();
         assert_eq!(e.code, code::BAD_REQUEST);
         assert!(e.message.starts_with("bad params: "), "{}", e.message);
+    }
+
+    /// Set when dropped: stands for what a service's values do when they go.
+    struct PutAway(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for PutAway {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stop_signal_ends_the_service_and_drops_what_it_held() {
+        let put_away = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let held = PutAway(put_away.clone());
+        let serve = async move {
+            let _held = held;
+            std::future::pending::<Result<(), String>>().await
+        };
+        let running = tokio::spawn(until_asked_to_stop(serve));
+        // Let it start listening before the signal is sent: one sent earlier would
+        // end the test's process.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!running.is_finished());
+        // SAFETY: raise(3) sends this process a signal tokio is now listening for.
+        unsafe { libc::raise(libc::SIGTERM) };
+        assert_eq!(running.await.unwrap(), Ended::Asked("SIGTERM"));
+        assert!(put_away.load(std::sync::atomic::Ordering::SeqCst), "dropped, so its values were put away");
+    }
+
+    #[tokio::test]
+    async fn a_service_that_returns_ends_as_it_did_before() {
+        assert_eq!(until_asked_to_stop(async { Ok(()) }).await, Ended::Served(Ok(())));
+        let failed = until_asked_to_stop(async { Err("cannot claim x".to_owned()) }).await;
+        assert_eq!(failed, Ended::Served(Err("cannot claim x".into())));
     }
 
     #[test]
