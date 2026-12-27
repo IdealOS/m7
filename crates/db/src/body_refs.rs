@@ -48,7 +48,7 @@ pub(crate) fn follow(tx: &Transaction, id: &str, doc_type: &str, doc: &LoroDoc) 
             patch.insert(field.into(), list.into());
         }
     }
-    loro_json::merge(&data, &patch, &[])?;
+    loro_json::merge(&data, &patch, &[], &[])?;
     doc.commit();
     // A picture may be on another device only, or a hash typed by hand.
     refs::expect(tx, &Value::Object(patch))
