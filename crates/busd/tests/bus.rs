@@ -640,3 +640,51 @@ async fn an_oversized_message_is_refused_without_losing_the_connection() {
     assert_eq!(err.code(), code::LIMIT_EXCEEDED);
     assert_eq!(client.request("echo", "echo", json!("small")).await.unwrap(), json!("small"));
 }
+
+#[tokio::test]
+async fn a_service_answers_health_itself_and_says_what_waits() {
+    let bus = Bus::start("health");
+    let service = bus.client().await;
+    service.claim("slow").await.unwrap();
+    service.answer_health("slowd");
+    let mut requests = service.take_requests().unwrap();
+    let asker = bus.client().await;
+    let health = |asker: Client| async move {
+        let answer = asker.request("slow", protocol::health::METHOD, Value::Null).await.unwrap();
+        serde_json::from_value::<protocol::health::Health>(answer).unwrap()
+    };
+
+    // Nothing asked of it yet: nothing waits. The service's own code never sees
+    // the health request.
+    let well = health(asker.clone()).await;
+    assert_eq!((well.program.as_str(), well.pid), ("slowd", std::process::id()));
+    assert_eq!((well.waiting, well.waiting_ms), (0, 0));
+    assert_eq!(well.version, protocol::build::stamp().version);
+
+    // Two requests the service doesn't take: health still answers, and says so.
+    let (a, b) = (asker.clone(), asker.clone());
+    let first = tokio::spawn(async move { a.request("slow", "work", json!(1)).await });
+    let second = tokio::spawn(async move { b.request("slow", "work", json!(2)).await });
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let behind = health(asker.clone()).await;
+    assert_eq!(behind.waiting, 2);
+    assert!(behind.waiting_ms >= 50, "none taken for {} ms", behind.waiting_ms);
+
+    // It takes them up and answers: nothing waits again.
+    for _ in 0..2 {
+        let Some(Incoming::Request { id, method, params, .. }) = requests.next().await else { panic!() };
+        assert_eq!(method, "work", "health requests don't come through here");
+        service.respond(id, Ok(params)).await.unwrap();
+    }
+    assert_eq!(first.await.unwrap().unwrap(), json!(1));
+    assert_eq!(second.await.unwrap().unwrap(), json!(2));
+    assert_eq!(health(asker.clone()).await.waiting, 0);
+
+    // A connection that never said who it is passes health on like any request.
+    let plain = echo_service(&bus, "plain").await;
+    let answer = asker
+        .request_timeout("plain", protocol::health::METHOD, Value::Null, Duration::from_millis(200))
+        .await;
+    assert!(answer.is_err(), "the echo service doesn't know health: {answer:?}");
+    drop(plain);
+}

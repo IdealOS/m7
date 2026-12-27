@@ -18,6 +18,7 @@ pub mod db;
 pub mod dev;
 pub mod feed;
 pub mod google_oauth;
+pub mod health;
 pub mod import;
 pub mod jellyfin;
 pub mod keymap;

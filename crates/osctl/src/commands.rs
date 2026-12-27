@@ -5,16 +5,17 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use bus_client::{Client, Incoming, ListResult, Publication};
+use bus_client::{CallError, Client, Incoming, ListResult, Publication};
 use protocol::Message;
 use protocol::broker::TapEvent;
-use protocol::bus::{Sender, TAP_TOPIC};
+use protocol::bus::{Sender, TAP_TOPIC, code};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     List,
+    Health,
     Hello,
     Call {
         to: String,
@@ -146,6 +147,97 @@ async fn trim(bus: &Client, mut params: Value, out: &mut impl Write) -> Result<(
     writeln!(out, "{}", json!(total)).map_err(w)
 }
 
+/// How long a service gets to answer `health`: one that is well answers in
+/// milliseconds, since its bus connection answers for it.
+const HEALTH_WAIT: Duration = Duration::from_secs(2);
+
+/// From this long with requests waiting and none taken, a service is behind.
+const BEHIND_MS: u64 = 1000;
+
+/// `bus health`: ask every service on the bus how it is ([`protocol::health`]),
+/// all at once, and say it as a table: one line a service, in name order.
+async fn health(bus: &Client, out: &mut impl Write) -> Result<(), String> {
+    let list = bus.list().await.map_err(|e| e.to_string())?;
+    let asked: Vec<_> = list
+        .services
+        .keys()
+        .map(|name| {
+            let (bus, name) = (bus.clone(), name.clone());
+            tokio::spawn(async move {
+                bus.request_timeout(&name, protocol::health::METHOD, Value::Null, HEALTH_WAIT).await
+            })
+        })
+        .collect();
+    let mut rows = vec![["SERVICE", "PROGRAM", "BUILD", "UP", "MEMORY", "STATE"].map(String::from)];
+    let mut unwell = 0;
+    for (name, answer) in list.services.keys().zip(asked) {
+        let answer = answer.await.map_err(|e| e.to_string())?;
+        let row = match answer.map(serde_json::from_value::<protocol::health::Health>) {
+            Ok(Ok(h)) => {
+                let state = if h.waiting > 0 && h.waiting_ms >= BEHIND_MS {
+                    unwell += 1;
+                    format!("behind: {} waiting, none taken for {}", h.waiting, span(h.waiting_ms))
+                } else {
+                    "ok".to_owned()
+                };
+                let memory = h.rss_kb.map(|kb| format!("{} MB", kb / 1024)).unwrap_or_else(|| "-".into());
+                [
+                    name.clone(),
+                    h.program,
+                    format!("{} {}", h.version, h.commit),
+                    span(h.uptime_ms),
+                    memory,
+                    state,
+                ]
+            }
+            // Not a service on the shared base: it took the request for one of its own.
+            Ok(Err(_)) => unanswered(name, "no health answer"),
+            Err(CallError::Bus(e)) if e.code == code::TIMEOUT => {
+                unwell += 1;
+                unanswered(
+                    name,
+                    &format!(
+                        "no answer in {}: stuck, or busy outright",
+                        span(HEALTH_WAIT.as_millis() as u64)
+                    ),
+                )
+            }
+            Err(_) => unanswered(name, "no health answer"),
+        };
+        rows.push(row);
+    }
+    let w = |e: std::io::Error| e.to_string();
+    let widths: Vec<usize> =
+        (0..5).map(|c| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0)).collect();
+    for row in &rows {
+        for (cell, width) in row.iter().zip(&widths) {
+            write!(out, "{cell:<width$}  ").map_err(w)?;
+        }
+        writeln!(out, "{}", row[5]).map_err(w)?;
+    }
+    let services = rows.len() - 1;
+    match unwell {
+        0 => writeln!(out, "{services} service(s), none stuck or behind").map_err(w),
+        n => writeln!(out, "{services} service(s), {n} stuck or behind").map_err(w),
+    }
+}
+
+/// A row for a service that gave no health answer, and why.
+fn unanswered(name: &str, why: &str) -> [String; 6] {
+    [name.to_owned(), "-".into(), "-".into(), "-".into(), "-".into(), why.to_owned()]
+}
+
+/// A time in ms as a person says it: `850 ms`, `12 s`, `7 min`, `3 h`, `2 d`.
+fn span(ms: u64) -> String {
+    match ms {
+        0..1000 => format!("{ms} ms"),
+        1000..120_000 => format!("{} s", ms / 1000),
+        120_000..7_200_000 => format!("{} min", ms / 60_000),
+        7_200_000..172_800_000 => format!("{} h", ms / 3_600_000),
+        _ => format!("{} d", ms / 86_400_000),
+    }
+}
+
 /// `path` is the broker's socket, for commands that open a second connection.
 pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Write) -> Result<(), String> {
     let w = |e: std::io::Error| e.to_string();
@@ -154,6 +246,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             let list = bus.list().await.map_err(|e| e.to_string())?;
             write_list(&list, out).map_err(w)
         }
+        Command::Health => health(bus, out).await,
         Command::Import(what) => crate::import::run(bus, what, out).await,
         Command::Jellyfin(what) => crate::jellyfin::run(bus, what, out).await,
         Command::Passwords(what) => crate::passwords::run(bus, what, out).await,
@@ -418,6 +511,23 @@ mod tests {
             timeout: None,
         };
         assert_eq!(output(&me, call).await.unwrap(), "{\"n\":1}\n");
+        // echo isn't on the shared base, so it has no health answer of its own;
+        // a service that said who it is has one.
+        let well = bus.client().await;
+        well.claim("well").await.unwrap();
+        well.answer_health("welld");
+        let health = output(&me, Command::Health).await.unwrap();
+        let lines: Vec<&str> = health.lines().collect();
+        assert!(lines[0].starts_with("SERVICE  PROGRAM  BUILD"), "{health}");
+        assert!(lines[1].starts_with("echo ") && lines[1].ends_with("no health answer"), "{health}");
+        assert!(
+            lines[2].starts_with("well ") && lines[2].contains(" welld ") && lines[2].ends_with("ok"),
+            "{health}"
+        );
+        assert_eq!(lines[3], "2 service(s), none stuck or behind");
+        drop(well);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
         let list = output(&me, Command::List).await.unwrap();
         assert!(list.starts_with("echo "), "{list}");
         assert!(list.ends_with("2 connection(s)\n"), "{list}");

@@ -39,7 +39,7 @@ use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use protocol::broker::{NameParams, method};
 use protocol::bus::{
@@ -154,7 +154,83 @@ struct State {
     requests: Option<mpsc::UnboundedSender<Incoming>>,
     /// Handed out once by `take_requests`.
     requests_rx: Option<mpsc::UnboundedReceiver<Incoming>>,
+    /// How many requests wait to be taken, shared with [`Requests`].
+    queue: Arc<Queue>,
+    /// Set by [`Client::answer_health`]: `health` requests are answered here.
+    health: Option<HealthAnswers>,
     closed: bool,
+}
+
+/// The requests sent to this connection that its owner hasn't taken yet.
+#[derive(Default)]
+struct Queue {
+    /// How many, and since when none has been taken (or since the first came).
+    waiting: Mutex<(u32, Option<Instant>)>,
+}
+
+impl Queue {
+    fn came(&self) {
+        let mut w = self.waiting.lock().unwrap();
+        if w.0 == 0 {
+            w.1 = Some(Instant::now());
+        }
+        w.0 += 1;
+    }
+
+    fn taken(&self) {
+        let mut w = self.waiting.lock().unwrap();
+        w.0 = w.0.saturating_sub(1);
+        w.1 = Some(Instant::now());
+    }
+
+    /// How many wait, and for how long none has been taken, in ms.
+    fn waiting(&self) -> (u32, u64) {
+        let w = self.waiting.lock().unwrap();
+        match *w {
+            (0, _) | (_, None) => (w.0, 0),
+            (n, Some(since)) => (n, since.elapsed().as_millis() as u64),
+        }
+    }
+}
+
+/// What answering `health` takes: who this is, since when, and the way out. The
+/// way out is weak, so that the reader holding it doesn't keep the connection
+/// open once every [`Client`] is gone.
+struct HealthAnswers {
+    program: String,
+    since: Instant,
+    out: mpsc::WeakSender<Outgoing>,
+}
+
+impl HealthAnswers {
+    fn answer(&self, id: u64, queue: &Queue) {
+        let (waiting, waiting_ms) = queue.waiting();
+        let build = protocol::build::stamp();
+        let health = protocol::health::Health {
+            program: self.program.clone(),
+            version: build.version,
+            commit: build.commit,
+            pid: std::process::id(),
+            uptime_ms: self.since.elapsed().as_millis() as u64,
+            waiting,
+            waiting_ms,
+            rss_kb: rss_kb(),
+        };
+        let msg = Message::ok(id, serde_json::to_value(health).expect("serializes"));
+        if let (Some(out), Ok(frame)) = (self.out.upgrade(), encode_frame(&msg)) {
+            // A full queue of answers is itself the answer: the asker times out.
+            let _ = out.try_send((frame, Vec::new(), None));
+        }
+    }
+}
+
+/// This process's resident memory in kB, from /proc/self/statm (Linux).
+fn rss_kb() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY: sysconf only reads a constant.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    Some(pages * u64::try_from(page).ok()? / 1024)
 }
 
 /// An encoded frame, the descriptors to send with it, and its room in the queue
@@ -224,6 +300,8 @@ impl Client {
             subs: Vec::new(),
             requests: Some(requests),
             requests_rx: Some(requests_rx),
+            queue: Arc::new(Queue::default()),
+            health: None,
             closed: false,
         };
         let state = Arc::new(Mutex::new(state));
@@ -409,7 +487,22 @@ impl Client {
     /// The queue of requests sent to names this connection claimed. Returns `None`
     /// after the first call; requests that arrive before it are kept.
     pub fn take_requests(&self) -> Option<Requests> {
-        self.shared.state.lock().unwrap().requests_rx.take().map(|rx| Requests { rx })
+        let mut state = self.shared.state.lock().unwrap();
+        let queue = state.queue.clone();
+        state.requests_rx.take().map(|rx| Requests { rx, queue })
+    }
+
+    /// From now on, answer `health` requests ([`protocol::health`]) from this
+    /// connection itself, as `program`: they no longer reach
+    /// [`Client::take_requests`]. For services; [`service::connect_and_claim`]
+    /// calls it.
+    pub fn answer_health(&self, program: &str) {
+        let answers = HealthAnswers {
+            program: program.to_owned(),
+            since: Instant::now(),
+            out: self.shared.out.downgrade(),
+        };
+        self.shared.state.lock().unwrap().health = Some(answers);
     }
 
     /// Answer request `id` from [`Client::take_requests`].
@@ -524,12 +617,17 @@ impl Drop for CancelOnDrop<'_> {
 
 pub struct Requests {
     rx: mpsc::UnboundedReceiver<Incoming>,
+    queue: Arc<Queue>,
 }
 
 impl Requests {
     /// The next request or cancel; `None` once the connection closes.
     pub async fn next(&mut self) -> Option<Incoming> {
-        self.rx.recv().await
+        let incoming = self.rx.recv().await;
+        if let Some(Incoming::Request { .. }) = &incoming {
+            self.queue.taken();
+        }
+        incoming
     }
 }
 
@@ -697,6 +795,13 @@ fn dispatch(state: &mut State, msg: Message, fds: Vec<OwnedFd>) {
             let _ = last.tx.send(Publication { topic, data, from, fds });
         }
         Message::Request { id, method, params, from, stream, .. } => {
+            if method == protocol::health::METHOD
+                && let Some(health) = &state.health
+            {
+                health.answer(id, &state.queue);
+                return;
+            }
+            state.queue.came();
             send_incoming(state, Incoming::Request { id, from, method, params, stream, fds });
         }
         Message::Cancel { id } => send_incoming(state, Incoming::Cancel { id }),
