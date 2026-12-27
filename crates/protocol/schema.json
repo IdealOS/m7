@@ -15084,6 +15084,10 @@
       "description": "The name printd claims.",
       "value": "print"
     },
+    "PROTOCOL_VERSION": {
+      "description": "The version of the bus protocols these types are: it goes up with any change an older client would trip on. An app's is packed with it, and the broker refuses the app's requests to a service that no longer serves that version (`too_old`).",
+      "value": 1
+    },
     "PTY_SERVICE": {
       "description": "The name ptyd claims.",
       "value": "pty"

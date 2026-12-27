@@ -94,6 +94,14 @@ async fn run(mode: Mode) -> Result<ExitCode, String> {
             (id.clone(), program, Some(id))
         }
     };
+    // A packed app may be older than the services: say which protocols it speaks,
+    // so the broker can refuse what it would trip on, with what to do about it.
+    if let Program::Sources(app) = &program
+        && let Some(speaks) = app.speaks
+        && let Err(e) = bus.speaks(speaks).await
+    {
+        log::warn!("app-host: couldn't tell the bus which protocols {name} speaks: {e}");
+    }
     log::info!("app-host: running {name}");
     Ok(match runtime::run_program(bus, program, app.as_deref()).await? {
         Exit::Code(code) => ExitCode::from(code.clamp(0, 255) as u8),
