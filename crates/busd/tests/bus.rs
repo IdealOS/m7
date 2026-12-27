@@ -688,3 +688,36 @@ async fn a_service_answers_health_itself_and_says_what_waits() {
     assert!(answer.is_err(), "the echo service doesn't know health: {answer:?}");
     drop(plain);
 }
+
+#[tokio::test]
+async fn a_client_too_old_for_a_service_is_told_so() {
+    let bus = Bus::start("versions");
+    // `new` stopped serving clients from before version 5; `any` serves them all.
+    let new = echo_service(&bus, "any").await;
+    new.claim_from("new", 5).await.unwrap();
+    let ask = |c: Client, to: &'static str| async move { c.request(to, "echo", json!("hi")).await };
+
+    // A client that doesn't say what it speaks is taken to be current.
+    let current = bus.client().await;
+    assert_eq!(ask(current.clone(), "new").await.unwrap(), json!("hi"));
+
+    // One built for version 4 is refused by the broker, with what to do about it;
+    // the service never sees the request. Other services still serve it.
+    let old = bus.client().await;
+    old.speaks(4).await.unwrap();
+    let CallError::Bus(e) = ask(old.clone(), "new").await.unwrap_err() else { panic!() };
+    assert_eq!(e.code, code::TOO_OLD);
+    assert!(e.message.contains("protocol 4") && e.message.contains("new now needs protocol 5"), "{e:?}");
+    assert!(e.message.ends_with("update or reinstall it"), "{e:?}");
+    assert_eq!(ask(old.clone(), "any").await.unwrap(), json!("hi"));
+
+    // At the service's oldest, or newer, it's served.
+    old.speaks(5).await.unwrap();
+    assert_eq!(ask(old.clone(), "new").await.unwrap(), json!("hi"));
+
+    // The oldest goes with the claim: released and claimed again plainly, all are served.
+    new.release("new").await.unwrap();
+    new.claim("new").await.unwrap();
+    old.speaks(1).await.unwrap();
+    assert_eq!(ask(old, "new").await.unwrap(), json!("hi"));
+}

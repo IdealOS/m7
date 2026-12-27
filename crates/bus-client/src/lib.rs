@@ -476,12 +476,26 @@ impl Client {
     /// Claim a service name, so requests addressed to it come to this connection.
     /// Read them from [`Client::take_requests`].
     pub async fn claim(&self, name: &str) -> Result<(), CallError> {
-        self.broker::<()>(method::CLAIM, NameParams { name: name.into() }).await
+        self.broker::<()>(method::CLAIM, NameParams { name: name.into(), oldest: None }).await
+    }
+
+    /// [`Client::claim`], for a service that no longer serves clients built before
+    /// version `oldest` of the protocols ([`protocol::VERSION`]): the broker
+    /// refuses their requests, saying why.
+    pub async fn claim_from(&self, name: &str, oldest: u32) -> Result<(), CallError> {
+        self.broker::<()>(method::CLAIM, NameParams { name: name.into(), oldest: Some(oldest) }).await
+    }
+
+    /// Tell the broker which version of the protocols this client was built
+    /// against, when that may be older than the services': an app's, from the SDK
+    /// packed with it. A client that doesn't say is taken to be current.
+    pub async fn speaks(&self, protocol: u32) -> Result<(), CallError> {
+        self.broker::<()>(method::SPEAKS, protocol::broker::SpeaksParams { protocol }).await
     }
 
     /// Give up a name this connection claimed.
     pub async fn release(&self, name: &str) -> Result<(), CallError> {
-        self.broker::<()>(method::RELEASE, NameParams { name: name.into() }).await
+        self.broker::<()>(method::RELEASE, NameParams { name: name.into(), oldest: None }).await
     }
 
     /// The queue of requests sent to names this connection claimed. Returns `None`

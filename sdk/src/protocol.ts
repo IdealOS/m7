@@ -788,7 +788,12 @@ export type BrokerErrorCode =
    * The connection is at one of the broker's per-connection limits (pending requests, subscriptions
    * or names).
    */
-  | "limit_exceeded";
+  | "limit_exceeded"
+  /**
+   * The client speaks an older version of the protocols than the service still serves: it was built
+   * before a change it would trip on.
+   */
+  | "too_old";
 
 /** Params of `browse`: what's in folder `path` of `source` (`""` is its top). */
 export type BrowseParams = {
@@ -2858,6 +2863,12 @@ export type MonitorInfo = {
 export type NameParams = {
   /** A service name: lowercase letters, digits, `-` and `.`. */
   name: string;
+  /**
+   * For `claim`: the oldest version of the protocols (`VERSION`) this
+   * service still serves. Requests from a client that said it speaks an older
+   * one are refused by the broker. Left out, every client is served.
+   */
+  oldest?: number | null;
 };
 
 /** Params of `get` and `delete`. */

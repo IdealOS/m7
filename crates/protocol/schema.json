@@ -1268,6 +1268,10 @@
         {
           "const": "limit_exceeded",
           "description": "The connection is at one of the broker's per-connection limits (pending requests, subscriptions or names)."
+        },
+        {
+          "const": "too_old",
+          "description": "The client speaks an older version of the protocols than the service still serves: it was built before a change it would trip on."
         }
       ]
     },
@@ -6878,6 +6882,15 @@
         "name": {
           "description": "A service name: lowercase letters, digits, `-` and `.`.",
           "type": "string"
+        },
+        "oldest": {
+          "description": "For `claim`: the oldest version of the protocols (`VERSION`) this\nservice still serves. Requests from a client that said it speaks an older\none are refused by the broker. Left out, every client is served.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
