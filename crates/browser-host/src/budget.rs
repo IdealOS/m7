@@ -6,6 +6,16 @@
 //! left the Pi about 100 MB; #519).
 //!
 //! `BROWSER_HOST_MEMORY_MB` sets the budget (500 by default).
+//!
+//! The budget can't stop a page that's open from growing, and one did: to 900 MB,
+//! which froze a 2 GB Pi for five minutes before the kernel stopped browser-host
+//! (#1473). So there's a limit above the budget too (half as much again, or
+//! `BROWSER_HOST_MEMORY_LIMIT_MB`): over it, browser-host exits, and session starts
+//! a fresh one. That loses the pages that are open, as the kernel stopping it
+//! would, but minutes sooner, before anything else is short of memory. Nothing
+//! less gives the memory back for certain: Servo runs every page in this one
+//! process, can't say which page holds what, and doesn't return all of a closed
+//! page's memory.
 
 use std::time::{Duration, Instant};
 
@@ -21,7 +31,10 @@ const CHECK_EVERY: Duration = Duration::from_secs(2);
 
 pub struct Budget {
     pub limit: u64,
+    /// What browser-host exits over: see the module's notes.
+    pub hard: u64,
     checked: Option<Instant>,
+    checked_hard: Option<Instant>,
     /// Over the budget at the last check, which was logged.
     over: bool,
 }
@@ -30,7 +43,31 @@ impl Budget {
     pub fn from_env() -> Budget {
         let mb =
             std::env::var("BROWSER_HOST_MEMORY_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MB);
-        Budget { limit: mb * 1024 * 1024, checked: None, over: false }
+        let hard = std::env::var("BROWSER_HOST_MEMORY_LIMIT_MB").ok().and_then(|v| v.parse().ok());
+        Budget::new(mb * 1024 * 1024, hard.map(|mb: u64| mb * 1024 * 1024))
+    }
+
+    /// A budget of `limit` bytes, and a limit of `hard`: half as much again as the
+    /// budget unless given, and never under it.
+    pub fn new(limit: u64, hard: Option<u64>) -> Budget {
+        let hard = hard.unwrap_or(limit + limit / 2).max(limit);
+        Budget { limit, hard, checked: None, checked_hard: None, over: false }
+    }
+
+    /// Read the memory held every [`CHECK_EVERY`]: the bytes held when it's over
+    /// the limit, even after handing back what's free. Memory that was swapped out
+    /// counts: under pressure that's where a growing page's memory goes, and
+    /// resident memory alone would say all is well just as the system thrashes.
+    pub fn over_limit(&mut self) -> Option<u64> {
+        if self.checked_hard.is_some_and(|t| t.elapsed() < CHECK_EVERY) {
+            return None;
+        }
+        self.checked_hard = Some(Instant::now());
+        if held()? <= self.hard {
+            return None;
+        }
+        crate::malloc::trim();
+        held().filter(|h| *h > self.hard)
     }
 
     /// Whether a new page may open now, from what's in use at this moment: not
@@ -97,11 +134,50 @@ pub fn resident() -> Option<u64> {
     Some(pages * u64::try_from(page).ok()?)
 }
 
+/// The memory this process holds, in bytes: resident, and what was swapped out.
+fn held() -> Option<u64> {
+    Some(resident()? + swapped(&std::fs::read_to_string("/proc/self/status").ok()?).unwrap_or(0))
+}
+
+/// `VmSwap` in the text of /proc/PID/status, in bytes.
+fn swapped(status: &str) -> Option<u64> {
+    let line = status.lines().find_map(|l| l.strip_prefix("VmSwap:"))?;
+    let kb: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb * 1024)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const MB: u64 = 1 << 20;
+
+    #[test]
+    fn the_limit_is_half_as_much_again_as_the_budget_unless_given() {
+        assert_eq!(Budget::new(500 * MB, None).hard, 750 * MB);
+        assert_eq!(Budget::new(500 * MB, Some(600 * MB)).hard, 600 * MB);
+        assert_eq!(Budget::new(500 * MB, Some(100 * MB)).hard, 500 * MB, "never under the budget");
+    }
+
+    #[test]
+    fn swapped_out_memory_is_read_from_status() {
+        let text = "VmRSS:\t  906752 kB\nVmSwap:\t  123456 kB\nThreads:\t40\n";
+        assert_eq!(swapped(text), Some(123_456 * 1024));
+        assert_eq!(swapped("VmRSS:\t  906752 kB\n"), None);
+        assert_eq!(held().is_some(), cfg!(target_os = "linux"));
+    }
+
+    #[test]
+    fn over_the_limit_is_said_each_time_its_checked() {
+        let Some(_) = resident() else { return }; // Not Linux.
+        let mut b = Budget::new(1, None);
+        assert!(b.over_limit().is_some_and(|held| held > 1));
+        assert!(b.over_limit().is_none(), "not read again so soon");
+        b.checked_hard = None;
+        assert!(b.over_limit().is_some(), "still over: said again");
+        let mut roomy = Budget::new(u64::MAX / 2, None);
+        assert!(roomy.over_limit().is_none());
+    }
 
     #[test]
     fn a_page_fits_under_the_budget_with_the_system_not_short() {
@@ -132,7 +208,7 @@ mod tests {
     #[test]
     fn room_is_asked_of_the_memory_in_use_now() {
         let Some(_) = resident() else { return }; // Not Linux.
-        let mut b = Budget { limit: 1, checked: None, over: false };
+        let mut b = Budget::new(1, None);
         assert!(b.room().unwrap_err().contains("over the 0 MB budget"));
         // Whatever the last check found, room again is room.
         b.over = true;
@@ -143,7 +219,7 @@ mod tests {
     #[test]
     fn going_over_the_budget_is_reported_once() {
         let Some(_) = resident() else { return };
-        let mut b = Budget { limit: 1, checked: None, over: false };
+        let mut b = Budget::new(1, None);
         assert!(b.check().is_some(), "over: said");
         b.checked = None;
         assert!(b.check().is_none(), "still over: said already");
