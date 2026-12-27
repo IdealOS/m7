@@ -11,58 +11,23 @@
 
 use std::path::PathBuf;
 
-use bus_client::service;
+use bus_client::args::{Args, Spec};
+use bus_client::{paths, service};
+
+const SPEC: Spec =
+    Spec { program: "dbd", flags: &["--no-restore-points"], values: &[("--db", "PATH"), ("--blobs", "DIR")] };
 
 fn main() {
     service::init_logging();
-    let Args { db: db_path, config, socket } = match parse_args(std::env::args().skip(1)) {
-        Ok(p) => p,
-        Err(e) => {
-            service::usage_error(
-                "dbd",
-                &e,
-                "usage: dbd [--db PATH] [--blobs DIR] [--no-restore-points] [--socket PATH]",
-            );
-        }
-    };
-    service::run("dbd", run(db_path, config, socket));
-}
-
-struct Args {
-    db: PathBuf,
-    config: dbd::Config,
-    socket: Option<PathBuf>,
-}
-
-fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
-    let mut db = std::env::var_os("IDEALOS_DB").map(PathBuf::from).unwrap_or_else(default_db_path);
-    let (mut blobs, mut socket): (Option<PathBuf>, _) = (None, None);
-    let mut points = true;
-    while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or(format!("{arg} needs a path"));
-        match arg.as_str() {
-            "--db" => db = value()?.into(),
-            "--blobs" => blobs = Some(value()?.into()),
-            "--socket" => socket = Some(value()?.into()),
-            "--no-restore-points" => points = false,
-            other => return Err(format!("unknown argument {other}")),
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let db =
+        args.path_or_env("--db", "IDEALOS_DB").unwrap_or_else(|| paths::data("db/idealos.db", "idealos.db"));
     let beside = dbd::Config::beside(&db);
-    let config =
-        dbd::Config { points: beside.points.filter(|_| points), blobs: blobs.unwrap_or(beside.blobs) };
-    Ok(Args { db, config, socket })
-}
-
-fn default_db_path() -> PathBuf {
-    // On the device, /data is the one writable filesystem (the root is read-only).
-    if cfg!(target_os = "linux") && std::path::Path::new("/data/etc").is_dir() {
-        return "/data/db/idealos.db".into();
-    }
-    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into())).join(".local/share")
-    });
-    base.join("idealos/idealos.db")
+    let config = dbd::Config {
+        points: beside.points.filter(|_| !args.flag("--no-restore-points")),
+        blobs: args.path("--blobs").unwrap_or(beside.blobs),
+    };
+    service::run("dbd", run(db, config, args.socket()));
 }
 
 async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> Result<(), String> {
