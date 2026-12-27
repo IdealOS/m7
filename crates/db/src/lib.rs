@@ -562,7 +562,7 @@ impl Store {
             return invalid(format!("not a document type: {doc_type:?}"));
         }
         let doc = self.new_loro()?;
-        loro_json::create(&doc, data, schemas::text_fields(doc_type))?;
+        loro_json::create(&doc, data, schemas::text_fields(doc_type), schemas::whole_fields(doc_type))?;
         doc.commit();
         Ok(doc)
     }
@@ -595,7 +595,7 @@ impl Store {
         loro_json::make_patched_text(&doc, patch, texts)?;
         doc.commit();
         before.frontiers = doc.oplog_frontiers();
-        loro_json::merge(&loro_json::data(&doc), patch, texts)?;
+        loro_json::merge(&loro_json::data(&doc), patch, texts, schemas::whole_fields(&doc_type))?;
         doc.commit();
         let mut updated: i64 =
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;

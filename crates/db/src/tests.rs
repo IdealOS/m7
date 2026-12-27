@@ -3318,7 +3318,7 @@ fn plain(s: &mut Store, doc_type: &str, data: Value) -> String {
     let row: i64 = s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
     let doc = LoroDoc::new();
     doc.set_peer_id(s.peer).unwrap();
-    loro_json::create(&doc, &obj(data.clone()), &[]).unwrap();
+    loro_json::create(&doc, &obj(data.clone()), &[], &[]).unwrap();
     doc.commit();
     let tx = s.conn.transaction().unwrap();
     tx.execute(
@@ -4074,6 +4074,41 @@ fn split_bodies(s: &Store) {
 
 fn bodies_kept_apart(s: &Store) -> i64 {
     s.connection().query_row("SELECT count(*) FROM bodies", [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn an_emails_page_tree_is_held_whole_through_updates_and_undo() {
+    use loro::{LoroValue, ValueOrContainer};
+    let mut s = Store::open_in_memory().unwrap();
+    let tree = json!({"tag": "div", "children": [{"tag": "p", "children": ["Pears"]}, {"tag": "img"}]});
+    let data = obj(json!({
+        "from": {"address": "a@example.com"}, "date": 1, "subject": "Fruit", "read": false,
+        "text": "Pears", "htmlTree": tree,
+    }));
+    let mail = s.create("Email", &data, "t").unwrap();
+    let whole = |s: &Store| {
+        let held = loro_json::data(&s.loro(&mail.id).unwrap()).get("htmlTree");
+        matches!(held, Some(ValueOrContainer::Value(LoroValue::Map(_))))
+    };
+    assert!(whole(&s), "one plain value, not a container for every node");
+    assert_eq!(s.get(&mail.id).unwrap().data, data);
+    // Only the type's body fields: `from` is an object too, and still merges.
+    let from = loro_json::data(&s.loro(&mail.id).unwrap()).get("from");
+    assert!(matches!(from, Some(ValueOrContainer::Container(_))));
+
+    let read = s.update(&mail.id, &obj(json!({"read": true})), "t").unwrap();
+    let cut = s.update(&mail.id, &obj(json!({"htmlTree": {"children": null, "tag": "span"}})), "t").unwrap();
+    assert!(whole(&s));
+    assert_eq!(cut.data["htmlTree"], json!({"tag": "span"}));
+    assert_eq!(s.get(&mail.id).unwrap().data, loro_json::read(&s.loro(&mail.id).unwrap()));
+
+    let set = s.newest_change_set().unwrap();
+    s.undo(set, "t").unwrap();
+    assert!(whole(&s));
+    let back = s.get(&mail.id).unwrap().data;
+    assert_eq!(back["htmlTree"], tree);
+    assert_eq!(back["read"], json!(true), "the change before it stays");
+    assert_eq!(read.data["htmlTree"], tree);
 }
 
 #[test]

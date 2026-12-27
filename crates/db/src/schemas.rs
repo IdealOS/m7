@@ -119,6 +119,13 @@ pub fn get(doc_type: &str) -> Option<&'static Schema> {
 const TODO_TEXTS: [(&str, &[&str]); 3] =
     [("Todo", &["title", "notes"]), ("Project", &["title", "notes"]), ("Area", &["title"])];
 
+/// The fields of `doc_type` whose objects and arrays a document holds as one plain
+/// value each, set whole by the last writer: its `x-bodies`, which are written
+/// once and never merged.
+pub fn whole_fields(doc_type: &str) -> &'static [String] {
+    get(doc_type).map_or(&[], |s| s.bodies.as_slice())
+}
+
 /// The fields of `doc_type` that are always collaborative text.
 pub fn text_fields(doc_type: &str) -> &'static [String] {
     static TODO: OnceLock<BTreeMap<&str, Vec<String>>> = OnceLock::new();

@@ -5,6 +5,12 @@
 //! last writer sets whole, unless it's one of its type's text fields (see
 //! [`crate::schemas::text_fields`]) or has been spliced: then it's collaborative text, and edits made apart merge.
 //!
+//! An object or array in one of its type's whole fields (see
+//! [`crate::schemas::whole_fields`]) is one plain value too: an email's page tree
+//! never changes after it arrives, and as a container for every node it made the
+//! email's document three times the size. The last writer sets such a field whole,
+//! and it stays whole however it is written afterwards.
+//!
 //! Updates are JSON merge patches (RFC 7396): a key set to `null` is removed, an
 //! object merges into the object already there, and anything else replaces the old
 //! value. Only what changed is written, so an update logs a small Loro change. An
@@ -16,6 +22,8 @@ use loro::{
     Container, ExportMode, Frontiers, LoroDoc, LoroList, LoroMap, LoroText, LoroValue, UpdateOptions,
     UpdateTimeoutError, ValueOrContainer,
 };
+use std::collections::HashMap;
+
 use serde_json::{Map, Number, Value};
 
 use crate::sha256::Sha256;
@@ -39,6 +47,68 @@ fn scalar(v: &Value) -> LoroValue {
         Value::String(s) => LoroValue::String(s.as_str().into()),
         Value::Array(_) | Value::Object(_) => unreachable!("not a scalar"),
     }
+}
+
+/// JSON as one plain Loro value, objects and arrays included.
+fn plain(v: &Value) -> LoroValue {
+    match v {
+        Value::Object(o) => {
+            LoroValue::Map(o.iter().map(|(k, v)| (k.clone(), plain(v))).collect::<HashMap<_, _>>().into())
+        }
+        Value::Array(a) => LoroValue::List(a.iter().map(plain).collect::<Vec<_>>().into()),
+        v => scalar(v),
+    }
+}
+
+/// Whether a field holds an object or array as one plain value.
+fn is_whole(current: &Option<ValueOrContainer>) -> bool {
+    matches!(current, Some(ValueOrContainer::Value(LoroValue::Map(_) | LoroValue::List(_))))
+}
+
+/// Whether `v` for the field `key`, which now holds `current`, is to be one plain
+/// value: the field is already held whole, or it's one of `whole` and holds no
+/// container yet. (A document from before whole fields keeps its containers until
+/// [`make_whole`].)
+fn goes_whole(key: &str, v: &Value, current: &Option<ValueOrContainer>, whole: &[String]) -> bool {
+    let nested = matches!(v, Value::Object(_) | Value::Array(_));
+    is_whole(current)
+        || (nested
+            && whole.iter().any(|w| w == key)
+            && !matches!(current, Some(ValueOrContainer::Container(_))))
+}
+
+/// `patch` applied to `was` as a merge patch (RFC 7396).
+fn patched(was: Option<Value>, patch: &Value) -> Value {
+    match (was, patch) {
+        (Some(Value::Object(mut was)), Value::Object(patch)) => {
+            for (k, v) in patch {
+                if v.is_null() {
+                    was.remove(k);
+                } else {
+                    let now = patched(was.remove(k), v);
+                    was.insert(k.clone(), now);
+                }
+            }
+            Value::Object(was)
+        }
+        (_, patch) => strip_nulls(patch),
+    }
+}
+
+/// Make the fields in `whole` that hold containers hold the same as one plain
+/// value. Returns whether any changed. (For moving the documents written before
+/// whole fields; nothing calls it yet.)
+#[cfg_attr(not(test), expect(dead_code))]
+pub fn make_whole(doc: &LoroDoc, whole: &[String]) -> LoroResult<bool> {
+    let map = data(doc);
+    let mut changed = false;
+    for k in whole {
+        if let Some(c @ ValueOrContainer::Container(Container::Map(_) | Container::List(_))) = map.get(k) {
+            map.insert(k, plain(&to_json(&c)))?;
+            changed = true;
+        }
+    }
+    Ok(changed)
 }
 
 /// Set `map[key]` to `v`, building containers for objects and arrays.
@@ -69,12 +139,19 @@ fn fill_list(list: &LoroList, a: &[Value]) -> LoroResult<()> {
 }
 
 /// Write a new document's data. The fields in `texts` that are strings are
-/// collaborative text from the start.
-pub fn create(doc: &LoroDoc, data_json: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
+/// collaborative text from the start, and those in `whole` that are objects or
+/// arrays are one plain value each.
+pub fn create(
+    doc: &LoroDoc,
+    data_json: &Map<String, Value>,
+    texts: &[String],
+    whole: &[String],
+) -> LoroResult<()> {
     let map = data(doc);
     for (k, v) in data_json {
         match v {
             Value::String(s) if texts.contains(k) => new_text(&map, k, s)?,
+            v if goes_whole(k, v, &None, whole) => map.insert(k, plain(v))?,
             v => set(&map, k, v)?,
         }
     }
@@ -302,15 +379,28 @@ fn relist(list: &LoroList, old: &[LoroValue], want: &[Value]) -> LoroResult<()> 
 }
 
 /// Apply a merge patch to `map`, writing only what changes. A string for a field
-/// that is text edits the text; one for a field in `texts` makes it text.
-pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
+/// that is text edits the text; one for a field in `texts` makes it text. A field
+/// held whole, or new and in `whole`, is written whole.
+pub fn merge(
+    map: &LoroMap,
+    patch: &Map<String, Value>,
+    texts: &[String],
+    whole: &[String],
+) -> LoroResult<()> {
     for (k, v) in patch {
         let current = map.get(k);
         match (v, &current) {
             (Value::Null, None) => {}
             (Value::Null, Some(_)) => map.delete(k)?,
+            (v, current) if goes_whole(k, v, current, whole) => {
+                let was = current.as_ref().map(to_json);
+                let now = patched(was.clone().filter(|_| is_whole(current)), v);
+                if was.as_ref() != Some(&now) {
+                    map.insert(k, plain(&now))?;
+                }
+            }
             (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => {
-                merge(inner, o, &[])?
+                merge(inner, o, &[], &[])?
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(text, s)?,
             (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
@@ -334,16 +424,27 @@ pub fn merge(map: &LoroMap, patch: &Map<String, Value>, texts: &[String]) -> Lor
 }
 
 /// Make `map` hold exactly `want`, writing only what differs. Text is edited to
-/// match; a string for a missing field in `texts` makes it text.
-pub fn replace(map: &LoroMap, want: &Map<String, Value>, texts: &[String]) -> LoroResult<()> {
+/// match; a string for a missing field in `texts` makes it text. A field held
+/// whole, or new and in `whole`, is written whole.
+pub fn replace(
+    map: &LoroMap,
+    want: &Map<String, Value>,
+    texts: &[String],
+    whole: &[String],
+) -> LoroResult<()> {
     let gone: Vec<String> = map.keys().map(|k| k.to_string()).filter(|k| !want.contains_key(k)).collect();
     for k in gone {
         map.delete(&k)?;
     }
     for (k, v) in want {
         match (v, map.get(k)) {
+            (v, current) if goes_whole(k, v, &current, whole) => {
+                if current.as_ref().map(to_json).as_ref() != Some(v) {
+                    map.insert(k, plain(v))?;
+                }
+            }
             (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => {
-                replace(&inner, o, &[])?
+                replace(&inner, o, &[], &[])?
             }
             (Value::String(s), Some(ValueOrContainer::Container(Container::Text(text)))) => retext(&text, s)?,
             (Value::Array(a), Some(ValueOrContainer::Container(Container::List(list))))
@@ -484,7 +585,7 @@ mod tests {
 
     fn doc_with(v: Value) -> LoroDoc {
         let doc = LoroDoc::new();
-        create(&doc, &obj(v), &[]).unwrap();
+        create(&doc, &obj(v), &[], &[]).unwrap();
         doc.commit();
         doc
     }
@@ -505,6 +606,7 @@ mod tests {
         merge(
             &data(&doc),
             &obj(json!({"a": null, "obj": {"q": null, "r": 3}, "list": [9], "new": {"m": null, "n": 1}})),
+            &[],
             &[],
         )
         .unwrap();
@@ -535,7 +637,7 @@ mod tests {
                 let there = list(&doc).id();
                 let want = obj(json!({ "list": to }));
                 let edit = if whole { replace } else { merge };
-                edit(&data(&doc), &want, &[]).unwrap();
+                edit(&data(&doc), &want, &[], &[]).unwrap();
                 doc.commit();
                 assert_eq!(read(&doc), want);
                 assert_eq!(list(&doc).id(), there, "the same list, edited");
@@ -545,7 +647,7 @@ mod tests {
         for (from, to) in [(json!([{"a": 1}]), json!(["a"])), (json!(["a"]), json!(["a", {"a": 1}]))] {
             let doc = doc_with(json!({ "list": from }));
             let there = list(&doc).id();
-            merge(&data(&doc), &obj(json!({ "list": to })), &[]).unwrap();
+            merge(&data(&doc), &obj(json!({ "list": to })), &[], &[]).unwrap();
             assert_eq!(read(&doc)["list"], to);
             assert_ne!(list(&doc).id(), there);
         }
@@ -555,7 +657,7 @@ mod tests {
     fn unchanged_values_write_nothing() {
         let doc = doc_with(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same"}));
         let before = doc.oplog_vv();
-        merge(&data(&doc), &obj(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same", "gone": null})), &[])
+        merge(&data(&doc), &obj(json!({"a": 1, "obj": {"p": [1, 2]}, "s": "same", "gone": null})), &[], &[])
             .unwrap();
         doc.commit();
         assert_eq!(doc.oplog_vv(), before, "no ops for a patch that changes nothing");
@@ -568,5 +670,114 @@ mod tests {
         strings(&v, &mut out);
         out.sort();
         assert_eq!(out, ["one", "three", "two"]);
+    }
+
+    fn tree() -> Value {
+        json!({"tag": "div", "kids": [{"tag": "p", "kids": ["hi"]}, {"tag": "img", "attrs": {"w": 3}}]})
+    }
+
+    fn held(doc: &LoroDoc, key: &str) -> Option<ValueOrContainer> {
+        data(doc).get(key)
+    }
+
+    #[test]
+    fn a_whole_field_is_one_plain_value_and_reads_the_same() {
+        let whole = ["page".to_owned()];
+        let v = json!({"page": tree(), "other": tree(), "page2": "text"});
+        let (a, b) = (LoroDoc::new(), LoroDoc::new());
+        create(&a, &obj(v.clone()), &[], &whole).unwrap();
+        create(&b, &obj(v.clone()), &[], &[]).unwrap();
+        a.commit();
+        b.commit();
+        assert_eq!(Value::Object(read(&a)), v);
+        assert_eq!(read(&a), read(&b), "the same JSON either way");
+        assert!(is_whole(&held(&a, "page")));
+        assert!(matches!(held(&a, "other"), Some(ValueOrContainer::Container(_))), "only the fields named");
+        assert!(matches!(held(&b, "page"), Some(ValueOrContainer::Container(_))));
+        let (small, big) =
+            (a.export(ExportMode::Snapshot).unwrap().len(), b.export(ExportMode::Snapshot).unwrap().len());
+        assert!(small < big, "{small} bytes whole, {big} as containers");
+    }
+
+    #[test]
+    fn a_whole_field_stays_whole_however_it_is_written() {
+        let whole = ["page".to_owned()];
+        let doc = LoroDoc::new();
+        create(&doc, &obj(json!({"page": tree(), "n": 1})), &[], &whole).unwrap();
+        doc.commit();
+        let before = doc.oplog_vv();
+
+        // The same again writes nothing, patched or replaced.
+        merge(&data(&doc), &obj(json!({"page": tree()})), &[], &whole).unwrap();
+        replace(&data(&doc), &obj(json!({"page": tree(), "n": 1})), &[], &whole).unwrap();
+        doc.commit();
+        assert_eq!(doc.oplog_vv(), before, "nothing written");
+
+        // A patch merges into it as into any object, nulls removing keys, and one
+        // from code that doesn't know the type's whole fields keeps it whole.
+        merge(
+            &data(&doc),
+            &obj(json!({"page": {"tag": "span", "kids": null, "new": {"a": null, "b": 2}}})),
+            &[],
+            &[],
+        )
+        .unwrap();
+        doc.commit();
+        assert_eq!(read(&doc)["page"], json!({"tag": "span", "new": {"b": 2}}));
+        assert!(is_whole(&held(&doc, "page")));
+
+        replace(&data(&doc), &obj(json!({"page": [1, {"x": [2]}], "n": 1})), &[], &[]).unwrap();
+        doc.commit();
+        assert_eq!(read(&doc)["page"], json!([1, {"x": [2]}]));
+        assert!(is_whole(&held(&doc, "page")));
+
+        // A new field named whole is whole from a patch too; removed, it's gone.
+        let whole = ["page".to_owned(), "late".to_owned()];
+        merge(&data(&doc), &obj(json!({"late": {"a": {"b": null, "c": 1}}, "page": null})), &[], &whole)
+            .unwrap();
+        doc.commit();
+        assert_eq!(Value::Object(read(&doc)), json!({"late": {"a": {"c": 1}}, "n": 1}));
+        assert!(is_whole(&held(&doc, "late")));
+    }
+
+    #[test]
+    fn a_document_from_before_keeps_its_containers_until_made_whole() {
+        let whole = ["page".to_owned()];
+        let doc = doc_with(json!({"page": tree(), "n": 1}));
+        merge(&data(&doc), &obj(json!({"page": {"tag": "span"}})), &[], &whole).unwrap();
+        replace(&data(&doc), &obj(json!({"page": {"tag": "b", "kids": []}, "n": 1})), &[], &whole).unwrap();
+        doc.commit();
+        assert!(matches!(held(&doc, "page"), Some(ValueOrContainer::Container(_))));
+
+        let was = read(&doc);
+        assert!(make_whole(&doc, &whole).unwrap());
+        doc.commit();
+        assert_eq!(read(&doc), was, "the same JSON");
+        assert!(is_whole(&held(&doc, "page")));
+        assert!(!make_whole(&doc, &whole).unwrap(), "already whole");
+    }
+
+    #[test]
+    fn devices_that_set_a_whole_field_apart_agree_on_one_of_them() {
+        let whole = ["page".to_owned()];
+        let a = LoroDoc::new();
+        a.set_peer_id(1).unwrap();
+        create(&a, &obj(json!({"page": {"v": 0}})), &[], &whole).unwrap();
+        a.commit();
+        let b = LoroDoc::new();
+        b.set_peer_id(2).unwrap();
+        b.import(&a.export(ExportMode::Snapshot).unwrap()).unwrap();
+        merge(&data(&a), &obj(json!({"page": {"v": 1, "a": true}})), &[], &whole).unwrap();
+        merge(&data(&b), &obj(json!({"page": {"v": 2, "b": true}})), &[], &whole).unwrap();
+        a.commit();
+        b.commit();
+        a.import(&b.export(ExportMode::all_updates()).unwrap()).unwrap();
+        b.import(&a.export(ExportMode::all_updates()).unwrap()).unwrap();
+        assert_eq!(read(&a), read(&b));
+        let page = &read(&a)["page"];
+        assert!(
+            *page == json!({"v": 1, "a": true}) || *page == json!({"v": 2, "b": true}),
+            "one writer's, whole: {page}"
+        );
     }
 }
