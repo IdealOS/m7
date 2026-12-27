@@ -14,7 +14,7 @@
 //! made for it; otherwise it connects to the default socket (or `--socket`).
 
 use bus_client::args::{Args, Spec};
-use bus_client::service;
+use bus_client::{paths, service};
 
 use backupd::drives::Drives;
 
@@ -28,10 +28,12 @@ fn main() {
     service::init_logging();
     let args = Args::from_env(&SPEC);
     let socket = args.socket();
-    let db_dir = args.path("--db-dir").unwrap_or_else(|| "/data/db".into());
+    // Backups are of the device's data, wherever backupd runs.
+    let data = std::path::Path::new(paths::DATA);
+    let db_dir = args.path("--db-dir").unwrap_or_else(|| data.join("db"));
     let dir = args.path("--dir");
-    let state_dir = args.path("--state-dir").unwrap_or_else(|| "/data/backup".into());
-    let passwords_dir = args.path("--passwords-dir").unwrap_or_else(|| "/data/passwords".into());
+    let state_dir = args.path("--state-dir").unwrap_or_else(|| data.join("backup"));
+    let passwords_dir = args.path("--passwords-dir").unwrap_or_else(|| data.join("passwords"));
     let automatic = !args.flag("--manual");
     let drives = match dir {
         Some(path) => Drives::Dir(path),
