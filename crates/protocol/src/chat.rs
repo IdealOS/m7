@@ -62,7 +62,7 @@ pub const SNIPPET_CHARS: usize = 200;
 /// |------------|---------------------|--------|
 /// | `status`   | none                | [`ChatStatus`] |
 /// | `watch`    | none                | streamed [`ChatStatus`]es: now, then each change |
-/// | `sign_in`  | [`SignInParams`]    | [`ChatStatus`]: signed in, and a sync started (`refused`, `unavailable`) |
+/// | `sign_in`  | [`SignInParams`]    | [`ChatStatus`]: signed in, and a sync started (`refused`, `unavailable`, `needs_password`); streamed, [`SignInEvent`]s on the way |
 /// | `sign_out` | [`AccountParams`]   | null: the sign-in is forgotten (`not_found` if there's no such account) |
 /// | `sync`     | none                | null: a sync has started (`not_signed_in`) |
 /// | `presence` | none                | streamed [`PresenceEvent`]s, as they happen (none ends it) |
@@ -87,6 +87,8 @@ pub mod code {
     pub const REFUSED: &str = "refused";
     /// The network couldn't be reached.
     pub const UNAVAILABLE: &str = "unavailable";
+    /// The server only takes a user name and a password: ask for them, and sign in again.
+    pub const NEEDS_PASSWORD: &str = "needs_password";
 }
 
 /// What a chat service is doing with an account.
@@ -122,23 +124,42 @@ pub struct AccountStatus {
     pub last_sync: Option<i64>,
 }
 
+/// How an account is added to a service, and signed in to again: what Settings asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatSignInWith"))]
+#[serde(rename_all = "snake_case")]
+pub enum SignInWith {
+    /// Nothing here: it's done in the Companion app on a Mac.
+    Companion,
+    /// A user name.
+    User,
+    /// A server. It then has the user approve this device in a browser
+    /// ([`SignInEvent::Approve`]), or only takes a password (`needs_password`).
+    Server,
+}
+
 /// Result of `status`, and each part of `watch`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChatStatus {
     /// Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ...
     pub service: String,
+    pub sign_in: SignInWith,
     pub accounts: Vec<AccountStatus>,
 }
 
 /// Params of `sign_in`. What each service needs differs: the dummy service
-/// takes any user, a Matrix one a homeserver (`server`), a user and a password.
+/// takes any user, a Matrix one a homeserver (`server`), and a user and a password if
+/// that's all the server takes.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(rename = "ChatSignInParams"))]
 pub struct SignInParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
+    /// Empty if the server asks for it itself.
+    #[serde(default)]
     pub user: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
@@ -151,6 +172,17 @@ impl std::fmt::Debug for SignInParams {
             .field("user", &self.user)
             .finish_non_exhaustive()
     }
+}
+
+/// One part of a streamed `sign_in`. Its result comes last; dropping the stream gives up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatSignInEvent"))]
+#[serde(rename_all = "snake_case")]
+pub enum SignInEvent {
+    /// The user is to open `url` in a browser, on any computer, and approve this device
+    /// there, where the same code is shown or asked for.
+    Approve { url: String, code: String },
 }
 
 /// Params of `sign_out`: the `ChatAccount` document's id.

@@ -17,7 +17,7 @@ export const SECTIONS = [
   "Language",
   "Location",
   "Mail",
-  "Messages",
+  "Chat",
   "Storage",
   "Backup",
   "Servers",
@@ -37,6 +37,7 @@ export function slugOf(section: Section): string {
 export function sectionFor(url: string): Section | undefined {
   const m = /^settings:([a-z0-9-]+)$/i.exec(url.trim());
   const slug = m?.[1].toLowerCase();
-  // What Keyboard and Mouse were as one.
-  return slug === "input" ? "Keyboard" : SECTIONS.find((s) => slugOf(s) === slug);
+  // What Keyboard and Mouse were as one, and Chat when it was only a Mac's messages.
+  const old: Record<string, Section> = { input: "Keyboard", messages: "Chat" };
+  return (slug && old[slug]) || SECTIONS.find((s) => slugOf(s) === slug);
 }

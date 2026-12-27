@@ -80,15 +80,15 @@ Several chat services run at once, one for each network. Each claims a name of i
 
 | method | params | result |
 |---|---|---|
-| `status` | none | `ChatStatus`: the service kind, and each account's id, user, state (`signed_out`, `syncing`, `idle`, `error`), message and last sync |
+| `status` | none | `ChatStatus`: the service kind, how its accounts are signed in to (`sign_in`: `companion`, `user` or `server`), and each account's id, user, state (`signed_out`, `syncing`, `idle`, `error`), message and last sync |
 | `watch` | none, streamed | `ChatStatus` now, then each change |
-| `sign_in` | `{server?, user, password?}` | `ChatStatus` (`refused`, `unavailable`). What each service needs differs; the dummy takes anyone. |
+| `sign_in` | `{server?, user?, password?}` | `ChatStatus` (`refused`, `unavailable`, `needs_password`). What each service needs differs, as its status says; the dummy takes anyone. Streamed, it can say `{"approve": {url, code}}` on the way: the user opens the page in a browser, on any computer, and approves this device there. Dropping the stream gives up. |
 | `sign_out` | `{account}` | null; the sign-in is forgotten, the documents stay (`not_found`) |
 | `sync` | none | null: a sync has started (`not_signed_in`) |
 | `presence` | none, streamed | `{"presence": {user, state, last_active?}}` for each person now, then `presence` and `{"typing": {conversation, users}}` parts as they happen |
 | `typing` | `{conversation, typing}` | null: tells the network the user is typing, or stopped. Say it again every few seconds while typing goes on (`not_found`, `not_signed_in`) |
 
-Error codes beside the bus's own: `not_signed_in`, `not_found`, `refused`, `unavailable`.
+Error codes beside the bus's own: `not_signed_in`, `not_found`, `refused`, `unavailable`, `needs_password` (the server takes only a user name and a password: ask for them, and sign in again).
 
 Presence and typing are short-lived, so they go on a stream rather than into documents. Apps may only publish and subscribe to topics under their own id, which is why this is a streamed method rather than a topic.
 
@@ -103,7 +103,7 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 
 ## chatd-imessage
 
-`crates/chatd-imessage` keeps the conversations a Mac shares (#1335). The Companion app on the Mac reads them from Messages, and passes them over the home network to `computersd`, which hands them on once the user has turned that on and allowed the Mac, in Settings under Messages. It never connects to anything itself, and takes them from `computersd` alone (the `relay_` methods in `crates/computer-link/src/relay.rs`).
+`crates/chatd-imessage` keeps the conversations a Mac shares (#1335). The Companion app on the Mac reads them from Messages, and passes them over the home network to `computersd`, which hands them on once the user has turned that on and allowed the Mac, in Settings under Chat. It never connects to anything itself, and takes them from `computersd` alone (the `relay_` methods in `crates/computer-link/src/relay.rs`).
 
 - There's a `ChatAccount` for each Mac, whose `user` is the Mac's key. Reading and muting stay on the device. Its conversations are `readOnly`, and a message put in the outbox gets `sendError`, until the user turns on "Allow replies" in the Companion. Then they're `textOnly`.
 - A message in the outbox is handed to the Mac, which sends it through Messages and says what came of it once it has looked for it there. Nobody may get one twice, so the Mac never sends the same id again, and the device hands it over again after a lost connection. One the Mac says nothing of for 90 seconds gets `sendError`. Trying that again is still the same message. Only when the Mac has said that it failed, or that it can't tell, is trying again a new one.

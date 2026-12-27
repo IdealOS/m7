@@ -82,7 +82,7 @@ test("documents read into conversations, sensibly when fields are missing or odd
 });
 
 test("the rail has All, Direct, then each space; views pick their conversations", () => {
-  const views = viewsOf([ada, general, club]);
+  const views = viewsOf([ada, general, club], []);
   assert.deepEqual(views.map(viewKey), ["all", "direct", "space:!makers"]);
   const space = views[2]!;
   assert.ok(inView(general, space) && !inView(ada, space));
@@ -133,7 +133,7 @@ test("the banner says what's wrong with accounts and bridges", () => {
 
 test("without conversations it says how to get some", () => {
   const mac = accountOf(doc("ChatAccount", { service: "imessage", user: "a1", name: "Mac" }));
-  assert.match(firstSteps(true, [], [])!.text, /Turn on Messages in Settings/);
+  assert.match(firstSteps(true, [], [])!.text, /sign in to a chat account, or turn on your Mac's messages/);
   assert.match(firstSteps(true, [mac], [])!.text, /choose which conversations/);
   assert.equal(firstSteps(true, [mac], [ada]), null);
   assert.equal(firstSteps(false, [], []), null);
@@ -267,4 +267,20 @@ test("each service with an account is asked by its own name, and people are told
   assert.deepEqual(kindsOf([]), []);
   assert.equal(serviceName("imessage"), "chat-imessage");
   assert.notEqual(personKey("dummy", "ada"), personKey("imessage", "ada"));
+});
+
+test("several accounts are views of their own, told apart, and one failing is named", () => {
+  const mac = accountOf(doc("ChatAccount", { service: "imessage", user: "a1b2", name: "Studio Mac" }, "mac"));
+  const me = accountOf(doc("ChatAccount", { service: "matrix", user: "@me:x", name: "Me", error: "The server didn't answer." }, "me"));
+  const onMac = convo("lena", { account: { $link: "mac" }, unread: 1 });
+  const onMatrix = convo("room", { account: { $link: "me" } });
+  assert.deepEqual(viewsOf([onMac, onMatrix], [mac]).map(viewKey), ["all", "direct"], "one needs no view");
+  const views = viewsOf([onMac, onMatrix], [mac, me]);
+  assert.deepEqual(views.slice(2), [
+    { kind: "account", id: "me", name: "@me:x", state: "Can't sync" },
+    { kind: "account", id: "mac", name: "Studio Mac", state: "" },
+  ]);
+  assert.deepEqual([onMac, onMatrix].filter((c) => inView(c, views[3]!)), [onMac]);
+  assert.equal(unreadIn([onMac, onMatrix], views[2]!), 0);
+  assert.equal(bannerText([mac, me]), "@me:x can't sync: The server didn't answer.");
 });

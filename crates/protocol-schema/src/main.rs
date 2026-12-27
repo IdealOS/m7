@@ -230,6 +230,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::social::TimelinePage>();
     g.subschema_for::<protocol::chat::ChatStatus>();
     g.subschema_for::<protocol::chat::SignInParams>();
+    g.subschema_for::<protocol::chat::SignInEvent>();
     g.subschema_for::<protocol::chat::AccountParams>();
     g.subschema_for::<protocol::chat::TypingParams>();
     g.subschema_for::<protocol::chat::PresenceEvent>();

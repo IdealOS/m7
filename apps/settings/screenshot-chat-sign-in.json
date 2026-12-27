@@ -1,0 +1,4 @@
+{
+  "chat": true,
+  "steps": ["Chat", "Add Made-up friends account…", "User name", { "type": "rosa" }]
+}

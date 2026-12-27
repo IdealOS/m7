@@ -1,4 +1,4 @@
-// What the Mouse and Messages sections say about the user's other computers (computersd).
+// What the Mouse and Chat sections say about the user's other computers (computersd).
 
 import type { ComputersStatus, LendingComputer } from "@idealos/sdk";
 

@@ -1723,8 +1723,38 @@
       ],
       "type": "object"
     },
+    "ChatSignInEvent": {
+      "description": "One part of a streamed `sign_in`. Its result comes last; dropping the stream gives up.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The user is to open `url` in a browser, on any computer, and approve this device\nthere, where the same code is shown or asked for.",
+          "properties": {
+            "approve": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "code"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "approve"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "ChatSignInParams": {
-      "description": "Params of `sign_in`. What each service needs differs: the dummy service\ntakes any user, a Matrix one a homeserver (`server`), a user and a password.",
+      "description": "Params of `sign_in`. What each service needs differs: the dummy service\ntakes any user, a Matrix one a homeserver (`server`), and a user and a password if\nthat's all the server takes.",
       "properties": {
         "password": {
           "type": [
@@ -1739,13 +1769,32 @@
           ]
         },
         "user": {
+          "default": "",
+          "description": "Empty if the server asks for it itself.",
           "type": "string"
         }
       },
-      "required": [
-        "user"
-      ],
       "type": "object"
+    },
+    "ChatSignInWith": {
+      "description": "How an account is added to a service, and signed in to again: what Settings asks for.",
+      "oneOf": [
+        {
+          "const": "companion",
+          "description": "Nothing here: it's done in the Companion app on a Mac.",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "A user name.",
+          "type": "string"
+        },
+        {
+          "const": "server",
+          "description": "A server. It then has the user approve this device in a browser\n(`Approve`), or only takes a password (`needs_password`).",
+          "type": "string"
+        }
+      ]
     },
     "ChatState": {
       "description": "What a chat service is doing with an account.",
@@ -1785,10 +1834,14 @@
         "service": {
           "description": "Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ...",
           "type": "string"
+        },
+        "sign_in": {
+          "$ref": "#/$defs/ChatSignInWith"
         }
       },
       "required": [
         "service",
+        "sign_in",
         "accounts"
       ],
       "type": "object"

@@ -20,6 +20,8 @@ export interface Member {
 /** A `Conversation` document, as the app uses it. */
 export interface Conversation {
   id: string;
+  /** Its `ChatAccount`'s id. */
+  account: string;
   /** The kind of chat service that keeps it (`ChatAccount.service`). */
   service: string;
   name: string;
@@ -126,6 +128,7 @@ export function conversationOf(d: Doc): Conversation {
   const last = obj(x.lastMessage);
   return {
     id: d.id,
+    account: linkId(x.account) ?? "",
     service: str(x.service),
     name: str(x.name) || "Conversation",
     kind,
@@ -277,28 +280,46 @@ export function accountOf(d: Doc): Account {
   };
 }
 
-/** What the rail shows: every conversation, direct ones, or a space's. */
-export type View = { kind: "all" } | { kind: "direct" } | { kind: "space"; id: string; name: string };
+/** What the rail shows: every conversation, direct ones, a space's, or an account's. */
+export type View =
+  | { kind: "all" }
+  | { kind: "direct" }
+  | { kind: "space"; id: string; name: string }
+  | { kind: "account"; id: string; name: string; state: string };
 
 export function viewKey(v: View): string {
-  return v.kind === "space" ? `space:${v.id}` : v.kind;
+  return "id" in v ? `${v.kind}:${v.id}` : v.kind;
+}
+
+/** What an account is called: its user's id on its network, or the Mac's name. */
+export function accountTitle(a: Account): string {
+  return a.service === MAC ? a.name || "Mac" : a.user;
+}
+
+/** How an account is, when that needs saying; "" when all is well. */
+export function accountState(a: Account): string {
+  return a.signedOut ? "Signed out" : a.error ? "Can't sync" : "";
 }
 
 export function viewName(v: View): string {
   return v.kind === "all" ? "All chats" : v.kind === "direct" ? "Direct messages" : v.name;
 }
 
-/** The views: All, Direct, then each space the conversations are in, by name. */
-export function viewsOf(convs: readonly Conversation[]): View[] {
+/** The views: All, Direct, then each space the conversations are in, by name, then each
+ * account, if there are several. */
+export function viewsOf(convs: readonly Conversation[], accounts: readonly Account[]): View[] {
   const spaces = new Map<string, string>();
   for (const c of convs) if (c.space) spaces.set(c.space.id, c.space.name);
   const sorted = [...spaces].sort((a, b) => a[1].localeCompare(b[1]));
-  return [{ kind: "all" }, { kind: "direct" }, ...sorted.map(([id, name]): View => ({ kind: "space", id, name }))];
+  const each = accounts.length > 1 ? accounts.map((a): View => ({ kind: "account", id: a.id, name: accountTitle(a), state: accountState(a) })) : [];
+  const names = each.sort((a, b) => viewName(a).localeCompare(viewName(b)));
+  return [{ kind: "all" }, { kind: "direct" }, ...sorted.map(([id, name]): View => ({ kind: "space", id, name })), ...names];
 }
 
 export function inView(c: Conversation, v: View): boolean {
   if (v.kind === "all") return true;
   if (v.kind === "direct") return c.kind === "direct";
+  if (v.kind === "account") return c.account === v.id;
   return c.space?.id === v.id;
 }
 
@@ -371,19 +392,23 @@ export function clockText(ms: number, locale?: string): string {
 export function firstSteps(ready: boolean, accounts: readonly Account[], convs: readonly Conversation[]): { title: string; text: string } | null {
   if (!ready || convs.length > 0) return null;
   if (accounts.length > 0) {
-    return { title: "No conversations yet", text: "In the Companion app on your Mac, open Messages and choose which conversations to read here." };
+    const mac = accounts.every((a) => a.service === MAC);
+    return {
+      title: "No conversations yet",
+      text: mac ? "In the Companion app on your Mac, open Messages and choose which conversations to read here." : "They show here as they come.",
+    };
   }
   return {
-    title: "Read your Mac's messages here",
-    text: "Turn on Messages in Settings. Then open Messages in the Companion app on your Mac, and choose which iMessage and SMS conversations to share.",
+    title: "Add your chats",
+    text: "In Settings, under Chat, sign in to a chat account, or turn on your Mac's messages to show its iMessage and SMS conversations here.",
   };
 }
 
 /** `ChatAccount.service` for a Mac's messages, whose `user` is a key, for no one to read. */
 export const MAC = "imessage";
 
-/** The Settings section where they're turned on. */
-export const MESSAGES_SETTINGS = "settings:messages";
+/** The Settings section where accounts are added. */
+export const CHAT_SETTINGS = "settings:chat";
 
 /** Why nothing can be typed in a conversation that's read-only. */
 export const READ_ONLY = "To answer here, turn on Allow replies in the Companion app on your Mac.";
@@ -392,8 +417,8 @@ export const READ_ONLY = "To answer here, turn on Allow replies in the Companion
 export function bannerText(accounts: readonly Account[]): string {
   const lines: string[] = [];
   for (const a of accounts) {
-    if (a.signedOut) lines.push(`${a.name || a.user} is signed out.`);
-    else if (a.error) lines.push(`Chat can't sync: ${a.error}`);
+    if (a.signedOut) lines.push(`${accountTitle(a)} is signed out.`);
+    else if (a.error) lines.push(`${accountTitle(a)} can't sync: ${a.error}`);
     for (const b of a.bridges) {
       if (b.status === "needsLogin") lines.push(b.error || `${networkName(b.network)} needs you to sign in again.`);
       else if (b.status === "disconnected") lines.push(b.error || `${networkName(b.network)} is disconnected.`);
