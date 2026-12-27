@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use glyphon::cosmic_text::{Ellipsize, Hinting, ShapeBuffer};
-use glyphon::{AttrsList, Buffer, FontSystem, LayoutLine, Metrics, ShapeLine, Shaping, Wrap};
+use glyphon::{Buffer, FontSystem, LayoutLine, Metrics, ShapeLine, Shaping, Wrap};
 use protocol::{NodeId, Props};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
@@ -330,7 +330,7 @@ impl Shaper {
     /// for text with no line breaks in it.
     fn width(&mut self, fonts: &mut FontSystem, text: &str, font: &Font) -> f32 {
         let attrs = crate::fonts::attrs(fonts.db(), font);
-        let list = AttrsList::new(&attrs);
+        let list = crate::fonts::attrs_list(text, &attrs);
         // What Buffer::new and set_text set: the tab width, no width
         // limit and so no wrapping, no ellipsis, alignment or mono width.
         let shape = match &mut self.shape {
@@ -497,7 +497,7 @@ impl Cache {
 fn line(fonts: &mut FontSystem, text: &str, font: &Font) -> Buffer {
     let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
     let attrs = crate::fonts::attrs(fonts.db(), font);
-    buffer.set_text(text, &attrs, Shaping::Advanced, None);
+    crate::fonts::set_text(&mut buffer, text, &attrs, None);
     buffer.set_size(None, None);
     buffer.shape_until_scroll(fonts, false);
     buffer

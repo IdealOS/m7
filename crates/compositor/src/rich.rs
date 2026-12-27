@@ -117,7 +117,8 @@ pub fn apply(buffer: &mut Buffer, db: &Database, font: &Font, runs: &[Run]) {
     let mut start = 0;
     for line in &mut buffer.lines {
         let end = start + line.text().len();
-        let attrs = paragraph(db, font, runs, start, end);
+        let mut attrs = paragraph(db, font, runs, start, end);
+        crate::fonts::style_emoji(line.text(), &mut attrs);
         if *line.attrs_list() != attrs {
             line.set_attrs_list(attrs);
         }

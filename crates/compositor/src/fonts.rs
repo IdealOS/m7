@@ -61,7 +61,7 @@ pub fn set_label(
         buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
     }
     let Some(icon) = icon else {
-        buffer.set_text(text, &attrs, Shaping::Advanced, align);
+        set_text(buffer, text, &attrs, align);
         return;
     };
     let glyph = icon.to_string();
@@ -83,6 +83,7 @@ pub fn set_label(
         Shaping::Advanced,
         align,
     );
+    style_buffer(buffer);
 }
 
 /// A buffer holding just `icon`, as a label's icon is drawn: at `size` times
