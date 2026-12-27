@@ -12,6 +12,9 @@
 //! Each trimmed document keeps one version, before and after both its current
 //! state, so it still has a history to add to; undoing that version does nothing.
 //! Later edits are recorded and undone as usual. Types that sync can't be trimmed.
+//! A trim also makes the type's whole fields (see `loro_json`) one plain value
+//! each in the documents written before there were any, which is most of what an
+//! old email takes.
 //!
 //! [`Store::vacuum`] writes a compact copy of the database (`VACUUM INTO`) beside
 //! it and swaps it in, giving freed pages back to the file system. Unlike an
@@ -29,7 +32,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Error, Kind, Result, Store, change_set, checked_json, load, loro_json, now_ms, query, record_version,
-    retention, sync::synced, write_tx, write_views,
+    retention, schemas, sync::synced, write_tx, write_views,
 };
 
 /// Most documents [`Store::trim`] looks at in one call.
@@ -98,6 +101,7 @@ impl Store {
             next: if rows.len() == limit as usize { rows.last().copied() } else { None },
             ..Trimmed::default()
         };
+        let whole = schemas::whole_fields(&q.doc_type);
         let patch: Map<String, Value> = unset.iter().map(|f| (f.clone(), Value::Null)).collect();
         let mut set = None;
         let now = now_ms();
@@ -112,12 +116,24 @@ impl Store {
             let had: Vec<&String> = unset.iter().filter(|f| loro_json::data(&doc).get(f).is_some()).collect();
             let logged: i64 =
                 tx.query_row("SELECT count(*) FROM changes WHERE doc = ?1", [row], |r| r.get(0))?;
-            if had.is_empty() && logged == 0 && doc.shallow_since_frontiers() == doc.oplog_frontiers() {
+            // A whole field written before there were any is still a container for
+            // each of its nodes.
+            let nested = whole
+                .iter()
+                .any(|f| matches!(loro_json::data(&doc).get(f), Some(loro::ValueOrContainer::Container(_))));
+            if had.is_empty()
+                && !nested
+                && logged == 0
+                && doc.shallow_since_frontiers() == doc.oplog_frontiers()
+            {
                 continue; // trimmed already
             }
             out.bytes_before += doc_bytes(&tx, row)?;
             if !had.is_empty() {
                 loro_json::merge(&loro_json::data(&doc), &patch, &[], &[])?;
+                doc.commit();
+            }
+            if nested && loro_json::make_whole(&doc, whole)? {
                 doc.commit();
             }
             let version = doc.oplog_frontiers();
