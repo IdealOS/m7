@@ -137,7 +137,7 @@ impl Text {
         let (ask, note) = match p.permission {
             Permission::Messages => (
                 "•  show its messages on this device",
-                "Only the conversations you choose on it. You can change this in Settings, under Messages.",
+                "Only the conversations you choose on it. You can change this in Settings, under Chat.",
             ),
             Permission::Control => (
                 "•  use its mouse and keyboard on this device",

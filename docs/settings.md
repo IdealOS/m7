@@ -113,12 +113,16 @@ The mail account, how much of its mail is on this device, and how far back to ke
 
 ![Settings' Mail panel](screenshots/apps/settings-mail.png)
 
-## Messages
+## Chat
 
-Whether iMessage and SMS conversations from your Mac are shown in Chat, and which Mac
-may send them. They're chosen in the Companion app on the Mac.
+The chat accounts signed in to on this device, each with how it is. Add one, sign in again,
+or sign out. Some servers have you approve the sign-in on a page in a browser, on this
+device or another computer, and others ask for a password here.
 
-![Settings' Messages panel](screenshots/apps/settings-messages.png)
+Below them, whether iMessage and SMS conversations from your Mac are shown in Chat, and
+which Mac may send them. They're chosen in the Companion app on the Mac.
+
+![Settings' Chat panel](screenshots/apps/settings-chat.png)
 
 ## Storage
 

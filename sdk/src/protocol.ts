@@ -959,11 +959,37 @@ export type ChatAccountStatus = {
   message?: string | null;
 };
 
+/** One part of a streamed `sign_in`. Its result comes last; dropping the stream gives up. */
+export type ChatSignInEvent =
+  /**
+   * The user is to open `url` in a browser, on any computer, and approve this device
+   * there, where the same code is shown or asked for.
+   */
+  | { approve: { url: string; code: string } };
+
 /**
  * Params of `sign_in`. What each service needs differs: the dummy service
- * takes any user, a Matrix one a homeserver (`server`), a user and a password.
+ * takes any user, a Matrix one a homeserver (`server`), and a user and a password if
+ * that's all the server takes.
  */
-export type ChatSignInParams = { user: string; password?: string | null; server?: string | null };
+export type ChatSignInParams = {
+  password?: string | null;
+  server?: string | null;
+  /** Empty if the server asks for it itself. */
+  user?: string;
+};
+
+/** How an account is added to a service, and signed in to again: what Settings asks for. */
+export type ChatSignInWith =
+  /** Nothing here: it's done in the Companion app on a Mac. */
+  | "companion"
+  /** A user name. */
+  | "user"
+  /**
+   * A server. It then has the user approve this device in a browser
+   * (`Approve`), or only takes a password (`needs_password`).
+   */
+  | "server";
 
 /** What a chat service is doing with an account. */
 export type ChatState =
@@ -979,6 +1005,7 @@ export type ChatState =
 export type ChatStatus = {
   /** Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ... */
   service: string;
+  sign_in: ChatSignInWith;
   accounts: ChatAccountStatus[];
 };
 

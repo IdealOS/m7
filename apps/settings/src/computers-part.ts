@@ -1,6 +1,6 @@
 // The user's other computers (computersd): the Mouse section's last part, for those whose
-// mouse and keyboard may control this one, and the Messages section, for the Mac whose
-// messages are shown here.
+// mouse and keyboard may control this one, and the Chat section's, for the Mac whose
+// messages are shown there.
 
 import {
   button,

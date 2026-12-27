@@ -28,8 +28,8 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::chat::{
-    AccountParams, AccountStatus, ChatStatus, Presence, PresenceEvent, SignInParams, State, Typing,
-    TypingParams, UserPresence, code, method,
+    AccountParams, AccountStatus, ChatStatus, Presence, PresenceEvent, SignInParams, SignInWith, State,
+    Typing, TypingParams, UserPresence, code, method,
 };
 use protocol::db;
 use serde_json::{Value, json};
@@ -116,7 +116,7 @@ impl Shared {
             }],
             None => Vec::new(),
         };
-        ChatStatus { service: KIND.into(), accounts }
+        ChatStatus { service: KIND.into(), sign_in: SignInWith::User, accounts }
     }
 
     async fn tell_status(&self) {
@@ -289,7 +289,8 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let engine =
         Engine::new(BusDocs { bus: bus.clone() }, config.clock.clone(), config.seed, config.refuse_every);
-    let (status, _) = watch::channel(ChatStatus { service: KIND.into(), accounts: Vec::new() });
+    let (status, _) =
+        watch::channel(ChatStatus { service: KIND.into(), sign_in: SignInWith::User, accounts: Vec::new() });
     let shared = Rc::new(Shared {
         bus: bus.clone(),
         config,

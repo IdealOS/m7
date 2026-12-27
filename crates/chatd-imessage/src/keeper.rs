@@ -11,7 +11,7 @@ use computer_link::messages::{self, Change, DAYS, MAX_ID, MAX_MESSAGES, MAX_SHAR
 use computer_link::relay::{Batch, NOT_OPEN, Open, Send, Sent};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
-use protocol::chat::{AccountStatus, ChatStatus, State};
+use protocol::chat::{AccountStatus, ChatStatus, SignInWith, State};
 use protocol::db::{self, CreateAllParams, CreateParams, Doc, DocsResult, EraseParams, UpdateParams};
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
@@ -145,7 +145,7 @@ impl Keeper {
             last_sync: Some(int_of(&d, "lastSync")).filter(|t| *t > 0),
             account: d.id,
         });
-        Ok(ChatStatus { service: KIND.into(), accounts: accounts.collect() })
+        Ok(ChatStatus { service: KIND.into(), sign_in: SignInWith::Companion, accounts: accounts.collect() })
     }
 
     /// Forget the messages of every Mac but `computers`.

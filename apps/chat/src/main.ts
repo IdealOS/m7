@@ -1,7 +1,7 @@
 // Chat: conversations from every chat network in one place.
 //
-// A rail of views down the left (all chats, direct messages, and each space,
-// with unread counts), the conversations of the one chosen in the middle
+// A rail of views down the left (all chats, direct messages, each space, and each
+// account if there are several, with unread counts), the conversations of the one chosen in the middle
 // (newest first, one live query), and the conversation opened on the right:
 // its timeline and a composer. The app is built against the chat service
 // interface, not any one service: it reads documents and changes them to act.
@@ -69,7 +69,7 @@ import {
   matches,
   messageActions,
   messageOf,
-  MESSAGES_SETTINGS,
+  CHAT_SETTINGS,
   moreMessages,
   networkName,
   outboxMessage,
@@ -137,7 +137,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const convos = memo(() => byActivity(convoDocs().map(asConversation)));
   const photos = memo(() => photosOf(contactDocs()));
   const accounts = memo(() => accountDocs().map(accountOf));
-  const views = memo(() => viewsOf(convos()));
+  const views = memo(() => viewsOf(convos(), accounts()));
   const [viewId, setViewId] = signal("all");
   const view = (): View => views().find((v) => viewKey(v) === viewId()) ?? views()[0]!;
   const [search, setSearch] = signal("");
@@ -201,15 +201,17 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
   const viewRow = (i: number) => {
     const v = () => views()[i];
     const count = () => (v() ? unreadIn(convos(), v()!) : 0);
-    const iconOf = () => (v()?.kind === "all" ? "messages-square" : v()?.kind === "direct" ? "user" : "users");
+    const state = () => (v()?.kind === "account" ? (v() as { state: string }).state : "");
+    const iconOf = () => (state() ? "triangle-alert" : { all: "messages-square", direct: "user", space: "users", account: "at-sign" }[v()?.kind ?? "all"]);
     return hstack(
       { gap: 10, align: "center", padding: [0, 8], hidden: () => v() === undefined },
       icon({ name: iconOf, color: "$muted" }),
       label({ text: () => (v() ? viewName(v()!) : ""), truncate: true, grow: 1, weight: () => (count() > 0 ? "bold" : "normal") }),
-      label({ text: () => (count() > 0 ? String(count()) : ""), size: 12, color: "$muted" }),
+      label({ text: () => state() || (count() > 0 ? String(count()) : ""), size: 12, color: "$muted" }),
     );
   };
-  const account = () => accounts()[0];
+  // Several are views of their own, above.
+  const account = () => (accounts().length === 1 ? accounts()[0] : undefined);
   const rail = vstack(
     { gap: 8, padding: 10 },
     virtualList(
@@ -229,7 +231,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       },
       viewRow,
     ),
-    label({ text: () => account()?.name || account()?.user || "", size: 12, color: "$muted", truncate: true }),
+    label({ text: () => account()?.name || account()?.user || "", size: 12, color: "$muted", truncate: true, hidden: () => !account() }),
     label({ text: () => account()?.user ?? "", size: 12, color: "$muted", truncate: true, hidden: () => !account()?.name || account()?.service === MAC }),
   );
 
@@ -537,7 +539,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       { gap: 10, padding: 20, hidden: () => first() === null },
       label({ text: () => first()?.title ?? "", size: 18, weight: "bold" }),
       label({ text: () => first()?.text ?? "", color: "$muted" }),
-      hstack({ hidden: () => accounts().length > 0 }, button({ label: "Open Settings", class: "primary", onClick: () => void opens.openUrl(MESSAGES_SETTINGS).catch(fail) })),
+      hstack({ hidden: () => accounts().length > 0 }, button({ label: "Open Settings", class: "primary", onClick: () => void opens.openUrl(CHAT_SETTINGS).catch(fail) })),
     ),
     each(
       () => (opened() ? [opened()!.id] : []),
