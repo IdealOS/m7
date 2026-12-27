@@ -2883,6 +2883,57 @@ fn trimming_drops_history_and_unset_fields_for_good() {
 }
 
 #[test]
+fn trimming_makes_an_old_emails_page_tree_whole() {
+    use loro::{ExportMode, ValueOrContainer};
+    let mut s = Store::open_in_memory().unwrap();
+    let kids: Vec<Value> = (0..200).map(|n| json!({"tag": "p", "children": [format!("Line {n}")]})).collect();
+    let tree = json!({"tag": "div", "children": kids});
+    let data = obj(json!({
+        "from": {"address": "a@example.com"}, "date": 1, "subject": "Fruit", "read": false, "htmlTree": tree,
+    }));
+    let old = s.create("Email", &data, "t").unwrap();
+    let new = s.create("Email", &data, "t").unwrap();
+    // As a build from before whole fields wrote it: a container for every node.
+    let doc = s.loro(&old.id).unwrap();
+    let map = loro_json::data(&doc);
+    map.delete("htmlTree").unwrap();
+    loro_json::merge(&map, &obj(json!({"htmlTree": tree})), &[], &[]).unwrap();
+    doc.commit();
+    s.connection()
+        .execute(
+            "UPDATE doc_state SET snapshot = ?2 WHERE doc = (SELECT doc FROM documents WHERE id = ?1)",
+            rusqlite::params![old.id, doc.export(ExportMode::Snapshot).unwrap()],
+        )
+        .unwrap();
+    let nested = |s: &Store, id: &str| {
+        matches!(loro_json::data(&s.loro(id).unwrap()).get("htmlTree"), Some(ValueOrContainer::Container(_)))
+    };
+    assert!(nested(&s, &old.id) && !nested(&s, &new.id));
+
+    let before = state_bytes(&s, &old.id);
+    let t = s.trim(&Query::all("Email"), &[], 0, 100, "osctl").unwrap();
+    assert_eq!((t.looked_at, t.trimmed), (2, 2));
+    assert!(t.bytes_after < t.bytes_before, "{t:?}");
+    let after = state_bytes(&s, &old.id);
+    assert!(after * 2 < before, "{after} bytes of state, from {before}");
+    let made_whole = state_bytes(&s, &new.id);
+    assert!(after < made_whole * 2, "{after} bytes, and {made_whole} for one written whole (from {before})");
+    assert!(!nested(&s, &old.id));
+    for id in [&old.id, &new.id] {
+        assert_eq!(s.get(id).unwrap().data, data, "the same document");
+        assert_eq!(loro_json::read(&s.loro(id).unwrap()), data);
+    }
+    // Still an email like any other: it updates, and the update undoes.
+    s.update(&old.id, &obj(json!({"read": true})), "t").unwrap();
+    s.undo(s.newest_change_set().unwrap(), "t").unwrap();
+    assert_eq!(s.get(&old.id).unwrap().data, data);
+
+    let again = s.trim(&Query::all("Email"), &[], 0, 100, "osctl").unwrap();
+    assert_eq!(again.trimmed, 1, "only the one edited since");
+    assert_eq!(s.trim(&Query::all("Email"), &[], 0, 100, "osctl").unwrap().trimmed, 0);
+}
+
+#[test]
 fn trimming_goes_through_matching_documents_a_batch_at_a_time() {
     let mut s = Store::open_in_memory().unwrap();
     let mut made = Vec::new();

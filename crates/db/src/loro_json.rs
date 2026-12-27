@@ -96,9 +96,8 @@ fn patched(was: Option<Value>, patch: &Value) -> Value {
 }
 
 /// Make the fields in `whole` that hold containers hold the same as one plain
-/// value. Returns whether any changed. (For moving the documents written before
-/// whole fields; nothing calls it yet.)
-#[cfg_attr(not(test), expect(dead_code))]
+/// value. Returns whether any changed. For the documents written before whole
+/// fields: see [`crate::Store::trim`].
 pub fn make_whole(doc: &LoroDoc, whole: &[String]) -> LoroResult<bool> {
     let map = data(doc);
     let mut changed = false;
