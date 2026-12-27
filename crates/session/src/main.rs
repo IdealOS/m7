@@ -70,6 +70,7 @@ mod bus;
 mod killorder;
 mod log;
 mod open;
+mod users;
 mod windows;
 
 use std::os::unix::process::CommandExt;
@@ -107,6 +108,9 @@ const STOP_GRACE: Duration = Duration::from_secs(2);
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
+/// Said once: services that have a user run as session's, since it isn't root.
+static SAID_NOT_ROOT: AtomicBool = AtomicBool::new(false);
+
 /// Whether init started session, so that it's running a device (and not on a Mac,
 /// under `tools/hosted-session`): `start-session` execs session from init's
 /// inittab, which makes init its parent.
@@ -140,6 +144,8 @@ struct ServiceSpec {
     /// Writes to the console itself, not through the log (an interactive shell).
     console: bool,
     bus: bus::Role,
+    /// Who it runs as, and the folders that are its own ([`users`]).
+    own: users::Own,
     argv: Vec<String>,
 }
 
@@ -301,6 +307,7 @@ fn apply_request(
                         restart: Restart::OnFailure,
                         console: false,
                         bus: bus::Role::App(app),
+                        own: Default::default(),
                         argv,
                     };
                     services.push(Service::new(spec, now));
@@ -607,9 +614,11 @@ fn parse_config(text: &str) -> Result<Config, String> {
         let mut words = words.peekable();
         let mut console = false;
         let mut role = bus::Role::None;
+        let mut own = users::Own::default();
         loop {
             match words.peek() {
                 Some(&"console") => console = true,
+                Some(w) if own.take(w).map_err(|e| format!("line {}: {e}", n + 1))? => {}
                 Some(w) if w.starts_with("bus=") => {
                     role = bus::Role::parse(&w["bus=".len()..]).map_err(|e| format!("line {}: {e}", n + 1))?
                 }
@@ -627,7 +636,8 @@ fn parse_config(text: &str) -> Result<Config, String> {
         if role == bus::Role::Broker && specs.iter().any(|s: &ServiceSpec| s.bus == bus::Role::Broker) {
             return Err(format!("line {}: only one service can be bus=broker", n + 1));
         }
-        specs.push(ServiceSpec { name: name.to_owned(), restart, console, bus: role, argv });
+        own.check().map_err(|e| format!("line {}: {e}", n + 1))?;
+        specs.push(ServiceSpec { name: name.to_owned(), restart, console, bus: role, own, argv });
     }
     Ok(Config { log, windows, services: specs })
 }
@@ -668,6 +678,19 @@ impl Service {
         };
         let mut cmd = Command::new(&self.spec.argv[0]);
         cmd.args(&self.spec.argv[1..]);
+        if let Some(user) = self.spec.own.user {
+            // SAFETY: geteuid(2) takes nothing and can't fail.
+            if unsafe { libc::geteuid() } == 0 {
+                for problem in self.spec.own.prepare() {
+                    say!("{}: couldn't give it its folder {problem}", self.spec.name);
+                }
+                // The user and the group both; as root this also drops root's other
+                // groups, before the program starts.
+                cmd.uid(user).gid(user);
+            } else if !SAID_NOT_ROOT.swap(true, Ordering::Relaxed) {
+                say!("{} runs as session's user, not user {user}: session isn't root", self.spec.name);
+            }
+        }
         if let Some(zone) = TIME_ZONE.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
             cmd.env("TZ", zone);
         }
@@ -1304,6 +1327,25 @@ mod tests {
     }
 
     #[test]
+    fn parses_who_a_service_runs_as_and_what_it_owns() {
+        let c = parse_config(
+            "weather always bus=system user=2101 owns=/data/weather /bin/weatherd --socket x\nshell always console /bin/sh",
+        )
+        .unwrap();
+        let weather = &c.services[0];
+        assert_eq!(weather.own, users::Own { user: Some(2101), owns: vec!["/data/weather".into()] });
+        assert_eq!(weather.bus, bus::Role::System);
+        assert_eq!(weather.argv, ["/bin/weatherd", "--socket", "x"]);
+        assert_eq!(c.services[1].own, users::Own::default(), "no user=: as session, which is root");
+        // Words after the command are the command's own.
+        let c = parse_config("a always /bin/a user=5").unwrap();
+        assert_eq!((c.services[0].own.user, c.services[0].argv.len()), (None, 2));
+        let root = parse_config("a always user=0 /bin/a").unwrap_err();
+        assert!(root.starts_with("line 1: user=0 is root"), "{root}");
+        assert!(parse_config("a always owns=/data/a /bin/a").unwrap_err().contains("needs a user="));
+    }
+
+    #[test]
     fn parses_bus_roles() {
         let specs = parse_config(
             "bus always bus=broker /usr/bin/busd\nnotes always bus=app:org.x.notes app-host notes\nshell always /bin/sh\n",
@@ -1376,6 +1418,7 @@ mod tests {
                 restart: Restart::OnFailure,
                 console: false,
                 bus: bus::Role::App(id.into()),
+                own: Default::default(),
                 argv: vec!["app-host".into()],
             };
             let mut s = Service::new(spec, now);
@@ -1473,6 +1516,7 @@ mod tests {
             restart,
             console: false,
             bus: bus::Role::None,
+            own: Default::default(),
             argv: vec!["x".into()],
         };
         let now = Instant::now();

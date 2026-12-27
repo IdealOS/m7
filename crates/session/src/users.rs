@@ -1,0 +1,162 @@
+//! Running a service as a user of its own, and not as root.
+//!
+//! Session is root (init starts it), and so was everything it started: one bug in
+//! any service was a bug in the whole system (#1437). A service's line in
+//! `session.conf` can now say who it runs as and what is its to write:
+//!
+//! ```text
+//! weather  always  bus=system  user=2101  owns=/data/weather  /usr/libexec/idealos/dev-exec weatherd
+//! ```
+//!
+//! `user=N` is a number, the user and the group both, and not a name: names live
+//! in the system image's `/etc/passwd`, which a deploy doesn't replace, and a
+//! number needs no entry there. Each service gets its own, so that one service
+//! can't read another's files; they are written in `session.conf`, where the next
+//! free one is plain to see. `owns=PATH` (any number of them) is a folder that is
+//! the service's: before each start session makes it if it isn't there and gives
+//! it, and what's in it, to the service's user, which also moves over what root
+//! wrote there before the service had a user.
+//!
+//! A service keeps its bus connection (session opens it and hands it over), can
+//! read what everyone can (its program, the system's files) and can use the
+//! network. It can't write outside what it owns, read other services' folders
+//! (they are private to their users), or do what only root may.
+//!
+//! Only a session that is root can do this: elsewhere (on a Mac, under
+//! `tools/hosted-session`) the service runs as session's own user, and session
+//! says so once.
+
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+/// Who a service runs as, and the folders that are its own.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Own {
+    /// The user and group, by number. Never 0: that's root, which is what no
+    /// `user=` means.
+    pub user: Option<u32>,
+    pub owns: Vec<PathBuf>,
+}
+
+impl Own {
+    /// Take `word` if it's `user=N` or `owns=/PATH`: whether it was one.
+    pub fn take(&mut self, word: &str) -> Result<bool, String> {
+        if let Some(n) = word.strip_prefix("user=") {
+            let user: u32 = n.parse().map_err(|_| format!("user= takes a number, not {n}"))?;
+            if user == 0 {
+                return Err("user=0 is root: leave user= out for a service that must be root".into());
+            }
+            self.user = Some(user);
+            return Ok(true);
+        }
+        if let Some(path) = word.strip_prefix("owns=") {
+            if !path.starts_with('/') || path == "/" {
+                return Err(format!("owns= takes an absolute path to a folder, not {path}"));
+            }
+            self.owns.push(PathBuf::from(path));
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// What a line that has `owns=` must also have.
+    pub fn check(&self) -> Result<(), String> {
+        if self.user.is_none() && !self.owns.is_empty() {
+            return Err("owns= needs a user=: root owns everything already".into());
+        }
+        Ok(())
+    }
+
+    /// Before the service starts: make its folders and give them to its user.
+    /// What couldn't be done is returned to be logged; the service starts all the
+    /// same, and says what it can't write.
+    pub fn prepare(&self) -> Vec<String> {
+        let Some(user) = self.user else { return Vec::new() };
+        self.owns.iter().filter_map(|dir| give(dir, user).err()).collect()
+    }
+}
+
+/// Make `dir`, private to its owner, and give it and everything in it to `user`
+/// (and the group of the same number). Cheap when it's theirs already: only the
+/// folder itself is looked at, since what a service makes in its folder is its own.
+fn give(dir: &Path, user: u32) -> Result<(), String> {
+    let say = |e: std::io::Error| format!("{}: {e}", dir.display());
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(say)?;
+    let meta = std::fs::metadata(dir).map_err(say)?;
+    if meta.uid() == user && meta.gid() == user {
+        return Ok(());
+    }
+    give_all(dir, user).map_err(say)?;
+    // Others could read what root made here: not any more.
+    let mut mode = meta.permissions();
+    mode.set_mode(mode.mode() & 0o700);
+    std::fs::set_permissions(dir, mode).map_err(say)
+}
+
+/// `path` and everything under it to `user`. Links are given themselves, and not
+/// followed: one in a service's folder mustn't hand the service a file elsewhere.
+fn give_all(path: &Path, user: u32) -> std::io::Result<()> {
+    std::os::unix::fs::lchown(path, Some(user), Some(user))?;
+    if std::fs::symlink_metadata(path)?.is_dir() {
+        for entry in std::fs::read_dir(path)? {
+            give_all(&entry?.path(), user)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_says_who_a_service_runs_as_and_what_it_owns() {
+        let mut own = Own::default();
+        assert_eq!(own.take("user=2101"), Ok(true));
+        assert_eq!(own.take("owns=/data/weather"), Ok(true));
+        assert_eq!(own.take("owns=/data/weather-cache"), Ok(true));
+        assert_eq!(own.take("bus=system"), Ok(false), "another word: not taken");
+        assert_eq!(own.take("/usr/bin/weatherd"), Ok(false));
+        let owns = vec![PathBuf::from("/data/weather"), PathBuf::from("/data/weather-cache")];
+        assert_eq!(own, Own { user: Some(2101), owns });
+        assert_eq!(own.check(), Ok(()));
+    }
+
+    #[test]
+    fn what_makes_no_sense_is_refused() {
+        let take = |word: &str| Own::default().take(word).unwrap_err();
+        assert!(take("user=weather").contains("takes a number"), "names aren't in the image");
+        assert!(take("user=0").contains("root"));
+        assert!(take("owns=data/weather").contains("absolute path"));
+        assert!(take("owns=/").contains("absolute path"));
+        let mut owns_only = Own::default();
+        owns_only.take("owns=/data/weather").unwrap();
+        assert!(owns_only.check().unwrap_err().contains("needs a user="));
+    }
+
+    #[test]
+    fn a_services_folders_are_made_private_and_given_to_it() {
+        let root = std::env::temp_dir().join(format!("session-users-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // SAFETY: getuid(2) takes nothing and can't fail.
+        let me = unsafe { libc::getuid() };
+        // Giving to oneself is all a test that isn't root can do; the group of the
+        // same number may not be ours to give, so this covers making the folders,
+        // and that nothing is touched when they're the user's already.
+        let dir = root.join("state/inner");
+        let own = Own { user: Some(me), owns: vec![dir.clone()] };
+        let problems = own.prepare();
+        let meta = std::fs::metadata(&dir).unwrap();
+        assert!(meta.is_dir());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o700, "private to its owner");
+        if meta.gid() == me {
+            assert_eq!(problems, Vec::<String>::new());
+            assert_eq!(own.prepare(), Vec::<String>::new(), "theirs already: nothing to do");
+        }
+        // No user: nothing is made.
+        let untouched = root.join("other");
+        assert_eq!(Own { user: None, owns: vec![untouched.clone()] }.prepare(), Vec::<String>::new());
+        assert!(!untouched.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
