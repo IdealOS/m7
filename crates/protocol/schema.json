@@ -348,7 +348,7 @@
       "type": "object"
     },
     "AppParams": {
-      "description": "Params of `launch` and `stop`.",
+      "description": "Params of `launch`, `stop` and `uninstall`.",
       "properties": {
         "app": {
           "description": "The app id, such as `org.idealos.notes`.",

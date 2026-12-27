@@ -446,7 +446,7 @@ export type AdoptSystem = { trust: SystemTrust };
  */
 export type AnswerCloseParams = { window: number; answer: CloseAnswer };
 
-/** Params of `launch` and `stop`. */
+/** Params of `launch`, `stop` and `uninstall`. */
 export type AppParams = {
   /** The app id, such as `org.idealos.notes`. */
   app: string;
