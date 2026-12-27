@@ -3,26 +3,16 @@
 //! its own: nobody chats unprompted or comes and goes, and no send is refused
 //! unless it says `/fail`.
 
-use std::path::PathBuf;
-
+use bus_client::args::{Args, Spec};
 use bus_client::service;
+
+const SPEC: Spec = Spec { program: "chatd-dummy", flags: &["--still"], values: &[] };
 
 fn main() {
     service::init_logging();
-    let mut socket: Option<PathBuf> = None;
-    let mut still = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--still" => still = true,
-            other => service::usage_error(
-                "chatd-dummy",
-                &format!("unknown argument {other}"),
-                "usage: chatd-dummy [--socket PATH] [--still]",
-            ),
-        }
-    }
+    let args = Args::from_env(&SPEC);
+    let socket = args.socket();
+    let still = args.flag("--still");
     service::run("chatd-dummy", async move {
         let bus = service::connect_and_claim(socket, protocol::chat::SERVICE).await?;
         let config = if still {
