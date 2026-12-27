@@ -395,8 +395,10 @@ impl Client {
             fds: 0,
             from: None,
         };
+        let held = hold_until_answered(&fds);
         self.send(msg, fds).await?;
         let result = rx.await.unwrap_or(Err(CallError::Disconnected));
+        drop(held);
         guard.disarm();
         result
     }
@@ -742,6 +744,21 @@ async fn write_frames(write: OwnedWriteHalf, mut frames: mpsc::Receiver<Outgoing
             drop(fds);
             next = frames.recv().await;
         }
+    }
+}
+
+/// Copies of a request's descriptors, to keep until it's answered. Only macOS
+/// needs them: once sent, ours are closed, and if the receiver hasn't read the
+/// message yet the only reference left to a descriptor is the message itself.
+/// For a Unix socket, macOS can then take the socket for unreachable and shut it
+/// down, so that both of its ends read end-of-file (#1489: an app's connection,
+/// handed to the broker by session, was closed before the app used it, about one
+/// time in two under load). Linux keeps a descriptor in flight alive.
+fn hold_until_answered(fds: &[OwnedFd]) -> Vec<OwnedFd> {
+    if cfg!(target_os = "macos") {
+        fds.iter().filter_map(|fd| fd.try_clone().ok()).collect()
+    } else {
+        Vec::new()
     }
 }
 
