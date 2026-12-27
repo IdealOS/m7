@@ -1,6 +1,6 @@
 # Threads in the HTML renderer: what pays on the Pi 4
 
-The research step in [#480](https://github.com/IdealOS/m7/issues/480), after M3. Each candidate was built as a prototype behind `html-bench --threads N`, and timed on the Pi 4 against the single-threaded code it would replace. Run it with `tools/pi-html-bench HOST --threads 3`; `--trace` adds the time in each traced step.
+The research step in [#480](https://github.com/moxonhq/moxon-os/issues/480), after M3. Each candidate was built as a prototype behind `html-bench --threads N`, and timed on the Pi 4 against the single-threaded code it would replace. Run it with `tools/pi-html-bench HOST --threads 3`; `--trace` adds the time in each traced step.
 
 **In short:** one candidate pays, measuring a new page's words on threads, which cuts a word-heavy email's first layout by up to half. Build it. Drop the other three. The trace also showed that normalize's cascade, not anything a thread could overlap, is where normalizing spends its time.
 
@@ -24,10 +24,10 @@ A cold layout shapes every word it hasn't seen, one at a time, on the compositor
 
 - On every page but the smallest, the first layout is 7–50% faster, and 30–50% on most advertising mail. On pages of more than about 100 words, three threads shape 1.5–2.9× faster than one. `mixed` gains least, because its words in other scripts fall to one thread.
 - A small page loses: starting the three threads costs about half a millisecond on the Pi, more than shaping 32 words. Measure on threads only when a page has more than about 100 unmeasured words.
-- **Listing the words must be cheap.** The prototype found them with a whole layout, which on stories-400 took 18.7 ms and wiped out the gain. simplehtml now has `layout::words(doc, view)` (IdealOS/simplehtml#28), one pass over the text that lists 99% of the words layout measures.
+- **Listing the words must be cheap.** The prototype found them with a whole layout, which on stories-400 took 18.7 ms and wiped out the gain. simplehtml now has `layout::words(doc, view)` (moxonhq/simplehtml#28), one pass over the text that lists 99% of the words layout measures.
 - Cost: 3 more `FontSystem`s take 0.7 ms to make (the fonts are shared static data) and about 10 MB of shaping caches once used (peak 69 → 79 MB).
 
-Built in [#1038](https://github.com/IdealOS/m7/issues/1038).
+Built in [#1038](https://github.com/moxonhq/moxon-os/issues/1038).
 
 ## 2. Laying out on a worker thread: drop it
 
@@ -59,4 +59,4 @@ From the spans (`--trace`), one normalize on the Pi spends its time like this:
 
 Parsing the style sheets never takes more than 0.5 ms, so overlapping it with HTML parsing could save at most that, about 1%. The cascade needs both finished, and can't start any sooner.
 
-**The finding instead:** the cascade is 80–88% of normalizing every page. On stories-400 it's 154 ms, and the Feeds budget is 20 ms an item. Making it faster on one thread is filed as [#1039](https://github.com/IdealOS/m7/issues/1039).
+**The finding instead:** the cascade is 80–88% of normalizing every page. On stories-400 it's 154 ms, and the Feeds budget is 20 ms an item. Making it faster on one thread is filed as [#1039](https://github.com/moxonhq/moxon-os/issues/1039).

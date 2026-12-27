@@ -629,7 +629,7 @@ seconds}`: which of `personal`, `social`, `promotions`, `updates` or `forums` th
 email is (Gmail's tabs), as the language model sorts it. `from` is
 `Name <address>`; only the start of `text` is read (1,500 characters, links as
 `[link]`). It uses the same prompt the model was trained with
-(IdealOS/model-training) and the likeliest answer, so the same email gets the
+(moxonhq/model-training) and the likeliest answer, so the same email gets the
 same category. The first question loads the model (~20 s on a Pi 4): give the
 request a longer timeout. Errors are `chat`'s codes. Mail's Classify button keeps
 the answer on the email as `category`.
@@ -658,7 +658,7 @@ Document's `summary`; Mail's Summarize shows it above the message, unsaved.
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
 language model IdealOS uses (`idealos-0.8b-v2-q4_0.gguf`, about 500 MB, from the
-`llm-idealos-0.8b-v2` release of IdealOS/m7) into the models directory's `llm`,
+`llm-idealos-0.8b-v2` release of moxonhq/moxon-os) into the models directory's `llm`,
 sending progress as it comes. It's checked against its SHA-256 and size before
 it's renamed into place, so a cut-off download never looks like a model, and
 cancelling stops it. `chat_status` says what it would fetch (`download: {file,
@@ -1954,7 +1954,7 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   show SVG and PDF blend colours on their sRGB values, and the compositor blends
   linear light. Dark over light (a soft shadow, a faded group on a white page) comes
   out a little stronger than on screen, and light over dark a little fainter. That's
-  accepted ([#103](https://github.com/IdealOS/m7/issues/103)); solid colours match.
+  accepted ([#103](https://github.com/moxonhq/moxon-os/issues/103)); solid colours match.
 - A `path` that hears clicks is clicked only where its shape is, not its box.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.

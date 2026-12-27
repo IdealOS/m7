@@ -1,6 +1,6 @@
 # Offsite backup: backupd's side
 
-Step #144 of the offsite backup epic (IdealOS/m7#142): backupd backs the database
+Step #144 of the offsite backup epic (moxonhq/moxon-os#142): backupd backs the database
 and its blobs up to a backup server (`docs/backup-server.md`), encrypted on the
 device (`docs/backup-encryption.md`). The code is `crates/backupd/src/offsite/`, and
 `crates/db/src/export.rs` for reading the database.

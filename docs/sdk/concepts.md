@@ -1,7 +1,7 @@
 # How an app runs
 
 A few ideas explain most of how IdealOS apps are written. This page goes
-through them; [the architecture map](https://idealos.github.io/m7/architecture.html)
+through them; [the architecture map](https://moxonhq.github.io/moxon-os/architecture.html)
 shows the whole system.
 
 ## One process per app, in a sandbox

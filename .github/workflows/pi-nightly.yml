@@ -1,6 +1,6 @@
 # The Raspberry Pi 4's numbers, each night (tools/pi-nightly): deploy main to the
 # Pi, then record frame times, GPU times, HTML layout times and memory per process
-# into the project's metrics, charted at https://idealos.github.io/m7/metrics/.
+# into the project's metrics, charted at https://moxonhq.github.io/moxon-os/metrics/.
 # A number more than 10% from its median over the last 7 nights opens (or adds to)
 # an issue labelled pi-nightly.
 #
@@ -30,7 +30,8 @@ concurrency:
 
 jobs:
   pi:
-    if: github.repository == 'IdealOS/m7'
+    # By id, not name, so moving or renaming the repository doesn't stop it.
+    if: github.repository_id == '1467795219'
     runs-on: [self-hosted, idealos-pi]
     # Deploying builds every device program; waiting for the Pi can take an hour.
     timeout-minutes: 240

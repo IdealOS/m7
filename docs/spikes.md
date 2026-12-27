@@ -17,7 +17,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | H | PDFs with hayro (pure Rust): render speed, memory, fidelity, text with positions | **Done (Linux x86 and Pi 4)**: go for hayro; workers need a memory cap and a time limit |
 | I | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Done on a Pi 4**: at 1920x1080 the encoder reads the screen itself and 30 fps passes every bar; at 3440x1440 the ISP is needed, and 30 fps costs the desktop 3.3 ms a frame (15 fps is free) |
 | J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
-| K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic IdealOS/m7#142 |
+| K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic moxonhq/moxon-os#142 |
 | L | H.264 decoded by the Pi 4's hardware onto a KMS overlay plane, zero-copy (#221) | **Done on a Pi 4**: 1080p30/24 and 720p60 play at their own rate on an overlay plane for about 1 ms of CPU a frame; the decoder alone runs 1080p at 1.7x real time; CMA is the limit with the desktop running |
 | M | Small language models on the Pi 4 (2 GB) with llama.cpp, for the PDF indexer | **Done on a Pi 4**: a session leaves ~1.4 GB free, no swap; Qwen3-0.6B Q8_0 peaks at 820 MB, reads 9 and writes 3.6–4 tokens/s (throttled, no heatsink); the 1.5B doesn't fit comfortably |
 | N | One small LLM on the Pi 4 for sorting mail, summaries and SQL | **Done on a Pi 4 and an M3**: no ready-made model is good enough at a size the 2 GB Pi runs well; fine-tune our own Qwen3.5-0.8B (Q4_0, ~930 MB, ~23 tokens/s reading, ~4 writing) from a bigger teacher; Qwen3.5-2B IQ4_NL is the best off-the-shelf but runs at ~5 tokens/s reading and leaves too little memory |
@@ -32,7 +32,7 @@ these only show the design is sound and the benchmark works.**
 
 `tools/spike-kms [--buffers 2|3] [--frames N] [--windows N]` (or `make spike-kms`).
 
-**Setup.** The spike runs in a small Lima VM ([idealos-spike.yaml](https://github.com/IdealOS/m7/blob/main/tools/lima/idealos-spike.yaml)),
+**Setup.** The spike runs in a small Lima VM ([idealos-spike.yaml](https://github.com/moxonhq/moxon-os/blob/main/tools/lima/idealos-spike.yaml)),
 not in a Buildroot image:
 
 - QEMU 11.1 from Homebrew with HVF acceleration, 4 vCPUs and 4 GiB of RAM;
@@ -42,7 +42,7 @@ not in a Buildroot image:
 The guest sees the same `virtio_gpu` DRM device the idealos QEMU image will see. That
 answers the spike without the Buildroot build (see "Disk space" below).
 
-**What [kms-probe](https://github.com/IdealOS/m7/blob/main/spikes/kms-probe/src/main.rs) does:**
+**What [kms-probe](https://github.com/moxonhq/moxon-os/blob/main/spikes/kms-probe/src/main.rs) does:**
 
 1. Opens `/dev/dri/card0`, finds the connected connector, its preferred mode and a CRTC.
 2. Renders the Phase 0 demo (20 windows, 407 nodes) with the real compositor renderer
@@ -50,7 +50,7 @@ answers the spike without the Buildroot build (see "Disk space" below).
 3. Copies the rows into an `XRGB8888` dumb buffer (the same bytes on little-endian).
 4. Page-flips on vblank, animating a window and the HUD text on every frame.
 5. Captures the guest's scanout from the host through QEMU's QMP `screendump`
-   ([qmp-screendump.ts](https://github.com/IdealOS/m7/blob/main/tools/qmp-screendump.ts)). That proves the pixels reached
+   ([qmp-screendump.ts](https://github.com/moxonhq/moxon-os/blob/main/tools/qmp-screendump.ts)). That proves the pixels reached
    the display, not just a buffer.
 
 ![kms-probe on virtio-gpu, captured over QMP](screenshots/spike-a-qemu-kms.png)
@@ -73,7 +73,7 @@ Setting up the wgpu device on lavapipe takes 20–40 ms.
    1280×800 in about 10 ms on 4 vCPUs, and the copy into the dumb buffer adds 1 ms.
    - This is the KMS backend's design for QEMU, and the fallback for any GPU that can't
      export dmabufs.
-   - The [`Offscreen`](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/headless.rs) target used here is the
+   - The [`Offscreen`](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/headless.rs) target used here is the
      same code that renders screenshots.
 2. **Use three scanout buffers.** With two, the next frame can't start until the pending
    flip lands, because the only free buffer is still on screen.
@@ -152,7 +152,7 @@ free disk, so the VM is now 10 GiB.
 
 `make spike-db` (or `db-bench --docs N --updates N --body-bytes N --db PATH --keep`).
 
-What it does: it follows M3's write path ([store.rs](https://github.com/IdealOS/m7/blob/main/spikes/db-bench/src/store.rs)).
+What it does: it follows M3's write path ([store.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/db-bench/src/store.rs)).
 Each email is a Loro document. One SQLite transaction (WAL mode, `synchronous=NORMAL`) writes:
 
 - the Loro snapshot (`doc_state`);
@@ -223,7 +223,7 @@ Other results:
 What it does:
 
 - It spawns copies of itself as app processes. Each one starts an rquickjs runtime and
-  runs [app.js](https://github.com/IdealOS/m7/blob/main/spikes/js-bench/src/app.js), a stand-in for an app plus the SDK:
+  runs [app.js](https://github.com/moxonhq/moxon-os/blob/main/spikes/js-bench/src/app.js), a stand-in for an app plus the SDK:
   - SolidJS-style `signal` and `effect`;
   - 500 labels, each bound to a signal;
   - every change emits a `set` op, batched into one `commit` frame per flush;
@@ -264,7 +264,7 @@ Other results:
 
 ## Spike E: Servo on aarch64, offscreen
 
-[`spikes/servo-offscreen`](https://github.com/IdealOS/m7/blob/main/spikes/servo-offscreen/src/main.rs)
+[`spikes/servo-offscreen`](https://github.com/moxonhq/moxon-os/blob/main/spikes/servo-offscreen/src/main.rs)
 embeds Servo 0.8.0 (from crates.io) the way `browser-host` would: no window, the page drawn
 into Servo's `SoftwareRenderingContext`, an event loop of our own woken by Servo's
 `EventLoopWaker`. It saves the page, sends a wheel event and saves the scrolled page, then
@@ -441,7 +441,7 @@ driver), and zero-copy on the Mac and in QEMU (they use the readback fallback).
 `make spike-pdf` on a computer, or `tools/spike-pdf HOST [PORT]` on a running dev
 image (after `tools/spike-pdf-corpus`, and with `pdf-bench` in the image or pushed to
 `/opt/idealos/bin`).
-The binary is [spikes/pdf-bench](https://github.com/IdealOS/m7/tree/main/spikes/pdf-bench).
+The binary is [spikes/pdf-bench](https://github.com/moxonhq/moxon-os/tree/main/spikes/pdf-bench).
 
 The question: is [hayro](https://github.com/LaurenzV/hayro) 0.7, a PDF renderer in pure
 Rust (`forbid(unsafe_code)`, CPU only, MIT/Apache), good enough to draw and read PDFs
@@ -462,7 +462,7 @@ on the Pi 4, or does PDF support need pdfium (C++, from Chromium) behind FFI?
   with a script kept out of the repo (it needs Python with Pillow): page 1 of each
   PDF, both scaled to 200 px wide so anti-aliasing washes out, then the share of
   inked pixels differing by more than 48 of 255. The worst were looked at by eye.
-- **Text** comes from a `Device` of our own ([text.rs](https://github.com/IdealOS/m7/blob/main/spikes/pdf-bench/src/text.rs)):
+- **Text** comes from a `Device` of our own ([text.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/pdf-bench/src/text.rs)):
   hayro hands it each glyph with its Unicode and transform, and it joins them into
   lines with boxes in page points. Compared with poppler's `pdftotext` word for word.
 
@@ -675,7 +675,7 @@ with no copy and no stall, at both sizes tried.
   the display for memory. The ISP (15–17 ms) and the latency (about 40 ms with the
   hardware to itself) both miss their bars. See [Results on a Pi 4 at 3440x1440](#results-on-a-pi-4-at-3440x1440).
 
-**Pipeline** ([pipeline.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/pipeline.rs)):
+**Pipeline** ([pipeline.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/share/pipeline.rs)):
 
 ```text
 compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1440)
@@ -698,7 +698,7 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   `--isp` forces the ISP step, for comparison. At 1080p the direct path costs half what
   the ISP does. `--mode WxH` picks a display mode other than the monitor's preferred
   one, in share-probe and kms-probe both.
-- **Pacing** ([pace.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/pace.rs)).
+- **Pacing** ([pace.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/share/pace.rs)).
   A frame is handed over right after its flip, at most `--fps` times a second, on a
   deadline that moves on by one interval each time. The compositor doesn't draw into a
   buffer the hardware still holds. The time it waits for one is the stall row in the
@@ -708,14 +708,14 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   (`H264_I_PERIOD`). When a viewer connects, the encoder is asked for a keyframe at once
   (`FORCE_KEY_FRAME`). A viewer that falls 512 KB behind loses its backlog and waits for
   the next keyframe, so a slow network costs frames, not latency.
-- **V4L2 without a crate** ([v4l2.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/v4l2.rs)).
+- **V4L2 without a crate** ([v4l2.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/share/v4l2.rs)).
   About 15 ioctls through libc, in either API: the Raspberry Pi kernel's
   `bcm2835-codec` has been multi-planar only since 6.1, and older kernels are
   single-planar. Callers see one plane per frame either way. The tests check every
   structure size, field offset, ioctl number and control ID against
   `<linux/videodev2.h>`. `v4l2r` and `v4l` would have brought bindgen into the
   Buildroot build.
-- **Colour** ([vui.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/vui.rs)).
+- **Colour** ([vui.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/share/vui.rs)).
   The codec makes BT.601 either way, but says otherwise or nothing. The ISP writes full
   range and the SPS says nothing, so players would assume limited range. The encoder's
   own conversion is limited range, but its SPS says BT.709. Each SPS is rewritten to say
@@ -725,7 +725,7 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
 **Changes outside the spike:**
 
 - **Scanout buffers are padded to 16 rows**
-  ([display.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/display.rs)).
+  ([display.rs](https://github.com/moxonhq/moxon-os/blob/main/crates/compositor/src/backend/kms/display.rs)).
   The codec works in 16-row macroblocks and computes a frame's size from rows rounded up
   to 16. On a 1080-row screen it would refuse a 1080-row dma-buf as too small. The
   framebuffer still covers only the shown rows. The cost is 8 rows a buffer at 1080p.
@@ -954,7 +954,7 @@ display kept working.
 
 ## Spike J: photos on the Pi 4 (thumbnails, HEIC, EXIF, a grid)
 
-The binary is [spikes/photo-bench](https://github.com/IdealOS/m7/tree/main/spikes/photo-bench):
+The binary is [spikes/photo-bench](https://github.com/moxonhq/moxon-os/tree/main/spikes/photo-bench):
 
 - `photo-bench jpeg FILE...` decodes each JPEG whole and at 1/8 with `jpeg-decoder`
   (the compositor's decoder, one thread), then makes a thumbnail: decoded at the
@@ -1179,7 +1179,7 @@ and scrolling on the KMS backend itself rather than offscreen.
 ## Spike K: offsite backup, sync and collaboration
 
 A design spike: no binary yet. The work is planned as epic
-[IdealOS/m7#142](https://github.com/IdealOS/m7/issues/142), each step a sub-issue.
+[moxonhq/moxon-os#142](https://github.com/moxonhq/moxon-os/issues/142), each step a sub-issue.
 
 **Questions.**
 
@@ -1321,7 +1321,7 @@ measures both on the Pi 4 and records the decision.
 
 `decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers] [--window WxH] [--null] [--dump FILE.yuv] [--card PATH] [--mode WxH]`,
 and `decode-probe --list` for the decoder's formats and the display's planes. Branch
-`spike/h264-decode`, issue IdealOS/m7#221 (the first step of #168, for the Jellyfin client #220).
+`spike/h264-decode`, issue moxonhq/moxon-os#221 (the first step of #168, for the Jellyfin client #220).
 
 **Question.** Can the Pi 4's H.264 decoder (`bcm2835-codec-decode`, a stateful V4L2
 memory-to-memory device, `/dev/video10`) decode 1080p into dma-bufs that a vc4 overlay
@@ -1333,8 +1333,8 @@ CPU a frame. Both ways of sharing the memory work. The decoded pixels match ffmp
 decode of the same frame (PSNR 95 dB, which is rounding in the RGB conversion used to
 compare them).
 
-**Pipeline** ([decoder.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/decoder.rs),
-[run.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/run.rs)):
+**Pipeline** ([decoder.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/decode-probe/src/decoder.rs),
+[run.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/decode-probe/src/run.rs)):
 
 ```text
 file.h264 --(split into access units on the CPU, annexb.rs)--> decoder OUTPUT queue (MMAP, 8 x 2 MB)
@@ -1443,7 +1443,7 @@ ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.
 ### The HEVC decoder's frames (#487)
 
 `decode-probe --hevc-formats [--null]`
-([hevc.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc.rs)).
+([hevc.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/decode-probe/src/hevc.rs)).
 
 **Question.** H.265 has a decoder of its own on the Pi 4 (`rpi-hevc-dec`, `/dev/video19`),
 which writes only column-tiled frames. Do the display and the GPU take them, 10-bit too?
@@ -1494,7 +1494,7 @@ The driver's `bytesperline` is a column's rows, not a pitch.
 - HDR isn't covered: the planes know BT.2020's matrix but not its brightness curve.
 
 **Decoding.** `decode-probe FILE.h265 [--null] [--crc FILE]`
-([hevc_play.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/hevc_play.rs))
+([hevc_play.rs](https://github.com/moxonhq/moxon-os/blob/main/spikes/decode-probe/src/hevc_play.rs))
 plays through `v4l2::hevc_decoder`. On the Pi, decoding only, with the desktop up:
 
 | Clip | Pictures a second | CPU a picture |
@@ -1894,7 +1894,7 @@ LinkedIn, Nextdoor) and the user's corrections can cover older mail.
 ## Spike O: WebAssembly apps on the Pi 4
 
 Can `app-host` run apps compiled to WebAssembly beside QuickJS, and what does it
-cost on a Pi 4? Step 1 of the epic IdealOS/m7#839 (issue #840). **Recommendation: go**,
+cost on a Pi 4? Step 1 of the epic moxonhq/moxon-os#839 (issue #840). **Recommendation: go**,
 compiling at install, never at launch, and with the compiler outside `app-host`.
 
 `spikes/wasm-app` is a stand-in for `app-host` with Wasmtime 48 (a long-term support

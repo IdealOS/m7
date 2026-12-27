@@ -5,7 +5,7 @@ which keys ask for which action, and only the system reads it. An app is sent th
 action and never sees the keys, so a menu, the launcher, a macro pad, an
 accessibility device or a test script can ask for the same thing in the same way.
 
-> **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
+> **Status** (epic [#935](https://github.com/moxonhq/moxon-os/issues/935)). The
 > compositor does the editing, window, navigation and system actions, and apps do
 > the ones they declare.
 

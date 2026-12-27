@@ -1,4 +1,4 @@
-//! Sealing sync records (`docs/sync-protocol.md`, epic IdealOS/m7#142, #150).
+//! Sealing sync records (`docs/sync-protocol.md`, epic moxonhq/moxon-os#142, #150).
 //!
 //! Sync sends each document's changes to the server as records in that document's
 //! log. The server sees only the log's name, a keyed hash of the document id, and

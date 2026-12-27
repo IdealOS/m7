@@ -2,7 +2,7 @@
 
 **Status:** run 2026-12-20, 1:58–2:10 am PT, on the Pi 4 (2 GB, 192.168.86.51,
 3440x1440 display), under an exclusive lease. Issue
-[#66](https://github.com/IdealOS/m7/issues/66).
+[#66](https://github.com/moxonhq/moxon-os/issues/66).
 
 ## Question
 
@@ -122,7 +122,7 @@ zoomed out a long way, or with several documents open.
 
 ## Memory after closing
 
-Measured on 2026-12-21 for [#1081](https://github.com/IdealOS/m7/issues/1081). glibc
+Measured on 2026-12-21 for [#1081](https://github.com/moxonhq/moxon-os/issues/1081). glibc
 raises the size it maps buffers from once it has freed one, then takes later pages
 from heaps that can't always give them back. pdfd now sets that size
 (`crates/pdfd/src/malloc.rs`). Its own memory (`RssAnon`) with
@@ -158,7 +158,7 @@ compositor doesn't take injected input (`--inject`), and timings were taken with
 ## Follow-ups worth considering
 
 - A sign that a slow page is being drawn (the plan's page stays blank for about 3 s).
-  Done: [#1078](https://github.com/IdealOS/m7/issues/1078).
+  Done: [#1078](https://github.com/moxonhq/moxon-os/issues/1078).
 - Drawing ahead: the next page while the reader is on this one, on a second
   worker or the second core, since a paper page takes about 155 ms.
 - Whether pdfd's cache should drop a document's pages when it closes, since a new

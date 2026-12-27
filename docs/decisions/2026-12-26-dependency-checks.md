@@ -1,6 +1,6 @@
 # Dependencies are checked for advisories, licences and sources
 
-2026-12-26. Issue [#1434](https://github.com/IdealOS/m7/issues/1434).
+2026-12-26. Issue [#1434](https://github.com/moxonhq/moxon-os/issues/1434).
 
 **Decision.** CI runs `cargo deny check` against `deny.toml` and fails for a
 dependency with a known security advisory, a licence that is not on the allowed
@@ -10,7 +10,7 @@ project's own `simplehtml` repository.
 **Why.** The workspace pulls in about 900 crates, and services parse mail, feeds and
 web pages from strangers. Nothing looked at those crates after they were added. The
 first run found five advisories, one in the JavaScript engine every app runs in
-([#1459](https://github.com/IdealOS/m7/issues/1459)).
+([#1459](https://github.com/moxonhq/moxon-os/issues/1459)).
 
 **What follows.**
 

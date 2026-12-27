@@ -140,7 +140,7 @@ export function page(crates: Crate[], rules: Rules): string {
     const of = crates.filter((c) => rules.kinds[c.name] === kind).sort((a, b) => a.name.localeCompare(b.name));
     if (!of.length) continue;
     lines.push(`## ${title}`, "", "| crate | owns | depends on |", "|---|---|---|");
-    for (const c of of) lines.push(`| [\`${c.name}\`](https://github.com/IdealOS/m7/tree/main/${c.path}) | ${c.description.replace(/\|/g, "\\|")} | ${c.uses.map((u) => `\`${u}\``).join(", ")} |`);
+    for (const c of of) lines.push(`| [\`${c.name}\`](https://github.com/moxonhq/moxon-os/tree/main/${c.path}) | ${c.description.replace(/\|/g, "\\|")} | ${c.uses.map((u) => `\`${u}\``).join(", ")} |`);
     lines.push("");
   }
   return lines.join("\n");

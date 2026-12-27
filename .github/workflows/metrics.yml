@@ -3,8 +3,8 @@
 # those again plus the size of each device program built for release (x86 here,
 # so a trend, not the Pi's own sizes). Each run appends one JSON line to
 # metrics.jsonl on the `metrics` branch, public at
-# https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl and charted
-# at https://idealos.github.io/m7/metrics/. Numbers only a device can measure (Pi
+# https://raw.githubusercontent.com/moxonhq/moxon-os/metrics/metrics.jsonl and charted
+# at https://moxonhq.github.io/moxon-os/metrics/. Numbers only a device can measure (Pi
 # frame times, memory, image size) go in with `node tools/metrics.ts record`.
 name: Metrics
 

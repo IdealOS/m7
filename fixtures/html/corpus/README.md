@@ -1,6 +1,6 @@
 # HTML corpus pages, as IdealOS uses them
 
-A copy of the pages in simplehtml's corpus ([IdealOS/simplehtml](https://github.com/IdealOS/simplehtml), `simplehtml/tests/corpus/`), for what IdealOS checks and measures with them:
+A copy of the pages in simplehtml's corpus ([moxonhq/simplehtml](https://github.com/moxonhq/simplehtml), `simplehtml/tests/corpus/`), for what IdealOS checks and measures with them:
 
 - `crates/compositor/tests/html_snapshots.rs`: the compositor's drawing of the pages `crates/compositor/tests/html-snapshots/pages.txt` lists, against checked-in PNGs
 - `crates/compositor/tests/paint_compare.rs`: simplehtml's CPU painter against those PNGs
