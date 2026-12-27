@@ -100,10 +100,27 @@ impl Args {
         self.value(name).map(PathBuf::from)
     }
 
+    /// The path given for the option `name`, else the one in the environment
+    /// variable `env`.
+    pub fn path_or_env(&self, name: &str, env: &str) -> Option<PathBuf> {
+        self.path(name).or_else(|| std::env::var_os(env).map(PathBuf::from))
+    }
+
     /// The bus socket to connect to, if one was named (see
     /// [`crate::service::connect_and_claim`]).
     pub fn socket(&self) -> Option<PathBuf> {
         self.path(SOCKET.0)
+    }
+
+    /// The folder for a service's state, made if it isn't there: `--state` (which
+    /// the spec must declare), else [`crate::paths::state`] of `name`. One that
+    /// can't be made is logged, and the service finds out when it writes there.
+    pub fn state_dir(&self, name: &str) -> PathBuf {
+        let dir = self.path("--state").unwrap_or_else(|| crate::paths::state(name));
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            log::warn!("{}: couldn't make {}: {e}", self.program, dir.display());
+        }
+        dir
     }
 
     /// End the process over something wrong that the command line could have put
@@ -151,5 +168,28 @@ mod tests {
         assert_eq!(parse(&["--socket"]).unwrap_err(), "--socket needs a path");
         assert!(parse(&["--fake", "--help"]).unwrap().is_none());
         assert!(parse(&["-h"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn an_option_wins_over_its_environment_variable() {
+        let var = format!("BUS_CLIENT_ARGS_TEST_{}", std::process::id());
+        let none = parse(&[]).unwrap().unwrap();
+        assert_eq!(none.path_or_env("--state", &var), None);
+        // SAFETY: a name only this test uses.
+        unsafe { std::env::set_var(&var, "/from/env") };
+        assert_eq!(none.path_or_env("--state", &var), Some(PathBuf::from("/from/env")));
+        let given = parse(&["--state", "/given"]).unwrap().unwrap();
+        assert_eq!(given.path_or_env("--state", &var), Some(PathBuf::from("/given")));
+        unsafe { std::env::remove_var(&var) };
+    }
+
+    #[test]
+    fn the_state_folder_is_the_one_named_and_is_made() {
+        let dir =
+            std::env::temp_dir().join(format!("bus-client-args-{}", std::process::id())).join("deep/state");
+        let args = parse(&["--state", dir.to_str().unwrap()]).unwrap().unwrap();
+        assert_eq!(args.state_dir("feeds"), dir);
+        assert!(dir.is_dir());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
     }
 }

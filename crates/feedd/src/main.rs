@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bus_client::args::{Args, Spec};
-use bus_client::{paths, service};
+use bus_client::service;
 use feedd::engine::{Engine, Read};
 use feedd::state::State;
 use fetch::helper::NetFetch;
@@ -17,10 +17,7 @@ fn main() {
     let args = Args::from_env(&SPEC);
     let socket = args.socket();
     // `/data/feeds` on the device, else under the user's state folder.
-    let state_dir = args.path("--state").unwrap_or_else(|| paths::state("feeds"));
-    if let Err(e) = std::fs::create_dir_all(&state_dir) {
-        log::warn!("feedd: couldn't make {}: {e}", state_dir.display());
-    }
+    let state_dir = args.state_dir("feeds");
     let beside = |name: &str| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(name)));
     let (Some(net_fetch), Some(worker)) = (beside("net-fetch"), beside("feed-worker")) else {
         args.fail("can't find its own program");

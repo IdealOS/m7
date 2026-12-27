@@ -28,6 +28,19 @@ pub fn data(device: &str, elsewhere: &str) -> PathBuf {
     place(on_device(), device, elsewhere, data_home())
 }
 
+/// Make the folder `dir`, and whatever is above it, readable by its owner only.
+/// One made before, perhaps by someone else, is made private all the same.
+pub fn private_dir(dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("{}: {e}", dir.display()))
+}
+
 fn place(on_device: bool, device: &str, elsewhere: &str, home: PathBuf) -> PathBuf {
     if on_device { Path::new(DATA).join(device) } else { home.join("idealos").join(elsewhere) }
 }
@@ -61,5 +74,19 @@ mod tests {
             PathBuf::from("/home/me/.local/share/idealos/idealos.db")
         );
         assert_eq!(place(true, "feeds", "feeds", PathBuf::from("/x")), PathBuf::from("/data/feeds"));
+    }
+
+    #[test]
+    fn a_private_folder_is_its_owners_alone_even_if_it_was_there() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("bus-client-paths-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        private_dir(&dir).unwrap();
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+        let inner = dir.join("a/b");
+        private_dir(&inner).unwrap();
+        assert_eq!(std::fs::metadata(&inner).unwrap().permissions().mode() & 0o777, 0o700);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
