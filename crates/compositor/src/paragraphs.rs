@@ -67,7 +67,7 @@ impl Paragraphs {
         let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
         buffer.set_size(width, None);
         let attrs = crate::fonts::attrs(fonts.db(), font);
-        buffer.set_text(text, &attrs, Shaping::Advanced, align);
+        crate::fonts::set_text(&mut buffer, text, &attrs, align);
         let mut p = Paragraphs {
             buffer,
             font: font.clone(),
@@ -224,12 +224,17 @@ impl Paragraphs {
         let room = old_len.min(new.len()) - prefix;
         let suffix =
             lines.iter().rev().zip(new.iter().rev()).take(room).take_while(|(l, t)| l.text() == **t).count();
-        let attrs = AttrsList::new(&crate::fonts::attrs(fonts.db(), &self.font));
+        let attrs = crate::fonts::attrs(fonts.db(), &self.font);
         let inserted = new.len() - suffix - prefix;
         lines.splice(
             prefix..old_len - suffix,
             new[prefix..prefix + inserted].iter().map(|t| {
-                let mut line = BufferLine::new(*t, LineEnding::Lf, attrs.clone(), Shaping::Advanced);
+                let mut line = BufferLine::new(
+                    *t,
+                    LineEnding::Lf,
+                    crate::fonts::attrs_list(t, &attrs),
+                    Shaping::Advanced,
+                );
                 line.set_align(self.align);
                 line
             }),
@@ -265,7 +270,9 @@ impl Paragraphs {
         while i < self.buffer.lines.len() {
             let line = &mut self.buffer.lines[i];
             let (spans, after) = syntax::line(highlight.syntax, line.text(), state);
-            line.set_attrs_list(styled_attrs(&base, self.font.size, &highlight, &spans));
+            let mut list = styled_attrs(&base, self.font.size, &highlight, &spans);
+            crate::fonts::style_emoji(line.text(), &mut list);
+            line.set_attrs_list(list);
             let before = std::mem::replace(&mut self.states[i], after);
             state = after;
             i += 1;

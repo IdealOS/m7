@@ -1,7 +1,7 @@
 //! Text measured and shaped as the compositor does it, with the same fonts, so that
 //! lines break where they did on screen.
 
-use cosmic_text::{Attrs, AttrsList, Buffer, FontSystem, Metrics, ShapeLine, Shaping, Style, Weight};
+use cosmic_text::{Attrs, Buffer, FontSystem, Metrics, ShapeLine, Shaping, Style, Weight};
 use rustc_hash::FxHashMap;
 use simplehtml::layout::{Font, Measure};
 
@@ -26,7 +26,7 @@ impl<'a> Measurer<'a> {
         let size = font.size.max(0.1);
         let mut buffer = Buffer::new(self.fonts, Metrics::new(size, size * 1.3));
         let attrs = self.attrs(font);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        osfonts::set_text(&mut buffer, text, &attrs, None);
         buffer.set_size(None, None);
         buffer.shape_until_scroll(self.fonts, false);
         buffer
@@ -39,7 +39,7 @@ impl Measure for Measurer<'_> {
         if let Some(&w) = self.widths.get(&key).and_then(|m| m.get(text)) {
             return w;
         }
-        let list = AttrsList::new(&self.attrs(font));
+        let list = osfonts::attrs_list(text, &self.attrs(font));
         let line = ShapeLine::new(self.fonts, text, &list, Shaping::Advanced, 8);
         let lines = line.layout(
             font.size,

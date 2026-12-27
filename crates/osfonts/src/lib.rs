@@ -13,6 +13,12 @@
 //! Also built in, by name: Space Grotesk (variable) and Space Mono (regular, bold
 //! and their italics). Space Mono is `monospace` everywhere, the terminal's too.
 //!
+//! Emoji are drawn in Noto Color Emoji, also built in: pictures in the font (CBDT,
+//! 136 x 128 pixels each), scaled to the text's size. [`emoji`] finds them in a
+//! text. Only text drawn as pictures has them: not text drawn from its outlines
+//! (256 physical pixels and up, stroked or shadowed, or in a transform), where
+//! they leave a gap.
+//!
 //! Icons come from Lucide's icon font, also built in: each icon is one character
 //! in it (the compositor's `fonts::icon`), so icons are shaped, sized and coloured like text.
 //!
@@ -20,6 +26,12 @@
 //! Lucide (1.84.0, from `lucide-static`) is under the ISC License:
 //! `fonts/Lucide-LICENSE.txt`. Space Grotesk and Space Mono are under the SIL Open
 //! Font License 1.1: `fonts/SpaceGrotesk-LICENSE.txt` and `fonts/SpaceMono-LICENSE.txt`.
+//! Noto Color Emoji (2.057, for Unicode 18: `2D/fonts/NotoColorEmoji.ttf` at tag
+//! `v2026-09-24-unicode18_0` of <https://github.com/googlefonts/noto-emoji>) is
+//! under it too: `fonts/NotoColorEmoji-LICENSE.txt`.
+
+mod emoji;
+pub use emoji::{attrs_list, emoji, set_text, style_buffer, style_emoji};
 
 use std::sync::{Arc, OnceLock};
 
@@ -34,6 +46,10 @@ pub const UI_FAMILY: &str = "Inter Variable";
 const LUCIDE: &[u8] = include_bytes!("../fonts/Lucide.ttf");
 /// The icon font's family name inside its file.
 pub const ICON_FAMILY: &str = "lucide";
+/// About 10.5 MB, mapped in place: only the emoji drawn are read into memory.
+const EMOJI: &[u8] = include_bytes!("../fonts/NotoColorEmoji.ttf");
+/// The emoji font's family name inside its file.
+pub const EMOJI_FAMILY: &str = "Noto Color Emoji";
 /// Other built-in fonts, available by family name.
 const EXTRA: [&[u8]; 5] = [
     include_bytes!("../fonts/SpaceGrotesk.ttf"),
@@ -69,23 +85,36 @@ pub fn system() -> FontSystem {
     FontSystem::new_with_locale_and_db_and_fallback(locale, db, Fallbacks)
 }
 
-/// The platform's font fallback, but never to the HTML fonts. They cover only
+/// The platform's font fallback, but with our emoji font for a Mac's own, last (so
+/// a symbol is found in a text font if one has it) and after Inter (it has digits
+/// and a space: text in a family that's missing took those from it), and never to
+/// the HTML fonts. They cover only
 /// what Inter covers (Latin, Greek and Cyrillic), so they're never the font a
 /// missing character is found in; and when no font has it (Arabic or CJK with
 /// only the built-in fonts), cosmic-text's last resort shapes the text with
 /// every face in turn, which 22 more faces made 3 ms slower per page (#802).
 struct Fallbacks;
 
+/// A Mac's emoji font.
+const MAC_EMOJI: &str = "Apple Color Emoji";
+
 impl cosmic_text::Fallback for Fallbacks {
     fn common_fallback(&self) -> &[&'static str] {
-        cosmic_text::PlatformFallback.common_fallback()
+        static COMMON: OnceLock<Vec<&'static str>> = OnceLock::new();
+        COMMON.get_or_init(|| {
+            let platform = cosmic_text::PlatformFallback.common_fallback().iter().copied();
+            platform
+                .filter(|f| ![MAC_EMOJI, EMOJI_FAMILY].contains(f))
+                .chain([UI_FAMILY, EMOJI_FAMILY])
+                .collect()
+        })
     }
 
     fn forbidden_fallback(&self) -> &[&'static str] {
         static FORBIDDEN: OnceLock<Vec<&'static str>> = OnceLock::new();
         FORBIDDEN.get_or_init(|| {
             let platform = cosmic_text::PlatformFallback.forbidden_fallback().iter().copied();
-            platform.chain(HTML_FAMILIES).collect()
+            platform.chain(HTML_FAMILIES).chain([MAC_EMOJI]).collect()
         })
     }
 
@@ -100,11 +129,15 @@ pub fn has_family(db: &Database, family: &str) -> bool {
 }
 
 /// The families installed, by name and in order, to choose one from: not the
-/// icon font, nor a Mac's hidden ones (`.SF NS`).
+/// icon or emoji fonts, nor a Mac's hidden ones (`.SF NS`).
 pub fn installed(db: &Database) -> Vec<String> {
     let names: std::collections::BTreeSet<&String> =
         db.faces().filter_map(|f| f.families.first().map(|(name, _)| name)).collect();
-    names.into_iter().filter(|n| *n != ICON_FAMILY && !n.starts_with('.')).cloned().collect()
+    names
+        .into_iter()
+        .filter(|n| ![ICON_FAMILY, EMOJI_FAMILY].contains(&n.as_str()) && !n.starts_with('.'))
+        .cloned()
+        .collect()
 }
 
 /// The first of `families` that's installed (a generic name always is), or
@@ -173,10 +206,10 @@ pub fn ui_only() -> FontSystem {
 
 /// Load the built-in fonts into `db`: Inter as what `Family::SansSerif`
 /// resolves to, Space Mono as `Family::Monospace`, the icon font, Space Grotesk,
-/// and the HTML fonts.
+/// the emoji font and the HTML fonts.
 pub fn add_ui_font(db: &mut Database) {
-    // Borrowed static slices, so the fonts (about 10 MB in all) aren't copied.
-    for font in [INTER, LUCIDE].into_iter().chain(EXTRA).chain(HTML) {
+    // Borrowed static slices, so the fonts (about 21 MB in all) aren't copied.
+    for font in [INTER, LUCIDE, EMOJI].into_iter().chain(EXTRA).chain(HTML) {
         db.load_font_source(Source::Binary(Arc::new(font)));
     }
     db.set_sans_serif_family(UI_FAMILY);

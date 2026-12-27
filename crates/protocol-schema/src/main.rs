@@ -381,6 +381,7 @@ fn document() -> Value {
 
     let constant = |value: Value, description: &str| json!({"value": value, "description": description});
     let constants = json!({
+        "PROTOCOL_VERSION": constant(protocol::VERSION.into(), "The version of the bus protocols these types are: it goes up with any change an older client would trip on. An app's is packed with it, and the broker refuses the app's requests to a service that no longer serves that version (`too_old`)."),
         "BROKER": constant(bus::BROKER.into(), "The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which session hands it connections for services and apps."),
         "TAP_TOPIC": constant(bus::TAP_TOPIC.into(), "The broker's trace of every message; only trusted connections may subscribe."),
         "TAP_BODY_BYTES": constant(broker::TAP_BODY_BYTES.into(), "How much of each message's body (as JSON) a `tap_app` part carries."),

@@ -1819,6 +1819,7 @@ dependencies = [
  "simplehtml 0.1.0 (git+https://github.com/IdealOS/simplehtml?rev=285c3546b4e85932e8eabb1efb03b1f0feb5c51a)",
  "simplehtml-fonts",
  "unicode-script",
+ "unicode-segmentation",
 ]
 
 [[package]]
