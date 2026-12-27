@@ -105,7 +105,8 @@ impl JsEngine {
     /// Evaluate the app's modules and no more, saying how loading since `started` went.
     pub fn load_only(self, started: Instant) -> Result<LoadStats, String> {
         // A module's top level is evaluated by its evaluation's jobs.
-        while let Ok(true) = self.runtime.execute_pending_job() {}
+        // (They stop at the first that throws, which load_failure then finds.)
+        let _ = self.context.with(|ctx| ctx.drain_jobs());
         if let Some(failure) = self.context.with(|ctx| load_failure(&ctx)) {
             return Err(failure);
         }
@@ -119,18 +120,15 @@ impl JsEngine {
 impl Engine for JsEngine {
     /// Run the pending jobs (promise reactions).
     fn settle(&mut self) -> Result<(), Exit> {
-        loop {
-            match self.runtime.execute_pending_job() {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(e) => {
-                    let message = e.0.with(|ctx| {
-                        let caught = ctx.catch();
-                        describe(&ctx, caught)
-                    });
-                    log::error!("uncaught exception: {message}");
-                }
-            }
+        // The jobs stop at the first that throws; the ones after it still run.
+        while let Some(message) = self.context.with(|ctx| {
+            let thrown = ctx.drain_jobs().err()?;
+            Some(match thrown.into_value(&ctx) {
+                Ok(caught) => describe(&ctx, caught),
+                Err(e) => e.to_string(),
+            })
+        }) {
+            log::error!("uncaught exception: {message}");
         }
         // A module whose top level threw (or rejected) failed to load.
         match self.context.with(|ctx| load_failure(&ctx)) {

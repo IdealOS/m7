@@ -17,7 +17,6 @@ all-features = true
 # upgraded: an entry that no longer matches anything is reported.
 ignore = [
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1's AVX-512 backend, which needs a nightly compiler and an x86 CPU with AVX-512; the fix is 5.1, with ed25519-dalek 3. Tracked in #1459" },
-    { id = "RUSTSEC-2026-0709", reason = "rquickjs-sys before 0.15 vendors a QuickJS with use-after-free bugs. Upgrade tracked in #1459" },
 ]
 # A yanked version still builds from the lock file; it's a reason to update, not to stop.
 yanked = "warn"
