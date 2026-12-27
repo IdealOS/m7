@@ -247,6 +247,15 @@ async fn uninstalling_an_app_leaves_things_as_they_were_before_it_was_installed(
     std::fs::write(other_dir.join("app.js"), "__idealos.exit(0); // other").unwrap();
     install::install(&tool, &other, &other_dir.join("app.js")).await.unwrap();
     install::grant(&tool, &other).await.unwrap();
+    // An app that came with the system stays: the next start would bring it back.
+    let builtin =
+        install::Manifest { id: "org.example.builtin".into(), name: "Built In".into(), ..other.clone() };
+    install::install_from_system(&tool, &builtin, &other_dir.join("app.js")).await.unwrap();
+    // Installing it by hand, as a developer does, doesn't make it removable.
+    assert!(!install::install(&tool, &builtin, &other_dir.join("app.js")).await.unwrap().changed);
+    let refused = install::uninstall(&tool, "org.example.builtin", false).await.unwrap_err();
+    assert!(matches!(&refused, bus_client::CallError::Bus(e) if e.code == install::SYSTEM_APP), "{refused}");
+    assert!(refused.to_string().contains("Built In came with the system"), "{refused}");
     let before = census(&tool).await;
 
     // Install an app with code, an asset, grants, and an edit to its style sheet.

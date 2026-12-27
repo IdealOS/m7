@@ -196,6 +196,26 @@ pub struct Installed {
 
 /// Install the code at `bundle` (see [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
+    install_as(bus, manifest, bundle, false).await
+}
+
+/// [`install`], for an app that comes with the system (`app-host --install` at
+/// every start): its document says so (`system`), and it can't be uninstalled,
+/// since the next start would install it again.
+pub async fn install_from_system(
+    bus: &Client,
+    manifest: &Manifest,
+    bundle: &Path,
+) -> Result<Installed, CallError> {
+    install_as(bus, manifest, bundle, true).await
+}
+
+async fn install_as(
+    bus: &Client,
+    manifest: &Manifest,
+    bundle: &Path,
+    system: bool,
+) -> Result<Installed, CallError> {
     let mut style = None;
     let entry = match bundle.file_name().and_then(|n| n.to_str()) {
         Some(SOURCES_FILE) => {
@@ -250,12 +270,20 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     if let Some(css) = style {
         data["style"] = json!(css);
     }
+    // Only the system's own apps have the field.
+    if system {
+        data["system"] = json!(true);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);
     }
     match find(bus, &manifest.id).await? {
         Some(doc) => {
+            // Installed by hand, the system's own app is still the system's own.
+            if let Some(system) = doc.data.get("system").filter(|_| !system) {
+                data["system"] = system.clone();
+            }
             let changed = doc.data.iter().any(|(k, v)| data.get(k) != Some(v))
                 || data.as_object().is_some_and(|d| d.keys().any(|k| !doc.data.contains_key(k)));
             if changed {
@@ -358,6 +386,9 @@ pub async fn grant(bus: &Client, manifest: &Manifest) -> Result<Vec<Grant>, Call
     Ok(made.grants)
 }
 
+/// The error code of [`uninstall`] for an app that came with the system.
+pub const SYSTEM_APP: &str = "system_app";
+
 /// What uninstalling an app takes away, or would.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Uninstalled {
@@ -377,7 +408,8 @@ pub struct Uninstalled {
 /// to its style sheet. With `dry_run` nothing changes, and the answer is what
 /// would go.
 ///
-/// The documents the app worked on stay: a `Note` belongs to the person, not to
+/// An app that came with the system is refused ([`SYSTEM_APP`]). The documents
+/// the app worked on stay: a `Note` belongs to the person, not to
 /// the app that shows it, and another app may open it. The app must be stopped
 /// first ([`stop`]); one still running keeps running, with nothing it may do.
 ///
@@ -386,6 +418,11 @@ pub struct Uninstalled {
 pub async fn uninstall(bus: &Client, id: &str, dry_run: bool) -> Result<Uninstalled, CallError> {
     let app = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
     let name = app.data.get("name").and_then(Value::as_str).unwrap_or(id).to_owned();
+    if app.data.get("system").and_then(Value::as_bool) == Some(true) {
+        let why =
+            format!("{name} came with the system, which would install it again the next time it starts");
+        return Err(CallError::Bus(protocol::BusError { code: SYSTEM_APP.into(), message: why }));
+    }
     let sheets = bus
         .request(
             db::SERVICE,
