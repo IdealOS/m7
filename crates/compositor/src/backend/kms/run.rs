@@ -457,6 +457,60 @@ impl FrameState {
         self.next_hud = now + Duration::from_secs(1);
     }
 
+    /// Read what the input devices have (`arrived`: they have something new;
+    /// otherwise a held key is due to repeat), and hand each event to the
+    /// desktop: the frame loop's input stage.
+    fn read_input(&mut self, arrived: bool) -> Result<(), Box<dyn std::error::Error>> {
+        // An app may have opened or closed a window since the last input.
+        if self.desktop.key_window() != self.key_window {
+            self.key_window = self.desktop.key_window();
+            self.reader.with(Devices::stop_repeat);
+        }
+        if arrived {
+            self.reader.take(&mut self.inputs)?;
+            if let Some(connected) = self.reader.with(Devices::take_connected).flatten() {
+                let outs = self.desktop.set_devices(connected);
+                if let Some(b) = &self.bridge {
+                    b.send(outs);
+                }
+                self.reader.with(|d| d.set_pads(self.desktop.pads()));
+            }
+        }
+        self.reader.with(|d| d.repeat(Instant::now(), &mut self.inputs));
+        self.input_at = Instant::now();
+        self.desktop.seat.coalesce(&mut self.inputs);
+        crate::input::merge_scrolls(&mut self.inputs);
+        if self.inputs.iter().any(|i| matches!(i, crate::input::Input::Scroll { .. })) {
+            self.wheel.turned(self.input_at);
+        }
+        for input in self.inputs.drain(..) {
+            let took = Instant::now();
+            let (effect, outs) = self.desktop.input(input);
+            slow("input", took);
+            if let Some(b) = &self.bridge {
+                b.send(outs);
+            }
+            self.follow.input(effect.cursor_moved, self.desktop.holding().is_some());
+            follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
+            report(&effect, &self.desktop.scene);
+        }
+        let holding = self.desktop.holding().is_some();
+        self.reader.hand_over(self.desktop.seat.cursor(), !self.follow.waits(holding));
+        self.reader.handled(holding);
+        // A key opening, closing or raising a window, or a click on another,
+        // ends the repeats: they'd go where the key wasn't pressed.
+        let window = self.desktop.key_window();
+        if window != self.key_window {
+            self.key_window = window;
+            self.reader.with(Devices::stop_repeat);
+        }
+        // Nor does a key repeat that's held for an action.
+        if self.reader.with(|d| d.repeating()).flatten().is_some_and(|key| self.desktop.holds(key)) {
+            self.reader.with(Devices::stop_repeat);
+        }
+        Ok(())
+    }
+
     /// Draw frames and handle input and calls until a signal says to stop.
     fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let (w, h) = self.size;
@@ -1092,53 +1146,7 @@ impl FrameState {
             let repeat_due =
                 self.reader.with(|d| d.next_repeat()).flatten().is_some_and(|at| at <= Instant::now());
             if ready.input || repeat_due {
-                // An app may have opened or closed a window since the last input.
-                if self.desktop.key_window() != self.key_window {
-                    self.key_window = self.desktop.key_window();
-                    self.reader.with(Devices::stop_repeat);
-                }
-                if ready.input {
-                    self.reader.take(&mut self.inputs)?;
-                    if let Some(connected) = self.reader.with(Devices::take_connected).flatten() {
-                        let outs = self.desktop.set_devices(connected);
-                        if let Some(b) = &self.bridge {
-                            b.send(outs);
-                        }
-                        self.reader.with(|d| d.set_pads(self.desktop.pads()));
-                    }
-                }
-                self.reader.with(|d| d.repeat(Instant::now(), &mut self.inputs));
-                self.input_at = Instant::now();
-                self.desktop.seat.coalesce(&mut self.inputs);
-                crate::input::merge_scrolls(&mut self.inputs);
-                if self.inputs.iter().any(|i| matches!(i, crate::input::Input::Scroll { .. })) {
-                    self.wheel.turned(self.input_at);
-                }
-                for input in self.inputs.drain(..) {
-                    let took = Instant::now();
-                    let (effect, outs) = self.desktop.input(input);
-                    slow("input", took);
-                    if let Some(b) = &self.bridge {
-                        b.send(outs);
-                    }
-                    self.follow.input(effect.cursor_moved, self.desktop.holding().is_some());
-                    follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
-                    report(&effect, &self.desktop.scene);
-                }
-                let holding = self.desktop.holding().is_some();
-                self.reader.hand_over(self.desktop.seat.cursor(), !self.follow.waits(holding));
-                self.reader.handled(holding);
-                // A key opening, closing or raising a window, or a click on another,
-                // ends the repeats: they'd go where the key wasn't pressed.
-                let window = self.desktop.key_window();
-                if window != self.key_window {
-                    self.key_window = window;
-                    self.reader.with(Devices::stop_repeat);
-                }
-                // Nor does a key repeat that's held for an action.
-                if self.reader.with(|d| d.repeating()).flatten().is_some_and(|key| self.desktop.holds(key)) {
-                    self.reader.with(Devices::stop_repeat);
-                }
+                self.read_input(ready.input)?;
             }
             if ready.wake {
                 let mut sink = [0u8; 256];
