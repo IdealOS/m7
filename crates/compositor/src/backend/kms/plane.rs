@@ -13,7 +13,9 @@
 
 use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use drm::Device as _;
 use drm::buffer::{DrmFourcc, DrmModifier, Handle as GemHandle, PlanarBuffer};
@@ -281,6 +283,50 @@ impl PrimaryPlane {
 /// The flags of a commit that flips: the call returns at once, and the page-flip
 /// event says when it's on screen.
 pub const FLIP: AtomicCommitFlags = AtomicCommitFlags::NONBLOCK.union(AtomicCommitFlags::PAGE_FLIP_EVENT);
+
+/// How long [`flip`] keeps trying while the kernel is busy with the last commit.
+const BUSY_LIMIT: Duration = Duration::from_millis(100);
+
+/// Commit `req` as a flip, once the last one's event has come (callers wait for that
+/// first, so a flip that's merely pending never gets here).
+///
+/// The kernel can still be busy with the last commit then (`EBUSY`). It tracks a plane
+/// that was off and stayed off apart from the CRTC's flip, and calls that done only when
+/// the driver has finished the commit: before the flip on vc4, but after its event on
+/// i915. That's over in moments, so try again rather than fail the frame.
+pub fn flip(card: &Card, req: &AtomicModeReq) -> std::io::Result<()> {
+    let started = Instant::now();
+    let mut tries = 0;
+    let result = while_busy(BUSY_LIMIT, || {
+        tries += 1;
+        card.atomic_commit(FLIP, req.clone())
+    });
+    if tries > 1 {
+        // Often enough to see, without a line a frame: the 1st, 2nd, 4th, 8th time...
+        let times = BUSY_FLIPS.fetch_add(1, Ordering::Relaxed) + 1;
+        if times.is_power_of_two() || result.is_err() {
+            let ms = started.elapsed().as_secs_f64() * 1e3;
+            log::info!("kms: the kernel was busy with the last commit for {ms:.1} ms ({times} times so far)");
+        }
+    }
+    result
+}
+
+/// How many flips the kernel was too busy for at first.
+static BUSY_FLIPS: AtomicU64 = AtomicU64::new(0);
+
+/// Call `commit` again for as long as it says `EBUSY`, for up to `limit`.
+fn while_busy(limit: Duration, mut commit: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let started = Instant::now();
+    loop {
+        match commit() {
+            Err(e) if e.raw_os_error() == Some(libc::EBUSY) && started.elapsed() < limit => {
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            result => return result,
+        }
+    }
+}
 
 /// The video plane's properties.
 struct VideoProps {
@@ -647,5 +693,44 @@ impl PlanarBuffer for Nv12 {
     }
     fn offsets(&self) -> [u32; 4] {
         [self.offsets[0], self.offsets[1], 0, 0]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failing(code: i32) -> std::io::Result<()> {
+        Err(std::io::Error::from_raw_os_error(code))
+    }
+
+    #[test]
+    fn a_flip_waits_out_a_busy_kernel() {
+        let mut calls = 0;
+        let result = while_busy(Duration::from_secs(10), || {
+            calls += 1;
+            if calls < 4 { failing(libc::EBUSY) } else { Ok(()) }
+        });
+        assert!(result.is_ok());
+        assert_eq!(calls, 4);
+    }
+
+    #[test]
+    fn a_kernel_that_stays_busy_is_an_error() {
+        let started = Instant::now();
+        let result = while_busy(Duration::from_millis(5), || failing(libc::EBUSY));
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EBUSY));
+        assert!(started.elapsed() >= Duration::from_millis(5));
+    }
+
+    #[test]
+    fn other_errors_are_not_retried() {
+        let mut calls = 0;
+        let result = while_busy(Duration::from_secs(10), || {
+            calls += 1;
+            failing(libc::EINVAL)
+        });
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EINVAL));
+        assert_eq!(calls, 1);
     }
 }

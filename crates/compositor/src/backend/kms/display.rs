@@ -970,7 +970,7 @@ impl Display {
             if let Some(c) = &atomic.canvas {
                 c.add(&mut req, canvas);
             }
-            let result = self.card.atomic_commit(plane::FLIP, req);
+            let result = plane::flip(&self.card, &req);
             if let Err(e) = &result
                 && (video.is_some() || window.is_some() || canvas.is_some() || frame_on)
             {
@@ -1010,7 +1010,7 @@ impl Display {
                 if let Some(c) = &atomic.canvas {
                     c.add(&mut req, None);
                 }
-                self.card.atomic_commit(plane::FLIP, req).map_err(|e| format!("atomic flip: {e}"))?;
+                plane::flip(&self.card, &req).map_err(|e| format!("atomic flip: {e}"))?;
             } else {
                 result.map_err(|e| format!("atomic flip: {e}"))?;
             }
@@ -1303,7 +1303,7 @@ impl Display {
         self.wait_for_flip()?;
         let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return Ok(false) };
         let req = v.request(&self.card, video, scale)?;
-        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+        if let Err(e) = plane::flip(&self.card, &req) {
             let Some(p) = video else { return Err(format!("take video off its plane: {e}")) };
             // Drawn on the GPU from the next frame.
             log::warn!("kms: putting video on its plane failed ({e}); drawing it on the GPU instead");
@@ -1427,7 +1427,7 @@ impl Display {
         let Some((bg, size)) = f.newer(target) else { return Ok(false) };
         let mut req = drm::control::atomic::AtomicModeReq::new();
         primary.show_sized(&mut req, bg, size, mode);
-        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+        if let Err(e) = plane::flip(&self.card, &req) {
             // Still showing the last one; the next frame draws the background.
             f.refuse(&format!("{e}"));
             return Ok(false);
@@ -1557,7 +1557,7 @@ impl Display {
         if background && let Some((bg, size)) = atomic.frame.as_ref().and_then(|f| f.background()) {
             primary.show_sized(&mut req, bg, size, mode);
         }
-        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+        if let Err(e) = plane::flip(&self.card, &req) {
             if background && let Some(f) = &mut atomic.frame {
                 f.refuse(&format!("{e}"));
             }
