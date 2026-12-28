@@ -493,14 +493,21 @@ impl Output {
                     // stream starts. A device that's gone is the service's to deal
                     // with (others that end the stream, it notices by the mixer no
                     // longer being asked for frames: see `Watchdog`).
+                    // A device that goes (a headset dropping) fails every wake-up
+                    // until the stream is closed: thousands of the same line a
+                    // second, which once pushed everything else out of the log.
                     let err = |failed: Arc<AtomicBool>| {
-                        move |e: cpal::Error| match e.kind() {
-                            cpal::ErrorKind::Xrun => log::debug!("audiod: sound output: {e}"),
-                            cpal::ErrorKind::DeviceNotAvailable => {
-                                log::warn!("audiod: sound output: {e}");
+                        let mut said = Repeats::default();
+                        move |e: cpal::Error| {
+                            let gone = matches!(e.kind(), cpal::ErrorKind::DeviceNotAvailable);
+                            if gone {
                                 failed.store(true, Ordering::Relaxed);
                             }
-                            _ => log::warn!("audiod: sound output: {e}"),
+                            if matches!(e.kind(), cpal::ErrorKind::Xrun) {
+                                log::debug!("audiod: sound output: {e}");
+                            } else if let Some(more) = said.say(&e.to_string(), Instant::now()) {
+                                log::warn!("audiod: sound output: {e}{more}");
+                            }
                         }
                     };
                     let open = |buffer_size: cpal::BufferSize| {
@@ -783,9 +790,55 @@ fn converting<T: Copy + Default>(
     }
 }
 
+/// Keeps a repeated message from filling the log: the first is said, then the
+/// same one at most once a [`Repeats::EVERY`], with how many went unsaid.
+#[derive(Default)]
+struct Repeats {
+    last: Option<(String, Instant)>,
+    unsaid: u32,
+}
+
+impl Repeats {
+    const EVERY: Duration = Duration::from_secs(5);
+
+    /// Whether to say `message` now, and what to add to it: nothing, or how
+    /// many times it came since it was last said.
+    fn say(&mut self, message: &str, now: Instant) -> Option<String> {
+        if let Some((last, at)) = &self.last
+            && last == message
+            && now.saturating_duration_since(*at) < Self::EVERY
+        {
+            self.unsaid += 1;
+            return None;
+        }
+        let more = match std::mem::take(&mut self.unsaid) {
+            0 => String::new(),
+            n => format!(" ({n} more like the last)"),
+        };
+        self.last = Some((message.to_owned(), now));
+        Some(more)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_repeated_thousands_of_times_is_said_twice() {
+        let (mut said, start) = (Repeats::default(), Instant::now());
+        let gone = "failed with error 'Unknown errno (-19)'";
+        assert_eq!(said.say(gone, start), Some(String::new()));
+        // A headset dropping: 8,591 of these in a second, once.
+        for i in 1..=8591 {
+            assert_eq!(said.say(gone, start + Duration::from_micros(i * 100)), None);
+        }
+        let later = start + Repeats::EVERY;
+        assert_eq!(said.say(gone, later), Some(" (8591 more like the last)".into()));
+        // Another message is said at once, and starts the count again.
+        assert_eq!(said.say("something else", later), Some(String::new()));
+        assert_eq!(said.say(gone, later), Some(String::new()));
+    }
 
     fn dev(id: &str, name: &str) -> OutputDevice {
         OutputDevice { id: id.into(), name: name.into(), kind: OutputKind::Other }
