@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -51,6 +51,14 @@ test("session.conf runs the broker, permd before dbd, chatd-dummy, pdfd, printd,
   assert.deepEqual(at("model"), ["/r/target/debug/modeld"]);
   assert.deepEqual(at("import"), ["/r/target/debug/importd", "--mounts", "/r/target/hosted/import"], "network shares, no folders");
   assert.deepEqual(at("dev"), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
+});
+
+test("run-hosted builds every program session.conf runs, so a fresh clone has them all", () => {
+  const script = readFileSync(new URL("./run-hosted", import.meta.url), "utf8");
+  const built = new Set([...script.matchAll(/-p ([\w-]+)/g)].map((m) => m[1]));
+  const run = [...sessionConf("/r", "/r/target/hosted", "/n/node").matchAll(/\/r\/target\/debug\/([\w-]+)/g)].map((m) => m[1]);
+  assert.ok(run.length > 20, "found the programs");
+  assert.deepEqual(run.filter((name) => !built.has(name)), [], "in session.conf but not built");
 });
 
 test("with browser-host, session.conf runs the web service, which the Web app needs", () => {
