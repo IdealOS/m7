@@ -84,6 +84,8 @@ Done when: the chat app, unchanged, shows live conversations from the test accou
 
 Done when: it runs on the Pi within a memory budget you agree on first.
 
+Done on 2026-12-28, within 100 MB at rest and 200 MB while syncing: the numbers are in [chat-service.md](chat-service.md#on-the-pi-4).
+
 ### Phase 4: own homeserver and bridges
 
 1. Deploy a homeserver on a small VPS: Synapse (the most compatible with bridges) or Conduit/Tuwunel (lighter). Domain, TLS and backups.
