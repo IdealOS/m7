@@ -66,6 +66,9 @@ pub const SNIPPET_CHARS: usize = 200;
 /// | `watch`    | none                | streamed [`ChatStatus`]es: now, then each change |
 /// | `sign_in`  | [`SignInParams`]    | [`ChatStatus`]: signed in, and a sync started (`refused`, `unavailable`, `needs_password`); streamed, [`SignInEvent`]s on the way |
 /// | `sign_out` | [`AccountParams`]   | null: the sign-in is forgotten (`not_found` if there's no such account) |
+/// | `verify`   | [`AccountParams`]   | streamed [`VerifyEvent`]s until this device is verified from another of the user's (`refused`, `unavailable`, `not_found`) |
+/// | `verify_answer` | [`VerifyAnswerParams`] | null: the other device was told (`not_found` if nothing is being compared) |
+/// | `recover`  | [`RecoverParams`]   | null: this device is verified (`refused`: a wrong key) |
 /// | `sync`     | none                | null: a sync has started (`not_signed_in`) |
 /// | `presence` | none                | streamed [`PresenceEvent`]s, as they happen (none ends it) |
 /// | `typing`   | [`TypingParams`]    | null: the network was told (`not_found`, `not_signed_in`) |
@@ -74,6 +77,9 @@ pub mod method {
     pub const WATCH: &str = "watch";
     pub const SIGN_IN: &str = "sign_in";
     pub const SIGN_OUT: &str = "sign_out";
+    pub const VERIFY: &str = "verify";
+    pub const VERIFY_ANSWER: &str = "verify_answer";
+    pub const RECOVER: &str = "recover";
     pub const SYNC: &str = "sync";
     pub const PRESENCE: &str = "presence";
     pub const TYPING: &str = "typing";
@@ -124,6 +130,10 @@ pub struct AccountStatus {
     /// When the last sync finished, in milliseconds since the Unix epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sync: Option<i64>,
+    /// Whether the user has shown that this device is theirs, on a network with encrypted
+    /// conversations. Without it, older messages in those may not be readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
 }
 
 /// How an account is added to a service, and signed in to again: what Settings asks for.
@@ -193,6 +203,53 @@ pub enum SignInEvent {
 #[cfg_attr(feature = "schema", schemars(rename = "ChatAccountParams"))]
 pub struct AccountParams {
     pub account: String,
+}
+
+/// One of the emoji two devices show, to see that they're talking to each other.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatVerifyEmoji"))]
+pub struct VerifyEmoji {
+    pub symbol: String,
+    /// What it's called, in English.
+    pub name: String,
+}
+
+/// One part of a streamed `verify`. Until the first, the user is to accept on another of
+/// their devices. The stream ends once both have said the emoji are the same; dropping it
+/// gives up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatVerifyEvent"))]
+#[serde(rename_all = "snake_case")]
+pub enum VerifyEvent {
+    /// The other device shows emoji too: are they these, in this order? See `verify_answer`.
+    Compare { emoji: Vec<VerifyEmoji> },
+}
+
+/// Params of `verify_answer`: whether both devices show the same emoji.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatVerifyAnswerParams"))]
+pub struct VerifyAnswerParams {
+    pub account: String,
+    pub same: bool,
+}
+
+/// Params of `recover`: the account's recovery key, or its passphrase. It's used once and
+/// never kept.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "ChatRecoverParams"))]
+pub struct RecoverParams {
+    pub account: String,
+    pub key: String,
+}
+
+impl std::fmt::Debug for RecoverParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("RecoverParams").field("account", &self.account).finish_non_exhaustive()
+    }
 }
 
 /// Params of `typing`: the user is typing in a conversation (its document's
@@ -274,6 +331,8 @@ mod tests {
     #[test]
     fn a_password_stays_out_of_logs() {
         let p = SignInParams { server: None, user: "josh".into(), password: Some("hunter2".into()) };
+        assert!(!format!("{p:?}").contains("hunter2"));
+        let p = RecoverParams { account: "a".into(), key: "hunter2".into() };
         assert!(!format!("{p:?}").contains("hunter2"));
     }
 }

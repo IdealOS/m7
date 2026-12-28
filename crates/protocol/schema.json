@@ -1714,12 +1714,35 @@
         "user": {
           "description": "The account's own id on its network.",
           "type": "string"
+        },
+        "verified": {
+          "description": "Whether the user has shown that this device is theirs, on a network with encrypted\nconversations. Without it, older messages in those may not be readable.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "required": [
         "account",
         "user",
         "state"
+      ],
+      "type": "object"
+    },
+    "ChatRecoverParams": {
+      "description": "Params of `recover`: the account's recovery key, or its passphrase. It's used once and\nnever kept.",
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "key"
       ],
       "type": "object"
     },
@@ -1845,6 +1868,68 @@
         "accounts"
       ],
       "type": "object"
+    },
+    "ChatVerifyAnswerParams": {
+      "description": "Params of `verify_answer`: whether both devices show the same emoji.",
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "same": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "same"
+      ],
+      "type": "object"
+    },
+    "ChatVerifyEmoji": {
+      "description": "One of the emoji two devices show, to see that they're talking to each other.",
+      "properties": {
+        "name": {
+          "description": "What it's called, in English.",
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ChatVerifyEvent": {
+      "description": "One part of a streamed `verify`. Until the first, the user is to accept on another of\ntheir devices. The stream ends once both have said the emoji are the same; dropping it\ngives up.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The other device shows emoji too: are they these, in this order? See `verify_answer`.",
+          "properties": {
+            "compare": {
+              "properties": {
+                "emoji": {
+                  "items": {
+                    "$ref": "#/$defs/ChatVerifyEmoji"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "emoji"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "compare"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "CheckStyleParams": {
       "description": "Params of `check_style`: a style sheet to check, as the compositor parses them.",

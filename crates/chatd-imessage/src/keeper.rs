@@ -143,6 +143,7 @@ impl Keeper {
             state: State::Idle,
             message: None,
             last_sync: Some(int_of(&d, "lastSync")).filter(|t| *t > 0),
+            verified: None,
             account: d.id,
         });
         Ok(ChatStatus { service: KIND.into(), sign_in: SignInWith::Companion, accounts: accounts.collect() })

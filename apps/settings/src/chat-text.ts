@@ -73,6 +73,18 @@ export function signInFailed(code: string, message: string): string {
   return message;
 }
 
+/** What a failed verification says. */
+export function verifyFailed(code: string, message: string): string {
+  if (code === "no_such_service" || code === "service_gone") return "That chat service isn't running.";
+  if (code === "not_found") return "This account isn't signed in any more.";
+  return message;
+}
+
+/** Whether `account` still has to show that this device is its user's. */
+export function unverified(status: ChatStatus | undefined, account: string): boolean {
+  return status?.accounts.find((a) => a.account === account)?.verified === false;
+}
+
 /** Whether `service` is one to add accounts to here. */
 export function canAdd(status: ChatStatus | undefined): boolean {
   return status !== undefined && status.sign_in !== "companion";

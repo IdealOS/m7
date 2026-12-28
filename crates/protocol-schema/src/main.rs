@@ -232,6 +232,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::chat::SignInParams>();
     g.subschema_for::<protocol::chat::SignInEvent>();
     g.subschema_for::<protocol::chat::AccountParams>();
+    g.subschema_for::<protocol::chat::VerifyEvent>();
+    g.subschema_for::<protocol::chat::VerifyAnswerParams>();
+    g.subschema_for::<protocol::chat::RecoverParams>();
     g.subschema_for::<protocol::chat::TypingParams>();
     g.subschema_for::<protocol::chat::PresenceEvent>();
     g.subschema_for::<protocol::speech::VoicesResult>();

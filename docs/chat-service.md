@@ -80,13 +80,16 @@ Several chat services run at once, one for each network. Each claims a name of i
 
 | method | params | result |
 |---|---|---|
-| `status` | none | `ChatStatus`: the service kind, how its accounts are signed in to (`sign_in`: `companion`, `user` or `server`), and each account's id, user, state (`signed_out`, `syncing`, `idle`, `error`), message and last sync |
+| `status` | none | `ChatStatus`: the service kind, how its accounts are signed in to (`sign_in`: `companion`, `user` or `server`), and each account's id, user, state (`signed_out`, `syncing`, `idle`, `error`), message, last sync, and whether the device is `verified` (none where that means nothing) |
 | `watch` | none, streamed | `ChatStatus` now, then each change |
 | `sign_in` | `{server?, user?, password?}` | `ChatStatus` (`refused`, `unavailable`, `needs_password`). What each service needs differs, as its status says; the dummy takes anyone. Streamed, it can say `{"approve": {url, code}}` on the way: the user opens the page in a browser, on any computer, and approves this device there. Dropping the stream gives up. |
 | `sign_out` | `{account}` | null; the sign-in is forgotten, the documents stay (`not_found`) |
 | `sync` | none | null: a sync has started (`not_signed_in`) |
 | `presence` | none, streamed | `{"presence": {user, state, last_active?}}` for each person now, then `presence` and `{"typing": {conversation, users}}` parts as they happen |
 | `typing` | `{conversation, typing}` | null: tells the network the user is typing, or stopped. Say it again every few seconds while typing goes on (`not_found`, `not_signed_in`) |
+| `verify` | `{account}`, streamed | `{"compare": {emoji: [{symbol, name}]}}` once another of the user's devices has accepted, then the end when both sides agree (`refused` when they don't, or the other device says no; `not_found`). Giving up the request cancels it |
+| `verify_answer` | `{account, same}` | null: whether the emoji `verify` showed are the ones on the other device (`not_found` when none are being compared) |
+| `recover` | `{account, key}` | null: the device is verified with the account's recovery key, which isn't kept (`refused` for a wrong one, `not_found`) |
 
 Error codes beside the bus's own: `not_signed_in`, `not_found`, `refused`, `unavailable`, `needs_password` (the server takes only a user name and a password: ask for them, and sign in again).
 
@@ -121,7 +124,7 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - **Rooms.** Each room the user has joined is a conversation: `direct` for a chat with one person, else `group`. Spaces only give their name to the rooms in them. Invitations aren't shown. A room the user leaves is erased.
 - **Messages.** A new conversation starts with its newest 50 messages, and at most about 500 are kept. After time away, the service goes back to the newest message it has, so nothing in between is missing (up to those 500). People joining and leaving are `system` messages, and don't count as unread. Attachments come as names and sizes only.
 - **How it follows the network.** News of a room only marks it. `Engine::refresh` then reads how the whole room stands, with edits, reactions and deletions folded in, and writes what differs. Lost or repeated news does no harm.
-- **Encryption.** Messages in encrypted rooms are read and sent. One this device has no key for says so, and changes when the key comes. The device can't be verified from another session yet, so it can't read what was written before it signed in, and other people's apps may warn about it.
+- **Encryption.** Messages in encrypted rooms are read and sent. One this device has no key for says so, and changes when the key comes. Until the device is verified it can't read what was written before it signed in, and other people's apps may warn about it. **Verify…** beside the account in Settings asks the user's other devices: one accepts, both show seven emoji, and the user says whether they're the same. Or the user types the account's recovery key, which is used once and not kept. Either way the service then gets the key backup's key, and older messages become readable.
 - **Typing** goes both ways. Who is around isn't known: the sync it uses doesn't say.
 
 `crates/chatd-matrix/tests` runs it against a pretend homeserver, over HTTP on this machine.

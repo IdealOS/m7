@@ -128,6 +128,22 @@ async fn sending_is_answered_and_status_followed() {
             let now: ChatStatus = serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
             assert_eq!(now.accounts[0].account, account.id);
             assert_eq!(now.accounts[0].state, State::Idle);
+            // Verifying the device: different emoji don't, the same ones do.
+            assert_eq!(now.accounts[0].verified, Some(false));
+            for same in [false, true] {
+                let mut asked =
+                    c.request_stream(SERVICE, "verify", json!({"account": account.id})).await.unwrap();
+                let shown = asked.next().await.unwrap().unwrap();
+                assert_eq!(shown["compare"]["emoji"].as_array().unwrap().len(), 7);
+                let answer = json!({"account": account.id, "same": same});
+                c.request(SERVICE, "verify_answer", answer).await.unwrap();
+                match asked.next().await {
+                    Some(Err(e)) => assert_eq!((same, e.code()), (false, code::REFUSED)),
+                    end => assert!(same && end.is_none()),
+                }
+            }
+            let now: ChatStatus = serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
+            assert_eq!(now.accounts[0].verified, Some(true));
             c.request(SERVICE, "sign_out", json!({"account": account.id})).await.unwrap();
             let out: ChatStatus = serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
             assert_eq!(out.accounts[0].state, State::SignedOut);

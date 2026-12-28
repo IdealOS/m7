@@ -31,6 +31,20 @@ struct World {
     signed_in: usize,
     /// Every change asked for: its method and path, and its body.
     asked: Vec<(String, Value)>,
+    /// My devices' keys, by device, and their one-time keys.
+    devices: HashMap<String, Value>,
+    one_time: HashMap<String, Vec<(String, Value)>>,
+    /// My own keys: `master_key` and so on.
+    own: HashMap<String, Value>,
+    /// How often any of those changed, and what each sync connection has heard of it.
+    changes: usize,
+    heard: HashMap<String, usize>,
+    /// What my devices sent each other: to which, and the event.
+    letters: Vec<(String, Value)>,
+    /// The key backup, and what's in it by room and session.
+    backup: Option<Value>,
+    backed_up: HashMap<(String, String), Value>,
+    account_data: HashMap<String, Value>,
     /// Questions about signing in get no answer.
     silent: bool,
     /// Sends of this text are refused.
@@ -64,6 +78,20 @@ impl Server {
         self.add(room, state("m.room.member", ADA, ADA, json!({"membership": "join", "displayname": "Ada"})));
         self.add(room, state("m.room.member", ME, ME, json!({"membership": "join", "displayname": "Me"})));
         self.add(room, state("m.room.name", "", ADA, json!({"name": name})));
+    }
+
+    /// Have a room encrypted from now on.
+    pub fn encrypt(&self, room: &str) {
+        let content = json!({"algorithm": "m.megolm.v1.aes-sha2"});
+        self.add(
+            room,
+            json!({"type": "m.room.encryption", "state_key": "", "sender": ADA, "content": content}),
+        );
+    }
+
+    /// How many messages' keys are backed up.
+    pub fn backed_up(&self) -> usize {
+        self.world.lock().unwrap().backed_up.len()
     }
 
     /// Ada says `content`; its event id.
@@ -139,7 +167,9 @@ impl Server {
             let (method, target) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
             let token = header("authorization").and_then(|a| a.strip_prefix("Bearer ").map(str::to_owned));
             let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let who = token.clone().unwrap_or_default();
             let (status, answer) = self.answer(method, target, token, body).await;
+            log::debug!("{who} {method} {target}: {status} {answer}");
             let answer = answer.to_string();
             let answer = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{answer}",
@@ -153,6 +183,9 @@ impl Server {
 
     async fn answer(&self, method: &str, target: &str, token: Option<String>, body: Value) -> (u16, Value) {
         let (path, args) = target.split_once('?').unwrap_or((target, ""));
+        // An id may have a slash of its own in it.
+        let parts: Vec<String> = path.split('/').map(unescape).collect();
+        let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
         let path = unescape(path);
         let error = |status: u16, code: &str| (status, json!({"errcode": code, "error": "Pretend."}));
         match (method, path.as_str()) {
@@ -186,10 +219,13 @@ impl Server {
             return error(401, "M_UNKNOWN_TOKEN");
         }
         if path.ends_with("simplified_msc3575/sync") {
-            return self.sync(args, token.unwrap_or_default(), body).await;
+            return self.sync(args, token.clone().unwrap_or_default(), body).await;
         }
-        let parts: Vec<&str> = path.split('/').collect();
-        if method != "GET" && !path.contains("/keys/") {
+        let device = token.unwrap_or_default().replace("token", "DEVICE");
+        if let Some(answer) = self.keys(method, &parts, &device, &body) {
+            return answer.map_or(error(404, "M_NOT_FOUND"), |a| (200, a));
+        }
+        if method != "GET" {
             self.world.lock().unwrap().asked.push((format!("{method} {path}"), body.clone()));
         }
         // /_matrix/client/v3/rooms/ROOM/WHAT/...
@@ -207,18 +243,117 @@ impl Server {
                     return found.map_or(error(404, "M_NOT_FOUND"), |(_, e)| (200, e.clone()));
                 }
                 ("GET", "relations") => return (200, json!({"chunk": self.related(parts[7])})),
+                ("GET", "state") if parts.len() > 7 => {
+                    let found = self.state(room, &[parts[7]]).pop();
+                    return found.map_or(error(404, "M_NOT_FOUND"), |e| (200, e["content"].clone()));
+                }
                 ("GET", "members") => return (200, json!({"chunk": self.state(room, &["m.room.member"])})),
                 _ => {}
             }
         }
         match (method, path.as_str()) {
-            ("POST", p) if p.ends_with("/keys/upload") => {
-                (200, json!({"one_time_key_counts": {"signed_curve25519": 50}}))
-            }
             ("GET", p) if p.contains("/profile/") => (200, json!({"displayname": "Me"})),
             ("GET", _) => error(404, "M_NOT_FOUND"),
             _ => (200, json!({})),
         }
+    }
+
+    /// Everything about encryption. None if it's about something else; an answer of
+    /// none is that there's no such thing.
+    fn keys(&self, method: &str, parts: &[&str], device: &str, body: &Value) -> Option<Option<Value>> {
+        let mut w = self.world.lock().unwrap();
+        let w = &mut *w;
+        let answer = match (method, parts.get(4..)?) {
+            ("POST", ["keys", "upload"]) => {
+                if body["device_keys"].is_object() {
+                    w.devices.insert(device.into(), body["device_keys"].clone());
+                    w.changes += 1;
+                }
+                let new = body["one_time_keys"].as_object().into_iter().flatten();
+                let kept = w.one_time.entry(device.into()).or_default();
+                kept.extend(new.map(|(id, k)| (id.clone(), k.clone())));
+                json!({"one_time_key_counts": {"signed_curve25519": kept.len()}})
+            }
+            ("POST", ["keys", "query"]) => {
+                let own = |k: &str| w.own.get(k).map_or(json!({}), |v| json!({ME: v}));
+                json!({
+                    "device_keys": {ME: w.devices, ADA: {}},
+                    "master_keys": own("master_key"),
+                    "self_signing_keys": own("self_signing_key"),
+                    "user_signing_keys": own("user_signing_key"),
+                })
+            }
+            ("POST", ["keys", "claim"]) => {
+                let mut found = serde_json::Map::new();
+                for device in body["one_time_keys"][ME].as_object().into_iter().flatten().map(|(d, _)| d) {
+                    if let Some((id, key)) = w.one_time.get_mut(device).and_then(Vec::pop) {
+                        found.insert(device.clone(), json!({id: key}));
+                    }
+                }
+                json!({"one_time_keys": {ME: found}})
+            }
+            ("POST", ["keys", "device_signing", "upload"]) => {
+                for (k, v) in body.as_object().into_iter().flatten().filter(|(_, v)| v.is_object()) {
+                    w.own.insert(k.clone(), v.clone());
+                }
+                w.changes += 1;
+                json!({})
+            }
+            ("POST", ["keys", "signatures", "upload"]) => {
+                for (id, signed) in body[ME].as_object().into_iter().flatten() {
+                    let is_it =
+                        |k: &Value| k["keys"].as_object().is_some_and(|k| k.values().any(|v| v == id));
+                    let kept = match w.devices.get_mut(id) {
+                        Some(d) => Some(d),
+                        None => w.own.values_mut().find(|k| is_it(k)),
+                    };
+                    let new = signed["signatures"][ME].as_object();
+                    if let (Some(kept), Some(new)) = (kept, new) {
+                        for (by, signature) in new {
+                            kept["signatures"][ME][by] = signature.clone();
+                        }
+                    }
+                }
+                w.changes += 1;
+                json!({"failures": {}})
+            }
+            ("PUT", ["sendToDevice", kind, _]) => {
+                let messages = body["messages"][ME].as_object().into_iter().flatten();
+                for (to, content) in messages {
+                    let to: Vec<String> =
+                        if to == "*" { w.devices.keys().cloned().collect() } else { vec![to.clone()] };
+                    let event = json!({"type": kind, "sender": ME, "content": content});
+                    w.letters.extend(to.into_iter().filter(|t| t != device).map(|t| (t, event.clone())));
+                }
+                json!({})
+            }
+            ("POST", ["room_keys", "version"]) => {
+                let mut backup = body.clone();
+                (backup["version"], backup["etag"], backup["count"]) = (json!("1"), json!("1"), json!(0));
+                w.backup = Some(backup);
+                json!({"version": "1"})
+            }
+            ("GET", ["room_keys", "version", ..]) => return Some(w.backup.clone()),
+            ("PUT", ["room_keys", "keys"]) => {
+                for (room, r) in body["rooms"].as_object().into_iter().flatten() {
+                    for (session, key) in r["sessions"].as_object().into_iter().flatten() {
+                        w.backed_up.insert((room.clone(), session.clone()), key.clone());
+                    }
+                }
+                json!({"etag": "1", "count": w.backed_up.len()})
+            }
+            ("GET", ["room_keys", "keys", room, session]) => {
+                return Some(w.backed_up.get(&((*room).into(), (*session).into())).cloned());
+            }
+            ("PUT", ["user", _, "account_data", kind]) => {
+                w.account_data.insert((*kind).into(), body.clone());
+                json!({})
+            }
+            ("GET", ["user", _, "account_data", kind]) => return Some(w.account_data.get(*kind).cloned()),
+            _ => return None,
+        };
+        self.news.notify_waiters();
+        Some(Some(answer))
     }
 
     fn send(&self, room: &str, what: &str, parts: &[&str], txn: &str, body: Value) -> (u16, Value) {
@@ -294,16 +429,42 @@ impl Server {
                 }
                 let had = if fresh { 0 } else { w.had.get(&conn).copied().unwrap_or(0) };
                 let now = w.events.len();
+                // The other connection: my devices' keys, and their letters.
+                let device = token.replace("token", "DEVICE");
+                let since = body["extensions"]["to_device"]["since"].as_str();
+                let since: usize = since.and_then(|s| s.parse().ok()).unwrap_or(0);
+                let letters: Vec<Value> = w
+                    .letters
+                    .iter()
+                    .skip(since)
+                    .filter(|(to, _)| *to == device)
+                    .map(|(_, e)| e.clone())
+                    .collect();
+                let heard = w.heard.get(&conn).copied().unwrap_or(0);
+                let for_keys = !wants_rooms && (!letters.is_empty() || w.changes > heard);
                 let late = tokio::time::Instant::now() >= deadline;
-                if (wants_rooms && now > had) || fresh || late {
-                    w.had.insert(conn, now);
+                if (wants_rooms && now > had) || for_keys || fresh || late {
+                    w.had.insert(conn.clone(), now);
                     let rooms = if wants_rooms { rooms(&w.events, had) } else { json!({}) };
                     let count = w.events.iter().map(|(r, _)| r).collect::<HashSet<_>>().len();
                     let lists: serde_json::Map<String, Value> = body["lists"]
                         .as_object()
                         .map(|l| l.keys().map(|k| (k.clone(), json!({"count": count}))).collect())
                         .unwrap_or_default();
-                    let keys = json!({"e2ee": {"device_one_time_keys_count": {"signed_curve25519": 50}}});
+                    let changed = if w.changes > heard { json!([ME]) } else { json!([]) };
+                    let left = w.one_time.get(&device).map_or(0, Vec::len);
+                    let keys = json!({
+                        "e2ee": {
+                            "device_lists": {"changed": changed, "left": []},
+                            "device_one_time_keys_count": {"signed_curve25519": left},
+                            "device_unused_fallback_key_types": ["signed_curve25519"],
+                        },
+                        "to_device": {"next_batch": w.letters.len().to_string(), "events": letters},
+                    });
+                    if !wants_rooms {
+                        let changes = w.changes;
+                        w.heard.insert(conn, changes);
+                    }
                     let extensions = if wants_rooms { json!({}) } else { keys };
                     let answer = json!({"pos": format!("p{now}"), "lists": lists, "rooms": rooms, "extensions": extensions});
                     return (200, answer);
