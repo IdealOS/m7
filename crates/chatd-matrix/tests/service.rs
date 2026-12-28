@@ -146,6 +146,23 @@ async fn an_accounts_rooms_show_and_can_be_written_in() {
             assert_eq!((&den.data["name"], &den.data["service"]), (&json!("The den"), &json!("matrix")));
             eventually("it's up to date", async || status(&c).await.accounts[0].state == State::Idle).await;
 
+            // With nothing going on, nothing is written: on the device, that's an SD card.
+            let written = || {
+                let account = std::fs::read_dir(dir.0.join("chat-matrix")).unwrap().next().unwrap().unwrap();
+                let files = std::fs::read_dir(account.path()).unwrap().map(|f| f.unwrap());
+                files.map(|f| f.metadata().unwrap().modified().unwrap()).max().unwrap()
+            };
+            let mut quiet = false;
+            for _ in 0..10 {
+                let before = written();
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                quiet = written() == before;
+                if quiet {
+                    break;
+                }
+            }
+            assert!(quiet, "it never stops writing");
+
             // What Ada does shows, live.
             server.say(DEN, text("and one more"));
             let more = until(&c, "Message", "a live message", |m| m["text"] == "and one more").await;

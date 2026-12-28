@@ -15,6 +15,7 @@ use matrix_sdk::authentication::oauth::registration::{
     ApplicationType, ClientMetadata, Localized, OAuthGrantType,
 };
 use matrix_sdk::authentication::oauth::{ClientRegistrationData, OAuthSession};
+use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
 use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings};
 use matrix_sdk::ruma::api::client::session::get_login_types::v3::LoginType;
 use matrix_sdk::ruma::api::error::ErrorKind;
@@ -102,6 +103,9 @@ async fn client(server: Server<'_>, state: &Path, folder: &str, key: &str) -> Re
     let builder = Client::builder()
         .http_client(http()?)
         .sqlite_store_with_config_and_cache_path(store, None::<&Path>)
+        // Only this program opens the stores. The default is a lock for sharing them,
+        // renewed on disk 20 times a second: 13 GB a day on the device's SD card.
+        .cross_process_store_config(CrossProcessLockConfig::SingleProcess)
         .handle_refresh_tokens()
         .with_encryption_settings(EncryptionSettings {
             auto_enable_cross_signing: true,
