@@ -150,6 +150,7 @@ import {
   speedLabel,
 } from "./input.ts";
 import { latestOnly } from "./latest.ts";
+import { settingWriter } from "./saver.ts";
 import { printersSection } from "./printers.ts";
 import { serversSection } from "./servers.ts";
 import {
@@ -256,11 +257,14 @@ type SettingDoc = { id: string; data: { key?: unknown; value?: unknown } };
 function settingSaver(setting: (key: string) => SettingDoc | undefined) {
   const [errors, setErrors] = signal<ErrorsByKey>({});
   const setError = (key: string, text: string) => setErrors(withError(untrack(errors), key, text));
+  const write = settingWriter(
+    setting,
+    (id, value) => db.update(id, { value }),
+    (key, value) => db.put("Setting", { key, value }),
+  );
   const save = async (key: string, value: unknown) => {
     try {
-      const doc = setting(key);
-      if (doc) await db.update(doc.id, { value });
-      else await db.put("Setting", { key, value });
+      await write(key, value);
       setError(key, "");
     } catch (e) {
       setError(key, `Couldn't save this: ${errorText(e)}`);
