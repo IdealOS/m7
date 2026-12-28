@@ -127,6 +127,23 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - **Encryption.** Messages in encrypted rooms are read and sent. One this device has no key for says so, and changes when the key comes. Until the device is verified it can't read what was written before it signed in, and other people's apps may warn about it. **Verify…** beside the account in Settings asks the user's other devices: one accepts, both show seven emoji, and the user says whether they're the same. Or the user types the account's recovery key, which is used once and not kept. Either way the service then gets the key backup's key, and older messages become readable.
 - **Typing** goes both ways. Who is around isn't known: the sync it uses doesn't say.
 
+### On the Pi 4
+
+Measured on 2026-12-28 on a Pi 4 with 2 GB, with a real matrix.org account in three rooms. The agreed limit is 100 MB of memory at rest and 200 MB while syncing.
+
+| | |
+| --- | --- |
+| Program | 90 MB, 59 MB without its symbols |
+| Memory with no account | 11 MB |
+| Most memory during the first sync | 63 MB |
+| Memory at rest | 59 to 61 MB: 19 MB of its own, the rest its program, which the system can drop and read again |
+| First sync | The first room after 3 seconds, all 102 messages after 17 |
+| Its stores on the card | 1 to 7 MB |
+| Processor at rest | 0.1% of one core |
+| Written to the card at rest | 1.6 MB in 10 minutes, or 230 MB a day |
+
+The SDK must be told that only one program uses its stores (`CrossProcessLockConfig::SingleProcess`). Its default is a lock renewed on disk 20 times a second, which wrote 150 KB/s, or 13 GB a day, with nothing going on.
+
 `crates/chatd-matrix/tests` runs it against a pretend homeserver, over HTTP on this machine.
 
 ## In no backup

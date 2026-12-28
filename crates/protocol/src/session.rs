@@ -130,7 +130,7 @@ pub struct InfoResult {
 
 /// The system's binaries, which `about` describes: the ones tools/build-device-bins
 /// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
-pub const BINARIES: [&str; 41] = [
+pub const BINARIES: [&str; 42] = [
     "session",
     "busd",
     "dbd",
@@ -163,6 +163,7 @@ pub const BINARIES: [&str; 41] = [
     "remoted",
     "computersd",
     "chatd-imessage",
+    "chatd-matrix",
     "remote-helper",
     "sociald",
     "net-fetch",
