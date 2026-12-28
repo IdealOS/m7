@@ -31,7 +31,7 @@ use protocol::NodeId;
 
 use super::aliases::Aliases;
 use super::display::Card;
-use super::plane::Props;
+use super::plane::{Props, take_off};
 use super::window_plane::{PlaneBuffer, free, make};
 use crate::alias::{self, PxRect};
 use crate::canvas_plane::{Lift, Picture, Plan, drawn, show};
@@ -130,6 +130,8 @@ pub struct CanvasPlane {
     /// that replaced it hasn't flipped.
     previous: Option<usize>,
     committed: Option<CanvasShow>,
+    /// The last commit took it off or left it so, and it can stay out of the next ([`take_off`]).
+    off: bool,
     /// What the commit before that showed: still on screen until the last flips.
     before: Option<CanvasShow>,
     tested: HashMap<Shape, bool>,
@@ -211,6 +213,7 @@ impl CanvasPlane {
                 showing: None,
                 previous: None,
                 committed: None,
+                off: false,
                 before: None,
                 tested: HashMap::new(),
                 last: None,
@@ -475,8 +478,7 @@ impl CanvasPlane {
         let v = &self.props;
         let id = self.plane.into();
         let Some(s) = show else {
-            req.add_raw_property(id, v.fb, 0);
-            req.add_raw_property(id, v.crtc, 0);
+            take_off(req, self.plane, (v.fb, v.crtc), self.off);
             return;
         };
         req.add_raw_property(id, v.fb, u64::from(u32::from(s.fb)));
@@ -499,6 +501,7 @@ impl CanvasPlane {
             self.used = Instant::now();
         }
         self.before = std::mem::replace(&mut self.committed, show.copied());
+        self.off = show.is_none();
         let now =
             show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
         if now != self.showing {

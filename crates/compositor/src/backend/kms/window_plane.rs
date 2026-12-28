@@ -30,7 +30,7 @@ use drm::control::dumbbuffer::DumbBuffer;
 use drm::control::{AtomicCommitFlags, Device as ControlDevice, crtc, framebuffer, plane, property};
 
 use super::display::Card;
-use super::plane::{IN_FENCE, Props, add_fence};
+use super::plane::{IN_FENCE, Props, add_fence, take_off};
 use crate::headless::Offscreen;
 use crate::overlay::Lifted;
 use crate::scene::{DrawList, Layer, Rgba};
@@ -119,6 +119,8 @@ pub struct WindowPlane {
     /// The buffer a window about to open was just drawn into, to show next.
     ahead: Option<usize>,
     committed: Option<WindowShow>,
+    /// The last commit took it off or left it so, and it can stay out of the next ([`take_off`]).
+    off: bool,
     tested: HashMap<Shape, bool>,
 }
 
@@ -200,6 +202,7 @@ impl WindowPlane {
                 showing: None,
                 ahead: None,
                 committed: None,
+                off: false,
                 tested: HashMap::new(),
             }
         }))
@@ -404,8 +407,7 @@ impl WindowPlane {
         let v = &self.props;
         let id = self.plane.into();
         let Some(s) = show else {
-            req.add_raw_property(id, v.fb, 0);
-            req.add_raw_property(id, v.crtc, 0);
+            take_off(req, self.plane, (v.fb, v.crtc), self.off);
             return;
         };
         req.add_raw_property(id, v.fb, u64::from(u32::from(s.fb)));
@@ -427,6 +429,7 @@ impl WindowPlane {
     /// A commit with `show` (or nothing) on the plane succeeded.
     pub fn committed(&mut self, show: Option<&WindowShow>) {
         self.committed = show.copied();
+        self.off = show.is_none();
         self.showing = show.and_then(|s| self.index_of(s));
         if let Some(i) = self.showing {
             self.drawing[i] = Drawing::Done;
