@@ -264,6 +264,12 @@ impl CanvasPlane {
         self.with_buffers(size, pending, |b| choose(b, lift, scale))
     }
 
+    /// Draw the pictures again though nothing in them changed: how they're drawn did.
+    /// [`CanvasPlane::choose`] lets go of them, as another canvas's.
+    pub fn forget(&mut self) {
+        self.node = None;
+    }
+
     fn made(&self, size: (u32, u32)) -> bool {
         self.size == size && self.buffers.iter().all(Option::is_some)
     }

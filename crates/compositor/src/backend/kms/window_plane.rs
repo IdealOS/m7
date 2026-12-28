@@ -280,6 +280,13 @@ impl WindowPlane {
         self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == show.fb))
     }
 
+    /// Draw the next window again though nothing in it changed: how it's drawn did.
+    pub fn forget(&mut self) {
+        for b in self.buffers.iter_mut().flatten() {
+            b.drawn = None;
+        }
+    }
+
     /// Whether [`WindowPlane::prepare`] would draw: no buffer holds `lifted` yet.
     pub fn needs_draw(&self, lifted: &Lifted, scale: f32) -> bool {
         self.holding(lifted, scale, size_of(lifted, scale)).is_none()

@@ -614,6 +614,7 @@ impl FrameState {
             if self.target.text_weight() != self.desktop.text_weight() {
                 self.target.set_text_weight(self.desktop.text_weight());
                 self.damage.invalidate();
+                self.display.forget_planes();
             }
             // Asleep, the display is off and nothing is drawn (see crate::sleep). The
             // scene stays dirty meanwhile, so waking draws what changed.

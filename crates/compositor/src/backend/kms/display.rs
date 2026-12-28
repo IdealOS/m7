@@ -1443,6 +1443,18 @@ impl Display {
         self.atomic.as_ref().is_some_and(|a| a.window.is_some())
     }
 
+    /// What's on planes of their own is drawn again for the next frame, though nothing
+    /// in it changed: how it's drawn did (the text weight).
+    pub fn forget_planes(&mut self) {
+        let Some(a) = self.atomic.as_mut() else { return };
+        if let Some(w) = a.window.as_mut() {
+            w.forget();
+        }
+        if let Some(c) = a.canvas.as_mut() {
+            c.forget();
+        }
+    }
+
     /// Draw `lifted` (a window taken out of the frame) into a buffer of the window
     /// plane's, if one doesn't hold it already, and say how the plane shows it and
     /// whether it drew.
