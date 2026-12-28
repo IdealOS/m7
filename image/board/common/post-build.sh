@@ -31,6 +31,14 @@ if [ -x "$TARGET_DIR/usr/libexec/bluetooth/bluetoothd" ]; then
 	ln -snf /data/var/lib/bluetooth "$TARGET_DIR/var/lib/bluetooth"
 fi
 
+# bluealsa keeps what it knows of each headset (its volume, its codec) the same
+# way. Without the directory it logs "Couldn't save storage" as each one goes.
+if [ -x "$TARGET_DIR/usr/bin/bluealsa" ]; then
+	rm -rf "$TARGET_DIR/var/lib/bluealsa"
+	mkdir -p "$TARGET_DIR/var/lib"
+	ln -snf /data/var/lib/bluealsa "$TARGET_DIR/var/lib/bluealsa"
+fi
+
 # audiod writes a sound output for each connected Bluetooth headset to
 # /run/audiod/alsa (crates/audiod/src/bluetooth.rs). ALSA loads every file in
 # /var/lib/alsa/conf.d, and carries on when the directory isn't there, so point
