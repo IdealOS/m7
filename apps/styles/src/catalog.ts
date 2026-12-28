@@ -163,6 +163,16 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    id: "battery",
+    title: "Battery in the top bar",
+    system: true,
+    parts: [
+      button("Battery", ".battery"),
+      button("When it's low", ".battery-low", ["battery"]),
+      button("When it's nearly out", ".battery-critical", ["battery"]),
+    ],
+  },
+  {
     id: "toolbar",
     title: "Toolbar, dialog and split",
     parts: [

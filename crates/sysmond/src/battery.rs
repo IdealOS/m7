@@ -195,7 +195,8 @@ mod uevents {
         pub fn open() -> Result<Uevents> {
             let kind = libc::SOCK_DGRAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
             // SAFETY: plain socket calls; the address is a zeroed sockaddr_nl, given with
-            // its own size, and the descriptor is owned as soon as it's known to be one.
+            // its own size, the descriptor is owned as soon as it's known to be one, and an
+            // OwnedFd always gives that same one, open until it's dropped.
             unsafe {
                 let fd = libc::socket(libc::AF_NETLINK, kind, libc::NETLINK_KOBJECT_UEVENT);
                 if fd < 0 {
@@ -209,7 +210,9 @@ mod uevents {
                 if libc::bind(fd.as_raw_fd(), (&raw const addr).cast(), size) < 0 {
                     return Err(Error::last_os_error());
                 }
-                Ok(Uevents(AsyncFd::new(fd)?))
+                // Registered for as long as it's open: the AsyncFd owns it.
+                let fd = AsyncFd::register(fd).map_err(|e| Error::other(e.to_string()))?;
+                Ok(Uevents(fd))
             }
         }
 
