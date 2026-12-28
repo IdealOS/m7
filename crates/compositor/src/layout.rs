@@ -2711,4 +2711,20 @@ mod tests {
         ]));
         assert_eq!((rect(&s, 2).x, rect(&s, 2).y, rect(&s, 3).y), (3.0, 8.0, 34.0));
     }
+
+    #[test]
+    fn the_caret_and_selection_follow_the_font_weight() {
+        let mut l = Layout::new(crate::fonts::ui_only());
+        let normal = Font::default();
+        let bold = Font { regular: 600, ..Font::default() };
+        let (at_400, _, _) = l.caret_at(1, "harbour", &normal, None, 7);
+        let (at_600, _, _) = l.caret_at(1, "harbour", &bold, None, 7);
+        assert!(at_600 > at_400, "{at_600} after {at_400}");
+        let mut drawn = shaped_buffer(&mut l.fonts, "harbour", &bold);
+        let (width, _) = wrapped_size(&mut l.fonts, &mut drawn, &bold, None);
+        assert!((at_600 - width).abs() <= 1.0, "{at_600} at the end of {width}");
+        let selected = l.selection_rects(1, "harbour", &bold, None, 0, 7);
+        assert!((selected[0].w - at_600).abs() <= 1.0, "{selected:?}");
+        assert_eq!(l.index_at(1, "harbour", &bold, None, at_600 - 0.5, 5.0), 7);
+    }
 }
