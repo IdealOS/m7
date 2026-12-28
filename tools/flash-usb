@@ -8,6 +8,7 @@
 # inside the PC alone. Preset Wi-Fi first, if you like: tools/sd-wifi /dev/diskN
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO/tools/_write-image.sh"
 DISK="${1:?usage: tools/flash-usb /dev/diskN [IMAGE] (see: diskutil list external)}"
 IMG="${2:-$REPO/image/output/x86_64/idealos-x86_64.img}"
 [ -f "$IMG" ] || { echo "No image $IMG. Run: tools/build-image x86_64"; exit 1; }
@@ -27,7 +28,7 @@ read -r answer
 
 RDISK="$(echo "$DISK" | sed 's|/dev/disk|/dev/rdisk|')"
 diskutil unmountDisk "$DISK"
-sudo dd if="$IMG" of="$RDISK" bs=4m status=progress
+write_image "$IMG" "$RDISK"
 sync
 # Read some of it back, as a worn-out drive can report writes it never kept: 16 MB of
 # the first root partition, which macOS can't mount and so won't have changed. Its

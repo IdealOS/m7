@@ -11,6 +11,7 @@
 # Claim before powering the Pi off: the lease is checked over the network.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO/tools/_write-image.sh"
 DISK="${1:?usage: tools/flash-sd /dev/diskN [rpi4|rpi3 [SSID [PASSWORD]]] (see: diskutil list external)}"
 BOARD="${2:-rpi4}"
 case "$BOARD" in
@@ -38,7 +39,7 @@ read -r answer
 
 RDISK="$(echo "$DISK" | sed 's|/dev/disk|/dev/rdisk|')"
 diskutil unmountDisk "$DISK"
-sudo dd if="$IMG" of="$RDISK" bs=4m status=progress
+write_image "$IMG" "$RDISK"
 sync
 # A worn-out card can go read-only inside while reporting every write as done, so
 # read two parts back and compare them with the image: the partition table, and the
