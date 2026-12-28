@@ -400,66 +400,71 @@ struct FrameState {
 }
 
 impl FrameState {
+    /// The once-a-second report: the frame-time readout (while nothing else changes,
+    /// its redraw is the only one), what the GPU holds, and the log's lines about
+    /// the second just gone.
+    fn report(&mut self, now: Instant) {
+        let summary = self.timer.summary();
+        if self.opts.continuous {
+            log::info!("{summary}");
+        }
+        crate::stats::log_phases(&self.timer, self.opts.continuous);
+        self.desktop.scene.apply(demo::hud(&summary));
+        self.desktop.set_frame_stats(self.timer.stats());
+        self.desktop.set_gpu_memory({
+            let mut held = self.target.gpu_memory();
+            held.display += self.display.buffer_bytes();
+            for a in self.aliases.iter().chain(self.display.canvas_aliases()) {
+                let (count, claim) = a.claimed();
+                held.aliases += count;
+                held.aliases_claim += claim;
+            }
+            held
+        });
+        self.timer.reset_window();
+        if now >= self.next_alias_report
+            && let Some(line) = self.aliases.as_mut().and_then(Aliases::report)
+        {
+            log::info!("kms: {line}");
+            self.next_alias_report = now + ALIAS_REPORT;
+        }
+        // A busy second (a pan, a drag): how many commits reached the display,
+        // how many drew a frame, and what each cost from the draw list to the
+        // commit, so the canvas plane compares with drawing on the GPU.
+        if self.busy.0 >= 5 {
+            log::info!(
+                "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms{}",
+                self.busy.0,
+                self.busy.1,
+                self.busy.2 / f64::from(self.busy.0),
+                self.busy.3,
+                self.wheel.take()
+            );
+        }
+        self.busy = (0, 0, 0.0, 0.0);
+        // A cursor that visibly trails the mouse is logged; the rest is for
+        // timing it (RUST_LOG=compositor=debug).
+        if let Some((line, seen)) = self.reader.take_lag() {
+            log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
+        }
+        // Its scroll view goes back into the frame, then its buffers go.
+        if self.display.canvas_idle() {
+            self.desktop.scene.rest_scroll();
+        }
+        if let Some(line) = self.display.canvas_report() {
+            log::info!("kms: {line}");
+        }
+        self.next_hud = now + Duration::from_secs(1);
+    }
+
     /// Draw frames and handle input and calls until a signal says to stop.
     fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let (w, h) = self.size;
         loop {
-            // Refresh the frame-time readout once a second; while nothing else changes
-            // this is the only redraw.
             self.wheel.look(&self.display);
             let now = Instant::now();
             if now >= self.next_hud {
-                let summary = self.timer.summary();
-                if self.opts.continuous {
-                    log::info!("{summary}");
-                }
-                crate::stats::log_phases(&self.timer, self.opts.continuous);
-                self.desktop.scene.apply(demo::hud(&summary));
-                self.desktop.set_frame_stats(self.timer.stats());
-                self.desktop.set_gpu_memory({
-                    let mut held = self.target.gpu_memory();
-                    held.display += self.display.buffer_bytes();
-                    for a in self.aliases.iter().chain(self.display.canvas_aliases()) {
-                        let (count, claim) = a.claimed();
-                        held.aliases += count;
-                        held.aliases_claim += claim;
-                    }
-                    held
-                });
-                self.timer.reset_window();
-                if now >= self.next_alias_report
-                    && let Some(line) = self.aliases.as_mut().and_then(Aliases::report)
-                {
-                    log::info!("kms: {line}");
-                    self.next_alias_report = now + ALIAS_REPORT;
-                }
-                // A busy second (a pan, a drag): how many commits reached the display,
-                // how many drew a frame, and what each cost from the draw list to the
-                // commit, so the canvas plane compares with drawing on the GPU.
-                if self.busy.0 >= 5 {
-                    log::info!(
-                        "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms{}",
-                        self.busy.0,
-                        self.busy.1,
-                        self.busy.2 / f64::from(self.busy.0),
-                        self.busy.3,
-                        self.wheel.take()
-                    );
-                }
-                self.busy = (0, 0, 0.0, 0.0);
-                // A cursor that visibly trails the mouse is logged; the rest is for
-                // timing it (RUST_LOG=compositor=debug).
-                if let Some((line, seen)) = self.reader.take_lag() {
-                    log::log!(if seen { log::Level::Info } else { log::Level::Debug }, "kms: {line}");
-                }
-                // Its scroll view goes back into the frame, then its buffers go.
-                if self.display.canvas_idle() {
-                    self.desktop.scene.rest_scroll();
-                }
-                if let Some(line) = self.display.canvas_report() {
-                    log::info!("kms: {line}");
-                }
-                self.next_hud = now + Duration::from_secs(1);
+                self.report(now);
             }
 
             // Coasting scroll views, the window switcher's timeout, the clock; then
