@@ -109,6 +109,22 @@ idealos install ~/code/hello --socket ~/code/m7/target/hosted/bus.sock --watch
 The window opens on the hosted desktop. Edit `src/main.ts` and save: the app is
 rebuilt and starts again in a second or two. `Ctrl+C` stops watching.
 
+### On Ubuntu, or Windows with WSL2 (experimental)
+
+The same hosted desktop runs on Ubuntu 24.04. WSL2 runs the same Ubuntu on
+Windows, but nobody has tried this on a real Windows PC yet. Install [Rust](https://rustup.rs)
+and these packages, then follow the Mac steps above (`make mac WEB=no` starts the
+desktop here too, without the web browser):
+
+```sh
+sudo apt install build-essential git make pkg-config curl libasound2-dev mesa-vulkan-drivers
+```
+
+On Windows, do all of it in the Ubuntu terminal, with the SDK, your app and the
+clone in the Linux home folder. The repository's
+[README](https://github.com/moxonhq/moxon-os#on-ubuntu-or-windows-with-wsl2-experimental)
+says how much disk and memory the build needs, and what doesn't work there.
+
 ## 6. Change something
 
 Open `src/main.ts`, change the button's label, and save. With `--watch` the app

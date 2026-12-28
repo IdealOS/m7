@@ -53,6 +53,38 @@ make tools-check   # type-check and unit-test the TypeScript tools in tools/
 make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 ```
 
+### On Ubuntu, or Windows with WSL2 (experimental)
+
+The desktop in a window (`make demo`, `make mac`), `make web` and the app SDK
+also run on Linux. `make demo WEB=no` has been tried on Ubuntu 24.04, on a virtual
+display with no graphics card or sound. WSL2 runs the same Ubuntu, but **nobody has
+tried this on a real Windows PC yet**: please [open an
+issue](https://github.com/moxonhq/moxon-os/issues) saying how it goes.
+
+On Windows, run `wsl --install` in PowerShell as administrator, restart, and do
+the rest in the Ubuntu terminal. Then, on either:
+
+```sh
+sudo apt update
+sudo apt install build-essential git make pkg-config curl libasound2-dev mesa-vulkan-drivers
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust; then open a new terminal
+# and Node.js 22.18 or later, from https://nodejs.org/en/download
+
+git clone https://github.com/moxonhq/moxon-os ~/moxon-os   # in the Linux home folder: /mnt/c is slow
+cd ~/moxon-os
+make demo WEB=no
+```
+
+- **Disk and memory.** The first build writes about 30 GB to `target/`. It ran out
+  of memory with 6 GB and no swap, and finished with 6 GB of swap added. WSL2 gets
+  half the PC's memory unless [`.wslconfig`](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)
+  says otherwise. If the compiler is killed, try `CARGO_BUILD_JOBS=2 make demo WEB=no`.
+- **Graphics.** Under WSL2, expect drawing on the CPU, so slower than on a Mac:
+  Ubuntu's Mesa has no Vulkan driver for the Windows GPU.
+- **Not there yet.** Building images, `make deploy`, `make deploy-one`, and
+  `tools/flash-sd`, `flash-usb` and `sd-wifi` work only on a Mac. Native Windows,
+  without WSL2, isn't supported.
+
 ### What CI runs
 
 CI has two suites. **Every push and pull request** (`.github/workflows/ci.yml`)
