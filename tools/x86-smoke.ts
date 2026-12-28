@@ -3,11 +3,14 @@
 // Denverton, the server chip with the IdeaPad 130S's kind of core), and an eMMC inside
 // laid out to catch the image out: a FAT first partition holding a wifi.txt, and a
 // partition labelled "data". That disk has to come through byte for byte the same.
+// Last, another system's disk is put first in the boot order, as Windows is on that
+// laptop: a restart from idealos has to come back to it, and a reset go to the other.
 //
-//   node tools/x86-smoke.ts [--screenshot out.png] [--entry N] [--keep]
+//   node tools/x86-smoke.ts [--screenshot out.png] [--entry N] [--keep] [--only-restart]
 //
 // --entry N picks the Nth line of GRUB's menu (1 is "safe graphics"). --keep leaves
-// QEMU running afterwards and says how to reach it. Everything runs on scratch copies.
+// QEMU running afterwards and says how to reach it, without the restarts.
+// --only-restart goes straight to those. Everything runs on scratch copies.
 // On an Apple Silicon Mac the PC is emulated, so this takes several minutes. It can't
 // say anything about the laptop's own hardware: GPU, Wi-Fi, touchpad, sound or panel.
 import { spawn, spawnSync } from "node:child_process";
@@ -39,6 +42,7 @@ import { type Check, FIRST_FRAME, openedWindows, screenSize } from "./smoke-chec
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(REPO, "image/output/x86_64");
 const IMAGE = join(OUT, "idealos-x86_64.img");
+const SERIAL = join(OUT, "smoke-serial.log");
 const BOOT_MS = 10 * 60_000;
 /** Apps opened to see that they run: plain ones, a WebAssembly one, and the browser. */
 const APPS = ["org.idealos.settings", "org.idealos.files", "org.idealos.notes", "org.idealos.web"];
@@ -50,6 +54,7 @@ const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) +
 const screenshot = value("--screenshot");
 const entry = Number(value("--entry") ?? 0);
 const keep = args.includes("--keep");
+const onlyRestart = args.includes("--only-restart");
 
 if (!existsSync(IMAGE)) {
   console.error("No PC image. Run: tools/build-image x86_64");
@@ -72,39 +77,65 @@ function must(cmd: string, argv: string[]): string {
   return r.stdout;
 }
 
-/** The disk inside the PC: an MBR, 64 MB of FAT with a wifi.txt, then the image's own
- * empty data partition, labelled data. 512 MB in all, with room to grow after it. */
-function internalDisk(path: string): void {
-  const fat = join(work, "fat.img");
+/** A 64 MB FAT filesystem called `label`, with what `fill` puts in it. */
+function fatImage(label: string, fill: (dir: string) => void): Buffer {
+  const fat = join(work, `${label}.fat`);
   must("mkfile", ["-n", "64m", fat]);
   const raw = ["-imagekey", "diskimage-class=CRawDiskImage"];
   let dev = must("hdiutil", ["attach", "-nomount", ...raw, fat]).trim().split(/\s+/)[0];
-  must("newfs_msdos", ["-F", "32", "-v", "SYSTEM", dev]);
+  must("newfs_msdos", ["-F", "32", "-v", label, dev]);
   must("hdiutil", ["detach", dev]);
-  const at = join(work, "fat");
+  const at = join(work, label);
   mkdirSync(at);
   dev = must("hdiutil", ["attach", ...raw, "-nobrowse", "-mountpoint", at, fat]).trim().split(/\s+/)[0];
-  writeFileSync(join(at, "wifi.txt"), "ssid=NotOurs\npassword=not-our-password\n");
+  fill(at);
   must("hdiutil", ["detach", dev]);
+  return readFileSync(fat);
+}
 
-  const data = readFileSync(join(OUT, "data.ext4"));
-  const parts = [
-    { type: 0x0c, start: 1 * MB, bytes: readFileSync(fat) },
-    { type: 0x83, start: 65 * MB, bytes: data },
-  ];
+/** A disk of `size` bytes: an MBR, and partitions of these types one after another. */
+function disk(path: string, size: number, contents: { type: number; bytes: Buffer }[]): void {
   const mbr = Buffer.alloc(SECTOR);
-  parts.forEach((p, i) => {
+  const fd = openSync(path, "w");
+  let start = MB;
+  contents.forEach((p, i) => {
     const e = 446 + i * 16;
     mbr[e + 4] = p.type;
-    mbr.writeUInt32LE(p.start / SECTOR, e + 8);
+    mbr.writeUInt32LE(start / SECTOR, e + 8);
     mbr.writeUInt32LE(p.bytes.length / SECTOR, e + 12);
+    writeSync(fd, p.bytes, 0, p.bytes.length, start);
+    start += p.bytes.length;
   });
   mbr.writeUInt16LE(0xaa55, 510);
-  const fd = openSync(path, "w");
   writeSync(fd, mbr, 0, SECTOR, 0);
-  for (const p of parts) writeSync(fd, p.bytes, 0, p.bytes.length, p.start);
   closeSync(fd);
-  truncateSync(path, 512 * MB); // an eMMC's size is a power of two
+  truncateSync(path, size);
+}
+
+/** The disk inside the PC: 64 MB of FAT with a wifi.txt, then the image's own empty data
+ * partition, labelled data. 512 MB in all, with room to grow after it. */
+function internalDisk(path: string): void {
+  const fat = fatImage("SYSTEM", (dir) =>
+    writeFileSync(join(dir, "wifi.txt"), "ssid=NotOurs\npassword=not-our-password\n"),
+  );
+  const data = readFileSync(join(OUT, "data.ext4"));
+  // An eMMC's size is a power of two.
+  disk(path, 512 * MB, [
+    { type: 0x0c, bytes: fat },
+    { type: 0x83, bytes: data },
+  ]);
+}
+
+/** What the other system says on the console once it's started. */
+const OTHER = "THE OTHER SYSTEM";
+/** A disk with another system on it: a GRUB that says so and does no more. */
+function otherSystem(path: string): void {
+  const fat = fatImage("OTHER", (dir) => {
+    mkdirSync(join(dir, "EFI/BOOT"), { recursive: true });
+    copyFileSync(join(OUT, "efi-part/EFI/BOOT/bootx64.efi"), join(dir, "EFI/BOOT/bootx64.efi"));
+    writeFileSync(join(dir, "EFI/BOOT/grub.cfg"), `echo "${OTHER}"\n`);
+  });
+  disk(path, 128 * MB, [{ type: 0xef, bytes: fat }]);
 }
 
 function sha256(path: string): Promise<string> {
@@ -132,6 +163,8 @@ copyFileSync(IMAGE, stick, constants.COPYFILE_FICLONE);
 truncateSync(stick, statSync(stick).size + 1024 * MB);
 const inside = join(work, "inside.img");
 internalDisk(inside);
+const other = join(work, "other.img");
+otherSystem(other);
 const before = await sha256(inside);
 const vars = join(work, "vars.fd");
 copyFileSync(join(qemuShare, "edk2-i386-vars.fd"), vars);
@@ -146,13 +179,14 @@ const qemu = spawn(
     ...["-drive", `if=pflash,format=raw,file=${vars}`],
     ...["-device", "qemu-xhci,id=xhci"],
     ...["-drive", `if=none,id=stick,format=raw,file=${stick}`],
-    ...["-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"],
+    ...["-device", "usb-storage,id=usbstick,bus=xhci.0,drive=stick,removable=on,bootindex=1"],
+    ...["-drive", `if=none,id=other,format=raw,file=${other}`, "-device", "ide-hd,id=otherdisk,drive=other,bootindex=2"],
     ...["-drive", `if=none,id=inside,format=raw,file=${inside}`],
     ...["-device", "sdhci-pci", "-device", "emmc,drive=inside"],
     ...["-vga", "none", "-device", "VGA,edid=on,xres=1360,yres=768", "-display", "none"],
     ...["-device", "usb-kbd,bus=xhci.0", "-device", "usb-tablet,bus=xhci.0"],
     ...["-netdev", `user,id=net0,hostfwd=tcp:127.0.0.1:${port}-:22`, "-device", "e1000e,netdev=net0"],
-    ...["-serial", `file:${join(OUT, "smoke-serial.log")}`],
+    ...["-serial", `file:${SERIAL}`],
     ...["-qmp", `unix:${monitor},server=on,wait=off`],
   ],
   { stdio: ["ignore", "ignore", "pipe"], detached: keep },
@@ -225,6 +259,7 @@ async function run(): Promise<void> {
   const cmdline = await until(() => guest("cat /proc/cmdline", 30_000), (s) => s.includes("root="), BOOT_MS);
   check("starts from GRUB, and answers over SSH", cmdline.includes("root=PARTUUID="), `${cmdline || "no answer"} (${since()})`);
   if (!cmdline) return;
+  if (onlyRestart) return restarts();
 
   const flags = await guest("grep -m1 ^flags /proc/cpuinfo");
   check("on a CPU without AVX", flags.includes("sse4_2") && !/\bavx/.test(flags), await guest("grep -m1 'model name' /proc/cpuinfo"));
@@ -273,7 +308,37 @@ async function run(): Promise<void> {
   check("no crashes in the kernel log", traps === "", traps || "none");
   writeFileSync(join(OUT, "smoke-dmesg.log"), await guest("dmesg"));
   writeFileSync(join(OUT, "smoke-session.log"), log);
-  if (!keep) await guest("sync; poweroff");
+  if (!keep) await restarts();
+}
+
+/** Restart with the other system first in the boot order: idealos comes back each time
+ * it's asked to restart, and a reset, which idealos has no part in, goes to the other. */
+async function restarts(): Promise<void> {
+  const bootId = () => guest("cat /proc/sys/kernel/random/boot_id", 30_000);
+  const others = () => readFileSync(SERIAL, "latin1").split(OTHER).length - 1;
+  // The firmware gets the order from QEMU anew each time it starts.
+  await qmp(monitor, [
+    { execute: "qom-set", arguments: { path: "/machine/peripheral/usbstick", property: "bootindex", value: 9 } },
+  ]);
+  const ways = [
+    ["the Apps menu's Restart", "osctl bus call session restart"],
+    ["reboot", "reboot"],
+  ];
+  for (const [name, command] of ways) {
+    const was = await bootId();
+    await guest(command, 30_000);
+    const back = (id: string) => id !== "" && id !== was;
+    const now = await until(async () => (others() > 0 ? was : await bootId()), (id) => back(id) || others() > 0, BOOT_MS);
+    check(`${name} comes back to idealos`, back(now), back(now) ? "started again" : `${others()} starts of the other system`);
+    if (!back(now)) return;
+    const left = await guest("mount -t efivarfs none /mnt && ls /mnt | grep -c BootNext-; umount /mnt");
+    check("and only that once", left === "0", `${left} BootNext left`);
+  }
+  await guest("sync");
+  await qmp(monitor, [{ execute: "system_reset" }]);
+  await until(async () => String(others()), (n) => n !== "0", 3 * 60_000);
+  check("a reset goes to the other system", others() === 1, `${others()} starts of it`);
+  if (!exited) qemu.kill();
 }
 
 try {
