@@ -14,8 +14,8 @@
 //! While alarms are heard, and for [`DUCK_HOLD`] after (alarms beep with
 //! gaps), the music and a video's sound play at [`DUCKED`] of their gain.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use protocol::audio::{OutputDevice, OutputKind};
@@ -485,58 +485,61 @@ impl Output {
                     };
                     let format = config.sample_format();
                     let buffer_size = buffer_size(config.sample_rate(), config.buffer_size());
-                    let mut config: cpal::StreamConfig = config.into();
-                    config.buffer_size = buffer_size;
+                    let config: cpal::StreamConfig = config.into();
                     let (rate, channels) = (config.sample_rate, config.channels as usize);
                     log::info!("audiod: {name}: {channels} ch, {format}, period {buffer_size:?}");
-                    let mixer = make(rate);
+                    let mixer = Arc::new(Mutex::new(Some(make(rate))));
                     // The mixer counts underruns itself; CoreAudio reports one as a
                     // stream starts. A device that's gone is the service's to deal
                     // with (others that end the stream, it notices by the mixer no
                     // longer being asked for frames: see `Watchdog`).
-                    let err = move |e: cpal::Error| match e.kind() {
-                        cpal::ErrorKind::Xrun => log::debug!("audiod: sound output: {e}"),
-                        cpal::ErrorKind::DeviceNotAvailable => {
-                            log::warn!("audiod: sound output: {e}");
-                            failed.store(true, Ordering::Relaxed);
+                    let err = |failed: Arc<AtomicBool>| {
+                        move |e: cpal::Error| match e.kind() {
+                            cpal::ErrorKind::Xrun => log::debug!("audiod: sound output: {e}"),
+                            cpal::ErrorKind::DeviceNotAvailable => {
+                                log::warn!("audiod: sound output: {e}");
+                                failed.store(true, Ordering::Relaxed);
+                            }
+                            _ => log::warn!("audiod: sound output: {e}"),
                         }
-                        _ => log::warn!("audiod: sound output: {e}"),
                     };
-                    let stream = match format {
-                        cpal::SampleFormat::F32 => dev.build_output_stream(
-                            config,
-                            {
-                                let mut mixer = mixer;
+                    let open = |buffer_size: cpal::BufferSize| {
+                        let config = cpal::StreamConfig { buffer_size, ..config };
+                        let (mut mixer, err) = (Waiting::new(&mixer), err(failed.clone()));
+                        match format {
+                            cpal::SampleFormat::F32 => {
                                 let mut promoted = false;
-                                move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                                let fill = move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
                                     promote_once(&mut promoted);
-                                    mixer.fill_with_latency(data, channels, latency(info))
-                                }
-                            },
-                            err,
-                            None,
-                        ),
-                        cpal::SampleFormat::I16 => dev.build_output_stream(
-                            config,
-                            converting(mixer, channels, |v: f32| {
-                                (v.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
-                            }),
-                            err,
-                            None,
-                        ),
-                        cpal::SampleFormat::I32 => dev.build_output_stream(
-                            config,
-                            converting(mixer, channels, |v: f32| {
-                                (v.clamp(-1.0, 1.0) as f64 * i32::MAX as f64) as i32
-                            }),
-                            err,
-                            None,
-                        ),
-                        other => {
-                            let _ = tx.send(Err(format!("{name}: can't play {other} samples")));
-                            return;
+                                    mixer.get().fill_with_latency(data, channels, latency(info))
+                                };
+                                dev.build_output_stream(config, fill, err, None)
+                            }
+                            cpal::SampleFormat::I16 => {
+                                let sample = |v: f32| (v.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+                                dev.build_output_stream(
+                                    config,
+                                    converting(mixer, channels, sample),
+                                    err,
+                                    None,
+                                )
+                            }
+                            cpal::SampleFormat::I32 => {
+                                let sample = |v: f32| (v.clamp(-1.0, 1.0) as f64 * i32::MAX as f64) as i32;
+                                dev.build_output_stream(
+                                    config,
+                                    converting(mixer, channels, sample),
+                                    err,
+                                    None,
+                                )
+                            }
+                            other => Err(cpal::Error::with_message(
+                                cpal::ErrorKind::UnsupportedConfig,
+                                format!("can't play {other} samples"),
+                            )),
                         }
                     };
+                    let stream = or_its_own_period(buffer_size, open);
                     let stream = match stream.and_then(|s| s.play().map(|()| s)) {
                         Ok(s) => s,
                         Err(e) => {
@@ -592,6 +595,42 @@ fn buffer_size(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::Buffer
             cpal::BufferSize::Fixed(want.clamp(min, max))
         }
         _ => cpal::BufferSize::Default,
+    }
+}
+
+/// Open an output with the period `want`, or with the device's own if it refuses that
+/// one. The sizes a device says it takes can be wider than those it does: ALSA's
+/// `dmix`, the default output of a PC's sound chip, takes only 1024 frames.
+fn or_its_own_period<T>(
+    want: cpal::BufferSize,
+    mut open: impl FnMut(cpal::BufferSize) -> Result<T, cpal::Error>,
+) -> Result<T, cpal::Error> {
+    match open(want) {
+        Err(e) if e.kind() == cpal::ErrorKind::UnsupportedConfig && want != cpal::BufferSize::Default => {
+            log::info!("audiod: {e}; using the device's own");
+            open(cpal::BufferSize::Default)
+        }
+        result => result,
+    }
+}
+
+/// The mixer, which a stream takes when it first asks for sound: one that couldn't be
+/// opened leaves it for the next try.
+struct Waiting {
+    left: Arc<Mutex<Option<Mixer>>>,
+    taken: Option<Mixer>,
+}
+
+impl Waiting {
+    fn new(left: &Arc<Mutex<Option<Mixer>>>) -> Waiting {
+        Waiting { left: left.clone(), taken: None }
+    }
+
+    fn get(&mut self) -> &mut Mixer {
+        self.taken.get_or_insert_with(|| {
+            let mut left = self.left.lock().unwrap_or_else(|e| e.into_inner());
+            left.take().expect("only one stream plays")
+        })
     }
 }
 
@@ -728,7 +767,7 @@ fn promote_once(done: &mut bool) {
 
 /// A callback for devices that take integer samples: mix as `f32`, then convert.
 fn converting<T: Copy + Default>(
-    mut mixer: Mixer,
+    mut mixer: Waiting,
     channels: usize,
     convert: impl Fn(f32) -> T + Send + 'static,
 ) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static {
@@ -737,7 +776,7 @@ fn converting<T: Copy + Default>(
     move |data: &mut [T], info| {
         promote_once(&mut promoted);
         scratch.resize(data.len(), 0.0);
-        mixer.fill_with_latency(&mut scratch, channels, latency(info));
+        mixer.get().fill_with_latency(&mut scratch, channels, latency(info));
         for (d, s) in data.iter_mut().zip(&scratch) {
             *d = convert(*s);
         }
@@ -777,6 +816,31 @@ mod tests {
         // A nonsensical range is no better than none.
         let backwards = SupportedBufferSize::Range { min: 4096, max: 64 };
         assert_eq!(buffer_size(48_000, &backwards), BufferSize::Default);
+    }
+
+    #[test]
+    fn a_refused_period_gives_way_to_the_devices_own() {
+        use cpal::{BufferSize, Error, ErrorKind};
+        let refuse = |kind| move |_| Err::<(), _>(Error::with_message(kind, "no"));
+        // `dmix`: 1024 frames or nothing.
+        let mut asked = Vec::new();
+        let opened = or_its_own_period(BufferSize::Fixed(2400), |size| {
+            asked.push(size);
+            match size {
+                BufferSize::Fixed(n) if n != 1024 => refuse(ErrorKind::UnsupportedConfig)(size),
+                _ => Ok(()),
+            }
+        });
+        assert!(opened.is_ok());
+        assert_eq!(asked, [BufferSize::Fixed(2400), BufferSize::Default]);
+        // Any other failure isn't about the period, and is reported.
+        let mut tries = 0;
+        let gone = or_its_own_period(BufferSize::Fixed(2400), |size| {
+            tries += 1;
+            refuse(ErrorKind::DeviceNotAvailable)(size)
+        });
+        assert_eq!(gone.unwrap_err().kind(), ErrorKind::DeviceNotAvailable);
+        assert_eq!(tries, 1);
     }
 
     #[test]
