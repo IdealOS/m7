@@ -52,7 +52,7 @@ fn launched(out: &[Out]) -> Vec<String> {
 }
 
 /// The middle of the text `text` of overlay `root`, on the screen.
-fn label(d: &mut Desktop, root: NodeId, text: &str) -> (f32, f32) {
+pub(super) fn label(d: &mut Desktop, root: NodeId, text: &str) -> (f32, f32) {
     d.relayout();
     let ids = (root + 10..root + 1_000).take_while(|&id| d.scene.node(id).is_some());
     let id = ids

@@ -1096,6 +1096,11 @@ impl Desktop {
         self.captures = on;
     }
 
+    /// session can start the device again: the Apps menu has Restart.
+    pub fn set_restarts(&mut self, on: bool) {
+        self.restarts = on;
+    }
+
     /// Screenshots waiting for the backend.
     pub fn take_shots(&mut self) -> Vec<Shot> {
         std::mem::take(&mut self.shots)

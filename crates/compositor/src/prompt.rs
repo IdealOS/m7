@@ -175,6 +175,24 @@ impl Text {
         }
     }
 
+    /// The Apps menu's Restart, making sure.
+    pub fn restart() -> Text {
+        Text {
+            title: "Restart?".into(),
+            who: "From the Apps menu".into(),
+            asks: vec![
+                "•  every app quits, and every service stops".into(),
+                "•  then the device starts again".into(),
+            ],
+            note: None,
+            fields: Vec::new(),
+            status: None,
+            allow: "Restart",
+            deny: "Cancel",
+            other: None,
+        }
+    }
+
     /// The Apps menu's Shut Down, making sure. `powers_off`: the device turns
     /// itself off after (a Raspberry Pi), rather than only idealos stopping (on a Mac).
     pub fn shut_down(powers_off: bool) -> Text {

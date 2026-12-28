@@ -30,6 +30,7 @@ impl Desktop {
             Ask::Perm { params, .. } => prompt::Text::app(params),
             Ask::Computer { params, .. } => prompt::Text::computer(params),
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
+            Ask::Restart => prompt::Text::restart(),
             // session turns the power off on a device (Linux), not on a Mac.
             Ask::ShutDown => prompt::Text::shut_down(cfg!(target_os = "linux")),
             Ask::About { name, app, version } => {
@@ -81,14 +82,16 @@ impl Desktop {
                 self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
             }
             Ask::Viewer { id, .. } => self.sharing.answer(id, allow, Instant::now(), &mut self.outbox),
-            Ask::ShutDown if allow => {
-                log::info!("desktop: shutting down, from the Apps menu");
-                self.request(
-                    None,
-                    protocol::session::SERVICE,
-                    protocol::session::method::SHUTDOWN,
-                    Value::Null,
-                );
+            Ask::Restart | Ask::ShutDown if allow => {
+                use protocol::session::{SERVICE, method};
+                let restart = matches!(ask, Ask::Restart);
+                let (doing, method) = if restart {
+                    ("restarting", method::RESTART)
+                } else {
+                    ("shutting down", method::SHUTDOWN)
+                };
+                log::info!("desktop: {doing}, from the Apps menu");
+                self.request(None, SERVICE, method, Value::Null);
             }
             // Only Cancel (or Escape) answers a passphrase prompt here.
             Ask::Passphrase(p) => {
@@ -99,7 +102,7 @@ impl Desktop {
                 let nothing = AskPrintResult::default();
                 self.outbox.push(Out::Respond { id, result: Ok(json!(nothing)) });
             }
-            Ask::ShutDown | Ask::About { .. } => {}
+            Ask::Restart | Ask::ShutDown | Ask::About { .. } => {}
         }
         self.allow_focused = false;
         self.show_prompt();

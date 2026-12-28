@@ -217,6 +217,33 @@ fn shut_down_asks_first_and_then_asks_session() {
     assert!(d.scene.node(prompt::PROMPT).is_none());
 }
 
+#[test]
+fn restart_is_there_on_a_device_and_asks_first() {
+    let mut d = desk();
+    let items = |d: &mut Desktop| {
+        let out = click(d, (20.0, 15.0));
+        answer_apps(d, &out);
+        let labels = d.menu.as_ref().unwrap().labels.clone();
+        labels[labels.len() - 2..].to_vec()
+    };
+    assert_eq!(items(&mut d), ["Sleep", "Shut Down"], "not in a window on a Mac");
+    key(&mut d, Key::Escape);
+    d.set_restarts(true);
+    assert_eq!(items(&mut d), ["Restart", "Shut Down"]);
+    let at = super::pie::label(&mut d, MENU, "Restart");
+    let asked = |out: &[Out]| {
+        out.iter()
+            .any(|o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "restart"))
+    };
+    assert!(!asked(&click(&mut d, at)));
+    let shown = d.shown_prompt.expect("asks first");
+    let (x, y) = (shown.allow.x + 10.0, shown.allow.y + 10.0);
+    d.input(Input::MotionTo { x, y });
+    let mut out = d.input(Input::Button { pressed: true }).1;
+    out.extend(d.input(Input::Button { pressed: false }).1);
+    assert!(asked(&out), "{out:?}");
+}
+
 fn settings() -> Option<Sender> {
     Some(Sender::App { app: "org.idealos.settings".into(), conn: 4 })
 }

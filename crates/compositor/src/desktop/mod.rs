@@ -377,6 +377,8 @@ enum Ask {
     /// May the computer that connected to screen sharing from `address` watch?
     /// `id` is the backend's for the connection.
     Viewer { id: u64, address: String },
+    /// The Apps menu's Restart: start the device again?
+    Restart,
     /// The Apps menu's Shut Down: shut the system down?
     ShutDown,
     /// An app menu's About: the app's name, id and version (`None` when it's
@@ -471,7 +473,9 @@ impl Ask {
     fn given_up(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } | Ask::Computer { id, .. } | Ask::Print { id, .. } => Some(*id),
-            Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => None,
+            Ask::Viewer { .. } | Ask::Restart | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => {
+                None
+            }
         }
     }
 }
@@ -921,6 +925,8 @@ enum MenuFor {
 /// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
 /// none can be this.
 const SLEEP_ITEM: &str = ":sleep";
+/// The Apps menu's "Restart" item's value.
+const RESTART_ITEM: &str = ":restart";
 /// The Apps menu's "Shut Down" item's value.
 const SHUT_DOWN_ITEM: &str = ":shutdown";
 /// The start of an Apps menu submenu item's value; its category follows.
@@ -1148,6 +1154,8 @@ pub struct Desktop {
     /// How many screenshots are waiting or being written.
     shot_places: shots::Place,
     captures: bool,
+    /// Whether the Apps menu has Restart: on a device, not in a window on a Mac.
+    restarts: bool,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
     /// Pictures drawn all in one colour (a page's mask icons), by their
@@ -1429,6 +1437,7 @@ impl Desktop {
             shots: Vec::new(),
             shot_places: shots::Place::default(),
             captures: false,
+            restarts: false,
             images: HashMap::new(),
             tinted: HashMap::new(),
             shader_epoch: Instant::now(),
@@ -2430,7 +2439,7 @@ impl Desktop {
                         Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
                     }
                 };
-                let (labels, values, subs) = launcher_items(&docs);
+                let (labels, values, subs) = launcher_items(&docs, self.restarts);
                 if self.pie_menu && self.open_pie(&labels, &values, &subs, rect, at) {
                     return;
                 }
@@ -2471,9 +2480,9 @@ fn read_print<T: serde::de::DeserializeOwned>(result: Result<Value, BusError>) -
 /// assistant's): a submenu for each category apps name (`category`, such as
 /// Games), and a Widgets submenu of the desktop widgets apps offer (their
 /// manifests' `widgets`), in name order, then the apps with none, by name, then
-/// Sleep and Shut Down. Each submenu lists its apps (or widgets) by name. The
+/// Sleep, Restart (where it `restarts`) and Shut Down. Each submenu lists its apps (or widgets) by name. The
 /// built-in widgets' app has no window to show, so it's there only by its widgets.
-fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
+fn launcher_items(docs: &[Value], restarts: bool) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let mut top: Items = Vec::new();
     let mut groups: std::collections::BTreeMap<String, Items> = Default::default();
     for d in docs {
@@ -2516,10 +2525,15 @@ fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
         values.push(id);
         subs.push(Vec::new());
     }
-    // Last, after the apps: put the display to sleep, or shut down.
-    labels.extend(["Sleep".into(), "Shut Down".into()]);
-    values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
-    subs.extend([Vec::new(), Vec::new()]);
+    // Last, after the apps: put the display to sleep, start again, or shut down.
+    let restart = restarts.then_some(("Restart", RESTART_ITEM));
+    for (label, value) in
+        [("Sleep", SLEEP_ITEM)].into_iter().chain(restart).chain([("Shut Down", SHUT_DOWN_ITEM)])
+    {
+        labels.push(label.into());
+        values.push(value.into());
+        subs.push(Vec::new());
+    }
     (labels, values, subs)
 }
 
