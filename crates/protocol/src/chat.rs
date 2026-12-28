@@ -1,6 +1,6 @@
 //! Chat: a chat service keeps chat accounts in sync as documents.
 //!
-//! Every chat service (`chatd-imessage`, `chatd-dummy`, later `chatd-matrix`) implements the same
+//! Every chat service (`chatd-imessage`, `chatd-dummy`, `chatd-matrix`) implements the same
 //! interface, and the Chat app is built against it rather than any one of them.
 //! The whole of it is written up in `docs/chat-service.md`; in short:
 //!
@@ -37,6 +37,8 @@ pub const SERVICE_PREFIX: &str = "chat-";
 pub const IMESSAGE_SERVICE: &str = "chat-imessage";
 /// The name chatd-dummy claims.
 pub const DUMMY_SERVICE: &str = "chat-dummy";
+/// The name chatd-matrix claims.
+pub const MATRIX_SERVICE: &str = "chat-matrix";
 
 /// The document types a chat service keeps. They're what people wrote to the user, and
 /// their network has them too: no backup or restore point holds them, they can't be

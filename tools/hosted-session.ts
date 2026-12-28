@@ -47,6 +47,9 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `chat-dummy  always  bus=system  ${bin}/chatd-dummy`,
     // The messages of a Mac, through computersd: none until it's turned on.
     `chat-imessage always bus=system  ${bin}/chatd-imessage`,
+    // Real Matrix accounts, added in Settings: their stores in DIR/chat-matrix, their
+    // sign-ins in DIR/secrets.
+    `chat-matrix always  bus=system  ${bin}/chatd-matrix --state ${join(dir, "chat-matrix")}`,
     // Pretend Bluetooth devices, for Settings.
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.

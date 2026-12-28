@@ -1,6 +1,6 @@
 # The chat service interface
 
-Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-imessage` (a Mac's messages, and text sent through the Mac) implements it on the device, and `chatd-dummy` (made-up friends, M12) under `make mac`; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
+Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-imessage` (a Mac's messages, and text sent through the Mac) implements it on the device, and `chatd-dummy` (made-up friends, M12) under `make mac`; `chatd-matrix` (a Matrix account, through matrix-rust-sdk) implements it under `make mac`, and is to follow on the device (#1396). Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
 
 It follows Mail's pattern. A service keeps documents in the database in sync with its network, whether any app is open or not. An app reads those documents with live queries and acts by changing them, and the service tells the network. Apps never talk to the network, and nothing secret goes into documents: a service keeps its sign-in in `secretsd`.
 
@@ -76,7 +76,7 @@ The service watches for these with live queries on `outbox` and `pending`, so ch
 
 ## Bus methods
 
-Several chat services run at once, one for each network. Each claims a name of its own: `chat-` and its kind, which is its accounts' `service` (`chat-imessage`, `chat-dummy`). One that fails or signs out leaves the others running. A grant covers one service, so the app holds one for each it knows (`service:chat-imessage`). It opens a `presence` stream on each service that has an account, and sends `typing` to the one that keeps the conversation. These methods are for tools and Settings, and for what isn't kept:
+Several chat services run at once, one for each network. Each claims a name of its own: `chat-` and its kind, which is its accounts' `service` (`chat-imessage`, `chat-matrix`, `chat-dummy`). One that fails or signs out leaves the others running. A grant covers one service, so the app holds one for each it knows (`service:chat-imessage`). It opens a `presence` stream on each service that has an account, and sends `typing` to the one that keeps the conversation. These methods are for tools and Settings, and for what isn't kept:
 
 | method | params | result |
 |---|---|---|
@@ -111,6 +111,20 @@ Presence and typing are short-lived, so they go on a stream rather than into doc
 - The photo of a member, from the Mac's contacts, comes on its own, and is a small JPEG in `members[].photo`. For someone without one there, Chat shows the photo of the `Contact` with their address or number, which maild fetches from Google.
 - What the Mac no longer shares is erased, with its history. So is everything of a Mac that's removed, or when it's turned off in Settings.
 - It takes nothing from the Mac for granted: it bounds every field, as the rules above say.
+
+## chatd-matrix
+
+`crates/chatd-matrix` keeps Matrix accounts, through [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk). Several can be signed in at once.
+
+- **Signing in.** Settings asks for a server (`matrix.org` if none is given). If the server has its users approve devices in a browser, as matrix.org does, `sign_in` says `approve` with the page and its code, and waits. That works for an account made with GitHub or Google, and no password comes near the device. A server that only has passwords gets `needs_password`. The password is used once and never kept.
+- **What's kept where.** The sign-in and the key of the SDK's stores are a secret in `secretsd`. The SDK's own stores (rooms, messages, encryption keys) are encrypted SQLite files in a folder for each account, under `/data/chat-matrix` or `--state`. Signing out tells the server, and removes the secret and the folder. The documents stay.
+- **Rooms.** Each room the user has joined is a conversation: `direct` for a chat with one person, else `group`. Spaces only give their name to the rooms in them. Invitations aren't shown. A room the user leaves is erased.
+- **Messages.** A new conversation starts with its newest 50 messages, and at most about 500 are kept. After time away, the service goes back to the newest message it has, so nothing in between is missing (up to those 500). People joining and leaving are `system` messages, and don't count as unread. Attachments come as names and sizes only.
+- **How it follows the network.** News of a room only marks it. `Engine::refresh` then reads how the whole room stands, with edits, reactions and deletions folded in, and writes what differs. Lost or repeated news does no harm.
+- **Encryption.** Messages in encrypted rooms are read and sent. One this device has no key for says so, and changes when the key comes. The device can't be verified from another session yet, so it can't read what was written before it signed in, and other people's apps may warn about it.
+- **Typing** goes both ways. Who is around isn't known: the sync it uses doesn't say.
+
+`crates/chatd-matrix/tests` runs it against a pretend homeserver, over HTTP on this machine.
 
 ## In no backup
 

@@ -20,7 +20,7 @@ import {
   type Doc,
   type UiNode,
 } from "@idealos/sdk";
-import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, type SignInForm } from "./chat-text.ts";
+import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, type SignInForm, USUAL_SERVER } from "./chat-text.ts";
 import { messagesPart } from "./computers-part.ts";
 
 /** How long until a chat service that isn't running is asked for again. */
@@ -69,7 +69,7 @@ export function chatSection(shown: () => boolean): UiNode {
   const start = (kind: string, from?: Doc) => {
     close();
     const of = (v: unknown) => (typeof v === "string" ? v : "");
-    if (from) setForm({ server: of(from.data.server), user: of(from.data.user), password: "" });
+    setForm({ server: of(from?.data.server) || (USUAL_SERVER[kind] ?? ""), user: of(from?.data.user), password: "" });
     setAdding(kind);
   };
   const how = () => services()[adding() ?? ""]?.sign_in ?? "companion";

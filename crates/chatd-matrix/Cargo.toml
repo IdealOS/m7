@@ -1,0 +1,35 @@
+[package]
+name = "chatd-matrix"
+description = "The Matrix chat service: an account's rooms and messages as documents, through matrix-rust-sdk."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# matrix-sdk's own; the rest of the workspace needs less.
+rust-version = "1.96"
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+simplehtml.workspace = true
+sandbox = { path = "../sandbox" }
+futures-util = { version = "0.3", default-features = false }
+matrix-sdk = { version = "0.21", default-features = false, features = ["e2e-encryption", "sqlite", "bundled-sqlite"] }
+matrix-sdk-ui = { version = "0.21", default-features = false }
+# The SDK's own version, to hand it a TLS setup like every other service's: ring, and
+# Mozilla's roots built in (the device's image has no certificate store).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+getrandom = "0.4"
+
+[dev-dependencies]
+db = { path = "../db" }
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }
+secretsd = { path = "../secretsd" }
+env_logger.workspace = true

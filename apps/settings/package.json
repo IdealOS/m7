@@ -22,6 +22,7 @@
       { "capability": "service:remote" },
       { "capability": "service:computers" },
       { "capability": "service:chat-dummy" },
+      { "capability": "service:chat-matrix" },
       { "capability": "permissions" },
       { "capability": "storage" },
       { "capability": "share" },
