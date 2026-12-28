@@ -555,7 +555,7 @@ pub const LOCATION_KEY: &str = "location.place";
 /// session, so the apps it starts from then on see it as `LANG`.
 pub const LANGUAGE_KEY: &str = "language.locale";
 /// The setting for how much heavier dark text is drawn ([`crate::curves::boost`]): 0,
-/// as it is, to 1. 0 without it.
+/// as it is, to 2. 0 without it.
 pub const TEXT_WEIGHT_KEY: &str = "appearance.text_weight";
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
@@ -705,7 +705,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                 .and_then(|d| d.data.get("value"))
                 .and_then(serde_json::Value::as_f64)
                 .filter(|v| v.is_finite())
-                .map_or(0.0, |v| v.clamp(0.0, 1.0) as f32);
+                .map_or(0.0, |v| v.clamp(0.0, f64::from(crate::curves::MAX_WEIGHT)) as f32);
             if last_text_weight != Some(weight) {
                 last_text_weight = Some(weight);
                 sent.push(Call::TextWeight { weight });

@@ -845,14 +845,22 @@ fn texels(o: &Outline) -> (u32, u32) {
     (o.curves.len() as u32 * 2, (o.bands.len() + o.bands.iter().map(Vec::len).sum::<usize>()) as u32)
 }
 
+/// The heaviest text weight ([`boost`]).
+pub const MAX_WEIGHT: f32 = 2.0;
+
 /// How much to fill out the half-covered edges of text in `color` (linear), for a text
-/// weight of `weight`, 0 to 1. Blending in linear light, which is right for everything
-/// else, leaves dark text's edges lighter than people expect, so it looks thin; light
-/// text's it doesn't. So the darker the text the more. The same sum as in glyphon's
-/// shader.
+/// weight of `weight`, 0 to [`MAX_WEIGHT`]. Blending in linear light, which is right for
+/// everything else, leaves dark text's edges lighter than people expect, so it looks
+/// thin; light text's it doesn't. So up to 1, the darker the text the more. Past 1, dark
+/// grey text, the palest on a light background, gets as much more as black, and the
+/// greys of text on a dark background get none. From 0 to 3; the shaders' `filled` says
+/// what it does. The same sum as in glyphon's shader.
 pub fn boost(color: [f32; 4], weight: f32) -> f32 {
     let light = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
-    weight * (1.0 - light.clamp(0.0, 1.0).sqrt())
+    let level = light.clamp(0.0, 1.0).sqrt();
+    let t = ((0.6 - level) / 0.25).clamp(0.0, 1.0);
+    let dark = t * t * (3.0 - 2.0 * t);
+    weight.min(1.0) * (1.0 - level) + 2.0 * (weight - 1.0).max(0.0) * dark
 }
 
 #[cfg(test)]
@@ -1117,9 +1125,14 @@ mod gpu_tests {
         for buffered in [false, true] {
             let plain = shot(Rgba::BLACK, white, 0.0, buffered);
             let heavy = shot(Rgba::BLACK, white, 1.0, buffered);
+            let heaviest = shot(Rgba::BLACK, white, super::MAX_WEIGHT, buffered);
             let light = shot(white, Rgba::BLACK, 0.0, buffered);
             for rows in [10..40, 40..420] {
                 assert!(apart(&plain, &heavy, rows.clone()) > 1000, "darker, {rows:?} buffered: {buffered}");
+                assert!(
+                    apart(&heavy, &heaviest, rows.clone()) > 500,
+                    "and more, {rows:?} buffered: {buffered}"
+                );
             }
             // The same but for the few edge pixels of curves that differ by a little
             // from one draw to another, whatever is drawn between them.
@@ -1128,7 +1141,7 @@ mod gpu_tests {
                 let most = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
                 assert!(most <= 8, "curve text: {what}: {most} apart");
             };
-            same(&shot(white, Rgba::BLACK, 1.0, buffered), &light, "white text is as it was");
+            same(&shot(white, Rgba::BLACK, super::MAX_WEIGHT, buffered), &light, "white text is as it was");
             same(&shot(Rgba::BLACK, white, 0.0, buffered), &plain, "and all of it back at 0");
         }
     }
@@ -1140,6 +1153,11 @@ mod gpu_tests {
         assert!(super::boost([1.0, 1.0, 1.0, 1.0], 1.0) < 0.001);
         let grey = super::boost([0.2, 0.2, 0.2, 1.0], 1.0);
         assert!(grey > 0.4 && grey < 0.7, "{grey}");
+        // Past 1, black and the light theme's grey (#555555) gain the same, and the dark
+        // theme's grey (#aaaaaa) and text nothing.
+        let gain = |v: f32| super::boost([v, v, v, 1.0], 2.0) - super::boost([v, v, v, 1.0], 1.0);
+        assert_eq!((gain(0.0), gain(0.0908)), (2.0, 2.0));
+        assert_eq!((gain(0.402), gain(0.84)), (0.0, 0.0));
     }
 
     #[test]

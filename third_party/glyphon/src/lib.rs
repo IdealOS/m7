@@ -79,7 +79,7 @@ pub struct Resolution {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Params {
     screen_resolution: Resolution,
-    /// m7: how much heavier to draw dark text, 0 to 1.
+    /// m7: how much heavier to draw dark text, 0 to 2.
     weight: f32,
     _pad: u32,
 }

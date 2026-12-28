@@ -114,10 +114,10 @@ test("a monitor's note says whether there's anything to correct", () => {
   assert.match(correctionNote("Dell", false), /nothing to correct/);
 });
 
-test("the text weight is from 0 to 1, and 0 without a sensible setting", () => {
+test("the text weight is from 0 to 2, and 0 without a sensible setting", () => {
   assert.equal(textWeightOf(undefined), 0);
   assert.equal(textWeightOf("heavy"), 0);
   assert.equal(textWeightOf(0.4), 0.4);
-  assert.equal(textWeightOf(3), 1);
+  assert.equal(textWeightOf(3), 2);
   assert.equal(textWeightOf(-1), 0);
 });

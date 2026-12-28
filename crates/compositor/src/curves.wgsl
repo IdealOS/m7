@@ -52,7 +52,7 @@ struct Instance {
     @location(2) bbox: vec4<f32>,   // the outline's box in em units: min x, min y, max x, max y (y up)
     @location(3) color: vec4<f32>,  // linear, straight alpha
     @location(4) clip: vec4<f32>,   // x, y, w, h (physical px)
-    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd; from bit 8, how much to fill out its edges, of 255), its paint plus one (0 none; paint.wgsl)
+    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd; from bit 8, how much to fill out its edges, in 1024ths), its paint plus one (0 none; paint.wgsl)
 };
 
 struct VOut {
@@ -183,6 +183,16 @@ fn ray_right(em: vec2<f32>, band: u32, ppe: f32) -> f32 {
     return cov;
 }
 
+// How much of a pixel text covers when drawn heavier: more of what it half covers, up to
+// 1 as (c + boost * c * (1 - c)), and past it as 1 - (1 - c)^(1 + boost), which meet at 1.
+// 0 changes nothing.
+fn filled(c: f32, boost: f32) -> f32 {
+    if (boost > 1.0) {
+        return 1.0 - pow(1.0 - c, 1.0 + boost);
+    }
+    return c + boost * c * (1.0 - c);
+}
+
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // Worked out before any branch, as derivatives need every pixel of the quad.
@@ -305,7 +315,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         discard;
     }
     // Text drawn heavier (`curves::boost`), as glyphon's shader does; 0 changes nothing.
-    coverage += f32(in.glyph.z >> 8u) / 255.0 * coverage * (1.0 - coverage);
+    coverage = filled(coverage, f32(in.glyph.z >> 8u) / 1024.0);
     var color = in.color;
     // Gradient text: its paint under its colour, where the pixel is before any
     // transform, as the paint's box is.

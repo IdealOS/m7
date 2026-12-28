@@ -60,7 +60,7 @@ impl Viewport {
         }
     }
 
-    /// m7: draw dark text heavier, by `weight` from 0 (as it is) to 1: its half-covered
+    /// m7: draw dark text heavier, by `weight` from 0 (as it is) to 2: its half-covered
     /// edges are filled out, the more the darker it is.
     pub fn set_weight(&mut self, queue: &Queue, weight: f32) {
         if self.params.weight != weight {

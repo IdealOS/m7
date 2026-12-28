@@ -1752,7 +1752,7 @@ impl Renderer {
         self.curve_threshold
     }
 
-    /// Draw dark text heavier, from 0 (as it is) to 1 ([`crate::curves::boost`]).
+    /// Draw dark text heavier, from 0 (as it is) to 2 ([`crate::curves::boost`]).
     /// Buffered windows are drawn again with it.
     pub fn set_text_weight(&mut self, weight: f32) {
         if weight != self.text_weight {
@@ -3290,7 +3290,7 @@ impl Renderer {
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
             let boost = if g.paint == 0 { crate::curves::boost(g.color, self.text_weight) } else { 0.0 };
-            let flags = flags | ((boost * 255.0).round() as u32) << 8;
+            let flags = flags | ((boost * 1024.0).round() as u32) << 8;
             let instance = crate::curves::CurveInstance {
                 origin: [g.origin[0], g.origin[1], g.size, g.blur],
                 xform: crate::curves::CurveInstance::IDENTITY,

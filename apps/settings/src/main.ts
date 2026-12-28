@@ -114,6 +114,7 @@ import {
   MINIMIZE_CHOICES,
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
+  MAX_TEXT_WEIGHT,
   shadowsOn,
   TEXT_WEIGHT_KEY,
   textWeightOf,
@@ -738,8 +739,8 @@ function displaySection(shown: () => boolean): UiNode {
       muted("Normal"),
       slider({
         min: 0,
-        max: 1,
-        step: 0.05,
+        max: MAX_TEXT_WEIGHT,
+        step: 0.1,
         w: 220,
         value: () => textWeightOf(setting(TEXT_WEIGHT_KEY)?.data.value),
         onChange: (v) => void save(TEXT_WEIGHT_KEY, Math.round(v * 100) / 100),
