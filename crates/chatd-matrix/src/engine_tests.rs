@@ -342,3 +342,12 @@ async fn only_the_newest_messages_are_kept() {
     e.refresh(ROOM).await.unwrap();
     assert_eq!(messages(&e).await.len(), KEEP);
 }
+
+#[tokio::test]
+async fn who_came_and_went_is_the_last_message_only_when_nothing_was_said() {
+    let joined = |id: &str, sent| Msg { kind: "system", ..msg(id, sent, "Ada joined") };
+    let e = engine(vec![msg("$1", 10, "hi"), joined("$2", 20)], None).await;
+    assert_eq!(convo(&e).await.data["lastMessage"]["text"], "hi");
+    let e = engine(vec![joined("$1", 10)], None).await;
+    assert_eq!(convo(&e).await.data["lastMessage"]["text"], "Ada joined");
+}
