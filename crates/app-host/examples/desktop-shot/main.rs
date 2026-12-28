@@ -457,6 +457,8 @@ fn capture(
     desktop.scene.set_dark(scene.dark);
     desktop.scene.apply_all(demo::build(w, h, 0));
     desktop.set_screen(w, h);
+    // As on a device, not in a window on a Mac.
+    desktop.set_restarts(true);
     desktop.set_pixel_scale(scale);
     desktop.set_frame_stats(FRAMES);
     if let Some(level) = scene.backlight {
