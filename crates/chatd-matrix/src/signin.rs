@@ -80,7 +80,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 /// HTTPS as the other services have it: ring, and Mozilla's roots built in.
-fn http() -> Result<reqwest::Client, String> {
+pub fn http() -> Result<reqwest::Client, String> {
     let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
     let tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .with_safe_default_protocol_versions()

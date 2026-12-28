@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, listed, signInParams } from "../src/chat-text.ts";
+import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, listed, signInParams, unverified } from "../src/chat-text.ts";
 
 const account = (data: Record<string, unknown>, id = "a"): Doc => ({ id, type: "ChatAccount", created: 0, updated: 0, data });
 
@@ -35,4 +35,10 @@ test("accounts are added only to a running service that takes them here", () => 
   assert.equal(canAdd(undefined), false);
   assert.equal(canAdd({ service: "imessage", sign_in: "companion", accounts: [] }), false);
   assert.equal(canAdd({ service: "dummy", sign_in: "user", accounts: [] }), true);
+});
+
+test("only an account known not to be verified is asked to be", () => {
+  const status = { service: "matrix", sign_in: "server", accounts: [{ account: "a", user: "u", state: "idle", verified: false }, { account: "b", user: "v", state: "idle" }] } as const;
+  const of = (id: string) => unverified({ ...status, accounts: [...status.accounts] }, id);
+  assert.deepEqual([of("a"), of("b"), of("c"), unverified(undefined, "a")], [true, false, false, false]);
 });

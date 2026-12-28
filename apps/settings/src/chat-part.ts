@@ -20,7 +20,8 @@ import {
   type Doc,
   type UiNode,
 } from "@idealos/sdk";
-import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, type SignInForm, USUAL_SERVER } from "./chat-text.ts";
+import { accountLine, canAdd, EMPTY_SIGN_IN, fieldsFor, kindName, KINDS, listed, signInFailed, signInParams, unverified, type SignInForm, USUAL_SERVER } from "./chat-text.ts";
+import { verifyDialog } from "./chat-verify.ts";
 import { messagesPart } from "./computers-part.ts";
 
 /** How long until a chat service that isn't running is asked for again. */
@@ -115,6 +116,8 @@ export function chatSection(shown: () => boolean): UiNode {
       hidden: () => !fields().includes(name),
       w: 300,
     });
+  const verify = verifyDialog();
+  const toVerify = (a: Doc) => !signedOut(a) && unverified(services()[String(a.data.service)], a.id);
   const signedOut = (a: Doc) => a.data.signedOut === true;
   return vstack(
     { gap: 10, hidden: () => !shown() },
@@ -127,7 +130,8 @@ export function chatSection(shown: () => boolean): UiNode {
       (a) =>
         hstack(
           { gap: 10, align: "center", padding: [5, 0] },
-          vstack({ gap: 2, grow: 1 }, label({ text: () => String(a().data.user), size: 14, truncate: true }), muted(() => accountLine(a(), Date.now()))),
+          vstack({ gap: 2, grow: 1 }, label({ text: () => String(a().data.user), size: 14, truncate: true }), muted(() => accountLine(a(), Date.now())), vstack({ hidden: () => !toVerify(a()) }, muted("Not verified, so older encrypted messages may not be readable."))),
+          button({ label: "Verify…", hidden: () => !toVerify(a()), onClick: () => verify.open(a()) }),
           button({ label: "Sign in again", class: "primary", hidden: () => !signedOut(a()) || !canAdd(services()[String(a().data.service)]), onClick: () => start(String(a().data.service), a()) }),
           button({ label: "Sign out", hidden: () => signedOut(a()), onClick: () => signOut(a()) }),
         ),
@@ -140,6 +144,7 @@ export function chatSection(shown: () => boolean): UiNode {
     problemLabel(problem),
     label({ text: "Your Mac's messages", weight: "bold", size: 14 }),
     messagesPart(),
+    verify.node,
     dialog(
       { hidden: () => adding() === null, onCancel: close, gap: 12, padding: 20, w: 420 },
       label({ text: () => `Sign in to ${kindName(adding() ?? "")}`, size: 18, weight: "bold" }),

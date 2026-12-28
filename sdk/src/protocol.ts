@@ -957,7 +957,18 @@ export type ChatAccountStatus = {
   last_sync?: number | null;
   /** What went wrong, in the `error` state. */
   message?: string | null;
+  /**
+   * Whether the user has shown that this device is theirs, on a network with encrypted
+   * conversations. Without it, older messages in those may not be readable.
+   */
+  verified?: boolean | null;
 };
+
+/**
+ * Params of `recover`: the account's recovery key, or its passphrase. It's used once and
+ * never kept.
+ */
+export type ChatRecoverParams = { account: string; key: string };
 
 /** One part of a streamed `sign_in`. Its result comes last; dropping the stream gives up. */
 export type ChatSignInEvent =
@@ -1008,6 +1019,25 @@ export type ChatStatus = {
   sign_in: ChatSignInWith;
   accounts: ChatAccountStatus[];
 };
+
+/** Params of `verify_answer`: whether both devices show the same emoji. */
+export type ChatVerifyAnswerParams = { account: string; same: boolean };
+
+/** One of the emoji two devices show, to see that they're talking to each other. */
+export type ChatVerifyEmoji = {
+  symbol: string;
+  /** What it's called, in English. */
+  name: string;
+};
+
+/**
+ * One part of a streamed `verify`. Until the first, the user is to accept on another of
+ * their devices. The stream ends once both have said the emoji are the same; dropping it
+ * gives up.
+ */
+export type ChatVerifyEvent =
+  /** The other device shows emoji too: are they these, in this order? See `verify_answer`. */
+  | { compare: { emoji: ChatVerifyEmoji[] } };
 
 /** Params of `check_style`: a style sheet to check, as the compositor parses them. */
 export type CheckStyleParams = { css: string };
