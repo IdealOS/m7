@@ -101,3 +101,11 @@ export function sleepLabel(minutes: number): string {
 export function sleepFrom(label: string): number | undefined {
   return SLEEP_CHOICES.find(([, l]) => l === label)?.[0];
 }
+
+/** How much heavier dark text is drawn, 0 (as it is) to 1; 0 without a document. */
+export const TEXT_WEIGHT_KEY = "appearance.text_weight";
+
+/** The weight the setting's value means, as the compositor reads it. */
+export function textWeightOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+}

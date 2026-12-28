@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  TEXT_WEIGHT_KEY,
+  textWeightOf,
   COLOR_CORRECTION_KEY,
   correctionNote,
   CANDY_CANE_KEY,
@@ -102,7 +104,7 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
@@ -110,4 +112,12 @@ test("Settings may write the Display section's keys (its manifest grants them)",
 test("a monitor's note says whether there's anything to correct", () => {
   assert.match(correctionNote("LG HDR WQHD", true), /LG HDR WQHD/);
   assert.match(correctionNote("Dell", false), /nothing to correct/);
+});
+
+test("the text weight is from 0 to 1, and 0 without a sensible setting", () => {
+  assert.equal(textWeightOf(undefined), 0);
+  assert.equal(textWeightOf("heavy"), 0);
+  assert.equal(textWeightOf(0.4), 0.4);
+  assert.equal(textWeightOf(3), 1);
+  assert.equal(textWeightOf(-1), 0);
 });

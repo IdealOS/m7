@@ -126,6 +126,22 @@ pub fn render_as(
     render_tinted(list, width, height, scale, buffered, None)
 }
 
+/// [`render`], with dark text drawn heavier by `weight` ([`crate::curves::boost`]).
+pub fn render_weighted(
+    list: &DrawList,
+    width: u32,
+    height: u32,
+    scale: f32,
+    weight: f32,
+) -> Result<Image, String> {
+    let (pw, ph) = ((width as f32 * scale) as u32, (height as f32 * scale) as u32);
+    let mut target = Offscreen::new(pw, ph, wgpu::TextureFormat::Rgba8UnormSrgb)?;
+    target.set_text_weight(weight);
+    let mut pixels = Vec::with_capacity((pw * ph * 4) as usize);
+    target.render(list, scale, Rgba::BLACK, None, |row| pixels.extend_from_slice(row))?;
+    Ok(Image { width: pw, height: ph, pixels })
+}
+
 /// [`render_as`], through the screen's colour matrix (see [`crate::night`]).
 pub fn render_tinted(
     list: &DrawList,
@@ -350,6 +366,15 @@ impl Offscreen {
     /// See [`Renderer::set_curve_threshold`].
     pub fn set_curve_threshold(&mut self, px: f32) {
         self.renderer.set_curve_threshold(px);
+    }
+
+    /// See [`Renderer::set_text_weight`].
+    pub fn set_text_weight(&mut self, weight: f32) {
+        self.renderer.set_text_weight(weight);
+    }
+
+    pub fn text_weight(&self) -> f32 {
+        self.renderer.text_weight()
     }
 
     pub fn curve_overlay(&self) -> bool {

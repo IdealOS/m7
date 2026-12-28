@@ -845,6 +845,16 @@ fn texels(o: &Outline) -> (u32, u32) {
     (o.curves.len() as u32 * 2, (o.bands.len() + o.bands.iter().map(Vec::len).sum::<usize>()) as u32)
 }
 
+/// How much to fill out the half-covered edges of text in `color` (linear), for a text
+/// weight of `weight`, 0 to 1. Blending in linear light, which is right for everything
+/// else, leaves dark text's edges lighter than people expect, so it looks thin; light
+/// text's it doesn't. So the darker the text the more. The same sum as in glyphon's
+/// shader.
+pub fn boost(color: [f32; 4], weight: f32) -> f32 {
+    let light = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
+    weight * (1.0 - light.clamp(0.0, 1.0).sqrt())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1076,6 +1086,53 @@ mod gpu_tests {
         assert!(a[2] > 200 && a[0] < 100, "atlas text {a:?}");
         assert!(c[0] > 200 && c[2] < 150, "curve text {c:?}");
         assert_eq!(t.curve_cache().0, 1, "one glyph's curves cached");
+    }
+
+    #[test]
+    fn a_text_weight_fills_out_dark_text_and_leaves_light_text_alone() {
+        let Ok(mut t) = crate::headless::Offscreen::new(400, 420, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // Atlas text up top, curve text below.
+        let mut shot = |color: Rgba, on: Rgba, weight: f32, buffered: bool| {
+            let small = Rect { x: 10.0, y: 10.0, w: 300.0, h: 30.0 };
+            let large = Rect { x: 10.0, y: 40.0, w: 390.0, h: 380.0 };
+            let texts = vec![
+                TextItem { node: 1, color, ..text("Settings", 13.0, small) },
+                TextItem { node: 2, color, ..text("S", 300.0, large) },
+            ];
+            let list = DrawList { layers: vec![Layer { texts, ..Layer::default() }], ..DrawList::default() };
+            t.set_buffered(buffered);
+            t.set_text_weight(weight);
+            let mut px = Vec::new();
+            t.render(&list, 1.0, on, None, |row| px.extend_from_slice(row)).unwrap();
+            px
+        };
+        // How far apart two pictures are, in the rows of each kind of text.
+        let apart = |a: &[u8], b: &[u8], rows: std::ops::Range<usize>| -> i64 {
+            let r = rows.start * 1600..rows.end * 1600;
+            a[r.clone()].iter().zip(&b[r]).map(|(a, b)| i64::from(*a) - i64::from(*b)).sum()
+        };
+        let white = Rgba([255, 255, 255, 255]);
+        for buffered in [false, true] {
+            let plain = shot(Rgba::BLACK, white, 0.0, buffered);
+            let heavy = shot(Rgba::BLACK, white, 1.0, buffered);
+            let light = shot(white, Rgba::BLACK, 0.0, buffered);
+            for rows in [10..40, 40..420] {
+                assert!(apart(&plain, &heavy, rows.clone()) > 1000, "darker, {rows:?} buffered: {buffered}");
+            }
+            assert_eq!(shot(white, Rgba::BLACK, 1.0, buffered), light, "white text is as it was");
+            assert_eq!(shot(Rgba::BLACK, white, 0.0, buffered), plain, "and all of it back at 0");
+        }
+    }
+
+    #[test]
+    fn a_boost_goes_by_how_dark_the_text_is() {
+        assert_eq!(super::boost([0.0, 0.0, 0.0, 1.0], 0.0), 0.0);
+        assert_eq!(super::boost([0.0, 0.0, 0.0, 1.0], 0.6), 0.6);
+        assert!(super::boost([1.0, 1.0, 1.0, 1.0], 1.0) < 0.001);
+        let grey = super::boost([0.2, 0.2, 0.2, 1.0], 1.0);
+        assert!(grey > 0.4 && grey < 0.7, "{grey}");
     }
 
     #[test]

@@ -18,11 +18,15 @@ struct VertexOutput {
     // m7: its paint, and where the pixel is (viewport px) for the paint.
     @location(3) @interpolate(flat) paint: u32,
     @location(4) frame: vec2<f32>,
+    // m7: how much to fill out its edges (`Viewport::set_weight`).
+    @location(5) @interpolate(flat) boost: f32,
 };
 
 struct Params {
     screen_resolution: vec2<u32>,
-    _pad: vec2<u32>,
+    // m7: how much heavier to draw dark text, 0 to 1.
+    weight: f32,
+    _pad: u32,
 };
 
 @group(0) @binding(0)
@@ -99,6 +103,14 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
         default: {}
     }
 
+    // m7: the darker the text the more, as blending in linear light thins dark text and
+    // not light. Not under a paint, whose colours are its own.
+    vert_output.boost = 0.0;
+    if (params.weight > 0.0 && in_vert.paint == 0u) {
+        let light = dot(vert_output.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        vert_output.boost = params.weight * (1.0 - sqrt(clamp(light, 0.0, 1.0)));
+    }
+
     var dim: vec2<u32> = vec2(0u);
     switch content_type {
         case 0u: {
@@ -131,7 +143,9 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4<f32> {
             if (in_frag.paint != 0u) {
                 color = painted(color, in_frag.paint - 1u, in_frag.frame);
             }
-            return vec4<f32>(color.rgb, color.a * textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x);
+            // m7: with no boost, the coverage exactly as it is.
+            let c = textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x;
+            return vec4<f32>(color.rgb, color.a * (c + in_frag.boost * c * (1.0 - c)));
         }
         default: {
             return vec4<f32>(0.0);

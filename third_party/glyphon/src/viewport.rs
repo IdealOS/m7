@@ -25,7 +25,8 @@ impl Viewport {
                 width: 0,
                 height: 0,
             },
-            _pad: [0, 0],
+            weight: 0.0,
+            _pad: 0,
         };
 
         let params_buffer = device.create_buffer(&BufferDescriptor {
@@ -55,14 +56,26 @@ impl Viewport {
     pub fn update(&mut self, queue: &Queue, resolution: Resolution) {
         if self.params.screen_resolution != resolution {
             self.params.screen_resolution = resolution;
-
-            queue.write_buffer(&self.params_buffer, 0, unsafe {
-                slice::from_raw_parts(
-                    &self.params as *const Params as *const u8,
-                    mem::size_of::<Params>(),
-                )
-            });
+            self.write(queue);
         }
+    }
+
+    /// m7: draw dark text heavier, by `weight` from 0 (as it is) to 1: its half-covered
+    /// edges are filled out, the more the darker it is.
+    pub fn set_weight(&mut self, queue: &Queue, weight: f32) {
+        if self.params.weight != weight {
+            self.params.weight = weight;
+            self.write(queue);
+        }
+    }
+
+    fn write(&self, queue: &Queue) {
+        queue.write_buffer(&self.params_buffer, 0, unsafe {
+            slice::from_raw_parts(
+                &self.params as *const Params as *const u8,
+                mem::size_of::<Params>(),
+            )
+        });
     }
 
     /// Returns the current resolution of the `Viewport`.

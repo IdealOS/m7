@@ -52,7 +52,7 @@ struct Instance {
     @location(2) bbox: vec4<f32>,   // the outline's box in em units: min x, min y, max x, max y (y up)
     @location(3) color: vec4<f32>,  // linear, straight alpha
     @location(4) clip: vec4<f32>,   // x, y, w, h (physical px)
-    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd), its paint plus one (0 none; paint.wgsl)
+    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd; from bit 8, how much to fill out its edges, of 255), its paint plus one (0 none; paint.wgsl)
 };
 
 struct VOut {
@@ -300,10 +300,12 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // Nonzero winding: the two rays' estimates, each weighted by how near its
     // closest crossing is, and never less than the smaller of them.
     let blended = abs(xcov * xwgt + ycov * ywgt) / max(xwgt + ywgt, 1.0 / 65536.0);
-    let coverage = saturate(max(blended, min(abs(xcov), abs(ycov))));
+    var coverage = saturate(max(blended, min(abs(xcov), abs(ycov))));
     if (coverage <= 0.0) {
         discard;
     }
+    // Text drawn heavier (`curves::boost`), as glyphon's shader does; 0 changes nothing.
+    coverage += f32(in.glyph.z >> 8u) / 255.0 * coverage * (1.0 - coverage);
     var color = in.color;
     // Gradient text: its paint under its colour, where the pixel is before any
     // transform, as the paint's box is.
