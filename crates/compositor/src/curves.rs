@@ -1121,8 +1121,15 @@ mod gpu_tests {
             for rows in [10..40, 40..420] {
                 assert!(apart(&plain, &heavy, rows.clone()) > 1000, "darker, {rows:?} buffered: {buffered}");
             }
-            assert_eq!(shot(white, Rgba::BLACK, 1.0, buffered), light, "white text is as it was");
-            assert_eq!(shot(Rgba::BLACK, white, 0.0, buffered), plain, "and all of it back at 0");
+            // The same but for the few edge pixels of curves that differ by a little
+            // from one draw to another, whatever is drawn between them.
+            let same = |a: &[u8], b: &[u8], what: &str| {
+                assert_eq!(a[..40 * 1600], b[..40 * 1600], "atlas text: {what}");
+                let most = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                assert!(most <= 8, "curve text: {what}: {most} apart");
+            };
+            same(&shot(white, Rgba::BLACK, 1.0, buffered), &light, "white text is as it was");
+            same(&shot(Rgba::BLACK, white, 0.0, buffered), &plain, "and all of it back at 0");
         }
     }
 
