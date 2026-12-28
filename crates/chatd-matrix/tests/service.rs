@@ -392,3 +392,45 @@ async fn different_emoji_verify_nothing() {
         })
         .await;
 }
+
+#[tokio::test]
+async fn a_recovery_key_reads_what_was_encrypted_before() {
+    let _ = env_logger::try_init();
+    LocalSet::new()
+        .run_until(async {
+            let dir = temp_dir("recover");
+            let server = Server::start().await;
+            server.room(DEN, "The den");
+            server.encrypt(DEN);
+            let (other, sync, _) = other_device(&server, true).await;
+            let den = <&matrix_sdk::ruma::RoomId>::try_from(DEN).unwrap();
+            eventually("the other device knows the room", async || other.get_room(den).is_some()).await;
+            let den = other.get_room(den).unwrap();
+            den.send(RoomMessageEventContent::text_plain("a secret from before")).await.unwrap();
+            let key = other.encryption().recovery().enable().wait_for_backups_to_upload().await.unwrap();
+            // Nobody is there to be asked: the key is enough.
+            sync.stop().await;
+
+            let c = start(&dir.0).await;
+            let _chatd = chatd(&dir.0).await;
+            sign_in(&c, &server, Some(PASSWORD)).await.unwrap();
+            let locked = until(&c, "Message", "a message it can't read", |m| {
+                m["text"] == chatd_matrix::matrix::LOCKED
+            })
+            .await;
+            let account = status(&c).await.accounts[0].account.clone();
+            let recover = async |key: &str| {
+                c.request(SERVICE, "recover", json!({"account": account, "key": key})).await
+            };
+
+            assert_eq!(recover("nonsense").await.unwrap_err().code(), code::REFUSED);
+            // As pasted, with a space after it.
+            recover(&format!("{key} ")).await.unwrap();
+            eventually("it's verified", async || status(&c).await.accounts[0].verified == Some(true)).await;
+            let read =
+                until(&c, "Message", "the message from before", |m| m["text"] == "a secret from before")
+                    .await;
+            assert_eq!(read.id, locked.id);
+        })
+        .await;
+}
