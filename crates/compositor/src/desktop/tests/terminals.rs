@@ -341,6 +341,32 @@ fn a_screenshot_is_what_the_display_showed_where_the_backend_reads_it_back() {
 }
 
 #[test]
+fn a_screenshot_drawn_offscreen_has_the_text_weight() {
+    let mut d = desk();
+    let path = std::env::temp_dir().join(format!("shot-weight-{}.png", std::process::id()));
+    let mut shot = |weight: f32| {
+        d.set_text_weight(weight);
+        let fd = Some(std::fs::File::create(&path).unwrap().into());
+        let out = d.call(Call::Screenshot {
+            id: 1,
+            from: Some(Sender::Conn(4)),
+            params: json!({"drawn": true}),
+            fd,
+        });
+        let job =
+            out.into_iter().find_map(|o| if let Out::Screenshot { job, .. } = o { Some(job) } else { None });
+        job?.run().unwrap();
+        Some(std::fs::read(&path).unwrap())
+    };
+    // The menu bar's text is dark on light.
+    let Some(plain) = shot(0.0) else { return eprintln!("no GPU adapter: skipped") };
+    let heavy = shot(1.0).unwrap();
+    assert!(plain != heavy, "heavier");
+    assert!(plain == shot(0.0).unwrap(), "and as it was");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn only_so_many_screenshots_are_in_hand_at_once() {
     let mut d = desk();
     d.set_captures(true);

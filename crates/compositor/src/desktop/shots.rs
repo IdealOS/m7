@@ -142,7 +142,10 @@ impl Desktop {
         let (width, h) = self.seat.bounds();
         let read_back = captured.is_some();
         let image = captured.map_or_else(
-            || crate::headless::render(&self.draw_list(), width as u32, h as u32, self.pixel_scale),
+            || {
+                let (list, scale) = (self.draw_list(), self.pixel_scale);
+                crate::headless::render_weighted(&list, width as u32, h as u32, scale, self.text_weight)
+            },
             Ok,
         );
         self.outbox.push(match image {
