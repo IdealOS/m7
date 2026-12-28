@@ -50,7 +50,8 @@
 //! `shutdown` (the Apps menu's Shut Down) stops every service the same way, then,
 //! if init started session (its parent is pid 1: a device), runs `poweroff`, which
 //! has init unmount the disks and turn the device off. Otherwise (a Mac) it only
-//! exits.
+//! exits. `restart` (the Apps menu's Restart) is the same with `reboot`, after having
+//! a PC's firmware start idealos again rather than another system on it.
 
 /// Log one line to stderr as `session: ...`, in a single write. Stderr is
 /// unbuffered, so `eprintln!` with arguments can take several writes, and on the
@@ -226,6 +227,36 @@ enum Action {
     /// Stop everything and end session, then turn the device off if init
     /// started it (`shutdown`).
     ShutDown,
+    /// The same, but start the device again (`restart`).
+    Restart,
+}
+
+/// What follows once everything has stopped, on a device.
+#[derive(Debug, Clone, Copy)]
+enum Ending {
+    PowerOff,
+    Restart,
+}
+
+/// Have a PC's firmware start idealos again, rather than another system that's first in
+/// its boot order. `reboot` does this itself on the PC image, but a build of session on an
+/// older image needs it here. It never holds a restart up: a problem is logged, and it
+/// gets a few seconds.
+fn boot_again() {
+    if !std::path::Path::new("/sys/firmware/efi").is_dir() {
+        return;
+    }
+    let dev = "/opt/idealos/bin/osctl";
+    let osctl = if std::path::Path::new(dev).exists() { dev } else { "osctl" };
+    match Command::new("timeout").args(["5", osctl, "boot", "again"]).output() {
+        Ok(o) if o.status.success() => say!("{}", String::from_utf8_lossy(&o.stdout).trim()),
+        Ok(o) => say!(
+            "the firmware chooses what starts next: {} ({})",
+            String::from_utf8_lossy(&o.stderr).trim(),
+            o.status
+        ),
+        Err(e) => say!("the firmware chooses what starts next: {e}"),
+    }
 }
 
 /// Apply request `method` with `params` from `from` to the services: add an app
@@ -361,6 +392,7 @@ fn apply_request(
             (Ok(Value::Null), stop)
         }
         method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
+        method::RESTART => (Ok(Value::Null), Action::Restart),
         method::TIME_ZONE => {
             let Ok(TimeZoneParams { zone }) = serde_json::from_value::<TimeZoneParams>(params) else {
                 return refuse(
@@ -1078,24 +1110,37 @@ fn main() {
     services.sort_by_key(|s| s.spec.bus != bus::Role::Broker);
     let has_broker = services.iter().any(|s| s.spec.bus == bus::Role::Broker);
 
-    // Set by a `shutdown` request: stop as for SIGTERM, then turn the device off.
-    let mut shutting_down = false;
+    // Set by a `shutdown` or `restart` request: stop as for SIGTERM, then turn the
+    // device off, or start it again.
+    let mut ending: Option<Ending> = None;
     // A polling loop is enough for a handful of services.
     loop {
-        if shutting_down || STOP.load(Ordering::Relaxed) {
-            say!("{}, stopping services", if shutting_down { "shutting down" } else { "SIGTERM" });
+        if ending.is_some() || STOP.load(Ordering::Relaxed) {
+            let why = match ending {
+                Some(Ending::PowerOff) => "shutting down",
+                Some(Ending::Restart) => "restarting",
+                None => "SIGTERM",
+            };
+            say!("{why}, stopping services");
             keeper.stopping(services.iter_mut().any(|s| s.spec.name == COMPOSITOR && s.running()));
             stop_all(&mut services);
             if let Some(log) = log {
                 log.finish();
             }
-            if shutting_down && started_by_init() {
-                say!("turning the device off");
-                // BusyBox's poweroff signals init, which runs the inittab's
-                // shutdown lines (unmounting the disks), then turns the power off.
-                // It returns at once, before init respawns session.
-                if let Err(e) = Command::new("poweroff").status() {
-                    say!("cannot run poweroff: {e}");
+            if let Some(ending) = ending.filter(|_| started_by_init()) {
+                // BusyBox's poweroff and reboot signal init, which runs the inittab's
+                // shutdown lines (unmounting the disks), then turns the power off or
+                // starts again. They return at once, before init respawns session.
+                let command = match ending {
+                    Ending::PowerOff => "poweroff",
+                    Ending::Restart => {
+                        boot_again();
+                        "reboot"
+                    }
+                };
+                say!("running {command}");
+                if let Err(e) = Command::new(command).status() {
+                    say!("cannot run {command}: {e}");
                 }
             }
             return;
@@ -1169,8 +1214,10 @@ fn main() {
                     &app_host,
                     Instant::now(),
                 );
-                if action == Action::ShutDown {
-                    shutting_down = true;
+                match action {
+                    Action::ShutDown => ending = Some(Ending::PowerOff),
+                    Action::Restart => ending = Some(Ending::Restart),
+                    _ => {}
                 }
                 if let Action::Terminate(i) = action
                     && let Some(child) = &services[i].child
@@ -1644,6 +1691,11 @@ mod tests {
         let compositor = Some(Sender::Service("compositor".into()));
         let (r, a) = apply_request(&mut services, compositor.as_ref(), "shutdown", Value::Null, &host, now);
         assert_eq!((r, a), (Ok(Value::Null), Action::ShutDown));
+        // Restarting is the same.
+        let (r, a) = apply_request(&mut services, app.as_ref(), "restart", Value::Null, &host, now);
+        assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
+        let (r, a) = apply_request(&mut services, compositor.as_ref(), "restart", Value::Null, &host, now);
+        assert_eq!((r, a), (Ok(Value::Null), Action::Restart));
         assert!(services.is_empty());
         // Anyone that reaches session may ask what it's running.
         let (r, _) = apply_request(&mut services, app.as_ref(), "info", Value::Null, &host, now);

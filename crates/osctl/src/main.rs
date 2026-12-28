@@ -23,6 +23,7 @@ mod bluetooth;
 mod boot;
 mod commands;
 mod drive;
+mod efi;
 mod import;
 mod inspect;
 mod jellyfin;
@@ -42,14 +43,15 @@ use std::time::Duration;
 use commands::Command;
 
 fn main() {
-    // The Pi's boot slots need no bus: tools/update-pi uses them around reboots.
+    // What the next start boots needs no bus: tools/update-pi and `reboot` set it.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("boot") {
         let mut out = std::io::stdout().lock();
         let result = match args.get(1).map(String::as_str) {
             Some("status") if args.len() == 2 => boot::status(&mut out),
             Some("tryboot") if args.len() == 2 => boot::tryboot(&mut out),
-            _ => Err("boot takes status or tryboot".into()),
+            Some("again") if args.len() == 2 => efi::again(&mut out),
+            _ => Err("boot takes status, tryboot or again".into()),
         };
         if let Err(e) = result {
             eprintln!("osctl: {e}");

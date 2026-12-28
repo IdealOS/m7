@@ -1,0 +1,10 @@
+#!/bin/sh
+# BusyBox's reboot, but the PC's firmware starts idealos again, once, rather than another
+# system that's first in its boot order (see crates/osctl/src/efi.rs). Whatever goes
+# wrong with that, it restarts.
+for dir in /opt/idealos/bin /usr/bin; do
+	[ -x "$dir/osctl" ] || continue
+	timeout 5 "$dir/osctl" boot again || echo "reboot: the firmware chooses what starts next" >&2
+	break
+done
+exec /bin/busybox reboot "$@"

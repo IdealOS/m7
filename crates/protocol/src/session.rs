@@ -40,8 +40,9 @@
 //!
 //! `shutdown` stops every app and service and ends session. On a device, where
 //! init started session, it then turns the device off; anywhere else (a Mac,
-//! where `tools/hosted-session` started it) only idealos stops. Only system
-//! services (the compositor's Apps menu) and tools may ask.
+//! where `tools/hosted-session` started it) only idealos stops. `restart` does the
+//! same, and then restarts the device. Only system services (the compositor's Apps
+//! menu) and tools may ask for either.
 
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +67,7 @@ pub const SERVICE: &str = "session";
 /// | `kept`    | none               | [`KeptResult`]: what the asking app's windows kept, once, after a restart |
 /// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
+/// | `restart` | none         | null, then everything stops, and the device starts again |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 /// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
 pub mod method {
@@ -83,6 +85,7 @@ pub mod method {
     pub const SAVED_WINDOWS: &str = "saved_windows";
     pub const KEPT: &str = "kept";
     pub const SHUTDOWN: &str = "shutdown";
+    pub const RESTART: &str = "restart";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
 }
