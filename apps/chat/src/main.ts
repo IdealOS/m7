@@ -252,8 +252,12 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
           label({ text: () => (c() ? titleOf(c()!) : ""), weight, truncate: true, grow: 1 }),
           icon({ name: "lock", color: "$muted", hidden: () => !c()?.encrypted }),
           icon({ name: "bell-off", color: "$muted", hidden: () => !c()?.muted }),
-          label({ text: () => (c() ? networkName(c()!.network) : ""), size: 11, class: "badge" }),
-          label({ text: () => whenShort(c()?.lastMessage?.sent ?? 0, now()), size: 12, color: "$muted" }),
+          // In a row of their own, which doesn't shrink: a long title is cut instead.
+          hstack(
+            { gap: 6, align: "center" },
+            label({ text: () => (c() ? networkName(c()!.network) : ""), size: 11, class: "badge" }),
+            label({ text: () => whenShort(c()?.lastMessage?.sent ?? 0, now()), size: 12, color: "$muted" }),
+          ),
         ),
         hstack(
           { gap: 6, align: "center" },
@@ -418,6 +422,10 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
       else if (action === COPY) void setClipboard(m.text);
     };
 
+    // A line such as "Ada joined", which nobody said.
+    const systemLine = (m: () => Message | undefined) =>
+      hstack({ justify: "center" }, label({ text: () => (m() ? `${m()!.text} · ${clockText(m()!.sent)}` : ""), size: 12, color: "$muted" }));
+
     const bubble = (m: () => Message | undefined) => {
       const mine = () => m()?.sender.me === true;
       const tree = () => (m() && !m()!.redacted ? formatted().get(m()!.id) : undefined);
@@ -492,7 +500,7 @@ await openWindow({ title: "Chat", width: 1120, height: 740, style }, () => {
           messages,
           (m) => m.id,
           // A memo, so a message that hasn't changed isn't done again with those that have.
-          (m) => bubble(memo(m)),
+          (m) => (m().kind === "system" ? systemLine : bubble)(memo(m)),
           { gap: 12 },
         ),
       ),

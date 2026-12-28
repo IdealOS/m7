@@ -394,17 +394,22 @@ impl<D: Docs, N: Net> Engine<D, N> {
     /// to `read` (never back).
     async fn summarize(&self, id: &str, read: Option<i64>) -> Result<()> {
         let Some(c) = self.doc(CONVERSATION, id).await? else { return Ok(()) };
-        let newest = self
-            .docs
-            .query(query(json!({
+        let newest = async |filter: Value| -> Result<Option<Doc>> {
+            let q = query(json!({
                 "type": MESSAGE,
-                "where": {"conversation": link(id), "outbox": {"$ne": true}},
+                "where": filter,
                 "orderBy": [["sent", "desc"]],
                 "limit": 1,
                 "fields": ["text", "sender", "sent", "redacted", "attachments"],
-            })))
-            .await?
-            .pop();
+            }));
+            Ok(self.docs.query(q).await?.pop())
+        };
+        // Something said, before who came and went.
+        let said = json!({"conversation": link(id), "outbox": {"$ne": true}, "kind": {"$ne": "system"}});
+        let newest = match newest(said).await? {
+            Some(m) => Some(m),
+            None => newest(json!({"conversation": link(id), "outbox": {"$ne": true}})).await?,
+        };
         let last = newest.map_or(Value::Null, |m| {
             let text = if is(&m, "redacted") {
                 "Message deleted".to_owned()

@@ -1,0 +1,135 @@
+{
+  "chat": true,
+  "docs": [
+    {
+      "type": "ChatAccount",
+      "as": "matrix",
+      "data": {
+        "service": "matrix",
+        "user": "@rosa:example.org",
+        "server": "example.org",
+        "lastSync": 1796040000000
+      }
+    },
+    {
+      "type": "Conversation",
+      "as": "room",
+      "data": {
+        "account": {
+          "$link": "@matrix"
+        },
+        "service": "matrix",
+        "remoteId": "!room",
+        "name": "Repair café volunteers",
+        "kind": "group",
+        "network": "matrix",
+        "members": [
+          {
+            "id": "@ada:example.org",
+            "name": "Ada"
+          },
+          {
+            "id": "@tomas:example.org",
+            "name": "Tomas"
+          },
+          {
+            "id": "@mei:example.org",
+            "name": "Mei"
+          }
+        ],
+        "memberCount": 4,
+        "lastMessage": {
+          "text": "Me too, I'll bring the solder",
+          "sender": "Rosa",
+          "sent": 1796039300000
+        },
+        "unread": 0,
+        "readUpTo": 1796040000000
+      }
+    },
+    {
+      "type": "Message",
+      "data": {
+        "conversation": {
+          "$link": "@room"
+        },
+        "remoteId": "$1",
+        "kind": "text",
+        "sender": {
+          "id": "@ada:example.org",
+          "name": "Ada"
+        },
+        "text": "Who can open up on Saturday?",
+        "sent": 1796039000000
+      }
+    },
+    {
+      "type": "Message",
+      "data": {
+        "conversation": {
+          "$link": "@room"
+        },
+        "remoteId": "$2",
+        "kind": "system",
+        "sender": {
+          "id": "@tomas:example.org",
+          "name": "Tomas"
+        },
+        "text": "Tomas joined",
+        "sent": 1796039060000
+      }
+    },
+    {
+      "type": "Message",
+      "data": {
+        "conversation": {
+          "$link": "@room"
+        },
+        "remoteId": "$3",
+        "kind": "text",
+        "sender": {
+          "id": "@tomas:example.org",
+          "name": "Tomas"
+        },
+        "text": "I can, from nine",
+        "sent": 1796039120000
+      }
+    },
+    {
+      "type": "Message",
+      "data": {
+        "conversation": {
+          "$link": "@room"
+        },
+        "remoteId": "$4",
+        "kind": "system",
+        "sender": {
+          "id": "@mei:example.org",
+          "name": "Mei"
+        },
+        "text": "Mei joined",
+        "sent": 1796039180000
+      }
+    },
+    {
+      "type": "Message",
+      "data": {
+        "conversation": {
+          "$link": "@room"
+        },
+        "remoteId": "$5",
+        "kind": "text",
+        "sender": {
+          "id": "@rosa:example.org",
+          "name": "Rosa",
+          "me": true
+        },
+        "text": "Me too, I'll bring the solder",
+        "sent": 1796039300000
+      }
+    }
+  ],
+  "steps": [
+    "Repair café volunteers"
+  ]
+}
