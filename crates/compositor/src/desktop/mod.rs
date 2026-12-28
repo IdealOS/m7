@@ -270,9 +270,13 @@ pub enum Call {
         on: bool,
     },
     /// The `appearance.text_weight` setting changed: how much heavier dark text is
-    /// drawn, 0 to 1.
+    /// drawn, 0 to 2.
     TextWeight {
         weight: f32,
+    },
+    /// The `appearance.font_weight` setting changed: what text of weight 400 is drawn at.
+    FontWeight {
+        weight: u16,
     },
     /// The `display.sleep_after_minutes` setting changed: how long without input
     /// before the display sleeps by itself, `None` for never (see [`crate::sleep::after_from`]).

@@ -270,7 +270,7 @@ impl Paragraphs {
         while i < self.buffer.lines.len() {
             let line = &mut self.buffer.lines[i];
             let (spans, after) = syntax::line(highlight.syntax, line.text(), state);
-            let mut list = styled_attrs(&base, self.font.size, &highlight, &spans);
+            let mut list = styled_attrs(&base, &self.font, &highlight, &spans);
             crate::fonts::style_emoji(line.text(), &mut list);
             line.set_attrs_list(list);
             let before = std::mem::replace(&mut self.states[i], after);
@@ -430,8 +430,8 @@ fn color(c: Rgba) -> Color {
 
 /// A paragraph's attributes for `spans`: `base`, each span as its role looks,
 /// and a heading's line, markup and all, at the heading's size.
-fn styled_attrs(base: &Attrs, size: f32, highlight: &Highlight, spans: &[syntax::Span]) -> AttrsList {
-    let markdown = highlight.syntax == Syntax::Markdown;
+fn styled_attrs(base: &Attrs, font: &Font, highlight: &Highlight, spans: &[syntax::Span]) -> AttrsList {
+    let (markdown, size) = (highlight.syntax == Syntax::Markdown, font.size);
     let scale = spans
         .iter()
         .find_map(|s| if let Role::Heading(n) = s.role { Some(syntax::heading_scale(n)) } else { None })
@@ -445,15 +445,16 @@ fn styled_attrs(base: &Attrs, size: f32, highlight: &Highlight, spans: &[syntax:
     for s in spans {
         let look = syntax::look(s.role, &highlight.palette, markdown);
         let mut a = line.clone().color(color(look.color));
-        if look.bold {
-            a = a.weight(Weight::BOLD);
-        }
         if look.italic {
             a = a.style(Style::Italic);
         }
         if look.monospace {
             a = a.family(Family::Monospace);
         }
+        // After the family, which says how far its weights go.
+        let weight = if look.bold { 700 } else { font.weight };
+        let weight = crate::fonts::drawn_weight(a.family, weight, font.regular);
+        a = a.weight(Weight(weight));
         list.add_span(s.range.clone(), &a);
     }
     list
@@ -479,6 +480,24 @@ mod tests {
             (r.line_i, r.text[r.glyphs[0].start..r.glyphs.last().unwrap().end].to_owned(), r.line_w as u32)
         })
         .collect()
+    }
+
+    #[test]
+    fn bold_is_heavier_than_a_heavier_regular_and_code_keeps_its_font() {
+        let mut fonts = crate::fonts::ui_only();
+        let highlight = Highlight { syntax: Syntax::Markdown, palette: Default::default() };
+        let font = Font { regular: 550, ..font() };
+        let text = "plain **bold** `code`";
+        let mut p = Paragraphs::styled(&mut fonts, text, &font, None, None, Some(highlight));
+        let (_, rows) = p.rows(&mut fonts, 0, 0);
+        let glyphs: Vec<_> = rows.flat_map(|r| r.glyphs.to_vec()).collect();
+        let look = |at: usize| {
+            let g = glyphs.iter().find(|g| g.start == at).unwrap();
+            (fonts.db().face(g.font_id).unwrap().families[0].0.clone(), g.font_weight.0)
+        };
+        assert_eq!(look(0), (crate::fonts::UI_FAMILY.to_owned(), 550));
+        assert_eq!(look(8), (crate::fonts::UI_FAMILY.to_owned(), 850));
+        assert_eq!(look(16), (crate::fonts::MONO_FAMILY.to_owned(), 400));
     }
 
     #[test]

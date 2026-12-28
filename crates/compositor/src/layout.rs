@@ -50,12 +50,12 @@ type StyleMap = HashMap<NodeId, crate::style::Style>;
 /// A text's measured size, by (text, font, width limit).
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
 
-/// What a font is, for caching: families, size, weight, slant, spacing.
-type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>, u32);
+/// What a font is, for caching: families, size, weights, slant, spacing.
+type FontKey = (std::sync::Arc<[String]>, u32, [u16; 2], bool, Option<u32>, u32);
 
 fn font_key(f: &Font) -> FontKey {
     let (gap, letters) = (f.icon_gap.map(f32::to_bits), f.letter_spacing.to_bits());
-    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, gap, letters)
+    (f.families.clone(), f.size.to_bits(), [f.weight, f.regular], f.italic, gap, letters)
 }
 
 /// Most text nodes whose shaping is kept; past it, it's all let go.
@@ -219,6 +219,9 @@ fn html_laid(
     live: bool,
 ) -> Option<Arc<crate::html::Laid>> {
     let doc = scene.html_doc(id)?;
+    if cache.set_regular(scene.font_weight()) {
+        kept.clear();
+    }
     let w = crate::html::layout_width(width);
     let props = &scene.node(id)?.props;
     // What sizes its pictures: their own, and the large ones' boxes. And its text.

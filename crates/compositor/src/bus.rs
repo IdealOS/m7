@@ -563,6 +563,19 @@ pub fn text_weight(value: Option<&serde_json::Value>) -> f32 {
     use crate::curves::{DEFAULT_WEIGHT, MAX_WEIGHT};
     value.and_then(serde_json::Value::as_f64).map_or(DEFAULT_WEIGHT, |v| (v as f32).clamp(0.0, MAX_WEIGHT))
 }
+/// The setting for the weight regular text is drawn at, a number from 300 to 700
+/// ([`crate::fonts::drawn_weight`]). 400, the fonts' own, without it.
+pub const FONT_WEIGHT_KEY: &str = "appearance.font_weight";
+
+/// The weight that the font weight setting's `value` means, in whole steps: 400 without
+/// a number.
+pub fn font_weight(value: Option<&serde_json::Value>) -> u16 {
+    use crate::fonts::{FONT_WEIGHT_STEP, FONT_WEIGHTS};
+    let Some(v) = value.and_then(serde_json::Value::as_f64) else { return 400 };
+    let step = f64::from(FONT_WEIGHT_STEP);
+    ((v / step).round() * step).clamp(f64::from(*FONT_WEIGHTS.start()), f64::from(*FONT_WEIGHTS.end())) as u16
+}
+
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
@@ -615,6 +628,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         crate::night::KEY,
         CURVE_FROM_KEY,
         TEXT_WEIGHT_KEY,
+        FONT_WEIGHT_KEY,
         SCROLL_SPEED_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
@@ -652,6 +666,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_text_weight: Option<f32> = None;
+        let mut last_font_weight: Option<u16> = None;
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_close_grace = None;
         let mut last_minimize = None;
@@ -711,6 +726,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_text_weight != Some(weight) {
                 last_text_weight = Some(weight);
                 sent.push(Call::TextWeight { weight });
+            }
+            let weight = font_weight(latest(FONT_WEIGHT_KEY).and_then(|d| d.data.get("value")));
+            if last_font_weight != Some(weight) {
+                last_font_weight = Some(weight);
+                sent.push(Call::FontWeight { weight });
             }
             let speed =
                 crate::input::scroll_speed(latest(SCROLL_SPEED_KEY).and_then(|d| d.data.get("value")));
@@ -1116,6 +1136,15 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_font_weight_is_a_whole_step_in_the_range() {
+        assert_eq!(font_weight(None), 400);
+        assert_eq!(font_weight(Some(&json!("bold"))), 400);
+        assert_eq!(font_weight(Some(&json!(525))), 525);
+        assert_eq!(font_weight(Some(&json!(511.9))), 500);
+        assert_eq!((font_weight(Some(&json!(-5))), font_weight(Some(&json!(1e9)))), (300, 700));
+    }
 
     #[test]
     fn a_chosen_text_weight_wins_over_the_default() {

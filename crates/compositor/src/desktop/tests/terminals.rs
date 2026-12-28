@@ -395,3 +395,27 @@ fn only_so_many_screenshots_are_in_hand_at_once() {
     job.run().unwrap();
     assert_eq!(ask(&mut d, 7), None, "one was written");
 }
+
+#[test]
+fn a_font_weight_reflows_everything_and_goes_back() {
+    let mut d = desk();
+    let path = std::env::temp_dir().join(format!("shot-font-{}.png", std::process::id()));
+    let mut shot = |weight: u16| {
+        d.call(Call::FontWeight { weight });
+        let fd = Some(std::fs::File::create(&path).unwrap().into());
+        let out = d.call(Call::Screenshot {
+            id: 1,
+            from: Some(Sender::Conn(4)),
+            params: json!({"drawn": true}),
+            fd,
+        });
+        let job =
+            out.into_iter().find_map(|o| if let Out::Screenshot { job, .. } = o { Some(job) } else { None });
+        job?.run().unwrap();
+        Some(std::fs::read(&path).unwrap())
+    };
+    let Some(plain) = shot(400) else { return eprintln!("no GPU adapter: skipped") };
+    assert!(plain != shot(550).unwrap(), "bolder");
+    assert!(plain == shot(400).unwrap(), "and as it was");
+    let _ = std::fs::remove_file(&path);
+}

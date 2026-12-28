@@ -313,6 +313,8 @@ struct Styles {
     /// The system sheet in force: the built-in one with any edits after it.
     system: Arc<Sheet>,
     dark: bool,
+    /// What text of weight 400 is drawn at ([`crate::style::Font::regular`]).
+    font_weight: u16,
     /// The system sheet alone: everything outside apps' windows.
     scope: Scope,
     /// The built-in sheet alone, for [`Scene::pin_builtin`] nodes.
@@ -378,12 +380,20 @@ impl Styles {
             builtin,
             system,
             dark,
+            font_weight: 400,
             scope,
             builtin_scope,
             pinned,
             apps: HashMap::default(),
             inner: HashSet::default(),
         }
+    }
+
+    /// The style at the top of everything in `scope`, with the font weight.
+    fn top(&self, scope: &Scope) -> Style {
+        let mut style = scope.root(None);
+        style.font.regular = self.font_weight;
+        style
     }
 }
 
@@ -2081,6 +2091,22 @@ impl Scene {
         }
     }
 
+    /// What text of weight 400 is drawn at in the UI's fonts.
+    pub fn font_weight(&self) -> u16 {
+        self.styles.font_weight
+    }
+
+    /// Draw text of weight 400 at `weight`, and other weights as much heavier or
+    /// lighter. Everything is styled and laid out again, in the next frame: however
+    /// many times it changes before then, once.
+    pub fn set_font_weight(&mut self, weight: u16) {
+        if weight != self.styles.font_weight {
+            self.styles.font_weight = weight;
+            self.style_marks.get_mut().all = true;
+            self.restyled();
+        }
+    }
+
     /// Edits to the system style sheet (`None` for none): rules that come after the
     /// built-in sheet's. Things restyle at once, without fading, so editing a sheet
     /// live shows each change as it's typed.
@@ -2106,7 +2132,9 @@ impl Scene {
         let apps = std::mem::take(&mut self.styles.apps);
         let inner = std::mem::take(&mut self.styles.inner);
         let pinned = std::mem::take(&mut self.styles.pinned);
+        let font_weight = self.styles.font_weight;
         self.styles = Styles::new(self.styles.builtin.clone(), system, dark, pinned);
+        self.styles.font_weight = font_weight;
         (self.styles.apps, self.styles.inner) = (apps, inner);
         self.rescope(self.styles.apps.keys().copied().collect());
         self.style_marks.get_mut().all = true;
@@ -2243,7 +2271,7 @@ impl Scene {
     ) -> (Arc<HashMap<NodeId, Style>>, usize) {
         let mut out = HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
         let scope = &self.styles.scope;
-        let root = scope.root(None);
+        let root = self.styles.top(scope);
         out.insert(ROOT, root.clone());
         let mut stack: Vec<(NodeId, Style, &Scope)> = Vec::new();
         for &c in self.nodes[&ROOT].children.iter().rev() {
@@ -2253,7 +2281,7 @@ impl Scene {
             let Some(node) = self.nodes.get(&id) else { continue };
             let (scope, parent) = match self.styles.apps.get(&id) {
                 _ if self.styles.pinned.contains(&id) => {
-                    (&self.styles.builtin_scope, self.styles.builtin_scope.root(None))
+                    (&self.styles.builtin_scope, self.styles.top(&self.styles.builtin_scope))
                 }
                 Some(app) => (&app.scope, app.scope.root(Some(&parent))),
                 None => (scope, parent),
@@ -2309,7 +2337,7 @@ impl Scene {
                 let Some(node) = self.nodes.get(&id) else { continue };
                 let (scope, parent) = match self.styles.apps.get(&id) {
                     _ if self.styles.pinned.contains(&id) => {
-                        (&self.styles.builtin_scope, self.styles.builtin_scope.root(None))
+                        (&self.styles.builtin_scope, self.styles.top(&self.styles.builtin_scope))
                     }
                     Some(app) => (&app.scope, app.scope.root(Some(&parent))),
                     None => (scope, parent),
@@ -2515,7 +2543,7 @@ impl Scene {
         let scope = &self.styles.scope;
         let info =
             crate::style::NodeInfo { kind, classes: class.split_whitespace().collect(), states: Vec::new() };
-        scope.compute(&scope.root(None), &info)
+        scope.compute(&self.styles.top(scope), &info)
     }
 
     /// The header height and cell padding of table `id`, and the scrollbar

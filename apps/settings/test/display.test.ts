@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   DEFAULT_TEXT_WEIGHT,
   TEXT_WEIGHT_KEY,
+  fontWeightOf,
   textWeightLabel,
   textWeightOf,
   COLOR_CORRECTION_KEY,
@@ -124,4 +125,13 @@ test("the text weight is from 0 to 2, and the default only without a sensible se
   assert.equal(textWeightOf(0.4), 0.4);
   assert.equal(textWeightOf(3), 2);
   assert.equal(textWeightOf(-1), 0);
+});
+
+test("a font weight is a whole step in the range, and 400 without one", () => {
+  assert.equal(fontWeightOf(undefined), 400);
+  assert.equal(fontWeightOf("bold"), 400);
+  assert.equal(fontWeightOf(525), 525);
+  assert.equal(fontWeightOf(511.9), 500);
+  assert.equal(fontWeightOf(0), 300);
+  assert.equal(fontWeightOf(9000), 700);
 });
