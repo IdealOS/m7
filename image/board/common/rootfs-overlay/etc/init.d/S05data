@@ -25,6 +25,8 @@ start)
 	# bluetoothd's paired devices and their link keys (/data/var/lib made above).
 	# shellcheck disable=SC2174 # likewise
 	mkdir -p -m 0700 /data/var/lib/bluetooth
+	# bluealsa's notes on each headset (/var/lib/bluealsa links here).
+	mkdir -p /data/var/lib/bluealsa
 	# A Wi-Fi preset written to our boot partition from another computer
 	# (tools/sd-wifi): save it as a NetworkManager profile, which starts next, then
 	# delete it, so the password doesn't stay readable on the card's FAT partition.

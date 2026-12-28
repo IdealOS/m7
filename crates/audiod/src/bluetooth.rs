@@ -86,7 +86,9 @@ pub fn plays(transport: &str, mode: &str) -> bool {
 /// system bus, kept by the caller from one refresh to the next.
 pub async fn refresh(bus: &mut Bus) -> Option<Vec<String>> {
     #[cfg(target_os = "linux")]
-    return linux::refresh(&mut bus.conn).await.map(|h| h.iter().map(|h| id(&h.address)).collect());
+    return linux::refresh(&mut bus.conn, &mut bus.heard)
+        .await
+        .map(|h| h.iter().map(|h| id(&h.address)).collect());
     #[cfg(not(target_os = "linux"))]
     {
         let _ = bus;
@@ -101,21 +103,45 @@ pub async fn refresh(bus: &mut Bus) -> Option<Vec<String>> {
 pub struct Bus {
     #[cfg(target_os = "linux")]
     conn: Option<zbus::Connection>,
+    /// The connected headsets (by address) whose own volume has been seen to,
+    /// once each time they connect: see [`audible`].
+    #[cfg(target_os = "linux")]
+    heard: std::collections::HashSet<String>,
+}
+
+/// A headset's own volume (AVRCP's, 0 to 127) below which it counts as silent.
+const SILENT: u16 = 8;
+
+/// The volume a silent headset is given: half.
+const HALF: u16 = 64;
+
+/// What to set a newly connected headset's own volume to, if anything.
+///
+/// A headset has a volume of its own, apart from audiod's, and plays nothing
+/// at 0 however loud the sound sent to it. AirPods start a connection there:
+/// they wait for the player to say a volume, and nothing here did, so music
+/// "played" to them in silence. A headset found silent as it connects is set
+/// to half; one that says a volume keeps it, and so does one turned down later.
+pub fn audible(volume: u16) -> Option<u16> {
+    (volume < SILENT).then_some(HALF)
 }
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::time::Duration;
 
     use zbus::{OwnedObjectPath, OwnedVariant};
 
-    use super::{CONF, Headset, address, config, plays};
+    use super::{CONF, Headset, address, audible, config, plays};
 
     /// Longest a look at the headsets may take: audiod answers nothing meanwhile.
     const PATIENCE: Duration = Duration::from_secs(1);
 
-    pub async fn refresh(conn: &mut Option<zbus::Connection>) -> Option<Vec<Headset>> {
+    pub async fn refresh(
+        conn: &mut Option<zbus::Connection>,
+        heard: &mut HashSet<String>,
+    ) -> Option<Vec<Headset>> {
         let headsets = match tokio::time::timeout(PATIENCE, connected(conn)).await {
             Ok(Ok(h)) => h,
             // No bluez-alsa (or no system bus): no headsets.
@@ -136,7 +162,56 @@ mod linux {
         if let Err(e) = write(&headsets) {
             log::debug!("audiod: can't write {CONF}: {e}");
         }
+        // One that went is looked at again when it's back.
+        heard.retain(|a| headsets.iter().any(|h| &h.address == a));
+        if let Some(conn) = conn.as_ref()
+            && headsets.iter().any(|h| !heard.contains(&h.address))
+        {
+            match tokio::time::timeout(PATIENCE, make_audible(conn, &headsets, heard)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => log::debug!("audiod: can't see to a headset's volume: {e}"),
+                Err(_) => log::warn!("audiod: the system bus didn't answer about a headset's volume"),
+            }
+        }
         Some(headsets)
+    }
+
+    /// Give each of `headsets` not yet in `heard` a volume if it has none (see
+    /// [`audible`]), and note it. One whose sound stream BlueZ doesn't show
+    /// yet, or shows without a volume, is left for the next look.
+    async fn make_audible(
+        conn: &zbus::Connection,
+        headsets: &[Headset],
+        heard: &mut HashSet<String>,
+    ) -> zbus::Result<()> {
+        let manager = zbus::Proxy::new(conn, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager").await?;
+        let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>> =
+            manager.call("GetManagedObjects", &()).await?;
+        for (path, mut interfaces) in objects {
+            let Some(mut props) = interfaces.remove("org.bluez.MediaTransport1") else { continue };
+            let Some(device) = props.remove("Device").and_then(|v| OwnedObjectPath::try_from(v).ok()) else {
+                continue;
+            };
+            let Some(headset) =
+                headsets.iter().find(|h| address(device.as_str()).as_ref() == Some(&h.address))
+            else {
+                continue;
+            };
+            let Some(volume) = props.remove("Volume").and_then(|v| u16::try_from(v).ok()) else { continue };
+            if heard.contains(&headset.address) {
+                continue;
+            }
+            if let Some(to) = audible(volume) {
+                let transport =
+                    zbus::Proxy::new(conn, "org.bluez", path.as_str(), "org.bluez.MediaTransport1").await?;
+                transport.set_property("Volume", to).await?;
+                log::info!("audiod: {} was at volume {volume} of 127; set to {to}", headset.name);
+            } else {
+                log::info!("audiod: {} is at volume {volume} of 127", headset.name);
+            }
+            heard.insert(headset.address.clone());
+        }
+        Ok(())
     }
 
     async fn connected(kept: &mut Option<zbus::Connection>) -> zbus::Result<Vec<Headset>> {
@@ -223,6 +298,17 @@ mod tests {
         let text =
             config(&[Headset { address: "00:11:22:33:44:55".into(), name: "Josh's \"Buds\"\\\n}".into() }]);
         assert!(text.contains(r#"description "Josh's \"Buds\"\\}""#), "{text}");
+    }
+
+    #[test]
+    fn a_headset_that_connects_silent_is_set_to_half() {
+        // AirPods, as they connect: 0.
+        assert_eq!(audible(0), Some(64));
+        assert_eq!(audible(7), Some(64));
+        // One that says a volume keeps it, quiet or loud.
+        assert_eq!(audible(8), None);
+        assert_eq!(audible(45), None);
+        assert_eq!(audible(127), None);
     }
 
     #[test]
