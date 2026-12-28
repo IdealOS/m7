@@ -328,6 +328,21 @@ fn while_busy(limit: Duration, mut commit: impl FnMut() -> std::io::Result<()>) 
     }
 }
 
+/// Show nothing on `plane`, in `req`: its `FB_ID` and `CRTC_ID` are `props`. Leaves a
+/// plane that's `already` off out of the commit, which could find the kernel busy with
+/// it ([`flip`]).
+pub fn take_off(
+    req: &mut AtomicModeReq,
+    plane: plane::Handle,
+    (fb, crtc): (property::Handle, property::Handle),
+    already: bool,
+) {
+    if !already {
+        req.add_raw_property(plane.into(), fb, 0);
+        req.add_raw_property(plane.into(), crtc, 0);
+    }
+}
+
 /// The video plane's properties.
 struct VideoProps {
     fb: property::Handle,
@@ -390,6 +405,8 @@ pub struct VideoPlane {
     /// What the latest commit put on it, and the commit before (still on screen
     /// until the latest one's flip).
     committed: Option<Shown>,
+    /// The last commit took it off or left it so, and it can stay out of the next ([`take_off`]).
+    off: bool,
     previous: Option<Shown>,
     fbs: HashMap<u64, Imported>,
     tested: HashMap<Shape, bool>,
@@ -435,6 +452,7 @@ impl VideoPlane {
                 crtc,
                 props,
                 committed: None,
+                off: false,
                 previous: None,
                 fbs: HashMap::new(),
                 tested: HashMap::new(),
@@ -530,8 +548,7 @@ impl VideoPlane {
         let v = &self.props;
         let id = self.plane.into();
         let Some(p) = p else {
-            req.add_raw_property(id, v.fb, 0);
-            req.add_raw_property(id, v.crtc, 0);
+            take_off(req, self.plane, (v.fb, v.crtc), self.off);
             return Ok(());
         };
         let fb = self.import(card, &p.buffer)?;
@@ -565,6 +582,7 @@ impl VideoPlane {
     pub fn committed(&mut self, card: &Card, p: Option<&Placement>, scale: (f64, f64)) {
         self.previous = self.committed;
         self.committed = p.map(|p| Self::shown(p, scale));
+        self.off = p.is_none();
         let keep = [self.committed, self.previous].map(|s| s.map(|s| s.buffer));
         self.fbs.retain(|id, imp| {
             let keep = imp.buffer.strong_count() > 0 || keep.contains(&Some(*id));
@@ -732,5 +750,17 @@ mod tests {
         });
         assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EINVAL));
         assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn a_plane_thats_off_stays_out_of_the_commit() {
+        let handle = |n| std::num::NonZeroU32::new(n).unwrap();
+        let (plane, props) = (handle(1).into(), (handle(2).into(), handle(3).into()));
+        let empty = format!("{:?}", AtomicModeReq::new());
+        let mut req = AtomicModeReq::new();
+        take_off(&mut req, plane, props, true);
+        assert_eq!(format!("{req:?}"), empty);
+        take_off(&mut req, plane, props, false);
+        assert_ne!(format!("{req:?}"), empty);
     }
 }
