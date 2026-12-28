@@ -667,6 +667,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_text_weight: Option<f32> = None;
         let mut last_font_weight: Option<u16> = None;
+        let mut font_weight_rest = Rest::default();
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_close_grace = None;
         let mut last_minimize = None;
@@ -729,8 +730,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             }
             let weight = font_weight(latest(FONT_WEIGHT_KEY).and_then(|d| d.data.get("value")));
             if last_font_weight != Some(weight) {
-                last_font_weight = Some(weight);
-                sent.push(Call::FontWeight { weight });
+                let call = Call::FontWeight { weight };
+                match last_font_weight.replace(weight) {
+                    None => sent.push(call),
+                    Some(_) => font_weight_rest.send(call, &calls, &wake),
+                }
             }
             let speed =
                 crate::input::scroll_speed(latest(SCROLL_SPEED_KEY).and_then(|d| d.data.get("value")));
@@ -819,6 +823,30 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             }
         }
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// How long a dragged slider's value rests before a costly change is made for it.
+const REST: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Passes on the last of a run of calls once none has come for [`REST`]. A new font
+/// weight shapes and lays out all the text on screen, some frames' worth of work: done
+/// for each step of a drag, the slider would stutter.
+#[derive(Default)]
+struct Rest(Option<tokio::task::JoinHandle<()>>);
+
+impl Rest {
+    fn send(&mut self, call: Call, calls: &mpsc::Sender<Call>, wake: &Arc<dyn Fn() + Send + Sync>) {
+        let (calls, wake) = (calls.clone(), wake.clone());
+        let task = tokio::spawn(async move {
+            tokio::time::sleep(REST).await;
+            if calls.send(call).is_ok() {
+                wake();
+            }
+        });
+        if let Some(before) = self.0.replace(task) {
+            before.abort();
+        }
     }
 }
 
@@ -1136,6 +1164,24 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn of_a_run_of_calls_the_last_is_passed_on_once_it_rests() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        rt.block_on(async {
+            let mut rest = Rest::default();
+            for weight in [425, 450, 475] {
+                rest.send(Call::FontWeight { weight }, &tx, &wake);
+                tokio::task::yield_now().await;
+            }
+            assert!(rx.try_recv().is_err(), "still moving");
+            tokio::time::sleep(REST * 3).await;
+        });
+        assert!(matches!(rx.try_recv(), Ok(Call::FontWeight { weight: 475 })));
+        assert!(rx.try_recv().is_err(), "the others are dropped");
+    }
 
     #[test]
     fn a_font_weight_is_a_whole_step_in_the_range() {
