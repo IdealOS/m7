@@ -3,7 +3,7 @@
 //! busy in slow waves so graphs have something to show.
 
 use protocol::db::LoadResult;
-use protocol::sysmon::Volume;
+use protocol::sysmon::{Battery, Volume};
 
 use crate::parse::{CpuTimes, DiskCounters, DrmClient, DrmMemory, GpuCounters, MemInfo, NetCounters};
 use crate::reading::{GpuReading, ProcReading, Reading};
@@ -82,6 +82,7 @@ impl Default for Fake {
                     disk_written: Some(0),
                     ..LoadResult::default()
                 }),
+                battery: None,
                 net: vec![
                     NetCounters { name: "eth0".into(), rx: 0, tx: 0 },
                     NetCounters { name: "wlan0".into(), rx: 110 * MIB, tx: 2 * MIB },
@@ -129,6 +130,17 @@ fn wave(t: f64, seed: f64) -> f64 {
 }
 
 impl Fake {
+    /// The pretend device, with `battery` in it.
+    pub fn with_battery(battery: Battery) -> Fake {
+        let mut fake = Fake::default();
+        fake.reading.battery = Some(battery);
+        fake
+    }
+
+    pub fn battery(&self) -> Option<Battery> {
+        self.reading.battery
+    }
+
     /// The counters at `at` seconds: everything moved on since the last reading.
     pub fn read(&mut self, at: f64, processes: bool) -> Reading {
         let r = &mut self.reading;

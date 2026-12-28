@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use protocol::db::LoadResult;
 use protocol::sysmon::{
-    Cma, Cpu, Database, Disk, Gpu, GpuEngine, GpuMemory, MAX_PROCESSES, Memory, NetInterface, Process,
-    ProcessGpuMemory, ProcessSort, Sample, SampleParams, Volume,
+    Battery, Cma, Cpu, Database, Disk, Gpu, GpuEngine, GpuMemory, MAX_PROCESSES, Memory, NetInterface,
+    Process, ProcessGpuMemory, ProcessSort, Sample, SampleParams, Volume,
 };
 
 use crate::parse::{self, CpuTimes, DiskCounters, DrmClient, GpuCounters, MemInfo, NetCounters};
@@ -26,6 +26,7 @@ pub struct Reading {
     pub disks: Vec<DiskCounters>,
     /// What dbd says it has done. Asked over the bus, so not by [`ProcFs::read`].
     pub database: Option<LoadResult>,
+    pub battery: Option<Battery>,
     pub net: Vec<NetCounters>,
     pub process_count: u32,
     /// Each process, if they were read this time.
@@ -109,11 +110,17 @@ impl ProcFs {
             volumes: self.volumes(),
             disks,
             database: None,
+            battery: self.battery(),
             net: self.text("proc/net/dev").map(|t| parse::net_dev(&t)).unwrap_or_default(),
             process_count: pids.len() as u32,
             processes: processes.then(|| pids.iter().filter_map(|&pid| self.process(pid)).collect()),
             ticks_per_sec: self.ticks_per_sec,
         })
+    }
+
+    /// The battery, or None without one.
+    pub fn battery(&self) -> Option<Battery> {
+        crate::battery::read(&self.path("sys/class/power_supply"))
     }
 
     /// The GPU: the DRM card with V3D's `gpu_stats`, else the first card (a
@@ -369,6 +376,7 @@ pub fn sample(prev: &Reading, now: &Reading) -> Sample {
             })
             .collect(),
         database: prev.database.as_ref().zip(now.database.as_ref()).and_then(|(a, b)| database(a, b)),
+        battery: now.battery,
         net: now
             .net
             .iter()

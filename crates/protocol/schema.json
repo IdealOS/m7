@@ -1124,6 +1124,101 @@
       ],
       "type": "object"
     },
+    "Battery": {
+      "description": "The battery the device runs from; several count as one. A mouse's or a\nheadset's own isn't here.",
+      "properties": {
+        "cycles": {
+          "description": "How many times it's been charged and used up; the most of several.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "health": {
+          "description": "What it holds when full, of what it held when new (0 to 1).",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "percent": {
+          "description": "How full it is, 0 to 100.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "plugged_in": {
+          "description": "Whether the device is plugged in.",
+          "type": "boolean"
+        },
+        "secs_left": {
+          "description": "Seconds until it's empty (discharging) or full (charging), at the present\nrate; null when the battery doesn't say how fast that is.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/BatteryState"
+        },
+        "watts": {
+          "description": "Watts going out of it (discharging) or into it (charging).",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "percent",
+        "state",
+        "plugged_in"
+      ],
+      "type": "object"
+    },
+    "BatteryState": {
+      "description": "What the battery is doing.",
+      "oneOf": [
+        {
+          "enum": [
+            "charging",
+            "discharging",
+            "full",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "not_charging",
+          "description": "Plugged in, and held where it is.",
+          "type": "string"
+        }
+      ]
+    },
+    "BatteryStatus": {
+      "description": "The answer to `battery`.",
+      "properties": {
+        "battery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Battery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null on a device without a battery."
+        }
+      },
+      "type": "object"
+    },
     "BinaryInfo": {
       "description": "One of the system's binaries, for `about`.",
       "properties": {
@@ -10369,6 +10464,17 @@
     "Sample": {
       "description": "How busy the device is: one reading, with rates since the one before.",
       "properties": {
+        "battery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Battery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The device's battery, or null on one without."
+        },
         "cpu": {
           "$ref": "#/$defs/Cpu"
         },

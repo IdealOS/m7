@@ -8,6 +8,7 @@ import {
   FRAME_BUDGET_MS,
   activityProgress,
   activityTab,
+  batteryDetail,
   serviceName,
   HISTORY,
   MIN_RATE_SCALE,
@@ -276,4 +277,16 @@ test("the database's load, and one that doesn't answer", () => {
   assert.equal(databaseDetail(gone.database), "");
   assert.deepEqual(record(h, gone).database, [0.5, 0], "the graph keeps time");
   assert.deepEqual([perSecond(undefined), perSecond(0), perSecond(0.42), perSecond(41.2)], ["–", "0", "0.4", "41"]);
+});
+
+test("the battery's line says what the battery does, and no more", () => {
+  const b = { percent: 78, state: "discharging", plugged_in: false } as const;
+  assert.equal(
+    batteryDetail({ ...b, secs_left: 14252, watts: 5.51, health: 0.828, cycles: 123 }),
+    "Discharging · 3 h 57 min left · 5.5 W · 83% health · 123 cycles",
+  );
+  assert.equal(batteryDetail({ percent: 50, state: "charging", plugged_in: true, secs_left: 4500 }), "Charging · 1 h 15 min until full");
+  assert.equal(batteryDetail(b), "Discharging");
+  assert.equal(batteryDetail({ percent: 60, state: "not_charging", plugged_in: true }), "Plugged in, not charging");
+  assert.equal(batteryDetail(undefined), "");
 });

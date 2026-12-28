@@ -203,3 +203,32 @@ async fn a_sample_has_the_databases_load_and_doesnt_wait_long_for_it() {
     assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn the_battery_is_followed_on_its_own() {
+    // A device whose battery is a file we can change, with no kernel to say so.
+    let root = std::env::temp_dir().join(format!("sysmond-battery-root-{}", std::process::id()));
+    let supply = root.join("sys/class/power_supply/BAT0");
+    std::fs::create_dir_all(&supply).unwrap();
+    let is = |percent: u8| {
+        let text = format!(
+            "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY={percent}\n"
+        );
+        std::fs::write(supply.join("uevent"), text).unwrap();
+    };
+    is(78);
+    let mut fs = sysmond::reading::ProcFs::system();
+    fs.root = root.clone();
+    let (bus, dir) = start("battery", Source::Proc(fs)).await;
+    let app = bus.app("org.idealos.monitor").await;
+    let mut parts = app.request_stream("sysmon", "battery", json!(null)).await.unwrap();
+    let first = parts.next().await.unwrap().unwrap();
+    assert_eq!(first, json!({"battery": {"percent": 78, "state": "discharging", "plugged_in": false}}));
+    is(77);
+    let now = app.request("sysmon", "battery", json!(null)).await.unwrap();
+    assert_eq!(now["battery"]["percent"], 77);
+    std::fs::remove_file(supply.join("uevent")).unwrap();
+    assert_eq!(app.request("sysmon", "battery", json!(null)).await.unwrap(), json!({}), "taken out");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}

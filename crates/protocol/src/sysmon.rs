@@ -26,10 +26,13 @@ pub const MAX_PROCESSES: u32 = 200;
 /// |----------|------------------|--------|
 /// | `sample` | [`SampleParams`] | [`Sample`] |
 /// | `watch`  | [`SampleParams`] | streamed [`Sample`]s: now, then one every [`INTERVAL_MS`] |
+/// | `battery` | none | [`BatteryStatus`]; streamed: now, then as it changes |
 /// | `activity` | none | [`ActivityList`](crate::activity::ActivityList); streamed: now, then as it changes |
 pub mod method {
     pub const SAMPLE: &str = "sample";
     pub const WATCH: &str = "watch";
+    /// The battery alone: much cheaper to follow than `watch`.
+    pub const BATTERY: &str = "battery";
     /// The background work going on across the system (see [`crate::activity`]).
     pub const ACTIVITY: &str = "activity";
 }
@@ -79,6 +82,9 @@ pub struct Sample {
     /// The database service, or null when it isn't answering (or has only just begun to).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<Database>,
+    /// The device's battery, or null on one without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<Battery>,
     /// Network interfaces other than loopback.
     pub net: Vec<NetInterface>,
     /// How many processes are running.
@@ -86,6 +92,53 @@ pub struct Sample {
     /// The processes asked for, in the order asked for.
     #[serde(default)]
     pub processes: Vec<Process>,
+}
+
+/// The answer to `battery`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BatteryStatus {
+    /// Null on a device without a battery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<Battery>,
+}
+
+/// The battery the device runs from; several count as one. A mouse's or a
+/// headset's own isn't here.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Battery {
+    /// How full it is, 0 to 100.
+    pub percent: u8,
+    pub state: BatteryState,
+    /// Whether the device is plugged in.
+    pub plugged_in: bool,
+    /// Seconds until it's empty (discharging) or full (charging), at the present
+    /// rate; null when the battery doesn't say how fast that is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secs_left: Option<u64>,
+    /// Watts going out of it (discharging) or into it (charging).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watts: Option<f32>,
+    /// What it holds when full, of what it held when new (0 to 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<f32>,
+    /// How many times it's been charged and used up; the most of several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycles: Option<u32>,
+}
+
+/// What the battery is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum BatteryState {
+    Charging,
+    Discharging,
+    Full,
+    /// Plugged in, and held where it is.
+    NotCharging,
+    Unknown,
 }
 
 /// CPU use, as a fraction of the time (0 to 1) not idle.

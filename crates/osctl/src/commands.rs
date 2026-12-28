@@ -104,6 +104,8 @@ pub enum Command {
         hash: String,
         out: Option<std::path::PathBuf>,
     },
+    /// Print the battery.
+    Battery,
     /// Drive importd.
     Import(crate::import::Import),
     /// Drive jellyfind.
@@ -253,6 +255,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             write_list(&list, out).map_err(w)
         }
         Command::Health => health(bus, out).await,
+        Command::Battery => crate::battery::run(bus, out).await,
         Command::Import(what) => crate::import::run(bus, what, out).await,
         Command::Jellyfin(what) => crate::jellyfin::run(bus, what, out).await,
         Command::Passwords(what) => crate::passwords::run(bus, what, out).await,

@@ -347,6 +347,8 @@ pub enum Call {
     BackupProblem(bool),
     /// Whether the disk documents are kept on is nearly full ([`crate::disk_space`]).
     DiskLow(bool),
+    /// The battery as the top bar shows it, or `None` without one.
+    Battery(Option<crate::battery::Shown>),
 }
 
 /// An open `inspect_highlight` request: its bus id, and the node it boxes.
@@ -1135,6 +1137,8 @@ pub struct Desktop {
     backup_problem: bool,
     /// The disk documents are kept on is nearly full.
     disk_low: bool,
+    /// The battery as the top bar shows it.
+    battery: Option<crate::battery::Shown>,
     /// The volume Mute took away, for the next Mute to give back.
     muted_from: Option<f64>,
     outbox: Vec<Out>,
@@ -1419,6 +1423,7 @@ impl Desktop {
             audio: None,
             backup_problem: false,
             disk_low: false,
+            battery: None,
             muted_from: None,
             outbox: Vec::new(),
             shots: Vec::new(),
@@ -1804,6 +1809,7 @@ impl Desktop {
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
         shell::set_backup_notice(&mut self.scene, self.backup_problem);
         shell::set_disk_notice(&mut self.scene, self.disk_low);
+        shell::set_battery(&mut self.scene, w, self.battery);
         self.show_prompt();
     }
 
