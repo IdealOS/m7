@@ -10859,6 +10859,16 @@
     "ScreenInfo": {
       "description": "Result of `screen`: the display, in logical pixels.",
       "properties": {
+        "brightness": {
+          "description": "The display's backlight, as a percentage, where it has one for the\n`display.brightness` setting to change.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "frames": {
           "$ref": "#/$defs/FrameStats",
           "default": {
@@ -10867,6 +10877,11 @@
             "max_ms": 0.0
           },
           "description": "How the compositor drew over the last whole second."
+        },
+        "gamma": {
+          "default": false,
+          "description": "The display has a gamma table for the `display.gamma` setting to change.",
+          "type": "boolean"
         },
         "height": {
           "format": "uint32",

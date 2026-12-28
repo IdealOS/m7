@@ -276,6 +276,8 @@ impl Desktop {
             Standard::VolumeUp => self.media_key(MediaKey::VolumeUp),
             Standard::VolumeDown => self.media_key(MediaKey::VolumeDown),
             Standard::VolumeMute => self.media_key(MediaKey::Mute),
+            Standard::BrightnessUp => self.media_key(MediaKey::BrightnessUp),
+            Standard::BrightnessDown => self.media_key(MediaKey::BrightnessDown),
             _ => return false,
         }
         true

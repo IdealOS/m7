@@ -346,6 +346,8 @@ fn media_key_named(name: &str) -> Option<MediaKey> {
         "previous" => MediaKey::Previous,
         "volume-up" => MediaKey::VolumeUp,
         "volume-down" => MediaKey::VolumeDown,
+        "brightness-up" => MediaKey::BrightnessUp,
+        "brightness-down" => MediaKey::BrightnessDown,
         "mute" => MediaKey::Mute,
         _ => return None,
     })

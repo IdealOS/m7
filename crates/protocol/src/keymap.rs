@@ -83,6 +83,8 @@ actions! {
         VolumeUp "volume-up" "Volume Up",
         VolumeDown "volume-down" "Volume Down",
         VolumeMute "volume-mute" "Mute",
+        BrightnessUp "brightness-up" "Brighter Screen",
+        BrightnessDown "brightness-down" "Dimmer Screen",
     }
     Window {
         CloseWindow "close-window" "Close Window",

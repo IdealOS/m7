@@ -12,7 +12,7 @@ fn apps_can_ask_about_the_screen() {
             id: 1,
             result: Ok(json!({
                 "width": 1280, "height": 800, "workspaces": 4, "workspace": 1, "scale": 1.0,
-                "frames": {"fps": 0, "avg_ms": 0.0, "max_ms": 0.0}
+                "gamma": false, "frames": {"fps": 0, "avg_ms": 0.0, "max_ms": 0.0}
             }))
         }]
     );
@@ -413,4 +413,52 @@ fn the_monitors_correction_is_off_until_asked_for_and_joins_night_shift() {
     d.call(Call::NightShift { setting: warm });
     d.tick(Instant::now());
     assert_eq!(d.tint(), Some(then(&crate::night::warm(3000.0), &correction)));
+}
+
+#[test]
+fn brightness_keys_step_the_backlight_and_keep_the_setting() {
+    use crate::input::MediaKey;
+    let mut d = desk();
+    let saved = |out: &[Out]| -> Vec<(String, Value)> {
+        let to_db = |o: &Out| match o {
+            Out::Request { to, method, params, .. } if to == "db" => {
+                Some((method.to_string(), params.clone()))
+            }
+            _ => None,
+        };
+        out.iter().filter_map(to_db).collect()
+    };
+    let out = d.input(Input::Media(MediaKey::BrightnessUp)).1;
+    assert!(saved(&out).is_empty(), "no backlight, nothing to set");
+    d.set_panel(Some(71), true);
+    let out = d.input(Input::Media(MediaKey::BrightnessUp)).1;
+    let data = json!({"key": "display.brightness", "value": 75});
+    assert_eq!(saved(&out), [("create".to_owned(), json!({"type": "Setting", "data": data}))]);
+    assert_eq!(d.brightness(), Some(75));
+    // The setting's document, once there is one, is changed.
+    d.call(Call::Brightness { percent: Some(10), doc: Some("doc1".into()) });
+    d.input(Input::Media(MediaKey::BrightnessDown));
+    let out = d.input(Input::Media(MediaKey::BrightnessDown)).1;
+    assert_eq!(saved(&out), [("update".to_owned(), json!({"id": "doc1", "patch": {"value": 5}}))]);
+    // Without a setting, the backlight stays where it is.
+    d.call(Call::Brightness { percent: None, doc: None });
+    assert_eq!(d.brightness(), Some(5));
+}
+
+#[test]
+fn screen_says_what_the_panel_can_do() {
+    let mut d = desk();
+    let info = |d: &mut Desktop| {
+        let out = d.call(request(1, "screen", Value::Null, false));
+        let [Out::Respond { result: Ok(info), .. }] = &out[..] else { panic!("{out:?}") };
+        info.clone()
+    };
+    let plain = info(&mut d);
+    assert_eq!((plain.get("brightness"), &plain["gamma"]), (None, &json!(false)));
+    d.set_panel(Some(71), true);
+    d.call(Call::Gamma { gamma: 1.2 });
+    let laptop = info(&mut d);
+    assert_eq!((&laptop["brightness"], &laptop["gamma"]), (&json!(71), &json!(true)));
+    assert_eq!(d.gamma(), 1.2);
+    assert_eq!(d.tint(), None, "the hardware's to do, not the shader's");
 }

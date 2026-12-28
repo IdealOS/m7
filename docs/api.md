@@ -1809,6 +1809,10 @@ own, sent with `open_window`. Layout stays in props.
   font's heaviest: 700 in Space Grotesk, so bold and regular come out alike at 700,
   and 900 in Inter. Monospace text stays as it is, and so do pages' and emails' own
   fonts and weights),
+  and `display.brightness` (the backlight's level, a percentage from 5
+  to 100; as it is without the document) and `display.gamma` (the power the display
+  raises the picture's values to, 0.6 to 1.6, over 1 for darker; 1 without the
+  document), each only where `screen` has a `brightness` or a true `gamma`,
   and `display.color_correction` (`true` corrects sRGB's colours for the
   monitor's own primaries, from its EDID; `screen`'s `monitor` says whether that
   changes anything; off without the document), all of

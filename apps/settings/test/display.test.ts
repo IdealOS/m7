@@ -10,6 +10,12 @@ import {
   fontWeightOf,
   textWeightLabel,
   textWeightOf,
+  BRIGHTNESS_KEY,
+  brightnessOf,
+  DIMMEST,
+  GAMMA_KEY,
+  gammaOf,
+  GAMMAS,
   COLOR_CORRECTION_KEY,
   correctionNote,
   CANDY_CANE_KEY,
@@ -108,7 +114,7 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY, FONT_WEIGHT_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY, FONT_WEIGHT_KEY, BRIGHTNESS_KEY, GAMMA_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
@@ -135,4 +141,19 @@ test("a font weight is a whole step in the range, and 400 without one", () => {
   assert.equal(fontWeightOf(511.9), 500);
   assert.equal(fontWeightOf(0), 300);
   assert.equal(fontWeightOf(9000), 700);
+});
+
+test("the brightness shows the setting, or where the backlight is, and never off", () => {
+  assert.equal(brightnessOf(40, 71), 40);
+  assert.equal(brightnessOf(undefined, 71), 71);
+  assert.equal(brightnessOf("bright", 71), 71);
+  assert.equal(brightnessOf(0, 71), DIMMEST);
+  assert.equal(brightnessOf(undefined, undefined), 100);
+});
+
+test("the gamma is neutral without a sensible setting", () => {
+  assert.equal(gammaOf(undefined), 1);
+  assert.equal(gammaOf("1.2"), 1);
+  assert.equal(gammaOf(1.2), 1.2);
+  assert.equal(gammaOf(9), GAMMAS.max);
 });

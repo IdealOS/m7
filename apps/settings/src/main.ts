@@ -102,6 +102,7 @@ import { desktopSection } from "./desktop.ts";
 import { coloursSection } from "./palettes.ts";
 import { NIGHT_KEY } from "./night.ts";
 import { nightShift } from "./night-part.ts";
+import { panelPart } from "./panel-part.ts";
 import { rowTotal, usageRows } from "./storage.ts";
 import {
   CANDY_CANE_KEY,
@@ -130,6 +131,8 @@ import {
   sleepLabel,
   sleepMinutes,
   WINDOW_SHADOWS_KEY,
+  BRIGHTNESS_KEY,
+  GAMMA_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText, strayedFrom } from "./format.ts";
@@ -720,6 +723,8 @@ function displaySection(shown: () => boolean): UiNode {
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
           NIGHT_KEY,
+          BRIGHTNESS_KEY,
+          GAMMA_KEY,
           COLOR_CORRECTION_KEY,
           BUFFERED_KEY,
           OPAQUE_KEY,
@@ -816,6 +821,7 @@ function displaySection(shown: () => boolean): UiNode {
     }),
     errorFor(CANDY_CANE_KEY),
     muted("Red and white stripes across every window's title bar."),
+    panelPart(screen, (key) => setting(key)?.data.value, save, errorFor),
     nightShift(() => setting(NIGHT_KEY)?.data.value, save, errorFor(NIGHT_KEY)),
     // Only where the compositor drives the monitor itself, and could read what it is.
     toggle({

@@ -31,6 +31,7 @@
 //! none, so a menu the steps opened stays open), and
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
 //! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
+//! `"backlight": 70` gives the screen a backlight, at 70%, and a gamma table, as a laptop's.
 //!
 //! A demo video: with OUT ending in `.mp4`, the scene's `film` steps are played
 //! once its windows are as the steps above left them, and filmed (see [`film`]):
@@ -158,6 +159,8 @@ struct SceneFile {
     /// Whether there's a mailbox, and the messages in it beside the sample's.
     mail: Option<Vec<Letter>>,
     snow_caps: bool,
+    /// The screen's backlight, as a percentage: a laptop's, with a gamma table too.
+    backlight: Option<u8>,
     /// Where the pointer of another computer in control came in.
     controlled: Option<(f32, f32)>,
     docs: Vec<(Value, PathBuf)>,
@@ -345,6 +348,7 @@ impl SceneFile {
             dark: file.get("theme").and_then(Value::as_str) == Some("dark"),
             mail,
             snow_caps: file.get("snow_caps").and_then(Value::as_bool).unwrap_or(false),
+            backlight: file.get("backlight").and_then(Value::as_u64).and_then(|v| u8::try_from(v).ok()),
             controlled: file
                 .get("controlled")
                 .map(|v| point(v, "controlled"))
@@ -448,6 +452,9 @@ fn capture(
     desktop.set_screen(w, h);
     desktop.set_pixel_scale(scale);
     desktop.set_frame_stats(FRAMES);
+    if let Some(level) = scene.backlight {
+        desktop.set_panel(Some(level), true);
+    }
     // The menu bar's clock, the snow and animated shaders stand still.
     desktop.hold_time(std::time::UNIX_EPOCH + Duration::from_millis(NOW as u64), HELD_SECONDS);
     // Let the settings (theme, background, title bars) arrive.

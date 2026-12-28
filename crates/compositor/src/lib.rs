@@ -62,6 +62,7 @@ pub mod objects;
 pub mod occlusion;
 pub mod overlay;
 pub mod pacing;
+pub mod panel;
 pub mod paragraphs;
 pub mod paths;
 pub mod pictures;

@@ -1412,6 +1412,13 @@ pub struct ScreenInfo {
     /// The monitor, where the compositor drives it itself and it says what it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monitor: Option<MonitorInfo>,
+    /// The display's backlight, as a percentage, where it has one for the
+    /// `display.brightness` setting to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brightness: Option<u8>,
+    /// The display has a gamma table for the `display.gamma` setting to change.
+    #[serde(default)]
+    pub gamma: bool,
 }
 
 /// A monitor, as its EDID describes it.

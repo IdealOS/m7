@@ -150,6 +150,10 @@ impl Desktop {
 
     /// A media key: ask audiod for what it means.
     pub(super) fn media_key(&mut self, key: crate::input::MediaKey) {
+        use crate::input::MediaKey::{BrightnessDown, BrightnessUp};
+        if matches!(key, BrightnessUp | BrightnessDown) {
+            return self.step_brightness(key == BrightnessUp);
+        }
         match media::request_for_key(key, self.audio.as_deref(), &mut self.muted_from) {
             Some((method, params)) => {
                 log::info!("media: {key:?} key: {method}");

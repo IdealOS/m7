@@ -1,0 +1,9 @@
+{
+  "size": [1000, 900],
+  "theme": "light",
+  "focus": -1,
+  "backlight": 70,
+  "windows": [
+    {"app": "settings", "x": 140, "y": 50, "w": 720, "h": 820, "steps": ["Display"]}
+  ]
+}
