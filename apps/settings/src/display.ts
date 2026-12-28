@@ -102,11 +102,16 @@ export function sleepFrom(label: string): number | undefined {
   return SLEEP_CHOICES.find(([, l]) => l === label)?.[0];
 }
 
-/** How much heavier dark text is drawn, 0 (as it is) to MAX_TEXT_WEIGHT; 0 without a document. */
+/** How much heavier dark text is drawn, 0 (as it is) to MAX_TEXT_WEIGHT; DEFAULT_TEXT_WEIGHT without a document. */
 export const TEXT_WEIGHT_KEY = "appearance.text_weight";
 export const MAX_TEXT_WEIGHT = 2;
+export const DEFAULT_TEXT_WEIGHT = 1.2;
 
 /** The weight the setting's value means, as the compositor reads it. */
 export function textWeightOf(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.min(MAX_TEXT_WEIGHT, Math.max(0, value)) : 0;
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_TEXT_WEIGHT;
+  return Math.min(MAX_TEXT_WEIGHT, Math.max(0, value));
 }
+
+/** The weight as the slider shows it: "60%" of the heaviest. */
+export const textWeightLabel = (weight: number): string => `${Math.round((weight / MAX_TEXT_WEIGHT) * 100)}%`;

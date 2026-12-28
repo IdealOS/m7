@@ -847,6 +847,8 @@ fn texels(o: &Outline) -> (u32, u32) {
 
 /// The heaviest text weight ([`boost`]).
 pub const MAX_WEIGHT: f32 = 2.0;
+/// The text weight with none chosen.
+pub const DEFAULT_WEIGHT: f32 = 1.2;
 
 /// How much to fill out the half-covered edges of text in `color` (linear), for a text
 /// weight of `weight`, 0 to [`MAX_WEIGHT`]. Blending in linear light, which is right for

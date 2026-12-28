@@ -1481,7 +1481,7 @@ impl Desktop {
             correction: None,
             color_correction: false,
             curve_threshold: crate::curves::THRESHOLD,
-            text_weight: 0.0,
+            text_weight: crate::curves::DEFAULT_WEIGHT,
             frame_stats: protocol::scene::FrameStats::default(),
             gpu_memory: Default::default(),
             injected_input: false,

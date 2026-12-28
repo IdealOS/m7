@@ -1802,7 +1802,7 @@ own, sent with `open_window`. Layout stays in props.
   and `to` in minutes after midnight, for `times`; `sunset` goes by
   `location.place`, or without it the time zone's city; off without the
   document), and `appearance.text_weight` (how much to fill out dark text on a
-  light background, 0, as it is, to 2, the heaviest; 0 without the document),
+  light background, 0, as it is, to 2, the heaviest; 1.2 without the document),
   and `display.color_correction` (`true` corrects sRGB's colours for the
   monitor's own primaries, from its EDID; `screen`'s `monitor` says whether that
   changes anything; off without the document), all of

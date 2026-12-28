@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  DEFAULT_TEXT_WEIGHT,
   TEXT_WEIGHT_KEY,
+  textWeightLabel,
   textWeightOf,
   COLOR_CORRECTION_KEY,
   correctionNote,
@@ -114,9 +116,11 @@ test("a monitor's note says whether there's anything to correct", () => {
   assert.match(correctionNote("Dell", false), /nothing to correct/);
 });
 
-test("the text weight is from 0 to 2, and 0 without a sensible setting", () => {
-  assert.equal(textWeightOf(undefined), 0);
-  assert.equal(textWeightOf("heavy"), 0);
+test("the text weight is from 0 to 2, and the default only without a sensible setting", () => {
+  assert.equal(textWeightOf(undefined), DEFAULT_TEXT_WEIGHT);
+  assert.equal(textWeightOf("heavy"), DEFAULT_TEXT_WEIGHT);
+  assert.equal(textWeightOf(0), 0, "Normal, chosen");
+  assert.equal(textWeightLabel(DEFAULT_TEXT_WEIGHT), "60%");
   assert.equal(textWeightOf(0.4), 0.4);
   assert.equal(textWeightOf(3), 2);
   assert.equal(textWeightOf(-1), 0);
