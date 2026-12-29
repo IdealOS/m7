@@ -269,6 +269,11 @@ pub enum Call {
     PieMenu {
         on: bool,
     },
+    /// The `appearance.text_weight` setting changed: how much heavier dark text is
+    /// drawn, 0 to 1.
+    TextWeight {
+        weight: f32,
+    },
     /// The `display.sleep_after_minutes` setting changed: how long without input
     /// before the display sleeps by itself, `None` for never (see [`crate::sleep::after_from`]).
     SleepAfter {
@@ -1284,6 +1289,7 @@ pub struct Desktop {
     color_correction: bool,
     /// Text from this many physical px up is drawn from its curves.
     curve_threshold: f32,
+    text_weight: f32,
     /// The frames of the last whole second, for the `screen` method.
     frame_stats: protocol::scene::FrameStats,
     gpu_memory: protocol::scene::CompositorGpuMemory,
@@ -1475,6 +1481,7 @@ impl Desktop {
             correction: None,
             color_correction: false,
             curve_threshold: crate::curves::THRESHOLD,
+            text_weight: crate::curves::DEFAULT_WEIGHT,
             frame_stats: protocol::scene::FrameStats::default(),
             gpu_memory: Default::default(),
             injected_input: false,
@@ -1621,6 +1628,19 @@ impl Desktop {
         let px = px.filter(|p| *p >= 0.0).unwrap_or(crate::curves::THRESHOLD);
         if px != self.curve_threshold {
             self.curve_threshold = px;
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// How much heavier dark text is drawn, 0 to 1.
+    pub fn text_weight(&self) -> f32 {
+        self.text_weight
+    }
+
+    /// Draw dark text heavier, from the next frame: redrawn whole.
+    pub fn set_text_weight(&mut self, weight: f32) {
+        if weight != self.text_weight {
+            self.text_weight = weight;
             self.scene.mark_dirty();
         }
     }

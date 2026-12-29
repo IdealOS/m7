@@ -532,7 +532,13 @@ fn capture(
     }
     serve_for(&mut desktop, &bridge, Duration::from_millis(100));
     if video.frames == 0 {
-        let img = headless::render(&desktop.draw_list(), w as u32, h as u32, scale)?;
+        let img = headless::render_weighted(
+            &desktop.draw_list(),
+            w as u32,
+            h as u32,
+            scale,
+            desktop.text_weight(),
+        )?;
         img.save_png(out)?;
         return Ok(());
     }
@@ -543,7 +549,13 @@ fn capture(
     for i in 0..video.frames {
         desktop.hold_time(wall, HELD_SECONDS + i as f32 / video.fps);
         desktop.tick(Instant::now());
-        let img = headless::render(&desktop.draw_list(), w as u32, h as u32, scale)?;
+        let img = headless::render_weighted(
+            &desktop.draw_list(),
+            w as u32,
+            h as u32,
+            scale,
+            desktop.text_weight(),
+        )?;
         img.save_png(&out.join(format!("frame-{i:04}.png")))?;
     }
     Ok(())

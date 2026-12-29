@@ -76,10 +76,12 @@ pub struct Resolution {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Params {
     screen_resolution: Resolution,
-    _pad: [u32; 2],
+    /// m7: how much heavier to draw dark text, 0 to 2.
+    weight: f32,
+    _pad: u32,
 }
 
 /// Controls the visible area of the text. Any text outside of the visible area will be clipped.

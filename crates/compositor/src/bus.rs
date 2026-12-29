@@ -554,6 +554,15 @@ pub const LOCATION_KEY: &str = "location.place";
 /// in: a BCP 47 tag, such as `"de-DE"`. `en-US` without it. Passed on to
 /// session, so the apps it starts from then on see it as `LANG`.
 pub const LANGUAGE_KEY: &str = "language.locale";
+/// The setting for how much heavier dark text is drawn ([`crate::curves::boost`]): 0,
+/// as it is, to 2. [`crate::curves::DEFAULT_WEIGHT`] without it.
+pub const TEXT_WEIGHT_KEY: &str = "appearance.text_weight";
+
+/// The weight that the text weight setting's `value` means: the default without a number.
+pub fn text_weight(value: Option<&serde_json::Value>) -> f32 {
+    use crate::curves::{DEFAULT_WEIGHT, MAX_WEIGHT};
+    value.and_then(serde_json::Value::as_f64).map_or(DEFAULT_WEIGHT, |v| (v as f32).clamp(0.0, MAX_WEIGHT))
+}
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
@@ -605,6 +614,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SLEEP_AFTER_KEY,
         crate::night::KEY,
         CURVE_FROM_KEY,
+        TEXT_WEIGHT_KEY,
         SCROLL_SPEED_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
@@ -641,6 +651,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_grain: Option<f32> = None;
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
+        let mut last_text_weight: Option<f32> = None;
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_close_grace = None;
         let mut last_minimize = None;
@@ -695,6 +706,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_curve_from != Some(from) {
                 last_curve_from = Some(from);
                 sent.push(Call::CurveTextFrom { px: from });
+            }
+            let weight = text_weight(latest(TEXT_WEIGHT_KEY).and_then(|d| d.data.get("value")));
+            if last_text_weight != Some(weight) {
+                last_text_weight = Some(weight);
+                sent.push(Call::TextWeight { weight });
             }
             let speed =
                 crate::input::scroll_speed(latest(SCROLL_SPEED_KEY).and_then(|d| d.data.get("value")));
@@ -1100,6 +1116,16 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_chosen_text_weight_wins_over_the_default() {
+        use crate::curves::{DEFAULT_WEIGHT, MAX_WEIGHT};
+        assert_eq!(text_weight(None), DEFAULT_WEIGHT);
+        assert_eq!(text_weight(Some(&json!("heavy"))), DEFAULT_WEIGHT);
+        assert_eq!(text_weight(Some(&json!(0))), 0.0, "Normal, chosen");
+        assert_eq!(text_weight(Some(&json!(0.7))), 0.7);
+        assert_eq!(text_weight(Some(&json!(9))), MAX_WEIGHT);
+    }
 
     /// A bridge with no bus behind it: where to queue calls, what it sends back, and
     /// how often it woke the loop.

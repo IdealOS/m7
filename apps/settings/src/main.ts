@@ -114,7 +114,11 @@ import {
   MINIMIZE_CHOICES,
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
+  MAX_TEXT_WEIGHT,
   shadowsOn,
+  TEXT_WEIGHT_KEY,
+  textWeightLabel,
+  textWeightOf,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
   sleepFrom,
@@ -147,6 +151,7 @@ import {
   speedLabel,
 } from "./input.ts";
 import { latestOnly } from "./latest.ts";
+import { settingWriter } from "./saver.ts";
 import { printersSection } from "./printers.ts";
 import { serversSection } from "./servers.ts";
 import {
@@ -253,11 +258,14 @@ type SettingDoc = { id: string; data: { key?: unknown; value?: unknown } };
 function settingSaver(setting: (key: string) => SettingDoc | undefined) {
   const [errors, setErrors] = signal<ErrorsByKey>({});
   const setError = (key: string, text: string) => setErrors(withError(untrack(errors), key, text));
+  const write = settingWriter(
+    setting,
+    (id, value) => db.update(id, { value }),
+    (key, value) => db.put("Setting", { key, value }),
+  );
   const save = async (key: string, value: unknown) => {
     try {
-      const doc = setting(key);
-      if (doc) await db.update(doc.id, { value });
-      else await db.put("Setting", { key, value });
+      await write(key, value);
       setError(key, "");
     } catch (e) {
       setError(key, `Couldn't save this: ${errorText(e)}`);
@@ -702,6 +710,7 @@ function displaySection(shown: () => boolean): UiNode {
           MOTION_KEY,
           MINIMIZE_EFFECT_KEY,
           WINDOW_SHADOWS_KEY,
+          TEXT_WEIGHT_KEY,
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
           NIGHT_KEY,
@@ -729,6 +738,23 @@ function displaySection(shown: () => boolean): UiNode {
     toggle({ label: "Dark theme", checked: dark, onChange: (on) => void save(THEME_KEY, on ? "dark" : "light") }),
     errorFor(THEME_KEY),
     muted("Every app follows the theme, apart from colours an app sets itself."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Text weight", w: 90 }),
+      muted("Normal"),
+      slider({
+        min: 0,
+        max: MAX_TEXT_WEIGHT,
+        step: 0.1,
+        w: 220,
+        value: () => textWeightOf(setting(TEXT_WEIGHT_KEY)?.data.value),
+        onChange: (v) => void save(TEXT_WEIGHT_KEY, Math.round(v * 100) / 100),
+      }),
+      muted("Heavier"),
+      muted(() => textWeightLabel(textWeightOf(setting(TEXT_WEIGHT_KEY)?.data.value))),
+    ),
+    errorFor(TEXT_WEIGHT_KEY),
+    muted("Fills out dark text on a light background, which can look thin. Light text on a dark one hardly changes."),
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     errorFor(MOTION_KEY),
     muted("Things change at once instead of sliding and fading."),

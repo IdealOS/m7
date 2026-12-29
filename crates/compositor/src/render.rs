@@ -943,6 +943,7 @@ pub struct Renderer {
     curve_overlay: bool,
     /// Text this size and above (physical px) is drawn from its curves.
     curve_threshold: f32,
+    text_weight: f32,
 
     /// The layout of group 0 (the globals), which the compositing pipeline shares.
     globals_layout: wgpu::BindGroupLayout,
@@ -1582,6 +1583,7 @@ impl Renderer {
             text_renderers: Vec::new(),
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
+            text_weight: 0.0,
             texts: HashMap::new(),
             globals_layout: bgl,
             buffered: false,
@@ -1748,6 +1750,20 @@ impl Renderer {
 
     pub fn curve_threshold(&self) -> f32 {
         self.curve_threshold
+    }
+
+    /// Draw dark text heavier, from 0 (as it is) to 2 ([`crate::curves::boost`]).
+    /// Buffered windows are drawn again with it.
+    pub fn set_text_weight(&mut self, weight: f32) {
+        if weight != self.text_weight {
+            self.text_weight = weight;
+            self.layers = None;
+            self.stills.forget();
+        }
+    }
+
+    pub fn text_weight(&self) -> f32 {
+        self.text_weight
     }
 
     /// For profiling: see [`crate::curves::Curves::set_probe`].
@@ -3059,6 +3075,7 @@ impl Renderer {
 
         // Shape (or reuse) text, then prepare one text renderer per layer.
         self.viewport.update(queue, Resolution { width: w, height: h });
+        self.viewport.set_weight(queue, self.text_weight);
         while self.text_renderers.len() < list.layers.len() {
             self.text_renderers.push(TextRenderer::new(
                 &mut self.atlas,
@@ -3272,6 +3289,8 @@ impl Renderer {
         }
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
+            let boost = if g.paint == 0 { crate::curves::boost(g.color, self.text_weight) } else { 0.0 };
+            let flags = flags | ((boost * 1024.0).round() as u32) << 8;
             let instance = crate::curves::CurveInstance {
                 origin: [g.origin[0], g.origin[1], g.size, g.blur],
                 xform: crate::curves::CurveInstance::IDENTITY,

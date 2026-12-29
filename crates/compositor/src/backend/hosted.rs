@@ -164,6 +164,7 @@ impl App {
         gpu.renderer.set_tint(self.desktop.tint());
         gpu.renderer.set_curve_overlay(self.desktop.curve_overlay());
         gpu.renderer.set_curve_threshold(self.desktop.curve_threshold());
+        gpu.renderer.set_text_weight(self.desktop.text_weight());
         let stats = gpu.renderer.render(
             &gpu.device,
             &gpu.queue,

@@ -501,7 +501,13 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Render that screen and crop to the window.
-    let img = headless::render(&desktop.draw_list(), sw as u32, sh as u32, args.scale)?;
+    let img = headless::render_weighted(
+        &desktop.draw_list(),
+        sw as u32,
+        sh as u32,
+        args.scale,
+        desktop.text_weight(),
+    )?;
     let s = args.scale;
     if let Some(name) = &args.crop_to {
         let rects = desktop.scene.screen_rects();
