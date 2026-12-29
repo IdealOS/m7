@@ -1,0 +1,4 @@
+/* Tables' look: the cell the keyboard is on has a ring, and formulas are code. */
+.cell { border-width: 1px; border-color: transparent; border-radius: 3px; }
+.cell-at { border-width: 1px; border-color: var(--accent); border-radius: 3px; background: var(--surface); color: var(--text); }
+.formula { font-family: "DejaVu Sans Mono", monospace; }

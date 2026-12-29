@@ -1,0 +1,247 @@
+{
+  "fit": false,
+  "docs": [
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Middlemarch",
+        "author": "George Eliot",
+        "pages": 880,
+        "read": true,
+        "rating": 5,
+        "tags": [
+          "classic",
+          "long"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "The Left Hand of Darkness",
+        "author": "Ursula K. Le Guin",
+        "pages": 304,
+        "read": true,
+        "rating": 5,
+        "tags": [
+          "sf"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Dune",
+        "author": "Frank Herbert",
+        "pages": 412,
+        "read": true,
+        "rating": 4,
+        "tags": [
+          "sf",
+          "long"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Piranesi",
+        "author": "Susanna Clarke",
+        "pages": 272,
+        "read": false,
+        "tags": [
+          "fantasy"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "A Pattern Language",
+        "author": "Christopher Alexander",
+        "pages": 1171,
+        "read": false,
+        "tags": [
+          "design",
+          "long"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "The Dispossessed",
+        "author": "Ursula K. Le Guin",
+        "pages": 387,
+        "read": false,
+        "tags": [
+          "sf"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Invisible Cities",
+        "author": "Italo Calvino",
+        "pages": 165,
+        "read": true,
+        "rating": 4,
+        "tags": [
+          "classic",
+          "short"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "The Design of Everyday Things",
+        "author": "Don Norman",
+        "pages": 368,
+        "read": true,
+        "rating": 4,
+        "tags": [
+          "design"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Beloved",
+        "author": "Toni Morrison",
+        "pages": 324,
+        "read": false,
+        "tags": [
+          "classic"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Station Eleven",
+        "author": "Emily St. John Mandel",
+        "pages": 333,
+        "read": true,
+        "rating": 3,
+        "tags": [
+          "sf"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "The Summer Book",
+        "author": "Tove Jansson",
+        "pages": 184,
+        "read": true,
+        "rating": 5,
+        "tags": [
+          "classic",
+          "short"
+        ]
+      }
+    },
+    {
+      "type": "ReadingListBook",
+      "data": {
+        "title": "Gödel, Escher, Bach",
+        "author": "Douglas Hofstadter",
+        "pages": 777,
+        "read": false,
+        "tags": [
+          "long"
+        ]
+      }
+    },
+    {
+      "type": "Contact",
+      "data": {
+        "name": "Rosa Tavares",
+        "organization": "Tile and Lime Studio",
+        "emails": [
+          {
+            "value": "rosa@example.com"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Bookmark",
+      "data": {
+        "url": "https://example.com/",
+        "title": "Example"
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Lemons\nRice\n"
+      }
+    },
+    {
+      "type": "Setting",
+      "data": {
+        "key": "org.idealos.browser.queries",
+        "value": [
+          {
+            "name": "Books to read",
+            "type": "ReadingListBook",
+            "filters": [
+              {
+                "field": "read",
+                "op": "=",
+                "value": "false"
+              }
+            ],
+            "table": {
+              "columns": [
+                {
+                  "field": "title",
+                  "width": 210
+                },
+                {
+                  "field": "author",
+                  "width": 170
+                },
+                {
+                  "field": "pages"
+                },
+                {
+                  "title": "Hours",
+                  "formula": "round(pages / 40, 1)",
+                  "width": 90
+                },
+                {
+                  "field": "tags"
+                }
+              ],
+              "sort": {
+                "key": "=Hours",
+                "dir": "asc"
+              }
+            }
+          },
+          {
+            "name": "Tagged long",
+            "type": "ReadingListBook",
+            "filters": [
+              {
+                "field": "tags",
+                "op": "has",
+                "value": "long"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    "Books to read"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@idealos/app-tables",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.tables",
+    "name": "Tables",
+    "category": "Utilities",
+    "autostart": false,
+    "permissions": [
+      { "capability": "service:session" },
+      { "type": "*", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.browser.queries"] } } }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

@@ -1,5 +1,6 @@
-// The Database app's clauses, smart lists and tags, worked out apart from the
-// UI so they can be tested.
+// Smart lists: saved queries, made of clauses joined by and and or. Database and
+// Tables show and edit the same ones, kept in one Setting. Their clauses and tags
+// are worked out here, apart from the UI, so they can be tested.
 
 /** How a clause compares a field with its value. `has` is membership of a
  * list of text, such as a tag in `tags`: its value is always text. */
@@ -185,6 +186,9 @@ export interface SavedQuery {
   name: string;
   type: string | null;
   filters: Filter[];
+  /** How Tables shows it (its columns and order), as Tables stores it. Other
+   * apps keep it as it is. */
+  table?: Record<string, unknown>;
 }
 
 /** The Setting the smart lists are kept in. */
@@ -215,16 +219,21 @@ export function queriesFrom(v: unknown): SavedQuery[] {
       const parsed = filterFrom(f, filters.length === 0);
       if (parsed) filters.push(parsed);
     }
-    out.push({ name: q.name, type: typeof q.type === "string" ? q.type : null, filters });
+    const list: SavedQuery = { name: q.name, type: typeof q.type === "string" ? q.type : null, filters };
+    if (typeof q.table === "object" && q.table !== null && !Array.isArray(q.table)) list.table = q.table as Record<string, unknown>;
+    out.push(list);
   }
   return out;
 }
 
 /** `list` with `q` in it: in place of `replacing` (its old name, when it's
  * renamed) or of one of the same name, or added at the end. Another of `q`'s
- * name is dropped, so names stay unique. */
-export function withQuery(list: readonly SavedQuery[], q: SavedQuery, replacing: string = q.name): SavedQuery[] {
+ * name is dropped, so names stay unique. A `q` that says nothing of its table
+ * keeps the one it had, while it's still of the same type. */
+export function withQuery(list: readonly SavedQuery[], given: SavedQuery, replacing: string = given.name): SavedQuery[] {
   const i = list.findIndex((o) => o.name === replacing);
+  const old = list[i];
+  const q = !given.table && old?.table && old.type === given.type ? { ...given, table: old.table } : given;
   if (i < 0) return [...list.filter((o) => o.name !== q.name), q];
   return list.flatMap((o, j) => (j === i ? [q] : o.name === q.name ? [] : [o]));
 }

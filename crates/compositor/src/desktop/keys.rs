@@ -115,6 +115,9 @@ impl Desktop {
             {
                 false
             }
+            // Escape types nothing either: a cell being edited can go back to what it
+            // was. (A search field was cleared before this, and a dialog cancelled.)
+            Some(NodeKind::TextField) if key == Key::Escape => false,
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 self.text_key(node, key, typing);
                 true

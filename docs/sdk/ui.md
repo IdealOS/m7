@@ -309,11 +309,12 @@ new come; `children.forget()` drops them, to load when next opened.
 - **Keys**: any node takes `onKey(e)`, which hears the keys the focused widget
   didn't use, as the web names them (`e.key` is `"ArrowLeft"`, `"Enter"`,
   `"z"`), with `e.mods` (`shift`, `ctrl`, `alt`, and `logo` for Command). Add
-  `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
-  keys they use, but Command with a letter (other than the Edit menu's A, C, V,
-  X and Z) comes here from them too. It's for keys that are the app's input, such
-  as a game's arrows. For a command, declare an [action](#actions) instead, even one
-  with a key alone (a game's `H` for Hint), which then never comes here
+  `focusable: true` so Tab can reach it. Text fields (but for Escape), lists and
+  buttons keep the keys they use, but Command with a letter (other than the Edit
+  menu's A, C, V, X and Z) comes here from them too. It's for keys that are the
+  app's input, such as a game's arrows. For a command, declare an
+  [action](#actions) instead, even one with a key alone (a game's `H` for Hint),
+  which then never comes here
   (`isCommand` and `printing.isPrintKey` are deprecated).
 
 ## Dragging
