@@ -585,6 +585,119 @@ impl FrameState {
         }
     }
 
+    /// Follow what the settings and the desktop ask of the display since the last
+    /// frame (overlapping frames, buffered windows, the tint, the scroll plane,
+    /// text, sleep): the frame loop's settings stage. Gives the tint, and whether
+    /// windows may go on planes of their own.
+    fn follow_settings(
+        &mut self,
+    ) -> Result<(Option<crate::night::Matrix>, bool), Box<dyn std::error::Error>> {
+        // Drawing buffered or not (--buffered, then the setting) gives the same picture
+        // but for rounding, so every scanout buffer is redrawn whole after a switch.
+        // Overlapping (the display.gpu_overlap setting): a frame is handed over once
+        // it's submitted, with a fence the kernel holds the flip for until the GPU has
+        // drawn it (crate::frame_fence). Only where the driver makes one and the
+        // display takes it: a flip without either could show it half drawn. Not while
+        // a viewer watches: the video hardware reads the frame without that wait.
+        // One is let in by `sync_share` below, so the wait here comes before the first
+        // frame it's sent (`Share::service`).
+        let watched = self.share.as_ref().is_some_and(Share::watched);
+        let can = self.scanout.is_some() && self.target.fences_frames() && self.display.takes_fences();
+        let overlap = self.desktop.gpu_overlap() && can && !watched;
+        if self.target.skip_gpu_wait != overlap {
+            self.target.skip_gpu_wait = overlap;
+            if !overlap {
+                self.target.wait_all()?;
+            }
+            log::info!(
+                "kms: {}",
+                if self.target.skip_gpu_wait {
+                    "frames flip once submitted; the kernel waits for their fences"
+                } else {
+                    "frames flip once the GPU has drawn them"
+                }
+            );
+        }
+        if self.target.buffered() != self.desktop.buffered_windows() {
+            let on = self.desktop.buffered_windows();
+            self.target.set_buffered(on);
+            self.damage.invalidate();
+            log::info!(
+                "kms: windows drawn {}",
+                if on { "into buffers of their own" } else { "onto the screen" }
+            );
+        }
+        self.target.set_buffering(self.desktop.buffering());
+        // Text tinted by how it's drawn, or not: every buffer redrawn whole.
+        if self.target.curve_overlay() != self.desktop.curve_overlay() {
+            self.target.set_curve_overlay(self.desktop.curve_overlay());
+            self.damage.invalidate();
+        }
+        // Night Shift's colours changed: every buffer redrawn whole, the cursor's
+        // picture too, and nothing left on a plane that skips the shader (below).
+        let tint = self.desktop.tint();
+        if self.target.tint() != tint {
+            if self.target.tint().is_some() != tint.is_some() {
+                log::info!("kms: the screen is {}", if tint.is_some() { "tinted" } else { "not tinted" });
+            }
+            self.target.set_tint(tint);
+            self.damage.invalidate();
+            let image = cursor::bitmap(self.shown_cursor).tinted(tint.as_ref());
+            if !self.first
+                && let Err(e) = self.reader.show(&mut self.display, &image)
+            {
+                log::warn!("kms: {e}; the pointer keeps its colours");
+            }
+        }
+        self.set_panel();
+        // Planes of their own: not while sharing, which sends the frame's buffer, nor
+        // tinted, which the frame's shader does.
+        let planes = self.share.is_none() && tint.is_none();
+        // Asked each time: the display finds its planes with the first frame.
+        let can_scroll = self.opts.scroll_plane && planes && self.display.has_canvas_plane();
+        if can_scroll != self.scroll_plane {
+            self.scroll_plane = can_scroll;
+            self.desktop.scene.set_scroll_plane(can_scroll);
+            log::info!(
+                "kms: scroll views {} go on the canvas plane",
+                if can_scroll { "can" } else { "can't" }
+            );
+        }
+        // So is a new size for curve text (Type Lab's Curves and Atlas switch).
+        if self.target.curve_threshold() != self.desktop.curve_threshold() {
+            self.target.set_curve_threshold(self.desktop.curve_threshold());
+            self.damage.invalidate();
+        }
+        if self.target.text_weight() != self.desktop.text_weight() {
+            self.target.set_text_weight(self.desktop.text_weight());
+            self.damage.invalidate();
+            self.display.forget_planes();
+        }
+        // Asleep, the display is off and nothing is drawn (see crate::sleep). The
+        // scene stays dirty meanwhile, so waking draws what changed.
+        if self.desktop.asleep() != self.dark {
+            self.dark = self.desktop.asleep();
+            if self.dark {
+                self.reader.set_off(true);
+            }
+            match self.display.set_power(!self.dark) {
+                Ok(()) => log::info!("kms: display {}", if self.dark { "off" } else { "on" }),
+                Err(e) => {
+                    log::warn!("kms: {e}; drawing {} anyway", if self.dark { "stops" } else { "starts" })
+                }
+            }
+            if !self.dark {
+                self.reader.set_off(false);
+            }
+            stay_awake(&self.gpu_power, !self.dark);
+            // A TV follows over HDMI-CEC: standby, or on and switched to us.
+            if let Some(c) = &self.cec {
+                if self.dark { c.standby() } else { c.wake() }
+            }
+        }
+        Ok((tint, planes))
+    }
+
     /// Draw frames and handle input and calls until a signal says to stop.
     fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let (w, h) = self.size;
@@ -610,109 +723,7 @@ impl FrameState {
             }
             let sent_ahead = gpu_work::so_far().since(before_uploads);
             self.desktop.relayout();
-            // Drawing buffered or not (--buffered, then the setting) gives the same picture
-            // but for rounding, so every scanout buffer is redrawn whole after a switch.
-            // Overlapping (the display.gpu_overlap setting): a frame is handed over once
-            // it's submitted, with a fence the kernel holds the flip for until the GPU has
-            // drawn it (crate::frame_fence). Only where the driver makes one and the
-            // display takes it: a flip without either could show it half drawn. Not while
-            // a viewer watches: the video hardware reads the frame without that wait.
-            // One is let in by `sync_share` below, so the wait here comes before the first
-            // frame it's sent (`Share::service`).
-            let watched = self.share.as_ref().is_some_and(Share::watched);
-            let can = self.scanout.is_some() && self.target.fences_frames() && self.display.takes_fences();
-            let overlap = self.desktop.gpu_overlap() && can && !watched;
-            if self.target.skip_gpu_wait != overlap {
-                self.target.skip_gpu_wait = overlap;
-                if !overlap {
-                    self.target.wait_all()?;
-                }
-                log::info!(
-                    "kms: {}",
-                    if self.target.skip_gpu_wait {
-                        "frames flip once submitted; the kernel waits for their fences"
-                    } else {
-                        "frames flip once the GPU has drawn them"
-                    }
-                );
-            }
-            if self.target.buffered() != self.desktop.buffered_windows() {
-                let on = self.desktop.buffered_windows();
-                self.target.set_buffered(on);
-                self.damage.invalidate();
-                log::info!(
-                    "kms: windows drawn {}",
-                    if on { "into buffers of their own" } else { "onto the screen" }
-                );
-            }
-            self.target.set_buffering(self.desktop.buffering());
-            // Text tinted by how it's drawn, or not: every buffer redrawn whole.
-            if self.target.curve_overlay() != self.desktop.curve_overlay() {
-                self.target.set_curve_overlay(self.desktop.curve_overlay());
-                self.damage.invalidate();
-            }
-            // Night Shift's colours changed: every buffer redrawn whole, the cursor's
-            // picture too, and nothing left on a plane that skips the shader (below).
-            let tint = self.desktop.tint();
-            if self.target.tint() != tint {
-                if self.target.tint().is_some() != tint.is_some() {
-                    log::info!("kms: the screen is {}", if tint.is_some() { "tinted" } else { "not tinted" });
-                }
-                self.target.set_tint(tint);
-                self.damage.invalidate();
-                let image = cursor::bitmap(self.shown_cursor).tinted(tint.as_ref());
-                if !self.first
-                    && let Err(e) = self.reader.show(&mut self.display, &image)
-                {
-                    log::warn!("kms: {e}; the pointer keeps its colours");
-                }
-            }
-            self.set_panel();
-            // Planes of their own: not while sharing, which sends the frame's buffer, nor
-            // tinted, which the frame's shader does.
-            let planes = self.share.is_none() && tint.is_none();
-            // Asked each time: the display finds its planes with the first frame.
-            let can_scroll = self.opts.scroll_plane && planes && self.display.has_canvas_plane();
-            if can_scroll != self.scroll_plane {
-                self.scroll_plane = can_scroll;
-                self.desktop.scene.set_scroll_plane(can_scroll);
-                log::info!(
-                    "kms: scroll views {} go on the canvas plane",
-                    if can_scroll { "can" } else { "can't" }
-                );
-            }
-            // So is a new size for curve text (Type Lab's Curves and Atlas switch).
-            if self.target.curve_threshold() != self.desktop.curve_threshold() {
-                self.target.set_curve_threshold(self.desktop.curve_threshold());
-                self.damage.invalidate();
-            }
-            if self.target.text_weight() != self.desktop.text_weight() {
-                self.target.set_text_weight(self.desktop.text_weight());
-                self.damage.invalidate();
-                self.display.forget_planes();
-            }
-            // Asleep, the display is off and nothing is drawn (see crate::sleep). The
-            // scene stays dirty meanwhile, so waking draws what changed.
-            if self.desktop.asleep() != self.dark {
-                self.dark = self.desktop.asleep();
-                if self.dark {
-                    self.reader.set_off(true);
-                }
-                match self.display.set_power(!self.dark) {
-                    Ok(()) => log::info!("kms: display {}", if self.dark { "off" } else { "on" }),
-                    Err(e) => {
-                        log::warn!("kms: {e}; drawing {} anyway", if self.dark { "stops" } else { "starts" })
-                    }
-                }
-                if !self.dark {
-                    self.reader.set_off(false);
-                }
-                stay_awake(&self.gpu_power, !self.dark);
-                // A TV follows over HDMI-CEC: standby, or on and switched to us.
-                if let Some(c) = &self.cec {
-                    if self.dark { c.standby() } else { c.wake() }
-                }
-            }
+            let (tint, planes) = self.follow_settings()?;
             follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
             let mut drew = false;
             // Late input: something changed, but its frame would only wait for its vblank,
