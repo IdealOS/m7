@@ -1803,6 +1803,12 @@ own, sent with `open_window`. Layout stays in props.
   `location.place`, or without it the time zone's city; off without the
   document), and `appearance.text_weight` (how much to fill out dark text on a
   light background, 0, as it is, to 2, the heaviest; 1.2 without the document),
+  and `appearance.font_weight` (the weight text of weight 400 is drawn at, 300 to
+  700 in steps of 25; 400 without the document; a change shows once it has rested for
+  150 ms, as it lays out every window. Other weights move as far, up to the
+  font's heaviest: 700 in Space Grotesk, so bold and regular come out alike at 700,
+  and 900 in Inter. Monospace text stays as it is, and so do pages' and emails' own
+  fonts and weights),
   and `display.color_correction` (`true` corrects sRGB's colours for the
   monitor's own primaries, from its EDID; `screen`'s `monitor` says whether that
   changes anything; off without the document), all of

@@ -310,6 +310,9 @@ pub struct Cache {
     /// How many words `widths` holds, all fonts together.
     words: usize,
     baselines: FxHashMap<FontKey, f32>,
+    /// What text of normal weight in our own font is drawn at, where that isn't 400
+    /// ([`Font::regular`]). The widths are measured with it.
+    regular: Option<u16>,
     families: FxHashMap<u8, Arc<[String]>>,
     /// Kept for measuring the next word: what shaping and laying out one
     /// line needs, made once rather than in a new `Buffer` for every word.
@@ -362,6 +365,17 @@ fn key(f: &hl::Font) -> FontKey {
 }
 
 impl Cache {
+    /// Text of normal weight in our own font is drawn at `weight` from now on. Whether
+    /// that's a change, after which every page wants laying out again.
+    pub fn set_regular(&mut self, weight: u16) -> bool {
+        let regular = Some(weight).filter(|w| *w != 400);
+        if regular == self.regular {
+            return false;
+        }
+        *self = Cache { regular, ..Cache::default() };
+        true
+    }
+
     fn font(&mut self, f: &hl::Font) -> Font {
         let families = self
             .families
@@ -375,6 +389,11 @@ impl Cache {
             families,
             size: f.size,
             weight: osfonts::html_weight(f),
+            // A page's own fonts and weights are its own.
+            regular: match self.regular {
+                Some(w) if f.family == Family::Sans && f.weight == 400 => w,
+                _ => 400,
+            },
             italic: f.italic,
             icon_gap: None,
             letter_spacing: 0.0,
@@ -436,12 +455,13 @@ impl Cache {
         // thread's own strings. Strings allocated on the threads and kept
         // here left the heap mixed, and every frame's allocations after
         // cost ~10% more (the scroll bench).
+        let regular = self.regular;
         let widths: Vec<Option<Vec<f32>>> = std::thread::scope(|s| {
             let handles: Vec<_> = (pool.fonts.iter_mut())
                 .zip(words.chunks(chunk))
                 .map(|(fonts, part)| {
                     s.spawn(move || {
-                        let mut cache = Cache::default();
+                        let mut cache = Cache { regular, ..Cache::default() };
                         part.iter().map(|(text, f)| cache.width(fonts, text, f)).collect::<Vec<f32>>()
                     })
                 })
@@ -2139,6 +2159,29 @@ mod tests {
             },
         );
         assert!((12.0..20.0).contains(&b), "{b}");
+    }
+
+    #[test]
+    fn a_font_weight_is_for_our_own_font_at_normal_weight() {
+        use simplehtml::style::Family;
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let mut widths = |cache: &mut super::Cache| {
+            [(Family::Sans, 400), (Family::Sans, 700), (Family::Arial, 400), (Family::Mono, 400)].map(
+                |(family, weight)| {
+                    let f = simplehtml::layout::Font { family, size: 16.0, weight, italic: false };
+                    cache.width(&mut fonts, "harbour", &f)
+                },
+            )
+        };
+        let usual = widths(&mut cache);
+        assert!(!cache.set_regular(400), "no change");
+        assert!(cache.set_regular(600));
+        let heavy = widths(&mut cache);
+        assert!(heavy[0] > usual[0], "{heavy:?} {usual:?}");
+        assert_eq!(heavy[1..], usual[1..]);
+        assert!(cache.set_regular(400));
+        assert_eq!(widths(&mut cache), usual);
     }
 
     /// A page's words measured ahead on threads (#1038) give the layout the

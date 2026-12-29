@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use glyphon::cosmic_text::{Attrs, AttrsList, Buffer};
 use glyphon::fontdb::Database;
-use glyphon::{Color, Metrics, Style, Weight};
+use glyphon::{Color, Metrics, Style};
 use serde_json::Value;
 
 use crate::scene::Rgba;
@@ -75,6 +75,7 @@ fn font_of(font: &Font, r: &Run) -> Font {
         families: r.family.as_ref().map_or_else(|| font.families.clone(), |f| Arc::from(vec![f.to_string()])),
         size: r.size.unwrap_or(font.size),
         weight: r.weight.unwrap_or(font.weight),
+        regular: font.regular,
         italic: r.italic.unwrap_or(font.italic),
         icon_gap: font.icon_gap,
         letter_spacing: font.letter_spacing,
@@ -106,7 +107,6 @@ fn paragraph(db: &Database, font: &Font, runs: &[Run], start: usize, end: usize)
         if f.italic {
             a = a.style(Style::Italic);
         }
-        a = a.weight(Weight(f.weight));
         list.add_span(from - start..to - start, &a);
     }
     list

@@ -83,6 +83,10 @@ impl Desktop {
                 log::info!("desktop: text weight {weight}");
                 self.set_text_weight(weight);
             }
+            Call::FontWeight { weight } => {
+                log::info!("desktop: font weight {weight}");
+                self.scene.set_font_weight(weight);
+            }
             Call::WindowShadows { on } => {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);

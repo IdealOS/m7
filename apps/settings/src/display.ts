@@ -102,6 +102,19 @@ export function sleepFrom(label: string): number | undefined {
   return SLEEP_CHOICES.find(([, l]) => l === label)?.[0];
 }
 
+/** The weight regular text is drawn at, a font's own scale: 400 is as it comes. */
+export const FONT_WEIGHT_KEY = "appearance.font_weight";
+export const MIN_FONT_WEIGHT = 300;
+export const MAX_FONT_WEIGHT = 700;
+export const FONT_WEIGHT_STEP = 25;
+
+/** The font weight the setting's value means, as the compositor reads it. */
+export function fontWeightOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 400;
+  const step = Math.round(value / FONT_WEIGHT_STEP) * FONT_WEIGHT_STEP;
+  return Math.min(MAX_FONT_WEIGHT, Math.max(MIN_FONT_WEIGHT, step));
+}
+
 /** How much heavier dark text is drawn, 0 (as it is) to MAX_TEXT_WEIGHT; DEFAULT_TEXT_WEIGHT without a document. */
 export const TEXT_WEIGHT_KEY = "appearance.text_weight";
 export const MAX_TEXT_WEIGHT = 2;

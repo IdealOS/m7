@@ -104,15 +104,36 @@ pub fn icon_font(size: f32) -> Font {
         families: Arc::from(vec![ICON_FAMILY.to_owned()]),
         size,
         weight: 400,
+        regular: 400,
         italic: false,
         icon_gap: None,
         letter_spacing: 0.0,
     }
 }
 
+/// The font weight setting's range, and its steps: few, as each is a face of its own to
+/// shape and draw.
+pub const FONT_WEIGHTS: std::ops::RangeInclusive<u16> = 300..=700;
+pub const FONT_WEIGHT_STEP: u16 = 25;
+
+/// The weight that text of `weight` is drawn at in `family`, where text of weight 400 is
+/// drawn at `regular`: as much heavier or lighter, as far as the family goes. Only the
+/// UI's two variable fonts move: a family is matched at its faces' exact weights, so in
+/// Space Mono (regular and bold alone) anything between would come out in another font.
+pub fn drawn_weight(family: Family, weight: u16, regular: u16) -> u16 {
+    let (least, most) = match family {
+        _ if regular == 400 => return weight,
+        Family::SansSerif | Family::Name(UI_FAMILY) => (100, 900),
+        Family::Name(GROTESK_FAMILY) => (300, 700),
+        _ => return weight,
+    };
+    (weight + regular).saturating_sub(400).clamp(least, most)
+}
+
 /// Shaping attributes for `font`.
 pub fn attrs<'a>(db: &Database, font: &'a Font) -> Attrs<'a> {
-    let attrs = Attrs::new().family(family(db, &font.families)).weight(Weight(font.weight));
+    let family = family(db, &font.families);
+    let attrs = Attrs::new().family(family).weight(Weight(drawn_weight(family, font.weight, font.regular)));
     let attrs = if font.italic { attrs.style(glyphon::Style::Italic) } else { attrs };
     // (In ems.)
     if font.letter_spacing != 0.0 && font.size > 0.0 {
@@ -125,6 +146,49 @@ pub fn attrs<'a>(db: &Database, font: &'a Font) -> Attrs<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_font_weight_is_drawn_in_the_font_itself() {
+        let mut fonts = system();
+        let mut look = |family: &str, weight: u16, regular: u16| {
+            let font = Font {
+                families: Arc::from([family.to_owned()]),
+                weight,
+                regular,
+                size: 13.0,
+                ..Font::default()
+            };
+            let mut buffer = Buffer::new(&mut fonts, Metrics::new(13.0, 17.0));
+            let attrs = attrs(fonts.db(), &font);
+            buffer.set_text("Mail, 3 unread", &attrs, Shaping::Advanced, None);
+            buffer.shape_until_scroll(&mut fonts, false);
+            let run = buffer.layout_runs().next().unwrap();
+            for g in run.glyphs {
+                assert_eq!(
+                    fonts.db().face(g.font_id).unwrap().families[0].0,
+                    family,
+                    "{weight} at {regular}"
+                );
+            }
+            (run.glyphs[0].font_weight.0, run.line_w)
+        };
+        for family in [GROTESK_FAMILY, UI_FAMILY] {
+            let mut last = 0.0;
+            for regular in FONT_WEIGHTS.step_by(FONT_WEIGHT_STEP.into()) {
+                let (drawn, width) = look(family, 400, regular);
+                assert_eq!(drawn, regular);
+                assert!(width > last, "{family} {regular}: {width} after {last}");
+                last = width;
+            }
+        }
+        // Bold keeps its distance until the font runs out.
+        assert_eq!(look(GROTESK_FAMILY, 600, 475).0, 675);
+        assert_eq!(look(GROTESK_FAMILY, 600, 600).0, 700);
+        assert_eq!(look(UI_FAMILY, 600, 600).0, 800);
+        // Space Mono has two weights, and keeps them.
+        assert_eq!(look(MONO_FAMILY, 400, 575), look(MONO_FAMILY, 400, 400));
+        assert_eq!(look(MONO_FAMILY, 700, 575), look(MONO_FAMILY, 700, 400));
+    }
 
     /// The family of every glyph in `text`, shaped as sans-serif at `weight`.
     fn families(fonts: &mut FontSystem, text: &str, weight: Weight) -> Vec<String> {

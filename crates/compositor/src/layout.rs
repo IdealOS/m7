@@ -50,12 +50,12 @@ type StyleMap = HashMap<NodeId, crate::style::Style>;
 /// A text's measured size, by (text, font, width limit).
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
 
-/// What a font is, for caching: families, size, weight, slant, spacing.
-type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>, u32);
+/// What a font is, for caching: families, size, weights, slant, spacing.
+type FontKey = (std::sync::Arc<[String]>, u32, [u16; 2], bool, Option<u32>, u32);
 
 fn font_key(f: &Font) -> FontKey {
     let (gap, letters) = (f.icon_gap.map(f32::to_bits), f.letter_spacing.to_bits());
-    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, gap, letters)
+    (f.families.clone(), f.size.to_bits(), [f.weight, f.regular], f.italic, gap, letters)
 }
 
 /// Most text nodes whose shaping is kept; past it, it's all let go.
@@ -219,6 +219,9 @@ fn html_laid(
     live: bool,
 ) -> Option<Arc<crate::html::Laid>> {
     let doc = scene.html_doc(id)?;
+    if cache.set_regular(scene.font_weight()) {
+        kept.clear();
+    }
     let w = crate::html::layout_width(width);
     let props = &scene.node(id)?.props;
     // What sizes its pictures: their own, and the large ones' boxes. And its text.
@@ -2707,5 +2710,21 @@ mod tests {
             {"op": "insert", "parent": 0, "child": 1, "index": 0}
         ]));
         assert_eq!((rect(&s, 2).x, rect(&s, 2).y, rect(&s, 3).y), (3.0, 8.0, 34.0));
+    }
+
+    #[test]
+    fn the_caret_and_selection_follow_the_font_weight() {
+        let mut l = Layout::new(crate::fonts::ui_only());
+        let normal = Font::default();
+        let bold = Font { regular: 600, ..Font::default() };
+        let (at_400, _, _) = l.caret_at(1, "harbour", &normal, None, 7);
+        let (at_600, _, _) = l.caret_at(1, "harbour", &bold, None, 7);
+        assert!(at_600 > at_400, "{at_600} after {at_400}");
+        let mut drawn = shaped_buffer(&mut l.fonts, "harbour", &bold);
+        let (width, _) = wrapped_size(&mut l.fonts, &mut drawn, &bold, None);
+        assert!((at_600 - width).abs() <= 1.0, "{at_600} at the end of {width}");
+        let selected = l.selection_rects(1, "harbour", &bold, None, 0, 7);
+        assert!((selected[0].w - at_600).abs() <= 1.0, "{selected:?}");
+        assert_eq!(l.index_at(1, "harbour", &bold, None, at_600 - 0.5, 5.0), 7);
     }
 }

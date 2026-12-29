@@ -1731,7 +1731,11 @@ pub struct Font {
     /// Family names in order of preference, ending (usually) in a generic one.
     pub families: Arc<[String]>,
     pub size: f32,
+    /// As a sheet gives it: what it's drawn at goes by `regular` too.
     pub weight: u16,
+    /// The weight text of weight 400 is drawn at in the UI's fonts, the font weight
+    /// setting's; other weights move with it (see [`crate::fonts::drawn_weight`]).
+    pub regular: u16,
     pub italic: bool,
     /// The space between an icon and the label after it, in px, where a sheet
     /// sets `gap` on the widget (a button's); otherwise a space character's.
@@ -1747,6 +1751,7 @@ impl Default for Font {
             families: Arc::from(vec!["sans-serif".to_owned()]),
             size: crate::theme::size::BODY,
             weight: 400,
+            regular: 400,
             italic: false,
             icon_gap: None,
             letter_spacing: 0.0,

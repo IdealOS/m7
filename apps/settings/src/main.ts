@@ -114,7 +114,12 @@ import {
   MINIMIZE_CHOICES,
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
+  FONT_WEIGHT_KEY,
+  FONT_WEIGHT_STEP,
+  MAX_FONT_WEIGHT,
   MAX_TEXT_WEIGHT,
+  MIN_FONT_WEIGHT,
+  fontWeightOf,
   shadowsOn,
   TEXT_WEIGHT_KEY,
   textWeightLabel,
@@ -711,6 +716,7 @@ function displaySection(shown: () => boolean): UiNode {
           MINIMIZE_EFFECT_KEY,
           WINDOW_SHADOWS_KEY,
           TEXT_WEIGHT_KEY,
+          FONT_WEIGHT_KEY,
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
           NIGHT_KEY,
@@ -727,6 +733,7 @@ function displaySection(shown: () => boolean): UiNode {
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const dark = () => setting(THEME_KEY)?.data.value === "dark";
   const still = () => setting(MOTION_KEY)?.data.value === true;
+  const fontWeight = () => fontWeightOf(setting(FONT_WEIGHT_KEY)?.data.value);
   const buffered = () => setting(BUFFERED_KEY)?.data.value === true;
   const on = (key: string) => () => setting(key)?.data.value === true;
   const { save, errorFor } = settingSaver(setting);
@@ -754,7 +761,27 @@ function displaySection(shown: () => boolean): UiNode {
       muted(() => textWeightLabel(textWeightOf(setting(TEXT_WEIGHT_KEY)?.data.value))),
     ),
     errorFor(TEXT_WEIGHT_KEY),
-    muted("Fills out dark text on a light background, which can look thin. Light text on a dark one hardly changes."),
+    muted("Darkens the edges of dark text on a light background. Nothing moves, and light text hardly changes."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Font weight", w: 90 }),
+      muted("Lighter"),
+      slider({
+        min: MIN_FONT_WEIGHT,
+        max: MAX_FONT_WEIGHT,
+        step: FONT_WEIGHT_STEP,
+        w: 220,
+        value: fontWeight,
+        onChange: (v) => {
+          const weight = fontWeightOf(v);
+          if (weight !== fontWeight()) void save(FONT_WEIGHT_KEY, weight);
+        },
+      }),
+      muted("Bolder"),
+      muted(() => `${fontWeight()}`),
+    ),
+    errorFor(FONT_WEIGHT_KEY),
+    muted("Changes the letters' own shapes and widths, so lines may break elsewhere. 400 is normal. Code and terminals stay as they are."),
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     errorFor(MOTION_KEY),
     muted("Things change at once instead of sliding and fading."),
