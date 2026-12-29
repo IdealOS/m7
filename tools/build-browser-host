@@ -40,6 +40,10 @@ x86_64)
 *) echo "usage: tools/build-browser-host [aarch64|x86_64]"; exit 2 ;;
 esac
 vm_require
+if [ "$ARCH" = aarch64 ] && [ "$(vm_run 'uname -m')" != aarch64 ]; then
+	echo "build-browser-host: the Pi's browser-host builds only on an ARM machine so far (#1523)" >&2
+	exit 1
+fi
 vm_sync
 vm_run "set -e
 	$CROSS
@@ -48,5 +52,5 @@ vm_run "set -e
 	cargo build --release --locked
 	install -m 0755 \$CARGO_TARGET_DIR/\${CARGO_BUILD_TARGET:-}/release/browser-host \$HOME/$DIR/browser-host"
 mkdir -p "$REPO/target/$OUT"
-rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$DIR/browser-host" "$REPO/target/$OUT/browser-host"
+vm_rsync "$(vm_path "$DIR/browser-host")" "$REPO/target/$OUT/browser-host"
 echo "browser-host in target/$OUT"

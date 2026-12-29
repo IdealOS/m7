@@ -1,0 +1,15 @@
+#!/bin/sh
+# Install what the image scripts (tools/build-image and those it runs) need to build
+# on this machine, on Ubuntu or Debian: the packages the Mac's build VM has, read from
+# tools/lima/idealos-build.yaml so there is one list. Rust (rustup) and Node have to
+# be here already.
+# Usage: tools/setup-build-linux   (asks for sudo)
+set -eu
+[ "$(uname -s)" = Linux ] || { echo "setup-build-linux: this is for Linux; on a Mac run tools/setup-build-vm"; exit 2; }
+command -v apt-get >/dev/null || { echo "setup-build-linux: needs apt-get (Ubuntu or Debian)"; exit 2; }
+# Each list is the line after an `apt-get install -y \`.
+packages=$(sed -n '/apt-get install -y \\$/{n;p;}' "$(dirname "$0")/lima/idealos-build.yaml")
+[ -n "$packages" ] || { echo "setup-build-linux: found no packages in tools/lima/idealos-build.yaml"; exit 1; }
+sudo apt-get update
+# shellcheck disable=SC2086 # a list of names
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y $packages

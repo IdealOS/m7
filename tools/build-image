@@ -1,10 +1,16 @@
 #!/bin/sh
-# Build a device image in the idealos-build VM and copy it to image/output/<board>.
-# Usage: [DEMO=1] tools/build-image qemu|rpi3|rpi4|x86_64 [buildroot make args...]
+# Build a device image in the idealos-build VM (on Linux, on this machine: see
+# tools/_vm.sh) and copy it to image/output/<board>.
+# Usage: [DEMO=1] [RELEASE=VERSION] tools/build-image qemu|rpi3|rpi4|x86_64 [buildroot make args...]
 # x86_64 is a 64-bit PC (an IdeaPad 130S), started from a USB drive: tools/flash-usb.
 # DEMO=1 makes a demo image: it carries the demo library (crates/demo-content:
 # generated music, photos, PDFs and Markdown, all CC0), imports it on the first
 # boot, and uses a pretend Gmail account (maild --fake).
+# RELEASE=0.1.0-beta.1 makes an image for people to download (docs/releases.md): it has
+# no development SSH key, no SSH server and no /opt/idealos overlay, and knows its
+# version. tools/deploy-to-pi can't reach a device that runs it.
+# BROWSER_HOST=built takes the browser-host already in ~/browser-host instead of
+# building it (the release workflow builds it in a job of its own).
 set -eu
 . "$(dirname "$0")/_vm.sh"
 BOARD="${1:?usage: tools/build-image qemu|rpi3|rpi4|x86_64}"
@@ -20,12 +26,24 @@ esac
 
 # Dev images let root log in over SSH with this key (tools/deploy-to-pi uses it).
 # The private half stays on this Mac; post-build.sh installs the public half.
+# A release image gets a file with its version instead.
 KEY="$REPO/image/output/dev-key"
-if [ ! -f "$KEY" ]; then
-	mkdir -p "$REPO/image/output"
-	ssh-keygen -q -t ed25519 -N "" -C idealos-dev -f "$KEY"
+RELEASE_FILE="$REPO/image/board/common/release"
+rm -f "$REPO/image/board/common/dev-key.pub" "$RELEASE_FILE"
+if [ -n "${RELEASE:-}" ]; then
+	printf '%s\n' "$RELEASE" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' || {
+		echo "build-image: RELEASE is a version like 0.1.0 or 0.1.0-beta.1, not: $RELEASE"
+		exit 2
+	}
+	[ "${DEMO:-}" != 1 ] || { echo "build-image: DEMO and RELEASE don't go together"; exit 2; }
+	echo "$RELEASE" >"$RELEASE_FILE"
+else
+	if [ ! -f "$KEY" ]; then
+		mkdir -p "$REPO/image/output"
+		ssh-keygen -q -t ed25519 -N "" -C idealos-dev -f "$KEY"
+	fi
+	cp "$KEY.pub" "$REPO/image/board/common/dev-key.pub"
 fi
-cp "$KEY.pub" "$REPO/image/board/common/dev-key.pub"
 
 # Gather the apps here: the VM has no Node. The image installs apps/*/dist, and
 # the QEMU image fixtures/apps/*/dist too (the smoke test's Counter and Notes).
@@ -52,7 +70,9 @@ if [ "$ARCH" = x86_64 ]; then
 	make -C ~/buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
 	make -C \$HOME/out/$BOARD fontconfig mesa3d"
 fi
-"$REPO/tools/build-browser-host" "$ARCH"
+if [ "${BROWSER_HOST:-}" != built ]; then
+	"$REPO/tools/build-browser-host" "$ARCH"
+fi
 # Source downloads live outside the Buildroot tree so they survive version bumps.
 # idealos-userspace is a local package: Buildroot copies it once and never notices
 # later edits, so clean it each time to build the repo as it is now. dropbear and
@@ -67,6 +87,10 @@ vm_run "set -e
 		tar xf buildroot-$BUILDROOT_VERSION.tar.gz
 	fi
 	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/$VM_IMAGE_SRC/image $DEFCONFIG
+	if [ -n '${RELEASE:-}' ]; then
+		echo BR2_PACKAGE_IDEALOS_USERSPACE_LTO=y >>\$HOME/out/$BOARD/.config
+		make -C \$HOME/out/$BOARD olddefconfig
+	fi
 	make -C \$HOME/out/$BOARD idealos-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
 # ~/idealos is shared: another checkout's build-image (or a later one from this
