@@ -1425,8 +1425,20 @@ button {
     padding-top: env(safe-area-inset-top);
     background: var(--page);
   }
+  /* The buttons go beside Back, and the title below has the whole width. */
+  .note .back-button {
+    position: relative;
+    z-index: 1;
+  }
   .note-header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: -44px;
     padding: 0 12px 6px 20px;
+  }
+  .note-header .note-title {
+    order: 1;
+    flex: 1 0 100%;
   }
   .note-title .title-input {
     font-size: 24px;
