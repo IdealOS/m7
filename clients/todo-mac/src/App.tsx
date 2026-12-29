@@ -68,8 +68,8 @@ export function App({ backend, now = Date.now }: Props) {
   const phone = usePhone();
   useStillPage(phone);
   const [browsing, setBrowsing] = useState(false);
-  // Notes and the library need the Mac window's room for a list and what's picked from it.
-  const hasNotes = notes.available && !phone;
+  const hasNotes = notes.available;
+  // The library needs the Mac window's room for a list and what's picked from it.
   const hasLibrary = !phone && LIBRARY_TYPES.some((t) => types.includes(t));
   const hasDevices = !phone && control.status !== null;
   const hasMessages = !phone && messages.status !== null;
@@ -93,6 +93,12 @@ export function App({ backend, now = Date.now }: Props) {
     setSelected(null);
     setBrowsing(false);
     setPlace({ at: "todos" });
+  };
+  const showNotes = () => {
+    // A phone starts from the list, not the note that was open over it.
+    if (phone) setNote(null);
+    setBrowsing(false);
+    setPlace({ at: "notes" });
   };
   const showSection = (section: Section) => {
     setProblem(null);
@@ -146,7 +152,7 @@ export function App({ backend, now = Date.now }: Props) {
           view={inTodos ? view : null}
           onView={show}
           notes={shown.at === "notes"}
-          onNotes={hasNotes ? () => setPlace({ at: "notes" }) : undefined}
+          onNotes={hasNotes ? showNotes : undefined}
           devices={shown.at === "devices"}
           onDevices={hasDevices ? () => setPlace({ at: "devices" }) : undefined}
           messages={shown.at === "messages"}
@@ -165,8 +171,14 @@ export function App({ backend, now = Date.now }: Props) {
           onNewProject={() => void newProject()}
         />
       )}
-      {shown.at === "notes" && (
-        <Notes {...notes} selected={note} onSelect={setNote} now={now()}>
+      {shown.at === "notes" && !(phone && browsing) && (
+        <Notes
+          {...notes}
+          selected={note}
+          onSelect={setNote}
+          now={now()}
+          onLists={phone ? () => setBrowsing(true) : undefined}
+        >
           {syncBar}
         </Notes>
       )}

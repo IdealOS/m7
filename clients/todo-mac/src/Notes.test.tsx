@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { memoryBackend } from "./backend.ts";
 import type { MemoryBackend } from "./backend.ts";
@@ -387,5 +387,54 @@ describe("a note's tags", () => {
     await expect(backend.update("a", { body: "x" })).rejects.toThrow("doesn't set a note's body");
     await expect(backend.update("b", { tags: ["x"] })).rejects.toThrow("on a server");
     expect((await backend.notes()).map((d) => d.id)).toEqual(["a"]);
+  });
+});
+
+describe("the notes on a phone", () => {
+  const phone = async (seed: Doc[]) => {
+    const wide = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => Object.assign(wide(q), { matches: true }));
+    const user = userEvent.setup();
+    const backend = memoryBackend(seed, () => NOW);
+    render(<App backend={backend} now={() => NOW} />);
+    await user.click(await screen.findByRole("button", { name: "Lists" }));
+    await user.click(screen.getByRole("button", { name: "Notes" }));
+    return { backend, user, list: await screen.findByRole("grid", { name: "Notes" }) };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the lists, the notes or a note, one at a time", async () => {
+    const { user, list } = await phone([note("a", "Bread", "340 g water"), note("b", "Cabin", "a card")]);
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Note" })).toBeNull();
+    await user.click(within(list).getByText("Bread"));
+    expect(screen.getByRole("region", { name: "Note" })).toBeVisible();
+    expect(list.closest("[inert]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Notes" }));
+    expect(screen.queryByRole("region", { name: "Note" })).toBeNull();
+    expect(list.closest("[inert]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    expect(screen.getByRole("navigation", { name: "Lists" })).toBeVisible();
+    expect(screen.queryByRole("grid", { name: "Notes" })).toBeNull();
+  });
+
+  it("saves what was typed on the way back, and opens the same note again", async () => {
+    const { backend, user, list } = await phone([note("a", "Bread", "water")]);
+    await user.click(within(list).getByText("Bread"));
+    await textOf(screen.getByRole("textbox", { name: "Text" })).type("340 g ");
+    await user.click(screen.getByRole("button", { name: "Notes" }));
+    await waitFor(async () => expect((await backend.notes())[0].data.body).toBe("340 g water"));
+    await user.click(within(list).getByText("Bread"));
+    expect(textOf(screen.getByRole("textbox", { name: "Text" })).value()).toBe("340 g water");
+  });
+
+  it("starts from the list when it's opened from the lists", async () => {
+    const { user, list } = await phone([note("a", "Bread", "water")]);
+    await user.click(within(list).getByText("Bread"));
+    await user.click(screen.getByRole("button", { name: "Notes" }));
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    await user.click(screen.getByRole("button", { name: "Notes" }));
+    expect(await screen.findByRole("grid", { name: "Notes" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Note" })).toBeNull();
   });
 });
