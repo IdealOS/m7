@@ -30,9 +30,9 @@ cosmic-text = "0.19"
 osfonts = { path = "crates/osfonts" }
 # The HTML renderer, its fonts and its CPU painter, from their own repository
 # (moxonhq/simplehtml), pinned to a commit: move the rev to take changes.
-simplehtml = { git = "https://github.com/moxonhq/simplehtml", rev = "afa94e3b8b42d9f3583a6d88b7b0f9954baac195" }
-simplehtml-fonts = { git = "https://github.com/moxonhq/simplehtml", rev = "afa94e3b8b42d9f3583a6d88b7b0f9954baac195" }
-simplehtml-paint = { git = "https://github.com/moxonhq/simplehtml", rev = "afa94e3b8b42d9f3583a6d88b7b0f9954baac195" }
+simplehtml = { git = "https://github.com/moxonhq/simplehtml", rev = "d733b30e52a458182c7b87b8b6910d8cfe3c29f5" }
+simplehtml-fonts = { git = "https://github.com/moxonhq/simplehtml", rev = "d733b30e52a458182c7b87b8b6910d8cfe3c29f5" }
+simplehtml-paint = { git = "https://github.com/moxonhq/simplehtml", rev = "d733b30e52a458182c7b87b8b6910d8cfe3c29f5" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to

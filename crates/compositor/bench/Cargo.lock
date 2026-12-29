@@ -395,7 +395,7 @@ dependencies = [
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",
- "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=afa94e3b8b42d9f3583a6d88b7b0f9954baac195)",
+ "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5)",
  "swash",
  "taffy",
  "tokio",
@@ -1816,7 +1816,7 @@ name = "osfonts"
 version = "0.1.0"
 dependencies = [
  "cosmic-text",
- "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=afa94e3b8b42d9f3583a6d88b7b0f9954baac195)",
+ "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5)",
  "simplehtml-fonts",
  "unicode-script",
  "unicode-segmentation",
@@ -2448,7 +2448,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/moxonhq/simplehtml?rev=afa94e3b8b42d9f3583a6d88b7b0f9954baac195#afa94e3b8b42d9f3583a6d88b7b0f9954baac195"
+source = "git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5#d733b30e52a458182c7b87b8b6910d8cfe3c29f5"
 dependencies = [
  "html5ever",
  "rustc-hash 2.1.4",
@@ -2474,9 +2474,9 @@ dependencies = [
 [[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/moxonhq/simplehtml?rev=afa94e3b8b42d9f3583a6d88b7b0f9954baac195#afa94e3b8b42d9f3583a6d88b7b0f9954baac195"
+source = "git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5#d733b30e52a458182c7b87b8b6910d8cfe3c29f5"
 dependencies = [
- "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=afa94e3b8b42d9f3583a6d88b7b0f9954baac195)",
+ "simplehtml 0.1.0 (git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5)",
 ]
 
 [[package]]
