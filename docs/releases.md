@@ -7,7 +7,7 @@ Written 2026-11-23 as a plan. The release image and the workflow that builds it 
 
 1. On GitHub's Actions tab, run **Release image** on main with a version such as
    `0.1.0-beta.1` and **draft** ticked (`.github/workflows/release-image.yml`). It takes
-   a few hours, and makes a draft pre-release with `moxon-rpi4-VERSION.img.xz`,
+   about two hours, and makes a draft pre-release with `moxon-rpi4-VERSION.img.xz`,
    `SHA256SUMS` and `manifest.json`. (Without the tick the files are only kept with the
    run, for a month.) Only people who can write to the repository see a draft.
 2. Flash the draft's image and try it on a Pi 4.
@@ -46,7 +46,7 @@ reports say which build they came from.
 
 The raw `sdcard.img` is about 2.3 GB: two 1 GiB root slots (about 310 MB used in
 each), a 64 MiB boot partition and a 256 MiB data partition, which grows to fill
-the card on first boot. Most of it is empty, so it compresses to about 200 MB. Testers flash it with Raspberry Pi Imager or balenaEtcher. Pi Imager can also
+the card on first boot. Most of it is empty, so it compresses to about 450 MB. Testers flash it with Raspberry Pi Imager or balenaEtcher. Pi Imager can also
 read a custom OS list from a JSON URL, which could later list idealos in its menu.
 
 ## Updates

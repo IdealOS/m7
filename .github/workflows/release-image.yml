@@ -16,9 +16,6 @@
 name: Release image
 
 on:
-  # TEMPORARY, for testing before this is on main: remove before merging.
-  push:
-    branches: [claude/pi-image-workflow]
   workflow_dispatch:
     inputs:
       version:
@@ -51,7 +48,7 @@ jobs:
     steps:
       - id: check
         env:
-          VERSION: ${{ inputs.version || '0.0.0-ci.1' }}
+          VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
