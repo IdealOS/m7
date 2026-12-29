@@ -4894,12 +4894,16 @@ export type SurfacePart =
 export type SuspendParams = {
   /** The laptop's lid is closed, so nothing on USB or the network should wake it. */
   lid_closed?: boolean;
+  /** Wake again after this many seconds, to look at the battery. */
+  wake_after?: number | null;
 };
 
 /** Result of `suspend`. */
 export type Suspended = {
   /** How long it slept, in seconds. */
   secs: number;
+  /** It woke because `wake_after` was up, not because of anyone. */
+  timed?: boolean;
 };
 
 /**

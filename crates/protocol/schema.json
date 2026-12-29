@@ -12453,6 +12453,15 @@
           "default": false,
           "description": "The laptop's lid is closed, so nothing on USB or the network should wake it.",
           "type": "boolean"
+        },
+        "wake_after": {
+          "description": "Wake again after this many seconds, to look at the battery.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -12465,6 +12474,11 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "timed": {
+          "default": false,
+          "description": "It woke because `wake_after` was up, not because of anyone.",
+          "type": "boolean"
         }
       },
       "required": [
