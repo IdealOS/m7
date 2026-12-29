@@ -116,6 +116,9 @@ pub struct SuspendParams {
     /// The laptop's lid is closed, so nothing on USB or the network should wake it.
     #[serde(default)]
     pub lid_closed: bool,
+    /// Wake again after this many seconds, to look at the battery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_after: Option<u64>,
 }
 
 /// Result of `suspend`.
@@ -124,6 +127,9 @@ pub struct SuspendParams {
 pub struct Suspended {
     /// How long it slept, in seconds.
     pub secs: u64,
+    /// It woke because `wake_after` was up, not because of anyone.
+    #[serde(default)]
+    pub timed: bool,
 }
 
 /// Result of `info`: about this device and system.

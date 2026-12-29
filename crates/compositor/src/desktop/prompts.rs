@@ -31,6 +31,8 @@ impl Desktop {
             Ask::Computer { params, .. } => prompt::Text::computer(params),
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
             Ask::Restart => prompt::Text::restart(),
+            Ask::LowBattery { percent } => prompt::Text::low_battery(*percent),
+            Ask::EmptyBattery => prompt::Text::empty_battery(),
             // session turns the power off on a device (Linux), not on a Mac.
             Ask::ShutDown => prompt::Text::shut_down(cfg!(target_os = "linux")),
             Ask::About { name, app, version } => {
@@ -102,7 +104,8 @@ impl Desktop {
                 let nothing = AskPrintResult::default();
                 self.outbox.push(Out::Respond { id, result: Ok(json!(nothing)) });
             }
-            Ask::Restart | Ask::ShutDown | Ask::About { .. } => {}
+            Ask::Restart | Ask::ShutDown | Ask::About { .. } | Ask::LowBattery { .. } | Ask::EmptyBattery => {
+            }
         }
         self.allow_focused = false;
         self.show_prompt();
@@ -114,6 +117,13 @@ impl Desktop {
         if self.prompts.len() == 1 {
             self.show_prompt();
         }
+    }
+
+    /// Show a prompt ahead of any others, which wait.
+    pub(super) fn ask_first(&mut self, ask: Ask) {
+        self.prompts.push_front(ask);
+        self.allow_focused = false;
+        self.show_prompt();
     }
 
     /// Take back the prompts `which` picks, unanswered; if one was showing, show

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long the machine sleeps before it wakes to look at the battery, in seconds.
+const LOOK_EVERY: u64 = 3600;
+
 impl Desktop {
     pub(super) fn may_inspect(&self, from: &Sender) -> Result<(), BusError> {
         match from {
@@ -106,6 +109,10 @@ impl Desktop {
     /// machine follows a moment later. `closed` reads the lid, whose word counts for
     /// more than the last event's.
     pub(super) fn tick_lid(&mut self, now: Instant, closed: impl Fn(&std::path::Path) -> Option<bool>) {
+        // Nearly empty, it's shut down rather than put to sleep.
+        if self.low_battery.deciding() {
+            return;
+        }
         let Some(lid) = &mut self.lid else { return };
         if !lid.is_due(now) {
             return;
@@ -115,18 +122,93 @@ impl Desktop {
         if !lid.from_menu() && !shut {
             return self.resumed(Some(false));
         }
+        if !dark && lid.is_resuming() {
+            return self.resumed(Some(shut));
+        }
         if !dark {
             lid.ask_soon(now);
             return self.sleep();
         }
         if lid.ask() {
-            let params = json!(protocol::session::SuspendParams { lid_closed: shut });
+            // It wakes now and then to see that the battery isn't running out.
+            let wake_after = self.battery.is_some().then_some(LOOK_EVERY);
+            let params = json!(protocol::session::SuspendParams { lid_closed: shut, wake_after });
             self.request(
                 Some(Pending::Suspend),
                 protocol::session::SERVICE,
                 protocol::session::method::SUSPEND,
                 params,
             );
+        }
+    }
+
+    /// When the lid or the Apps menu next has the machine sleep.
+    pub(super) fn sleep_due(&self) -> Option<Instant> {
+        self.lid.as_ref().filter(|_| !self.low_battery.deciding()).and_then(|l| l.due())
+    }
+
+    /// session answered `suspend` at `now`, with the lid `closed`.
+    pub(super) fn suspended(&mut self, result: Result<Value, BusError>, closed: Option<bool>, now: Instant) {
+        let slept = match result {
+            Ok(v) => serde_json::from_value::<protocol::session::Suspended>(v).ok(),
+            Err(e) => {
+                log::warn!("desktop: didn't sleep: {}", e.message);
+                None
+            }
+        };
+        if let Some(slept) = &slept {
+            self.low_battery.slept(slept.secs);
+            if self.battery.is_some() {
+                self.low_battery.read_by(now + Duration::from_secs(1));
+            }
+        }
+        if slept.is_some_and(|s| s.timed)
+            && self.asleep()
+            && let Some(lid) = &mut self.lid
+        {
+            return lid.sleep_on(closed.unwrap_or(lid.is_closed()), now);
+        }
+        self.resumed(closed);
+    }
+
+    // --- The battery running out (see crate::low_battery) ---------------------------
+
+    pub(super) fn tick_battery(&mut self, now: Instant) {
+        if self.low_battery.due().is_some_and(|t| now >= t) {
+            self.low_battery.reading();
+            let (to, method) = (protocol::sysmon::SERVICE, protocol::sysmon::method::BATTERY);
+            self.request(Some(Pending::Battery), to, method, Value::Null);
+        }
+    }
+
+    /// The battery was read at `now`.
+    pub(super) fn battery_read(&mut self, battery: Option<&protocol::sysmon::Battery>, now: Instant) {
+        use crate::low_battery::Act;
+        match self.low_battery.read(battery, now) {
+            Act::Nothing => {}
+            Act::Warn(percent) => {
+                log::info!("desktop: the battery is low, at {percent}%");
+                self.withdraw_prompt(|a| matches!(a, Ask::LowBattery { .. }));
+                self.ask(Ask::LowBattery { percent });
+            }
+            Act::Countdown => {
+                log::warn!("desktop: the battery is nearly empty; shutting down in a minute");
+                self.withdraw_prompt(|a| matches!(a, Ask::LowBattery { .. } | Ask::EmptyBattery));
+                self.ask_first(Ask::EmptyBattery);
+            }
+            Act::CallOff => {
+                log::info!("desktop: not shutting down after all");
+                self.withdraw_prompt(|a| matches!(a, Ask::EmptyBattery));
+            }
+            Act::ShutDown => {
+                log::warn!("desktop: shutting down, as the battery is nearly empty");
+                self.request(
+                    None,
+                    protocol::session::SERVICE,
+                    protocol::session::method::SHUTDOWN,
+                    Value::Null,
+                );
+            }
         }
     }
 

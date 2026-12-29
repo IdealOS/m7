@@ -225,6 +225,10 @@ impl Desktop {
             }
             Call::Battery(shown) => {
                 self.battery = shown;
+                // On a device only: a Mac looks after its own battery.
+                if self.restarts {
+                    self.low_battery.read_by(Instant::now());
+                }
                 if let Some(lid) = &mut self.lid {
                     // Without a battery, it runs from the wall.
                     lid.set_plugged_in(shown.is_none_or(|b| b.plugged_in), Instant::now());

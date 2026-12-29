@@ -598,6 +598,11 @@ with the lid closed. If something does wake it, or it can't sleep, it tries agai
 shell. The rules are in `crates/compositor/src/lid.rs`, and the sleeping itself in
 `crates/session/src/suspend.rs`.
 
+On a device with a battery, a note says so at 10%, and at 4% it shuts down cleanly after
+a minute's countdown, which plugging in the charger stops. Asleep, it wakes for a few
+seconds each hour, screen dark, to look. One wrong reading does nothing: see
+`crates/compositor/src/low_battery.rs`.
+
 A long image build is best given its own copy of the source in the VM, as every
 checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
 

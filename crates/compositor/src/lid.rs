@@ -29,6 +29,10 @@ const DARK: Duration = Duration::from_millis(300);
 const AGAIN: [Duration; 4] =
     [Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60), Duration::from_secs(300)];
 
+/// How long after waking to look at the battery it sleeps on: session refuses sooner,
+/// and the battery is read by then.
+const LOOK: Duration = Duration::from_secs(6);
+
 /// What the desktop does about the lid.
 #[derive(Debug, Default)]
 pub struct Lid {
@@ -40,6 +44,9 @@ pub struct Lid {
     due: Option<Instant>,
     /// The Apps menu asked for the sleep that's due, whatever the lid says.
     menu: bool,
+    /// It woke only to look at the battery: the sleep that's due is the same one going
+    /// on, unless someone wakes the display first.
+    resuming: bool,
     /// session was asked, and hasn't answered: the machine is on its way to sleep,
     /// asleep, or just awake.
     asked: bool,
@@ -110,6 +117,7 @@ impl Lid {
     pub fn ask(&mut self) -> bool {
         self.due = None;
         self.menu = false;
+        self.resuming = false;
         !std::mem::replace(&mut self.asked, true)
     }
 
@@ -118,6 +126,7 @@ impl Lid {
     pub fn woke(&mut self, closed: bool, now: Instant) {
         self.asked = false;
         self.menu = false;
+        self.resuming = false;
         self.closed = closed;
         if self.wants_sleep() {
             self.plan(now, AGAIN[self.again.min(AGAIN.len() - 1)]);
@@ -128,8 +137,24 @@ impl Lid {
         }
     }
 
+    /// session answered at `now` that the machine woke only because its time was up:
+    /// sleep on, as before.
+    pub fn sleep_on(&mut self, closed: bool, now: Instant) {
+        self.asked = false;
+        self.closed = closed;
+        self.menu = !closed;
+        self.resuming = true;
+        self.due = Some(now + LOOK);
+    }
+
+    /// Whether the sleep that's due only goes on from one the battery interrupted.
+    pub fn is_resuming(&self) -> bool {
+        self.resuming
+    }
+
     fn plan(&mut self, now: Instant, after: Duration) {
         self.menu = false;
+        self.resuming = false;
         self.due = (self.wants_sleep() && !self.asked).then(|| now + after);
     }
 }
