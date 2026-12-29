@@ -1696,6 +1696,13 @@ fn round_top(quad: &mut QuadItem) {
 /// window's curve, so nothing is changed.
 const LEAST_CUT: f32 = 4.0;
 
+/// How much further right and down `to` starts than `from`, and how much wider and
+/// taller it is, to 1/64 px: exactly the same wherever on screen the two are, so
+/// that a window that only moved is drawn as it was ([`crate::buffered`]).
+fn past(from: &Rect, to: &Rect) -> [f32; 4] {
+    [to.x - from.x, to.y - from.y, to.w - from.w, to.h - from.h].map(|d| (d * 64.0).round() / 64.0)
+}
+
 /// The rounded inside of a window's border, which what its app fills keeps to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Inside {
@@ -1721,43 +1728,79 @@ impl Inside {
         [top, bottom, left, right]
     }
 
-    /// Round `quad` where it's in one of the corners. Only a flat square fill: it's
-    /// drawn as a rounded box with the window's corner, clipped to where the quad
-    /// was. The box reaches only as far past that as the shader needs to draw the
-    /// corner, so it stays the same as the window's other sides move.
-    pub(crate) fn round(&self, quad: &mut QuadItem) {
-        let plain = quad.radius <= 0.0
-            && quad.corners.is_none()
-            && quad.border_width <= 0.0
-            && quad.gradient.is_none()
-            && !quad.is_shadow()
-            && quad.dash == crate::scene::Dash::Solid;
-        let shown = quad.rect.intersect(&quad.clip);
-        if !plain || quad.color.0[3] == 0 || shown.is_empty() {
-            return;
-        }
-        let [top, bottom, left, right] = self.reaches(&shown);
+    /// Which of the corners `shown` is in, in the order of [`QuadItem::square`]'s
+    /// bits, and the box to draw it as with those of its own there: `spare` further
+    /// out at an end that's in none, and at least two corners long. `None` if it's
+    /// in none.
+    fn boxed(&self, shown: &Rect, spare: f32) -> Option<([bool; 4], Rect)> {
+        let [top, bottom, left, right] = self.reaches(shown);
         let cut = [top && left, top && right, bottom && right, bottom && left];
-        if cut == [false; 4] {
-            return;
+        if shown.is_empty() || cut == [false; 4] {
+            return None;
         }
-        // From `at` to `to`, or out to the window's edge at an end it reaches, and
-        // at least two corners long.
         let least = self.radius * 2.0;
-        let along =
-            |(at, to): (f32, f32), (start, end): (f32, f32), first: bool, last: bool| match (first, last) {
+        let along = |(at, to): (f32, f32), (start, end): (f32, f32), first: bool, last: bool| {
+            let (at, to) = (at - spare, to + spare);
+            match (first, last) {
                 (true, true) => (start, end),
                 (true, false) => (start, to.max(start + least)),
                 (false, true) => (at.min(end - least), end),
                 (false, false) => (at, to),
-            };
+            }
+        };
         let i = &self.rect;
         let (x0, x1) = along((shown.x, shown.x + shown.w), (i.x, i.x + i.w), left, right);
         let (y0, y1) = along((shown.y, shown.y + shown.h), (i.y, i.y + i.h), top, bottom);
-        quad.rect = Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        Some((cut, Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }))
+    }
+
+    /// Round `quad` where it's in one of the corners. Only a square fill, flat or a
+    /// gradient: it's drawn as a rounded box with the window's corner, clipped to
+    /// where the quad was. The box reaches only as far past that as the shader needs
+    /// to draw the corner, so it stays the same as the window's other sides move.
+    pub(crate) fn round(&self, quad: &mut QuadItem) {
+        let plain = quad.radius <= 0.0
+            && quad.corners.is_none()
+            && quad.border_width <= 0.0
+            && !quad.is_shadow()
+            && quad.dash == crate::scene::Dash::Solid;
+        if !plain || (quad.gradient.is_none() && quad.color.0[3] == 0) {
+            return;
+        }
+        let shown = quad.rect.intersect(&quad.clip);
+        let Some((cut, to)) = self.boxed(&shown, 0.0) else { return };
+        if let Some(g) = &mut quad.gradient {
+            let [dx, dy, dw, dh] = past(&quad.rect, &to);
+            // The same box, as a background filling its window has: the same gradient.
+            if [dx, dy, dw, dh] != [0.0; 4] {
+                let Rect { w, h, .. } = quad.rect;
+                *g = g.in_box((w, h), (-dx, -dy), (w + dw, h + dh));
+            }
+        }
+        quad.rect = to;
         quad.clip = shown;
         quad.radius = self.radius;
         quad.square = (0..4).filter(|&c| !cut[c]).fold(0, |bits, c| bits | 1 << c);
+    }
+
+    /// Round `image`, a picture or a surface's frame, likewise. All a picture's
+    /// corners are as round, so its box has the others out of sight, and shows a
+    /// part of the picture as much bigger. Not a group's or a shader's, which are
+    /// drawn the size of their box.
+    pub(crate) fn round_image(&self, image: &mut ImageItem) {
+        let ImageItem { rect, uv, .. } = *image;
+        if image.radius > 0.0 || image.shader.is_some() || image.group.is_some() || rect.is_empty() {
+            return;
+        }
+        let shown = rect.intersect(&image.clip);
+        let Some((_, to)) = self.boxed(&shown, self.radius) else { return };
+        let [dx, dy, dw, dh] = past(&rect, &to);
+        let (across, down) = (uv.w / rect.w, uv.h / rect.h);
+        image.uv =
+            Rect { x: uv.x + dx * across, y: uv.y + dy * down, w: uv.w + dw * across, h: uv.h + dh * down };
+        image.rect = to;
+        image.clip = shown;
+        image.radius = self.radius;
     }
 
     /// `area`, which a display plane is to show, clear of the corners: a plane is

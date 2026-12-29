@@ -1028,14 +1028,21 @@ impl Gradient {
     /// The gradient that, laid out across a `w` by `taller` box, looks over its
     /// top `h` as this one does laid out across a `w` by `h` box.
     pub fn in_taller(&self, w: f32, h: f32, taller: f32) -> Gradient {
-        let px = |px: f32| Length { fraction: 0.0, px };
+        self.in_box((w, h), (0.0, 0.0), (w, taller))
+    }
+
+    /// The gradient that, laid out across a box of size `outer`, looks as this one
+    /// does laid out across a `w` by `h` box that's `x`, `y` from that one's corner.
+    pub fn in_box(&self, (w, h): (f32, f32), (x, y): (f32, f32), outer: (f32, f32)) -> Gradient {
+        let moved = |[cx, cy]: [f32; 2]| [cx + x, cy + y].map(|px| Length { fraction: 0.0, px });
         match self.geometry(w, h) {
             Geometry::Line { dir, len } => {
                 // Its angle, the same in both boxes, and where its line starts
-                // in the taller one.
+                // in the outer one: a line goes through the middle of its box.
                 let shape = GradientShape::Linear { angle: f32::atan2(dir[0], -dir[1]).to_degrees() };
-                let long = (w * dir[0]).abs() + (taller * dir[1]).abs();
-                let start = (long - len - dir[1] * (taller - h)) / 2.0;
+                let long = (outer.0 * dir[0]).abs() + (outer.1 * dir[1]).abs();
+                let middle = [x + (w - outer.0) / 2.0, y + (h - outer.1) / 2.0];
+                let start = (long - len) / 2.0 + middle[0] * dir[0] + middle[1] * dir[1];
                 let stops: Vec<ColorStop> = self
                     .stops(len)
                     .iter()
@@ -1046,12 +1053,11 @@ impl Gradient {
             }
             Geometry::Ellipse { center, radii: [rx, ry] } => {
                 let circle = matches!(self.shape, GradientShape::Radial { circle: true, .. });
-                let shape =
-                    GradientShape::Radial { circle, center: center.map(px), size: Extent::Px(rx, ry) };
+                let shape = GradientShape::Radial { circle, center: moved(center), size: Extent::Px(rx, ry) };
                 self.clone().with_shape(shape)
             }
             Geometry::Conic { center, from } => {
-                self.clone().with_shape(GradientShape::Conic { from, center: center.map(px) })
+                self.clone().with_shape(GradientShape::Conic { from, center: moved(center) })
             }
         }
     }
@@ -3797,10 +3803,20 @@ impl Scene {
             }
         }
         // What the app fills keeps to its window's rounded corners. Not what's in a
-        // turned or scaled group.
+        // turned or scaled group, nor a video, which has to stay square to be shown
+        // on a display plane (see [`crate::overlay`]).
         if let Some(inside) = inside {
             let layers = drawing.done.iter_mut().chain([&mut drawing.layer]);
-            layers.filter(|l| l.transform.is_none()).flat_map(|l| &mut l.quads).for_each(|q| inside.round(q));
+            let video = |id: NodeId| {
+                self.nodes.get(&id).is_some_and(|n| {
+                    n.kind == NodeKind::Surface
+                        && n.props.get("service").and_then(Value::as_str) == Some("video")
+                })
+            };
+            for layer in layers.filter(|l| l.transform.is_none()) {
+                layer.quads.iter_mut().for_each(|q| inside.round(q));
+                layer.images.iter_mut().filter(|i| !video(i.node)).for_each(|i| inside.round_image(i));
+            }
         }
         out.append(&mut drawing.done);
         out.push(drawing.layer);

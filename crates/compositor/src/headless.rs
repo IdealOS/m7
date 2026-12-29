@@ -1253,6 +1253,47 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_in_a_windows_corner_loses_only_the_corner() {
+        use crate::scene::Rect;
+        // Each of its pixels another colour, drawn one to one, turned or not.
+        let (w, h) = (60u32, 40u32);
+        let rgba = (0..w * h).flat_map(|i| [(i % w * 4) as u8, (i / w * 6) as u8, 200, 255]).collect();
+        let pixels = std::sync::Arc::new(crate::image::Image { width: w, height: h, rgba });
+        for turn in [0, 2] {
+            let item = crate::scene::ImageItem {
+                shared: None,
+                node: 1,
+                blob: "ef".repeat(32),
+                pixels: Some(pixels.clone()),
+                rect: Rect { x: 20.0, y: 10.0, w: 60.0, h: 40.0 },
+                clip: Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
+                radius: 0.0,
+                uv: Rect::UNIT,
+                turn,
+                shader: None,
+                group: None,
+            };
+            // To the bottom right corner of a window that starts left of and above it.
+            let window = Rect { x: -100.0, y: -100.0, w: 181.0, h: 151.0 };
+            let mut cut = item.clone();
+            crate::draw::Inside::of(window, 17.0).unwrap().round_image(&mut cut);
+            assert_eq!(cut.radius, 16.0);
+            let draw = |i| {
+                let layer = crate::scene::Layer { images: vec![i], ..Default::default() };
+                render_or_skip(&DrawList { layers: vec![layer], ..DrawList::default() })
+            };
+            let (Some(whole), Some(cut)) = (draw(item), draw(cut)) else { return };
+            assert_eq!(cut.pixel(79, 49), [0, 0, 0, 255], "the corner is gone");
+            for (x, y) in (0..100).flat_map(|x| (0..60).map(move |y| (x, y))) {
+                if x < 64 || y < 34 {
+                    let (a, b) = (whole.pixel(x, y), cut.pixel(x, y));
+                    assert!(a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= 2), "{x},{y}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_picture_uploaded_ahead_goes_up_in_strips_and_is_drawn_from_them() {
         // 8x8: green rows on top, blue below. 32 bytes a row; 80 bytes a call is
         // two rows (the rest of the budget a row doesn't fit), so four calls.
