@@ -1,0 +1,76 @@
+#!/bin/sh
+# Check a release image (RELEASE=VERSION tools/build-image rpi4) and pack it for
+# download, into image/output/release: moxon-rpi4-VERSION.img.xz, SHA256SUMS and
+# manifest.json (docs/releases.md). Refuses an image that has anything only a dev image
+# may have, looking inside the file people will flash and not at the build tree.
+# Needs sfdisk, debugfs (e2fsprogs) and xz, so it runs on Linux.
+# Usage: tools/pack-release VERSION
+set -eu
+VERSION="${1:?usage: tools/pack-release VERSION}"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+IMG="$REPO/image/output/rpi4/sdcard.img"
+OUT="$REPO/image/output/release"
+PATH="$PATH:/usr/sbin:/sbin"
+[ -f "$IMG" ] || { echo "pack-release: no $IMG. Run: RELEASE=$VERSION tools/build-image rpi4"; exit 1; }
+for tool in sfdisk debugfs xz jq; do
+	command -v "$tool" >/dev/null || { echo "pack-release: needs $tool"; exit 1; }
+done
+
+bad=0
+problem() {
+	echo "pack-release: $*" >&2
+	bad=1
+}
+# root-a, root-b and data are the second, third and fourth partitions
+# (image/board/rpi4/genimage.cfg). debugfs reads each in place, without mounting it.
+offset() {
+	sfdisk --json "$IMG" | jq -e --argjson n "$1" '.partitiontable.partitions[$n - 1].start * 512'
+}
+fs() { # fs PARTITION COMMAND: debugfs's answer
+	debugfs -R "$2" "$IMG?offset=$(offset "$1")" 2>/dev/null
+}
+has() { # has PARTITION PATH
+	fs "$1" "stat $2" | grep -q '^Inode:'
+}
+
+for part in 2 3; do
+	# Files a working image has, so a check that can't read the image fails too.
+	for path in /usr/bin/session /usr/bin/compositor /usr/bin/browser-host /etc/idealos/session.conf /usr/share/idealos/apps; do
+		has $part "$path" || problem "partition $part has no $path"
+	done
+	for path in /root/.ssh /etc/idealos/dev-image /opt/idealos /etc/init.d/S50dropbear /usr/share/idealos/demo; do
+		if has $part "$path"; then problem "partition $part has $path, which is only for dev images"; fi
+	done
+	got=$(fs $part "cat /usr/lib/os-release" | sed -n 's/^VERSION_ID=//p')
+	[ "$got" = "$VERSION" ] || problem "partition $part says it's version '$got', not $VERSION"
+	# Root has no password, which is safe only while nothing asks for one: no login
+	# prompt and no SSH, telnet or FTP server started at boot.
+	if fs $part "cat /etc/inittab" | grep -Ev '^#' | grep -E 'getty|login|telnetd'; then
+		problem "partition $part starts a login prompt"
+	fi
+	if fs $part "ls -p /etc/init.d" | grep -Ei 'dropbear|sshd|telnet|ftpd'; then
+		problem "partition $part starts a server people could log in to"
+	fi
+done
+# /data starts empty: no saved networks, accounts or host keys.
+extra=$(fs 4 "ls -p /" | awk -F/ '$6 != "" && $6 != "." && $6 != ".." && $6 != "lost+found" { print $6 }')
+[ -z "$extra" ] || problem "the data partition isn't empty: $extra"
+[ $bad = 0 ] || exit 1
+echo "The image is a release image, version $VERSION"
+
+NAME="moxon-rpi4-$VERSION.img.xz"
+rm -rf "$OUT"
+mkdir -p "$OUT"
+xz -T0 -6 -c "$IMG" >"$OUT/$NAME"
+cd "$OUT"
+sha=$(sha256sum "$NAME" | cut -d' ' -f1)
+# What Raspberry Pi Imager's own lists give too: the sizes, and the unpacked image's hash.
+jq -n --arg version "$VERSION" --arg name "$NAME" --arg sha "$sha" \
+	--arg url "https://github.com/moxonhq/moxon-os/releases/download/v$VERSION/$NAME" \
+	--arg commit "$(git -C "$REPO" rev-parse HEAD)" \
+	--arg raw_sha "$(sha256sum "$IMG" | cut -d' ' -f1)" \
+	--argjson size "$(stat -c %s "$NAME")" --argjson raw_size "$(stat -c %s "$IMG")" \
+	'{version: $version, commit: $commit, board: "rpi4",
+	  image: {url: $url, sha256: $sha, size: $size, unpacked_sha256: $raw_sha, unpacked_size: $raw_size}}' >manifest.json
+sha256sum "$NAME" manifest.json >SHA256SUMS
+ls -lh "$OUT"

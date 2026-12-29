@@ -10,6 +10,8 @@ node_modules/
 .DS_Store
 # Public half of image/output/dev-key, made by tools/build-image
 /image/board/common/dev-key.pub
+# The version tools/build-image writes for RELEASE=VERSION images
+/image/board/common/release
 /apps/*/dist/
 /fixtures/apps/*/dist/
 # The demo library tools/build-image writes for DEMO=1 images (crates/demo-content)

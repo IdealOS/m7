@@ -3,9 +3,31 @@
 set -e
 TARGET_DIR="$1"
 BOARD_COMMON="$(dirname "$0")"
-mkdir -p "$TARGET_DIR/data" "$TARGET_DIR/opt/idealos/bin"
-# Phase 0 only builds dev images. A release defconfig will drop this marker.
-touch "$TARGET_DIR/etc/idealos/dev-image"
+mkdir -p "$TARGET_DIR/data"
+# RELEASE=VERSION tools/build-image leaves the version here (not in git) for an image
+# people download; without it this is a dev image. The marker turns on what only a dev
+# image has: the writable overlay on /opt/idealos and /data/session.conf (S05data,
+# start-session).
+RELEASE=
+[ -f "$BOARD_COMMON/release" ] && RELEASE=$(cat "$BOARD_COMMON/release")
+if [ -n "$RELEASE" ]; then
+	rm -rf "$TARGET_DIR/etc/idealos/dev-image" "$TARGET_DIR/opt/idealos"
+	# Buildroot writes its own os-release before this script, on every build.
+	cat >"$TARGET_DIR/usr/lib/os-release" <<EOF
+NAME="Moxon"
+ID=moxon
+ID_LIKE=buildroot
+VERSION="$RELEASE"
+VERSION_ID=$RELEASE
+PRETTY_NAME="Moxon $RELEASE"
+HOME_URL="https://moxon-os.org"
+BUG_REPORT_URL="https://github.com/moxonhq/moxon-os/issues"
+EOF
+	ln -snf ../usr/lib/os-release "$TARGET_DIR/etc/os-release"
+else
+	mkdir -p "$TARGET_DIR/opt/idealos/bin"
+	touch "$TARGET_DIR/etc/idealos/dev-image"
+fi
 # When the image was built: the earliest the clock can be (see usr/libexec/idealos/clock).
 date -u +%s >"$TARGET_DIR/etc/idealos/built"
 
@@ -60,21 +82,29 @@ BROWSER_HOST="$HOME/browser-host/browser-host"
 grep -q '^BR2_x86_64=y' "$BR2_CONFIG" && BROWSER_HOST="$HOME/browser-host-x86_64/browser-host"
 if [ -x "$BROWSER_HOST" ]; then
 	install -D -m 0755 "$BROWSER_HOST" "$TARGET_DIR/usr/bin/browser-host"
+elif [ -n "$RELEASE" ]; then
+	echo "post-build: no $BROWSER_HOST (run tools/build-browser-host): a release needs its web service" >&2
+	exit 1
 else
 	echo "post-build: no $BROWSER_HOST (run tools/build-browser-host); the image has no web service" >&2
 	rm -f "$TARGET_DIR/usr/bin/browser-host"
 fi
 
 # tools/build-image puts the public half of image/output/dev-key here, so
-# tools/deploy-to-pi can log in as root. It is not in git. Every image is a dev
-# image, so one without it can't be reached once it boots: refuse to make one.
-# (It went missing when another checkout synced ~/idealos mid-build: #732.)
-if [ ! -f "$BOARD_COMMON/dev-key.pub" ]; then
+# tools/deploy-to-pi can log in as root. It is not in git. A dev image without it
+# can't be reached once it boots: refuse to make one. (It went missing when another
+# checkout synced ~/idealos mid-build: #732.) A release has neither the key nor an SSH
+# server; the program stays, since it's the ssh and scp commands too.
+rm -rf "$TARGET_DIR/root/.ssh"
+if [ -n "$RELEASE" ]; then
+	rm -f "$TARGET_DIR/etc/init.d/S50dropbear"
+elif [ ! -f "$BOARD_COMMON/dev-key.pub" ]; then
 	echo "post-build: no $BOARD_COMMON/dev-key.pub (tools/build-image copies it in): the image would refuse SSH" >&2
 	exit 1
+else
+	install -d -m 0700 "$TARGET_DIR/root/.ssh"
+	install -m 0600 "$BOARD_COMMON/dev-key.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
 fi
-install -d -m 0700 "$TARGET_DIR/root/.ssh"
-install -m 0600 "$BOARD_COMMON/dev-key.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
 
 # Demo images (DEMO=1 tools/build-image, which writes the demo library here with
 # crates/demo-content; it is not in git): bake the library in, and start in demo

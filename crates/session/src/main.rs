@@ -502,7 +502,10 @@ fn info(services: Vec<String>) -> InfoResult {
     // SAFETY: clock_gettime into a timespec.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
     InfoResult {
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: std::fs::read_to_string("/etc/os-release")
+            .ok()
+            .and_then(|text| release_version(&text))
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").into()),
         hostname,
         kernel,
         machine,
@@ -512,6 +515,17 @@ fn info(services: Vec<String>) -> InfoResult {
         memory: memory(),
         disk: disk(),
     }
+}
+
+/// The version of a release image, from its `/etc/os-release`
+/// (image/board/common/post-build.sh). None for any other system's file: a dev
+/// image has Buildroot's.
+fn release_version(os_release: &str) -> Option<String> {
+    let value = |key: &str| {
+        let line = os_release.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('='))?;
+        Some(line.trim_matches('"').to_owned())
+    };
+    if value("ID")? == "moxon" { value("VERSION_ID") } else { None }
 }
 
 /// The hardware's model: the device tree's on Linux (a Raspberry Pi's), the
@@ -1704,6 +1718,13 @@ mod tests {
         assert!(
             !info.kernel.is_empty() && !info.machine.is_empty() && info.version == env!("CARGO_PKG_VERSION")
         );
+    }
+
+    #[test]
+    fn only_a_release_image_names_its_version() {
+        let release = "NAME=\"Moxon\"\nID=moxon\nID_LIKE=buildroot\nVERSION_ID=0.1.0-beta.1\n";
+        assert_eq!(release_version(release).as_deref(), Some("0.1.0-beta.1"));
+        assert_eq!(release_version("NAME=Buildroot\nID=buildroot\nVERSION_ID=2026.08.2\n"), None);
     }
 
     #[test]

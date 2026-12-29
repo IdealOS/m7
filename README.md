@@ -532,6 +532,7 @@ make image-rpi4    # Buildroot image for the Pi 4 -> image/output/rpi4
 make image-rpi3    # ...or for a Pi 3, rendering in software -> image/output/rpi3 (first build ~2-3 h)
 make image-x86_64  # ...or for a 64-bit PC, started from a USB drive -> image/output/x86_64
 make smoke-x86_64  # boot that in QEMU as a laptop would, beside a disk it mustn't touch (emulated: minutes)
+RELEASE=0.1.0-beta.1 tools/build-image rpi4   # a Pi 4 image for people to download: no dev key, SSH or overlay (docs/releases.md)
 tools/flash-usb /dev/diskN       # write the PC image to a USB drive
 tools/flash-sd /dev/diskN        # write the Pi 4 image to an SD card (diskutil list external)
 tools/flash-sd /dev/diskN rpi3   # ...or the Pi 3 image; both offer to preset Wi-Fi afterwards
@@ -545,6 +546,11 @@ tools/update-pi 192.168.1.50 --status    # which slot runs, which boots next, wh
 make pi-state HOST=192.168.1.50         # what's running, power, network, display, kernel warnings, session's log
 make pi-report HOST=192.168.1.50        # hardware report + Spike A-D numbers -> image/output/reports
 ```
+
+On Linux the image builds on the machine itself, with no VM: `tools/setup-build-linux`
+once, then `tools/build-image` as above, which works in `~/idealos-build`. The Pi images
+need an ARM machine, since browser-host (Servo) isn't cross-compiled for the Pi yet
+(#1523). GitHub's **Release image** workflow builds the public Pi 4 image that way.
 
 ### On a PC
 
