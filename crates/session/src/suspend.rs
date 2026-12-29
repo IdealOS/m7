@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 /// straight back.
 const AWAKE: Duration = Duration::from_secs(5);
 
-/// Sleeps the machine whose `/sys` is at `sys`.
+/// Sleeps the machine.
 pub struct Suspend {
     woke: Option<Instant>,
 }
@@ -22,11 +22,12 @@ impl Suspend {
     /// Sleep until something wakes the machine, and return how long it slept. With the
     /// lid `closed`, nothing on USB or the network wakes it: a mouse may be knocked in a
     /// bag. What's in memory for the disks is written first, as the battery may run out
-    /// before it wakes.
-    pub fn sleep(&mut self, sys: &Path, closed: bool) -> Result<Duration, String> {
+    /// before it wakes. `root` is `/`, but for tests.
+    pub fn sleep(&mut self, root: &Path, closed: bool) -> Result<Duration, String> {
         if self.woke.is_some_and(|t| t.elapsed() < AWAKE) {
             return Err("it woke only just now".into());
         }
+        let sys = &root.join("sys");
         let state = sys.join("power/state");
         let offers = |file: &str, word: &str| {
             fs::read_to_string(sys.join("power").join(file))
@@ -40,8 +41,13 @@ impl Suspend {
         // SAFETY: sync takes nothing and can't fail.
         unsafe { libc::sync() };
         let before = slept();
-        // The write returns once the machine is awake again.
-        let result = fs::write(&state, "mem").map_err(|e| format!("cannot sleep: {e}"));
+        // Opened while that was being written, the lid would have nothing left to wake it by.
+        let result = if closed && lid_is_open(root) {
+            Err("the lid was opened again".into())
+        } else {
+            // The write returns once the machine is awake again.
+            fs::write(&state, "mem").map_err(|e| format!("cannot sleep: {e}"))
+        };
         let asleep = slept().saturating_sub(before);
         for file in quiet {
             if let Err(e) = fs::write(&file, "enabled") {
@@ -67,6 +73,14 @@ fn quieten(sys: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Whether there's a lid that says it's open.
+fn lid_is_open(root: &Path) -> bool {
+    let lids = fs::read_dir(root.join("proc/acpi/button/lid")).into_iter().flatten().flatten();
+    lids.into_iter().any(|l| {
+        fs::read_to_string(l.path().join("state")).is_ok_and(|s| s.split_whitespace().last() == Some("open"))
+    })
+}
+
 /// How long the machine has slept since it started: the clock that counts sleep, less
 /// the one that doesn't.
 fn slept() -> Duration {
@@ -89,55 +103,72 @@ fn slept() -> Duration {
 mod tests {
     use super::*;
 
-    /// A `/sys` of a laptop with a USB mouse that wakes it, and a camera that can't.
+    /// The files of a laptop with a USB mouse that wakes it, and a camera that can't.
     fn laptop(name: &str) -> std::path::PathBuf {
-        let sys = std::env::temp_dir().join(format!("suspend-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&sys);
+        let root = std::env::temp_dir().join(format!("suspend-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
         for (file, says) in [
-            ("power/state", "freeze mem disk\n"),
-            ("power/mem_sleep", "s2idle [deep]\n"),
-            ("bus/usb/devices/1-1/power/wakeup", "enabled\n"),
-            ("bus/usb/devices/1-8/power/wakeup", "\n"),
-            ("bus/usb/devices/1-7/power/wakeup", "disabled\n"),
-            ("class/net/eth0/device/power/wakeup", "enabled\n"),
+            ("sys/power/state", "freeze mem disk\n"),
+            ("sys/power/mem_sleep", "s2idle [deep]\n"),
+            ("sys/bus/usb/devices/1-1/power/wakeup", "enabled\n"),
+            ("sys/bus/usb/devices/1-8/power/wakeup", "\n"),
+            ("sys/bus/usb/devices/1-7/power/wakeup", "disabled\n"),
+            ("sys/class/net/eth0/device/power/wakeup", "enabled\n"),
         ] {
-            let at = sys.join(file);
+            let at = root.join(file);
             fs::create_dir_all(at.parent().unwrap()).unwrap();
             fs::write(at, says).unwrap();
         }
-        sys
+        root
     }
 
     #[test]
     fn sleeps_and_not_again_at_once() {
-        let sys = laptop("again");
+        let root = laptop("again");
+        let sys = root.join("sys");
         let mut s = Suspend::new();
-        s.sleep(&sys, true).unwrap();
+        s.sleep(&root, true).unwrap();
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "mem");
         let wakeup =
             |d: &str| fs::read_to_string(sys.join(format!("bus/usb/devices/{d}/power/wakeup"))).unwrap();
         assert_eq!(wakeup("1-1"), "enabled", "it wakes it again next time");
         assert_eq!((wakeup("1-7").trim(), wakeup("1-8").trim()), ("disabled", ""), "the rest as they were");
-        assert!(s.sleep(&sys, true).unwrap_err().contains("only just"));
-        fs::remove_dir_all(&sys).unwrap();
+        assert!(s.sleep(&root, true).unwrap_err().contains("only just"));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn usb_and_the_network_are_quiet_meanwhile() {
-        let sys = laptop("usb");
+        let root = laptop("usb");
+        let sys = root.join("sys");
         let quiet = quieten(&sys);
         let was = ["bus/usb/devices/1-1/power/wakeup", "class/net/eth0/device/power/wakeup"];
         assert_eq!(quiet, was.map(|f| sys.join(f)));
         assert_eq!(fs::read_to_string(&quiet[0]).unwrap(), "disabled");
-        fs::remove_dir_all(&sys).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn a_pi_refuses() {
-        let sys = laptop("pi");
+        let root = laptop("pi");
+        let sys = root.join("sys");
         fs::write(sys.join("power/mem_sleep"), "[s2idle]\n").unwrap();
-        assert_eq!(Suspend::new().sleep(&sys, false).unwrap_err(), "this device can't sleep");
+        assert_eq!(Suspend::new().sleep(&root, false).unwrap_err(), "this device can't sleep");
         assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "freeze mem disk\n", "untouched");
-        fs::remove_dir_all(&sys).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_lid_opened_meanwhile_keeps_it_awake() {
+        let root = laptop("lid");
+        let lid = root.join("proc/acpi/button/lid/LID0/state");
+        fs::create_dir_all(lid.parent().unwrap()).unwrap();
+        fs::write(&lid, "state:      open\n").unwrap();
+        assert_eq!(Suspend::new().sleep(&root, true).unwrap_err(), "the lid was opened again");
+        // Chosen in the Apps menu, it's open, of course.
+        Suspend::new().sleep(&root, false).unwrap();
+        fs::write(&lid, "state:      closed\n").unwrap();
+        Suspend::new().sleep(&root, true).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 }

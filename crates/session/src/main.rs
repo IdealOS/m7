@@ -1249,7 +1249,7 @@ fn main() {
                 }
                 if let Action::Suspend { lid_closed } = action {
                     // Nothing else is done meanwhile: everything is asleep.
-                    answer = match suspend.sleep(std::path::Path::new("/sys"), lid_closed) {
+                    answer = match suspend.sleep(std::path::Path::new("/"), lid_closed) {
                         Ok(slept) => Ok(json!(Suspended { secs: slept.as_secs() })),
                         Err(message) => Err(BusError { code: "unavailable".into(), message }),
                     };
