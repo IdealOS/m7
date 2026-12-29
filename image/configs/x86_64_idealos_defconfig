@@ -79,6 +79,9 @@ BR2_PACKAGE_KMOD=y
 BR2_PACKAGE_KMOD_TOOLS=y
 
 BR2_PACKAGE_DROPBEAR=y
+# glibc has no crypt() any more, and without one dropbear leaves out signing in with a
+# password, which Settings' "Allow SSH" uses (usr/libexec/idealos/ssh-login).
+BR2_PACKAGE_LIBXCRYPT=y
 BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/dropbear-localoptions.h"
 BR2_PACKAGE_E2FSPROGS=y
 # Growing the data partition to fill the disk on first boot (usr/libexec/idealos/grow-data):

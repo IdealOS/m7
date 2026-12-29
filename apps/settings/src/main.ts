@@ -134,6 +134,7 @@ import {
   BRIGHTNESS_KEY,
   GAMMA_KEY,
 } from "./display.ts";
+import { remoteLogin } from "./remote-login-part.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress, momentText, strayedFrom } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
@@ -304,6 +305,7 @@ function describe(g: Grant): string {
     if (c === "inspect_data") return "read every app's documents, as each app sees them";
     if (c === "inspect_bus") return "see the messages every app sends and gets";
     if (c === "share") return "share your screen with other computers";
+    if (c === "remote_login") return "let people sign in to this device over SSH";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
     if (c === "printers") return "see and cancel what every app prints";
@@ -330,6 +332,11 @@ function network(): UiNode {
   const [joining, setJoining] = signal<string | null>(null);
   const [password, setPassword] = signal("");
   stream<NetStatus>("net", "watch", null, setStatus, (e) => e && setMessage(`netd: ${e.message}`));
+  /** This computer's address, for commands to run on another one. */
+  const ipAddress = () => {
+    const ip = status()?.connections.find((c) => c.ip4)?.ip4;
+    return ip ? hostAddress(ip) : null;
+  };
 
   const scan = async (rescan: boolean, keepMessage = false) => {
     if (!keepMessage) setMessage(rescan ? "Scanning…" : "");
@@ -464,10 +471,8 @@ function network(): UiNode {
         }),
       ),
     ),
-    screenSharing(() => {
-      const ip = status()?.connections.find((c) => c.ip4)?.ip4;
-      return ip ? hostAddress(ip) : null;
-    }),
+    screenSharing(ipAddress),
+    remoteLogin(ipAddress),
   );
 }
 

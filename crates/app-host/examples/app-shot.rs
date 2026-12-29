@@ -657,7 +657,8 @@ async fn start_services(
     let passwords = passwordsd::Service::for_screenshots(sample_vault(vault)?);
     tokio::task::spawn_local(passwordsd::serve(claim(protocol::passwords::SERVICE).await?, passwords));
     let network = netd::Backend::Fake(netd::fake::Fake::at_home());
-    tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
+    let ssh = netd::ssh::Ssh::Fake(Default::default());
+    tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network, ssh));
     let bluetooth = btd::Backend::Fake(Default::default());
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {

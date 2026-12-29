@@ -25,8 +25,13 @@ fn main() {
                 }
             }
         };
+        let ssh = if fake {
+            netd::ssh::Ssh::Fake(Default::default())
+        } else {
+            netd::ssh::Ssh::at(netd::ssh::SCRIPT.as_ref())
+        };
         let bus = service::connect_and_claim(socket, protocol::net::SERVICE).await?;
         log::info!("netd: serving net");
-        netd::serve(bus, backend).await
+        netd::serve(bus, backend, ssh).await
     });
 }

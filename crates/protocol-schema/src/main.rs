@@ -167,6 +167,8 @@ fn document() -> Value {
     g.subschema_for::<net::SsidParams>();
     g.subschema_for::<net::WifiParams>();
     g.subschema_for::<net::BandParams>();
+    g.subschema_for::<net::SshStatus>();
+    g.subschema_for::<net::SshOnResult>();
     g.subschema_for::<protocol::bluetooth::BtStatus>();
     g.subschema_for::<protocol::bluetooth::PowerParams>();
     g.subschema_for::<protocol::bluetooth::ScanParams>();
