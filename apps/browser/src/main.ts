@@ -33,6 +33,7 @@ import {
   select,
   setClipboard,
   signal,
+  smartLists,
   split,
   stored,
   table,
@@ -51,7 +52,12 @@ import {
   type TypesResult,
   type UiNode,
 } from "@idealos/sdk";
-import {
+import { columnWidths, EXAMPLES, cellText as sqlCell, rowDoc, runFailure, summary, writeFailure, type Asking, type SqlResult } from "./ask.ts";
+import { MAX_PICTURES, pictures } from "./pictures.ts";
+import { commonFields, commonValues, listFields, matching, schemaFields, type TypeFields } from "./suggest.ts";
+import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
+
+const {
   complete,
   groups,
   hasTag,
@@ -69,15 +75,11 @@ import {
   where,
   withoutQuery,
   withQuery,
-  type Filter,
-  type Join,
-  type Op,
-  type SavedQuery,
-} from "./filters.ts";
-import { columnWidths, EXAMPLES, cellText as sqlCell, rowDoc, runFailure, summary, writeFailure, type Asking, type SqlResult } from "./ask.ts";
-import { MAX_PICTURES, pictures } from "./pictures.ts";
-import { commonFields, commonValues, listFields, matching, schemaFields, type TypeFields } from "./suggest.ts";
-import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
+} = smartLists;
+type Filter = smartLists.Filter;
+type Join = smartLists.Join;
+type Op = smartLists.Op;
+type SavedQuery = smartLists.SavedQuery;
 
 /** The most tags offered to pick documents by. */
 const MAX_TAGS = 30;

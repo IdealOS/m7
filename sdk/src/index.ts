@@ -11,6 +11,7 @@ export * as pdf from "./pdf.ts";
 export * as permissions from "./permissions.ts";
 export * as printing from "./printing.ts";
 export * as pty from "./pty.ts";
+export * as smartLists from "./smart-lists.ts";
 export * as sound from "./sound.ts";
 export * as video from "./video.ts";
 export * as remote from "./remote.ts";

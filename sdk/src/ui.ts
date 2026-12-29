@@ -403,8 +403,9 @@ export interface Common {
   /**
    * A key the focused widget didn't use: heard by the nearest node with `onKey`
    * that is the focused node or holds it, or with nothing focused, the window's
-   * first. Text fields, lists and pressed buttons keep the keys they use, Tab
-   * moves the focus, and an open dialog keeps keys from what's behind it.
+   * first. Text fields (but for Escape), lists and pressed buttons keep the
+   * keys they use, Tab moves the focus, and an open dialog keeps keys from
+   * what's behind it.
    */
   onKey?: (e: KeyEvent) => void;
   /**

@@ -182,6 +182,7 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
     },
     "session.launch": () => null,
     "perm.grants": () => ({ grants: [], version: 1 }),
+    "perm.request": () => ({ granted: true }),
 
     // Wakeups (schedd): none set.
     "sched.list": () => ({ wakeups: [] }),

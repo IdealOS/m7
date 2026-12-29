@@ -235,6 +235,21 @@ fn an_apps_key_alone_acts_only_where_the_focus_isnt_typing() {
 }
 
 #[test]
+fn escape_in_a_text_field_goes_on_to_the_app() {
+    // So a table's cell being edited can go back to what it was.
+    let mut d = desk();
+    let w = window(&mut d, json!([]));
+    commit(&mut d, 7, w, json!([{"op": "listen", "id": 2, "events": ["key"]}]));
+    let field = global(&d, w, 2);
+    d.set_focus(Some(field));
+    press(&mut d, 'k', Mods::default());
+    let heard = events(&key(&mut d, Key::Escape));
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["key"]), ("key", &json!("Escape")));
+    assert_eq!(d.text_value(field), "k", "the text is the app's to put back");
+}
+
+#[test]
 fn a_menu_shows_an_apps_key_alone() {
     let mut d = desk();
     let w = window(&mut d, json!([{"id": "notes.flip", "label": "Flip"}]));

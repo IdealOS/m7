@@ -18,7 +18,7 @@ import {
   withoutQuery,
   withQuery,
   type SavedQuery,
-} from "../src/filters.ts";
+} from "../src/smart-lists.ts";
 
 test("a filter row becomes the query language's condition", () => {
   assert.deepEqual(condition({ field: "pages", op: ">", value: "3" }), { pages: { $gt: 3 } });
@@ -148,4 +148,15 @@ test("a smart list is described, and a new one gets a name from what it finds", 
   assert.equal(suggestedName(null, [{ field: "type", op: "=", value: "application/pdf" }]), "type = application/pdf");
   assert.equal(suggestedName("Track", []), "Track");
   assert.equal(suggestedName(null, []), "New smart list");
+});
+
+test("a list's table layout stays with it, whoever saves it", () => {
+  const table = { columns: [{ field: "title" }] };
+  const kept = queriesFrom([{ name: "Trips", type: "Document", filters: [], table }, { name: "Odd", type: null, filters: [], table: [1] }]);
+  assert.deepEqual(kept, [{ name: "Trips", type: "Document", filters: [], table }, { name: "Odd", type: null, filters: [] }]);
+  const f = { field: "pages", op: "=" as const, value: "2" };
+  // Database saves only the query, under a new name: the columns stay.
+  assert.deepEqual(withQuery(kept, { name: "Travel", type: "Document", filters: [f] }, "Trips")[0], { name: "Travel", type: "Document", filters: [f], table });
+  // Of another type, they'd be the wrong columns.
+  assert.deepEqual(withQuery(kept, { name: "Trips", type: "Email", filters: [] })[0], { name: "Trips", type: "Email", filters: [] });
 });
