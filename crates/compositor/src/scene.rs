@@ -1626,6 +1626,24 @@ impl Scene {
         (flag("window") || flag("_menu")).then(|| node.children.first().copied()).flatten()
     }
 
+    /// Inside the border of root child `node`, drawn at `rect`, if it's an app
+    /// window with a surface (not a desktop widget's) and rounded corners, all
+    /// alike.
+    fn window_inside(
+        &self,
+        node: &Node,
+        rect: Rect,
+        styles: &HashMap<NodeId, Style>,
+    ) -> Option<crate::draw::Inside> {
+        let flag = |n: &Node, key: &str| n.props.get(key).and_then(Value::as_bool) == Some(true);
+        let surface = self.shadow_surface(node).filter(|_| flag(node, "window"))?;
+        let (style, surface) = (styles.get(&surface)?, self.nodes.get(&surface)?);
+        if flag(surface, "hidden") || style.corners != [None; 4] {
+            return None;
+        }
+        crate::draw::Inside::of(rect, crate::draw::radius(&surface.props, style, 0.0))
+    }
+
     /// The shadows root child `node`, drawn at `rect`, casts: the outer
     /// `box-shadow`s of its surface ([`Scene::shadow_surface`]), which only the
     /// system sheet styles, as apps' sheets style only what's inside a window's
@@ -3558,6 +3576,8 @@ impl Scene {
         let isolated = self.isolated(child);
         // A window's or menu's surface, whose outer shadows the frame casts.
         let surface = self.nodes.get(&child).and_then(|n| self.shadow_surface(n));
+        // Inside a window's border, once its frame is placed.
+        let mut inside: Option<crate::draw::Inside> = None;
         // Canvases whose children the renderer may keep the pixels of, with the
         // transform their children draw through (see [`CanvasPart`]).
         let mut canvases: HashMap<NodeId, (CanvasPart, Affine)> = HashMap::default();
@@ -3601,6 +3621,7 @@ impl Scene {
                 // frame, so damage, buffers and window animations cover it with no
                 // more said.
                 drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
+                inside = self.window_inside(node, rect, styles);
             }
             // Out of the groups with effects it isn't in, and into the mask it is.
             if !drawing.frames.is_empty() {
@@ -3657,7 +3678,10 @@ impl Scene {
                     Err("it's in a turned or faded group")
                 };
                 self.scroll_why.set(part.as_ref().err().copied());
-                let part = part.ok();
+                let part = part.ok().map(|(mut part, frame)| {
+                    part.inner = inside.map_or(part.inner, |i| i.clear(part.inner));
+                    (part, frame)
+                });
                 in_scroll = part.is_some();
                 scroll = part.map(|(part, frame)| {
                     scrolls = frame;
@@ -3771,6 +3795,12 @@ impl Scene {
             } else {
                 drawing.layer.scroll = Some(Box::new(part));
             }
+        }
+        // What the app fills keeps to its window's rounded corners. Not what's in a
+        // turned or scaled group.
+        if let Some(inside) = inside {
+            let layers = drawing.done.iter_mut().chain([&mut drawing.layer]);
+            layers.filter(|l| l.transform.is_none()).flat_map(|l| &mut l.quads).for_each(|q| inside.round(q));
         }
         out.append(&mut drawing.done);
         out.push(drawing.layer);

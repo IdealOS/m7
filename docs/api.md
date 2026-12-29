@@ -2045,7 +2045,8 @@ centred in it, and it's kept between its title's line and 120px. With no height
 set, it's 2.75 times `.window-title`'s `font-size`. `.titlebar`'s `border-radius`
 rounds its top corners only; the system sheet has it follow `--radius`, as
 `.window`'s does, 1px less as it's inside the border. A window's corners are no
-rounder than its title bar is tall, however large its `border-radius`.
+rounder than its title bar is tall, however large its `border-radius`, and an
+app's flat backgrounds are cut to them (not its pictures or gradients).
 
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.

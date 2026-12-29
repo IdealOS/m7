@@ -1691,6 +1691,93 @@ fn round_top(quad: &mut QuadItem) {
     quad.rect.h = taller;
 }
 
+/// The least a window's content is rounded by, logical px: any less, as at the
+/// system sheet's `--radius`, and a square corner is under a pixel past the
+/// window's curve, so nothing is changed.
+const LEAST_CUT: f32 = 4.0;
+
+/// The rounded inside of a window's border, which what its app fills keeps to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Inside {
+    rect: Rect,
+    radius: f32,
+}
+
+impl Inside {
+    /// Inside the border of a window whose frame is `frame`, drawn with corners of
+    /// `radius`. `None` if they're too little round to matter.
+    pub(crate) fn of(frame: Rect, radius: f32) -> Option<Inside> {
+        let rect = frame.expand(-crate::apps::FRAME_BORDER);
+        let radius = (radius - crate::apps::FRAME_BORDER).min(rect.w / 2.0).min(rect.h / 2.0);
+        (radius >= LEAST_CUT).then_some(Inside { rect, radius })
+    }
+
+    /// Whether `r` reaches into the corners' height at the top and at the bottom,
+    /// and into their width at the left and at the right.
+    fn reaches(&self, r: &Rect) -> [bool; 4] {
+        let (i, by) = (&self.rect, self.radius);
+        let [top, bottom] = [r.y < i.y + by, r.y + r.h > i.y + i.h - by];
+        let [left, right] = [r.x < i.x + by, r.x + r.w > i.x + i.w - by];
+        [top, bottom, left, right]
+    }
+
+    /// Round `quad` where it's in one of the corners. Only a flat square fill: it's
+    /// drawn as a rounded box with the window's corner, clipped to where the quad
+    /// was. The box reaches only as far past that as the shader needs to draw the
+    /// corner, so it stays the same as the window's other sides move.
+    pub(crate) fn round(&self, quad: &mut QuadItem) {
+        let plain = quad.radius <= 0.0
+            && quad.corners.is_none()
+            && quad.border_width <= 0.0
+            && quad.gradient.is_none()
+            && !quad.is_shadow()
+            && quad.dash == crate::scene::Dash::Solid;
+        let shown = quad.rect.intersect(&quad.clip);
+        if !plain || quad.color.0[3] == 0 || shown.is_empty() {
+            return;
+        }
+        let [top, bottom, left, right] = self.reaches(&shown);
+        let cut = [top && left, top && right, bottom && right, bottom && left];
+        if cut == [false; 4] {
+            return;
+        }
+        // From `at` to `to`, or out to the window's edge at an end it reaches, and
+        // at least two corners long.
+        let least = self.radius * 2.0;
+        let along =
+            |(at, to): (f32, f32), (start, end): (f32, f32), first: bool, last: bool| match (first, last) {
+                (true, true) => (start, end),
+                (true, false) => (start, to.max(start + least)),
+                (false, true) => (at.min(end - least), end),
+                (false, false) => (at, to),
+            };
+        let i = &self.rect;
+        let (x0, x1) = along((shown.x, shown.x + shown.w), (i.x, i.x + i.w), left, right);
+        let (y0, y1) = along((shown.y, shown.y + shown.h), (i.y, i.y + i.h), top, bottom);
+        quad.rect = Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        quad.clip = shown;
+        quad.radius = self.radius;
+        quad.square = (0..4).filter(|&c| !cut[c]).fold(0, |bits, c| bits | 1 << c);
+    }
+
+    /// `area`, which a display plane is to show, clear of the corners: a plane is
+    /// square, so what's level with them stays in the frame.
+    pub(crate) fn clear(&self, area: Rect) -> Rect {
+        let [top, bottom, left, right] = self.reaches(&area);
+        if !(left || right) {
+            return area;
+        }
+        let (mut y0, mut y1) = (area.y, area.y + area.h);
+        if top {
+            y0 = y0.max((self.rect.y + self.radius).ceil());
+        }
+        if bottom {
+            y1 = y1.min((self.rect.y + self.rect.h - self.radius).floor());
+        }
+        Rect { y: y0, h: (y1 - y0).max(0.0), ..area }
+    }
+}
+
 /// The quads of `style`'s outer shadows round a box at `rect` with corners of
 /// `radius` (where none has its own: [`Style::rounding`]), in drawing order: the last listed
 /// lowest, each the shape offset and spread, its edge fading over the blur
@@ -2206,6 +2293,21 @@ mod tests {
         // A title bar keeps only its top ones.
         let bar = run(json!({"_square_bottom": true}));
         assert_eq!(bar[1].corners, each([12.0, 12.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_planes_area_is_clear_of_a_windows_round_corners() {
+        let rect = |x: f32, y: f32, w: f32, h: f32| Rect { x, y, w, h };
+        let frame = rect(0.0, 0.0, 400.0, 300.0);
+        assert_eq!(Inside::of(frame, 3.0), None, "too little round to matter");
+        let inside = Inside::of(frame, 21.0).unwrap();
+        // To the bottom right corner: up to where the curve starts.
+        assert_eq!(inside.clear(rect(100.0, 28.0, 299.0, 271.0)), rect(100.0, 28.0, 299.0, 251.0));
+        // Between the corners, and above them.
+        let between = rect(100.0, 28.0, 200.0, 271.0);
+        assert_eq!(inside.clear(between), between);
+        let above = rect(1.0, 28.0, 398.0, 200.0);
+        assert_eq!(inside.clear(above), above);
     }
 
     #[test]

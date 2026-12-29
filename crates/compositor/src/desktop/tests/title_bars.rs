@@ -242,6 +242,56 @@ fn a_title_bar_is_rounded_as_its_window_is_at_any_radius() {
     }
 }
 
+#[test]
+fn an_apps_backgrounds_keep_to_its_windows_corners() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    let [r, g, b] = ["#ff0000", "#00ff00", "#0000ff"];
+    let content = d.apps.content_of(w).unwrap();
+    let area = rect(&mut d, content);
+    let (cw, ch) = (area.w, area.h);
+    // A sidebar down the left, a 10px status bar across the bottom of the rest,
+    // and a panel clear of the corners.
+    commit(
+        &mut d,
+        7,
+        w,
+        json!([
+            {"op": "create", "id": 2, "type": "rect", "props": {"w": 80, "h": ch, "color": r}},
+            {"op": "create", "id": 3, "type": "rect", "props": {"x": 80, "y": ch - 10.0, "w": cw - 80.0, "h": 10, "color": g}},
+            {"op": "create", "id": 4, "type": "rect", "props": {"x": 90, "y": 10, "w": 40, "h": 20, "color": b}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 1, "child": 4, "index": 2},
+        ]),
+    );
+    let quads = |d: &mut Desktop| {
+        d.relayout();
+        let list = d.draw_list();
+        [r, g, b].map(|c| {
+            let c = crate::css_color::parse(c).unwrap();
+            list.layers.iter().flat_map(|l| &l.quads).find(|q| q.color == c).cloned().expect("drawn")
+        })
+    };
+    let shown = |q: &crate::scene::QuadItem| q.rect.intersect(&q.clip);
+    // At the default radius, nothing is changed.
+    let plain = quads(&mut d);
+    assert!(plain.iter().all(|q| q.radius == 0.0));
+    for radius in [12.0, 28.0] {
+        edit(&mut d, &format!(":root {{ --radius: {radius}px }}"));
+        let [side, status, panel] = quads(&mut d);
+        assert_eq!(panel, plain[2], "clear of the corners");
+        for (q, was, square) in [(&side, &plain[0], 0b0111), (&status, &plain[1], 0b1011)] {
+            assert_eq!(shown(q), shown(was), "{radius}: it shows where it did");
+            assert_eq!((q.radius, q.square), (radius - 1.0, square), "{radius}: one corner round");
+            assert!(q.radius <= q.rect.w.min(q.rect.h) / 2.0, "{radius}: {:?}", q.rect);
+            assert_eq!(q.rect.y + q.rect.h, area.y + ch, "{radius}: to the window's bottom");
+        }
+        assert_eq!(side.rect.x, area.x);
+        assert_eq!(status.rect.x + status.rect.w, area.x + cw);
+    }
+}
+
 /// An app that paints all of its window: one opaque rect, far bigger than it.
 fn painted() -> Value {
     json!([
