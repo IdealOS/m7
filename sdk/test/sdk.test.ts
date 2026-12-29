@@ -15,6 +15,7 @@ import {
   button,
   buttonGroup,
   colorPicker,
+  cssToHex,
   details,
   dialog,
   checkbox,
@@ -1833,6 +1834,56 @@ test("the colour picker offers named colours, and cancelling puts back what it w
   await send(list, "selection", [[0, 0]]);
   await send(button("Cancel"), "click", null);
   assert.deepEqual(heard, ["var(--accent)", "var(--text)"]);
+});
+
+test("the colour picker takes any CSS colour, and says it in its model or in hex", async () => {
+  for (const format of ["css", "hex"] as const) {
+    const host = fresh();
+    const heard: string[] = [];
+    let picker!: ReturnType<typeof colorPicker>;
+    const opened = openWindow({ title: "Colours" }, () => {
+      picker = colorPicker({ format, palettes: () => [{ name: "Mine", colors: [{ color: "hsl(120 100% 25%)", name: "Leaf" }, { color: "#ff0000" }] }] });
+      return vstack({}, picker.node);
+    });
+    host.streams[0].part({ kind: "opened", window: 1, width: 500, height: 600 });
+    await opened;
+    await tick();
+    type Op = { op: string; id: number; type: string; props: Record<string, unknown> };
+    const ops = () => host.commits().flat() as unknown as Op[];
+    const send = async (node: number, event: string, value: unknown) => {
+      host.streams[0].part({ kind: "event", node, event, value });
+      await tick();
+    };
+    const field = ops().find((op) => op.op === "create" && op.type === "text_field")!.id;
+    const text = () => ops().findLast((op) => op.id === field && "value" in op.props)!.props.value;
+    const button = (label: string) => ops().findLast((op) => op.props?.label === label)!.id;
+
+    picker.open("oklch(70% 0.1 150)", (c) => heard.push(c));
+    await tick();
+    assert.equal(text(), "oklch(70% 0.1 150)", "it opens in the form it's given");
+    assert.deepEqual(heard, []);
+
+    await send(field, "change", "lab(50% 40 ");
+    assert.deepEqual(heard, [], "not a colour yet");
+    await send(field, "change", "lab(50% 40 20)");
+    assert.equal(heard.pop(), format === "css" ? "lab(50% 40 20)" : cssToHex("lab(50% 40 20)"));
+
+    // A slider: the third is Lab's second channel's, after the lightness.
+    const sliders = ops().filter((op) => op.op === "create" && op.type === "slider").slice(-3);
+    const prop = (name: string) => ops().findLast((op) => op.id === sliders[1]!.id && name in op.props)?.props[name];
+    assert.deepEqual([prop("min"), prop("max")], [-125, 125]);
+    await send(sliders[1]!.id, "change", 0);
+    assert.equal(heard.pop(), format === "css" ? "lab(50% 0 20)" : cssToHex("lab(50% 0 20)"));
+
+    await send(button("Palettes"), "click", null);
+    await send(ops().findLast((op) => op.op === "create" && op.type === "vlist")!.id, "range", [0, 1]);
+    await send(button("Leaf"), "click", null);
+    assert.equal(heard.pop(), format === "css" ? "hsl(120 100% 25%)" : "#008000");
+    assert.equal(text(), "hsl(120 100% 25%)", "and the sliders follow");
+
+    await send(button("Cancel"), "click", null);
+    assert.equal(heard.pop(), format === "css" ? "oklch(70% 0.1 150)" : cssToHex("oklch(70% 0.1 150)"));
+  }
 });
 
 test("a number field hears each step of a drag", async () => {

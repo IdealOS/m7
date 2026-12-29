@@ -99,6 +99,7 @@ import {
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
+import { coloursSection } from "./palettes.ts";
 import { NIGHT_KEY } from "./night.ts";
 import { nightShift } from "./night-part.ts";
 import { rowTotal, usageRows } from "./storage.ts";
@@ -198,6 +199,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Permissions: "shield-check",
   Display: "monitor",
   Desktop: "image",
+  Colours: "palette",
   Sound: "volume-2",
   Mouse: "mouse",
   Keyboard: "keyboard",
@@ -2249,6 +2251,7 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 600, me
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),
+    coloursSection(pane("Colours")),
     soundSection(pane("Sound")),
     mouseSection(pane("Mouse")),
     keyboardSection(pane("Keyboard"), () => windowId),

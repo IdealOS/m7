@@ -3,9 +3,8 @@
 // as one path with its transforms worked in; what the scene can't show is named in
 // `unsupported`, never dropped in silence.
 
-import { hslToRgb } from "./color.ts";
 import { storeBlob } from "./bus.ts";
-import { NAMED_COLORS } from "./svg-colors.ts";
+import { parseCssColor } from "./csscolor.ts";
 import { group, image, label, path, type GroupProps, type ImageProps, type LabelProps, type PathProps, type TextRun, type UiNode } from "./ui.ts";
 
 /** Something in a file that isn't shown as the file says, and how many times. */
@@ -414,27 +413,9 @@ function pathData(segs: readonly Seg[]): string {
 type Color = readonly [number, number, number, number];
 
 function parseColor(s: string, current: Color): Color | null {
-  const t = s.trim().toLowerCase();
-  if (t === "currentcolor") return current;
-  if (t === "transparent") return [0, 0, 0, 0];
-  const name = Object.hasOwn(NAMED_COLORS, t) ? NAMED_COLORS[t] : undefined;
-  const hex = name === undefined ? /^#([0-9a-f]+)$/.exec(t)?.[1] : name;
-  if (hex !== undefined) {
-    const long = hex.length < 5 ? [...hex].map((c) => c + c).join("") : hex;
-    if (long.length !== 6 && long.length !== 8) return null;
-    const at = (i: number) => parseInt(long.slice(i, i + 2), 16);
-    return [at(0), at(2), at(4), long.length === 8 ? at(6) / 255 : 1];
-  }
-  const f = /^(rgb|hsl)a?\(([^)]*)\)$/.exec(t);
-  if (!f) return null;
-  const parts = f[2]!.split(/[\s,/]+/).filter(Boolean);
-  const n = parts.map(parseFloat);
-  if (n.length < 3 || n.length > 4 || n.some((v) => !Number.isFinite(v))) return null;
-  const share = (i: number, whole: number) => (parts[i]!.endsWith("%") ? (n[i]! / 100) * whole : n[i]!);
-  const alpha = n.length === 4 ? clamp(share(3, 1), 0, 1) : 1;
-  if (f[1] === "rgb") return [clamp(share(0, 255), 0, 255), clamp(share(1, 255), 0, 255), clamp(share(2, 255), 0, 255), alpha];
-  const { r, g, b } = hslToRgb({ h: ((n[0]! % 360) + 360) % 360, s: clamp(n[1]!, 0, 100), l: clamp(n[2]!, 0, 100) });
-  return [r, g, b, alpha];
+  if (s.trim().toLowerCase() === "currentcolor") return current;
+  const c = parseCssColor(s);
+  return c && [clamp(c.r, 0, 255), clamp(c.g, 0, 255), clamp(c.b, 0, 255), c.a];
 }
 
 interface Stop {

@@ -2,6 +2,7 @@
 // stops along a bar. A stop without a place is put where the compositor puts
 // it; once one is changed, all have places of their own, so the others stay.
 
+import { oklabToRgb, rgbToOklab } from "../../../sdk/src/csscolor.ts";
 import {
   type Color, degrees, type Gradient, type Length, printColor, type Stop, words,
 } from "./values.ts";
@@ -141,31 +142,12 @@ export function handleAt(hs: readonly Handle[], place: number, reach: number): n
 
 export type Rgba = readonly [number, number, number, number];
 
-const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const gamma = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+const toOklab = ([r, g, b]: Rgba) => rgbToOklab({ r, g, b });
 
-function toOklab([r, g, b]: Rgba): [number, number, number] {
-  const [lr, lg, lb] = [linear(r / 255), linear(g / 255), linear(b / 255)];
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
-function fromOklab([L, a, b]: readonly [number, number, number]): [number, number, number] {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const byte = (c: number) => Math.min(255, Math.max(0, gamma(Math.max(0, c)) * 255));
-  return [
-    byte(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-    byte(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-    byte(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
-  ];
+function fromOklab(lab: readonly [number, number, number]): [number, number, number] {
+  const c = oklabToRgb(lab);
+  const byte = (v: number) => Math.min(255, Math.max(0, v));
+  return [byte(c.r), byte(c.g), byte(c.b)];
 }
 
 /** The colour `t` (0 to 1) of the way from `a` to `b` in a colour space. */

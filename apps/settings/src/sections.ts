@@ -10,6 +10,7 @@ export const SECTIONS = [
   "Permissions",
   "Display",
   "Desktop",
+  "Colours",
   "Sound",
   "Mouse",
   "Keyboard",

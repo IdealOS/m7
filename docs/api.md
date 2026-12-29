@@ -131,7 +131,7 @@ erased here, it would stay on the other devices. Backups already on a drive or t
 backup server keep what they hold.
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
-Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
+Message, Palette, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
 Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
@@ -1747,7 +1747,10 @@ own, sent with `open_window`. Layout stays in props.
   `border-image` is; a Rect's own beats the sheet's.
 - **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
   `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
-  `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
+  `/ alpha`), `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `color()` (`srgb`,
+  `srgb-linear`, `display-p3`, `a98-rgb`, `prophoto-rgb`, `rec2020`, `xyz`,
+  `xyz-d50`, `xyz-d65`), the 148 named colours and `transparent`, any case. The screen
+  is sRGB, so a colour outside it has each channel clamped, as in Chrome. `currentcolor`
   is the node's own final `color`. `var(--name)` or `var(--name, fallback)`
   (any colour, used when the variable isn't set) looks up a variable; variables
   (set in `:root`) hold colours, but not `currentcolor`. `font-family` is a list

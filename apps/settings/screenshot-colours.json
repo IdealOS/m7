@@ -1,0 +1,108 @@
+{
+  "docs": [
+    {
+      "type": "Palette",
+      "data": {
+        "name": "Autumn",
+        "colors": [
+          {
+            "color": "oklch(52% 0.15 40)",
+            "name": "Rust"
+          },
+          {
+            "color": "oklch(70% 0.17 55)",
+            "name": "Pumpkin"
+          },
+          {
+            "color": "oklch(86% 0.13 90)",
+            "name": "Straw"
+          },
+          {
+            "color": "oklch(52% 0.09 125)",
+            "name": "Moss"
+          },
+          {
+            "color": "oklch(38% 0.08 300)",
+            "name": "Dusk"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Palette",
+      "data": {
+        "name": "Solarized",
+        "colors": [
+          {
+            "color": "#002b36",
+            "name": "base03"
+          },
+          {
+            "color": "#073642",
+            "name": "base02"
+          },
+          {
+            "color": "#586e75",
+            "name": "base01"
+          },
+          {
+            "color": "#657b83",
+            "name": "base00"
+          },
+          {
+            "color": "#839496",
+            "name": "base0"
+          },
+          {
+            "color": "#93a1a1",
+            "name": "base1"
+          },
+          {
+            "color": "#eee8d5",
+            "name": "base2"
+          },
+          {
+            "color": "#fdf6e3",
+            "name": "base3"
+          },
+          {
+            "color": "#b58900",
+            "name": "yellow"
+          },
+          {
+            "color": "#cb4b16",
+            "name": "orange"
+          },
+          {
+            "color": "#dc322f",
+            "name": "red"
+          },
+          {
+            "color": "#d33682",
+            "name": "magenta"
+          },
+          {
+            "color": "#6c71c4",
+            "name": "violet"
+          },
+          {
+            "color": "#268bd2",
+            "name": "blue"
+          },
+          {
+            "color": "#2aa198",
+            "name": "cyan"
+          },
+          {
+            "color": "#859900",
+            "name": "green"
+          }
+        ],
+        "columns": 8
+      }
+    }
+  ],
+  "steps": [
+    "Colours"
+  ]
+}

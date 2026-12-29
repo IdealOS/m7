@@ -58,7 +58,7 @@
 //! Parts the compositor draws itself, with no node of their own, are styled as
 //! if they were a rect of a class inside their node: a table's header is
 //! `.table-header` (see `Scene::part_style`). Colours are written as in
-//! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, the named colours,
+//! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, `oklch()`..., the named colours,
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
 //! used when the variable isn't set; variables, which hold colours (but not
@@ -1410,7 +1410,8 @@ impl Parser<'_> {
 }
 
 /// The colours a sheet may write, for messages.
-const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, \
+const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), hwb(), \
+                       lab(), lch(), oklab(), oklch(), color(), a colour name, \
                        transparent, currentcolor or var(--name[, fallback])";
 
 /// A colour as CSS writes it ([`crate::css_color`]), `var(--name)` or

@@ -1,8 +1,14 @@
 //! Colours as CSS writes them (CSS Color 4), for style sheets and colour props:
 //! `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, the named colours, `transparent`,
 //! `rgb()` / `rgba()` and `hsl()` / `hsla()`, each in the legacy form with commas
-//! and the modern one with spaces and `/ alpha`. Keywords and function names are
-//! matched without regard to case, as in CSS. Out-of-range values are clamped.
+//! and the modern one with spaces and `/ alpha`, and in the modern form alone
+//! `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `color()` in each of its
+//! spaces (`display-p3`, `rec2020`, `xyz`...). Keywords and function names are
+//! matched without regard to case, as in CSS. Out-of-range values are clamped, and
+//! a colour sRGB can't show has each channel clamped, as browsers do it.
+//!
+//! The SDK's `csscolor.ts` reads the same; `fixtures/css-colors.json`, what Chrome
+//! makes of each form, holds both to it.
 //!
 //! `currentcolor` and `var()` depend on where a colour is used, so the style
 //! sheet parser handles them ([`crate::style`]).
@@ -20,6 +26,12 @@ pub fn parse(text: &str) -> Option<Rgba> {
         return match text[..open].to_ascii_lowercase().as_str() {
             "rgb" | "rgba" => parse_rgb(args),
             "hsl" | "hsla" => parse_hsl(args),
+            "hwb" => parse_hwb(args),
+            "lab" => parse_lab(args, &LAB),
+            "lch" => parse_lab(args, &LCH),
+            "oklab" => parse_lab(args, &OKLAB),
+            "oklch" => parse_lab(args, &OKLCH),
+            "color" => parse_color_fn(args),
             _ => None,
         };
     }
@@ -165,6 +177,180 @@ fn hsl_to_rgb(hue: f32, sat: f32, light: f32) -> [f32; 3] {
     };
     [f(0.0), f(8.0), f(4.0)]
 }
+
+/// `hwb()`: a hue, and how much white and black is mixed into it. More than the
+/// whole of the two together is a grey.
+fn parse_hwb(args: &str) -> Option<Rgba> {
+    let (parts, a) = modern_args(args)?;
+    let h = if is_none(parts[0]) { 0.0 } else { hue(parts[0])? };
+    let part = |s: &str| amount(s, 100.0).map(|p| (p / 100.0).clamp(0.0, 1.0));
+    let (w, k) = (part(parts[1])?, part(parts[2])?);
+    let rgb =
+        if w + k >= 1.0 { [w / (w + k); 3] } else { hsl_to_rgb(h, 1.0, 0.5).map(|c| c * (1.0 - w - k) + w) };
+    Some(Rgba([byte(rgb[0]), byte(rgb[1]), byte(rgb[2]), byte(alpha(a, false)?)]))
+}
+
+/// One of the Lab family's functions: what 100% of its lightness and of its other
+/// components is, whether those are a chroma and a hue, and whether it's Oklab.
+struct LabForm {
+    light: f32,
+    other: f32,
+    polar: bool,
+    ok: bool,
+}
+
+const LAB: LabForm = LabForm { light: 100.0, other: 125.0, polar: false, ok: false };
+const LCH: LabForm = LabForm { light: 100.0, other: 150.0, polar: true, ok: false };
+const OKLAB: LabForm = LabForm { light: 1.0, other: 0.4, polar: false, ok: true };
+const OKLCH: LabForm = LabForm { light: 1.0, other: 0.4, polar: true, ok: true };
+
+fn parse_lab(args: &str, form: &LabForm) -> Option<Rgba> {
+    let (parts, a) = modern_args(args)?;
+    let l = f64::from(amount(parts[0], form.light)?.clamp(0.0, form.light));
+    let first = f64::from(amount(parts[1], form.other)?);
+    let (x, y) = if form.polar {
+        let h = if is_none(parts[2]) { 0.0 } else { hue(parts[2])? };
+        let (sin, cos) = f64::from(h).to_radians().sin_cos();
+        (first.max(0.0) * cos, first.max(0.0) * sin)
+    } else {
+        (first, f64::from(amount(parts[2], form.other)?))
+    };
+    let linear =
+        if form.ok { oklab_to_linear([l, x, y]) } else { times(&XYZ_TO_SRGB, lab_to_xyz([l, x, y])) };
+    Some(from_linear(linear, alpha(a, false)?))
+}
+
+/// `color(space r g b / alpha)`, its components 0 to 1 or percentages.
+fn parse_color_fn(args: &str) -> Option<Rgba> {
+    let (space, rest) = args.trim_start().split_once(char::is_whitespace)?;
+    let (parts, a) = modern_args(rest)?;
+    let mut c = [0.0; 3];
+    for (to, part) in c.iter_mut().zip(&parts) {
+        *to = f64::from(amount(part, 1.0)?);
+    }
+    let a = alpha(a, false)?;
+    // `curve` undoes a space's own gamma, keeping the sign of what's out of range.
+    let curve = |f: fn(f64) -> f64| c.map(|v| f(v.abs()).copysign(v));
+    let xyz = match space.to_ascii_lowercase().as_str() {
+        "srgb" => return Some(from_linear(curve(srgb_to_linear), a)),
+        "srgb-linear" => return Some(from_linear(c, a)),
+        "display-p3" => times(&P3_TO_XYZ, curve(srgb_to_linear)),
+        "a98-rgb" => times(&A98_TO_XYZ, curve(|v| v.powf(563.0 / 256.0))),
+        "prophoto-rgb" => {
+            let linear = curve(|v| if v <= 16.0 / 512.0 { v / 16.0 } else { v.powf(1.8) });
+            times(&D50_TO_D65, times(&PROPHOTO_TO_XYZ_D50, linear))
+        }
+        "rec2020" => times(&REC2020_TO_XYZ, curve(rec2020_to_linear)),
+        "xyz" | "xyz-d65" => c,
+        "xyz-d50" => times(&D50_TO_D65, c),
+        _ => return None,
+    };
+    Some(from_linear(times(&XYZ_TO_SRGB, xyz), a))
+}
+
+/// The arguments of a function that has no legacy form.
+fn modern_args(args: &str) -> Option<(Vec<&str>, Option<&str>)> {
+    let (parts, a, legacy) = split_args(args)?;
+    (!legacy).then_some((parts, a))
+}
+
+fn is_none(s: &str) -> bool {
+    s.eq_ignore_ascii_case("none")
+}
+
+/// A component of a modern function: a number, a percentage of `whole`, or `none` (0).
+fn amount(s: &str, whole: f32) -> Option<f32> {
+    if is_none(s) {
+        return Some(0.0);
+    }
+    percentage(s).map(|p| p / 100.0 * whole).or_else(|| number(s))
+}
+
+type Matrix = [[f64; 3]; 3];
+
+fn times(m: &Matrix, v: [f64; 3]) -> [f64; 3] {
+    m.map(|row| row[0] * v[0] + row[1] * v[1] + row[2] * v[2])
+}
+
+fn srgb_to_linear(v: f64) -> f64 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+fn rec2020_to_linear(v: f64) -> f64 {
+    const ALPHA: f64 = 1.09929682680944;
+    const BETA: f64 = 0.018053968510807;
+    if v < BETA * 4.5 { v / 4.5 } else { ((v + ALPHA - 1.0) / ALPHA).powf(1.0 / 0.45) }
+}
+
+/// A colour in linear sRGB as bytes, what's out of range clamped.
+fn from_linear(rgb: [f64; 3], alpha: f32) -> Rgba {
+    let [r, g, b] = rgb.map(|v| {
+        let v = v.clamp(0.0, 1.0);
+        byte((if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }) as f32)
+    });
+    Rgba([r, g, b, byte(alpha)])
+}
+
+/// Björn Ottosson's matrices, as [`crate::anim`] has them for bytes.
+fn oklab_to_linear([l, a, b]: [f64; 3]) -> [f64; 3] {
+    let lms = [
+        l + 0.3963377774 * a + 0.2158037573 * b,
+        l - 0.1055613458 * a - 0.0638541728 * b,
+        l - 0.0894841775 * a - 1.291485548 * b,
+    ];
+    times(
+        &[
+            [4.0767416621, -3.3077115913, 0.2309699292],
+            [-1.2684380046, 2.6097574011, -0.3413193965],
+            [-0.0041960863, -0.7034186147, 1.707614701],
+        ],
+        lms.map(|v| v * v * v),
+    )
+}
+
+/// CIE Lab, whose white is D50, as XYZ with a D65 white.
+fn lab_to_xyz([l, a, b]: [f64; 3]) -> [f64; 3] {
+    const KAPPA: f64 = 24389.0 / 27.0;
+    const EPSILON: f64 = 216.0 / 24389.0;
+    let fy = (l + 16.0) / 116.0;
+    let f = |v: f64| if v.powi(3) > EPSILON { v.powi(3) } else { (116.0 * v - 16.0) / KAPPA };
+    let y = if l > KAPPA * EPSILON { fy.powi(3) } else { l / KAPPA };
+    // D50's own x and z, for a y of 1.
+    let white = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
+    times(&D50_TO_D65, [f(fy + a / 500.0) * white[0], y, f(fy - b / 200.0) * white[2]])
+}
+
+// CSS Color 4's matrices (section 17, "Sample code for colour conversions").
+const XYZ_TO_SRGB: Matrix = [
+    [12831.0 / 3959.0, -329.0 / 214.0, -1974.0 / 3959.0],
+    [-851781.0 / 878810.0, 1648619.0 / 878810.0, 36519.0 / 878810.0],
+    [705.0 / 12673.0, -2585.0 / 12673.0, 705.0 / 667.0],
+];
+const D50_TO_D65: Matrix = [
+    [0.955473421488075, -0.02309845494876471, 0.06325924320057072],
+    [-0.0283697093338637, 1.0099953980813041, 0.021041441191917323],
+    [0.012314014864481998, -0.020507649298898964, 1.330365926242124],
+];
+const P3_TO_XYZ: Matrix = [
+    [608311.0 / 1250200.0, 189793.0 / 714400.0, 198249.0 / 1000160.0],
+    [35783.0 / 156275.0, 247089.0 / 357200.0, 198249.0 / 2500400.0],
+    [0.0, 32229.0 / 714400.0, 5220557.0 / 5000800.0],
+];
+const A98_TO_XYZ: Matrix = [
+    [573536.0 / 994567.0, 263643.0 / 1420810.0, 187206.0 / 994567.0],
+    [591459.0 / 1989134.0, 6239551.0 / 9945670.0, 374412.0 / 4972835.0],
+    [53769.0 / 1989134.0, 351524.0 / 4972835.0, 4929758.0 / 4972835.0],
+];
+const PROPHOTO_TO_XYZ_D50: Matrix = [
+    [0.7977666449006423, 0.13518129740053308, 0.0313477341283922],
+    [0.2880748288194013, 0.711835234241873, 0.00008993693872564],
+    [0.0, 0.0, 0.8251046025104602],
+];
+const REC2020_TO_XYZ: Matrix = [
+    [63426534.0 / 99577255.0, 20160776.0 / 139408157.0, 47086771.0 / 278816314.0],
+    [26158966.0 / 99577255.0, 472592308.0 / 697040785.0, 8267143.0 / 139408157.0],
+    [0.0, 19567812.0 / 697040785.0, 295819943.0 / 278816314.0],
+];
 
 /// The named colours of CSS Color 4, sorted by name for a binary search.
 const NAMED: [(&str, [u8; 3]); 148] = [
@@ -374,7 +560,7 @@ mod tests {
             "rgb(1 2 3",          // unclosed
             "rgb(nan 2 3)",
             "rgb(inf 2 3)",
-            "color(srgb 1 0 0)", // other functions
+            "color-mix(in srgb, red, blue)", // other functions
         ] {
             assert_eq!(parse(bad), None, "{bad}");
         }
@@ -400,6 +586,42 @@ mod tests {
         for bad in
             ["hsl(0, 100, 50)", "hsl(0, 100%)", "hsl(0deg, 100% 50%)", "hsl(red 100% 50%)", "hsl(0 1px 50%)"]
         {
+            assert_eq!(parse(bad), None, "{bad}");
+        }
+    }
+
+    /// What Chrome makes of each form (and csscolor.ts, held to the same file).
+    #[test]
+    fn every_form_comes_to_what_chrome_shows() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../fixtures/css-colors.json")).unwrap();
+        for case in cases.as_array().unwrap() {
+            let css = case["css"].as_str().unwrap();
+            let Some(Rgba([r, g, b, 255])) = parse(css) else { panic!("{css}: {:?}", parse(css)) };
+            for (got, want) in [r, g, b].iter().zip(case["rgb"].as_array().unwrap()) {
+                let off = i64::from(*got) - want.as_i64().unwrap();
+                assert!(off.abs() <= 1, "{css}: {:?}, not {}", [r, g, b], case["rgb"]);
+            }
+        }
+    }
+
+    #[test]
+    fn the_modern_functions_take_alpha_and_refuse_what_css_does() {
+        assert_eq!(parse("OKLCH(100% 0 0 / 50%)"), rgba(255, 255, 255, 128));
+        assert_eq!(parse("color(display-p3 1 1 1 / 0.25)"), rgba(255, 255, 255, 64));
+        assert_eq!(parse("hwb(0 0% 0% / none)"), rgba(255, 0, 0, 0));
+        for bad in [
+            "hwb(0, 0%, 0%)",       // no legacy form
+            "oklab(0.5, 0.1, 0.1)", // no legacy form
+            "oklch(0.5 0.1)",       // too few
+            "oklch(0.5 0.1 20%)",   // a hue isn't a percentage
+            "oklab(0.5 0.1 20deg)", // nor is b an angle
+            "lab(50% 1px 2)",       // no units
+            "color(0.1 0.2 0.3)",   // no space
+            "color(srgb 0.1 0.2)",  // too few
+            "color(cmyk 0.1 0.2 0.3)",
+            "color()",
+        ] {
             assert_eq!(parse(bad), None, "{bad}");
         }
     }
