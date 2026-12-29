@@ -22,9 +22,14 @@ use serde::{Deserialize, Serialize};
 use crate::{sheets, svg};
 
 /// The most style sheets a page's `<link>`s bring in; the rest are left out.
-pub const MAX_SHEETS: usize = 16;
+/// Big sites split theirs up: GitHub's pages link 30, the first 14 of them
+/// only colours.
+pub const MAX_SHEETS: usize = 64;
 /// The biggest style sheet used; a bigger one is left out.
 pub const MAX_SHEET_BYTES: usize = 1024 * 1024;
+/// The most a page's linked sheets are together, in bytes; those past it are
+/// left out.
+pub const MAX_SHEETS_BYTES: usize = 8 * 1024 * 1024;
 /// The most sheets a page's sheets `@import`, in all; the rest are left out.
 pub const MAX_IMPORTS: usize = 16;
 /// The most the worker reads: the page, and its sheets escaped as JSON.
@@ -145,7 +150,7 @@ pub fn work(job: &Job, body: &[u8]) -> Answer {
         return page(&text);
     }
     let base = simplehtml::url::Base::parse(&job.url);
-    let whole = |href: &str| base.as_ref().and_then(|b| b.join(href));
+    let whole = |href: &str| sheets::whole(base.as_ref(), href);
     let Some(css) = &job.sheets else {
         return Answer::Sheets(links.iter().take(MAX_SHEETS).map(|l| whole(&l.href)).collect());
     };
@@ -293,6 +298,27 @@ mod tests {
         let css = Some("p { color: #ff0000 }".to_string());
         let styled = doc(work(&Job { sheets: Some(vec![css]), ..job() }, html));
         assert_ne!(plain.styles, styled.styles);
+    }
+
+    #[test]
+    fn sheets_linked_by_whole_addresses_are_asked_for() {
+        let html = b"<link rel=stylesheet href=https://cdn.example/a.css><link rel=stylesheet href=data:text/css,p{}>";
+        let asked = work(&job(), html);
+        assert_eq!(asked, Answer::Sheets(vec![Some("https://cdn.example/a.css".into()), None]));
+        let sheets = Some(vec![Some("@import 'https://cdn.example/b.css';".to_string()), None]);
+        let asked = work(&Job { sheets, ..job() }, html);
+        assert_eq!(asked, Answer::Imports(vec!["https://cdn.example/b.css".into()]));
+    }
+
+    #[test]
+    fn a_page_split_into_many_sheets_gets_them_all() {
+        let links = |n: usize| "<link rel=stylesheet href=s.css>".repeat(n);
+        for (linked, asked) in [(30, 30), (MAX_SHEETS + 5, MAX_SHEETS)] {
+            let Answer::Sheets(urls) = work(&job(), links(linked).as_bytes()) else {
+                panic!("asked for nothing")
+            };
+            assert_eq!(urls.len(), asked);
+        }
     }
 
     #[test]

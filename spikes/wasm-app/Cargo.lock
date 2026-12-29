@@ -2092,7 +2092,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/moxonhq/simplehtml?rev=285c3546b4e85932e8eabb1efb03b1f0feb5c51a#285c3546b4e85932e8eabb1efb03b1f0feb5c51a"
+source = "git+https://github.com/moxonhq/simplehtml?rev=d733b30e52a458182c7b87b8b6910d8cfe3c29f5#d733b30e52a458182c7b87b8b6910d8cfe3c29f5"
 dependencies = [
  "html5ever",
  "rustc-hash",

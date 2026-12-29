@@ -15,7 +15,7 @@ pub mod svg;
 pub mod worker;
 
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bus_client::service::{error, parse, put_blob, to_value};
@@ -31,7 +31,7 @@ use protocol::weblite::{
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
-use worker::{Answer, Job, MAX_IMPORTS, MAX_SHEET_BYTES};
+use worker::{Answer, Job, MAX_IMPORTS, MAX_SHEET_BYTES, MAX_SHEETS_BYTES};
 
 /// What `User-Agent` says.
 const USER_AGENT: &str = "IdealOS-WebLite/0.1";
@@ -41,6 +41,10 @@ const ACCEPT_PICTURE: &str = "image/png, image/jpeg;q=0.9, image/svg+xml;q=0.8";
 /// How long a page waits for its style sheets, which come at once: it shows
 /// without those that take longer.
 const SHEETS_TIME: Duration = Duration::from_secs(8);
+
+/// How many of a page's style sheets are fetched at once: each fetch is a
+/// program of its own.
+const SHEETS_AT_ONCE: usize = 8;
 /// How many pages, and how many pictures, are fetched at once: each fetch is
 /// a process.
 const PAGES_AT_ONCE: usize = 3;
@@ -415,23 +419,40 @@ fn page_and_tree(
     Ok(self::answer(&job.url, doc, false))
 }
 
-/// The style sheets at `urls`, by position, all fetched at once: `None` for
-/// one that can't be had within `time`, isn't CSS or is too big.
+/// The style sheets at `urls`, by position, a few fetched at once: `None` for
+/// one that can't be had within `time`, isn't CSS or is too big, and for those
+/// past [`MAX_SHEETS_BYTES`] in all.
 fn style_sheets(fetch: &Fetcher, urls: Vec<Option<String>>, time: Duration) -> Vec<Option<String>> {
     let mut sheets = vec![None; urls.len()];
+    let until = Instant::now() + time;
+    let wanted: Vec<(usize, String)> = (urls.iter().enumerate())
+        .filter_map(|(i, url)| Some((i, webimage::fetch_url(url.as_deref()?)?)))
+        .collect();
+    let threads = wanted.len().min(SHEETS_AT_ONCE);
+    let next = Arc::new(Mutex::new(wanted.into_iter()));
     let (send, came) = std::sync::mpsc::channel();
-    for (i, url) in urls.into_iter().enumerate() {
-        let Some(url) = url.as_deref().and_then(webimage::fetch_url) else { continue };
-        let (fetch, send) = (fetch.clone(), send.clone());
+    for _ in 0..threads {
+        let (fetch, next, send) = (fetch.clone(), next.clone(), send.clone());
         // Not waited for past `time`: net-fetch's own deadline ends it.
         std::thread::spawn(move || {
-            let _ = send.send((i, style_sheet(fetch.as_ref(), url)));
+            while Instant::now() < until {
+                let Some((i, url)) = next.lock().unwrap().next() else { return };
+                if send.send((i, style_sheet(fetch.as_ref(), url))).is_err() {
+                    return;
+                }
+            }
         });
     }
     drop(send);
-    let until = Instant::now() + time;
     while let Ok((i, sheet)) = came.recv_timeout(until.saturating_duration_since(Instant::now())) {
         sheets[i] = sheet;
+    }
+    let mut room = MAX_SHEETS_BYTES;
+    for sheet in &mut sheets {
+        match room.checked_sub(sheet.as_ref().map_or(0, String::len)) {
+            Some(left) => room = left,
+            None => *sheet = None,
+        }
     }
     sheets
 }
@@ -567,7 +588,7 @@ mod tests {
             }
             quick(job, body)
         });
-        let tops = std::sync::Mutex::new(Vec::new());
+        let tops = Mutex::new(Vec::new());
         let early = |page: WebLitePage, _: Vec<Embedded>| tops.lock().unwrap().push(page);
         let (whole, _) = page(&fetch, &read, "https://harbour.example/log", Some(&early)).unwrap();
         let tops = tops.into_inner().unwrap();
@@ -777,6 +798,38 @@ mod tests {
         let urls = ["slow", "fast"].map(|n| Some(format!("https://a.example/{n}.css")));
         let got = style_sheets(&(Arc::new(Slow) as Fetcher), urls.into(), Duration::from_millis(500));
         assert_eq!(got, [None, Some("p{}".to_string())]);
+    }
+
+    #[test]
+    fn many_sheets_come_a_few_at_once_and_within_a_size() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        #[derive(Default)]
+        struct Counts {
+            now: AtomicUsize,
+            most: AtomicUsize,
+        }
+        struct Site(Arc<Counts>);
+        impl Fetch for Site {
+            fn fetch(&self, req: &Request) -> Result<Fetched, fetch::Error> {
+                self.0.most.fetch_max(self.0.now.fetch_add(1, SeqCst) + 1, SeqCst);
+                std::thread::sleep(Duration::from_millis(5));
+                self.0.now.fetch_sub(1, SeqCst);
+                let size = if req.url.contains("big") { MAX_SHEET_BYTES } else { 10 };
+                Ok(Fetched::Ok(Response { status: 200, body: vec![b' '; size], ..Response::default() }))
+            }
+        }
+        let counts = Arc::new(Counts::default());
+        let site: Fetcher = Arc::new(Site(counts.clone()));
+        let sheets = |name: &str, n: usize| {
+            let urls = (0..n).map(|i| Some(format!("https://a.example/{name}{i}.css"))).collect();
+            style_sheets(&site, urls, Duration::from_secs(5))
+        };
+        assert!(sheets("small", worker::MAX_SHEETS).iter().all(Option::is_some));
+        assert!((2..=SHEETS_AT_ONCE).contains(&counts.most.load(SeqCst)));
+        // The first of them, as many as fit.
+        let fit = MAX_SHEETS_BYTES / MAX_SHEET_BYTES;
+        let came: Vec<bool> = sheets("big", fit + 2).iter().map(Option::is_some).collect();
+        assert_eq!(came, (0..fit + 2).map(|i| i < fit).collect::<Vec<_>>());
     }
 
     #[test]
