@@ -1025,6 +1025,37 @@ impl Gradient {
         }
     }
 
+    /// The gradient that, laid out across a `w` by `taller` box, looks over its
+    /// top `h` as this one does laid out across a `w` by `h` box.
+    pub fn in_taller(&self, w: f32, h: f32, taller: f32) -> Gradient {
+        let px = |px: f32| Length { fraction: 0.0, px };
+        match self.geometry(w, h) {
+            Geometry::Line { dir, len } => {
+                // Its angle, the same in both boxes, and where its line starts
+                // in the taller one.
+                let shape = GradientShape::Linear { angle: f32::atan2(dir[0], -dir[1]).to_degrees() };
+                let long = (w * dir[0]).abs() + (taller * dir[1]).abs();
+                let start = (long - len - dir[1] * (taller - h)) / 2.0;
+                let stops: Vec<ColorStop> = self
+                    .stops(len)
+                    .iter()
+                    .map(|s| ColorStop::new(s.color, Some(StopAt::Px(start + s.at * len))))
+                    .collect();
+                // Its hints and colour space are in those stops already.
+                Gradient { stops: stops.into(), shape, space: Interp::Srgb, ..self.clone() }
+            }
+            Geometry::Ellipse { center, radii: [rx, ry] } => {
+                let circle = matches!(self.shape, GradientShape::Radial { circle: true, .. });
+                let shape =
+                    GradientShape::Radial { circle, center: center.map(px), size: Extent::Px(rx, ry) };
+                self.clone().with_shape(shape)
+            }
+            Geometry::Conic { center, from } => {
+                self.clone().with_shape(GradientShape::Conic { from, center: center.map(px) })
+            }
+        }
+    }
+
     /// Where its colours are along a line `len` logical pixels long, by CSS's
     /// rules (CSS Images 3, "color stop fixup"): the first, if it has no position,
     /// is at the start and the last at the end; one before a stop ahead of it moves
