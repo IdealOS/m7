@@ -17,6 +17,7 @@
 
 mod apps;
 mod audio;
+mod battery;
 mod bench;
 mod bluetooth;
 mod boot;
@@ -143,9 +144,16 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
         args.next();
         return Ok((socket, Command::Print(print::parse(args)?)));
     }
+    if args.peek().map(String::as_str) == Some("battery") {
+        args.next();
+        return match args.next() {
+            None => Ok((socket, Command::Battery)),
+            Some(_) => Err("battery takes no arguments".into()),
+        };
+    }
     let group = match args.next() {
-        // The rest of the groups in the table (boot, printers, help, screenshot
-        // and print were taken above, or in main).
+        // The rest of the groups in the table (boot, printers, help, screenshot,
+        // print and battery were taken above, or in main).
         Some(g) if usage::groups().contains(&g.as_str()) => g,
         Some(other) => return Err(format!("unknown command {other}")),
         None => return Err("missing command".into()),

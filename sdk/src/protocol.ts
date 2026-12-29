@@ -729,6 +729,41 @@ export type BandSignal = {
   strength: number;
 };
 
+/**
+ * The battery the device runs from; several count as one. A mouse's or a
+ * headset's own isn't here.
+ */
+export type Battery = {
+  /** How full it is, 0 to 100. */
+  percent: number;
+  state: BatteryState;
+  /** Whether the device is plugged in. */
+  plugged_in: boolean;
+  /** How many times it's been charged and used up; the most of several. */
+  cycles?: number | null;
+  /** What it holds when full, of what it held when new (0 to 1). */
+  health?: number | null;
+  /**
+   * Seconds until it's empty (discharging) or full (charging), at the present
+   * rate; null when the battery doesn't say how fast that is.
+   */
+  secs_left?: number | null;
+  /** Watts going out of it (discharging) or into it (charging). */
+  watts?: number | null;
+};
+
+/** What the battery is doing. */
+export type BatteryState =
+  | "charging" | "discharging" | "full" | "unknown"
+  /** Plugged in, and held where it is. */
+  | "not_charging";
+
+/** The answer to `battery`. */
+export type BatteryStatus = {
+  /** Null on a device without a battery. */
+  battery?: Battery | null;
+};
+
 /** One of the system's binaries, for `about`. */
 export type BinaryInfo = {
   name: string;
@@ -4313,6 +4348,8 @@ export type Sample = {
   net: NetInterface[];
   /** How many processes are running. */
   process_count: number;
+  /** The device's battery, or null on one without. */
+  battery?: Battery | null;
   /** The database service, or null when it isn't answering (or has only just begun to). */
   database?: Database | null;
   /** The GPU, or null with no GPU device at all. */

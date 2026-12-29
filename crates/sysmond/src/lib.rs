@@ -3,13 +3,15 @@
 //! ([`fake`]).
 //!
 //! sysmond reads only while asked, but for a line about GPU memory in the log once a
-//! minute ([`gpu_line`]). A `watch` gets a sample at once, then one every
+//! minute ([`gpu_line`]). Following the `battery` reads that alone, when the kernel says
+//! it changed or once a minute ([`battery`]). A `watch` gets a sample at once, then one every
 //! [`INTERVAL_MS`] while it stays open; with no watchers the timer stops. Rates
 //! need two readings, so a first ask with no recent reading reads twice,
 //! [`FIRST_GAP`] apart. Several watchers share each reading, each getting its own
 //! view of the processes.
 
 pub mod activity;
+pub mod battery;
 pub mod fake;
 pub mod gpu_line;
 pub mod parse;
@@ -22,7 +24,7 @@ use std::time::{Duration, Instant};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::db::{self, LoadResult};
-use protocol::sysmon::{INTERVAL_MS, Sample, SampleParams, method};
+use protocol::sysmon::{BatteryStatus, INTERVAL_MS, Sample, SampleParams, method};
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
 
@@ -60,6 +62,14 @@ impl Source {
             Source::Fake(f) => Ok(f.lock().unwrap().read(at, processes)),
         }
     }
+
+    fn battery(&self) -> BatteryStatus {
+        let battery = match self {
+            Source::Proc(fs) => fs.battery(),
+            Source::Fake(f) => f.lock().unwrap().battery(),
+        };
+        BatteryStatus { battery }
+    }
 }
 
 struct Last {
@@ -88,6 +98,11 @@ impl Monitor {
     /// from: for sizes, which need no reading before it.
     pub fn reading(&self) -> Result<Reading, String> {
         self.source.read(self.now(), true)
+    }
+
+    /// The battery now, read apart from the samples.
+    pub fn battery(&self) -> BatteryStatus {
+        self.source.battery()
     }
 
     /// [`Source::read`], and what dbd says of itself (a pretend device has its own).
@@ -185,6 +200,16 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
                         .await;
                 }
             }
+            Incoming::Request { id, method, stream, .. } if method == method::BATTERY => {
+                if stream {
+                    let task =
+                        tokio::spawn(follow_battery(bus.clone(), monitor.clone(), id, followers.clone()));
+                    followers.lock().expect("followers").insert(id, task.abort_handle());
+                } else {
+                    let now = serde_json::to_value(monitor.battery()).expect("serializes");
+                    let _ = bus.respond(id, Ok(now)).await;
+                }
+            }
             Incoming::Request { id, method, params, stream, .. } => {
                 let (bus, monitor, watchers, wake) =
                     (bus.clone(), monitor.clone(), watchers.clone(), wake.clone());
@@ -253,6 +278,29 @@ async fn follow_activity(
         if changes.changed().await.is_err() {
             break;
         }
+    }
+    followers.lock().expect("followers").remove(&id);
+}
+
+/// Send the battery to streamed request `id`: now, then as it changes, until the
+/// requester goes.
+async fn follow_battery(
+    bus: Client,
+    monitor: Arc<Monitor>,
+    id: u64,
+    followers: Arc<std::sync::Mutex<HashMap<u64, tokio::task::AbortHandle>>>,
+) {
+    let mut changes = battery::Changes::new();
+    let mut told = None;
+    loop {
+        let now = monitor.battery();
+        if told != Some(now) {
+            if bus.stream(id, serde_json::to_value(now).expect("serializes")).await.is_err() {
+                break;
+            }
+            told = Some(now);
+        }
+        changes.next(now.battery.is_some()).await;
     }
     followers.lock().expect("followers").remove(&id);
 }

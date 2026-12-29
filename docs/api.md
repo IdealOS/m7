@@ -820,12 +820,13 @@ it). It reads only while asked: for a `sample`, or while a `watch` is open.
 | --- | --- | --- |
 | `sample` | `{processes?, sort?}` | a sample |
 | `watch` | `{processes?, sort?}`, streamed | a sample now, then one every second |
+| `battery` | none; streamed or not | `{battery?}`: the battery alone, now, then as it changes |
 | `activity` | none; streamed or not | `{activities}`: the background work going on now, then as it changes |
 
 `processes` is how many processes to list (0, the default, lists none; at most
 200), busiest first, largest first with `sort: "memory"`, or most GPU memory first
 with `sort: "gpu"`. A sample is
-`{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, database?, net,
+`{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, database?, battery?, net,
 process_count, processes}`, rates over `interval_secs` since sysmond's previous
 reading:
 
@@ -867,6 +868,13 @@ reading:
   the larger: near 1, requests wait, and `waiting` were when it was asked. `reads` and
   `writes` are requests a second, and the rates the bytes a second the kernel says dbd
   had the disk read and write (absent on a kernel that doesn't count them).
+- `battery`: `{percent, state, plugged_in, secs_left?, watts?, health?, cycles?}`, or
+  absent on a device without one (`/sys/class/power_supply`; a mouse's or a headset's own
+  isn't it). `state` is `charging`, `discharging`, `full`, `not_charging` (plugged in, and
+  held where it is) or `unknown`. `secs_left` is until it's empty, or full when charging,
+  at the present rate, `watts` that rate, and `health` (0 to 1) what it holds when full of
+  what it did when new. Several batteries count as one. What a battery doesn't say is
+  absent.
 - `net`: `{name, rx_rate, tx_rate, rx_total, tx_total}` per interface but
   loopback (`/proc/net/dev`).
 - `processes`: `{pid, name, app?, cpu, memory, threads, gpu_memory?}`. `name` is the
@@ -877,6 +885,12 @@ reading:
   `total` and count in each process that has them, so adding up the processes counts
   them more than once. V3D's `resident` leaves out imported buffers. Absent for a
   process without the GPU open, and where `gpu.memory` is.
+
+**The battery.** Follow `battery` rather than `watch` for the battery alone: sysmond reads
+it when the kernel says a power supply changed, and once a minute as its charge creeps.
+Without a battery it says so once, and reads nothing until one appears. The top bar
+follows it: an icon and the percentage, red from 20% and filled red from 10% unless plugged
+in, and a press opens Activity Monitor, which has the rest. `osctl battery` prints it.
 
 **Background work.** A service doing slow work for apps (an import, a mail sync,
 loading pictures) publishes `{service, id, title, progress?, ended?}` on

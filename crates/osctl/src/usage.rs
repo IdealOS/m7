@@ -126,6 +126,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("audio volume V", "0 to 1"),
     ("audio shuffle on|off", ""),
     ("audio repeat off|all|one", ""),
+    ("battery", "how full the battery is, whether it's charging, the time left and its health"),
     ("bluetooth status", "the adapter and its devices"),
     ("bluetooth watch", "a line for each change"),
     ("bluetooth scan [--seconds N]", "look for devices nearby (10 s)"),

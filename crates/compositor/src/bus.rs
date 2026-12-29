@@ -161,6 +161,7 @@ pub fn connect_with(
                 tokio::spawn(ask_saved_windows(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_battery(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_disk(calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
@@ -1047,6 +1048,33 @@ async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
                 }
                 told = problem;
                 if calls.send(Call::BackupProblem(problem)).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    }
+}
+
+/// Follow the battery for the top bar, from sysmond, which says so only when it changes.
+/// The frame loop hears of it only when the bar would look different: the watts change
+/// all the time. While sysmond isn't there, what it last said stands.
+async fn follow_battery(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::sysmon::{self, BatteryStatus};
+    let mut told = None;
+    loop {
+        if let Ok(mut parts) =
+            bus.request_stream(sysmon::SERVICE, sysmon::method::BATTERY, serde_json::Value::Null).await
+        {
+            while let Some(Ok(part)) = parts.next().await {
+                let Ok(status) = serde_json::from_value::<BatteryStatus>(part) else { continue };
+                let shown = status.battery.as_ref().map(crate::battery::shown);
+                if shown == told {
+                    continue;
+                }
+                told = shown;
+                if calls.send(Call::Battery(shown)).is_err() {
                     return;
                 }
                 wake();

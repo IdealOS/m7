@@ -127,6 +127,15 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .primary:hover { background: var(--accent-hover); border-color: var(--track-hover); }
 .primary:pressed { background: var(--accent-pressed); border-color: var(--track-hover); }
 
+/* The top bar's battery: flat, red when it's low, and filled when it's nearly out. */
+.battery { background: transparent; border-color: transparent; }
+.battery:hover { background: var(--control-hover); border-color: transparent; }
+.battery:pressed { background: var(--control-pressed); border-color: transparent; }
+.battery-low { color: var(--danger); }
+.battery-critical { background: var(--danger); color: var(--accent-text); }
+.battery-critical:hover { background: var(--danger); }
+.battery-critical:pressed { background: var(--danger); }
+
 /* The button that opens and closes a tree's row (the SDK's treeTable) or a
    section (its details): just its chevron. */
 .disclosure { background: transparent; border-color: transparent; color: var(--muted); }

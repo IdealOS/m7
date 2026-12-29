@@ -223,6 +223,11 @@ impl Desktop {
                 shell::set_disk_notice(&mut self.scene, low);
                 self.show_minimized();
             }
+            Call::Battery(shown) => {
+                self.battery = shown;
+                shell::set_battery(&mut self.scene, self.seat.bounds().0, shown);
+                self.show_minimized();
+            }
             Call::Reply { token, result } => self.reply(token, result),
             Call::Blob { hash, app, result } => {
                 self.blob_loaded(hash, app, result);

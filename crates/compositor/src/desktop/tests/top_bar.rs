@@ -136,6 +136,54 @@ fn the_top_bar_says_when_the_disk_is_nearly_full() {
 }
 
 #[test]
+fn the_battery_shows_only_on_a_device_with_one() {
+    let mut d = desk();
+    let battery = |percent, state, plugged_in| {
+        Call::Battery(Some(crate::battery::shown(&protocol::sysmon::Battery {
+            percent,
+            state,
+            plugged_in,
+            secs_left: None,
+            watts: None,
+            health: None,
+            cycles: None,
+        })))
+    };
+    use protocol::sysmon::BatteryState::{Charging, Discharging};
+    let hidden = |d: &Desktop| prop(d, 35, "hidden") == json!(true);
+    d.call(Call::DiskLow(true));
+    d.call(Call::BackupProblem(true));
+    assert!(hidden(&d));
+    let places = |d: &Desktop| [25, 32, 34].map(|id| prop(d, id, "x").as_f64().unwrap());
+    let without = places(&d);
+    d.call(battery(78, Discharging, false));
+    assert!(!hidden(&d));
+    assert_eq!((prop(&d, 35, "label"), prop(&d, 35, "icon")), (json!("78%"), json!("battery-medium")));
+    // What's left of it moves over, once.
+    let with = places(&d);
+    assert!(with.iter().zip(without).all(|(a, b)| b - a == 76.0), "{with:?} {without:?}");
+    d.call(battery(9, Charging, true));
+    assert_eq!((prop(&d, 35, "icon"), prop(&d, 35, "class")), (json!("battery-charging"), json!("battery")));
+    assert_eq!(places(&d), with);
+    // A resize puts the bar back together, with the battery still on it.
+    let w = d.seat.bounds().0;
+    d.set_screen(w + 100.0, 900.0);
+    assert!(!hidden(&d));
+    assert_eq!(places(&d), with.map(|x| x + 100.0));
+    let at = center(&mut d, 35);
+    let out = click(&mut d, at);
+    assert!(
+        out.iter().any(|o| matches!(o, Out::Request { to, params, .. }
+            if to == "session" && params.to_string().contains("org.idealos.monitor"))),
+        "{out:?}"
+    );
+    d.set_screen(w, 900.0);
+    d.call(Call::Battery(None));
+    assert!(hidden(&d));
+    assert_eq!(places(&d), without, "just as it was");
+}
+
+#[test]
 fn clicking_whats_playing_shows_music() {
     let mut d = desk();
     d.call(audio_status("playing", 1.0));

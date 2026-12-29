@@ -30,6 +30,8 @@
 //! it work. `focus` is the window shown active (the last without it; -1 clicks
 //! none, so a menu the steps opened stays open), and
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
+//! `"battery": {"percent": 78, "state": "discharging", "plugged_in": false}` gives the
+//! device a battery (sysmon's, with its other fields if wanted).
 //! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
 //! `"backlight": 70` gives the screen a backlight, at 70%, and a gamma table, as a laptop's.
 //!
@@ -161,6 +163,7 @@ struct SceneFile {
     snow_caps: bool,
     /// The screen's backlight, as a percentage: a laptop's, with a gamma table too.
     backlight: Option<u8>,
+    battery: Option<protocol::sysmon::Battery>,
     /// Where the pointer of another computer in control came in.
     controlled: Option<(f32, f32)>,
     docs: Vec<(Value, PathBuf)>,
@@ -349,6 +352,10 @@ impl SceneFile {
             mail,
             snow_caps: file.get("snow_caps").and_then(Value::as_bool).unwrap_or(false),
             backlight: file.get("backlight").and_then(Value::as_u64).and_then(|v| u8::try_from(v).ok()),
+            battery: file
+                .get("battery")
+                .map(|v| serde_json::from_value(v.clone()).map_err(|e| at(&format!("battery: {e}"))))
+                .transpose()?,
             controlled: file
                 .get("controlled")
                 .map(|v| point(v, "controlled"))
@@ -425,7 +432,7 @@ fn capture(
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (post, letters) = tokio::sync::mpsc::unbounded_channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, mail) = (scene.docs.clone(), scene.mail.clone());
+    let (docs, mail, battery) = (scene.docs.clone(), scene.mail.clone(), scene.battery);
     // The images each app ships with, beside its bundle, as installing stores them.
     let assets: Vec<PathBuf> = scene.windows.iter().map(|w| w.bundle.with_file_name("assets")).collect();
     std::thread::spawn(move || {
@@ -433,7 +440,7 @@ fn capture(
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let started =
-                start_services(&services_socket, &services_dir, &docs, &assets, mail, letters).await;
+                start_services(&services_socket, &services_dir, &docs, &assets, mail, battery, letters).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -779,6 +786,7 @@ async fn start_services(
     docs: &[(Value, PathBuf)],
     assets: &[PathBuf],
     mail: Option<Vec<Letter>>,
+    battery: Option<protocol::sysmon::Battery>,
     mut letters: tokio::sync::mpsc::UnboundedReceiver<Letter>,
 ) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
@@ -799,7 +807,7 @@ async fn start_services(
     let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
     let engine = audiod::Engine::start(&silent);
     tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
-    tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
+    tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?, battery));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
@@ -940,10 +948,10 @@ fn settle(store: &db::Store, id: &str, new: &str, at: i64) -> rusqlite::Result<(
 /// Stand in for sysmond: every `watch` gets a minute of the pretend device's
 /// samples a second apart, at once, and stays open; a `sample` gets the last.
 /// sysmond's own readings follow the clock, so they'd differ from run to run.
-async fn serve_sysmon(bus: Client) {
+async fn serve_sysmon(bus: Client, battery: Option<protocol::sysmon::Battery>) {
     use protocol::sysmon::{SampleParams, method};
     let Some(mut requests) = bus.take_requests() else { return };
-    let mut fake = sysmond::fake::Fake::default();
+    let mut fake = battery.map_or_else(sysmond::fake::Fake::default, sysmond::fake::Fake::with_battery);
     let mut prev = fake.read(0.0, true);
     let samples: Vec<_> = (1..=SAMPLES)
         .map(|i| {
@@ -955,6 +963,11 @@ async fn serve_sysmon(bus: Client) {
         .collect();
     while let Some(incoming) = requests.next().await {
         let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        if method == method::BATTERY && stream {
+            let status = protocol::sysmon::BatteryStatus { battery };
+            let _ = bus.stream(id, serde_json::to_value(status).expect("the battery serializes")).await;
+            continue;
+        }
         let params: SampleParams = serde_json::from_value(params).unwrap_or_default();
         let view = |s| serde_json::to_value(sysmond::reading::view(s, &params)).expect("samples serialize");
         if method == method::WATCH && stream {

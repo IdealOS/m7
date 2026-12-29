@@ -8,11 +8,13 @@
 //! (previous, play or pause, next, and what's playing; see [`crate::media`]), the
 //! frame-time readout, the screen-sharing indicator (shown only while sharing is
 //! on; a press stops it; see [`crate::sharing`]), an entry for each window
-//! minimized on the workspace shown (a press restores it), and a clock.
+//! minimized on the workspace shown (a press restores it), the battery on a device
+//! with one (see [`crate::battery`]), and a clock.
 
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
 
+use crate::battery;
 use crate::demo::{HUD, TOP_BAR};
 use crate::media::{self, Shown};
 use crate::scene::{ROOT, Rect, Scene};
@@ -43,6 +45,9 @@ const BACKUP_W: f32 = 130.0;
 /// The notice that the disk is nearly full; left of the backup notice's place.
 const DISK: NodeId = 34;
 const DISK_W: f32 = 130.0;
+/// The battery, left of the clock. What's left of it moves over, only while it's there.
+const BATTERY: NodeId = 35;
+const BATTERY_W: f32 = 72.0;
 /// The strip along the edge that leads back to the computer in control, and how wide.
 pub(crate) const WAY_BACK: NodeId = 33;
 pub(crate) const WAY_BACK_W: f32 = 4.0;
@@ -70,6 +75,8 @@ pub enum Action {
     Backup,
     /// Open Settings at Storage.
     Storage,
+    /// Show more about the battery.
+    Battery,
     /// Restore this minimized window (a root child).
     Restore(NodeId),
 }
@@ -132,19 +139,19 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
         scene,
         SHARING,
         NodeKind::Button,
-        json!({"x": w - 400.0 - SHARING_W, "y": 3, "w": SHARING_W, "h": 24, "label": "", "size": 12, "class": "primary", "hidden": true}),
+        json!({"y": 3, "w": SHARING_W, "h": 24, "label": "", "size": 12, "class": "primary", "hidden": true}),
     );
     add(
         scene,
         BACKUP,
         NodeKind::Button,
-        json!({"x": w - 404.0 - SHARING_W - BACKUP_W, "y": 3, "w": BACKUP_W, "h": 24, "label": "Check backups", "icon": "circle-alert", "size": 12, "hidden": true}),
+        json!({"y": 3, "w": BACKUP_W, "h": 24, "label": "Check backups", "icon": "circle-alert", "size": 12, "hidden": true}),
     );
     add(
         scene,
         DISK,
         NodeKind::Button,
-        json!({"x": w - 408.0 - SHARING_W - BACKUP_W - DISK_W, "y": 3, "w": DISK_W, "h": 24, "label": "Disk almost full", "icon": "circle-alert", "size": 12, "hidden": true}),
+        json!({"y": 3, "w": DISK_W, "h": 24, "label": "Disk almost full", "icon": "circle-alert", "size": 12, "hidden": true}),
     );
     add(
         scene,
@@ -152,10 +159,52 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
         NodeKind::Text,
         json!({"x": w - 62.0, "y": 7, "w": 54, "h": 18, "text": "", "size": 13, "weight": "bold", "color": "$text", "align": "center"}),
     );
-    if scene.node(HUD).is_some() {
-        scene.apply(SceneOp::Set { id: HUD, props: props(json!({"x": w - 390.0})) });
-    }
+    add(
+        scene,
+        BATTERY,
+        NodeKind::Button,
+        json!({"x": w - 66.0 - BATTERY_W, "y": 3, "w": BATTERY_W, "h": 24, "label": "", "size": 13, "hidden": true}),
+    );
+    place(scene, w);
     set_workspace(scene, workspace);
+}
+
+/// How much of the bar's right end the battery takes.
+fn battery_space(scene: &Scene) -> f32 {
+    if shown(scene, BATTERY) { BATTERY_W + 4.0 } else { 0.0 }
+}
+
+/// Put what's left of the battery in its place, on a bar `w` wide.
+fn place(scene: &mut Scene, w: f32) {
+    let right = w - battery_space(scene);
+    for (id, x) in [
+        (HUD, right - 390.0),
+        (SHARING, right - 400.0 - SHARING_W),
+        (BACKUP, right - 404.0 - SHARING_W - BACKUP_W),
+        (DISK, right - 408.0 - SHARING_W - BACKUP_W - DISK_W),
+    ] {
+        if scene.node(id).is_some() {
+            scene.apply(SceneOp::Set { id, props: props(json!({"x": x})) });
+        }
+    }
+}
+
+/// Show the battery, on a bar `w` wide, or hide it with `None`.
+pub fn set_battery(scene: &mut Scene, w: f32, battery: Option<battery::Shown>) {
+    if scene.node(BATTERY).is_none() {
+        return;
+    }
+    let was = shown(scene, BATTERY);
+    let p = match battery {
+        Some(b) => {
+            json!({"hidden": false, "label": format!("{}%", b.percent), "icon": b.icon, "class": b.class})
+        }
+        None => json!({"hidden": true}),
+    };
+    scene.apply(SceneOp::Set { id: BATTERY, props: props(p) });
+    if was != battery.is_some() {
+        place(scene, w);
+    }
 }
 
 /// Highlight workspace `n`'s button.
@@ -251,7 +300,7 @@ pub fn set_minimized(scene: &mut Scene, w: f32, windows: &[(NodeId, String)]) {
     } else {
         0.0
     };
-    let right = w - 404.0 - SHARING_W - notice;
+    let right = w - battery_space(scene) - 404.0 - SHARING_W - notice;
     for (i, (frame, title)) in windows.iter().take(shown).enumerate() {
         let x = right - (shown - i) as f32 * (MINIMIZED_W + MINIMIZED_GAP);
         add(
@@ -294,6 +343,9 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     }
     if shown(DISK) && hit(DISK) {
         return Some(Action::Storage);
+    }
+    if shown(BATTERY) && hit(BATTERY) {
+        return Some(Action::Battery);
     }
     for id in (0..MAX_MINIMIZED as NodeId).map(|i| FIRST_MINIMIZED + i) {
         if hit(id)

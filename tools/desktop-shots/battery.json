@@ -1,0 +1,5 @@
+{
+  "size": [1600, 1000],
+  "battery": {"percent": 78, "state": "discharging", "plugged_in": false, "secs_left": 14252, "watts": 5.51, "health": 0.828, "cycles": 123},
+  "windows": [{"app": "monitor", "x": 240, "y": 100, "w": 1100, "h": 760}]
+}

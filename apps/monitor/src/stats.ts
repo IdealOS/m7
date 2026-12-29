@@ -1,7 +1,7 @@
 // What Activity Monitor shows, worked out from sysmond's samples: the histories
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
-import type { Activity, Database, Disk, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
+import type { Activity, Battery, Database, Disk, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, daysFrom, timeText } from "../../../sdk/src/date.ts";
@@ -137,6 +137,24 @@ export function processCpu(cores: number): string {
   const p = Math.max(0, cores) * 100;
   if (p === 0) return "0%";
   return p < 10 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
+}
+
+/** What the battery's doing: "Discharging · 3 h 57 min left · 5.5 W · 83% health". */
+export function batteryDetail(b: Battery | null | undefined): string {
+  if (!b) return "";
+  const state = {
+    charging: "Charging",
+    discharging: "Discharging",
+    full: "Full",
+    not_charging: "Plugged in, not charging",
+    unknown: b.plugged_in ? "Plugged in" : "On battery",
+  }[b.state];
+  const parts = [state];
+  if (b.secs_left != null) parts.push(`${uptime(b.secs_left)} ${b.state === "charging" ? "until full" : "left"}`);
+  if (b.watts != null) parts.push(`${b.watts.toFixed(1)} W`);
+  if (b.health != null) parts.push(`${percent(b.health)} health`);
+  if (b.cycles != null) parts.push(countText(b.cycles, "cycle", "cycles"));
+  return parts.join(" · ");
 }
 
 /** How long the device has been up: "45 s", "12 min", "3 h 7 min", "2 d 4 h". */
