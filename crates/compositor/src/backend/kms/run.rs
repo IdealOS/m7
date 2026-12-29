@@ -416,6 +416,32 @@ struct FrameState {
     signals: Signals,
 }
 
+/// What a frame needs once its planes are planned: what's left to draw, what goes
+/// on planes of its own, and what planning cost, for the slow-frame line.
+struct Planned {
+    /// What's shown, less what the planes took.
+    list: DrawList,
+    /// A video on its own plane.
+    video: Option<crate::overlay::Placement>,
+    /// A window on its own plane, and whether it was drawn into the plane's buffer.
+    lifted: Option<(super::window_plane::WindowShow, bool)>,
+    window: Option<super::window_plane::WindowShow>,
+    /// A canvas or a scroll view on its own plane.
+    canvas: Option<super::canvas_plane::CanvasShow>,
+    /// Where the scroll view's plane covers the frame.
+    cover: Option<Rect>,
+    /// The scroll view lifted, to get more of it ready once the frame is queued.
+    scrolling: Option<crate::canvas_plane::Lift>,
+    started: Instant,
+    after_flip: bool,
+    listed: Duration,
+    work_listed: gpu_work::GpuWork,
+    canvas_started: Instant,
+    work_planes: gpu_work::GpuWork,
+    canvas_time: Duration,
+    work_canvas: gpu_work::GpuWork,
+}
+
 impl FrameState {
     /// Give the backlight and the gamma table what the settings ask for. Nothing is
     /// drawn again: the display does both.
@@ -698,21 +724,11 @@ impl FrameState {
         Ok((tint, planes))
     }
 
-    /// Draw what changed and send it to the screen: the frame loop's draw stage.
-    /// It lists what's shown, moves what can go there onto planes of their own (a
-    /// video, the background, a window, a canvas or scroll view), draws the rest
-    /// where it changed, and queues the flip; or only moves the planes, when
-    /// nothing else changed. True if a frame was drawn.
-    fn draw_frame(
-        &mut self,
-        tint: Option<crate::night::Matrix>,
-        planes: bool,
-        sent_ahead: gpu_work::GpuWork,
-        vblank: Option<Instant>,
-        had_waited: bool,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
+    /// List what's shown and move what can go there onto planes of their own (a
+    /// video, the background, a window, a canvas or scroll view): the first half
+    /// of the draw stage. `planes` is whether anything may go on a plane.
+    fn plan_frame(&mut self, planes: bool) -> Planned {
         let (w, h) = self.size;
-        let mut drew = false;
         let started = Instant::now();
         let after_flip = self.display.flip_pending();
         let mut list = self.desktop.draw_list();
@@ -880,6 +896,57 @@ impl FrameState {
             None
         };
         let (canvas_time, work_canvas) = (canvas_started.elapsed(), gpu_work::so_far());
+        Planned {
+            list,
+            video,
+            lifted,
+            window,
+            canvas,
+            cover,
+            scrolling,
+            started,
+            after_flip,
+            listed,
+            work_listed,
+            canvas_started,
+            work_planes,
+            canvas_time,
+            work_canvas,
+        }
+    }
+
+    /// Draw what changed and send it to the screen: the frame loop's draw stage.
+    /// It lists what's shown, moves what can go there onto planes of their own (a
+    /// video, the background, a window, a canvas or scroll view), draws the rest
+    /// where it changed, and queues the flip; or only moves the planes, when
+    /// nothing else changed. True if a frame was drawn.
+    fn draw_frame(
+        &mut self,
+        tint: Option<crate::night::Matrix>,
+        planes: bool,
+        sent_ahead: gpu_work::GpuWork,
+        vblank: Option<Instant>,
+        had_waited: bool,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        let (w, h) = self.size;
+        let mut drew = false;
+        let Planned {
+            list,
+            video,
+            lifted,
+            window,
+            canvas,
+            cover,
+            scrolling,
+            started,
+            after_flip,
+            listed,
+            work_listed,
+            canvas_started,
+            work_planes,
+            canvas_time,
+            work_canvas,
+        } = self.plan_frame(planes);
         // A different frame on the plane, for the readout.
         let new_video = video.is_some() && self.display.video_changes(video.as_ref());
         let screen = (w as f32, h as f32);
