@@ -11,6 +11,7 @@
     "permissions": [
       { "type": "StyleSheet", "access": ["read", "write", "create"] },
       { "type": "App", "access": ["read"] },
+      { "type": "Palette", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": "appearance.theme" } }
     ]
   },

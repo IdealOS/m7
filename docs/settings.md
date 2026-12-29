@@ -64,6 +64,13 @@ The desktop's background, its grain, and whether the Apps menu opens as a pie.
 
 ![Settings' Desktop panel](screenshots/apps/settings-desktop.png)
 
+## Colours
+
+The palettes offered wherever a colour is chosen: Open Color, and any added here by
+pasting their colours, a GIMP palette (`.gpl`) or JSON.
+
+![Settings' Colours panel](screenshots/apps/settings-colours.png)
+
 ## Sound
 
 Where sound plays, the volume, whether headphones take over when they connect, whether

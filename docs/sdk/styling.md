@@ -50,6 +50,13 @@ classes can follow state).
 
   Window and menu shadows come from the system sheet (`.window`,
   `.window:focus` and `.menu-surface`), so an app's sheet can't change them.
+- **Colours**: hex, the named colours, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`,
+  `oklab()`, `oklch()` and `color()` (`display-p3`, `rec2020`...). The screen is sRGB,
+  so a more vivid colour shows as the nearest channels allow, as in Chrome:
+
+  ```css
+  .badge { background: oklch(70% 0.17 55); color: color(display-p3 1 1 1 / 0.9); }
+  ```
 - **Gradients**: `linear-gradient()`, `radial-gradient()` and
   `conic-gradient()` (and their `repeating-` forms), up to sixteen stops,
   colour hints, and `in oklab` or `in oklch` to blend through a colour space

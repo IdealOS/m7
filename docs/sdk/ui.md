@@ -184,6 +184,21 @@ token, `"$accent"`, `"$muted"`, `"$danger"` and the rest of the
 [system variables](styling.md#the-system-variables), which follow the light and dark
 themes. Prefer tokens and style sheet classes to fixed colours.
 
+`colorPicker` offers sliders in RGB, HSL, HWB, Lab, LCH, Oklab and OKLCH, takes any CSS
+colour as text, and has a tab of palettes. Open Color comes with it. To offer the
+palettes installed on the computer too, ask for `{ "type": "Palette", "access": ["read"] }`
+in your permissions:
+
+```ts
+const picker = colorPicker({ palettes: installedPalettes() });
+picker.open("oklch(66.9% 0.158 248)", setColour); // hears "#rrggbb"; format: "css" keeps the form it's picked in
+```
+
+A palette is a `Palette` document: `{"name": "Brand", "colors": [{"color": "#f60", "name":
+"Orange"}], "columns": 8}`. People add them in Settings, under Colours, from a list of CSS
+colours, a GIMP palette or JSON (`parsePalette` reads all three), and
+`osctl db create Palette JSON` does it from a terminal.
+
 ### Text you edit from code
 
 A text widget given a `control` can be told to select and focus:

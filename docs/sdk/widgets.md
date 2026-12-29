@@ -1073,6 +1073,8 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
+| `format` | `"hex" \| "css"` | What `onChange` gets for a colour that isn't a named one: `#rrggbb` ("hex", unless given), or as CSS writes it in the model or palette it was picked in ("css": `oklch(66.5% 0.158 247)`), for a style sheet. |
+| `palettes` | `() => readonly Palette[]` | The palettes to offer, in place of Open Color alone. |
 | `swatches` | `readonly string[]` | Colours to offer as swatches under the sliders. |
 | `title` | `string` | The dialog's title (default "Choose a colour"). |
 | `named` | `{ title: string; colors: () => readonly NamedColor[] }` | Colours to choose by name, in a tab of their own with this title. |

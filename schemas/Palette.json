@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Palette",
+  "title": "Palette",
+  "description": "A set of colours to choose from, which colour pickers offer as swatches. Installing a palette is making one of these.",
+  "type": "object",
+  "required": ["name", "colors"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 200, "examples": ["Open Color"] },
+    "colors": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "required": ["color"],
+        "properties": {
+          "color": { "type": "string", "minLength": 1, "maxLength": 200, "description": "As CSS writes it.", "examples": ["#339af0", "oklch(66.5% 0.158 247)"] },
+          "name": { "type": "string", "maxLength": 200, "examples": ["blue 5"] }
+        }
+      }
+    },
+    "columns": { "type": "integer", "minimum": 1, "maximum": 16, "description": "How many colours to a row, for a palette whose rows mean something: a hue each, say." }
+  }
+}

@@ -2,7 +2,7 @@
 // theme's colours, the fonts installed, and the icons. One of each serves every row. What's
 // chosen applies as it's chosen, and Cancel puts back what the sheet said.
 
-import { button, colorPicker, dialog, hstack, label, memo, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, colorPicker, dialog, hstack, installedPalettes, label, memo, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
 import { isSize, shownColor, withAlpha } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import { iconsFor } from "./icons.ts";
@@ -44,7 +44,7 @@ export function pickers(e: Editing, installed: readonly string[], icons: readonl
       return c ? [{ name, color: c.rgb + c.alpha, value: `var(${name})` }] : [];
     }),
   );
-  const picker = colorPicker({ title: "Choose a colour", named: { title: "Theme", colors } });
+  const picker = colorPicker({ title: "Choose a colour", format: "css", palettes: installedPalettes(), named: { title: "Theme", colors } });
 
   const [fontOpen, setFontOpen] = signal(false);
   const [find, setFind] = signal("");
@@ -136,7 +136,9 @@ export function pickers(e: Editing, installed: readonly string[], icons: readonl
     color: (name, from, f, undo) => {
       const c = shown(from);
       setForName(name);
-      picker.open(c?.rgb ?? "#808080", (v) => f(withAlpha(v, c?.alpha ?? "")), {
+      // As it's written, if that's a colour, so the picker opens in its form.
+      const written = from?.type === "literal" && !from.text.includes(",") ? from.text : c?.rgb;
+      picker.open(written ?? "#808080", (v) => f(withAlpha(v, c?.alpha ?? "")), {
         value: from?.type === "var" ? `var(${from.name})` : undefined,
         onCancel: undo,
       });

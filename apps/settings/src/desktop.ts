@@ -7,12 +7,14 @@
 import {
   button,
   colorPicker,
+  cssToHex,
   db,
   dialog,
   each,
   effect,
   hstack,
   image,
+  installedPalettes,
   label,
   onCleanup,
   rect,
@@ -99,7 +101,8 @@ function choose<T extends string>(
 
 /**
  * A colour: its swatch, which opens the colour picker on it, and its hex text
- * (saved once it's a colour).
+ * (saved once it's a colour). Any other way CSS writes one comes to its hex: a
+ * function once it's closed, the rest (a name, `#f60`) at Enter, as more may follow.
  */
 function colorField(picker: ColorPicker, value: () => string, onChange: (c: string) => void): UiNode {
   return hstack(
@@ -110,8 +113,12 @@ function colorField(picker: ColorPicker, value: () => string, onChange: (c: stri
       value,
       placeholder: "#rrggbb",
       onChange: (s) => {
-        const c = s.trim();
-        if (isColor(c)) onChange(c.toLowerCase());
+        const c = isColor(s.trim()) || s.trim().endsWith(")") ? cssToHex(s) : null;
+        if (c) onChange(c);
+      },
+      onSubmit: (s) => {
+        const c = cssToHex(s);
+        if (c) onChange(c);
       },
     }),
   );
@@ -206,7 +213,7 @@ export function desktopSection(shown: () => boolean): UiNode {
   };
 
   // One colour picker for every colour here, drawn last so it's over the gradient editor too.
-  const picker = colorPicker({ swatches: SWATCHES });
+  const picker = colorPicker({ swatches: SWATCHES, palettes: installedPalettes() });
   // The gradient editor's dialog, and the gradient as it was when it opened, for Cancel.
   const [editing, setEditing] = signal(false);
   let before: GradientValue | null = null;

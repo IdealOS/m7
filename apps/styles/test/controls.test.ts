@@ -153,6 +153,10 @@ test("a picked colour keeps the alpha the value had, unless that hid it", () => 
   assert.equal(withAlpha("#ff0000", "88"), "#ff000088");
   assert.equal(withAlpha("#ff0000", "00"), "#ff0000");
   assert.equal(withAlpha("var(--accent)", "88"), "var(--accent)");
+  assert.equal(withAlpha("oklch(66.5% 0.158 247)", "80"), "oklch(66.5% 0.158 247 / 50.2%)");
+  assert.equal(withAlpha("oklch(66.5% 0.158 247 / 20%)", "80"), "oklch(66.5% 0.158 247 / 20%)", "it has its own");
+  assert.equal(withAlpha("rgb(255, 0, 0)", "80"), "#ff000080", "commas and a slash don't mix");
+  assert.equal(withAlpha("oklch(66.5% 0.158 247)", ""), "oklch(66.5% 0.158 247)");
 });
 
 test("a mistake is shown at the row it's in", () => {

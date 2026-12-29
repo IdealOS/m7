@@ -27,6 +27,8 @@ export { importSvg, svg, type SvgDrawing, type SvgNode, type Unsupported } from 
 export * from "./tree.ts";
 export * from "./color.ts";
 export * from "./colorpicker.ts";
+export { cssToHex, parseCssColor, type Rgba } from "./csscolor.ts";
+export * from "./palettes.ts";
 export * from "./date.ts";
 export * from "./datepicker.ts";
 export * from "./time.ts";

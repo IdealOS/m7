@@ -58,7 +58,7 @@
 //! Parts the compositor draws itself, with no node of their own, are styled as
 //! if they were a rect of a class inside their node: a table's header is
 //! `.table-header` (see `Scene::part_style`). Colours are written as in
-//! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, the named colours,
+//! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, `oklch()`..., the named colours,
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
 //! used when the variable isn't set; variables, which hold colours (but not
@@ -1410,7 +1410,8 @@ impl Parser<'_> {
 }
 
 /// The colours a sheet may write, for messages.
-const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, \
+const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), hwb(), \
+                       lab(), lch(), oklab(), oklch(), color(), a colour name, \
                        transparent, currentcolor or var(--name[, fallback])";
 
 /// A colour as CSS writes it ([`crate::css_color`]), `var(--name)` or
@@ -2786,6 +2787,57 @@ mod tests {
             "a { text-outline: 1px red, 1px red, 1px red, 1px red, 1px red }",
         ] {
             assert!(sheet(&bad.replace("a {", "label {")).is_err(), "{bad}");
+        }
+    }
+
+    /// Every place a sheet takes a colour reads the CSS Color 4 formats, spaces,
+    /// slashes and all, just as it reads the same colour in hex.
+    #[test]
+    fn every_colour_position_takes_the_modern_formats() {
+        let places = [
+            "color: C",
+            "background: C",
+            "background-color: C",
+            "border: 2px solid C",
+            "border-color: C",
+            "border-top: 3px solid C",
+            "outline: 2px solid C",
+            "outline-color: C",
+            "accent-color: C",
+            "caret-color: C",
+            "selection-color: C",
+            "placeholder-color: C",
+            "box-shadow: 0 1px 2px C, inset 0 1px C",
+            "text-shadow: 0 1px 2px C",
+            "text-outline: 1px C",
+            "background: linear-gradient(to right, C 10%, #ffffff)",
+            "background-image: radial-gradient(C, #ffffff 80%)",
+            "border-image: linear-gradient(C, #ffffff) 1",
+            "color: var(--mine)",
+            "color: var(--missing, C)",
+        ];
+        let formats = [
+            "hsl(210 50% 40% / 50%)",
+            "hwb(210 20% 40% / 50%)",
+            "lab(42% -4 -34 / 50%)",
+            "lch(42% 34 263 / 50%)",
+            "oklab(0.5 -0.04 -0.1 / 50%)",
+            "oklch(0.5 0.1 250 / 50%)",
+            "color(display-p3 0.25 0.4 0.58 / 50%)",
+        ];
+        let look = |place: &str, c: &str| {
+            let css = format!(":root {{ --mine: {c} }} button {{ {} }}", place.replace('C', c));
+            let sheet = Sheet::parse(&css).strict().unwrap_or_else(|e| panic!("{css}: {e:?}"));
+            let s = Scope::system(Arc::new(sheet), false);
+            format!("{:?}", style_of(&s, NodeKind::Button, json!({})))
+        };
+        for c in formats {
+            let Rgba([r, g, b, a]) = crate::css_color::parse(c).unwrap();
+            let hex = format!("#{r:02x}{g:02x}{b:02x}{a:02x}");
+            for place in places {
+                assert_eq!(look(place, c), look(place, &hex), "{place} with {c}");
+                assert_ne!(look(place, c), look(place, "#010203"), "{place} shows its colour");
+            }
         }
     }
 

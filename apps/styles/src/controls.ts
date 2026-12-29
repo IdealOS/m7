@@ -2,6 +2,7 @@
 // shows only values it can write back whole; any other (a side's border, a
 // calc(), a mistake) is text to type.
 
+import { cssToHex, parseCssColor } from "../../../sdk/src/csscolor.ts";
 import {
   type Color, type Length, type Lookup, type Outline, parseColor, parseLengths, parseTransitions, parseValue, printLength, rgbaColor,
   type Shadow, type Transition,
@@ -209,10 +210,14 @@ export function shownColor(resolved: string): { rgb: string; alpha: string } | n
   return { rgb: text.slice(0, 7), alpha: text.slice(7) };
 }
 
-/** A colour picked as `#rrggbb` for a value that had `alpha`: it keeps it,
- * unless nothing would show. */
+/** A colour picked for a value that had `alpha`: it keeps it, unless nothing would
+ * show. A variable, or a colour with an alpha of its own, stays as it is. */
 export function withAlpha(picked: string, alpha: string): string {
-  return picked.startsWith("#") && alpha !== "00" ? picked + alpha : picked;
+  const c = parseCssColor(picked);
+  if (!c || c.a !== 1 || alpha === "" || alpha === "00") return picked;
+  // The modern functions take it in their own way; the rest are as good in hex.
+  if (!/^[a-z]+\([^,/]*\)$/i.test(picked)) return cssToHex(picked) + alpha;
+  return `${picked.slice(0, -1).trimEnd()} / ${Number(((parseInt(alpha, 16) / 255) * 100).toFixed(1))}%)`;
 }
 
 /** Whether a value, its variables followed, is one size. */
