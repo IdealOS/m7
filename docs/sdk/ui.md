@@ -294,7 +294,8 @@ new come; `children.forget()` drops them, to load when next opened.
   `onSecondaryClick({ x, y, w, h })` hears it and where it was.
 - **Dialogs**: put a `dialog` last in the window's content and show it with
   `hidden`. It takes all the window's input while shown; `onCancel` hears
-  Escape.
+  Escape. Its top stays where it opened as its content grows or shrinks, unless it
+  would no longer fit.
 
   ```ts
   const [asking, setAsking] = signal(false);

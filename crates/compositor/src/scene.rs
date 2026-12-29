@@ -59,6 +59,8 @@ pub struct Scene {
     /// For each layout root, the nodes the pass that last laid it out placed: what
     /// to forget when it's laid out again, or is a root no longer.
     laid: HashMap<NodeId, Vec<NodeId>>,
+    /// How tall each open dialog was as it opened, which says where its top is.
+    dialog_heights: HashMap<NodeId, f32>,
     /// The nodes the last layout pass placed.
     last_laid: Vec<NodeId>,
     /// Scroll views' content sizes.
@@ -1487,6 +1489,7 @@ impl Scene {
             layout_marks: LayoutMarks { all: true, ..LayoutMarks::default() },
             layout: HashMap::default(),
             laid: HashMap::default(),
+            dialog_heights: HashMap::default(),
             last_laid: Vec::new(),
             content: HashMap::default(),
             html_docs: HashMap::default(),
@@ -2583,6 +2586,14 @@ impl Scene {
             }
         }
         self.layout.extend(rects);
+        self.dialog_heights.retain(|id, _| roots.contains(id));
+        for (id, _) in &laid {
+            if self.nodes.get(id).is_some_and(|n| n.kind == NodeKind::Dialog)
+                && let Some(r) = self.layout.get(id)
+            {
+                self.dialog_heights.entry(*id).or_insert(r.h);
+            }
+        }
         self.content.extend(content);
         self.last_laid = laid.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
         self.laid.extend(laid);
@@ -4568,9 +4579,12 @@ impl Scene {
             (None, None) => own,
         };
         if node.kind == NodeKind::Dialog {
-            // A dialog floats over its parent: centered across, a third of the way down.
+            // A dialog floats over its parent: centered across, a third of the way down
+            // as it opened. Its top stays there as it grows or shrinks, so its buttons
+            // don't move from under the pointer, unless its end would be past the parent's.
+            let opened = self.dialog_heights.get(&id).copied().unwrap_or(local.h);
             local.x = ((parent.w - local.w) / 2.0).max(0.0);
-            local.y = ((parent.h - local.h) / 3.0).max(0.0);
+            local.y = ((parent.h - opened) / 3.0).min(parent.h - local.h).max(0.0);
         }
         local
     }

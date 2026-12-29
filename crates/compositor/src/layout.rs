@@ -2220,6 +2220,38 @@ mod tests {
     }
 
     #[test]
+    fn a_dialogs_top_stays_put_while_its_open() {
+        let mut s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "group", "props": {"w": 500, "h": 700}},
+            {"op": "create", "id": 2, "type": "dialog", "props": {"padding": 0}},
+            {"op": "create", "id": 3, "type": "rect", "props": {"w": 100, "h": 100}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0}
+        ]));
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        let mut set = |id: NodeId, props: Value| {
+            s.apply(op(json!({"op": "set", "id": id, "props": props})));
+            layout.run(&mut s);
+            let r = s.screen_rects().get(&2).map(|(r, _)| (r.y, r.h));
+            r.filter(|_| !hidden(&s, 2))
+        };
+        assert_eq!(set(3, json!({"h": 100})), Some((200.0, 100.0)), "a third of the way down");
+        assert_eq!(set(3, json!({"h": 400})), Some((200.0, 400.0)), "taller, from the same top");
+        assert_eq!(set(3, json!({"h": 40})), Some((200.0, 40.0)), "and shorter");
+        assert_eq!(set(3, json!({"h": 600})), Some((100.0, 600.0)), "up only as far as it must to fit");
+        assert_eq!(set(3, json!({"h": 900})), Some((0.0, 900.0)), "its top always shows");
+        assert_eq!(set(3, json!({"h": 400})), Some((200.0, 400.0)), "and back");
+        assert_eq!(set(1, json!({"h": 1000})), Some((300.0, 400.0)), "it follows its window's size");
+        assert_eq!(set(2, json!({"hidden": true})), None);
+        assert_eq!(
+            set(2, json!({"hidden": false})),
+            Some((200.0, 400.0)),
+            "opened again, it's placed afresh"
+        );
+    }
+
+    #[test]
     fn filling_across_a_stack_stretches_rather_than_grows() {
         // Settings' section buttons: a column of buttons as wide as the column.
         let s = laid_out(json!([
