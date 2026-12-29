@@ -568,6 +568,13 @@ partition only on the disk the root file system is on, so nothing is written to 
 inside the PC, whatever is on it; `make smoke-x86_64` checks that by checksum. There's
 no installer, and `tools/update-pi` is only for the Pi.
 
+Restart in the Apps menu (or `reboot`) comes back to the USB drive even when another
+system, such as Windows, is first in the PC's boot order: `osctl boot again` asks the
+firmware to start the same entry once more (the EFI variable `BootNext`, set from
+`BootCurrent`). It changes nothing lasting, so after Shut Down the PC goes by its own
+order again: use the boot menu, or put USB first in the firmware settings. Firmware may
+ignore the request, and then a restart goes by that order too.
+
 A long image build is best given its own copy of the source in the VM, as every
 checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
 

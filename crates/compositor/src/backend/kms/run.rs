@@ -215,6 +215,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(w as f32, h as f32);
     // Screenshots are read back from the display, where it can (writeback.rs).
     desktop.set_captures(true);
+    desktop.set_restarts(true);
     let monitor = display.edid().as_deref().and_then(crate::monitor::Monitor::parse);
     match &monitor {
         Some(m) => log::info!("kms: {}", m.describe()),

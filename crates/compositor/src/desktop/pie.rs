@@ -251,8 +251,9 @@ impl Desktop {
 /// [`MAX_SLICES`], with the apps in no category in a slice of their own, first.
 fn slices(labels: &[String], values: &[String], subs: &[Items]) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let all = labels.iter().cloned().zip(values.iter().cloned()).zip(subs.iter().cloned());
-    let loose =
-        |value: &str, items: &Items| items.is_empty() && value != SLEEP_ITEM && value != SHUT_DOWN_ITEM;
+    let loose = |value: &str, items: &Items| {
+        items.is_empty() && ![SLEEP_ITEM, RESTART_ITEM, SHUT_DOWN_ITEM].contains(&value)
+    };
     let (mut apps, mut rest): (Vec<_>, Vec<_>) = if labels.len() > MAX_SLICES {
         all.partition(|((_, value), items)| loose(value, items))
     } else {
@@ -285,6 +286,7 @@ fn icon_of(label: &str) -> &'static str {
         "Utilities" => "wrench",
         WIDGETS_MENU => "shapes",
         "Sleep" => "moon",
+        "Restart" => "rotate-cw",
         "Shut Down" => "power",
         _ => "app-window",
     }

@@ -13,6 +13,7 @@
 pub const COMMANDS: &[(&str, &str)] = &[
     ("boot status", "this Pi's root slot and tryboot state"),
     ("boot tryboot", "make the next boot (only) boot tryboot.txt"),
+    ("boot again", "on an EFI PC, make the next boot (only) the entry this one came from"),
     ("bus list", "services and connection count"),
     ("bus health", "how every service is: its build, memory, and whether it is behind"),
     ("bus hello", "this connection's number and identity"),
