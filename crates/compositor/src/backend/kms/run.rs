@@ -1137,6 +1137,117 @@ impl FrameState {
         Ok(drew)
     }
 
+    /// What follows a frame, drawn or not: a snow step or a finished background on
+    /// its plane, screenshots, the cursor a drag held back, screen sharing, and
+    /// the buffers that surfaces have replaced: the frame loop's after-frame stage.
+    fn after_frame(&mut self, drew: bool) -> Result<(), Box<dyn std::error::Error>> {
+        // A snow step on its plane, with nothing else changed: drawn there alone,
+        // no draw list or frame. Should the plane go, the frame draws it again.
+        if !self.dark
+            && !self.desktop.scene.is_dirty()
+            && let Some(bg) = self.plane_snow.as_mut()
+            && let Some(p) = self.desktop.plane_particles()
+            && bg.particles != Some(p)
+        {
+            bg.particles = Some(p);
+            self.display.want_background_plane(self.desktop.background_plane());
+            if !self.display.prepare_background(&mut self.target, Some(bg), 1.0) {
+                self.plane_snow = None;
+                self.desktop.set_background_on_plane(None);
+                self.desktop.scene.mark_dirty();
+            }
+        }
+        // A background the GPU finished drawing since, shown on its own; then
+        // the next snow step, put off until this iteration's commit was made.
+        if !self.dark && !drew {
+            let started = Instant::now();
+            if self.display.show_background(&self.target)? {
+                self.desktop.drew_frame(started, started.elapsed());
+            }
+        }
+        self.display.draw_background(&mut self.target);
+        // Screenshots asked for since, now what they show is on its way to the screen.
+        // Where it can't be read back (or is off), they're drawn offscreen.
+        // (A frame that waits to start isn't yet.)
+        let shots = if self.start_at.is_none() { self.desktop.take_shots() } else { Vec::new() };
+        for shot in shots {
+            let image = if self.dark || self.first {
+                Err("nothing is on screen".into())
+            } else {
+                self.display.capture()
+            };
+            if let Err(e) = &image {
+                log::info!("kms: the screenshot is drawn offscreen: {e}");
+            }
+            self.desktop.finish_shot(shot, image.ok());
+        }
+        // During a drag the cursor waited for this frame, which shows where the
+        // pointer is now (or there was nothing new to draw).
+        if !self.dark && self.start_at.is_none() && self.follow.frame() {
+            self.reader.put(self.desktop.seat.cursor());
+            self.reader
+                .hand_over(self.desktop.seat.cursor(), !self.follow.waits(self.desktop.holding().is_some()));
+        }
+        // Hand the frame just drawn to the video hardware, and send on what it coded.
+        if let Some(s) = &mut self.share
+            && let Err(e) = s.service(self.front, Instant::now())
+        {
+            log::warn!("share: {e}; sharing stopped");
+            self.share = None;
+            self.desktop.share_stopped(e);
+        }
+        // Start or stop sharing as the user asked, and pass viewers to the prompt.
+        if self.scanout.is_some() {
+            sync_share(&mut self.share, &mut self.desktop, &self.display, &self.opts.share);
+        }
+
+        // What getting this frame ready cost on the CPU, drawn or not (input and
+        // ticks lay out too), for the once-a-second phase line.
+        self.timer.record_phases(self.desktop.take_phases());
+
+        // A dma-buf a surface has replaced goes back once the last flip queued is done
+        // (the GPU has then drawn every frame that read it): now, if it is, not after
+        // the next wake, so the service can draw on.
+        let (queued, done) = self.display.flips();
+        self.held.push((queued, self.desktop.take_replaced()));
+        let (free, kept): (Vec<_>, Vec<_>) = self.held.drain(..).partition(|(flip, _)| *flip <= done);
+        self.held = kept;
+        self.desktop.release_frames(free.into_iter().flat_map(|(_, frames)| frames).collect());
+        if let Some(b) = &self.bridge {
+            b.send(self.desktop.take_outs());
+        }
+        Ok(())
+    }
+
+    /// How long the loop may sleep: until a frame that waits is due to start, not
+    /// at all with more to draw, or else until the next thing with a time of its
+    /// own (the readout, an animation, a held key's repeat, a frame to share, a
+    /// background the GPU is drawing).
+    fn until_next(&self) -> Duration {
+        if let Some(at) = self.start_at {
+            // Nor is there anything else to do before then that a wake doesn't bring.
+            at.saturating_duration_since(Instant::now())
+        } else if !self.dark && (self.desktop.scene.is_dirty() || self.opts.continuous) {
+            Duration::ZERO
+        } else {
+            let now = Instant::now();
+            let mut wake = self.next_hud.min(self.desktop.next_wake(now));
+            // A held key's next repeat.
+            if let Some(at) = self.reader.with(|d| d.next_repeat()).flatten() {
+                wake = wake.min(at);
+            }
+            if let Some(at) = self.share.as_ref().and_then(|s| s.next_wake(self.front, now)) {
+                wake = wake.min(at);
+            }
+            // The GPU drawing a background: shown once it's done (a flip pending
+            // wakes this anyway).
+            if self.display.background_drawing() {
+                wake = wake.min(now + BACKGROUND_POLL);
+            }
+            wake.saturating_duration_since(now)
+        }
+    }
+
     /// Draw frames and handle input and calls until a signal says to stop.
     fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         loop {
@@ -1184,108 +1295,11 @@ impl FrameState {
             {
                 drew = self.draw_frame(tint, planes, sent_ahead, vblank, had_waited)?;
             }
-            // A snow step on its plane, with nothing else changed: drawn there alone,
-            // no draw list or frame. Should the plane go, the frame draws it again.
-            if !self.dark
-                && !self.desktop.scene.is_dirty()
-                && let Some(bg) = self.plane_snow.as_mut()
-                && let Some(p) = self.desktop.plane_particles()
-                && bg.particles != Some(p)
-            {
-                bg.particles = Some(p);
-                self.display.want_background_plane(self.desktop.background_plane());
-                if !self.display.prepare_background(&mut self.target, Some(bg), 1.0) {
-                    self.plane_snow = None;
-                    self.desktop.set_background_on_plane(None);
-                    self.desktop.scene.mark_dirty();
-                }
-            }
-            // A background the GPU finished drawing since, shown on its own; then
-            // the next snow step, put off until this iteration's commit was made.
-            if !self.dark && !drew {
-                let started = Instant::now();
-                if self.display.show_background(&self.target)? {
-                    self.desktop.drew_frame(started, started.elapsed());
-                }
-            }
-            self.display.draw_background(&mut self.target);
-            // Screenshots asked for since, now what they show is on its way to the screen.
-            // Where it can't be read back (or is off), they're drawn offscreen.
-            // (A frame that waits to start isn't yet.)
-            let shots = if self.start_at.is_none() { self.desktop.take_shots() } else { Vec::new() };
-            for shot in shots {
-                let image = if self.dark || self.first {
-                    Err("nothing is on screen".into())
-                } else {
-                    self.display.capture()
-                };
-                if let Err(e) = &image {
-                    log::info!("kms: the screenshot is drawn offscreen: {e}");
-                }
-                self.desktop.finish_shot(shot, image.ok());
-            }
-            // During a drag the cursor waited for this frame, which shows where the
-            // pointer is now (or there was nothing new to draw).
-            if !self.dark && self.start_at.is_none() && self.follow.frame() {
-                self.reader.put(self.desktop.seat.cursor());
-                self.reader.hand_over(
-                    self.desktop.seat.cursor(),
-                    !self.follow.waits(self.desktop.holding().is_some()),
-                );
-            }
-            // Hand the frame just drawn to the video hardware, and send on what it coded.
-            if let Some(s) = &mut self.share
-                && let Err(e) = s.service(self.front, Instant::now())
-            {
-                log::warn!("share: {e}; sharing stopped");
-                self.share = None;
-                self.desktop.share_stopped(e);
-            }
-            // Start or stop sharing as the user asked, and pass viewers to the prompt.
-            if self.scanout.is_some() {
-                sync_share(&mut self.share, &mut self.desktop, &self.display, &self.opts.share);
-            }
-
-            // What getting this frame ready cost on the CPU, drawn or not (input and
-            // ticks lay out too), for the once-a-second phase line.
-            self.timer.record_phases(self.desktop.take_phases());
-
-            // A dma-buf a surface has replaced goes back once the last flip queued is done
-            // (the GPU has then drawn every frame that read it): now, if it is, not after
-            // the next wake, so the service can draw on.
-            let (queued, done) = self.display.flips();
-            self.held.push((queued, self.desktop.take_replaced()));
-            let (free, kept): (Vec<_>, Vec<_>) = self.held.drain(..).partition(|(flip, _)| *flip <= done);
-            self.held = kept;
-            self.desktop.release_frames(free.into_iter().flat_map(|(_, frames)| frames).collect());
-            if let Some(b) = &self.bridge {
-                b.send(self.desktop.take_outs());
-            }
+            self.after_frame(drew)?;
 
             // Sleep until input, a page flip, the readout, the video hardware or a frame
             // due to be shared, unless there is more to draw.
-            let timeout = if let Some(at) = self.start_at {
-                // Nor is there anything else to do before then that a wake doesn't bring.
-                at.saturating_duration_since(Instant::now())
-            } else if !self.dark && (self.desktop.scene.is_dirty() || self.opts.continuous) {
-                Duration::ZERO
-            } else {
-                let now = Instant::now();
-                let mut wake = self.next_hud.min(self.desktop.next_wake(now));
-                // A held key's next repeat.
-                if let Some(at) = self.reader.with(|d| d.next_repeat()).flatten() {
-                    wake = wake.min(at);
-                }
-                if let Some(at) = self.share.as_ref().and_then(|s| s.next_wake(self.front, now)) {
-                    wake = wake.min(at);
-                }
-                // The GPU drawing a background: shown once it's done (a flip pending
-                // wakes this anyway).
-                if self.display.background_drawing() {
-                    wake = wake.min(now + BACKGROUND_POLL);
-                }
-                wake.saturating_duration_since(now)
-            };
+            let timeout = self.until_next();
             let flip_fd = self.display.flip_pending().then(|| self.display.fd());
             let share_fds = self.share.as_ref().map(Share::poll_fds).unwrap_or_default();
             // While something is dragged the cursor moves with the frame, so its input can
