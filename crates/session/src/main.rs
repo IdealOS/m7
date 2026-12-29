@@ -1124,6 +1124,10 @@ fn main() {
             say!("{why}, stopping services");
             keeper.stopping(services.iter_mut().any(|s| s.spec.name == COMPOSITOR && s.running()));
             stop_all(&mut services);
+            // Before the log closes, so that it says how this went.
+            if matches!(ending, Some(Ending::Restart)) && started_by_init() {
+                boot_again();
+            }
             if let Some(log) = log {
                 log.finish();
             }
@@ -1133,10 +1137,7 @@ fn main() {
                 // starts again. They return at once, before init respawns session.
                 let command = match ending {
                     Ending::PowerOff => "poweroff",
-                    Ending::Restart => {
-                        boot_again();
-                        "reboot"
-                    }
+                    Ending::Restart => "reboot",
                 };
                 say!("running {command}");
                 if let Err(e) = Command::new(command).status() {
