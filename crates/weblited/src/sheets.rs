@@ -6,10 +6,18 @@
 
 use std::ops::Range;
 
+use simplehtml::url::Base;
+
 /// A stylesheet `<link>` in a page: where the tag is, and its `href`.
 pub struct SheetLink {
     pub at: Range<usize>,
     pub href: String,
+}
+
+/// Where a sheet at `href` in what's at `base` is, as a whole address: `href`
+/// itself when it's one already, which `join` leaves to its caller.
+pub fn whole(base: Option<&Base>, href: &str) -> Option<String> {
+    base?.join(href).or_else(|| Base::parse(href).map(|b| b.url()))
 }
 
 /// `html` with each of `links` replaced by a `<style>` holding its sheet from
@@ -189,13 +197,13 @@ pub fn with_imports(
     if imports.is_empty() {
         return css.to_string();
     }
-    let base = simplehtml::url::Base::parse(url);
+    let base = Base::parse(url);
     let mut out = String::with_capacity(css.len());
     let mut from = 0;
     for import in &imports {
         out.push_str(&css[from..import.at.start]);
         from = import.at.end;
-        let Some(whole) = base.as_ref().and_then(|b| b.join(&import.href)) else { continue };
+        let Some(whole) = self::whole(base.as_ref(), &import.href) else { continue };
         match have.iter().find(|(u, _)| *u == whole) {
             Some((_, Some(sheet))) if depth < MAX_IMPORT_DEPTH && sheet.len() <= *room => {
                 *room -= sheet.len();
