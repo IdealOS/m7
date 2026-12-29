@@ -227,7 +227,8 @@ function parseTransform(s: string): Matrix {
   return m;
 }
 
-type Seg = { to: "M" | "L"; p: Point } | { to: "C"; a: Point; b: Point; p: Point } | { to: "Z" };
+/** A piece of a path: a move, a line, a cubic with its two handles, or a close. */
+export type Seg = { to: "M" | "L"; p: Point } | { to: "C"; a: Point; b: Point; p: Point } | { to: "Z" };
 
 interface Handle {
   kind: "C" | "Q";
@@ -359,11 +360,12 @@ function arc(from: Point, rx: number, ry: number, tilt: number, large: boolean, 
   });
 }
 
-function mapPath(m: Matrix, segs: readonly Seg[]): Seg[] {
+/** `segs` through matrix `m`, `[a, b, c, d, e, f]` as SVG writes one. */
+export function mapPath(m: Matrix, segs: readonly Seg[]): Seg[] {
   return segs.map((s) => (s.to === "Z" ? s : s.to === "C" ? { to: "C", a: map(m, s.a), b: map(m, s.b), p: map(m, s.p) } : { to: s.to, p: map(m, s.p) }));
 }
 
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
@@ -402,7 +404,8 @@ function round(v: number): number {
   return Object.is(r, -0) ? 0 : r;
 }
 
-function pathData(segs: readonly Seg[]): string {
+/** `segs` as path data, to a thousandth. */
+export function pathData(segs: readonly Seg[]): string {
   const p = (q: Point) => `${round(q[0])} ${round(q[1])}`;
   return segs.map((s) => (s.to === "Z" ? "Z" : s.to === "C" ? `C${p(s.a)} ${p(s.b)} ${p(s.p)}` : `${s.to}${p(s.p)}`)).join("");
 }

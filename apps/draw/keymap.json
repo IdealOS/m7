@@ -1,0 +1,19 @@
+{
+  "Space": "draw.pan",
+  "V": "draw.select",
+  "H": "draw.hand",
+  "P": "draw.pen",
+  "B": "draw.pencil",
+  "L": "draw.line",
+  "A": "draw.arrow",
+  "R": "draw.rect",
+  "O": "draw.ellipse",
+  "T": "draw.text",
+  "N": "draw.note",
+  "Backspace": "draw.delete",
+  "Delete": "draw.delete",
+  "Mod+D": "draw.duplicate",
+  "Mod+E": "draw.export-pdf",
+  "Mod+Alt+G": "draw.group",
+  "Mod+Alt+U": "draw.ungroup"
+}

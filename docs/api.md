@@ -2144,7 +2144,11 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   render)` for lists, and
   `layers(list, key, render)`: a group with a child per item, placed by its own
   `x` and `y` and drawn in the list's order, so moving an item later raises its
-  node (keeping its id and any transition under way). Widgets
+  node (keeping its id and any transition under way), and
+  `canvasEach(list, key, render, props)`: the same on a `canvas`, for a drawing
+  (a canvas draws, and finds under the pointer, only those of its own children
+  that are in view, so a group of `layers` in it has to be as big as what it
+  holds). A canvas with a `control` (a `textControl`) can be focused. Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
   `onTrack` (any node: where it's pressed and dragged, as a `TrackEvent`),

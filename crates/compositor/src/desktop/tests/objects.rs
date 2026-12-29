@@ -100,6 +100,16 @@ fn where_a_node_is_found_from_below_is_where_the_scene_draws_it() {
 }
 
 #[test]
+fn an_app_can_put_the_keyboard_on_its_canvas() {
+    let mut d = desk();
+    let (w, c) = drawing(&mut d, json!({}));
+    assert_ne!(d.focus, Some(c));
+    let ops = json!([{"op": "set", "id": 2, "props": {"focus": true}}]);
+    d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
+    assert_eq!(d.focus, Some(c));
+}
+
+#[test]
 fn a_click_selects_by_the_true_shape_and_shift_adds() {
     let mut d = desk();
     let (_, c) = drawing(&mut d, json!({}));

@@ -2343,6 +2343,8 @@ export interface CanvasProps extends Common {
   page?: Prop<readonly [number, number] | null>;
   /** The view moved: scrolled, pinched or Ctrl+scrolled. */
   onView?: (view: CanvasView) => void;
+  /** Focuses it from code: a {@link textControl}, of which it has only `focus`. */
+  control?: Pick<TextControl, "focus">;
 }
 
 /** A pannable, zoomable area with document coordinates of its own, for
@@ -2352,7 +2354,10 @@ export interface CanvasProps extends Common {
  * The compositor does both, so they stay smooth whatever the app is doing.
  * Text in it is drawn from its glyphs' outlines when zoomed, so it stays sharp. */
 export function canvas(props: CanvasProps, ...children: UiNode[]): UiNode {
-  return node("canvas", { ...props }, children);
+  const { control, ...rest } = props;
+  const n = node("canvas", rest, children);
+  if (control instanceof Control) control[ATTACH](win(), n.id);
+  return n;
 }
 
 /** A column with a row for each item, made by `render` and kept by `key`: an
@@ -2390,6 +2395,20 @@ export function layers<T>(
   props: GroupProps = {},
 ): UiNode {
   return keyed(group(props), items, key, render);
+}
+
+/** A canvas with a child for each item, as {@link layers} keeps them: a later
+ * item's node is on top, and each places itself in the document. Use it, not a
+ * group of `layers` in a {@link canvas}, for a drawing of many things: the canvas
+ * draws, and finds under the pointer, only those of its own children that are in
+ * view, so a group in it has to say how far what it holds reaches. */
+export function canvasEach<T>(
+  items: () => T[],
+  key: (item: T) => string,
+  render: (item: () => T) => UiNode,
+  props: CanvasProps = {},
+): UiNode {
+  return keyed(canvas(props), items, key, render);
 }
 
 function keyed<T>(list: UiNode, items: () => T[], key: (item: T) => string, render: (item: () => T) => UiNode): UiNode {

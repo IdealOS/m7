@@ -206,7 +206,11 @@ impl Desktop {
             return self.find_in_page(node, text, at);
         }
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
-        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) && !keyed_list {
+        let canvas = asked == Asked::Focus && self.kind(node) == Some(NodeKind::Canvas);
+        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea))
+            && !keyed_list
+            && !canvas
+        {
             return;
         }
         match asked {
