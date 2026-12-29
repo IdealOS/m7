@@ -292,6 +292,69 @@ fn an_apps_backgrounds_keep_to_its_windows_corners() {
     }
 }
 
+#[test]
+fn an_apps_gradients_and_pictures_keep_to_its_windows_corners() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    let content = d.apps.content_of(w).unwrap();
+    let area = rect(&mut d, content);
+    let (cw, ch) = (area.w, area.h);
+    // A felt over all of it, and over that a page and a video, both to the bottom
+    // right corner.
+    let frame = |id: u64, service: &str| {
+        json!({"op": "create", "id": id, "type": "surface", "props": {"x": 100, "y": 20, "w": cw - 100.0,
+            "h": ch - 20.0, "service": service}})
+    };
+    commit(
+        &mut d,
+        7,
+        w,
+        json!([
+            {"op": "create", "id": 2, "type": "rect", "props": {"w": cw, "h": ch, "color": "#2f7a4f", "gradient": ["#2f7a4f", "#1d5536"]}},
+            frame(3, "web"),
+            frame(4, "video"),
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 1, "child": 4, "index": 2},
+        ]),
+    );
+    for (id, frame) in [(3, "web"), (4, "video")] {
+        let node = global(&d, w, id);
+        d.set(node, json!({"_frame": frame, "_iw": 64, "_ih": 64}));
+    }
+    let drawn = |d: &mut Desktop| {
+        d.relayout();
+        let list = d.scene.draw_list();
+        let felt = list.layers.iter().flat_map(|l| &l.quads).find(|q| {
+            q.gradient.is_some() && (q.rect.w - cw).abs() < 0.1 && q.rect.y + q.rect.h > area.y + ch - 1.0
+        });
+        let image = |blob: &str| {
+            list.layers.iter().flat_map(|l| &l.images).find(|i| i.blob == blob).cloned().expect("drawn")
+        };
+        (felt.cloned().expect("drawn"), image("web"), image("video"))
+    };
+    let (felt, page, video) = drawn(&mut d);
+    assert_eq!((felt.radius, page.radius, video.radius), (0.0, 0.0, 0.0), "as they were by default");
+    edit(&mut d, ":root { --radius: 28px }");
+    let (round, cut, square) = drawn(&mut d);
+    assert_eq!((round.radius, round.square), (27.0, 0b0011), "both bottom corners");
+    assert_eq!((round.rect, &round.gradient), (felt.rect, &felt.gradient), "filling the window, the same");
+    assert_eq!(square, video, "a video stays one a display plane can show");
+    // The page shows where it did, the same part of it at each place, with only
+    // its bottom right corner in sight.
+    assert_eq!(cut.radius, 27.0);
+    assert_eq!(cut.rect.intersect(&cut.clip), page.rect.intersect(&page.clip));
+    assert_eq!((cut.rect.x + cut.rect.w, cut.rect.y + cut.rect.h), (area.x + cw, area.y + ch));
+    assert!(cut.rect.x <= page.rect.x - 27.0 && cut.rect.y <= page.rect.y - 27.0, "{:?}", cut.rect);
+    let at = |i: &crate::scene::ImageItem, x: f32, y: f32| {
+        [i.uv.x + (x - i.rect.x) / i.rect.w * i.uv.w, i.uv.y + (y - i.rect.y) / i.rect.h * i.uv.h]
+    };
+    for (x, y) in [(area.x + 100.0, area.y + 20.0), (area.x + cw, area.y + ch)] {
+        let (a, b) = (at(&cut, x, y), at(&page, x, y));
+        assert!((a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4, "{a:?} {b:?}");
+    }
+}
+
 /// An app that paints all of its window: one opaque rect, far bigger than it.
 fn painted() -> Value {
     json!([
