@@ -4914,6 +4914,15 @@ mod background_tests {
             };
             let most = a.pixels.iter().zip(&b.pixels).map(|(a, b)| a.abs_diff(*b)).max();
             assert!(most <= Some(3), "{:?}: {most:?}", g.shape);
+            // And in a box bigger on every side.
+            let bigger = QuadItem {
+                gradient: Some(g.in_box((bar.w, bar.h), (30.0, 20.0), (170.0, 60.0))),
+                clip: bar,
+                ..quad(Rect { x: -30.0, y: -20.0, w: 170.0, h: 60.0 }, RED)
+            };
+            let Some(b) = draw(&list(vec![bigger]), 120, 27) else { return };
+            let most = a.pixels.iter().zip(&b.pixels).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(most <= Some(3), "bigger, {:?}: {most:?}", g.shape);
         }
     }
 
