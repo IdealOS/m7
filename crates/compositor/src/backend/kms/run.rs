@@ -216,6 +216,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Screenshots are read back from the display, where it can (writeback.rs).
     desktop.set_captures(true);
     desktop.set_restarts(true);
+    if crate::lid::can_sleep(Path::new("/")) {
+        let external = !crate::lid::is_built_in(display.output_name());
+        log::info!(
+            "kms: this machine can sleep; {} screen",
+            if external { "an external" } else { "its own" }
+        );
+        desktop.set_suspends(external);
+        // Closed as it started: no event says so.
+        desktop.lid_moved(crate::lid::closed(Path::new("/")) == Some(true));
+    }
     let monitor = display.edid().as_deref().and_then(crate::monitor::Monitor::parse);
     match &monitor {
         Some(m) => log::info!("kms: {}", m.describe()),
@@ -507,6 +517,12 @@ impl FrameState {
         }
         if arrived {
             self.reader.take(&mut self.inputs)?;
+            if let Some(closed) = self.reader.with(Devices::take_lid).flatten() {
+                let outs = self.desktop.lid_moved(closed);
+                if let Some(b) = &self.bridge {
+                    b.send(outs);
+                }
+            }
             if let Some(connected) = self.reader.with(Devices::take_connected).flatten() {
                 let outs = self.desktop.set_devices(connected);
                 if let Some(b) = &self.bridge {

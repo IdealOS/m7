@@ -1240,6 +1240,7 @@ sandboxed `app-host`.
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
 | `windows` | `{workspace, windows}`: each app window's app, place, size and state, bottom to top | null | the compositor |
 | `saved_windows` | none | the same, as last reported: the windows of the apps session is starting again | the compositor |
+| `suspend` | `{lid_closed}` or none | `{secs}` it slept, once the device is awake again; `unavailable` where it can't sleep, and for 5 s after waking | system |
 | `kept` | none | `{windows}`: what each window the app had before a restart kept (`keep_window`), in the order they opened, null for nothing; once, and empty unless session started the app again after a restart | apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 

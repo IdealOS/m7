@@ -43,6 +43,10 @@
 //! where `tools/hosted-session` started it) only idealos stops. `restart` does the
 //! same, and then restarts the device. Only system services (the compositor's Apps
 //! menu) and tools may ask for either.
+//!
+//! `suspend` puts the whole device to sleep, with everything as it is, and answers once
+//! it's awake again. For the same callers, and only on a device that can (a laptop, not
+//! the Pi); it's refused for a few seconds after waking.
 
 use serde::{Deserialize, Serialize};
 
@@ -68,6 +72,7 @@ pub const SERVICE: &str = "session";
 /// | `saved_windows` | none   | [`WindowLayout`]: the windows of the apps being started again (the compositor only) |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `restart` | none         | null, then everything stops, and the device starts again |
+/// | `suspend` | [`SuspendParams`] or none | [`Suspended`], once the device is awake again |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 /// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
 pub mod method {
@@ -86,6 +91,7 @@ pub mod method {
     pub const KEPT: &str = "kept";
     pub const SHUTDOWN: &str = "shutdown";
     pub const RESTART: &str = "restart";
+    pub const SUSPEND: &str = "suspend";
     pub const TIME_ZONE: &str = "time_zone";
     pub const LANGUAGE: &str = "language";
 }
@@ -102,6 +108,23 @@ pub const MAX_LOG_RECORD_BYTES: usize = 4 * 1024;
 /// How many opened documents wait for an app that isn't listening yet; the
 /// oldest go first.
 pub const MAX_WAITING_OPENS: usize = 16;
+
+/// Parameters of `suspend`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SuspendParams {
+    /// The laptop's lid is closed, so nothing on USB or the network should wake it.
+    #[serde(default)]
+    pub lid_closed: bool,
+}
+
+/// Result of `suspend`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Suspended {
+    /// How long it slept, in seconds.
+    pub secs: u64,
+}
 
 /// Result of `info`: about this device and system.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

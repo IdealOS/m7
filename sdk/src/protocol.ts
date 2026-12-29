@@ -4830,6 +4830,18 @@ export type SurfacePart =
   /** Something in the surface was copied or cut: put `text` on the clipboard. */
   | { part: "clipboard"; text: string };
 
+/** Parameters of `suspend`. */
+export type SuspendParams = {
+  /** The laptop's lid is closed, so nothing on USB or the network should wake it. */
+  lid_closed?: boolean;
+};
+
+/** Result of `suspend`. */
+export type Suspended = {
+  /** How long it slept, in seconds. */
+  secs: number;
+};
+
 /**
  * Params of `sync_import`: records from other devices, each merged as a change
  * set by `origin`.

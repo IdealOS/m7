@@ -489,3 +489,100 @@ fn screen_says_what_the_panel_can_do() {
     assert_eq!(d.gamma(), 1.2);
     assert_eq!(d.tint(), None, "the hardware's to do, not the shader's");
 }
+
+/// The `suspend` requests in `out`: their tokens, and whether the lid was closed.
+fn suspends(out: &[Out]) -> Vec<(u64, bool)> {
+    out.iter()
+        .filter_map(|o| match o {
+            Out::Request { token, to, method, params } if to == "session" && method == "suspend" => {
+                Some((*token, params["lid_closed"] == true))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// What `d` asks of session within `secs` from now, its lid reading as `closed`.
+fn suspends_within(d: &mut Desktop, secs: u64, closed: Option<bool>) -> Vec<(u64, bool)> {
+    let now = Instant::now();
+    for tenth in 0..secs * 10 {
+        d.tick_lid(now + Duration::from_millis(tenth * 100), |_| closed);
+    }
+    suspends(&d.take_outs())
+}
+
+#[test]
+fn sleep_in_the_apps_menu_puts_a_laptop_to_sleep_and_only_the_screen_elsewhere() {
+    for laptop in [false, true] {
+        let mut d = desk();
+        if laptop {
+            d.set_suspends(false);
+        }
+        let out = click(&mut d, (20.0, 15.0));
+        answer_apps(&mut d, &out);
+        let at = super::pie::label(&mut d, MENU, "Sleep");
+        click(&mut d, at);
+        assert!(d.asleep(), "the screen goes dark first");
+        let asked = suspends_within(&mut d, 2, Some(false));
+        assert_eq!(asked.len(), usize::from(laptop), "asked for once");
+        if let [(token, closed)] = asked[..] {
+            assert!(!closed);
+            d.call(Call::Reply { token, result: Ok(json!({"secs": 60})) });
+            assert!(!d.asleep(), "awake again, so is the screen");
+            assert!(suspends_within(&mut d, 60, Some(false)).is_empty());
+        }
+    }
+}
+
+#[test]
+fn closing_the_lid_sleeps_and_opening_it_wakes_the_screen() {
+    let mut d = desk();
+    d.set_suspends(false);
+    d.lid_moved(true);
+    let asked = suspends_within(&mut d, 3, Some(true));
+    let [(token, true)] = asked[..] else { panic!("{asked:?}") };
+    assert!(d.asleep());
+    // The lid opened, which is what woke it.
+    d.lid_moved(false);
+    assert!(!d.asleep());
+    d.call(Call::Reply { token, result: Ok(json!({"secs": 60})) });
+    assert!(!d.asleep());
+    // A stale event says it's closed, but it reads as open.
+    d.lid_moved(true);
+    assert!(suspends_within(&mut d, 60, Some(false)).is_empty());
+    assert!(!d.asleep());
+}
+
+#[test]
+fn a_laptop_that_cant_sleep_doesnt_keep_trying() {
+    let mut d = desk();
+    d.set_suspends(false);
+    d.lid_moved(true);
+    let [(token, _)] = suspends_within(&mut d, 3, Some(true))[..] else { panic!() };
+    let e = BusError { code: "unavailable".into(), message: "cannot sleep".into() };
+    d.call(Call::Reply { token, result: Err(e) });
+    assert!(d.asleep(), "nobody sees the screen");
+    assert!(suspends_within(&mut d, 9, Some(true)).is_empty());
+    assert_eq!(suspends_within(&mut d, 12, Some(true)).len(), 1);
+}
+
+#[test]
+fn a_closed_lid_does_nothing_on_an_external_screen_until_unplugged() {
+    let mut d = desk();
+    d.set_suspends(true);
+    d.lid_moved(true);
+    assert!(suspends_within(&mut d, 60, Some(true)).is_empty());
+    assert!(!d.asleep());
+    let battery = |plugged_in| {
+        Call::Battery(Some(crate::battery::Shown {
+            percent: 50,
+            icon: "battery-medium",
+            class: "battery",
+            plugged_in,
+        }))
+    };
+    d.call(battery(true));
+    assert!(suspends_within(&mut d, 60, Some(true)).is_empty());
+    d.call(battery(false));
+    assert_eq!(suspends_within(&mut d, 3, Some(true)).len(), 1);
+}

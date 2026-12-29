@@ -12283,6 +12283,32 @@
         }
       ]
     },
+    "SuspendParams": {
+      "description": "Parameters of `suspend`.",
+      "properties": {
+        "lid_closed": {
+          "default": false,
+          "description": "The laptop's lid is closed, so nothing on USB or the network should wake it.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Suspended": {
+      "description": "Result of `suspend`.",
+      "properties": {
+        "secs": {
+          "description": "How long it slept, in seconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "secs"
+      ],
+      "type": "object"
+    },
     "SyncImportParams": {
       "description": "Params of `sync_import`: records from other devices, each merged as a change\nset by `origin`.",
       "properties": {

@@ -16,6 +16,8 @@ pub struct Shown {
     pub icon: &'static str,
     /// The button's class, in `system.css`.
     pub class: &'static str,
+    /// Not shown: whether closing the lid may leave the machine awake (see [`crate::lid`]).
+    pub plugged_in: bool,
 }
 
 /// What the bar shows for `b`.
@@ -37,7 +39,7 @@ pub fn shown(b: &Battery) -> Shown {
         _ if draining && low => "battery battery-low",
         _ => "battery",
     };
-    Shown { percent: b.percent, icon, class }
+    Shown { percent: b.percent, icon, class, plugged_in: b.plugged_in }
 }
 
 #[cfg(test)]

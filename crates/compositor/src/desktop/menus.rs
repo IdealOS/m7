@@ -522,7 +522,7 @@ impl Desktop {
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: Some(node) } => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: None } => {}
-            MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep(),
+            MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep_machine(),
             MenuFor::Launcher { .. } if value == RESTART_ITEM => self.ask(Ask::Restart),
             MenuFor::Launcher { .. } if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
             MenuFor::Launcher { .. } if value.starts_with(CATEGORY_ITEM) => {}
