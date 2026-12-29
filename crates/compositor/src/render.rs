@@ -4860,6 +4860,44 @@ mod background_tests {
         assert_eq!(img.pixel(8, 8), [0, 0, 0, 255], "the rounded corner shows the backdrop");
     }
 
+    /// A title bar rounder than half its height is drawn as the top of a taller
+    /// quad: its gradient mustn't move.
+    #[test]
+    fn a_gradient_in_a_taller_box_looks_the_same_over_the_top_of_it() {
+        let bar = Rect { x: 0.0, y: 0.0, w: 120.0, h: 27.0 };
+        let px = |c, at| crate::scene::ColorStop::new(c, Some(crate::scene::StopAt::Px(at)));
+        let stripes = |angle| {
+            let stops = [px(RED, 0.0), px(RED, 9.0), px(GREY, 10.0), px(GREY, 19.0), px(RED, 20.0)];
+            let shape = GradientShape::Linear { angle };
+            Gradient::from_stops(&stops, shape).unwrap().with_repeating(true)
+        };
+        let to = |shape| Gradient::new(&[RED, GREY, NAVY], None, 0.0).unwrap().with_shape(shape);
+        let center = [Length::fraction(0.3), Length::fraction(0.8)];
+        for g in [
+            stripes(45.0),
+            stripes(200.0),
+            to(GradientShape::Linear { angle: 0.0 }),
+            to(GradientShape::Linear { angle: 180.0 }),
+            to(GradientShape::Linear { angle: 90.0 }),
+            to(GradientShape::ToCorner { right: true, bottom: false }),
+            to(GradientShape::Radial { circle: false, center, size: Extent::FarthestCorner }),
+            to(GradientShape::Conic { from: 30.0, center }),
+        ] {
+            let taller = QuadItem {
+                gradient: Some(g.in_taller(bar.w, bar.h, 54.0)),
+                clip: bar,
+                ..quad(Rect { h: 54.0, ..bar }, RED)
+            };
+            let own = QuadItem { gradient: Some(g.clone()), ..quad(bar, RED) };
+            let (Some(a), Some(b)) = (draw(&list(vec![own]), 120, 27), draw(&list(vec![taller]), 120, 27))
+            else {
+                return;
+            };
+            let most = a.pixels.iter().zip(&b.pixels).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(most <= Some(3), "{:?}: {most:?}", g.shape);
+        }
+    }
+
     /// A `fill` rect with a border `width` wide shaded left to right through
     /// `colors` at `at`, filling it as `mode` says.
     fn bordered(

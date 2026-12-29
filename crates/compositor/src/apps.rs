@@ -1787,7 +1787,9 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     let button = |x: f32, icon_size: f32| json!({"x": x, "y": l.button_y, "w": b, "h": b, "size": (b * icon_size / 24.0).round()});
     vec![
         set(win.frame, json!({"w": fw, "h": fh, "title_height": bar})),
-        set(p.bg, json!({"w": fw, "h": fh})),
+        // Its corners no rounder than the title bar is tall: the app's content, under
+        // it, isn't rounded.
+        set(p.bg, json!({"w": fw, "h": fh, "_max_radius": bar})),
         set(p.bar, json!({"w": w, "h": bar - FRAME_BORDER})),
         set(p.line, json!({"y": bar - 1.0, "w": w})),
         set(

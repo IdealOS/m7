@@ -845,6 +845,7 @@ pub fn draw(
                         let [tl, tr, ..] = c.get();
                         Radii::new([tl, tr, [0.0; 2], [0.0; 2]])
                     });
+                    round_top(quad);
                 }
             }
         }
@@ -1667,8 +1668,27 @@ fn edge(style: &Style) -> f32 {
 
 /// A corner radius: the node's `radius` prop (an app's own choice wins), else the
 /// style's `border-radius`, else `default`.
+///
+/// No more than its `_max_radius`, if it has one: a window's frame's, so its
+/// corners don't reach past its title bar.
 pub(crate) fn radius(p: &Props, style: &Style, default: f32) -> f32 {
-    num(p, "radius", style.radius.unwrap_or(default))
+    num(p, "radius", style.radius.unwrap_or(default)).min(num(p, "_max_radius", f32::INFINITY))
+}
+
+/// Let the top corners of `quad`, whose bottom ones are square, be as round as it
+/// is tall. The shader keeps a radius within half a quad's height, so a rounder one
+/// is drawn as the top of a taller quad, clipped to where this one is. Not one with
+/// a border (its bottom edge would go), a shadow or corners of their own.
+fn round_top(quad: &mut QuadItem) {
+    let Rect { w, h, .. } = quad.rect;
+    if quad.radius <= h / 2.0 || quad.border_width > 0.0 || quad.is_shadow() || quad.corners.is_some() {
+        return;
+    }
+    quad.radius = quad.radius.min(h);
+    let taller = quad.radius * 2.0;
+    quad.gradient = quad.gradient.take().map(|g| g.in_taller(w, h, taller));
+    quad.clip = quad.clip.intersect(&quad.rect);
+    quad.rect.h = taller;
 }
 
 /// The quads of `style`'s outer shadows round a box at `rect` with corners of

@@ -212,6 +212,36 @@ fn a_candy_cane_shine_reaches_the_top_at_any_height_and_its_own_height_counts() 
     assert_eq!(height(&d), json!(28.0));
 }
 
+#[test]
+fn a_title_bar_is_rounded_as_its_window_is_at_any_radius() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.call(Call::CandyCaneTitleBars { on: true });
+    let bar = d.apps.title_parts(w).unwrap()[0];
+    let frame = d.apps.frame_of(w).unwrap();
+    // `--radius`, and the window's corners: no rounder than the 28px bar is tall.
+    for (radius, corners) in [(0.0, 0.0), (3.0, 3.0), (12.0, 12.0), (20.0, 20.0), (28.0, 28.0), (60.0, 28.0)]
+    {
+        edit(&mut d, &format!(":root {{ --radius: {radius}px }}"));
+        let (window, bar) = (rect(&mut d, frame), rect(&mut d, bar));
+        let list = d.draw_list();
+        let quads = || list.layers.iter().flat_map(|l| &l.quads);
+        let own = quads().find(|q| q.rect == window && !q.is_shadow()).expect("the window's");
+        assert_eq!(own.radius, corners, "{radius}");
+        // The stripes and the shading: 1px inside the window's border, so 1px less
+        // round, in quads tall enough for the shader to draw that, shown only
+        // where the bar is.
+        let bars: Vec<_> =
+            quads().filter(|q| q.gradient.is_some() && (q.rect.x, q.rect.y) == (bar.x, bar.y)).collect();
+        assert_eq!(bars.len(), 2, "{radius}");
+        for q in bars {
+            assert_eq!(q.radius, (corners - 1.0).max(0.0), "{radius}");
+            assert!(q.radius <= q.rect.h / 2.0, "{radius}: {:?}", q.rect);
+            assert_eq!(q.rect.intersect(&q.clip), bar, "{radius}");
+        }
+    }
+}
+
 /// An app that paints all of its window: one opaque rect, far bigger than it.
 fn painted() -> Value {
     json!([
