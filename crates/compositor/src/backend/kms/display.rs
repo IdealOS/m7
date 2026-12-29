@@ -864,6 +864,50 @@ impl Display {
             .map_err(|e| format!("set DPMS {want}: {e}"))
     }
 
+    /// The CRTC's property `name` and its value now, if it has one.
+    fn crtc_property(&self, name: &str) -> Option<(property::Handle, u64)> {
+        let values = self.card.get_properties(self.output.crtc).ok()?;
+        values
+            .iter()
+            .find(|&(&p, _)| self.card.get_property(p).is_ok_and(|p| p.name().to_bytes() == name.as_bytes()))
+            .map(|(&p, &value)| (p, value))
+    }
+
+    /// How many entries the display's gamma table has: `None` without one (the Pi 4).
+    pub fn gamma_size(&self) -> Option<usize> {
+        self.crtc_property("GAMMA_LUT")?;
+        let (_, size) = self.crtc_property("GAMMA_LUT_SIZE")?;
+        usize::try_from(size).ok().filter(|&s| s >= 2)
+    }
+
+    /// Show everything with `gamma` ([`crate::panel`]), 1 for as it is: the hardware's
+    /// table, which covers the planes and the cursor and costs a frame nothing. Waits
+    /// for a pending flip first.
+    pub fn set_gamma(&mut self, gamma: f32) -> Result<(), String> {
+        let Some(size) = self.gamma_size() else { return Ok(()) };
+        let Some((prop, now)) = self.crtc_property("GAMMA_LUT") else { return Ok(()) };
+        let table = crate::panel::table(gamma, size);
+        if table.is_none() && now == 0 {
+            return Ok(());
+        }
+        self.wait_for_flip()?;
+        // `struct drm_color_lut`: red, green, blue, and a reserved field.
+        let blob = match table {
+            Some(t) => {
+                let entries: Vec<[u16; 4]> = t.into_iter().map(|v| [v, v, v, 0]).collect();
+                let blob = self.card.create_property_blob(entries.as_slice());
+                blob.map_err(|e| format!("make a gamma table: {e}"))?.into()
+            }
+            None => 0,
+        };
+        let set = self.card.set_property(self.output.crtc, prop, blob);
+        if blob != 0 {
+            // The display keeps the one it's using.
+            let _ = self.card.destroy_property_blob(blob);
+        }
+        set.map_err(|e| format!("set the gamma table: {e}"))
+    }
+
     /// Show the back buffer: set the CRTC on the first frame, page-flip after that.
     /// Only one flip may be queued, so this first waits for the previous one.
     /// Returns how long it waited.
@@ -1689,6 +1733,8 @@ fn card_number(path: &str) -> u32 {
 impl Drop for Display {
     fn drop(&mut self) {
         let _ = self.wait_for_flip();
+        // Whatever shows next has the display as it was.
+        let _ = self.set_gamma(1.0);
         if let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
             v.close(&self.card);
         }

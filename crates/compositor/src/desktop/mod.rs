@@ -287,6 +287,16 @@ pub enum Call {
     NightShift {
         setting: crate::night::Setting,
     },
+    /// The `display.brightness` setting changed, and the document that holds it (see
+    /// [`crate::panel`]).
+    Brightness {
+        percent: Option<u8>,
+        doc: Option<String>,
+    },
+    /// The `display.gamma` setting changed.
+    Gamma {
+        gamma: f32,
+    },
     /// The `display.color_correction` setting changed (see [`crate::monitor`]).
     ColorCorrection {
         on: bool,
@@ -1291,6 +1301,8 @@ pub struct Desktop {
     monitor: Option<crate::monitor::Monitor>,
     correction: Option<crate::night::Matrix>,
     color_correction: bool,
+    /// The backlight and the gamma table.
+    panel: crate::panel::Panel,
     /// Text from this many physical px up is drawn from its curves.
     curve_threshold: f32,
     text_weight: f32,
@@ -1484,6 +1496,7 @@ impl Desktop {
             monitor: None,
             correction: None,
             color_correction: false,
+            panel: crate::panel::Panel::new(),
             curve_threshold: crate::curves::THRESHOLD,
             text_weight: crate::curves::DEFAULT_WEIGHT,
             frame_stats: protocol::scene::FrameStats::default(),
@@ -1598,6 +1611,41 @@ impl Desktop {
         self.correction = monitor.as_ref().and_then(crate::monitor::Monitor::correction);
         self.monitor = monitor;
         self.scene.mark_dirty();
+    }
+
+    /// What the backend's display can do: its backlight's level now, where it has one,
+    /// and whether it has a gamma table.
+    pub fn set_panel(&mut self, brightness: Option<u8>, has_gamma: bool) {
+        self.panel.brightness = brightness;
+        self.panel.has_gamma = has_gamma;
+    }
+
+    /// The backlight's level as it should be, where there is one.
+    pub fn brightness(&self) -> Option<u8> {
+        self.panel.brightness
+    }
+
+    /// The gamma to show the picture with, 1 for as it is.
+    pub fn gamma(&self) -> f32 {
+        self.panel.gamma
+    }
+
+    /// A brightness key: a step from where it is, said on screen and kept as the setting.
+    fn step_brightness(&mut self, up: bool) {
+        let Some(now) = self.panel.brightness else {
+            return log::info!("desktop: a brightness key, but the display has no backlight to set");
+        };
+        let percent = crate::panel::stepped(now, up);
+        self.panel.brightness = Some(percent);
+        let (method, params) = match &self.panel.doc {
+            Some(doc) => ("update", json!({"id": doc, "patch": {"value": percent}})),
+            None => {
+                let data = json!({"key": crate::panel::BRIGHTNESS_KEY, "value": percent});
+                ("create", json!({"type": "Setting", "data": data}))
+            }
+        };
+        self.request(None, protocol::db::SERVICE, method, params);
+        self.show_note(&format!("Brightness {percent}%"));
     }
 
     /// Correct colours for the monitor, or not.

@@ -221,6 +221,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         None => log::info!("kms: the monitor doesn't say what its colours are (no EDID)"),
     }
     desktop.set_monitor(monitor);
+    let backlight = crate::panel::Backlight::find(crate::panel::BACKLIGHTS.as_ref());
+    let level = backlight.as_ref().and_then(crate::panel::Backlight::level);
+    let gamma_size = display.gamma_size();
+    log::info!(
+        "kms: backlight {}, gamma table {}",
+        backlight.as_ref().map_or("none".into(), |b| format!("{} at {}%", b.name(), level.unwrap_or(0))),
+        gamma_size.map_or("none".into(), |s| format!("of {s}")),
+    );
+    desktop.set_panel(level, gamma_size.is_some());
     desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
@@ -302,6 +311,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     FrameState {
         opts,
+        backlight,
+        lit: level,
+        gamma: None,
         size: (w, h),
         last_frame,
         woke,
@@ -354,6 +366,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 /// is torn down, and the display goes last but for the signals.
 struct FrameState {
     opts: Options,
+    backlight: Option<crate::panel::Backlight>,
+    /// The backlight's level and the gamma, as last set.
+    lit: Option<u8>,
+    gamma: Option<f32>,
     /// The frame's size in pixels.
     size: (u32, u32),
     last_frame: Option<Instant>,
@@ -400,6 +416,28 @@ struct FrameState {
 }
 
 impl FrameState {
+    /// Give the backlight and the gamma table what the settings ask for. Nothing is
+    /// drawn again: the display does both.
+    fn set_panel(&mut self) {
+        let level = self.desktop.brightness();
+        if level != self.lit {
+            self.lit = level;
+            if let (Some(light), Some(percent)) = (&self.backlight, level)
+                && let Err(e) = light.set(percent)
+            {
+                log::warn!("kms: the backlight stays as it is: {e}");
+            }
+        }
+        // The display takes a table once it's on, which it is from the first frame.
+        let gamma = self.desktop.gamma();
+        if !self.first && !self.dark && self.gamma != Some(gamma) {
+            self.gamma = Some(gamma);
+            if let Err(e) = self.display.set_gamma(gamma) {
+                log::warn!("kms: the gamma stays as it is: {e}");
+            }
+        }
+    }
+
     /// The once-a-second report: the frame-time readout (while nothing else changes,
     /// its redraw is the only one), what the GPU holds, and the log's lines about
     /// the second just gone.
@@ -593,6 +631,7 @@ impl FrameState {
                     log::warn!("kms: {e}; the pointer keeps its colours");
                 }
             }
+            self.set_panel();
             // Planes of their own: not while sharing, which sends the frame's buffer, nor
             // tinted, which the frame's shader does.
             let planes = self.share.is_none() && tint.is_none();

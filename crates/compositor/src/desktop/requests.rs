@@ -160,6 +160,17 @@ impl Desktop {
                 self.night.set(setting);
                 self.scene.mark_dirty();
             }
+            Call::Brightness { percent, doc } => {
+                self.panel.doc = doc;
+                // Without a backlight there's nothing to set; without a setting, it stays.
+                if let (Some(now), Some(percent)) = (&mut self.panel.brightness, percent) {
+                    *now = percent;
+                }
+            }
+            Call::Gamma { gamma } => {
+                log::info!("desktop: gamma {gamma}");
+                self.panel.gamma = gamma;
+            }
             Call::ColorCorrection { on } => {
                 log::info!("desktop: colours {} the monitor", if on { "corrected for" } else { "left as" });
                 self.set_color_correction(on);
@@ -624,6 +635,8 @@ impl Desktop {
                         name: m.title(),
                         correctable: self.correction.is_some(),
                     }),
+                    brightness: self.panel.brightness,
+                    gamma: self.panel.has_gamma,
                 };
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });

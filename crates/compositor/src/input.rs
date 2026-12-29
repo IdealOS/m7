@@ -61,6 +61,8 @@ pub enum MediaKey {
     Previous,
     VolumeUp,
     VolumeDown,
+    BrightnessUp,
+    BrightnessDown,
     Mute,
 }
 
@@ -136,7 +138,7 @@ impl PointerMotion {
     }
 }
 
-/// The media key for an XKB keysym (the `XF86Audio…` ones), if it is one.
+/// The media key for an XKB keysym (the `XF86Audio…` ones, and the screen's brightness), if it is one.
 pub fn media_from_keysym(keysym: u32) -> Option<MediaKey> {
     Some(match keysym {
         0x1008_ff14 => MediaKey::PlayPause, // XF86AudioPlay: what KEY_PLAYPAUSE gives
@@ -147,6 +149,8 @@ pub fn media_from_keysym(keysym: u32) -> Option<MediaKey> {
         0x1008_ff13 => MediaKey::VolumeUp,  // XF86AudioRaiseVolume
         0x1008_ff11 => MediaKey::VolumeDown, // XF86AudioLowerVolume
         0x1008_ff12 => MediaKey::Mute,      // XF86AudioMute
+        0x1008_ff02 => MediaKey::BrightnessUp, // XF86MonBrightnessUp
+        0x1008_ff03 => MediaKey::BrightnessDown, // XF86MonBrightnessDown
         _ => return None,
     })
 }
@@ -664,6 +668,8 @@ mod tests {
         assert_eq!(media_from_keysym(0x1008_ff17), Some(MediaKey::Next));
         assert_eq!(media_from_keysym(0x1008_ff16), Some(MediaKey::Previous));
         assert_eq!(media_from_keysym(0x1008_ff13), Some(MediaKey::VolumeUp));
+        assert_eq!(media_from_keysym(0x1008_ff02), Some(MediaKey::BrightnessUp));
+        assert_eq!(media_from_keysym(0x1008_ff03), Some(MediaKey::BrightnessDown));
         assert_eq!(media_from_keysym(0x1008_ff12), Some(MediaKey::Mute));
         assert_eq!(media_from_keysym('a' as u32), None);
         // Media keys type nothing, so they never reach apps as keys.

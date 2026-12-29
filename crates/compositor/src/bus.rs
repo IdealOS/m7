@@ -626,6 +626,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         crate::background::GRAIN_KEY,
         SLEEP_AFTER_KEY,
         crate::night::KEY,
+        crate::panel::BRIGHTNESS_KEY,
+        crate::panel::GAMMA_KEY,
         CURVE_FROM_KEY,
         TEXT_WEIGHT_KEY,
         FONT_WEIGHT_KEY,
@@ -676,6 +678,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_zone: Option<Option<String>> = None;
         let mut last_place: Option<Option<(f32, f32)>> = None;
         let mut last_night: Option<crate::night::Setting> = None;
+        let mut last_brightness: Option<(Option<u8>, Option<String>)> = None;
+        let mut last_gamma: Option<f32> = None;
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
@@ -796,6 +800,19 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_night != Some(night) {
                 last_night = Some(night);
                 sent.push(Call::NightShift { setting: night });
+            }
+            let doc = latest(crate::panel::BRIGHTNESS_KEY);
+            let percent = crate::panel::brightness_from(doc.and_then(|d| d.data.get("value")));
+            let brightness = (percent, doc.map(|d| d.id.clone()));
+            if last_brightness.as_ref() != Some(&brightness) {
+                last_brightness = Some(brightness.clone());
+                sent.push(Call::Brightness { percent: brightness.0, doc: brightness.1 });
+            }
+            let gamma =
+                crate::panel::gamma_from(latest(crate::panel::GAMMA_KEY).and_then(|d| d.data.get("value")));
+            if last_gamma != Some(gamma) {
+                last_gamma = Some(gamma);
+                sent.push(Call::Gamma { gamma });
             }
             // Only session needs this one.
             let language = name_setting(latest(LANGUAGE_KEY).and_then(|d| d.data.get("value")));

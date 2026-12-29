@@ -128,3 +128,25 @@ export function textWeightOf(value: unknown): number {
 
 /** The weight as the slider shows it: "60%" of the heaviest. */
 export const textWeightLabel = (weight: number): string => `${Math.round((weight / MAX_TEXT_WEIGHT) * 100)}%`;
+
+/** The backlight's level, a percentage; as it is without a document. */
+export const BRIGHTNESS_KEY = "display.brightness";
+/** The dimmest it goes (`panel::DIMMEST`): never off. */
+export const DIMMEST = 5;
+
+/** The backlight's level to show: the setting's, or without one what the screen said. */
+export function brightnessOf(value: unknown, now: number | null | undefined): number {
+  const level = typeof value === "number" && Number.isFinite(value) ? value : (now ?? 100);
+  return Math.round(Math.min(100, Math.max(DIMMEST, level)));
+}
+
+/** The power the picture's values are raised to by the display; 1, as it is, without a document. */
+export const GAMMA_KEY = "display.gamma";
+/** The gammas offered (`panel::GAMMAS`). */
+export const GAMMAS = { min: 0.6, max: 1.6, step: 0.05 } as const;
+
+/** The gamma the setting's value means, as the compositor reads it. */
+export function gammaOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+  return Math.min(GAMMAS.max, Math.max(GAMMAS.min, value));
+}

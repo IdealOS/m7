@@ -4413,8 +4413,15 @@ export type ScreenInfo = {
   workspaces: number;
   /** The workspace showing now, from 1. */
   workspace: number;
+  /**
+   * The display's backlight, as a percentage, where it has one for the
+   * `display.brightness` setting to change.
+   */
+  brightness?: number | null;
   /** How the compositor drew over the last whole second. */
   frames?: FrameStats;
+  /** The display has a gamma table for the `display.gamma` setting to change. */
+  gamma?: boolean;
   /** The monitor, where the compositor drives it itself and it says what it is. */
   monitor?: MonitorInfo | null;
   /** Screen pixels per logical pixel: 2 on a Retina display. */

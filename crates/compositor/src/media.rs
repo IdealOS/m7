@@ -93,6 +93,8 @@ pub fn request_for_key(
         MediaKey::Previous => (method::PREVIOUS, json!({})),
         MediaKey::VolumeUp => return volume(step(status?.volume.into(), 1.0)),
         MediaKey::VolumeDown => return volume(step(status?.volume.into(), -1.0)),
+        // The screen's, not audiod's ([`crate::panel`]).
+        MediaKey::BrightnessUp | MediaKey::BrightnessDown => return None,
         MediaKey::Mute => {
             // audiod's volume is an f32: back to two places, as a person would set it.
             let now = (f64::from(status?.volume) * 100.0).round() / 100.0;

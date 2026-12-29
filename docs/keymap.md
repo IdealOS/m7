@@ -373,4 +373,6 @@ The compositor's. A keyboard's media keys aren't chords, and need no binding.
 | `media-previous` | Previous Track | – |
 | `volume-up` | Volume Up | – |
 | `volume-down` | Volume Down | – |
+| `brightness-up` | Brighter Screen | – |
+| `brightness-down` | Dimmer Screen | – |
 | `volume-mute` | Mute | – |
