@@ -328,7 +328,8 @@ new come; `children.forget()` drops them, to load when next opened.
 - **Animation**: `transition: { x: 200, color: [150, "ease-in-out"] }` makes
   the compositor move those props to new values over that many milliseconds
   instead of jumping. `layers(items, key, render)` is `each` in a `group`, so
-  reordering items raises their nodes without rebuilding them.
+  reordering items raises their nodes without rebuilding them;
+  `canvasEach(items, key, render, props)` is the same on a `canvas`.
 
 ## Progress
 

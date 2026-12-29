@@ -1,0 +1,25 @@
+{
+  "name": "@idealos/app-draw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.draw",
+    "name": "Draw",
+    "autostart": false,
+    "permissions": [
+      { "type": "Drawing", "access": ["read", "write", "create"] },
+      { "type": "Document", "access": ["create"] },
+      { "type": "Palette", "access": ["read"] },
+      { "capability": "service:session" }
+    ],
+    "opens": ["Drawing"]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

@@ -21,6 +21,7 @@ import {
   checkbox,
   clipboard,
   db,
+  canvasEach,
   each,
   eachInRow,
   effect,
@@ -748,6 +749,31 @@ test("each keeps rows in step with a list: added, kept, reordered, removed", asy
   setItems([{ id: "b", t: "B3" }, { id: "c", t: "C" }]);
   await tick();
   assert.deepEqual(ops(), [{ op: "set", id: bId, props: { text: "B3" } }]);
+});
+
+test("canvasEach puts each item on the canvas itself, in order, and a control focuses it", async () => {
+  const host = fresh();
+  const [items, setItems] = signal(["a", "b"]);
+  const control = textControl();
+  const opened = openWindow({ title: "Board" }, () =>
+    canvasEach(items, (i) => i, (item) => label({ text: item }), { control, edit: true }),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 360, height: 240 });
+  await opened;
+  await tick();
+  const ops = () => host.commits().flat();
+  const board = ops().find((op) => op.op === "create" && op.type === "canvas") as { id: number };
+  const on = () => ops().flatMap((op) => (op.op === "insert" && op.parent === board.id ? [op.index] : []));
+  assert.deepEqual(on(), [0, 1]);
+  assert.ok(!ops().some((op) => op.op === "set" && op.id === board.id && "control" in op.props));
+
+  host.requests.length = 0;
+  setItems(["b", "a"]);
+  control.focus();
+  await tick();
+  assert.deepEqual(on(), [0, 1], "raised by moving, not made again");
+  assert.ok(!ops().some((op) => op.op === "create"));
+  assert.deepEqual(ops().filter((op) => op.op === "set" && op.id === board.id), [{ op: "set", id: board.id, props: { focus: true } }]);
 });
 
 test("widgets hand their values to handlers, and the window follows resizes", async () => {
