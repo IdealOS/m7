@@ -550,6 +550,41 @@ impl FrameState {
         Ok(())
     }
 
+    /// Answer the calls that came over the bus since the last look, for a few
+    /// milliseconds, and take up what they changed (settings for the devices,
+    /// the pointer's place): the frame loop's calls stage.
+    fn handle_calls(&mut self) {
+        let mut sink = [0u8; 256];
+        while matches!(self.woken.read(&mut sink), Ok(n) if n > 0) {}
+        if let Some(b) = &self.bridge {
+            let cursor = self.desktop.seat.cursor();
+            // For a few milliseconds only, and then the rest after input and the
+            // frame have had their turn: `drain` wakes this loop again (#1430).
+            b.drain(crate::bus::CALL_BUDGET, |call| {
+                let took = Instant::now();
+                b.send(self.desktop.call(call));
+                slow("a call", took);
+            });
+            self.reader.with(|d| {
+                d.set_caps_lock_control(self.desktop.caps_lock_control());
+                let (delay, rate) = self.desktop.key_repeat();
+                d.set_key_repeat(delay, rate);
+                d.set_pointer_motion(self.desktop.pointer_motion());
+                d.set_pads(self.desktop.pads());
+            });
+            // Another computer in control moved the pointer, or a tool did (--inject):
+            // shown and measured as input read here is.
+            let moved = self.desktop.seat.cursor() != cursor;
+            if moved {
+                self.input_at = Instant::now();
+            }
+            let holding = self.desktop.holding().is_some();
+            self.follow.input(moved, holding);
+            self.reader.hand_over(self.desktop.seat.cursor(), !self.follow.waits(holding));
+            follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
+        }
+    }
+
     /// Draw frames and handle input and calls until a signal says to stop.
     fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let (w, h) = self.size;
@@ -1194,35 +1229,7 @@ impl FrameState {
                 self.read_input(ready.input)?;
             }
             if ready.wake {
-                let mut sink = [0u8; 256];
-                while matches!(self.woken.read(&mut sink), Ok(n) if n > 0) {}
-                if let Some(b) = &self.bridge {
-                    let cursor = self.desktop.seat.cursor();
-                    // For a few milliseconds only, and then the rest after input and the
-                    // frame have had their turn: `drain` wakes this loop again (#1430).
-                    b.drain(crate::bus::CALL_BUDGET, |call| {
-                        let took = Instant::now();
-                        b.send(self.desktop.call(call));
-                        slow("a call", took);
-                    });
-                    self.reader.with(|d| {
-                        d.set_caps_lock_control(self.desktop.caps_lock_control());
-                        let (delay, rate) = self.desktop.key_repeat();
-                        d.set_key_repeat(delay, rate);
-                        d.set_pointer_motion(self.desktop.pointer_motion());
-                        d.set_pads(self.desktop.pads());
-                    });
-                    // Another computer in control moved the pointer, or a tool did (--inject):
-                    // shown and measured as input read here is.
-                    let moved = self.desktop.seat.cursor() != cursor;
-                    if moved {
-                        self.input_at = Instant::now();
-                    }
-                    let holding = self.desktop.holding().is_some();
-                    self.follow.input(moved, holding);
-                    self.reader.hand_over(self.desktop.seat.cursor(), !self.follow.waits(holding));
-                    follow_drag(measured(&self.desktop), &mut self.drag, self.display.refresh_hz());
-                }
+                self.handle_calls();
             }
             // Input changes it, and so do calls, which move the pointer too.
             let shape = self.desktop.cursor_shape();
