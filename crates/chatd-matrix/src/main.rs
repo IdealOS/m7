@@ -1,6 +1,9 @@
 //! `chatd-matrix [--socket PATH] [--state DIR] [--html-worker PROGRAM]`: run the `chat-matrix`
 //! service for Matrix accounts (see the crate's docs).
 
+// As in lib.rs: the limit is each crate's own, and the image's Rust applies it here too.
+#![recursion_limit = "256"]
+
 use bus_client::args::{Args, Spec};
 use bus_client::{paths, service};
 use chatd_matrix::Config;
