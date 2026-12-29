@@ -1,0 +1,178 @@
+#!/bin/sh
+# shellcheck disable=SC2016,SC2034 # remote commands expand on the PC; menu reads kernel_a and _b
+# Update a PC started from a USB drive (tools/flash-usb) to a newer image without
+# erasing the drive, so /data (the database, accounts, Wi-Fi, settings) is kept.
+#
+# The drive has two root slots, a and b. The PC runs from one; this writes the image's
+# root file system to the other, puts its kernel beside the old one on the boot
+# partition (bzImage-a or bzImage-b), and writes GRUB's menu: the new version first,
+# and "IdealOS (previous version)", the slot running now, whose files are untouched.
+# Then restart the PC. If the new version doesn't come up, turn the PC off, start it
+# from the drive again and pick the previous one in the menu, which waits 10 s; then
+# --restore makes that the usual one again.
+#
+# It takes a restore point first (osctl db take-restore-point), and moves the dev
+# overlay (/data/dev-overlay, programs pushed to /opt/idealos) and /data/session.conf
+# aside to /data/*.before-SLOT, as they'd hide the new version's own programs and
+# services. --restore puts them back. Nothing else on /data is touched, and nothing on
+# any disk but the one the PC is running from.
+#
+# Needs an image from tools/build-image x86_64 (or --images DIR, a copy of
+# image/output/x86_64) that takes the same dev key.
+#
+# Usage: tools/update-pc HOST [PORT] [--images DIR]
+#        tools/update-pc HOST [PORT] --status
+#        tools/update-pc HOST [PORT] --restore
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE="usage: tools/update-pc HOST [PORT] [--images DIR] | --status | --restore"
+HOST="${1:?$USAGE}"
+shift
+PORT=22
+case "${1:-}" in [0-9]*) PORT="$1" && shift ;; esac
+IMAGES="$REPO/image/output/x86_64"
+MODE=update
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--images) IMAGES="${2:?--images needs a directory}" && shift 2 ;;
+	--status) MODE=status && shift ;;
+	--restore) MODE=restore && shift ;;
+	*) echo "$USAGE" && exit 2 ;;
+	esac
+done
+. "$REPO/tools/_device.sh"
+BOOT=/run/idealos-boot
+# The partitions' UUIDs in image/board/x86_64/genimage.cfg end in their slot's letter.
+UUID=1dea105a-0000-4000-8000-00000000000
+OSCTL='o=/opt/idealos/bin/osctl; [ -x $o ] || o=/usr/bin/osctl;'
+# Mount the boot partition writable (it isn't mounted while running).
+mount_boot='b=$(/usr/libexec/idealos/boot-disk boot) && mkdir -p '$BOOT' && { grep -q " '$BOOT' " /proc/mounts || mount -t vfat -o rw,noatime $b '$BOOT'; }'
+
+running=$(remote 'tr " " "\n" </proc/cmdline | sed -n "s/^root=PARTUUID='$UUID'\([ab]\)$/\1/p"' </dev/null)
+case "$running" in
+a) other=b ;;
+b) other=a ;;
+*) echo "$HOST doesn't run from slot a or b of a PC image: nothing done."; exit 1 ;;
+esac
+
+# menu FIRST SECOND: GRUB's menu starting slot FIRST, with SECOND as the previous
+# version. $kernel_a and $kernel_b are the slots' kernels.
+menu() {
+	first_kernel=$(eval echo "\$kernel_$1") second_kernel=$(eval echo "\$kernel_$2")
+	cat <<MENU
+# Written by tools/update-pc: slot $1 is the version to start, slot $2 the one before it.
+set default=0
+set timeout=10
+set first="root=PARTUUID=$UUID$1 rootfstype=ext4 rootwait ro"
+set previous="root=PARTUUID=$UUID$2 rootfstype=ext4 rootwait ro"
+
+menuentry "IdealOS" {
+	linux /$first_kernel \$first console=tty1 loglevel=4
+}
+menuentry "IdealOS (previous version)" {
+	linux /$second_kernel \$previous console=tty1 loglevel=4
+}
+menuentry "IdealOS (safe graphics)" {
+	linux /$first_kernel \$first console=tty1 loglevel=4 nomodeset
+}
+menuentry "Text console" {
+	linux /$first_kernel \$first console=ttyS0,115200 console=tty1 ignore_loglevel idealos.shell
+}
+menuentry "Firmware settings" {
+	fwsetup
+}
+MENU
+}
+# The kernel a slot starts now: its own, or the one the drive was flashed with.
+kernel_of() {
+	remote "set -e; $mount_boot; cd $BOOT; if [ -f bzImage-$1 ]; then echo bzImage-$1; else echo bzImage; fi" </dev/null
+}
+# Put stdin in place as the menu, whole or not at all, and leave the partition unmounted.
+write_menu() {
+	remote "set -e; $mount_boot; cd $BOOT/EFI/BOOT; cat >grub.new; [ -s grub.new ]
+		cp grub.cfg grub.old; sync; mv grub.new grub.cfg; sync; cd /; umount $BOOT"
+}
+
+if [ "$MODE" = status ]; then
+	echo "$HOST runs slot $running: $(remote '. /etc/os-release; echo "$PRETTY_NAME"; uname -r' </dev/null | tr '\n' ' ')"
+	remote "$mount_boot"' && cd '$BOOT' && ls -l bzImage*; grep -E "^menuentry|linux " EFI/BOOT/grub.cfg; df -k . | tail -1;
+		ls -d /data/dev-overlay.before-* /data/session.conf.before-* 2>/dev/null | sed "s/^/set aside: /"; cd /; umount '$BOOT'' </dev/null
+	exit 0
+fi
+
+if [ "$MODE" = restore ]; then
+	kernel_a=$(kernel_of a) kernel_b=$(kernel_of b)
+	remote "set -e
+		if [ -e /data/dev-overlay.before-$other ]; then
+			[ ! -e /data/dev-overlay ] || mv /data/dev-overlay /data/dev-overlay.discarded-\$(date +%s)
+			mv /data/dev-overlay.before-$other /data/dev-overlay
+			echo 'Put back the dev overlay.'
+		fi
+		if [ -e /data/session.conf.before-$other ]; then
+			mv /data/session.conf.before-$other /data/session.conf
+			echo 'Put back session.conf.'
+		fi" </dev/null
+	menu "$running" "$other" | write_menu
+	echo "Slot $running, running now, is the one that starts from here on. Restart to use what was put back."
+	exit 0
+fi
+
+for f in rootfs.ext4 bzImage; do
+	[ -s "$IMAGES/$f" ] || { echo "No $IMAGES/$f: build with tools/build-image x86_64, or name a directory with --images."; exit 1; }
+done
+# The new system must let this key in, or nothing can reach it once it's up.
+pub="$(cut -d' ' -f2 "$KEY.pub" 2>/dev/null || ssh-keygen -y -f "$KEY" | cut -d' ' -f2)"
+if ! LC_ALL=C grep -q -a -F "$pub" "$IMAGES/rootfs.ext4"; then
+	echo "The image's root file system doesn't hold $KEY.pub: the PC would refuse SSH."
+	exit 1
+fi
+
+# The other slot, on the disk the PC runs from and by its own UUID: never by name, as a
+# PC has other disks.
+target=$(remote '
+	d=$(/usr/libexec/idealos/boot-disk data) || exit 1
+	disk=$(dirname "$(readlink -f /sys/class/block/$(basename "$d"))")
+	for p in "$disk"/*/partition; do
+		dev=/dev/$(basename "$(dirname "$p")")
+		[ "$(blkid -p -o value -s PART_ENTRY_UUID "$dev" 2>/dev/null)" = '$UUID$other' ] || continue
+		grep -q "^$dev " /proc/mounts && { echo "$dev is mounted" >&2; exit 1; }
+		echo "$dev $(($(cat /sys/class/block/$(basename "$dev")/size) * 512))"
+	done' </dev/null) || { echo "Can't find slot $other on the PC's drive: nothing done."; exit 1; }
+DEV=${target% *}
+room=${target#* }
+size=$(wc -c <"$IMAGES/rootfs.ext4" | tr -d ' ')
+[ -n "$DEV" ] || { echo "No slot $other on the PC's drive: nothing done."; exit 1; }
+[ "$size" -le "$room" ] || { echo "The new root file system ($size bytes) doesn't fit slot $other ($room bytes)."; exit 1; }
+kernel_kb=$((($(wc -c <"$IMAGES/bzImage") + 1023) / 1024))
+free=$(remote "set -e; $mount_boot; cd $BOOT; old=\$(du -k bzImage-$other 2>/dev/null | cut -f1); echo \$((\$(df -k . | tail -1 | awk '{print \$4}') + \${old:-0}))" </dev/null)
+[ "$free" -gt $((kernel_kb + 1024)) ] || { echo "The boot partition has room for $free KB, and the kernel takes $kernel_kb."; exit 1; }
+
+echo "Running slot $running; writing slot $other ($DEV)."
+want=$(shasum -a 256 <"$IMAGES/rootfs.ext4" | cut -d' ' -f1)
+# If the slot is still in the menu, a half-written one must not be started: the menu
+# only names it as the previous version, never first.
+if [ "$(remote "head -c $size $DEV | sha256sum | cut -d' ' -f1" </dev/null)" = "$want" ]; then
+	echo "Slot $other already holds this root file system."
+else
+	echo "Sending the root file system ($((size / 1048576)) MB, compressed on the way)..."
+	# Read back from the drive, not from memory: a worn-out one can lose writes.
+	got=$(gzip -1 -c "$IMAGES/rootfs.ext4" | remote "set -e; gunzip -c | dd of=$DEV bs=1M conv=fsync 2>/dev/null
+		echo 3 >/proc/sys/vm/drop_caches; head -c $size $DEV | sha256sum | cut -d' ' -f1")
+	[ "$got" = "$want" ] || { echo "Slot $other doesn't read back as the image. The PC still starts slot $running."; exit 1; }
+	echo "Written and checked."
+fi
+kernel_sum=$(shasum -a 256 <"$IMAGES/bzImage" | cut -d' ' -f1)
+got=$(remote "set -e; $mount_boot; cd $BOOT; cat >bzImage-$other; sync; echo 3 >/proc/sys/vm/drop_caches; sha256sum <bzImage-$other | cut -d' ' -f1" <"$IMAGES/bzImage")
+[ "$got" = "$kernel_sum" ] || { echo "The kernel doesn't read back as the image's. The PC still starts slot $running."; exit 1; }
+
+remote "$OSCTL"' $o db take-restore-point' </dev/null >/dev/null 2>&1 || echo "No restore point could be taken. Going on."
+remote "set -e
+	for f in dev-overlay session.conf; do
+		[ -e /data/\$f ] || continue
+		[ ! -e /data/\$f.before-$other ] || mv /data/\$f.before-$other /data/\$f.discarded-\$(date +%s)
+		mv /data/\$f /data/\$f.before-$other
+		echo \"Set aside /data/\$f as \$f.before-$other.\"
+	done" </dev/null
+kernel_a=$(kernel_of a) kernel_b=$(kernel_of b)
+menu "$other" "$running" | write_menu
+echo "Ready: restart the PC to start the new version. The old one is \"IdealOS (previous version)\" in the menu."

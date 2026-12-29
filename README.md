@@ -566,7 +566,15 @@ console" (kernel messages, then a shell) for when the desktop doesn't come up.
 The system runs from the USB drive. At boot, `boot-disk` finds `/data` and the boot
 partition only on the disk the root file system is on, so nothing is written to the disk
 inside the PC, whatever is on it; `make smoke-x86_64` checks that by checksum. There's
-no installer, and `tools/update-pi` is only for the Pi.
+no installer.
+
+To move a PC to a newer image without erasing its drive, build the image and run
+`tools/update-pc HOST` (`tools/update-pi` is only for the Pi). It writes the new version
+to the root slot that isn't running, leaves `/data` alone, and puts "IdealOS (previous
+version)" in GRUB's menu. Restart to use it. If it doesn't come up, turn the PC off,
+start from the drive again, pick the previous version, and make it the usual one again
+with `tools/update-pc HOST --restore`. The image must hold the same dev key as the one on
+the drive. `node tools/x86-update-smoke.ts --old OLD.img` tries all of that in QEMU.
 
 Restart in the Apps menu (or `reboot`) comes back to the USB drive even when another
 system, such as Windows, is first in the PC's boot order: `osctl boot again` asks the
