@@ -1387,6 +1387,93 @@ button {
     padding: 11px 12px;
   }
 
+  /* A note covers its list, as a to-do does, in what the keyboard leaves of the screen. */
+  .notes-side {
+    flex: 1;
+    border-right: 0;
+  }
+  .notes-header {
+    padding: 0 20px 6px;
+  }
+  .notes-header h1 {
+    font-size: 30px;
+  }
+  .notes-search {
+    margin: 8px 20px;
+    min-height: 44px;
+  }
+  .notes-header .icon-button,
+  .notes-search .icon-button,
+  .note-header .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .tag-filter {
+    margin: 0 20px 6px;
+  }
+  .notes-list {
+    padding: 4px 12px;
+  }
+  .note-about {
+    font-size: 15px;
+  }
+  .note {
+    position: fixed;
+    inset: 0;
+    bottom: auto;
+    height: var(--visible-height, 100dvh);
+    padding-top: env(safe-area-inset-top);
+    background: var(--page);
+  }
+  /* The buttons go beside Back, and the title below has the whole width. */
+  .note .back-button {
+    position: relative;
+    z-index: 1;
+  }
+  .note-header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: -44px;
+    padding: 0 12px 6px 20px;
+  }
+  .note-header .note-title {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .note-title .title-input {
+    font-size: 24px;
+  }
+  .note-tags {
+    padding: 0 20px 6px;
+  }
+  .tag {
+    min-height: 32px;
+    padding-left: 12px;
+    border-radius: 16px;
+    font-size: 15px;
+  }
+  .tag button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  /* Safari zooms in on smaller text than 16px here too. */
+  .tag-entry input {
+    min-height: 32px;
+    font-size: 16px;
+  }
+  .note-body .cm-scroller {
+    font-size: 17px;
+  }
+  .note-body .code {
+    font-size: 16px;
+  }
+  .note-body .cm-content {
+    padding: 8px 20px calc(28px + env(safe-area-inset-bottom));
+  }
+  .note-none {
+    display: none;
+  }
+
   /* The join form fills what the keyboard leaves of the screen, and scrolls. */
   .modal {
     bottom: auto;
@@ -1409,6 +1496,17 @@ button {
   .dialog-buttons button {
     min-height: 44px;
     padding: 5px 20px;
+  }
+  /* A question is only as big as it needs to be. */
+  .modal:has([role="alertdialog"]) {
+    place-items: center;
+    background: none;
+  }
+  .dialog[role="alertdialog"] {
+    width: 90vw;
+    height: auto;
+    border-radius: 12px;
+    padding: 20px;
   }
 }
 .conversations {

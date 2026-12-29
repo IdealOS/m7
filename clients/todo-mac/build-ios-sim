@@ -1,0 +1,15 @@
+#!/bin/sh
+# Builds a debug app for the iOS simulators this Mac has. `tauri ios build` refuses to
+# unless one is of the same version as Xcode's SDK. Prints where the app is.
+set -eu
+cd "$(dirname "$0")"
+npm run build
+lib="$PWD/src-tauri/gen/apple/Externals/arm64/debug"
+out="$PWD/src-tauri/target/ios-sim"
+(cd src-tauri && cargo build --lib --target aarch64-apple-ios-sim --features tauri/custom-protocol)
+mkdir -p "$lib" src-tauri/gen/apple/assets
+cp src-tauri/target/aarch64-apple-ios-sim/debug/libtodo_mac.a "$lib/libapp.a"
+xcodebuild -project src-tauri/gen/apple/idealos-todo.xcodeproj -scheme idealos-todo_iOS \
+  -configuration debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+  -derivedDataPath "$out" -quiet ARCHS=arm64 RUST_IS_BUILT=1 CODE_SIGN_IDENTITY=- build
+ls -d "$out"/Build/Products/debug-iphonesimulator/*.app

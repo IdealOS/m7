@@ -95,8 +95,10 @@ npm packages are pinned to 2.12 to match.
 
 ## On an iPhone (an experiment)
 
-The iPhone build has to-dos only (`TYPES` in `src-tauri/src/core.rs`), and keeps the
-name IdealOS To-Do (`tauri.ios.conf.json`), until notes have been tried on the Mac.
+The iPhone build has to-dos and notes (`TYPES` in `src-tauri/src/core.rs`), but not the
+library or sending files yet (#1310). Lending the mouse and keyboard, and reading Messages,
+stay on the Mac. It syncs through the backup server like the Mac's, so it works away from
+home too.
 
 The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
 `tauri ios init` (change `project.yml`, not the `.xcodeproj` it generates). It
@@ -104,12 +106,16 @@ needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
 (`aarch64-apple-ios` for a real iPhone).
 
 A window under 640 pixels wide, narrower than the Mac's can be, gets the phone's
-layout: one screen at a time, the lists, a list, or a to-do. `npm run dev` shows it
+layout: one screen at a time, the lists, a list or the notes, or a to-do or note. `npm run dev` shows it
 in a narrow browser window.
 
 ```sh
 npm run tauri ios build -- --debug --target aarch64-sim   # an app for the simulator
 ```
+
+Tauri wants a simulator of the same version as Xcode's iOS SDK, and otherwise stops with
+"Xcode Simulator SDK … is not installed". `./build-ios-sim` builds without it, for the
+simulators you have.
 
 To try it without a real vault, run a throwaway one. It prints what the join form
 asks for, shows the pretend device's to-dos and notes, and makes a to-do of each line

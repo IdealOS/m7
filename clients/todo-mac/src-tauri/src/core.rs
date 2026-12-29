@@ -42,9 +42,9 @@ pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
     SENT_FILE,
 ];
-/// The iPhone has to-dos only, until the rest has been tried on the Mac.
+/// The iPhone has to-dos and notes. The library isn't laid out for it yet.
 #[cfg(target_os = "ios")]
-pub const TYPES: &[&str] = &TODO_TYPES;
+pub const TYPES: &[&str] = &["Todo", "Project", "Area", NOTE];
 /// Whether this build has the library: its documents sync, and where their files are.
 pub const HAS_LIBRARY: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.

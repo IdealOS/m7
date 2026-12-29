@@ -1,4 +1,4 @@
-import { ChevronDown, Search, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Search, SquarePen, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
@@ -40,6 +40,8 @@ interface Props extends NotesState {
   setFormat: NoteStore["setFormat"];
   remove(id: string): Promise<void>;
   clearError(): void;
+  /** On a phone, where a note covers the list: goes back from the list to the lists. */
+  onLists?: () => void;
   /** What goes along the bottom. */
   children: ReactNode;
 }
@@ -67,15 +69,22 @@ export function Notes(p: Props) {
     setMade(id);
     p.onSelect(id);
   };
+  // On a phone the note covers all this.
+  const covered = p.onLists !== undefined && note !== undefined;
   return (
     <main className="main">
+      {p.onLists && (
+        <Button className="back-button" onPress={p.onLists} isDisabled={covered}>
+          <ChevronLeft size={22} aria-hidden /> Lists
+        </Button>
+      )}
       {p.error && (
         <p className="error" role="alert">
           {p.error} <Button onPress={p.clearError}>Dismiss</Button>
         </p>
       )}
       <div className="notes">
-        <section className="notes-side" aria-label="All notes">
+        <section className="notes-side" aria-label="All notes" inert={covered}>
           <header className="notes-header">
             <h1>Notes</h1>
             <Button className="icon-button" aria-label="New note" onPress={() => void create()}>
@@ -134,6 +143,7 @@ export function Notes(p: Props) {
                 onRemove={(remove) => void p.tag(note.id, { remove })}
               />
             }
+            onBack={p.onLists && (() => p.onSelect(null))}
             onDelete={() => {
               p.onSelect(null);
               void p.remove(note.id);
@@ -217,13 +227,20 @@ interface EditorProps extends FormatProps {
   isNew: boolean;
   /** The note's tags, to change. */
   tags: ReactNode;
+  /** On a phone, goes back to the list this covers. */
+  onBack?: () => void;
   onDelete(): void;
 }
 
-function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onDelete }: EditorProps) {
+function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onBack, onDelete }: EditorProps) {
   const [titleRef, titleProps] = useNoteText(title);
   return (
     <section className="note" aria-label="Note">
+      {onBack && (
+        <Button className="back-button" onPress={onBack}>
+          <ChevronLeft size={22} aria-hidden /> Notes
+        </Button>
+      )}
       <header className="note-header">
         <TextField
           aria-label="Title"
