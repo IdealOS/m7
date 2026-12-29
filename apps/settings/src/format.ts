@@ -3,7 +3,7 @@
 // this computer's address, and the command another computer watches a shared
 // screen with.
 
-import type { Connection as NetConnection, WifiBand, WifiNetwork } from "@idealos/sdk";
+import type { Connection as NetConnection, SshState, WifiBand, WifiNetwork } from "@idealos/sdk";
 import { numberText } from "../../../sdk/src/count.ts";
 import { dateFormat } from "../../../sdk/src/date.ts";
 
@@ -74,4 +74,17 @@ export function addressLine(c: NetConnection): string {
  */
 export function ffplayCommand(address: string, port: number): string {
   return `ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://${address}:${port}`;
+}
+
+/** The command to sign in to this computer from another one. */
+export function sshCommand(user: string, address: string | null): string {
+  return `ssh ${user}@${address ?? "ADDRESS"}`;
+}
+
+/** What it means that signing in over SSH is on, off or always on. */
+export function sshSummary(state: SshState): string {
+  if (state === "always") return "SSH is always on: this is a development image, for whoever has its key.";
+  if (state === "off") return "Off. Nobody can sign in to this device from another computer.";
+  if (state === "on") return "On, also after a restart. Anyone on your network with the password controls this whole device.";
+  return "";
 }

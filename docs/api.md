@@ -758,6 +758,9 @@ Whisper tiny is about 3x slower than Moonshine tiny on a Pi 4.
 | `forget` | `{ssid}` | null |
 | `set_wifi` | `{enabled}` | null |
 | `set_band` | `{ssid, band}` | null, once on that band |
+| `ssh_status` | none | `{state}`: `off`, `on`, `always` (a dev image) or `unavailable` |
+| `ssh_on` | none | `{user, password}`: on, with a new password |
+| `ssh_off` | none | null; every SSH connection ends |
 
 A network's `bands` are the ones it's heard on (`"2.4"` and `"5"`, in GHz), each
 with its `strength`; `on_band` is the one in use. `set_band` keeps a saved
@@ -765,6 +768,12 @@ network to one band, its `band`, or lets NetworkManager choose (null). If the
 device is on that network it joins again, and if that fails it goes back to how
 it was. Asked for the band it's kept to already, it joins again if it's on the
 other, and by any band if that fails.
+
+The `ssh_*` methods turn signing in to the device over SSH on and off, and need the
+`remote_login` capability too, which only Settings has: whoever signs in is root.
+It's off until it's turned on, then stays on across restarts, before the desktop
+starts. The password is random, made anew by each `ssh_on`, and only its hash is
+kept (`usr/libexec/idealos/ssh-login` in the image).
 
 ## weather
 

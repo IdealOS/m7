@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, momentText, ffplayCommand, hostAddress, strayedFrom } from "../src/format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, momentText, ffplayCommand, hostAddress, sshCommand, sshSummary, strayedFrom } from "../src/format.ts";
 
 test("counts group their thousands", () => {
   assert.equal(count(0, "en-US"), "0");
@@ -67,6 +67,17 @@ test("the ffplay command connects to this computer's port", () => {
     ffplayCommand("192.168.86.51", 5901),
     "ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://192.168.86.51:5901",
   );
+});
+
+test("the SSH command signs in to this computer's address", () => {
+  assert.equal(sshCommand("root", "192.168.86.51"), "ssh root@192.168.86.51");
+  assert.equal(sshCommand("root", null), "ssh root@ADDRESS", "no network yet");
+});
+
+test("SSH says what being on lets others do", () => {
+  assert.match(sshSummary("off"), /^Off\./);
+  assert.match(sshSummary("on"), /after a restart.*controls this whole device/);
+  assert.match(sshSummary("always"), /development image/);
 });
 
 test("a moment is in the device's time zone and the app's language", () => {

@@ -4,22 +4,28 @@
 //! Requests run in their own tasks (joining a network can take seconds). `watch`
 //! streams the status when it starts and whenever it changes: netd checks every
 //! [`POLL`], and at once after anything it was asked to change.
+//!
+//! It also turns signing in over SSH on and off ([`ssh`]), for tools, services and the
+//! apps granted `remote_login` (Settings): `service:net` alone doesn't open the device.
 
 pub mod fake;
 pub mod nm;
+pub mod ssh;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bus_client::service::{parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
-use protocol::bus::code as bus_code;
+use protocol::bus::{Sender, code as bus_code};
 use protocol::net::{
     BandParams, ConnectParams, NetState, NetStatus, NetworksParams, NetworksResult, SsidParams, WifiParams,
     code, method,
 };
-use serde_json::Value;
+use protocol::perm::{self, capability};
+use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
 /// How often `watch` checks for changes nobody asked netd for.
@@ -138,10 +144,75 @@ impl Backend {
     }
 }
 
-/// Serve `backend` on `bus`, which must already have claimed `net`.
-pub async fn serve(bus: Client, backend: Backend) -> Result<(), String> {
+/// The apps granted `remote_login`. Until the grants are known, none are.
+type Granted = Arc<std::sync::Mutex<HashSet<String>>>;
+
+/// Keep `granted` up with permd's table.
+async fn follow_grants(bus: Client, granted: Granted) {
+    let mut sub = match bus.subscribe(perm::GRANTS_TOPIC).await {
+        Ok(sub) => sub,
+        Err(e) => return log::error!("netd: can't follow grants: {e}"),
+    };
+    let mut newest = -1;
+    let mut take = |table: Value| match serde_json::from_value::<perm::GrantsResult>(table) {
+        Ok(table) if table.version < newest => {}
+        Ok(table) => {
+            newest = table.version;
+            let rule = perm::Rule::capability(capability::REMOTE_LOGIN);
+            *granted.lock().unwrap() =
+                table.grants.into_iter().filter(|g| g.rule == rule).map(|g| g.app).collect();
+        }
+        Err(e) => log::warn!("netd: ignored grants that make no sense: {e}"),
+    };
+    match bus.request(perm::SERVICE, perm::method::GRANTS, json!({})).await {
+        Ok(table) => take(table),
+        Err(e) => log::warn!("netd: can't read the grants yet: {e}"),
+    }
+    while let Some(p) = sub.next().await {
+        if p.from == Some(Sender::Service(perm::SERVICE.into())) {
+            take(p.data);
+        }
+    }
+}
+
+/// The `ssh_*` methods.
+async fn call_ssh(
+    ssh: &ssh::Ssh,
+    from: Option<&Sender>,
+    granted: &Granted,
+    method: &str,
+) -> Result<Value, BusError> {
+    if let Some(Sender::App { app, .. }) = from
+        && !granted.lock().unwrap().contains(app)
+    {
+        return Err(BusError {
+            code: bus_code::PERMISSION_DENIED.into(),
+            message: format!("{app} may not turn SSH on or off"),
+        });
+    }
+    match method {
+        method::SSH_ON => {
+            let on = ssh.on().await?;
+            log::info!("netd: SSH turned on");
+            Ok(to_value(on))
+        }
+        method::SSH_OFF => {
+            ssh.off().await?;
+            log::info!("netd: SSH turned off");
+            Ok(Value::Null)
+        }
+        _ => Ok(to_value(ssh.status().await?)),
+    }
+}
+
+/// Serve `backend` and `ssh` on `bus`, which must already have claimed `net`.
+pub async fn serve(bus: Client, backend: Backend, ssh: ssh::Ssh) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let backend = Arc::new(backend);
+    // One at a time: turning it on and off at once would leave it half done.
+    let ssh = Arc::new(Mutex::new(ssh));
+    let granted = Granted::default();
+    let grants_task = tokio::spawn(follow_grants(bus.clone(), granted.clone()));
     let watchers: Arc<Mutex<Vec<u64>>> = Arc::default();
     let changed = Arc::new(Notify::new());
     // Push the status to watchers when it changes.
@@ -187,6 +258,15 @@ pub async fn serve(bus: Client, backend: Backend) -> Result<(), String> {
                 };
                 let _ = bus.respond(id, Err(e)).await;
             }
+            Incoming::Request { id, method, from, .. }
+                if matches!(method.as_str(), method::SSH_STATUS | method::SSH_ON | method::SSH_OFF) =>
+            {
+                let (bus, ssh, granted) = (bus.clone(), ssh.clone(), granted.clone());
+                tokio::spawn(async move {
+                    let answer = call_ssh(&*ssh.lock().await, from.as_ref(), &granted, &method).await;
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, backend, changed) = (bus.clone(), backend.clone(), changed.clone());
                 tokio::spawn(async move {
@@ -202,5 +282,6 @@ pub async fn serve(bus: Client, backend: Backend) -> Result<(), String> {
         }
     }
     watch_task.abort();
+    grants_task.abort();
     Ok(())
 }

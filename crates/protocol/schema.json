@@ -11873,6 +11873,60 @@
       ],
       "type": "object"
     },
+    "SshOnResult": {
+      "description": "Result of `ssh_on`: how to sign in. The password isn't kept anywhere, so this is\nthe only time it can be shown.",
+      "properties": {
+        "password": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "password"
+      ],
+      "type": "object"
+    },
+    "SshState": {
+      "description": "Whether people can sign in to this device over SSH.",
+      "oneOf": [
+        {
+          "enum": [
+            "off"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "on",
+          "description": "On, and on again after a restart.",
+          "type": "string"
+        },
+        {
+          "const": "always",
+          "description": "A development image: on for the developer's key, and can't be turned off.",
+          "type": "string"
+        },
+        {
+          "const": "unavailable",
+          "description": "This system has no SSH server.",
+          "type": "string"
+        }
+      ]
+    },
+    "SshStatus": {
+      "description": "Result of `ssh_status`.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/SshState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
     "SsidParams": {
       "description": "Params of `forget`.",
       "properties": {

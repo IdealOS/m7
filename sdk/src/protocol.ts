@@ -4746,6 +4746,25 @@ export type SpeakResult = {
  */
 export type SpliceParams = { id: string; path: string; at: number; delete?: number; insert?: string };
 
+/**
+ * Result of `ssh_on`: how to sign in. The password isn't kept anywhere, so this is
+ * the only time it can be shown.
+ */
+export type SshOnResult = { user: string; password: string };
+
+/** Whether people can sign in to this device over SSH. */
+export type SshState =
+  | "off"
+  /** On, and on again after a restart. */
+  | "on"
+  /** A development image: on for the developer's key, and can't be turned off. */
+  | "always"
+  /** This system has no SSH server. */
+  | "unavailable";
+
+/** Result of `ssh_status`. */
+export type SshStatus = { state: SshState };
+
 /** Params of `forget`. */
 export type SsidParams = { ssid: string };
 

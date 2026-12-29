@@ -811,7 +811,11 @@ async fn start_services(
     tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?, battery));
     let network = netd::Backend::Fake(Default::default());
-    tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
+    tokio::spawn(netd::serve(
+        claim(protocol::net::SERVICE).await?,
+        network,
+        netd::ssh::Ssh::Fake(Default::default()),
+    ));
     let bluetooth = btd::Backend::Fake(Default::default());
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {

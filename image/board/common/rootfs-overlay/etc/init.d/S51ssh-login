@@ -1,0 +1,5 @@
+#!/bin/sh
+# SSH, if it was turned on in Settings (usr/libexec/idealos/ssh-login).
+case "$1" in
+start | stop) /usr/libexec/idealos/ssh-login "$1" ;;
+esac

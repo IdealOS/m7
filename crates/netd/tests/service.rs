@@ -15,7 +15,7 @@ async fn settings_can_join_wifi_and_hear_the_change() {
     let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
     let svc = bus.system().await;
     svc.claim("net").await.unwrap();
-    tokio::spawn(netd::serve(svc, netd::Backend::Fake(netd::fake::Fake::default())));
+    tokio::spawn(netd::serve(svc, netd::Backend::Fake(netd::fake::Fake::default()), netd::ssh::Ssh::None));
     let settings = bus.app("org.idealos.settings").await;
 
     let status: NetStatus =
@@ -72,4 +72,55 @@ async fn without_network_manager_it_says_so() {
     let b = netd::Backend::None;
     let s = b.status().await.unwrap();
     assert_eq!(s.state, protocol::net::NetState::Unavailable);
+}
+
+#[tokio::test]
+async fn only_an_app_granted_remote_login_turns_ssh_on() {
+    let dir = std::env::temp_dir().join(format!("netd-ssh-bus-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    let perm = bus.system().await;
+    perm.claim("perm").await.unwrap();
+    // Nobody is granted anything yet.
+    let mut asked = perm.take_requests().unwrap();
+    let answering = perm.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = asked.next().await {
+            if let bus_client::Incoming::Request { id, .. } = incoming {
+                answering.respond(id, Ok(json!({"version": 0, "grants": []}))).await.unwrap();
+            }
+        }
+    });
+    let svc = bus.system().await;
+    svc.claim("net").await.unwrap();
+    let ssh = netd::ssh::Ssh::Fake(Default::default());
+    tokio::spawn(netd::serve(svc, netd::Backend::None, ssh));
+    let settings = bus.app("org.idealos.settings").await;
+    let other = bus.app("org.example.wifi").await;
+
+    for method in ["ssh_status", "ssh_on", "ssh_off"] {
+        let e = settings.request("net", method, json!(null)).await.unwrap_err();
+        assert_eq!(e.code(), "permission_denied", "{method}, before it's granted");
+    }
+    let grants = json!({"version": 1, "grants": [
+        {"id": 1, "app": "org.idealos.settings", "capability": "remote_login", "granted": 0, "by": "t"}
+    ]});
+    perm.publish(protocol::perm::GRANTS_TOPIC, grants).await.unwrap();
+    let mut state = None;
+    for _ in 0..50 {
+        if let Ok(v) = settings.request("net", "ssh_status", json!(null)).await {
+            state = Some(v["state"].clone());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(state, Some(json!("off")), "off until it's turned on");
+    let on = settings.request("net", "ssh_on", json!(null)).await.unwrap();
+    assert_eq!(on["user"], "root");
+    assert_eq!(settings.request("net", "ssh_status", json!(null)).await.unwrap()["state"], "on");
+    assert_eq!(other.request("net", "ssh_off", json!(null)).await.unwrap_err().code(), "permission_denied");
+    settings.request("net", "ssh_off", json!(null)).await.unwrap();
+    assert_eq!(settings.request("net", "ssh_status", json!(null)).await.unwrap()["state"], "off");
+    let _ = std::fs::remove_dir_all(&dir);
 }

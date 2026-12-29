@@ -21,6 +21,11 @@ pub const SERVICE: &str = "net";
 /// | `forget`     | [`SsidParams`]     | null |
 /// | `set_wifi`   | [`WifiParams`]     | null |
 /// | `set_band`   | [`BandParams`]     | null, once on that band (or an error, and it's as it was) |
+/// | `ssh_status` | none               | [`SshStatus`] |
+/// | `ssh_on`     | none               | [`SshOnResult`]: on, with a new password |
+/// | `ssh_off`    | none               | null; every SSH connection ends |
+///
+/// The `ssh_*` methods also need the `remote_login` capability.
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -30,6 +35,9 @@ pub mod method {
     pub const FORGET: &str = "forget";
     pub const SET_WIFI: &str = "set_wifi";
     pub const SET_BAND: &str = "set_band";
+    pub const SSH_STATUS: &str = "ssh_status";
+    pub const SSH_ON: &str = "ssh_on";
+    pub const SSH_OFF: &str = "ssh_off";
 }
 
 /// Error codes netd sends, besides the broker's.
@@ -190,4 +198,34 @@ pub struct BandParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WifiParams {
     pub enabled: bool,
+}
+
+/// Whether people can sign in to this device over SSH.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum SshState {
+    Off,
+    /// On, and on again after a restart.
+    On,
+    /// A development image: on for the developer's key, and can't be turned off.
+    Always,
+    /// This system has no SSH server.
+    Unavailable,
+}
+
+/// Result of `ssh_status`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SshStatus {
+    pub state: SshState,
+}
+
+/// Result of `ssh_on`: how to sign in. The password isn't kept anywhere, so this is
+/// the only time it can be shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SshOnResult {
+    pub user: String,
+    pub password: String,
 }

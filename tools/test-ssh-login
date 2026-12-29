@@ -1,0 +1,81 @@
+#!/bin/sh
+# Try "Allow SSH" (usr/libexec/idealos/ssh-login) with a release image's own files, on an
+# ARM Linux machine: in a chroot of the image's root filesystem, turn it on with a
+# password, sign in from outside, start it again as at boot, and turn it off.
+# Needs sudo (it mounts the image), sshpass and an ssh client, and port 22 free or the
+# image's server is not the one that answers: it checks which one did.
+# Usage: tools/test-ssh-login [IMAGE]   (default image/output/rpi4/rootfs.ext4)
+set -eu
+IMG="${1:-$(cd "$(dirname "$0")/.." && pwd)/image/output/rpi4/rootfs.ext4}"
+[ -f "$IMG" ] || { echo "test-ssh-login: no $IMG"; exit 1; }
+command -v sshpass >/dev/null || { echo "test-ssh-login: needs sshpass"; exit 1; }
+PASSWORD=test-pass-word-1234
+work=$(mktemp -d)
+root=$work/root
+mkdir "$root"
+login=/usr/libexec/idealos/ssh-login
+
+inside() { # inside COMMANDS: run them in the image, in a network and mounts of its own
+	# Both at once: `ip netns exec` makes a new mount namespace, which loses $work/mnt.
+	sudo nsenter --net=/run/netns/moxon-test --mount="$work/mnt" chroot "$root" /bin/sh -c "$1"
+}
+cleanup() {
+	inside "$login off" >/dev/null 2>&1 || true
+	sudo umount "$work/mnt" 2>/dev/null || true
+	sudo ip netns del moxon-test 2>/dev/null || true
+	sudo umount "$work" 2>/dev/null || true
+	rmdir "$root" 2>/dev/null || true
+	rm -f "$work/mnt"
+	rmdir "$work" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+# A mount namespace kept by a bind mount, so the image's mounts never touch this
+# machine's, and a network one with only loopback, so its port 22 is its own.
+sudo mount --bind "$work" "$work"
+sudo mount --make-private "$work"
+touch "$work/mnt"
+sudo unshare --mount="$work/mnt" --propagation private sh -c "
+	mount -o ro,loop '$IMG' '$root'
+	mount -t proc proc '$root/proc'
+	mount --rbind /dev '$root/dev'
+	mount -t tmpfs tmpfs '$root/run'
+	mount -t tmpfs tmpfs '$root/tmp'
+	mount -t tmpfs tmpfs '$root/data'
+	mkdir -p '$root/data/etc/dropbear'"
+sudo ip netns add moxon-test
+sudo ip netns exec moxon-test ip link set lo up
+
+sign_in() { # sign_in PASSWORD: the image's version, if it lets us in
+	sudo ip netns exec moxon-test sshpass -p "$1" ssh -o StrictHostKeyChecking=no \
+		-o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o ConnectTimeout=5 \
+		-o NumberOfPasswordPrompts=1 -o LogLevel=ERROR root@127.0.0.1 'sed -n s/^ID=//p /etc/os-release'
+}
+expect() { # expect WHAT WANTED GOT
+	[ "$2" = "$3" ] || { echo "test-ssh-login: $1: expected '$2', got '$3'"; exit 1; }
+	echo "ok: $1"
+}
+
+expect "off in a new image" off "$(inside "$login status")"
+inside "$login start"
+expect "nothing listens while it's off" refused "$(sign_in "$PASSWORD" 2>/dev/null || echo refused)"
+inside "echo $PASSWORD | $login on"
+sleep 1
+expect "on" on "$(inside "$login status")"
+expect "the password signs in" moxon "$(sign_in "$PASSWORD" || echo refused)"
+expect "another password doesn't" refused "$(sign_in wrong 2>/dev/null || echo refused)"
+expect "nor an empty one" refused "$(sign_in "" 2>/dev/null || echo refused)"
+expect "the password itself isn't kept" "" "$(inside "grep -rl $PASSWORD /data /run" || true)"
+inside "$login stop"
+expect "stopped for shutdown" refused "$(sign_in "$PASSWORD" 2>/dev/null || echo refused)"
+inside "$login start"
+sleep 1
+expect "on again at boot" moxon "$(sign_in "$PASSWORD" || echo refused)"
+inside "echo another-pass-word | $login on"
+sleep 1
+expect "a new password replaces the old" refused "$(sign_in "$PASSWORD" 2>/dev/null || echo refused)"
+expect "and signs in" moxon "$(sign_in another-pass-word || echo refused)"
+inside "$login off"
+expect "off" off "$(inside "$login status")"
+expect "nobody gets in once it's off" refused "$(sign_in another-pass-word 2>/dev/null || echo refused)"
+expect "and root has no password again" "" "$(inside "sed -n s/^root://p /etc/shadow | cut -d: -f1")"

@@ -86,6 +86,9 @@ pub mod capability {
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
     pub const SHARE: &str = "share";
+    /// Turning signing in over SSH on and off, with netd's `ssh_*` methods:
+    /// Settings. Whoever has the password it gives controls the whole device.
+    pub const REMOTE_LOGIN: &str = "remote_login";
     /// Seeing and cancelling every app's print jobs: Settings.
     pub const PRINTERS: &str = "printers";
     /// Seeing every app's wakeups (schedd's `list` with `all`): the Activity
@@ -183,6 +186,7 @@ impl Rule {
                     capability::INSPECT_DATA,
                     capability::INSPECT_BUS,
                     capability::SHARE,
+                    capability::REMOTE_LOGIN,
                     capability::PRINTERS,
                     capability::WAKEUPS,
                 ];
@@ -212,6 +216,7 @@ impl Rule {
                 capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
                 capability::INSPECT_BUS => "see the messages every app sends and gets".into(),
                 capability::SHARE => "share your screen with other computers".into(),
+                capability::REMOTE_LOGIN => "let people sign in to this device over SSH".into(),
                 capability::PRINTERS => "see and cancel what every app prints".into(),
                 capability::WAKEUPS => "see when every app has asked to be woken".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {

@@ -1,0 +1,86 @@
+#!/bin/sh
+# Signing in to this device over SSH, as root with a password: off until it's turned on
+# in Settings (Network, under Share screen), which netd does with this script
+# (crates/netd/src/ssh.rs). It stays on across restarts, so it also works when the
+# desktop doesn't start. A dev image always runs an SSH server, for the developer's key,
+# so there's nothing to turn on there.
+#
+# Root has no password in the image, and /etc is read-only. While SSH is on, a copy of
+# /etc/shadow with the password's hash is mounted over it, where dropbear looks. The
+# hash is all that's kept.
+# Usage: ssh-login status      prints off, on or always (a dev image)
+#        ssh-login on          turns it on, with the password read from standard input
+#        ssh-login off         turns it off, and ends every SSH connection
+#        ssh-login start       turns it on again at boot, if it was on (S51ssh-login)
+#        ssh-login stop        stops the server, for shutdown; it's on again at next boot
+set -eu
+DIR=/data/etc/ssh-login
+HASH=$DIR/hash
+SHADOW=/run/idealos/ssh-shadow
+PID=/var/run/dropbear.pid
+
+always() {
+	[ -e /etc/idealos/dev-image ]
+}
+
+stop_server() {
+	# The server, and each connection's own process, which has the same name.
+	killall dropbear 2>/dev/null || true
+	rm -f "$PID"
+	if grep -q ' /etc/shadow ' /proc/mounts; then umount /etc/shadow; fi
+	rm -f "$SHADOW"
+}
+
+start_server() {
+	# Each step says so when it fails: `set -e` is off in here when `on` calls it.
+	hash=$(cat "$HASH") || return 1
+	# shellcheck disable=SC2016 # how a SHA-512 hash begins
+	case "$hash" in
+	'$6$'*) ;;
+	*) echo "ssh-login: $HASH isn't a password's hash" >&2; return 1 ;;
+	esac
+	stop_server
+	mkdir -p /run/idealos || return 1
+	(umask 077 && sed "s|^root:[^:]*:|root:$hash:|" /etc/shadow >"$SHADOW") || return 1
+	mount --bind "$SHADOW" /etc/shadow || return 1
+	# -R makes this device's host keys the first time, in /etc/dropbear (on /data).
+	(umask 077 && /usr/sbin/dropbear -R -P "$PID" >/dev/null)
+}
+
+case "${1:-}" in
+status)
+	if always; then echo always; elif [ -f "$HASH" ]; then echo on; else echo off; fi
+	;;
+on)
+	if always; then echo "ssh-login: a dev image's SSH is always on" >&2; exit 1; fi
+	hash=$(mkpasswd -m sha512)
+	umask 077
+	mkdir -p "$DIR"
+	printf '%s\n' "$hash" >"$HASH.new"
+	mv "$HASH.new" "$HASH"
+	if ! start_server; then
+		stop_server
+		rm -f "$HASH"
+		echo "ssh-login: the SSH server didn't start" >&2
+		exit 1
+	fi
+	;;
+off)
+	if always; then echo "ssh-login: a dev image's SSH is always on" >&2; exit 1; fi
+	rm -f "$HASH"
+	stop_server
+	;;
+start)
+	if ! always && [ -f "$HASH" ]; then
+		start_server
+		echo "ssh-login: SSH is on"
+	fi
+	;;
+stop)
+	always || stop_server
+	;;
+*)
+	echo "usage: ssh-login status|on|off|start|stop" >&2
+	exit 2
+	;;
+esac
