@@ -48,6 +48,8 @@ pub struct Guard {
     reads: u32,
     read_at: Option<Instant>,
     countdown: Option<Instant>,
+    /// The shutdown was asked for, and is going on.
+    leaving: bool,
     warned: bool,
     /// When to read the battery next, not waiting to be told that it changed.
     due: Option<Instant>,
@@ -76,10 +78,10 @@ impl Guard {
         self.slept = (secs / 360).min(100) as u8;
     }
 
-    /// Whether the level is critical and the shutdown being decided, so the machine
+    /// Whether the level is critical and the shutdown being decided or going on, so the machine
     /// shouldn't be put to sleep now.
     pub fn deciding(&self) -> bool {
-        self.countdown.is_some() || self.reads > 0
+        self.countdown.is_some() || self.reads > 0 || self.leaving
     }
 
     /// The battery was read at `now`; `None` if there's none, or it doesn't say.
@@ -127,6 +129,7 @@ impl Guard {
             }
             // Not again at once, should it not go.
             self.start_over();
+            self.leaving = true;
             self.due = Some(now + COUNTDOWN);
             return Act::ShutDown;
         }
@@ -163,6 +166,7 @@ impl Guard {
     /// No countdown, and none about to start.
     fn start_over(&mut self) -> Act {
         self.reads = 0;
+        self.leaving = false;
         self.read_at = None;
         self.due = None;
         if self.countdown.take().is_some() { Act::CallOff } else { Act::Nothing }
@@ -223,7 +227,7 @@ mod tests {
     fn at_four_percent_it_counts_down_and_shuts_down() {
         let (mut g, t) = nearly_empty();
         assert_eq!(hold(&mut g, t, 80, Some(at(4))), [(20, Act::Countdown), (80, Act::ShutDown)]);
-        assert!(!g.deciding());
+        assert!(g.deciding(), "no sleeping halfway");
         assert_eq!(g.due(), Some(t + 140 * S), "and tries again if it's still on");
     }
 
