@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import {
   DEFAULT_TEXT_WEIGHT,
+  FONT_WEIGHT_KEY,
   TEXT_WEIGHT_KEY,
   fontWeightOf,
   textWeightLabel,
@@ -107,7 +108,7 @@ test("Settings may write the Display section's keys (its manifest grants them)",
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, PIE_MENU_KEY, SLEEP_AFTER_KEY, COLOR_CORRECTION_KEY, TEXT_WEIGHT_KEY, FONT_WEIGHT_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
