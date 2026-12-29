@@ -94,6 +94,9 @@ pub mod capability {
     /// Seeing every app's wakeups (schedd's `list` with `all`): the Activity
     /// Monitor. It sees each one's key, app and time, not its note.
     pub const WAKEUPS: &str = "wakeups";
+    /// Seeing every change any app or service made to any document, deleted ones
+    /// too, and undoing it: the History app.
+    pub const HISTORY: &str = "history";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -189,6 +192,7 @@ impl Rule {
                     capability::REMOTE_LOGIN,
                     capability::PRINTERS,
                     capability::WAKEUPS,
+                    capability::HISTORY,
                 ];
                 let service = c
                     .capability
@@ -219,6 +223,7 @@ impl Rule {
                 capability::REMOTE_LOGIN => "let people sign in to this device over SSH".into(),
                 capability::PRINTERS => "see and cancel what every app prints".into(),
                 capability::WAKEUPS => "see when every app has asked to be woken".into(),
+                capability::HISTORY => "see and undo every change made in any app".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),

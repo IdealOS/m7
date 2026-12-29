@@ -68,6 +68,10 @@ pub const SERVICE: &str = "db";
 /// | `at`     | [`AtParams`]     | [`AtResult`]   |
 /// | `changes` | [`ChangesParams`] | [`ChangesResult`] |
 /// | `undo`   | [`UndoParams`]   | [`UndoResult`] |
+/// | `timeline` | [`TimelineParams`] | [`TimelineResult`] |
+/// | `deleted` | [`DeletedParams`] | [`DeletedResult`] |
+/// | `put_back` | [`PutBackParams`] | [`UndoResult`] (the change set) |
+/// | `undo_edits` | [`UndoEditsParams`] | [`UndoResult`] (the change set) |
 /// | `watch`  | [`Query`]        | streamed [`WatchEvent`]s |
 /// | `links`  | [`IdParams`]     | [`LinksResult`] |
 /// | `diff`   | [`DiffParams`]   | [`DiffResult`] |
@@ -166,6 +170,10 @@ pub mod method {
     pub const AT: &str = "at";
     pub const CHANGES: &str = "changes";
     pub const UNDO: &str = "undo";
+    pub const TIMELINE: &str = "timeline";
+    pub const DELETED: &str = "deleted";
+    pub const PUT_BACK: &str = "put_back";
+    pub const UNDO_EDITS: &str = "undo_edits";
     pub const WATCH: &str = "watch";
     pub const LINKS: &str = "links";
     pub const DIFF: &str = "diff";
@@ -507,6 +515,9 @@ pub struct VersionInfo {
     /// The change set this one undid, if it was an undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<i64>,
+    /// Whether it's undone now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undone: bool,
     /// Pinned: history compaction never removes it.
     #[serde(default)]
     pub pinned: bool,
@@ -576,6 +587,142 @@ pub struct UndoParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UndoResult {
     pub change_set: i64,
+}
+
+/// Params of `timeline`: change sets, newest first, with the documents they touched
+/// by title. For system services, tools and apps with the `history` capability.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelineParams {
+    /// Only change sets before this one: the last page's `next`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+    /// At most this many (default 50, at most 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Only those that touched a document of this type.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub doc_type: Option<String>,
+    /// Only those this app or service made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// Those system services made too (mail arriving, say), not only apps'.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+}
+
+/// A document a change set touched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelineDoc {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// What it's called now (when it was deleted, for a deleted one), if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub kind: ChangeKind,
+    /// Whether it's deleted now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
+
+/// A change set in the timeline.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelineEntry {
+    pub id: i64,
+    /// When, in milliseconds since the Unix epoch.
+    pub at: i64,
+    /// Who: the service name or app id that made it.
+    pub origin: String,
+    /// The change set this one undid, if it was an undo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<i64>,
+    /// Whether it's undone now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undone: bool,
+    /// The first few documents it touched.
+    pub docs: Vec<TimelineDoc>,
+    /// How many it touched in all.
+    pub count: u32,
+}
+
+/// Result of `timeline`. A page can have fewer entries than asked for, even none,
+/// and still have a `next`: one request looks at only so many change sets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelineResult {
+    pub entries: Vec<TimelineEntry>,
+    /// The `before` that gives the next page, if there may be one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+}
+
+/// Params of `deleted`: deleted documents, the latest deleted first. For whom
+/// `timeline` is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeletedParams {
+    /// Leave out this many of the latest: those already had.
+    #[serde(default)]
+    pub skip: u32,
+    /// At most this many (default 50, at most 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Only documents of this type.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub doc_type: Option<String>,
+    /// Those system services deleted too, not only apps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+}
+
+/// A deleted document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeletedDoc {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// When it was deleted, in milliseconds since the Unix epoch.
+    pub at: i64,
+    /// The app or service that deleted it.
+    pub origin: String,
+    /// The change set that did, which `put_back` takes to bring it back.
+    pub change_set: i64,
+}
+
+/// Result of `deleted`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeletedResult {
+    pub docs: Vec<DeletedDoc>,
+    /// Whether there are more after these.
+    #[serde(default)]
+    pub more: bool,
+}
+
+/// Params of `put_back`: make document `id` what it was just after change set
+/// `change_set`, bringing it back if it's deleted. For whom `timeline` is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PutBackParams {
+    pub id: String,
+    pub change_set: i64,
+}
+
+/// Params of `undo_edits`: undo every edit to document `id` from change set `from`
+/// to change set `to` (a stretch of typing, say) as one change set, keeping later
+/// ones. They must all be one app's or service's. For whom `timeline` is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UndoEditsParams {
+    pub id: String,
+    pub from: i64,
+    pub to: i64,
 }
 
 /// Params of `splice`: edit the text at field `path` (dotted, such as `body` or

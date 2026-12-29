@@ -49,6 +49,8 @@ const READS: &[&str] = &[
     method::AT,
     method::DIFF,
     method::CHANGES,
+    method::TIMELINE,
+    method::DELETED,
     method::LINKS,
     method::TYPES,
     method::SCHEMAS,
@@ -60,7 +62,8 @@ const READS: &[&str] = &[
 ];
 
 /// The reads that may go through all there is.
-const SCANS: &[&str] = &[method::USAGE, method::STATS, method::TYPES, method::SQL];
+const SCANS: &[&str] =
+    &[method::USAGE, method::STATS, method::TYPES, method::SQL, method::TIMELINE, method::DELETED];
 
 /// Methods of the store's thread that change no document a read could ask for, so
 /// reads needn't wait for them.

@@ -71,6 +71,10 @@ lives in blobs, named by their SHA-256.
 | `diff` | `{id, from, to}` | `{changes}`: fields that differ |
 | `changes` | `{limit?}` | `{change_sets}`, newest first |
 | `undo` | `{change_set}` | `{change_set}`: the undo, itself undoable |
+| `timeline` | `{before?, limit?, type?, origin?, system?}` | `{entries: [{id, at, origin, undoes?, undone?, docs, count}], next?}`: every app's change sets, newest first, with the first few documents of each by title; with `system`, services' too. `next` is the `before` of the next page |
+| `deleted` | `{skip?, limit?, type?, system?}` | `{docs: [{id, type, title?, at, origin, change_set}], more}`: deleted documents, the latest first |
+| `put_back` | `{id, change_set}` | `{change_set}`: the document made what it was just after that change set, and brought back if it's deleted |
+| `undo_edits` | `{id, from, to}` | `{change_set}`: one app's run of edits to a document undone as one change; later ones stay |
 | `put_blob` | a file descriptor | `{hash, size, ...}` |
 | `get_blob` | `{hash}` | the blob's info, and a read-only descriptor |
 | `blob_info` | `{hash}` | `{hash, size, created, refs}` |
@@ -84,7 +88,9 @@ lives in blobs, named by their SHA-256.
 
 `go_back`, `compact` and `load` are for system services and tools (an app may `pin`
 versions of documents it may change); `stats` and
-the restore point methods need the `storage` capability.
+the restore point methods need the `storage` capability. `timeline`, `deleted`, `put_back`
+and `undo_edits` need the `history` capability, with which an app may also use `history`,
+`at`, `diff`, `pin`, `changes` and `undo` on what any app did (the History app).
 
 **Queries** look like `{"type": "Email", "where": {"from.address": "a@x"},
 "orderBy": [["date", "desc"]], "limit": 50}`. Filters use `$eq`, `$ne`, `$gt`,

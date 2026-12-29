@@ -1,0 +1,6 @@
+/* History's look: what a field was in red and what it became in green, and a pill for a change that's undone. */
+.chip { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 999px; }
+.was { background: rgba(224, 49, 49, 0.12); border-radius: 6px; }
+.now { background: rgba(47, 158, 68, 0.14); border-radius: 6px; }
+.plain { background: var(--surface-alt); border-radius: 6px; }
+.err { color: var(--danger); }

@@ -1494,6 +1494,41 @@ export type DefaultPrinter = {
  */
 export type DeleteTextParams = { serial: string; path: string };
 
+/** A deleted document. */
+export type DeletedDoc = {
+  id: string;
+  type: string;
+  /** When it was deleted, in milliseconds since the Unix epoch. */
+  at: number;
+  /** The app or service that deleted it. */
+  origin: string;
+  /** The change set that did, which `put_back` takes to bring it back. */
+  change_set: number;
+  title?: string | null;
+};
+
+/**
+ * Params of `deleted`: deleted documents, the latest deleted first. For whom
+ * `timeline` is.
+ */
+export type DeletedParams = {
+  /** At most this many (default 50, at most 200). */
+  limit?: number | null;
+  /** Leave out this many of the latest: those already had. */
+  skip?: number;
+  /** Those system services deleted too, not only apps. */
+  system?: boolean;
+  /** Only documents of this type. */
+  type?: string | null;
+};
+
+/** Result of `deleted`. */
+export type DeletedResult = {
+  docs: DeletedDoc[];
+  /** Whether there are more after these. */
+  more?: boolean;
+};
+
 /**
  * Params of `describe_keymap`: what every action's keys are with a keymap
  * profile, in use or not. Only Settings and tools may ask.
@@ -3918,6 +3953,12 @@ export type PromptParams = { app: string; name: string; asks: string[]; reason?:
 export type PromptResult = { allow: boolean };
 
 /**
+ * Params of `put_back`: make document `id` what it was just after change set
+ * `change_set`, bringing it back if it's deleted. For whom `timeline` is.
+ */
+export type PutBackParams = { id: string; change_set: number };
+
+/**
  * Params of `put`: a new login (no `id`), or a change to one (its `id`).
  *
  * From Web, `origin` is the page's origin: a new login is for that origin only,
@@ -5206,6 +5247,34 @@ export type TimeZoneParams = {
   zone?: string | null;
 };
 
+/** A document a change set touched. */
+export type TimelineDoc = {
+  id: string;
+  type: string;
+  kind: ChangeKind;
+  /** Whether it's deleted now. */
+  deleted?: boolean;
+  /** What it's called now (when it was deleted, for a deleted one), if anything. */
+  title?: string | null;
+};
+
+/** A change set in the timeline. */
+export type TimelineEntry = {
+  id: number;
+  /** When, in milliseconds since the Unix epoch. */
+  at: number;
+  /** Who: the service name or app id that made it. */
+  origin: string;
+  /** The first few documents it touched. */
+  docs: TimelineDoc[];
+  /** How many it touched in all. */
+  count: number;
+  /** The change set this one undid, if it was an undo. */
+  undoes?: number | null;
+  /** Whether it's undone now. */
+  undone?: boolean;
+};
+
 /** A page of a timeline, newest first. */
 export type TimelinePage = {
   posts: FeedPost[];
@@ -5213,14 +5282,41 @@ export type TimelinePage = {
   cursor?: string | null;
 };
 
-/** `timeline`'s params: a page of the account's Following timeline. */
+/**
+ * Params of `timeline`: change sets, newest first, with the documents they touched
+ * by title. For system services, tools and apps with the `history` capability.
+ */
 export type TimelineParams = {
+  /** Only change sets before this one: the last page's `next`. */
+  before?: number | null;
+  /** At most this many (default 50, at most 200). */
+  limit?: number | null;
+  /** Only those this app or service made. */
+  origin?: string | null;
+  /** Those system services made too (mail arriving, say), not only apps'. */
+  system?: boolean;
+  /** Only those that touched a document of this type. */
+  type?: string | null;
+};
+
+/** `timeline`'s params: a page of the account's Following timeline. */
+export type TimelineParams2 = {
   /** Its `id`. */
   account: string;
   /** Where the last page ended (`cursor`); the newest if absent. */
   cursor?: string | null;
   /** How many posts, 1 to `MAX_TIMELINE_LIMIT` (`DEFAULT_TIMELINE_LIMIT` if absent). */
   limit?: number | null;
+};
+
+/**
+ * Result of `timeline`. A page can have fewer entries than asked for, even none,
+ * and still have a `next`: one request looks at only so many change sets.
+ */
+export type TimelineResult = {
+  entries: TimelineEntry[];
+  /** The `before` that gives the next page, if there may be one. */
+  next?: number | null;
 };
 
 /** How long making an utterance took, in seconds. */
@@ -5358,6 +5454,13 @@ export type UiSaveResult = {
 };
 
 /**
+ * Params of `undo_edits`: undo every edit to document `id` from change set `from`
+ * to change set `to` (a stretch of typing, say) as one change set, keeping later
+ * ones. They must all be one app's or service's. For whom `timeline` is.
+ */
+export type UndoEditsParams = { id: string; from: number; to: number };
+
+/**
  * Params of `undo`: revert change set `change_set` with a new change set. Undoing
  * an undo redoes.
  */
@@ -5445,6 +5548,8 @@ export type VersionInfo = {
   pinned?: boolean;
   /** The change set this one undid, if it was an undo. */
   undoes?: number | null;
+  /** Whether it's undone now. */
+  undone?: boolean;
 };
 
 /** A part of `open`'s streamed answer. */

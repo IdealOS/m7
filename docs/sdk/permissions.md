@@ -38,6 +38,7 @@ A **capability** covers something else:
 | `share` | turning screen sharing on and off |
 | `printers` | seeing and cancelling every app's print jobs (Settings) |
 | `wakeups` | seeing every app's wakeups, without their notes (the Activity Monitor) |
+| `history` | seeing every change to every document, deleted ones too, and undoing it (History) |
 
 ## Services
 

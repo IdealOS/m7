@@ -47,12 +47,12 @@ use protocol::db::{
     CreateAllParams, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, EraseParams,
     EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
     HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_CREATE, MAX_ERASE, MAX_MISSING_BLOBS,
-    MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestorePointInfo,
+    MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, PutBackParams, Query, RestorePointInfo,
     RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SearchResult, SpliceParams,
     StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
     SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
-    TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
-    VacuumResult, VersionInfo, code, method,
+    TypesResult, UndoEditsParams, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult,
+    VIEW_AS_METHODS, VacuumResult, VersionInfo, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -218,9 +218,26 @@ fn check_blob(store: &Store, scope: &Scope, hash: &str) -> Result<(), BusError> 
     Err(denied(format!("{} may not read blob {hash}", scope.app)))
 }
 
+/// What an app with the `history` capability may do with every document.
+const HISTORY_METHODS: &[&str] = &[
+    method::HISTORY,
+    method::AT,
+    method::DIFF,
+    method::PIN,
+    method::CHANGES,
+    method::UNDO,
+    method::TIMELINE,
+    method::DELETED,
+    method::PUT_BACK,
+    method::UNDO_EDITS,
+];
+
 /// A request from an app, limited to its scope.
 fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> Result<Value, BusError> {
     let app = scope.app.as_str();
+    if HISTORY_METHODS.contains(&method) && scope.has(perm::capability::HISTORY) {
+        return handle_system(store, app, method, params);
+    }
     match method {
         method::CREATE => {
             let p: CreateParams = parse(params)?;
@@ -312,6 +329,9 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
         }
         method::RESTORE_POINTS | method::TAKE_RESTORE_POINT | method::STATS | method::USAGE => {
             Err(denied(format!("{app} needs the storage capability for {method}")))
+        }
+        method::TIMELINE | method::DELETED | method::PUT_BACK | method::UNDO_EDITS => {
+            Err(denied(format!("{app} needs the history capability for {method}")))
         }
         method::GO_BACK
         | method::TRIM
@@ -425,6 +445,7 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
                         origin: v.origin,
                         kind: kind(v.kind),
                         undoes: v.undoes,
+                        undone: v.undone,
                         pinned: v.pinned,
                     })
                     .collect(),
@@ -454,6 +475,18 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
         method::UNDO => {
             let p: UndoParams = parse(params)?;
             reply(store.undo(p.change_set, origin).map(|change_set| UndoResult { change_set }))
+        }
+        method::TIMELINE => reply(store.timeline(&parse(params)?)),
+        method::DELETED => reply(store.deleted(&parse(params)?)),
+        method::PUT_BACK => {
+            let p: PutBackParams = parse(params)?;
+            let set = store.put_back(&p.id, p.change_set, origin);
+            reply(set.map(|change_set| UndoResult { change_set }))
+        }
+        method::UNDO_EDITS => {
+            let p: UndoEditsParams = parse(params)?;
+            let set = store.undo_edits(&p.id, p.from, p.to, origin);
+            reply(set.map(|change_set| UndoResult { change_set }))
         }
         method::LINKS => reply(store.links(&parse::<IdParams>(params)?.id).map(|(out, back)| {
             LinksResult {
