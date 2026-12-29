@@ -1,0 +1,167 @@
+# Builds the Raspberry Pi 4 image people download: a release image, with no
+# development SSH key, SSH server or /opt/idealos overlay (docs/releases.md).
+#
+# Run it by hand from the Actions tab ("Release image", "Run workflow") with a
+# version such as 0.1.0-beta.1. The image, its SHA256SUMS and manifest.json are kept
+# with the run as the "moxon-rpi4-VERSION" artifact (GitHub asks for a sign-in to
+# download those, and deletes them after a while). With "draft" ticked, the run also
+# makes a draft pre-release vVERSION with the same files. Only people who can write to
+# the repository see a draft: look at it, try the image, then press Publish, which
+# makes the tag. The repo's releases are immutable, so a published one can't be
+# corrected: publish a new version.
+#
+# The runners are ARM, like the Pi and the build VM on a Mac, so tools/build-image
+# works as it does there (tools/_vm.sh). The three parts are jobs of their own because
+# each needs much of a runner's disk, and together they'd come near the 6 hour limit.
+name: Release image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, without a v: 0.1.0-beta.1"
+        required: true
+        type: string
+      draft:
+        description: "Also make a draft pre-release with the image"
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # tools/_vm.sh builds here. The same path in every job: the toolchain has it in its
+  # files.
+  IDEALOS_BUILD_HOME: /home/runner/idealos-build
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+            echo "::error::Not a version like 0.1.0 or 0.1.0-beta.1: $VERSION"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION is already released: pick another version"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # The cross-compiler. It changes only with the files in its key, so it's the one
+  # part worth the repository's cache, which is short of room (see ci.yml).
+  toolchain:
+    needs: version
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: toolchain.tar.zst
+          key: image-toolchain-aarch64-${{ hashFiles('image/configs/toolchain_aarch64_idealos_defconfig', 'tools/build-toolchain', 'tools/_vm.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/setup-build-linux
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          tools/build-toolchain aarch64
+          tar -C "$IDEALOS_BUILD_HOME" --zstd -cf toolchain.tar.zst toolchains
+          ls -lh toolchain.tar.zst
+          df -h "$HOME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolchain
+          path: toolchain.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # The web service: Servo, built natively.
+  browser-host:
+    needs: version
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: tools/setup-build-linux
+      - run: tools/build-browser-host aarch64
+      - run: df -h "$HOME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-host
+          path: target/device/browser-host
+          retention-days: 1
+          if-no-files-found: error
+
+  image:
+    needs: [version, toolchain, browser-host]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: dtolnay/rust-toolchain@stable
+      - run: tools/setup-build-linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: toolchain
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-host
+          path: ${{ env.IDEALOS_BUILD_HOME }}/browser-host
+      - run: |
+          tar -C "$IDEALOS_BUILD_HOME" -xf toolchain.tar.zst
+          rm toolchain.tar.zst
+          chmod 755 "$IDEALOS_BUILD_HOME/browser-host/browser-host"
+      - run: RELEASE="$VERSION" BROWSER_HOST=built tools/build-image rpi4
+      - if: always()
+        run: df -h "$HOME"; du -sh "$IDEALOS_BUILD_HOME"/* || true
+      - run: tools/pack-release "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moxon-rpi4-${{ env.VERSION }}
+          path: image/output/release/
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+  draft:
+    if: inputs.draft
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: moxon-rpi4-${{ env.VERSION }}
+          path: release
+      - run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          gh release create "v$VERSION" ./* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --draft --prerelease --generate-notes \
+            --title "Moxon $VERSION"

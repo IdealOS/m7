@@ -1,3 +1,4 @@
+# Package lists: tools/setup-build-linux reads each from the line after "apt-get install -y \".
 # Lima VM used as the Buildroot build box. aarch64, the same architecture as
 # the Pi 4, so Rust builds inside it are native rather than cross-compiled.
 images:

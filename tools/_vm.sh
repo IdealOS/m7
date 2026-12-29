@@ -1,12 +1,26 @@
 # Shared helpers for scripts that drive the idealos-build VM. Source, do not run.
+# On Linux there is no VM: the same commands run on this machine, with a folder of
+# their own ($BUILD_HOME) standing in for the VM's home (tools/setup-build-linux
+# installs what they need). So far the image scripts work that way (build-image,
+# build-toolchain, build-browser-host, build-device-bins); the rest still need Lima.
 # shellcheck shell=sh
 VM=idealos-build
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SSH_CONFIG="$HOME/.lima/$VM/ssh.config"
+LOCAL=
+[ "$(uname -s)" = Linux ] && LOCAL=1
+BUILD_HOME="${IDEALOS_BUILD_HOME:-$HOME/idealos-build}"
 # 2026.08 or newer: the 2026.02 LTS branch ships Rust 1.88, older than the workspace needs.
 BUILDROOT_VERSION="${BUILDROOT_VERSION:-2026.08.2}"
 
 vm_require() {
+	if [ -n "$LOCAL" ]; then
+		for tool in make gcc rsync wget cpio bc; do
+			command -v "$tool" >/dev/null || { echo "No $tool. Run: tools/setup-build-linux"; exit 1; }
+		done
+		mkdir -p "$BUILD_HOME"
+		return
+	fi
 	command -v limactl >/dev/null || { echo "Lima is not installed. Run: brew install lima"; exit 1; }
 	limactl list -q 2>/dev/null | grep -qx "$VM" || { echo "No build VM. Run: tools/setup-build-vm"; exit 1; }
 	limactl start "$VM" >/dev/null 2>&1 || true
@@ -27,9 +41,9 @@ vm_sync() {
 		"$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)" \
 		"$(git -C "$REPO" rev-parse --short=10 HEAD 2>/dev/null)" \
 		"$(git -C "$REPO" log -1 --format=%ct 2>/dev/null)" >"$REPO/build-stamp.env"
-	rsync -a --delete -e "ssh -F $SSH_CONFIG" \
+	vm_rsync --delete \
 		--exclude target --exclude node_modules --exclude image/output --exclude .git \
-		"$REPO/" "lima-$VM:$VM_IMAGE_SRC/"
+		"$REPO/" "$(vm_path "$VM_IMAGE_SRC")/"
 }
 
 # Cargo checks in the VM (tools/lint-device) run from a copy of this checkout of its
@@ -79,11 +93,36 @@ vm_sync_src() {
 		"$REPO/" "lima-$VM:$VM_SRC/"
 }
 
+# vm_run COMMANDS: run them in the VM (or here, on Linux). ~ and $HOME in them are the
+# VM's home (or $BUILD_HOME).
 vm_run() {
-	limactl shell "$VM" bash -lc "$1"
+	if [ -z "$LOCAL" ]; then
+		limactl shell "$VM" bash -lc "$1"
+		return
+	fi
+	# rustup and cargo stay where they are. Buildroot refuses a PATH with spaces or
+	# empty entries in it (WSL2 adds Windows' folders).
+	(
+		cd "$BUILD_HOME"
+		CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+		RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+		PATH=$(printf '%s:%s' "$CARGO_HOME/bin" "$PATH" | tr ':' '\n' | grep -v '[[:space:]]' | grep . | paste -sd: -)
+		export CARGO_HOME RUSTUP_HOME PATH
+		HOME="$BUILD_HOME" bash -c "$1"
+	)
+}
+
+# vm_path PATH: how vm_rsync names PATH in the VM's home.
+vm_path() {
+	if [ -n "$LOCAL" ]; then echo "$BUILD_HOME/$1"; else echo "lima-$VM:$1"; fi
+}
+
+# rsync to or from the VM: vm_rsync [OPTIONS] SOURCE DEST, one of them a vm_path.
+vm_rsync() {
+	if [ -n "$LOCAL" ]; then rsync -a "$@"; else rsync -a -e "ssh -F $SSH_CONFIG" "$@"; fi
 }
 
 vm_fetch() { # vm_fetch REMOTE_DIR LOCAL_DIR
 	mkdir -p "$2"
-	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$1/" "$2/"
+	vm_rsync "$(vm_path "$1")/" "$2/"
 }
