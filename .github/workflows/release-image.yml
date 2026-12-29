@@ -136,8 +136,6 @@ jobs:
       - if: always()
         run: df -h "$HOME"; du -sh "$IDEALOS_BUILD_HOME"/* || true
       - run: tools/pack-release "$VERSION"
-      # "Allow SSH" in Settings, tried with the image's own files.
-      - run: sudo apt-get install -y --no-install-recommends sshpass && tools/test-ssh-login
       - uses: actions/upload-artifact@v4
         with:
           name: moxon-rpi4-${{ env.VERSION }}
@@ -145,6 +143,9 @@ jobs:
           compression-level: 0
           retention-days: 30
           if-no-files-found: error
+      # "Allow SSH" in Settings, tried with the image's own files. After the upload, so a failure
+      # leaves the image to look at; it still stops the draft.
+      - run: sudo apt-get install -y --no-install-recommends sshpass && tools/test-ssh-login
 
   draft:
     if: inputs.draft

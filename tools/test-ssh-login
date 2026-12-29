@@ -16,7 +16,8 @@ mkdir "$root"
 login=/usr/libexec/idealos/ssh-login
 
 inside() { # inside COMMANDS: run them in the image, in a network and mounts of its own
-	sudo ip netns exec moxon-test nsenter --mount="$work/mnt" chroot "$root" /bin/sh -c "$1"
+	# Both at once: `ip netns exec` makes a new mount namespace, which loses $work/mnt.
+	sudo nsenter --net=/run/netns/moxon-test --mount="$work/mnt" chroot "$root" /bin/sh -c "$1"
 }
 cleanup() {
 	inside "$login off" >/dev/null 2>&1 || true
