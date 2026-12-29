@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use input::event::gesture::{GesturePinchEvent, GesturePinchEventTrait};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
 use input::event::pointer::{Axis, ButtonState, PointerEventTrait, PointerScrollEvent};
-use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, PointerEvent};
+use input::event::switch::{Switch, SwitchState};
+use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, PointerEvent, SwitchEvent};
 use input::{AccelProfile, DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
@@ -73,6 +74,8 @@ pub struct Devices {
     connected: Vec<(String, Connected)>,
     /// Whether they changed since [`Devices::take_connected`] last gave them.
     changed: bool,
+    /// The laptop's lid closed (true) or opened since [`Devices::take_lid`].
+    lid: Option<bool>,
     /// The numbers of those that are macro pads.
     pads: Vec<u32>,
     /// The number the next one gets, and the one last typed on.
@@ -107,6 +110,7 @@ impl Devices {
             down: KeysDown::default(),
             connected: Vec::new(),
             changed: false,
+            lid: None,
             pads: Vec::new(),
             next: 0,
             typed_on: None,
@@ -133,6 +137,11 @@ impl Devices {
             }
             Err(e) => log::warn!("input: {e}; Caps Lock stays as it was"),
         }
+    }
+
+    /// Whether the lid was closed (true) or opened, if it moved since last asked.
+    pub fn take_lid(&mut self) -> Option<bool> {
+        self.lid.take()
     }
 
     /// The keyboards and pads there are, if they changed since last asked.
@@ -281,6 +290,9 @@ impl Devices {
                         out.push(Input::Pinch { scale: (scale / self.pinch) as f32 });
                     }
                     self.pinch = scale;
+                }
+                input::Event::Switch(SwitchEvent::Toggle(e)) if e.switch() == Some(Switch::Lid) => {
+                    self.lid = Some(e.switch_state() == SwitchState::On);
                 }
                 input::Event::Keyboard(KeyboardEvent::Key(k)) => {
                     let code = xkb::Keycode::new(k.key() + EVDEV_TO_XKB);
@@ -445,6 +457,7 @@ fn capabilities(device: &input::Device) -> String {
         (DeviceCapability::Pointer, "pointer"),
         (DeviceCapability::Touch, "touch"),
         (DeviceCapability::TabletTool, "tablet"),
+        (DeviceCapability::Switch, "switch"),
     ];
     let found: Vec<&str> =
         names.iter().filter(|(cap, _)| device.has_capability(*cap)).map(|(_, name)| *name).collect();

@@ -1101,6 +1101,16 @@ impl Desktop {
         self.restarts = on;
     }
 
+    /// The machine can suspend: Sleep in the Apps menu does that, and so does closing
+    /// the lid, unless it's plugged in and the desktop is on an `external` screen.
+    pub fn set_suspends(&mut self, external: bool) {
+        let mut lid = crate::lid::Lid::default();
+        lid.set_external(external);
+        // Until sysmond says otherwise, so it doesn't sleep on a guess.
+        lid.set_plugged_in(true, Instant::now());
+        self.lid = Some(lid);
+    }
+
     /// Screenshots waiting for the backend.
     pub fn take_shots(&mut self) -> Vec<Shot> {
         std::mem::take(&mut self.shots)

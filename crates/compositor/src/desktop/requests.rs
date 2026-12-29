@@ -225,6 +225,10 @@ impl Desktop {
             }
             Call::Battery(shown) => {
                 self.battery = shown;
+                if let Some(lid) = &mut self.lid {
+                    // Without a battery, it runs from the wall.
+                    lid.set_plugged_in(shown.is_none_or(|b| b.plugged_in), Instant::now());
+                }
                 shell::set_battery(&mut self.scene, self.seat.bounds().0, shown);
                 self.show_minimized();
             }

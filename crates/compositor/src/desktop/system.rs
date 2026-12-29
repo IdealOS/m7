@@ -79,6 +79,67 @@ impl Desktop {
         }
     }
 
+    // --- The whole machine's sleep (see crate::lid) ----------------------------------
+
+    /// Sleep, from the Apps menu: the machine's, where it can, or else the display's.
+    pub(super) fn sleep_machine(&mut self) {
+        self.sleep();
+        if let Some(lid) = &mut self.lid {
+            lid.ask_soon(Instant::now());
+        }
+    }
+
+    /// The lid was closed or opened.
+    pub fn lid_moved(&mut self, closed: bool) -> Vec<Out> {
+        if let Some(lid) = &mut self.lid
+            && lid.moved(closed, Instant::now())
+        {
+            log::info!("desktop: the lid is {}", if closed { "closed" } else { "open" });
+            if !closed {
+                self.wake();
+            }
+        }
+        self.drain()
+    }
+
+    /// Ask session for sleep if it's time to: first the display goes dark, and the
+    /// machine follows a moment later. `closed` reads the lid, whose word counts for
+    /// more than the last event's.
+    pub(super) fn tick_lid(&mut self, now: Instant, closed: impl Fn(&std::path::Path) -> Option<bool>) {
+        let Some(lid) = &mut self.lid else { return };
+        if !lid.is_due(now) {
+            return;
+        }
+        let dark = self.sleep.is_asleep();
+        let shut = closed("/".as_ref()).unwrap_or(lid.is_closed());
+        if !lid.from_menu() && !shut {
+            return self.resumed(Some(false));
+        }
+        if !dark {
+            lid.ask_soon(now);
+            return self.sleep();
+        }
+        if lid.ask() {
+            let params = json!(protocol::session::SuspendParams { lid_closed: shut });
+            self.request(
+                Some(Pending::Suspend),
+                protocol::session::SERVICE,
+                protocol::session::method::SUSPEND,
+                params,
+            );
+        }
+    }
+
+    /// The machine is awake again, or never slept, with the lid `closed`, if that's
+    /// known. The display stays dark while nobody can see it.
+    pub(super) fn resumed(&mut self, closed: Option<bool>) {
+        let Some(lid) = &mut self.lid else { return };
+        lid.woke(closed.unwrap_or(lid.is_closed()), Instant::now());
+        if !lid.wants_sleep() {
+            self.wake();
+        }
+    }
+
     // --- Screen sharing, for the backend ------------------------------------------
 
     /// The backend can share the screen, with viewers on `port`.

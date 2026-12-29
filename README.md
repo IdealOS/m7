@@ -589,6 +589,15 @@ firmware to start the same entry once more (the EFI variable `BootNext`, set fro
 order again: use the boot menu, or put USB first in the firmware settings. Firmware may
 ignore the request, and then a restart goes by that order too.
 
+On a PC whose firmware offers S3 and that has a lid or a battery, closing the lid puts
+it to sleep and opening it wakes it, and so does Sleep in the Apps menu; elsewhere (the
+Pi, a PC on a desk) Sleep turns the screen off. Closed, it stays awake while it's
+plugged in and the desktop is on another screen. Nothing on USB or the network wakes it
+with the lid closed. If something does wake it, or it can't sleep, it tries again after
+10 s, then less and less often. `osctl bus call session suspend` does the same from a
+shell. The rules are in `crates/compositor/src/lid.rs`, and the sleeping itself in
+`crates/session/src/suspend.rs`.
+
 A long image build is best given its own copy of the source in the VM, as every
 checkout otherwise shares `~/idealos`: `VM_IMAGE_SRC=idealos-pc tools/build-image x86_64`.
 

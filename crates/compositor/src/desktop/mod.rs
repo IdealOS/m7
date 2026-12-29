@@ -650,6 +650,8 @@ enum Pending {
     OldClips,
     /// Saying a part of the selected text aloud.
     Speech,
+    /// session putting the machine to sleep; it answers once that's awake again.
+    Suspend,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1156,6 +1158,9 @@ pub struct Desktop {
     captures: bool,
     /// Whether the Apps menu has Restart: on a device, not in a window on a Mac.
     restarts: bool,
+    /// The lid and sleep of a machine that can suspend; elsewhere Sleep only turns the
+    /// display off.
+    lid: Option<crate::lid::Lid>,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
     /// Pictures drawn all in one colour (a page's mask icons), by their
@@ -1438,6 +1443,7 @@ impl Desktop {
             shot_places: shots::Place::default(),
             captures: false,
             restarts: false,
+            lid: None,
             images: HashMap::new(),
             tinted: HashMap::new(),
             shader_epoch: Instant::now(),
@@ -2331,6 +2337,12 @@ impl Desktop {
             return;
         };
         match (pending, result) {
+            (Pending::Suspend, result) => {
+                if let Err(e) = &result {
+                    log::warn!("desktop: didn't sleep: {}", e.message);
+                }
+                self.resumed(crate::lid::closed(std::path::Path::new("/")));
+            }
             (Pending::Bind(node), Ok(doc)) => {
                 if self.scene.node(node).is_none() {
                     return;

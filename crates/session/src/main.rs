@@ -71,6 +71,7 @@ mod bus;
 mod killorder;
 mod log;
 mod open;
+mod suspend;
 mod users;
 mod windows;
 
@@ -80,7 +81,8 @@ use std::process::{Child, Command};
 use protocol::bus::{BusError, Sender, code};
 use protocol::perm::capability;
 use protocol::session::{
-    AppParams, AppsResult, InfoResult, LanguageParams, TimeZoneParams, WindowLayout, method,
+    AppParams, AppsResult, InfoResult, LanguageParams, SuspendParams, Suspended, TimeZoneParams,
+    WindowLayout, method,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -229,6 +231,9 @@ enum Action {
     ShutDown,
     /// The same, but start the device again (`restart`).
     Restart,
+    /// Put the device to sleep, with a laptop's lid closed or not, and answer when it's
+    /// awake again (`suspend`).
+    Suspend { lid_closed: bool },
 }
 
 /// What follows once everything has stopped, on a device.
@@ -393,6 +398,13 @@ fn apply_request(
         }
         method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
         method::RESTART => (Ok(Value::Null), Action::Restart),
+        method::SUSPEND => {
+            let params = if params.is_null() { json!({}) } else { params };
+            let Ok(SuspendParams { lid_closed }) = serde_json::from_value(params) else {
+                return refuse(code::BAD_REQUEST, "suspend takes {\"lid_closed\": <true or false>}".into());
+            };
+            (Ok(Value::Null), Action::Suspend { lid_closed })
+        }
         method::TIME_ZONE => {
             let Ok(TimeZoneParams { zone }) = serde_json::from_value::<TimeZoneParams>(params) else {
                 return refuse(
@@ -1127,6 +1139,7 @@ fn main() {
     // Set by a `shutdown` or `restart` request: stop as for SIGTERM, then turn the
     // device off, or start it again.
     let mut ending: Option<Ending> = None;
+    let mut suspend = suspend::Suspend::new();
     // A polling loop is enough for a handful of services.
     loop {
         if ending.is_some() || STOP.load(Ordering::Relaxed) {
@@ -1221,7 +1234,7 @@ fn main() {
                     }
                     continue;
                 }
-                let (answer, action) = apply_request(
+                let (mut answer, action) = apply_request(
                     &mut services,
                     req.from.as_ref(),
                     &req.method,
@@ -1233,6 +1246,13 @@ fn main() {
                     Action::ShutDown => ending = Some(Ending::PowerOff),
                     Action::Restart => ending = Some(Ending::Restart),
                     _ => {}
+                }
+                if let Action::Suspend { lid_closed } = action {
+                    // Nothing else is done meanwhile: everything is asleep.
+                    answer = match suspend.sleep(std::path::Path::new("/"), lid_closed) {
+                        Ok(slept) => Ok(json!(Suspended { secs: slept.as_secs() })),
+                        Err(message) => Err(BusError { code: "unavailable".into(), message }),
+                    };
                 }
                 if let Action::Terminate(i) = action
                     && let Some(child) = &services[i].child
@@ -1711,6 +1731,14 @@ mod tests {
         assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
         let (r, a) = apply_request(&mut services, compositor.as_ref(), "restart", Value::Null, &host, now);
         assert_eq!((r, a), (Ok(Value::Null), Action::Restart));
+        // And so is sleeping.
+        let (r, a) = apply_request(&mut services, app.as_ref(), "suspend", Value::Null, &host, now);
+        assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
+        let (_, a) = apply_request(&mut services, tool().as_ref(), "suspend", Value::Null, &host, now);
+        assert_eq!(a, Action::Suspend { lid_closed: false });
+        let lid = serde_json::json!({"lid_closed": true});
+        let (_, a) = apply_request(&mut services, compositor.as_ref(), "suspend", lid, &host, now);
+        assert_eq!(a, Action::Suspend { lid_closed: true });
         assert!(services.is_empty());
         // Anyone that reaches session may ask what it's running.
         let (r, _) = apply_request(&mut services, app.as_ref(), "info", Value::Null, &host, now);

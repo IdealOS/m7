@@ -3,6 +3,7 @@
 // Denverton, the server chip with the IdeaPad 130S's kind of core), and an eMMC inside
 // laid out to catch the image out: a FAT first partition holding a wifi.txt, and a
 // partition labelled "data". That disk has to come through byte for byte the same.
+// It's put to sleep (S3) and has to wake with everything still running.
 // Last, another system's disk is put first in the boot order, as Windows is on that
 // laptop: a restart from idealos has to come back to it, and a reset go to the other.
 //
@@ -302,6 +303,8 @@ async function run(): Promise<void> {
   check("a window dragged with the pointer", /wm: dropped window/.test(log), /wm: dropped window.*/.exec(log)?.[0] ?? "no");
   check("Alt+Tab raises another", /wm: raised window \d+ from the keyboard/.test(log), "from the keyboard");
 
+  await sleeps();
+
   const gaveUp = log.split("\n").filter((l) => /not restarting it/.test(l));
   check("session gave up on no service", gaveUp.length === 0, gaveUp.join("; ") || "none");
   const traps = await guest("dmesg | grep -iE 'invalid opcode|segfault|general protection|Oops|BUG:'");
@@ -309,6 +312,24 @@ async function run(): Promise<void> {
   writeFileSync(join(OUT, "smoke-dmesg.log"), await guest("dmesg"));
   writeFileSync(join(OUT, "smoke-session.log"), log);
   if (!keep) await restarts();
+}
+
+/** Sleep through session until the clock's alarm: it wakes, with /data and the programs as
+ * they were, and doesn't go straight back to sleep. (QEMU has no lid, and no battery, so
+ * the Apps menu's Sleep only turns the screen off here.) */
+async function sleeps(): Promise<void> {
+  const running = "pidof session compositor busd dbd | tr ' ' '\\n' | sort -n | tr '\\n' ' '";
+  const was = await guest(running);
+  const alarm = "/sys/class/rtc/rtc0/wakealarm";
+  const slept = await guest(`echo 0 > ${alarm}; echo +15 > ${alarm}; osctl bus call session suspend`, 180_000);
+  const secs = Number(/"secs":\s*(\d+)/.exec(slept)?.[1] ?? 0);
+  check("sleeps, and the alarm wakes it", secs >= 5 && secs <= 20, slept || "no answer");
+  const again = await guest("osctl bus call session suspend 2>&1");
+  check("not again at once", again.includes("only just"), again);
+  const now = await guest(running);
+  check("the same programs run", now === was && was !== "", now);
+  const data = await guest("touch /data/awake && rm /data/awake && grep ' /data ' /proc/mounts");
+  check("/data is still there to write to", /ext4 rw/.test(data), data || "no");
 }
 
 /** Restart with the other system first in the boot order: idealos comes back each time
