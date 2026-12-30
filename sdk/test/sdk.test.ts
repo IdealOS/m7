@@ -328,6 +328,9 @@ test("an export is asked for after the changes made before it, even with a commi
   void win.exportCanvas(shown!, { format: "svg" });
   const sent = host.requests.filter((r) => r.to === "compositor").map((r) => r.method);
   assert.deepEqual(sent, ["commit", "commit", "export_canvas"]);
+  const sheets = [{ w: 816, h: 1056, places: [{ page: 0, x: 72, y: 48 }, { page: 0, x: 408, y: 48, turn: 2 }] }];
+  void win.exportCanvas(shown!, { format: "pdf", sheets });
+  assert.deepEqual((host.requests.at(-1)!.params as { sheets?: unknown }).sheets, sheets);
   assert.deepEqual(host.commits()[1].map((op) => (op.op === "set" ? op.props.text : undefined)), ["n 1"]);
 });
 
@@ -1367,6 +1370,8 @@ test("printing.print asks for the dialog, and says which job or that it was canc
   const page = { title: "Shopping", text: "Milk" };
   await printing.print(page);
   assert.deepEqual(host.requests[2].params, { page });
+  await printing.print("d1", { sides: "short" });
+  assert.deepEqual(host.requests[3].params, { doc: "d1", sides: "short" });
   const mods = { shift: false, ctrl: false, alt: false, logo: false };
   assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
   assert.ok(!printing.isPrintKey({ key: "p", mods }));

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use protocol::scene::ExportCanvasParams;
+use protocol::scene::{ExportCanvasParams, ExportSheet};
 
 use super::*;
 use crate::export::{self, Format, Sheet};
@@ -22,6 +22,8 @@ pub(super) struct Export {
     missing: u32,
     format: Format,
     title: String,
+    /// What its pages go on, if not a page each.
+    on: Vec<ExportSheet>,
 }
 
 /// What it takes to write a file: done off the frame loop's thread.
@@ -33,6 +35,8 @@ pub struct Job {
     fonts: FontSystem,
     format: Format,
     title: String,
+    /// What its pages go on, if not a page each.
+    on: Vec<ExportSheet>,
 }
 
 impl Job {
@@ -44,7 +48,8 @@ impl Job {
                 Err(e) => log::warn!("export: picture {}: {e}", hash.get(..12).unwrap_or(&hash)),
             }
         }
-        let mut made = export::write(&self.sheets, &pictures, &mut self.fonts, self.format, &self.title)?;
+        let mut made =
+            export::write(&self.sheets, &pictures, &mut self.fonts, self.format, &self.title, &self.on)?;
         if self.missing > 0 {
             *made.left_out.entry(export::NO_PICTURE).or_default() += self.missing;
         }
@@ -79,6 +84,7 @@ impl Desktop {
         if p.canvases.is_empty() || p.canvases.len() > export::MAX_PAGES {
             return Err(format!("export 1 to {} canvases", export::MAX_PAGES));
         }
+        export::check(&p.sheets, p.format)?;
         if p.format == Format::Svg && p.canvases.len() > 1 {
             return Err("an SVG is one canvas; a PDF can have several".into());
         }
@@ -125,6 +131,7 @@ impl Desktop {
             missing: 0,
             format: p.format,
             title: p.title,
+            on: p.sheets,
         });
         self.start_exports();
         Ok(())
@@ -191,8 +198,8 @@ impl Desktop {
                 Ok(sheets) => {
                     let fonts = osfonts::like(self.layout.fonts());
                     let missing = e.missing;
-                    let job =
-                        Job { sheets, bytes: e.bytes, missing, fonts, format: e.format, title: e.title };
+                    let (bytes, format, title, on) = (e.bytes, e.format, e.title, e.on);
+                    let job = Job { sheets, bytes, missing, fonts, format, title, on };
                     Out::Export { id: e.request, job: Box::new(job) }
                 }
                 Err(message) => {

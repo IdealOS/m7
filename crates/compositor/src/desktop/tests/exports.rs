@@ -316,3 +316,56 @@ fn effects_look_the_same_too() {
         }
     }
 }
+
+/// Pages placed on sheets: beside each other, turned each way, with lines over them.
+#[test]
+fn pages_go_where_a_sheet_has_them() {
+    let mut d = desk();
+    // Two cards, 60 by 40, each with a dot in its top left corner: one red, one blue.
+    let mut ops = Vec::new();
+    for (i, color) in ["#ff0000", "#0000ff"].into_iter().enumerate() {
+        let (canvas, white, dot) = (2 + i, 10 + i, 20 + i);
+        ops.extend([
+            json!({"op": "create", "id": canvas, "type": "canvas", "props": {"w": 60, "h": 40, "page": [60, 40]}}),
+            json!({"op": "create", "id": white, "type": "rect", "props": {"x": 0, "y": 0, "w": 60, "h": 40, "color": "#dddddd"}}),
+            json!({"op": "create", "id": dot, "type": "rect", "props": {"x": 0, "y": 0, "w": 10, "h": 10, "color": color}}),
+            json!({"op": "insert", "parent": 1, "child": canvas, "index": i}),
+            json!({"op": "insert", "parent": canvas, "child": white, "index": 0}),
+            json!({"op": "insert", "parent": canvas, "child": dot, "index": 1}),
+        ]);
+    }
+    let w = open(&mut d, 7, Value::Array(ops));
+    let places = json!([
+        {"page": 0, "x": 0, "y": 0}, {"page": 1, "x": 60, "y": 0}, {"page": 0, "x": 120, "y": 0, "turn": 2},
+        {"page": 0, "x": 0, "y": 60, "turn": 1}, {"page": 1, "x": 60, "y": 60, "turn": 3}, {"page": 9, "x": 120, "y": 60},
+    ]);
+    let mut ask = |sheets: Value, format: &str| {
+        let p = json!({"window": w, "canvases": [2, 3], "format": format, "sheets": sheets});
+        d.call(request(90, "export_canvas", p, false))
+    };
+    let sheet = json!({"w": 200, "h": 160, "places": places, "lines": [[190, 0, 190, 160]]});
+    let made = job(ask(json!([sheet, {"w": 100, "h": 50, "places": []}]), "pdf")).unwrap().run().unwrap();
+    let doc = ::pdf::Document::open(made.bytes).unwrap();
+    assert_eq!((doc.page_count(), doc.page_size(0)), (2, Some((150.0, 120.0))));
+    let (pw, _, pixels) = doc.render(0, 400, 320).unwrap();
+    let at = |x: u32, y: u32| -> [u8; 3] {
+        pixels[((y * 2 * pw + x * 2) * 4) as usize..][..3].try_into().unwrap()
+    };
+    let (red, blue, card, paper) = ([255, 0, 0], [0, 0, 255], [221; 3], [255; 3]);
+    // Each one's dot, and the corner it would be in if it weren't turned.
+    assert_eq!((at(5, 5), at(65, 5)), (red, blue));
+    assert_eq!((at(175, 35), at(125, 5)), (red, card), "half round");
+    assert_eq!((at(35, 65), at(5, 65)), (red, card), "a quarter clockwise, 40 by 60");
+    assert_eq!((at(65, 115), at(65, 65)), (blue, card), "a quarter the other way");
+    assert_eq!(at(130, 70), paper, "there's no such page");
+    assert!(at(190, 100)[0] < 250, "a line: {:?}", at(190, 100));
+
+    let refused = |out: Vec<Out>| match &out[..] {
+        [Out::Respond { id: 90, result: Err(e) }] => e.message.clone(),
+        out => panic!("expected a refusal: {out:?}"),
+    };
+    assert!(refused(ask(json!([sheet]), "svg")).contains("only a PDF"));
+    assert!(refused(ask(json!([{"w": 0, "h": 50, "places": []}]), "pdf")).contains("a sheet is 0"));
+    let many = vec![json!({"page": 0, "x": 0, "y": 0}); 5001];
+    assert!(refused(ask(json!([{"w": 100, "h": 50, "places": many}]), "pdf")).contains("5000 places"));
+}

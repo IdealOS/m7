@@ -194,6 +194,10 @@ pub struct AskToPrintParams {
     /// What to print that isn't a document with pages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<PrintPage>,
+    /// The sides of the paper it's meant for, as a folded card's are, for the dialog to
+    /// start with. The user can still choose others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<PrintSides>,
 }
 
 /// Something an app shows that has no pages of its own, for printd to split into

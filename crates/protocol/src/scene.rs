@@ -477,6 +477,38 @@ pub struct ExportCanvasParams {
     /// What the file says it's called.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// A PDF's sheets, if its pages aren't to be a page each: business cards beside each
+    /// other, or a greeting card's sides, turned to be right when it's folded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<ExportSheet>,
+}
+
+/// A sheet of paper with pages placed on it. Lengths are in CSS pixels, 96 to an inch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExportSheet {
+    pub w: f32,
+    pub h: f32,
+    /// In the order they're drawn.
+    pub places: Vec<PagePlace>,
+    /// Thin lines over them, each `[x1, y1, x2, y2]`: where to cut or fold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<[f32; 4]>,
+}
+
+/// Where a page goes on a sheet, at its own size. A page can go in several places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PagePlace {
+    /// Which, from 0, of all the pages there'd be without sheets. One there isn't
+    /// leaves its place blank.
+    pub page: u32,
+    /// The left and top of the room it takes once turned.
+    pub x: f32,
+    pub y: f32,
+    /// Quarter turns clockwise, 0 to 3.
+    #[serde(default)]
+    pub turn: u8,
 }
 
 /// Result of `export_canvas`.
@@ -1548,6 +1580,9 @@ pub struct AskPrintParams {
     /// Whether it can be saved as a PDF instead: it isn't a document already.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub can_save: bool,
+    /// The sides it's meant for, which the dialog starts with if the printer can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<crate::print::PrintSides>,
 }
 
 /// Result of `ask_print`: nothing, if the user cancelled; else one or the other.

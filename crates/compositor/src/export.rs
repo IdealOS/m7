@@ -31,6 +31,11 @@ pub const NO_PICTURE: &str = "a picture that couldn't be read";
 const MOST: f32 = 14_400.0;
 /// The most pages in one file.
 pub const MAX_PAGES: usize = 500;
+/// The most places for pages on all of a file's sheets, and lines on one.
+const MAX_PLACES: usize = 5_000;
+const MAX_LINES: usize = 1_000;
+/// How thick a cut or fold line is, and its colour.
+const LINE: (f64, [u8; 4]) = (0.5, [110, 110, 110, 255]);
 
 /// A canvas, or a page of a document, as it's to be exported: its layers, the part of
 /// them that's the page (if not all that's drawn), and a canvas's own background.
@@ -42,6 +47,7 @@ pub struct Sheet {
 }
 
 pub use protocol::scene::ExportFormat as Format;
+use protocol::scene::ExportSheet;
 
 /// An exported file.
 #[derive(Debug)]
@@ -128,7 +134,66 @@ fn pixels(i: &crate::image::Image) -> File {
     File::Pixels(drawing::Pixels { width: i.width, height: i.height, rgba: i.rgba.clone() })
 }
 
-/// `sheets` as one file: an SVG is one of them, a PDF has a page for each.
+/// Why pages can't be placed on `sheets`, if they can't.
+pub fn check(sheets: &[ExportSheet], format: Format) -> Result<(), String> {
+    if !sheets.is_empty() && format == Format::Svg {
+        return Err("only a PDF has sheets".into());
+    }
+    if sheets.len() > MAX_PAGES {
+        return Err(format!("a PDF has at most {MAX_PAGES} pages"));
+    }
+    if sheets.iter().map(|s| s.places.len()).sum::<usize>() > MAX_PLACES {
+        return Err(format!("a PDF's sheets have at most {MAX_PLACES} places"));
+    }
+    for s in sheets {
+        if ![s.w, s.h].iter().all(|v| *v > 0.0 && *v <= MOST) {
+            return Err(format!("a sheet is {} by {}, and is at most {MOST}", s.w, s.h));
+        }
+        if s.lines.len() > MAX_LINES {
+            return Err(format!("a sheet has at most {MAX_LINES} lines"));
+        }
+        let mut lengths = s.places.iter().flat_map(|p| [p.x, p.y]).chain(s.lines.iter().flatten().copied());
+        if !lengths.all(|v| v.abs() <= MOST) {
+            return Err("something is placed too far off a sheet".into());
+        }
+    }
+    Ok(())
+}
+
+/// `pages` placed on `sheets`.
+fn arrange(pages: &[Page], sheets: &[ExportSheet]) -> Vec<Page> {
+    let on = |s: &ExportSheet| {
+        let mut items = Vec::with_capacity(s.places.len() + 1);
+        for p in &s.places {
+            let Some(page) = pages.get(p.page as usize) else { continue };
+            let (w, h) = (page.width, page.height);
+            // Turned about its corner, it's moved back to where that was.
+            let (quarter, back) = match p.turn % 4 {
+                0 => (Affine::IDENTITY, (0.0, 0.0)),
+                1 => (Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]), (h, 0.0)),
+                2 => (Affine::new([-1.0, 0.0, 0.0, -1.0, 0.0, 0.0]), (w, h)),
+                _ => (Affine::new([0.0, -1.0, 1.0, 0.0, 0.0, 0.0]), (0.0, w)),
+            };
+            let at = (f64::from(p.x) + back.0, f64::from(p.y) + back.1);
+            let transform = Affine::translate(at) * quarter;
+            items.push(Item::Group(Group { transform, items: page.items.clone(), ..Group::default() }));
+        }
+        if !s.lines.is_empty() {
+            let mut path = BezPath::new();
+            for &[x1, y1, x2, y2] in &s.lines {
+                path.move_to((f64::from(x1), f64::from(y1)));
+                path.line_to((f64::from(x2), f64::from(y2)));
+            }
+            let how = How::Stroke(kurbo::Stroke::new(LINE.0));
+            items.push(Item::Shape(Shape { path, ink: Ink::Solid(LINE.1), how, blur: 0.0 }));
+        }
+        Page { width: s.w.into(), height: s.h.into(), items }
+    };
+    sheets.iter().map(on).collect()
+}
+
+/// `sheets` as one file: an SVG is one of them, a PDF has a page for each, or they're
+/// placed on the sheets of `on`, if there are any.
 /// `pictures` are the files of those on them, by hash.
 pub fn write(
     sheets: &[Sheet],
@@ -136,6 +201,7 @@ pub fn write(
     fonts: &mut FontSystem,
     format: Format,
     title: &str,
+    on: &[ExportSheet],
 ) -> Result<Made, String> {
     let mut maker = Maker {
         fonts,
@@ -168,6 +234,9 @@ pub fn write(
         pages.push(Page { width: r.w.into(), height: r.h.into(), items: vec![Item::Group(all)] });
     }
     let left_out = maker.left_out;
+    if !on.is_empty() {
+        pages = arrange(&pages, on);
+    }
     let bytes = match (format, &pages[..]) {
         (Format::Svg, [page]) => drawing::svg(page, title).into_bytes(),
         (Format::Svg, _) => return Err("an SVG is one canvas".into()),

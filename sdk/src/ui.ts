@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, FullScreenParams, FullScreenResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ExportSheet, ClipFile, ClipImage, Clipboard, CommitResult, FullScreenParams, FullScreenResult, KeepWindowParams, KeptResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -2826,8 +2826,12 @@ export interface AppWindow {
    * `richText` one with all its pages. The file
    * is a blob in db for a document to refer to (`{"$blob": blob}`, which keeps
    * it); `left_out` says what it couldn't hold.
+   *
+   * With `sheets`, a PDF has those instead of a page each: the pages, by number from
+   * 0, are placed on them at their own size, turned by quarters, as often as you like.
+   * That's how to print ten business cards to a sheet, or a card that folds.
    */
-  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string }): Promise<ExportCanvasResult>;
+  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string; sheets?: readonly ExportSheet[] }): Promise<ExportCanvasResult>;
 }
 
 function logStyleErrors(errors: readonly StyleError[]) {
@@ -3003,12 +3007,12 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               () => false,
             );
           };
-          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
+          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title, sheets }: { format: ExportFormat; title?: string; sheets?: readonly ExportSheet[] }) => {
             // As it is now, with what was just changed: sent before the export is asked
             // for, even with a commit unanswered.
             opened.flush(true);
             const canvases = (Array.isArray(canvas) ? canvas : [canvas]).map((c: UiNode) => c.id);
-            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
+            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }), ...(sheets?.length ? { sheets: [...sheets] } : {}) };
             return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });
           };
           resolve({ id: event.window, size, close, closed, setStyle, raise, setFullScreen, exportCanvas });

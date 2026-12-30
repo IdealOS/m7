@@ -416,6 +416,7 @@ impl Printd {
             pages: document.pages,
             size,
             can_save: page.is_some(),
+            sides: p.sides,
         };
         let answer = self
             .bus
