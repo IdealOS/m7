@@ -220,6 +220,9 @@ impl Desktop {
         match got {
             surface::Got::Buffers => {}
             surface::Got::Frame { image, buffer, seq } => {
+                if view.service == protocol::video::SERVICE {
+                    self.video_at = Some(Instant::now());
+                }
                 let (w, h) = (image.width, image.height);
                 let key = format!("surface:{node}:{seq}");
                 let old = view.key.replace(key.clone());

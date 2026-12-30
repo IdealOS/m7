@@ -584,6 +584,10 @@ pub fn font_weight(value: Option<&serde_json::Value>) -> u16 {
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 
+/// The setting for how long without input before a laptop on battery sleeps, the whole
+/// machine: whole minutes, `0` for never. [`crate::idle::DEFAULT_AFTER`] without it.
+pub const IDLE_SLEEP_KEY: &str = "power.sleep_after_minutes";
+
 /// A setting that's on or off, and the call each change to it makes.
 type Switch = (&'static str, fn(bool) -> Call);
 
@@ -630,6 +634,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         crate::background::KEY,
         crate::background::GRAIN_KEY,
         SLEEP_AFTER_KEY,
+        IDLE_SLEEP_KEY,
         crate::night::KEY,
         crate::panel::BRIGHTNESS_KEY,
         crate::panel::GAMMA_KEY,
@@ -671,6 +676,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_background: Option<Option<serde_json::Value>> = None;
         let mut last_grain: Option<f32> = None;
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
+        let mut last_idle_sleep: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_text_weight: Option<f32> = None;
         let mut last_font_weight: Option<u16> = None;
@@ -721,6 +727,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_sleep_after != Some(after) {
                 last_sleep_after = Some(after);
                 sent.push(Call::SleepAfter { after });
+            }
+            let after = crate::idle::after_from(latest(IDLE_SLEEP_KEY).and_then(|d| d.data.get("value")));
+            if last_idle_sleep != Some(after) {
+                last_idle_sleep = Some(after);
+                sent.push(Call::IdleSleep { after });
             }
             // Without the document, or with a value that isn't a size, the default.
             let from = latest(CURVE_FROM_KEY)

@@ -33,7 +33,8 @@
 //! `"battery": {"percent": 78, "state": "discharging", "plugged_in": false}` gives the
 //! device a battery (sysmon's, with its other fields if wanted).
 //! `"controlled": [x, y]` has another computer in control, whose pointer came in there.
-//! `"backlight": 70` gives the screen a backlight, at 70%, and a gamma table, as a laptop's.
+//! `"backlight": 70` makes it a laptop: its screen has a backlight, at 70%, and a gamma
+//! table, and it can sleep.
 //!
 //! A demo video: with OUT ending in `.mp4`, the scene's `film` steps are played
 //! once its windows are as the steps above left them, and filmed (see [`film`]):
@@ -463,6 +464,7 @@ fn capture(
     desktop.set_frame_stats(FRAMES);
     if let Some(level) = scene.backlight {
         desktop.set_panel(Some(level), true);
+        desktop.set_suspends(false);
     }
     // The menu bar's clock, the snow and animated shaders stand still.
     desktop.hold_time(std::time::UNIX_EPOCH + Duration::from_millis(NOW as u64), HELD_SECONDS);

@@ -5,6 +5,9 @@ use super::*;
 /// How long the machine sleeps before it wakes to look at the battery, in seconds.
 const LOOK_EVERY: u64 = 3600;
 
+/// A video that has shown no frame for this long isn't playing.
+const VIDEO_STOPPED: Duration = Duration::from_secs(5);
+
 impl Desktop {
     pub(super) fn may_inspect(&self, from: &Sender) -> Result<(), BusError> {
         match from {
@@ -86,6 +89,11 @@ impl Desktop {
 
     /// Sleep, from the Apps menu: the machine's, where it can, or else the display's.
     pub(super) fn sleep_machine(&mut self) {
+        self.idle.forget_alarm();
+        self.start_sleep();
+    }
+
+    fn start_sleep(&mut self) {
         self.sleep();
         if let Some(lid) = &mut self.lid {
             lid.ask_soon(Instant::now());
@@ -131,7 +139,13 @@ impl Desktop {
         }
         if lid.ask() {
             // It wakes now and then to see that the battery isn't running out.
-            let wake_after = self.battery.is_some().then_some(LOOK_EVERY);
+            let look = self.battery.is_some().then_some(LOOK_EVERY);
+            // Its lid closed since, it sleeps through an alarm.
+            if shut {
+                self.idle.forget_alarm();
+            }
+            let alarm = self.idle.sleep_at_most(self.wall_ms());
+            let wake_after = look.into_iter().chain(alarm).min();
             let params = json!(protocol::session::SuspendParams { lid_closed: shut, wake_after });
             self.request(
                 Some(Pending::Suspend),
@@ -162,13 +176,82 @@ impl Desktop {
                 self.low_battery.read_by(now + Duration::from_secs(1));
             }
         }
-        if slept.is_some_and(|s| s.timed)
-            && self.asleep()
-            && let Some(lid) = &mut self.lid
-        {
-            return lid.sleep_on(closed.unwrap_or(lid.is_closed()), now);
+        if slept.is_some_and(|s| s.timed) && self.asleep() {
+            let wall = self.wall_ms();
+            let Some(lid) = &mut self.lid else { return };
+            let closed = closed.unwrap_or(lid.is_closed());
+            if self.idle.alarm_near(now, wall) {
+                log::info!("desktop: awake for an alarm");
+                return lid.woke(closed, now);
+            }
+            return lid.sleep_on(closed, now);
         }
         self.resumed(closed);
+    }
+
+    // --- Left alone on battery (see crate::idle) -------------------------------------
+
+    /// Whether audiod is playing.
+    pub(super) fn playing(&self) -> bool {
+        self.audio.as_ref().is_some_and(|a| a.state == protocol::audio::PlayState::Playing)
+    }
+
+    fn wall_ms(&self) -> i64 {
+        let now = self.wall_clock().duration_since(SystemTime::UNIX_EPOCH);
+        now.map_or(0, |d| d.as_millis() as i64)
+    }
+
+    /// When the machine sleeps by itself, or at least looks whether it can.
+    pub(super) fn idle_due(&self) -> Option<Instant> {
+        let free = self.lid.as_ref().is_some_and(|l| !l.is_busy()) && !self.low_battery.deciding();
+        if free { self.idle.due(self.sleep.touched()) } else { None }
+    }
+
+    /// Look, if it's time to, whether anything is going on that the desktop knows of; if
+    /// not, ask the services. `remote_login` says whether someone's logged in.
+    pub(super) fn tick_idle(&mut self, now: Instant, remote_login: impl Fn() -> bool) {
+        use crate::idle::{Hold, Question};
+        if self.idle_due().is_none_or(|t| now < t) {
+            return;
+        }
+        let hold = if self.playing() {
+            Some(Hold::Music)
+        } else if self.video_at.is_some_and(|t| now.saturating_duration_since(t) < VIDEO_STOPPED) {
+            Some(Hold::Video)
+        } else if self.sharing.wanted() || self.controlled() {
+            Some(Hold::Shared)
+        } else {
+            remote_login().then_some(Hold::RemoteLogin)
+        };
+        if let Some(hold) = hold {
+            log::debug!("desktop: idle, but awake for: {hold:?}");
+            return self.idle.put_off(now);
+        }
+        self.idle.ask();
+        for question in Question::ALL {
+            let (to, method, params) = question.request();
+            self.request(Some(Pending::Idle(question)), to, method, params);
+        }
+    }
+
+    /// A service said at `now` whether it's busy, or when the next alarm is.
+    pub(super) fn idle_answered(
+        &mut self,
+        question: crate::idle::Question,
+        answer: Option<Value>,
+        now: Instant,
+    ) {
+        use crate::idle::Verdict;
+        let (touched, wall) = (self.sleep.touched(), self.wall_ms());
+        match self.idle.answered(question, answer, touched, now, wall) {
+            Some(Verdict::Sleep) if self.lid.as_ref().is_some_and(|l| !l.is_busy()) => {
+                log::info!("desktop: idle on battery, going to sleep");
+                self.start_sleep();
+            }
+            Some(Verdict::Held(hold)) => log::debug!("desktop: idle, but awake for: {hold:?}"),
+            Some(Verdict::Alarm) => log::info!("desktop: idle, but awake for an alarm"),
+            Some(Verdict::Sleep | Verdict::Never) | None => {}
+        }
     }
 
     // --- The battery running out (see crate::low_battery) ---------------------------
@@ -215,6 +298,7 @@ impl Desktop {
     /// The machine is awake again, or never slept, with the lid `closed`, if that's
     /// known. The display stays dark while nobody can see it.
     pub(super) fn resumed(&mut self, closed: Option<bool>) {
+        self.idle.forget_alarm();
         let Some(lid) = &mut self.lid else { return };
         lid.woke(closed.unwrap_or(lid.is_closed()), Instant::now());
         if !lid.wants_sleep() {

@@ -11120,6 +11120,11 @@
           "format": "float",
           "type": "number"
         },
+        "sleeps": {
+          "default": false,
+          "description": "The whole machine can sleep, as a laptop does, so the\n`power.sleep_after_minutes` setting has something to change.",
+          "type": "boolean"
+        },
         "width": {
           "format": "uint32",
           "minimum": 0,

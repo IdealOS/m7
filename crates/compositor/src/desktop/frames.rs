@@ -94,6 +94,7 @@ impl Desktop {
             self.sleep();
         }
         self.tick_battery(now);
+        self.tick_idle(now, || crate::idle::remote_login("/".as_ref()));
         self.tick_lid(now, crate::lid::closed);
         moving || !self.coasting.is_empty() || reordering || !self.burst.is_empty() || melting
     }
@@ -207,6 +208,7 @@ impl Desktop {
         };
         let wake = self.idle_sleep_at().map_or(wake, |t| t.min(wake));
         let wake = self.sleep_due().map_or(wake, |t| t.min(wake));
+        let wake = self.idle_due().map_or(wake, |t| t.min(wake));
         let wake = self.low_battery.due().map_or(wake, |t| t.min(wake));
         let wake = self.night.next_wake().map_or(wake, |t| t.min(wake));
         self.inspector.next_wake().map_or(wake, |t| t.min(wake))
