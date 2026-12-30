@@ -83,6 +83,7 @@ pub mod rich;
 pub mod scene;
 pub mod scroll_plane;
 pub mod scrub;
+pub mod seat;
 pub mod selection;
 pub mod shader;
 pub mod shake;
