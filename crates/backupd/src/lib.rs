@@ -54,7 +54,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use bus_client::service::{error, parse, to_value};
+use bus_client::service::{error, is_up, parse, to_value, wait_for_service};
 use drives::Drives;
 use health::Kept;
 use set::BackupSet;
@@ -646,7 +646,36 @@ impl Service {
         Ok(to_value(ComputersKey { key: hex::encode(*keys.vault.computers_key()) }))
     }
 
-    /// Fill in the offsite status from the record and secretsd, at startup.
+    /// Fill in the status at startup. session starts every service at once, so secretsd
+    /// (which keeps the offsite keys) or dbd may not be up yet: then again once they are,
+    /// or offsite backup and sync would stay off until the next restart. Requests are
+    /// served meanwhile.
+    async fn load(self: &Arc<Self>) {
+        let mut late = Vec::new();
+        for name in [secrets::SERVICE, db::SERVICE] {
+            if !is_up(&self.bus, name).await.unwrap_or(false) {
+                late.push(name);
+            }
+        }
+        self.load_offsite().await;
+        self.load_sync().await;
+        if late.is_empty() {
+            return;
+        }
+        let service = self.clone();
+        tokio::spawn(async move {
+            for name in late {
+                if let Err(e) = wait_for_service(&service.bus, "backupd", name).await {
+                    return log::error!("backupd: {e}");
+                }
+            }
+            service.load_offsite().await;
+            service.load_sync().await;
+            service.changed.notify_one();
+        });
+    }
+
+    /// Fill in the offsite status from the record and secretsd.
     async fn load_offsite(&self) {
         let path = self.offsite_record();
         let loaded = Self::blocking(move || {
@@ -669,6 +698,8 @@ impl Service {
         let keys = self.offsite_keys().await;
         self.update(|s| {
             let o = &mut s.status.offsite;
+            // From a load before secretsd was up.
+            o.error = None;
             match loaded {
                 Ok((leave_out_mail, limit, last, last_test, drive, server, reset_key)) => {
                     o.resets_passwords = reset_key.is_some();
@@ -949,7 +980,7 @@ impl Service {
         Ok(self.status().offsite)
     }
 
-    /// Fill in the sync status, at startup: the switch kept here, the types dbd keeps.
+    /// Fill in the sync status: the switch kept here, the types dbd keeps.
     async fn load_sync(&self) {
         let path = self.offsite_record();
         let on = Self::blocking(move || {
@@ -1223,8 +1254,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         sync_lock: tokio::sync::Mutex::new(()),
         incoming_lock: tokio::sync::Mutex::new(()),
     });
-    service.load_offsite().await;
-    service.load_sync().await;
+    service.load().await;
     let watchers: Arc<tokio::sync::Mutex<Vec<u64>>> = Arc::default();
 
     // Look for drives, and back up to the ones that are due.
