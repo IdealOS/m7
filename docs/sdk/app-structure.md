@@ -15,7 +15,7 @@ my-app/
   dist/                what idealos build makes: sources.json, manifest.json, assets/
 ```
 
-IdealOS runs your TypeScript as it is. Each file is a module of its own;
+Moxon runs your TypeScript as it is. Each file is a module of its own;
 `idealos build` packs `src/main.ts` and every file it imports, the SDK's too,
 into `dist/sources.json`, and the device strips the types as each one loads.
 Two things follow:

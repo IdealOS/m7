@@ -1,4 +1,4 @@
-# idealos agent instructions
+# Moxon agent instructions
 
 These add to, and where they conflict override, `~/projects/AGENTS.md`.
 

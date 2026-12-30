@@ -1,4 +1,4 @@
-# The Ideal OS Companion app
+# The Moxon Companion app
 
 A plan. The Mac To-Do app (`clients/todo-mac`) becomes a companion to the device:
 its to-dos and notes, what's in its database, a way to hand it files, and the

@@ -10,7 +10,7 @@ osctl app logs com.example.readinglist            # what it printed
 osctl app logs com.example.readinglist --follow yes   # and what it prints next
 ```
 
-On a Mac add `--socket ~/code/m7/target/hosted/bus.sock`; on a device, run it
+On a Mac add `--socket ~/code/moxon-os/target/hosted/bus.sock`; on a device, run it
 over ssh. An exception while the app starts ends it, so if a window never
 appears, look here first. Style sheet mistakes are logged here too, as
 warnings with their line and column.

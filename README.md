@@ -1,4 +1,4 @@
-# idealos
+# Moxon
 
 A research desktop OS built around one question: what would a desktop look like if a
 persistent, versioned, syncable database replaced the filesystem?
@@ -7,6 +7,9 @@ It is a minimal Linux with its own hardware-accelerated scene-graph compositor, 
 message bus that brokers permissions, a CRDT document database, and TypeScript apps.
 Targets: Raspberry Pi 4 (the baseline is the 2 GB model with a 16 GB SD card) and an
 aarch64 QEMU VM on Apple Silicon.
+
+Moxon was called IdealOS until December 2026. Commands, packages, folders and app ids
+still use `idealos` for now; [#1602](https://github.com/moxonhq/moxon-os/issues/1602) tracks changing them.
 
 - [docs/feature-list.md](docs/feature-list.md): vision, decisions, architecture, risks
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14
@@ -576,7 +579,7 @@ no installer.
 
 To move a PC to a newer image without erasing its drive, build the image and run
 `tools/update-pc HOST` (`tools/update-pi` is only for the Pi). It writes the new version
-to the root slot that isn't running, leaves `/data` alone, and puts "IdealOS (previous
+to the root slot that isn't running, leaves `/data` alone, and puts "Moxon (previous
 version)" in GRUB's menu. Restart to use it. If it doesn't come up, turn the PC off,
 start from the drive again, pick the previous version, and make it the usual one again
 with `tools/update-pc HOST --restore`. The image must hold the same dev key as the one on
@@ -898,7 +901,7 @@ Music on the Mac with pretend songs and no audio service (hence the red line), t
 | --- | --- |
 | C: Loro + SQLite + FTS5, 10,000 docs | Measured on the Mac: ~0.1 ms per write, copies never diverge; live queries need expression indexes. Pi run pending. |
 | D: 8 QuickJS app processes | Measured on the Mac: ~7.5 MiB and ~10 ms per app; 790k signal updates/s. Pi run pending. |
-| A: wgpu to KMS in QEMU | Done, in a stock Ubuntu VM and in the idealos image: lavapipe + dumb-buffer copy + page flip, ~11 ms/frame at 1280x800 with three buffers. virgl isn't in Homebrew QEMU. |
+| A: wgpu to KMS in QEMU | Done, in a stock Ubuntu VM and in the Moxon image: lavapipe + dumb-buffer copy + page flip, ~11 ms/frame at 1280x800 with three buffers. virgl isn't in Homebrew QEMU. |
 | B: wgpu to KMS on the Pi | **Works on a Pi 4** (`kms-probe --direct`, run by `make pi-report`): V3DV renders into the display's dumb buffers through dma-bufs. At 3440x1440, 56.6 ms a frame (17.8 fps) against 125.3 ms copying, where the GPU's draw and copy-out took 59.8 ms, reading back 38.5 ms and copying in 19.5 ms; with the background as the clear colour, 33.7 ms (28 fps). Sweeping the window count (`--windows`): 7 ms of GPU work for an empty desktop, about 1 ms more per window. With region damage too (`--damage`), 20 windows draw in 20.2 ms of GPU time (35 fps), about 13 ms of it the fixed cost of loading and storing every tile; an empty desktop 12.9 ms. The compositor uses both by default. |
 | E: Servo on aarch64 | **Done** in the build VM and the QEMU image (see docs/spikes.md); the dmabuf path and Pi numbers are left. |
 | F: Gmail OAuth | Not started: needs a Google Cloud OAuth client. |
@@ -913,7 +916,7 @@ Music on the Mac with pretend songs and no audio service (hence the red line), t
 - Buildroot rejects paths containing spaces, so `tools/build-image` copies the repo into
   the VM and builds there.
 - Buildroot silently drops a defconfig option whose dependencies aren't met. The first
-  build lost glibc, Rust and the idealos package this way, so run `make check-defconfigs`
+  build lost glibc, Rust and the Moxon package this way, so run `make check-defconfigs`
   after editing a defconfig.
 - `idealos-userspace` is a local package, so Buildroot doesn't vendor its crates;
   its `.mk` runs `cargo vendor` itself. `tools/build-image` cleans it on every build so

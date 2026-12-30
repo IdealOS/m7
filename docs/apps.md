@@ -1,6 +1,6 @@
 # Apps
 
-Every app that comes with IdealOS, grouped as the Apps menu groups them, with the ones it
+Every app that comes with Moxon, grouped as the Apps menu groups them, with the ones it
 gives no group first.
 
 The accounts, messages and documents in these pictures are made up.

@@ -1,4 +1,4 @@
-# JavaScript in IdealOS
+# JavaScript in Moxon
 
 Apps run in [QuickJS](https://bellard.org/quickjs/), not in a browser or Node.
 The language is all there (ES2023 and some of ES2024), but many of the

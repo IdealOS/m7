@@ -8,7 +8,7 @@
 <marker id="tail-B4761A" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#B4761A"/></marker>
 </defs>
 <rect x="0" y="0" width="1400" height="820" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
-<text x="40" y="54" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — architecture overview</text>
+<text x="40" y="54" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">Moxon — architecture overview</text>
 <rect x="300" y="96" width="1060" height="90" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <text x="830" y="137" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Apps</text>
 <text x="830" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">TypeScript apps: Notes, Mail, Music, Web, Files, Terminal, Settings …</text>
