@@ -2,9 +2,8 @@
 // and what's placed on the pages as they were, with what was selected, so undoing puts
 // the caret back too.
 
-import { merged as mergedThings } from "../../../sdk/src/shapes.ts";
 import { merged, type Paras } from "./model.ts";
-import { kept, type Things } from "./placed.ts";
+import { kept, mergedThings, type Things } from "./placed.ts";
 
 /** All that's in a piece of writing. */
 export interface Writing {
@@ -12,7 +11,10 @@ export interface Writing {
   readonly placed: Things;
 }
 export interface Step extends Writing {
+  /** What's selected in the text. */
   readonly selection: readonly [number, number];
+  /** The text box being typed in, and what's selected in that. */
+  readonly box?: { readonly id: string; readonly selection: readonly [number, number] } | undefined;
 }
 export interface History {
   readonly past: readonly Step[];
@@ -38,11 +40,12 @@ export function edited(h: History, now: Step, run?: string, at = 0): History {
   return { past: joins ? h.past : [...h.past, h.now].slice(-STEPS), now, future: [], ...(run === undefined ? {} : { run: { name: run, at } }) };
 }
 /** The caret moved: no edit, but what's typed next is another one. */
-export function selected(h: History, selection: readonly [number, number]): History {
-  const [a, c] = h.now.selection;
-  if (a === selection[0] && c === selection[1]) return h;
+export function selected(h: History, to: Partial<Pick<Step, "selection" | "box">>): History {
+  const now = { ...h.now, ...to };
+  const at = (s: Step) => [...s.selection, s.box?.id, ...(s.box?.selection ?? [])].join();
+  if (at(now) === at(h.now)) return h;
   const { run: _, ...rest } = h;
-  return { ...rest, now: { ...h.now, selection } };
+  return { ...rest, now };
 }
 export function undo(h: History): History {
   const last = h.past.at(-1);

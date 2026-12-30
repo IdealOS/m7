@@ -23,6 +23,12 @@ impl Desktop {
         self.layout.flow(node).is_some() && !matches!(cmd, EditCmd::SelectAll | EditCmd::Speak)
     }
 
+    /// Whether text area `node` is to be as tall as its document (`fits`): it never
+    /// scrolls, and its app hears how tall that is.
+    pub(super) fn fits(&self, node: NodeId) -> bool {
+        self.prop(node, "fits") == Some(&Value::Bool(true)) && self.layout.flow(node).is_some()
+    }
+
     /// Whether `node` holds a document that can be typed in.
     pub(super) fn edits_document(&self, node: NodeId) -> bool {
         self.layout.flow(node).is_some() && !self.read_only(node)
@@ -190,7 +196,10 @@ impl Desktop {
         if self.layout.flow(node).is_none() {
             return;
         }
-        let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
+        let Some(mut rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else {
+            return;
+        };
+        let fits = self.fits(node);
         let (font, width) = (self.font_of(node), self.document_width(node));
         let p = &self.scene.node(node).expect("exists").props;
         let paper = p.get("pages").and_then(Paper::of);
@@ -203,6 +212,11 @@ impl Desktop {
         flow.set_paper(paper, zoom);
         let grown = flow.zoom() / before;
         let Some((fonts, flow)) = self.layout.laid_flow(node, &font, width) else { return };
+        let tall = objects::round(flow.height() + 2.0 * crate::draw::AREA_TOP);
+        if fits {
+            // All of it shows, before its app has made it as tall.
+            rect.h = tall as f32;
+        }
         // What was at the top stays there as it's zoomed, and there's always some
         // of it in view.
         let most = (flow.height() + 12.0 - rect.h).max(0.0);
@@ -226,6 +240,10 @@ impl Desktop {
             self.set(node, json!({"_document": shown}));
         }
         self.place_things(node);
+        if fits && self.prop(node, "_tall") != Some(&json!(tall)) {
+            self.set(node, json!({"_tall": tall}));
+            self.event(node, "tall", json!(tall));
+        }
         if self.pages_told.insert(node, told) != Some(told) {
             self.event(node, "pages", json!({"page": told.0 + 1, "pages": told.1}));
         }

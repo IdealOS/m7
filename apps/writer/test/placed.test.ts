@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { merged as mergedThings, restacked } from "../../../sdk/src/shapes.ts";
+import { restacked } from "../../../sdk/src/shapes.ts";
 import { edited, joined, start, undo } from "../src/history.ts";
 import { changeTo, drawn } from "../src/mirror.ts";
 import { edit, lookFor, para, type Para, type Paras, PLAIN } from "../src/model.ts";
-import { anchors, dropped, kept, made, pagesFor, pinnedTo, type Placed, placedPatch, placedPicture, readPlaced, type Things } from "../src/placed.ts";
+import { anchors, boxable, dropped, kept, made, mergedThings, pagesFor, pinnedTo, type Placed, placedPatch, placedPicture, readPlaced, textBox, type Things } from "../src/placed.ts";
 
 const p = (id: string, text: string): Para => para({ id, runs: text ? [{ text, look: PLAIN }] : [] });
 const DOC: Paras = [p("a", "One"), p("b", "Two"), p("c", "Three")];
-const on = (what: Placed["on"], more: Partial<Placed> = {}): Placed => ({ ...made("Rectangle", "a", 600), on: what, ...more });
+const on = (what: Placed["on"], more: Partial<Placed> = {}): Placed => ({ ...made("Rectangle", { para: "a" }, 600), on: what, ...more });
 const typed = (paras: Paras, at: number, insert: string, remove = 0) => edit(paras, { at, remove, insert }, lookFor(paras, at));
 
 /** `patch` merged into `data`, as db does it. */
@@ -24,7 +24,7 @@ function merge(data: unknown, patch: unknown): unknown {
 const saved = (things: Things) => merge({}, placedPatch([], things)) as Record<string, unknown>;
 
 test("what's saved is what's read back, in its order", () => {
-  const things = [on({ page: 2 }, { behind: true, rotate: 30 }), made("Arrow", "b", 600), placedPicture("f".repeat(64), 300, 200, "c", 40), made("Ellipse", "a", 600)];
+  const things = [on({ page: 2 }, { behind: true, rotate: 30 }), made("Arrow", { para: "b" }, 600), placedPicture("f".repeat(64), 300, 200, { para: "c" }, 40), made("Ellipse", { para: "a" }, 600)];
   assert.deepEqual(readPlaced(saved(things)), things);
   assert.equal(placedPatch(things, readPlaced(saved(things))), null);
 });
@@ -106,4 +106,50 @@ test("things go up and down among the rest", () => {
   const all = ["a", "b", "c"].map((id) => on({ page: 0 }, { id }));
   const ids = (where: Parameters<typeof restacked>[2], id: string) => restacked(all, [id], where).map((t) => t.id).join("");
   assert.deepEqual([ids("front", "a"), ids("forward", "a"), ids("backward", "c"), ids("back", "c"), ids("front", "c")], ["bca", "bac", "acb", "cab", "abc"]);
+});
+
+const boxed = (paras: Paras, more: Partial<Placed> = {}): Placed => ({ ...textBox({ para: "a" }, 600), paras, ...more });
+
+test("a text box's paragraphs are kept with it, and only what's changed in them is saved", () => {
+  const was = [boxed([p("x", "In a box"), { ...p("y", "Second"), list: "bullet" }])];
+  assert.deepEqual(readPlaced(saved(was)), was);
+  assert.equal(placedPatch(was, readPlaced(saved(was))), null);
+  const now = [{ ...was[0]!, paras: typed(was[0]!.paras!, 2, "!") }];
+  const patch = placedPatch(was, now) as { placed: Record<string, { blocks: object }>; stack?: unknown };
+  assert.deepEqual(Object.keys(patch), ["placed"]);
+  assert.deepEqual(Object.keys(patch.placed[was[0]!.id]!), ["blocks"]);
+  assert.deepEqual(Object.keys(patch.placed[was[0]!.id]!.blocks), ["x"]);
+  assert.deepEqual(readPlaced(merge(saved(was), patch) as Record<string, unknown>), now);
+  // Taken out of it, one is gone from the document too.
+  const less = [{ ...was[0]!, paras: was[0]!.paras!.slice(1) }];
+  assert.deepEqual(readPlaced(merge(saved(was), placedPatch(was, less)) as Record<string, unknown>), less);
+});
+
+test("a box always has a paragraph, and no pictures or page breaks", () => {
+  const picture = para({ picture: { blob: "f".repeat(64), w: 10, h: 10 } });
+  assert.deepEqual(boxable([picture, { ...p("x", "Hi"), break: true }]), [p("x", "Hi")]);
+  assert.equal(readPlaced(saved([boxed([picture])]))[0]!.paras!.length, 1);
+});
+
+test("one box moved here, written in there and widened elsewhere has all of it", () => {
+  const base = [boxed([p("x", "One"), p("y", "Two")])];
+  const [b] = [base[0]!];
+  const mine = [{ ...b, x: b.x + 40, paras: typed(b.paras!, 3, "!") }];
+  const theirs = [{ ...b, w: 300, paras: typed(b.paras!, 7, "?") }];
+  const [now] = mergedThings(base, mine, theirs);
+  assert.deepEqual([now!.x, now!.w, now!.paras!.map((q) => q.runs[0]!.text)], [b.x + 40, 300, ["One!", "Two?"]]);
+  // Moved on both, it's where it was put here, and not half of each.
+  const [both] = mergedThings(base, [{ ...b, x: 5 }], [{ ...b, y: 90, on: { page: 1 } }]);
+  assert.deepEqual([both!.x, both!.y, both!.on], [5, b.y, b.on]);
+});
+
+test("undo goes back to the box that was typed in", () => {
+  const box = boxed([p("x", "")]);
+  const at = (n: number) => ({ id: box.id, selection: [n, n] as const });
+  let h = start(DOC, [box]);
+  h = edited(h, { ...h.now, placed: [{ ...box, paras: typed(box.paras!, 0, "Hi") }], box: at(2) });
+  h = edited(h, { ...h.now, paras: typed(DOC, 0, "x"), selection: [1, 1], box: undefined });
+  h = undo(h);
+  assert.deepEqual([h.now.box, h.now.paras], [at(2), DOC]);
+  assert.deepEqual(undo(h).now.placed, [box]);
 });

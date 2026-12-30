@@ -4,7 +4,7 @@
 import { db, effect, onCleanup, signal, untrack, type Doc } from "@idealos/sdk";
 import { edited, type History, joined, redo, selected, start, type Step, undo, type Writing } from "./history.ts";
 import { type Fields, MAX_DATA, opening, patchFor, readWriting, WRITING } from "./model.ts";
-import { placedPatch, readPlaced } from "./placed.ts";
+import { boxesIn, placedPatch, readPlaced } from "./placed.ts";
 
 /** How long an edit waits for more before it's saved. */
 const PAUSE = 400;
@@ -23,7 +23,7 @@ export interface Store {
   /** One edit, of what's given. `run` names one that more of the same may join (see
    * `edited`). */
   edit: (to: Partial<Step>, run?: string) => void;
-  select: (selection: readonly [number, number]) => void;
+  select: (to: Partial<Pick<Step, "selection" | "box">>) => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -74,7 +74,7 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
         onProblem("This is too long to save as one document. Undo, or move some of it to another.");
         return;
       }
-      take(await db.update(id, { ...change, opening: opening(paras) }), now);
+      take(await db.update(id, { ...change, opening: opening([...paras, ...boxesIn(placed).flatMap((t) => t.paras)]) }), now);
       onProblem("");
     }
   };

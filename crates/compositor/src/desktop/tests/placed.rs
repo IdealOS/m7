@@ -224,3 +224,177 @@ fn they_are_in_the_pdf_behind_the_words_and_in_front() {
     assert!(back < words && words < front, "{back} {words} {front}");
     assert_eq!((red.x - page.x, red.y - page.y), (40.0, 40.0));
 }
+
+/// The page with a text box: "box", 120 by 40 at (100, 60) from the top of "p1", in front
+/// of the words, with `rotate` and a text area as large as it.
+const BOX_PIN: u64 = 9;
+const BOX: u64 = 10;
+const WORDS: u64 = 11;
+
+fn boxed(rotate: f32) -> Page {
+    let mut p = page();
+    let look = json!({"rev": 0, "insert": [{"runs": [{"text": "Boxed words"}]}]});
+    commit(
+        &mut p.d,
+        2999,
+        p.w,
+        json!([
+            {"op": "create", "id": BOX_PIN, "type": "group", "props": {"anchor": {"para": "p1"}}},
+            {"op": "create", "id": BOX, "type": "group", "props":
+                {"object": "box", "x": 100, "y": 60, "w": 120, "h": 40, "rotate": rotate}},
+            {"op": "create", "id": WORDS, "type": "text_area", "props":
+                {"x": 0, "y": 0, "w": 120, "h": 40, "size": 16, "fits": true, "rich": look}},
+            {"op": "insert", "parent": OVER, "child": BOX_PIN, "index": 1},
+            {"op": "insert", "parent": BOX_PIN, "child": BOX, "index": 0},
+            {"op": "insert", "parent": BOX, "child": WORDS, "index": 0},
+        ]),
+    );
+    p.d.relayout();
+    p
+}
+
+fn typed(p: &mut Page, text: &str) -> Vec<Out> {
+    text.chars().flat_map(|c| key(&mut p.d, Key::Char(c))).collect()
+}
+
+#[test]
+fn a_double_click_types_in_a_text_box_and_escape_selects_it_again() {
+    let mut p = boxed(0.0);
+    let (at, words) = (p.middle(BOX), p.node(WORDS));
+    let out = click(&mut p.d, at);
+    assert_eq!(p.selected(p.over), ["box"]);
+    assert_eq!(p.d.focus, Some(p.over));
+    assert!(heard(&out, "typing").is_empty());
+    let out = click(&mut p.d, at);
+    assert_eq!(p.d.focus, Some(words));
+    assert_eq!(heard(&out, "typing"), [json!({"object": "box"})]);
+    assert_eq!(p.selected(p.over), ["box"]);
+    // A press in it moves the caret, and one on the words of the page leaves it.
+    click(&mut p.d, at);
+    assert_eq!(p.d.focus, Some(words));
+    p.d.edit(words, |e| {
+        e.select_range(0, 5);
+        None
+    });
+    let out = key(&mut p.d, Key::Escape);
+    assert_eq!(p.d.focus, Some(p.over));
+    assert_eq!(heard(&out, "typing"), [json!({"object": null})]);
+    assert_eq!(p.selected(p.over), ["box"]);
+    // What was selected in them isn't any more.
+    let e = &p.d.edits[&words];
+    assert_eq!(e.selection(), None);
+    // And Enter goes to the end of them.
+    key(&mut p.d, Key::Enter);
+    assert_eq!(p.d.focus, Some(words));
+    let out = typed(&mut p, "!");
+    assert_eq!(heard(&out, "edit")[0]["at"], json!(11));
+}
+
+#[test]
+fn a_box_says_how_tall_its_words_are_and_never_scrolls() {
+    let mut p = boxed(0.0);
+    let words = p.node(WORDS);
+    let tall = |p: &Page| p.d.prop(words, "_tall").and_then(Value::as_f64).unwrap();
+    let one = tall(&p);
+    let at = p.middle(BOX);
+    click(&mut p.d, at);
+    click(&mut p.d, at);
+    let out = typed(&mut p, " and more of them, over several lines");
+    assert!(tall(&p) > 2.0 * one, "{} from {one}", tall(&p));
+    assert_eq!(heard(&out, "tall").last(), Some(&json!(tall(&p))));
+    assert_eq!(p.d.prop(words, "_scroll").and_then(Value::as_f64), Some(0.0));
+}
+
+#[test]
+fn the_caret_goes_where_a_turned_box_is_pressed() {
+    let mut p = boxed(90.0);
+    let words = p.node(WORDS);
+    let at = p.middle(BOX);
+    click(&mut p.d, at);
+    click(&mut p.d, at);
+    // Turned a quarter clockwise, its first letters are at the top right.
+    let r = p.rect(BOX);
+    p.d.object_click = None;
+    let out = click(&mut p.d, (r.x + r.w - 14.0, r.y + 13.0));
+    assert_eq!(p.d.focus, Some(words), "{out:?}");
+    assert!(p.d.edits[&words].caret() <= 1, "{}", p.d.edits[&words].caret());
+}
+
+#[test]
+fn words_over_a_box_behind_them_take_the_press() {
+    let mut p = boxed(0.0);
+    // Under the first line of the page's words, on the canvas behind them.
+    commit(
+        &mut p.d,
+        3001,
+        p.w,
+        json!([
+            {"op": "remove", "parent": OVER, "child": BOX_PIN},
+            {"op": "insert", "parent": UNDER, "child": BOX_PIN, "index": 1},
+            {"op": "set", "id": BOX_PIN, "props": {"anchor": {"page": 0}}},
+            {"op": "set", "id": BOX, "props": {"x": 40, "y": 30}},
+        ]),
+    );
+    p.d.relayout();
+    let r = p.rect(BOX);
+    click(&mut p.d, (r.x + 12.0, r.y + 20.0));
+    assert_eq!(p.d.focus, Some(p.area));
+}
+
+#[test]
+fn a_box_behind_the_words_opens_where_its_bare_and_keeps_the_presses_in_it() {
+    let mut p = boxed(0.0);
+    commit(
+        &mut p.d,
+        3001,
+        p.w,
+        json!([
+            {"op": "remove", "parent": OVER, "child": BOX_PIN},
+            {"op": "insert", "parent": UNDER, "child": BOX_PIN, "index": 1},
+            {"op": "set", "id": BOX_PIN, "props": {"anchor": {"page": 0}}},
+            {"op": "set", "id": BOX, "props": {"x": 150, "y": 150}},
+        ]),
+    );
+    p.d.relayout();
+    let (at, words) = (p.middle(BOX), p.node(WORDS));
+    click(&mut p.d, at);
+    assert_eq!(p.selected(p.under), ["box"]);
+    click(&mut p.d, at);
+    assert_eq!(p.d.focus, Some(words));
+    p.d.object_click = None;
+    let r = p.rect(BOX);
+    click(&mut p.d, (r.x + 12.0, r.y + 12.0));
+    assert_eq!(p.d.focus, Some(words));
+    assert!(p.d.edits[&words].caret() <= 1, "{}", p.d.edits[&words].caret());
+}
+
+#[test]
+fn the_wheel_over_a_box_being_typed_in_scrolls_the_page() {
+    let mut p = boxed(0.0);
+    let at = p.middle(BOX);
+    click(&mut p.d, at);
+    click(&mut p.d, at);
+    let was = p.rect(BOX).y;
+    p.d.input(Input::Scroll { dx: 0.0, dy: 30.0 });
+    p.d.relayout();
+    assert!((p.rect(BOX).y - was).abs() > 5.0, "{} from {was}", p.rect(BOX).y);
+    let words = p.node(WORDS);
+    assert_eq!(p.d.prop(words, "_scroll").and_then(Value::as_f64).unwrap_or(0.0), 0.0);
+}
+
+#[test]
+fn a_boxs_words_are_in_the_pdf_without_whats_selected() {
+    let mut p = boxed(0.0);
+    let at = p.middle(BOX);
+    click(&mut p.d, at);
+    click(&mut p.d, at);
+    p.d.edit(p.node(WORDS), |e| {
+        e.select_range(0, 5);
+        None
+    });
+    let sheets = p.d.document_sheets(p.area, &Default::default()).unwrap();
+    let texts: Vec<&str> = sheets[0].layers.iter().flat_map(|l| &l.texts).map(|t| t.text.as_str()).collect();
+    assert!(texts.contains(&"Boxed words"), "{texts:?}");
+    let front = sheets[0].layers.last().unwrap();
+    assert!(front.quads.iter().all(|q| q.rect.w > 40.0 || q.rect.h > 40.0), "a selection or a caret");
+}
