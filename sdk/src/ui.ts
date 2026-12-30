@@ -1157,6 +1157,12 @@ export interface TextAreaProps extends TextProps {
    */
   pasteHtml?: Prop<boolean>;
   /**
+   * Complete emoji names: a colon and a letter (`:ta`) open a list of the emoji
+   * whose names match, which Return, Tab or a click puts in the text. A whole name
+   * and a colon (`:tada:`) becomes its emoji at once. For prose, not code.
+   */
+  emoji?: Prop<boolean>;
+  /**
    * Only show the text: it can be selected, copied and scrolled, but typing,
    * pasting and cutting do nothing. The app still sets `value`.
    */

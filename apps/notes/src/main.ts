@@ -321,6 +321,7 @@ await openWindow({
         // As in the Companion, only plain text isn't monospaced.
         class: () => (format() === "markdown" || isCode(format()) ? "note-mono" : "note-plain"),
         syntax: () => syntaxOf(format()),
+        emoji: () => !isCode(format()),
         h: "fill",
         grow: 1,
       }),
