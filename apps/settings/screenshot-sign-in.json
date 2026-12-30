@@ -1,1 +1,1 @@
-{"steps": ["Backup", {"key": "down"}, "Add a server…", "Host or address", {"type": "rosa.example.com"}, "User", {"type": "rosa"}, "Check", "Add server", "Password", {"type": "hunter2"}]}
+{"steps": ["Storage", {"key": "down"}, {"key": "down"}, "Add a server…", "Host or address", {"type": "rosa.example.com"}, "User", {"type": "rosa"}, "Check", "Add server", "Password", {"type": "hunter2"}]}

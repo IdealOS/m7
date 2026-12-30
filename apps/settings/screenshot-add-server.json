@@ -1,1 +1,1 @@
-{"steps": ["Backup", {"key": "down"}, "Add a server…", "Host or address", {"type": "pi.local"}, "User", {"type": "rosa"}, "Check"]}
+{"steps": ["Storage", {"key": "down"}, {"key": "down"}, "Add a server…", "Host or address", {"type": "pi.local"}, "User", {"type": "rosa"}, "Check"]}
