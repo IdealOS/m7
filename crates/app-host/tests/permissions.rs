@@ -347,8 +347,10 @@ async fn a_renamed_system_app_is_there_once() {
     let s = Stack::start("renamed").await;
     let tool = s.bus.system().await;
     let manifest = |id: &str| -> install::Manifest {
-        serde_json::from_value(json!({"id": id, "name": id, "permissions": [{"capability": "network"}]}))
-            .unwrap()
+        serde_json::from_value(
+            json!({"id": id, "name": id, "version": "1.0.0", "permissions": [{"capability": "network"}]}),
+        )
+        .unwrap()
     };
     let add = async |id: &str, system: bool| {
         let dir = s.dir.join(id);
