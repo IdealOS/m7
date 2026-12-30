@@ -42,11 +42,12 @@ pub const TYPES: &[&str] = &[
     "Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist",
     SENT_FILE,
 ];
-/// The iPhone has to-dos and notes. The library isn't laid out for it yet.
+/// The iPhone doesn't send files yet.
 #[cfg(target_os = "ios")]
-pub const TYPES: &[&str] = &["Todo", "Project", "Area", NOTE];
-/// Whether this build has the library: its documents sync, and where their files are.
-pub const HAS_LIBRARY: bool = cfg!(not(target_os = "ios"));
+pub const TYPES: &[&str] =
+    &["Todo", "Project", "Area", NOTE, "Document", "Image", "Album", "Video", "Sound", "Track", "Playlist"];
+/// Whether this build sends files to the device ([`crate::send`]).
+pub const SENDS_FILES: bool = cfg!(not(target_os = "ios"));
 /// The change set origin of edits made here.
 pub const ORIGIN: &str = "todo-mac";
 
@@ -401,13 +402,12 @@ impl Core {
             .and_then(|b| serde_json::from_slice::<Cursor>(&b).ok())
             .unwrap_or_default();
         // Where files are counts as a type: an app from before the library passed those over.
-        let files = HAS_LIBRARY.then_some(files::TYPE);
-        let types: Vec<String> = TYPES.iter().copied().chain(files).map(str::to_owned).collect();
+        let types: Vec<String> = TYPES.iter().copied().chain([files::TYPE]).map(str::to_owned).collect();
         let cursor = cursor_for(last.cursor, &last.types, &types);
         let result = sync_once(&client, &keys, &mut Locked(&self.store), cursor)
             .map_err(|e| e.to_string())
             .and_then(|done| {
-                if HAS_LIBRARY && !done.files.is_empty() {
+                if !done.files.is_empty() {
                     // Before the cursor, which says they've been read.
                     State::open(&self.file_record())
                         .and_then(|mut s| s.add_files(&done.files))

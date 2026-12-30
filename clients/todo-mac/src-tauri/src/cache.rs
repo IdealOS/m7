@@ -21,8 +21,8 @@ use backupd::offsite::state::State;
 use backupd::offsite::{self, files};
 use db::Blobs;
 
-/// How much the app keeps.
-pub const CACHE_BYTES: u64 = 2 << 30;
+/// How much the app keeps: less on a phone, which has less room.
+pub const CACHE_BYTES: u64 = if cfg!(target_os = "ios") { 1 << 30 } else { 2 << 30 };
 /// Files this big or smaller are quick to check, and may be damaged by a power cut.
 /// Those in packs are.
 const SMALL: u64 = offsite::format::ALONE;
@@ -30,6 +30,9 @@ const SMALL: u64 = offsite::format::ALONE;
 const AT_ONCE: usize = 3;
 /// After the server couldn't be reached, how long pictures on screen don't try it again.
 const OFFLINE: Duration = Duration::from_secs(10);
+
+/// What to call what the app is on.
+const THIS: &str = if cfg!(target_os = "ios") { "iPhone" } else { "Mac" };
 
 /// Why a file is wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +71,7 @@ impl From<offsite::Error> for NoFile {
         match e {
             offsite::Error::Network(_) => NoFile::Offline,
             offsite::Error::Refused(why) => {
-                NoFile::Other(format!("The backup server doesn't accept this Mac any more: {why}"))
+                NoFile::Other(format!("The backup server doesn't accept this {THIS} any more: {why}"))
             }
             offsite::Error::Damaged { .. } => {
                 NoFile::Other("The backup server's copy of this file is damaged.".into())

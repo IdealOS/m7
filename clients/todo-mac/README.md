@@ -95,10 +95,11 @@ npm packages are pinned to 2.12 to match.
 
 ## On an iPhone (an experiment)
 
-The iPhone build has to-dos and notes (`TYPES` in `src-tauri/src/core.rs`), but not the
-library or sending files yet (#1310). Lending the mouse and keyboard, and reading Messages,
-stay on the Mac. It syncs through the backup server like the Mac's, so it works away from
-home too.
+The iPhone build has to-dos, notes and the library (`TYPES` in `src-tauri/src/core.rs`),
+but not sending files yet (#1310). A file opens in iOS's own preview, over the app, which
+can share it (`src-tauri/src/preview.rs`). It keeps up to 1 GB of files. Lending the mouse
+and keyboard, and reading Messages, stay on the Mac. It syncs through the backup server
+like the Mac's, so it works away from home too.
 
 The same app builds for iOS from `src-tauri/gen/apple`, an Xcode project made by
 `tauri ios init` (change `project.yml`, not the `.xcodeproj` it generates). It
@@ -106,7 +107,7 @@ needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`
 (`aarch64-apple-ios` for a real iPhone).
 
 A window under 640 pixels wide, narrower than the Mac's can be, gets the phone's
-layout: one screen at a time, the lists, a list or the notes, or a to-do or note. `npm run dev` shows it
+layout: one screen at a time, the lists, a list, or what's picked from it. `npm run dev` shows it
 in a narrow browser window.
 
 ```sh

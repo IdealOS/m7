@@ -1,4 +1,4 @@
-import { Play } from "lucide-react";
+import { ChevronLeft, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, TextArea, TextField } from "react-aria-components";
@@ -13,12 +13,14 @@ interface Props {
   problem: string | null;
   /** Shows the document of a row that is one. */
   onOpen(id: string): void;
+  /** On a phone, goes back to the lists. */
+  onLists?: () => void;
   /** What goes along the bottom. */
   children: ReactNode;
 }
 
 /** A question for the database in SQL, and its answer. It can only read. */
-export function Query({ backend, query, problem, onOpen, children }: Props) {
+export function Query({ backend, query, problem, onOpen, onLists, children }: Props) {
   const { sql, setSql, run, busy, result, error } = query;
   const [views, setViews] = useState<View[]>([]);
   useEffect(() => {
@@ -33,6 +35,11 @@ export function Query({ backend, query, problem, onOpen, children }: Props) {
   }, [backend]);
   return (
     <main className="main">
+      {onLists && (
+        <Button className="back-button" onPress={onLists}>
+          <ChevronLeft size={22} aria-hidden /> Lists
+        </Button>
+      )}
       <header className="main-header">
         <h1>Query</h1>
       </header>
@@ -56,7 +63,7 @@ export function Query({ backend, query, problem, onOpen, children }: Props) {
             <Button className="primary-button" isDisabled={busy || !sql.trim()} onPress={() => run(sql)}>
               <Play size={13} aria-hidden /> {busy ? "Running…" : "Run"}
             </Button>
-            <span className="query-hint">⌘ Return</span>
+            {!onLists && <span className="query-hint">⌘ Return</span>}
           </div>
           {(error ?? problem) && (
             <p className="query-error" role="alert">
