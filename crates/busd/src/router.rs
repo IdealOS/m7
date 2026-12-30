@@ -268,7 +268,7 @@ impl Router {
                         id,
                         code::TOO_OLD,
                         format!(
-                            "this program was built for an older idealos (protocol {speaks}), and {to} \
+                            "this program was built for an older Moxon (protocol {speaks}), and {to} \
                              now needs protocol {oldest} or newer: update or reinstall it"
                         ),
                     ));

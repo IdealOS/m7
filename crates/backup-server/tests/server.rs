@@ -684,6 +684,19 @@ fn a_new_recovery_code_keeps_the_data_and_retires_the_old_one() {
 }
 
 #[test]
+fn a_device_leaves_and_its_key_is_refused() {
+    let server = TestServer::start();
+    let vault = server.vault(1 << 30);
+    let (phone, pi) = (server.enrolled(&vault, Role::Device), server.enrolled(&vault, Role::Device));
+    assert_eq!(server.put(&phone, "objects", &name(3), b"from the phone").status, 201);
+    assert_eq!(server.send(Some(&phone), "POST", "/v1/leave", Some(b"")).status, 200);
+    assert_eq!(server.get(&phone, "/v1/vault").status, 401);
+    assert_eq!(server.send(Some(&phone), "POST", "/v1/leave", Some(b"")).status, 401);
+    // Only itself: the others stay, and have what it stored.
+    assert_eq!(server.get(&pi, &format!("/v1/objects/{}", name(3))).body, b"from the phone");
+}
+
+#[test]
 fn a_connection_stays_usable_after_an_upload_of_a_name_already_there() {
     // The server answers "already there" without the body. A client that sends the
     // body late, as a loaded CI runner's can, must still find the connection open

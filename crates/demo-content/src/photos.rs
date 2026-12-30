@@ -460,8 +460,8 @@ fn exif_block(taken: &str) -> Vec<u8> {
     use exif::{Field, In, Tag, Value};
     let ascii = |s: &str| Value::Ascii(vec![s.as_bytes().to_vec()]);
     let fields = [
-        Field { tag: Tag::Software, ifd_num: In::PRIMARY, value: ascii("idealos demo-content") },
-        Field { tag: Tag::Make, ifd_num: In::PRIMARY, value: ascii("Ideal OS") },
+        Field { tag: Tag::Software, ifd_num: In::PRIMARY, value: ascii("Moxon demo-content") },
+        Field { tag: Tag::Make, ifd_num: In::PRIMARY, value: ascii("Moxon") },
         Field { tag: Tag::Model, ifd_num: In::PRIMARY, value: ascii("Demo Painter") },
         Field { tag: Tag::DateTimeOriginal, ifd_num: In::PRIMARY, value: ascii(taken) },
     ];

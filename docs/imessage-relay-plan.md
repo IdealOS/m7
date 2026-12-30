@@ -8,13 +8,13 @@ An iMessage relay is possible, and it should be an optional part of the Companio
 
 A first version would do this:
 
-- Show recent conversations on Ideal OS, both one-to-one and group
+- Show recent conversations on Moxon, both one-to-one and group
 - Show new messages, including SMS and RCS if your iPhone forwards them to the Mac
 - Send text to a conversation that already exists
 
 It would leave out sending reactions, edits, typing indicators and read receipts. Those need either Accessibility control of the Messages window or macOS security turned off.
 
-The app on Ideal OS is partly built already. [PR 697](https://github.com/moxonhq/moxon-os/pull/697), open since December 11, has a Chat app and a chat service that runs on made-up data. The relay could become its first real source.
+The app on Moxon is partly built already. [PR 697](https://github.com/moxonhq/moxon-os/pull/697), open since December 11, has a Chat app and a chat service that runs on made-up data. The relay could become its first real source.
 
 The main costs are that the Mac must be on and awake, and that the app needs access to your message history. Start with a small test on one Mac, then a version that only reads.
 
@@ -26,8 +26,8 @@ Messages would travel over the direct, encrypted home connection that mouse shar
 Apple and your iPhone
   <-> Messages app, on your Mac
   <-> Companion app, on your Mac: reads the Messages database, and later asks Messages to send
-  <-> relay service, on Ideal OS: over the home network, encrypted
-  <-> Chat app, on Ideal OS: through documents in the database
+  <-> relay service, on Moxon: over the home network, encrypted
+  <-> Chat app, on Moxon: through documents in the database
 ```
 
 Syncing through the vault would also work away from home. It’s a worse fit at first, because the device syncs only once a minute, and your messages would be stored in the vault for good.
@@ -74,7 +74,7 @@ Apple has no API for reading messages, so every relay that uses your own Mac rea
 - **A send can fail while Messages reports success.** This [happens on macOS 26](https://github.com/openclaw/imsg/blob/main/docs/send.md). After each send, the relay must look for the message in the database. If it isn’t there, it should say so and never resend by itself, or people could get it twice.
 - **Sending files may need write access.** Sending straight from Desktop or Downloads can fail, so imsg first copies the file into the Messages folder.
 - **SMS and RCS come through the iPhone.** They reach the Mac when [Text Message Forwarding](https://support.apple.com/en-us/102545) or Messages in iCloud is on.
-- **Reading on Ideal OS won’t mark a message as read** on your iPhone in the first version.
+- **Reading on Moxon won’t mark a message as read** on your iPhone in the first version.
 - **An iPhone app can’t do this job.** iOS gives apps no access to message history, so the relay has to be a Mac.
 
 ### macOS 27.3 makes the permission harder to give
@@ -98,13 +98,13 @@ Beeper’s current approach is the closest to what we’d build: it works on you
 | [imsg](https://github.com/openclaw/imsg) | A command-line tool that reads the database and sends by script. Needs macOS 14 or later. | The same basic design as our first version. |
 | Beeper Mini (2023) | Connected to Apple’s servers without a Mac. | It was [shut down](https://www.tomsguide.com/phones/rip-beeper-mini-imessage-on-android-is-now-truly-done) in January 2024 after Apple’s blocks. Don’t build this kind. |
 
-Two Rust libraries read the database. [imessage-database](https://docs.rs/crate/imessage-database/4.1.0/source/Cargo.toml) is GPL, which doesn’t fit Ideal OS’s MIT and Apache licence. [imessage-db](https://docs.rs/crate/imessage-db/0.1.0/source/Cargo.toml) is MIT but only at version 0.1.0. The app already uses SQLite, so reading the few tables we need ourselves is also reasonable.
+Two Rust libraries read the database. [imessage-database](https://docs.rs/crate/imessage-database/4.1.0/source/Cargo.toml) is GPL, which doesn’t fit Moxon’s MIT and Apache licence. [imessage-db](https://docs.rs/crate/imessage-db/0.1.0/source/Cargo.toml) is MIT but only at version 0.1.0. The app already uses SQLite, so reading the few tables we need ourselves is also reasonable.
 
 ## Risks
 
 - **Privacy.** Your messages, other people’s words and one-time login codes would reach a second computer. The relay should be off at first, send only recent conversations, and stay out of the vault and backups.
 - **Access on the Mac.** Full Disk Access given to the whole Companion app would cover far more than Messages. Ask for the Messages folder only where macOS allows it.
-- **Who can send.** Anything on Ideal OS that can use the relay could text people as you. Only the messages app should have that right, and it should need your permission.
+- **Who can send.** Anything on Moxon that can use the relay could text people as you. Only the messages app should have that right, and it should need your permission.
 - **Apple’s changes.** The database has no documented format, and Apple tightened access this month. An update could break the relay without warning.
 - **Reliability.** On some macOS 26 Macs, messages [stopped reaching the database](https://github.com/BlueBubblesApp/bluebubbles-server/issues/890) until a system service was restarted. The relay should show when it last heard from Messages.
 - **Account bans are unlikely here, but not ruled out.** Apple [blocked iMessage on some Macs](https://androidcentral.com/apps-software/beeper-drops-imessage-integration-after-apple-bans-linked-macs) linked to Beeper’s cloud service in January 2024. Beeper had verified 30 cases among about 3,500 users. Our relay would send through Messages itself, at the speed a person types.

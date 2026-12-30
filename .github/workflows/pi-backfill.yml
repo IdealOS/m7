@@ -38,4 +38,4 @@ jobs:
           name: pi-backfill
           path: |
             target/pi-backfill/*/
-            !target/pi-backfill/m7-*/
+            !target/pi-backfill/moxon-*/

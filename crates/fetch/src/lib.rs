@@ -71,7 +71,7 @@ impl Default for Policy {
             redirects: 5,
             max_headers: 64 * 1024,
             max_body: MAX_BODY,
-            user_agent: "IdealOS-Feeds/0.1".into(),
+            user_agent: "Moxon-Feeds/0.1".into(),
             roots: Arc::new(roots),
             port: Some(443),
             allow: addr::is_public,

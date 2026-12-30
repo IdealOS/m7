@@ -48,7 +48,7 @@ reports say which build they came from.
 The raw `sdcard.img` is about 2.3 GB: two 1 GiB root slots (about 310 MB used in
 each), a 64 MiB boot partition and a 256 MiB data partition, which grows to fill
 the card on first boot. Most of it is empty, so it compresses to about 450 MB. Testers flash it with Raspberry Pi Imager or balenaEtcher. Pi Imager can also
-read a custom OS list from a JSON URL, which could later list idealos in its menu.
+read a custom OS list from a JSON URL, which could later list Moxon in its menu.
 
 ## Updates
 

@@ -4,8 +4,7 @@
 import {
   button, buttonGroup, hstack, label, scroll, select, slider, textArea, vstack, type ColorPicker, type TextControl, type UiNode,
 } from "@idealos/sdk";
-import type { Where } from "./history.ts";
-import { type Align, type Arrow, type Dash, open, type Shape, type Side } from "./shapes.ts";
+import { type Align, type Arrow, type Dash, open, type Shape, type Side, type Where } from "./shapes.ts";
 import type { Look } from "./tools.ts";
 
 /** Colours a click away: greys, then a pale and a strong one of each hue. */

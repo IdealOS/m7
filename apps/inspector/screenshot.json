@@ -1,0 +1,21 @@
+{
+  "behind": {
+    "app": "clock",
+    "x": 24,
+    "y": 60,
+    "w": 330,
+    "h": 600,
+    "show": true
+  },
+  "place": {
+    "x": 374,
+    "y": 60,
+    "w": 880,
+    "h": 600
+  },
+  "fit": false,
+  "steps": [
+    "Pick",
+    "Timers"
+  ]
+}

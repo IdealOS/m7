@@ -28,7 +28,7 @@ pub struct Download {
     pub size: u64,
 }
 
-/// The model IdealOS uses: Qwen3.5-0.8B fine-tuned (in moxonhq/model-training)
+/// The model Moxon uses: Qwen3.5-0.8B fine-tuned (in moxonhq/model-training)
 /// to sort mail, write SQL and summarize, at 4 bits. v2 added summaries.
 pub const MODEL: Download = Download {
     name: "idealos-0.8b",
@@ -38,7 +38,7 @@ pub const MODEL: Download = Download {
     size: 501_450_368,
 };
 
-/// Earlier IdealOS models are named so: installing one takes their place.
+/// Earlier Moxon models are named so: installing one takes their place.
 const OURS: &str = "idealos-";
 
 /// Where to fetch a model from, and which.
@@ -85,7 +85,7 @@ impl Default for Web {
             .timeout_recv_response(Some(Duration::from_secs(60)))
             // 500 MB at a slow 1 MB/s takes over eight minutes.
             .timeout_recv_body(Some(Duration::from_secs(2 * 60 * 60)))
-            .user_agent("idealos-modeld")
+            .user_agent("moxon-modeld")
             .build()
             .into();
         Web { agent }
@@ -135,7 +135,7 @@ pub fn install(
     Ok(to)
 }
 
-/// Remove IdealOS's earlier models from `dir`, leaving `keep` and any model
+/// Remove Moxon's earlier models from `dir`, leaving `keep` and any model
 /// someone put there themselves: an update takes the old one's place (and
 /// its 500 MB), and the new one is then the only one to load.
 fn remove_older(dir: &Path, keep: &str) {

@@ -198,7 +198,7 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
   const streams: Record<string, Stream> = {
     "compositor.open_window": (params, part, end) => {
       const w = new Win(p<OpenParams>(params), part, db, ctx.desktop);
-      if (!document.title || document.title === "IdealOS web host") document.title = `${ctx.appName} · web host`;
+      if (!document.title || document.title === "Moxon web host") document.title = `${ctx.appName} · web host`;
       void end;
       return () => w.close();
     },

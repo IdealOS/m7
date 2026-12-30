@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, Plus, Upload, X } from "lucide-react";
+import { ChevronLeft, CircleAlert, CircleCheck, Clock, File, Image, Plus, Upload, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
 import type { SendingFile } from "./backend.ts";
@@ -9,12 +9,14 @@ interface Props {
   sending: Sending;
   /** Joined to a vault: files can go. */
   joined: boolean;
+  /** On a phone, goes back to the lists. */
+  onLists?: () => void;
   /** The bar along the bottom. */
   children: ReactNode;
 }
 
 /** The files on their way to the device, what became of them, and how to add more. */
-export function SendFiles({ sending: s, joined, children }: Props) {
+export function SendFiles({ sending: s, joined, onLists, children }: Props) {
   const row = (f: SendingFile, icon: ReactNode, state: string, put: string) => (
     <li key={f.id} className="send-row">
       {icon}
@@ -37,18 +39,41 @@ export function SendFiles({ sending: s, joined, children }: Props) {
   };
   return (
     <main className="main">
+      {onLists && (
+        <Button className="back-button" onPress={onLists}>
+          <ChevronLeft size={22} aria-hidden /> Lists
+        </Button>
+      )}
       <header className="send-header">
         <h1>Send Files</h1>
-        <Button onPress={s.pick}>
-          <Plus size={16} aria-hidden /> Add Files…
-        </Button>
+        {onLists ? (
+          <>
+            <Button onPress={() => s.pick("photos")}>
+              <Image size={18} aria-hidden /> Photos…
+            </Button>
+            <Button onPress={() => s.pick("files")}>
+              <File size={18} aria-hidden /> Files…
+            </Button>
+          </>
+        ) : (
+          <Button onPress={() => s.pick("files")}>
+            <Plus size={16} aria-hidden /> Add Files…
+          </Button>
+        )}
       </header>
       <div className="send-body">
         <p className="send-about">
-          Drop photos, PDFs, music, videos or text files anywhere on this window, or on the app’s icon in the Dock. Your
-          Ideal OS device imports them once “Import files sent from my other computers” is on in its settings, under
+          {onLists
+            ? "Pick photos, videos, PDFs, music or text files. Keep the app open while they upload; if it closes, they carry on when you open it again. "
+            : "Drop photos, PDFs, music, videos or text files anywhere on this window, or on the app’s icon in the Dock. "}
+          Your Moxon device imports them once “Import files sent from my other computers” is on in its settings, under
           Backup.
         </p>
+        {onLists && s.fetching && (
+          <p className="send-about" role="status">
+            Getting what you picked. Photos in iCloud take longer.
+          </p>
+        )}
         {s.problem && (
           <p className="send-refused" role="alert">
             Couldn’t send: {s.problem} It tries again every minute.

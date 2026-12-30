@@ -6,7 +6,7 @@
 # The drive has two root slots, a and b. The PC runs from one; this writes the image's
 # root file system to the other, puts its kernel beside the old one on the boot
 # partition (bzImage-a or bzImage-b), and writes GRUB's menu: the new version first,
-# and "IdealOS (previous version)", the slot running now, whose files are untouched.
+# and "Moxon (previous version)", the slot running now, whose files are untouched.
 # Then restart the PC. If the new version doesn't come up, turn the PC off, start it
 # from the drive again and pick the previous one in the menu, which waits 10 s; then
 # --restore makes that the usual one again.
@@ -66,13 +66,13 @@ set timeout=10
 set first="root=PARTUUID=$UUID$1 rootfstype=ext4 rootwait ro"
 set previous="root=PARTUUID=$UUID$2 rootfstype=ext4 rootwait ro"
 
-menuentry "IdealOS" {
+menuentry "Moxon" {
 	linux /$first_kernel \$first console=tty1 loglevel=4
 }
-menuentry "IdealOS (previous version)" {
+menuentry "Moxon (previous version)" {
 	linux /$second_kernel \$previous console=tty1 loglevel=4
 }
-menuentry "IdealOS (safe graphics)" {
+menuentry "Moxon (safe graphics)" {
 	linux /$first_kernel \$first console=tty1 loglevel=4 nomodeset
 }
 menuentry "Text console" {
@@ -175,4 +175,4 @@ remote "set -e
 	done" </dev/null
 kernel_a=$(kernel_of a) kernel_b=$(kernel_of b)
 menu "$other" "$running" | write_menu
-echo "Ready: restart the PC to start the new version. The old one is \"IdealOS (previous version)\" in the menu."
+echo "Ready: restart the PC to start the new version. The old one is \"Moxon (previous version)\" in the menu."

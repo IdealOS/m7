@@ -891,7 +891,7 @@ export type BtStatus = {
  * `protocol::build`).
  */
 export type BuildStamp = {
-  /** idealos's version, such as `0.1.0`. */
+  /** Moxon's version, such as `0.1.0`. */
   version: string;
   /** The git branch, such as `main` (empty if it wasn't known). */
   branch: string;
@@ -1325,7 +1325,7 @@ export type ConnectBlueskyParams = {
   /**
    * The account's password, or an app password (`abcd-efgh-ijkl-mnop`).
    * Never kept. For the account's own password, sociald has Bluesky make
-   * an app password for IdealOS, signs in with that, and keeps only that
+   * an app password for Moxon, signs in with that, and keeps only that
    * session; the first one is ended.
    */
   password: string;
@@ -2162,7 +2162,7 @@ export type IndexParams = { index: number };
 
 /** Result of `info`: about this device and system. */
 export type InfoResult = {
-  /** idealos's version. */
+  /** Moxon's version. */
   version: string;
   hostname: string;
   /** The kernel's name and release, such as `Linux 6.12.58`. */
@@ -3682,7 +3682,7 @@ export type PlayState =
 
 /**
  * `post`'s params: plain text, posted as it is. Links (`https://…`),
- * mentions (`@alice.bsky.social`) and tags (`#idealos`) in it are found and
+ * mentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and
  * made live; a mention of a handle that doesn't exist stays plain text.
  */
 export type PostParams = {

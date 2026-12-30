@@ -150,6 +150,29 @@ describe("on a phone", () => {
     expect(screen.getByText("Water plants")).toBeVisible();
   });
 
+  it("leaves the vault, asking again if something would be lost", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)");
+    const { backend, user } = phone([todo("a", { title: "Water plants", start: "inbox" })]);
+    await user.click(await screen.findByRole("button", { name: "Lists" }));
+    const open = { name: "Leave Your Vault…" };
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await act(() => backend.join({ server: "https://backup.example", invite: "", recoveryCode: "", name: "" }));
+
+    await user.click(await screen.findByRole("button", open));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await backend.docs()).toHaveLength(1);
+
+    const leave = vi.spyOn(backend, "leave").mockRejectedValueOnce("can't reach the server.");
+    await user.click(screen.getByRole("button", open));
+    await user.click(screen.getByRole("button", { name: "Leave Vault" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("can't reach the server.");
+    await user.click(screen.getByRole("button", { name: "Leave Anyway" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(leave.mock.calls).toEqual([[false], [true]]);
+    expect(await backend.docs()).toHaveLength(0);
+    expect(screen.queryByRole("button", open)).toBeNull();
+  });
+
   it("opens a to-do over its list, and saves what was typed on the way back", async () => {
     const { backend, user } = phone([todo("a", { title: "Call mom", start: "inbox" })]);
     await user.click(await screen.findByText("Call mom"));

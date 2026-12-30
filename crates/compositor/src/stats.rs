@@ -486,6 +486,92 @@ impl PointerLag {
     }
 }
 
+/// What of a call's time was computing styles and laying out, and the nodes laid
+/// out: counters that only grow between frames, so two readings subtract.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CallParts {
+    pub styles: Duration,
+    pub layout: Duration,
+    pub nodes: usize,
+}
+
+impl CallParts {
+    /// What was done between reading `before` and this.
+    pub fn since(self, before: CallParts) -> CallParts {
+        CallParts {
+            styles: self.styles.saturating_sub(before.styles),
+            layout: self.layout.saturating_sub(before.layout),
+            nodes: self.nodes.saturating_sub(before.nodes),
+        }
+    }
+}
+
+/// Calls from the bus that held the frame loop for a noticeable part of a frame,
+/// tallied by kind and reported once a minute: which ones are worth moving off
+/// the frame thread (#1440).
+#[derive(Default)]
+pub struct CallTally {
+    /// By kind: how many, their time in all, the longest, and what of that
+    /// time was styling and layout.
+    kinds: Vec<(String, u32, Duration, Duration, CallParts)>,
+    since: Option<Instant>,
+}
+
+impl CallTally {
+    /// A call counts from half a 60 Hz frame.
+    pub const NOTICED: Duration = Duration::from_millis(8);
+    const EVERY: Duration = Duration::from_secs(60);
+
+    /// Note that a call of kind `name` took `took`, `parts` of it styling and
+    /// layout, `now`.
+    pub fn note(&mut self, name: &str, took: Duration, parts: CallParts, now: Instant) {
+        if took < Self::NOTICED {
+            return;
+        }
+        self.since.get_or_insert(now);
+        match self.kinds.iter_mut().find(|(n, ..)| n == name) {
+            Some((_, count, all, longest, p)) => {
+                *count += 1;
+                *all += took;
+                *longest = (*longest).max(took);
+                p.styles += parts.styles;
+                p.layout += parts.layout;
+                p.nodes += parts.nodes;
+            }
+            None => self.kinds.push((name.to_string(), 1, took, took, parts)),
+        }
+    }
+
+    /// The minute's tally as a line, once a minute has passed since its first
+    /// call: the kinds by time in all, most first. Then it starts again.
+    pub fn line(&mut self, now: Instant) -> Option<String> {
+        if now.duration_since(self.since?) < Self::EVERY {
+            return None;
+        }
+        self.since = None;
+        let mut kinds = std::mem::take(&mut self.kinds);
+        kinds.sort_by_key(|k| std::cmp::Reverse(k.2));
+        let parts: Vec<String> = kinds
+            .iter()
+            .map(|(name, count, all, longest, p)| {
+                let ms = |d: &Duration| d.as_secs_f64() * 1e3;
+                // What the time was made of, for calls that styled or laid out.
+                let made_of = if p.styles.is_zero() && p.layout.is_zero() {
+                    String::new()
+                } else {
+                    format!("; styles {:.0}, layout {:.0} of {} nodes", ms(&p.styles), ms(&p.layout), p.nodes)
+                };
+                format!("{name} ×{count} ({:.0} ms in all, longest {:.0}{made_of})", ms(all), ms(longest))
+            })
+            .collect();
+        Some(format!(
+            "calls of {} ms or more in the last minute: {}",
+            Self::NOTICED.as_millis(),
+            parts.join(", ")
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -679,5 +765,28 @@ mod tests {
         lag.record(Duration::from_millis(80));
         assert!(lag.take().is_some_and(|(_, seen)| seen));
         assert_eq!(lag.take(), None, "each move counts once");
+    }
+
+    #[test]
+    fn slow_calls_are_tallied_by_kind_and_reported_once_a_minute() {
+        let ms = Duration::from_millis;
+        let (mut tally, t0) = (CallTally::default(), Instant::now());
+        let none = CallParts::default();
+        let laid = |styles, layout, nodes| CallParts { styles: ms(styles), layout: ms(layout), nodes };
+        assert_eq!(laid(9, 30, 500).since(laid(4, 10, 100)), laid(5, 20, 400));
+        tally.note("commit", ms(3), laid(1, 1, 10), t0);
+        assert_eq!(tally.line(t0 + ms(120_000)), None, "nothing noticed: nothing to say");
+        tally.note("commit", ms(10), laid(1, 6, 800), t0);
+        tally.note("StyleSheets", ms(112), none, t0 + ms(5));
+        tally.note("commit", ms(31), laid(4, 20, 1600), t0 + ms(9));
+        assert_eq!(tally.line(t0 + ms(59_000)), None, "not yet a minute");
+        assert_eq!(
+            tally.line(t0 + ms(60_000)).as_deref(),
+            Some(
+                "calls of 8 ms or more in the last minute: StyleSheets ×1 (112 ms in all, longest 112), \
+                 commit ×2 (41 ms in all, longest 31; styles 5, layout 26 of 2400 nodes)"
+            )
+        );
+        assert_eq!(tally.line(t0 + ms(200_000)), None, "and it starts again");
     }
 }

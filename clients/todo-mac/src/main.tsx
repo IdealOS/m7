@@ -5,7 +5,7 @@ import { memoryBackend, tauriBackend } from "./backend.ts";
 import { sampleConversations, sampleDevices, sampleDocs, sampleLibrary, sampleOutbox } from "./sample.ts";
 import "./styles.css";
 
-// The IdealOS rules use Temporal; WebKit may not have it yet.
+// The Moxon rules use Temporal; WebKit may not have it yet.
 if (!("Temporal" in globalThis)) {
   const { Temporal } = await import("temporal-polyfill");
   Object.assign(globalThis, { Temporal });

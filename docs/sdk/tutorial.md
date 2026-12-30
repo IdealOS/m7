@@ -154,7 +154,7 @@ app hears each change in `onChange` and Return in `onSubmit`. Setting `value`
 from code (`setTitle("")`) replaces what's typed.
 
 `add` doesn't put the new book in the list itself. It writes the document, and
-the live query brings it back. That's the usual shape of an IdealOS app: write
+the live query brings it back. That's the usual shape of a Moxon app: write
 to the database, and let live queries update the windows, which also keeps
 every window and every other app showing the same thing.
 

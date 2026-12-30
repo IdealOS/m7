@@ -1,5 +1,5 @@
 #!/bin/sh
-# BusyBox's reboot, but the PC's firmware starts idealos again, once, rather than another
+# BusyBox's reboot, but the PC's firmware starts Moxon again, once, rather than another
 # system that's first in its boot order (see crates/osctl/src/efi.rs). Whatever goes
 # wrong with that, it restarts.
 for dir in /opt/idealos/bin /usr/bin; do

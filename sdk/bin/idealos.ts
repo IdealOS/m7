@@ -7,7 +7,7 @@
 //   node sdk/bin/idealos.ts install [DIR] [--socket PATH] [--watch]
 //   node sdk/bin/idealos.ts install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
 //
-// It works the same in the m7 repository and in the SDK download, which keeps
+// It works the same in the Moxon repository and in the SDK download, which keeps
 // the repository's layout (sdk/ and tools/build-app.ts side by side). See
 // docs/sdk/cli.md.
 

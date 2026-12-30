@@ -44,7 +44,7 @@ pub mod method {
     /// first time, as [`CLASSIFY_EMAIL`] does. Errors: [`super::code`].
     pub const WRITE_SQL: &str = "write_sql";
     /// Params none; sent streamed. Parts [`crate::progress::Part`] as it
-    /// downloads; answers [`InstalledModel`]. Fetches the language model IdealOS
+    /// downloads; answers [`InstalledModel`]. Fetches the language model Moxon
     /// uses (its size is [`ChatStatus::download`]) into the models directory,
     /// checking its SHA-256. Cancelling stops it and leaves nothing behind.
     /// Errors: [`super::code`], `busy` while one is under way.

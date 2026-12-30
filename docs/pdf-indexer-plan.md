@@ -1,15 +1,15 @@
-# PDF indexer for IdealOS: plan
+# PDF indexer for Moxon: plan
 
-> **Read this first (IdealOS context).** This plan was drafted in a chat, before looking at the IdealOS repo. It describes the pipeline, the models and the training on its own terms: Python, poppler, a standalone SQLite file and systemd on Raspberry Pi OS. IdealOS already has pieces that should replace several of those, so **adapt the Pi side to IdealOS's architecture rather than following this plan literally**:
+> **Read this first (Moxon context).** This plan was drafted in a chat, before looking at the Moxon repo. It describes the pipeline, the models and the training on its own terms: Python, poppler, a standalone SQLite file and systemd on Raspberry Pi OS. Moxon already has pieces that should replace several of those, so **adapt the Pi side to Moxon's architecture rather than following this plan literally**:
 >
 > - **Storage and search:** `dbd` already keeps SQLite with an FTS5 index (`docs/implementation-plan.md`). Store each PDF, its page text, its summary and its invoice fields as documents through `dbd`, following the `maild` pattern (a service writes documents; apps read them with live queries), instead of a separate `pdfindex` database.
 > - **Text extraction:** Spike H (`docs/spikes.md`) chose hayro, a pure Rust PDF library, with a text `Device` in `spikes/pdf-bench`. Use that, in a sandboxed worker with a memory cap and time limit as Spike H recommends, instead of `pdftotext`. Keep OCR (Tesseract) only for scanned PDFs, if it can be added to the image.
-> - **Trigger:** processing starts when PDFs are imported with the IdealOS Files app. Expose a clear entry point for that import; the folder watcher in this plan is only a fallback.
+> - **Trigger:** processing starts when PDFs are imported with the Moxon Files app. Expose a clear entry point for that import; the folder watcher in this plan is only a fallback.
 > - **Pi-side code:** write it in Rust, as a service like the others, running llama.cpp (a subprocess or bindings) for the models. Python stays on the training server only.
-> - **RAM budget:** the 1.6 GB budget below assumed a bare OS. With IdealOS's own services and compositor running, less is free. Measure available RAM under a normal IdealOS session first, and shrink the summarizer (Llama-3.2-1B or Qwen3-0.6B) or run it only when the device is idle if needed.
+> - **RAM budget:** the 1.6 GB budget below assumed a bare OS. With Moxon's own services and compositor running, less is free. Measure available RAM under a normal Moxon session first, and shrink the summarizer (Llama-3.2-1B or Qwen3-0.6B) or run it only when the device is idle if needed.
 > - **The Pi is shared:** follow `AGENTS.md` (a worktree and branch per feature, PRs, and an exclusive lease via `tools/pi-claim` for benchmarks and RAM measurements).
 >
-> The model choices, RAM budget, training data, distillation process, server training steps and evaluation gates still apply as written. The training server has 128 GB RAM and an NVIDIA V100 (32 GB). All invoices are USD. Before building, propose how this maps onto IdealOS (which crates, services and document types) and confirm with the user.
+> The model choices, RAM budget, training data, distillation process, server training steps and evaluation gates still apply as written. The training server has 128 GB RAM and an NVIDIA V100 (32 GB). All invoices are USD. Before building, propose how this maps onto Moxon (which crates, services and document types) and confirm with the user.
 >
 > Living version of this plan: https://claude.ai/artifact/NAkuvosZ8Ct8DyyxfVee6g
 
@@ -60,7 +60,7 @@ A single Python service (`pdfindex`) runs under systemd. It processes one file a
 
 **OS and packages:** Raspberry Pi OS Lite 64-bit (needed for llama.cpp ARM64 builds). Install `poppler-utils`, `ocrmypdf`, `tesseract-ocr`, `tesseract-ocr-eng`, and swap in the `tessdata_fast` English model. Build llama.cpp from source with `-DGGML_NATIVE=ON`. Add a heatsink and fan; sustained load otherwise throttles the CPU.
 
-**Integration with the host OS:** the indexer is a standalone service with a small, documented entry point. The user's own OS (IdealOS) will call it from its Files app after an import; that integration is out of scope for this plan. The indexer only needs to provide the entry points below and stay independent of any particular file manager.
+**Integration with the host OS:** the indexer is a standalone service with a small, documented entry point. The user's own OS (Moxon) will call it from its Files app after an import; that integration is out of scope for this plan. The indexer only needs to provide the entry points below and stay independent of any particular file manager.
 
 ### Stages
 
@@ -217,7 +217,7 @@ Build the searchable index first; it delivers value with no models at all. Each 
 
 1. **Pi baseline (no models).** Set up the OS, the packages and llama.cpp; build watch → extract → OCR → FTS5 index → search CLI, with the job queue.
    - *Test:* drop 10 text PDFs and 2 scans; all searchable within the time targets; reboot mid-queue and confirm it resumes without duplicates.
-   - Also measure: free RAM under a normal IdealOS session, then the RAM peak and tokens/s of stock Qwen3-0.6B (Q8\_0 and Q4\_K\_M) at a 2,048-token context on the Pi, with Qwen2.5-1.5B Q4\_K\_M for comparison. Adjust the model choices if needed.
+   - Also measure: free RAM under a normal Moxon session, then the RAM peak and tokens/s of stock Qwen3-0.6B (Q8\_0 and Q4\_K\_M) at a 2,048-token context on the Pi, with Qwen2.5-1.5B Q4\_K\_M for comparison. Adjust the model choices if needed.
 2. **Untuned models wired in.** Add classify / route / extract / summarize stages using stock instruct models with the final prompts and grammars.
    - *Test:* end-to-end run on 20 of the user's PDFs. Record baseline scores; these are the numbers fine-tuning must beat.
 3. **Classifier + extractor training.** Data prep, hand labels, teacher-drafted invoice JSON, training, evaluation, GGUF export.

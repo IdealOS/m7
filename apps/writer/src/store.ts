@@ -2,20 +2,28 @@
 // made, and what another window or device changes comes in.
 
 import { db, effect, onCleanup, signal, untrack, type Doc } from "@idealos/sdk";
-import { edited, type History, joined, redo, selected, start, type Step, undo } from "./history.ts";
-import { MAX_DATA, opening, type Paras, patchFor, readWriting, WRITING } from "./model.ts";
+import { edited, type History, joined, redo, selected, start, type Step, undo, type Writing } from "./history.ts";
+import { type Fields, MAX_DATA, opening, patchFor, readWriting, WRITING } from "./model.ts";
+import { boxesIn, placedPatch, readPlaced } from "./placed.ts";
 
 /** How long an edit waits for more before it's saved. */
 const PAUSE = 400;
 
+const read = (data: Fields): Writing => ({ paras: readWriting(data), placed: readPlaced(data) });
+const patch = (was: Writing, now: Writing): Fields | null => {
+  const [text, things] = [patchFor(was.paras, now.paras), placedPatch(was.placed, now.placed)];
+  return text || things ? { ...text, ...things } : null;
+};
+
 export interface Store {
   /** The document, once it's here. */
   doc: () => Doc | undefined;
-  /** Its paragraphs, and what's selected. */
+  /** Its paragraphs, what's on its pages, and what's selected. */
   now: () => Step;
-  /** One edit. `run` names one that more of the same may join (see `edited`). */
-  edit: (paras: Paras, selection: readonly [number, number], run?: string) => void;
-  select: (selection: readonly [number, number]) => void;
+  /** One edit, of what's given. `run` names one that more of the same may join (see
+   * `edited`). */
+  edit: (to: Partial<Step>, run?: string) => void;
+  select: (to: Partial<Pick<Step, "selection" | "box">>) => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -30,20 +38,20 @@ export interface Store {
 export function store(first: Doc, onProblem: (text: string) => void): Store {
   const { id } = first;
   const live = db.live({ type: WRITING, where: { $id: id }, limit: 1 });
-  /** The paragraphs as db has them. */
-  let saved: Paras = readWriting(first.data);
-  const [history, setHistory] = signal<History>(start(saved));
+  /** The writing as db has it. */
+  let saved = read(first.data);
+  const [history, setHistory] = signal<History>(start(saved.paras, saved.placed));
   /** When db's copy was last changed, that this has seen. */
   let seen = first.updated;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> | undefined;
 
   /** Take in db's copy, `base` being the one that edits here since were made to. */
-  const take = (doc: Doc, base: Paras) => {
+  const take = (doc: Doc, base: Writing) => {
     if (doc.updated < seen) return;
     seen = doc.updated;
-    const theirs = readWriting(doc.data);
-    if (patchFor(base, theirs) === null) {
+    const theirs = read(doc.data);
+    if (patch(base, theirs) === null) {
       saved = base;
       return;
     }
@@ -58,14 +66,15 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
 
   const save = async () => {
     for (;;) {
-      const now = untrack(history).now.paras;
-      const patch = patchFor(saved, now);
-      if (!patch) return;
+      const { paras, placed } = untrack(history).now;
+      const now = { paras, placed };
+      const change = patch(saved, now);
+      if (!change) return;
       if (JSON.stringify(now).length > MAX_DATA) {
         onProblem("This is too long to save as one document. Undo, or move some of it to another.");
         return;
       }
-      take(await db.update(id, { ...patch, opening: opening(now) }), now);
+      take(await db.update(id, { ...change, opening: opening([...paras, ...boxesIn(placed).flatMap((t) => t.paras)]) }), now);
       onProblem("");
     }
   };
@@ -91,13 +100,13 @@ export function store(first: Doc, onProblem: (text: string) => void): Store {
   return {
     doc: () => live()[0] ?? first,
     now: () => history().now,
-    edit: (paras, selection, run) => set(edited(untrack(history), { paras, selection }, run, Date.now())),
+    edit: (to, run) => set(edited(untrack(history), { ...untrack(history).now, ...to }, run, Date.now())),
     select: (s) => setHistory(selected(untrack(history), s)),
     undo: () => set(undo(untrack(history))),
     redo: () => set(redo(untrack(history))),
     canUndo: () => history().past.length > 0,
     canRedo: () => history().future.length > 0,
-    unsaved: () => patchFor(saved, untrack(history).now.paras) !== null,
+    unsaved: () => patch(saved, untrack(history).now) !== null,
     flush,
   };
 }

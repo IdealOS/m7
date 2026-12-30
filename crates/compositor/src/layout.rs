@@ -123,7 +123,69 @@ pub struct Layout {
     /// screenful below what's on screen ([`html_until`]), and whole once
     /// this is off again ([`Layout::settle`]).
     pub live_resize: bool,
+    /// Each layout root's tree as last laid out, so the next pass computes only
+    /// what changed in it (see [`reuse`]).
+    kept: HashMap<NodeId, Kept>,
+    /// The layout roots as of the last pass, in the order they're laid out:
+    /// found again only when the scene says they may have changed.
+    roots: Option<Roots>,
+    /// Trees are kept between passes. On unless turned off, to compare.
+    pub keep_trees: bool,
+    /// Leaves' sizes worked out since the start, a leaf at a width counting
+    /// once a pass: what a pass costs, for tests.
+    pub leaf_sizes: usize,
+    /// Times the scene was searched for its layout roots, for tests.
+    pub root_searches: usize,
 }
+
+/// The scene's layout roots: all of them, and split into those laid out first
+/// and the rows and nested stacks laid out after them, outermost first.
+#[derive(Clone, PartialEq, Debug)]
+struct Roots {
+    all: HashSet<NodeId>,
+    others: Vec<NodeId>,
+    rows: Vec<NodeId>,
+}
+
+impl Roots {
+    fn find(scene: &Scene) -> Roots {
+        let roots: Vec<NodeId> = scene
+            .ids()
+            .filter(|&id| {
+                // Dialogs float over their parent, so each is a root even inside a
+                // container (which leaves them out of its flow).
+                let floats = scene.node(id).is_some_and(|n| n.kind == NodeKind::Dialog);
+                is_container(scene, id)
+                    && (floats || !scene.parent(id).is_some_and(|p| is_container(scene, p)))
+                    && !hidden(scene, id)
+            })
+            .collect();
+        let all: HashSet<NodeId> = roots.iter().copied().collect();
+        // A virtual list's rows are roots sized by the list, so lay them out after
+        // the trees that size the lists, and again whenever a list's tree is. A row
+        // can hold a list too, so the outer rows go first. So too a stack in a
+        // group (or another node placed by x and y) inside a laid-out tree: it
+        // fills that node, which its tree sizes (a week view's day column).
+        let (mut rows, others): (Vec<NodeId>, Vec<NodeId>) =
+            roots.into_iter().partition(|&id| in_vlist(scene, id) || in_tree(scene, &all, id));
+        rows.sort_by_key(|&id| depth(scene, id));
+        Roots { all, others, rows }
+    }
+}
+
+/// A layout root's tree, kept from one pass to the next with what taffy cached
+/// in it: its top node, and its nodes in the order [`build`] made them.
+struct Kept {
+    tree: TaffyTree<Leaf>,
+    top: taffy::NodeId,
+    ids: Vec<(taffy::NodeId, NodeId)>,
+}
+
+// SAFETY: a `TaffyTree` isn't `Send` only because a style's lengths are stored in
+// a pointer-sized word that holds a real pointer for a `calc()` length (a handle
+// the caller resolves). `style_for` makes lengths, percentages and `auto` only,
+// never `calc()`, so no tree here holds a pointer to anything.
+unsafe impl Send for Kept {}
 
 /// Each html node's tree, and it laid out at a few widths.
 type HtmlKept = HashMap<NodeId, HtmlEntry>;
@@ -373,6 +435,11 @@ impl Layout {
             word_pool: None,
             measure_ahead: true,
             live_resize: false,
+            kept: HashMap::default(),
+            roots: None,
+            keep_trees: true,
+            leaf_sizes: 0,
+            root_searches: 0,
         }
     }
 
@@ -432,6 +499,11 @@ impl Layout {
         self.work.add(started.elapsed().saturating_sub(styles), nodes);
     }
 
+    /// The layout passes since [`Layout::take_work`] last took them.
+    pub fn work(&self) -> crate::stats::Work {
+        self.work
+    }
+
     /// The layout passes since this was last called (see [`crate::stats::Work`]).
     pub fn take_work(&mut self) -> crate::stats::Work {
         std::mem::take(&mut self.work)
@@ -447,29 +519,32 @@ impl Layout {
     /// touches (see [`crate::scene::LayoutMarks`]): all of them the first time.
     pub fn compute(&mut self, scene: &Scene) -> Computed {
         let mut out = Computed::default();
-        let roots: Vec<NodeId> = scene
-            .ids()
-            .filter(|&id| {
-                // Dialogs float over their parent, so each is a root even inside a
-                // container (which leaves them out of its flow).
-                let floats = scene.node(id).is_some_and(|n| n.kind == NodeKind::Dialog);
-                is_container(scene, id)
-                    && (floats || !scene.parent(id).is_some_and(|p| is_container(scene, p)))
-                    && !hidden(scene, id)
-            })
-            .collect();
-        out.roots = roots.iter().copied().collect();
         let marks = scene.layout_marks();
+        // The roots are the last pass's unless a node was made, moved, destroyed,
+        // shown or hidden since: finding them walks every node of every window.
+        let roots = match self.roots.take() {
+            Some(roots) if !marks.all && !marks.roots => {
+                #[cfg(test)]
+                assert_eq!(roots, Roots::find(scene), "the kept layout roots are out of date");
+                roots
+            }
+            _ => {
+                self.root_searches += 1;
+                Roots::find(scene)
+            }
+        };
+        let Roots { all, others, rows } = roots.clone();
+        self.roots = Some(roots);
+        out.roots = all;
         out.all = marks.all;
         let mut dirty = if marks.all { out.roots.clone() } else { touched(scene, &out.roots, marks) };
-        // A virtual list's rows are roots sized by the list, so lay them out after
-        // the trees that size the lists, and again whenever a list's tree is. A row
-        // can hold a list too, so the outer rows go first. So too a stack in a
-        // group (or another node placed by x and y) inside a laid-out tree: it
-        // fills that node, which its tree sizes (a week view's day column).
-        let (mut rows, others): (Vec<NodeId>, Vec<NodeId>) =
-            roots.into_iter().partition(|&id| in_vlist(scene, id) || in_tree(scene, &out.roots, id));
-        rows.sort_by_key(|&id| depth(scene, id));
+        // Everything may measure differently (the sheets changed): keep no tree.
+        if marks.all {
+            self.kept.clear();
+        }
+        let changed = changed_under(scene, marks);
+        // Rows and nested stacks are laid out again whenever the tree that sizes
+        // them is.
         for &row in &rows {
             let parent = scene.parent(row).expect("in a list or a tree");
             if root_of(scene, &out.roots, parent).is_some_and(|r| dirty.contains(&r)) {
@@ -477,9 +552,10 @@ impl Layout {
             }
         }
         for root in others.into_iter().chain(rows).filter(|r| dirty.contains(r)) {
-            let ids = self.lay_out_root(scene, root, &mut out, None);
+            let ids = self.lay_out_root(scene, root, &mut out, None, &changed);
             out.laid.push((root, ids));
         }
+        self.kept.retain(|root, _| out.roots.contains(root));
         out
     }
 
@@ -502,7 +578,7 @@ impl Layout {
         let mut out = Computed::default();
         let taller = Rect { h: area.h + extra, ..area };
         for &root in &roots {
-            let _ = self.lay_out_root(scene, root, &mut out, Some(taller));
+            let _ = self.lay_out_root(scene, root, &mut out, Some(taller), &HashSet::default());
         }
         let changed = |id: &NodeId, after: &Rect| {
             !roots.contains(id)
@@ -514,13 +590,16 @@ impl Layout {
     }
 
     /// Lay out the tree under `root`, a layout root, into `out`: in its parent's
-    /// area, or in `area` if given. Returns the nodes it placed.
+    /// area, or in `area` if given (a what-if, which keeps nothing). Returns the
+    /// nodes it placed. `changed` are the nodes that may measure differently than
+    /// in the last pass.
     fn lay_out_root(
         &mut self,
         scene: &Scene,
         root: NodeId,
         out: &mut Computed,
         area: Option<Rect>,
+        changed: &HashSet<NodeId>,
     ) -> Vec<NodeId> {
         let mut tree: TaffyTree<Leaf> = TaffyTree::new();
         let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
@@ -591,58 +670,20 @@ impl Layout {
             style.size.height = Dimension::length(p.h);
         }
         tree.set_style(top, style).expect("built");
-        let available = Size { width: AvailableSpace::MaxContent, height: AvailableSpace::MaxContent };
-        let fonts = &mut self.fonts;
-        let measured = &mut self.measured;
-        let shaped = &mut self.shaped;
-        let html = &mut self.html;
-        let html_cache = &mut self.html_cache;
-        let mut word_pool = self.measure_ahead.then_some(&mut self.word_pool);
-        let live = self.live_resize;
-        let html_time = &mut self.html_time;
-        let styles = scene.styles();
-        let mut sizes: HashMap<(NodeId, u32), (f32, f32)> = HashMap::default();
-        let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
-            let leaf = leaf.copied();
-            taffy::compute_leaf_layout(
-                inputs,
-                style,
-                |_, _| 0.0,
-                |known, available| {
-                    let Some(Leaf(id)) = leaf else { return Size::ZERO };
-                    let width = known.width.or(match available.width {
-                        AvailableSpace::Definite(w) => Some(w),
-                        AvailableSpace::MinContent => Some(1.0),
-                        AvailableSpace::MaxContent => None,
-                    });
-                    // Taffy asks for a leaf's size at the same width several times a
-                    // pass (sizing its line, then placing it): answered once.
-                    let (w, h) = *sizes.entry((id, width_key(width))).or_insert_with(|| {
-                        if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
-                            // As wide as it's let be, and as tall as its tree is then.
-                            let started = std::time::Instant::now();
-                            let laid = html_laid(
-                                fonts,
-                                html_cache,
-                                word_pool.as_deref_mut(),
-                                html,
-                                scene,
-                                id,
-                                width,
-                                live,
-                            );
-                            *html_time += started.elapsed();
-                            (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
-                        } else {
-                            measure(fonts, measured, shaped, scene, &styles, id, width)
-                        }
-                    });
-                    Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
-                },
-            )
-        });
-        if let Err(e) = result {
-            log::warn!("layout: {e}");
+        // The tree as it was last pass, made this one wherever it differs, so
+        // taffy lays out again only what changed and what's around it.
+        let keep = self.keep_trees && area.is_none();
+        let mut kept = if keep { self.kept.remove(&root) } else { None };
+        let reused = kept.as_mut().is_some_and(|k| reuse(k, &tree, &ids, changed));
+        let (mut tree, top, ids) = match kept {
+            Some(k) if reused => {
+                #[cfg(test)]
+                self.same_as_fresh(scene, &k, tree, top, &ids);
+                (k.tree, k.top, k.ids)
+            }
+            _ => (tree, top, ids),
+        };
+        if !self.lay_out_tree(scene, &mut tree, top) {
             return Vec::new();
         }
         for &(tid, id) in &ids {
@@ -693,8 +734,145 @@ impl Layout {
             }
             out.content.insert(id, (w, h + pad));
         }
-        ids.into_iter().map(|(_, id)| id).collect()
+        let placed = ids.iter().map(|&(_, id)| id).collect();
+        if keep {
+            self.kept.insert(root, Kept { tree, top, ids });
+        }
+        placed
     }
+
+    /// Have taffy lay out `tree` from `top`, measuring its leaves. False if it
+    /// couldn't.
+    fn lay_out_tree(&mut self, scene: &Scene, tree: &mut TaffyTree<Leaf>, top: taffy::NodeId) -> bool {
+        let available = Size { width: AvailableSpace::MaxContent, height: AvailableSpace::MaxContent };
+        let fonts = &mut self.fonts;
+        let measured = &mut self.measured;
+        let shaped = &mut self.shaped;
+        let html = &mut self.html;
+        let html_cache = &mut self.html_cache;
+        let mut word_pool = self.measure_ahead.then_some(&mut self.word_pool);
+        let live = self.live_resize;
+        let html_time = &mut self.html_time;
+        let leaf_sizes = &mut self.leaf_sizes;
+        let styles = scene.styles();
+        let mut sizes: HashMap<(NodeId, u32), (f32, f32)> = HashMap::default();
+        let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
+            let leaf = leaf.copied();
+            taffy::compute_leaf_layout(
+                inputs,
+                style,
+                |_, _| 0.0,
+                |known, available| {
+                    let Some(Leaf(id)) = leaf else { return Size::ZERO };
+                    let width = known.width.or(match available.width {
+                        AvailableSpace::Definite(w) => Some(w),
+                        AvailableSpace::MinContent => Some(1.0),
+                        AvailableSpace::MaxContent => None,
+                    });
+                    // Taffy asks for a leaf's size at the same width several times a
+                    // pass (sizing its line, then placing it): answered once.
+                    let (w, h) = *sizes.entry((id, width_key(width))).or_insert_with(|| {
+                        *leaf_sizes += 1;
+                        if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
+                            // As wide as it's let be, and as tall as its tree is then.
+                            let started = std::time::Instant::now();
+                            let laid = html_laid(
+                                fonts,
+                                html_cache,
+                                word_pool.as_deref_mut(),
+                                html,
+                                scene,
+                                id,
+                                width,
+                                live,
+                            );
+                            *html_time += started.elapsed();
+                            (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
+                        } else {
+                            measure(fonts, measured, shaped, scene, &styles, id, width)
+                        }
+                    });
+                    Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
+                },
+            )
+        });
+        if let Err(e) = &result {
+            log::warn!("layout: {e}");
+        }
+        result.is_ok()
+    }
+
+    /// In tests, every pass that reuses a kept tree is checked against the tree
+    /// built from nothing: they must place every node alike.
+    #[cfg(test)]
+    fn same_as_fresh(
+        &mut self,
+        scene: &Scene,
+        kept: &Kept,
+        mut fresh: TaffyTree<Leaf>,
+        top: taffy::NodeId,
+        ids: &[(taffy::NodeId, NodeId)],
+    ) {
+        let (leaf_sizes, html_time) = (self.leaf_sizes, self.html_time);
+        let mut again = kept.tree.clone();
+        assert!(self.lay_out_tree(scene, &mut again, kept.top) && self.lay_out_tree(scene, &mut fresh, top));
+        (self.leaf_sizes, self.html_time) = (leaf_sizes, html_time);
+        for (&(k, id), &(f, _)) in kept.ids.iter().zip(ids) {
+            let (k, f) = (again.layout(k).expect("laid out"), fresh.layout(f).expect("laid out"));
+            assert_eq!(
+                (k.location, k.size),
+                (f.location, f.size),
+                "node {id} ({:?}): the kept tree places it differently than a fresh one",
+                scene.node(id).map(|n| n.kind)
+            );
+        }
+    }
+}
+
+/// Make kept tree `kept` the same as `fresh` (just built from the scene, `ids` its
+/// nodes in the order built), keeping what taffy worked out in it wherever
+/// nothing changed. False, and nothing kept, if they aren't the same shape.
+fn reuse(
+    kept: &mut Kept,
+    fresh: &TaffyTree<Leaf>,
+    ids: &[(taffy::NodeId, NodeId)],
+    changed: &HashSet<NodeId>,
+) -> bool {
+    // Built in the same order, children before their parent: the same nodes
+    // with as many children each are the same tree.
+    let alike = |&(k, kid): &(taffy::NodeId, NodeId), &(f, fid): &(taffy::NodeId, NodeId)| {
+        kid == fid
+            && kept.tree.child_count(k) == fresh.child_count(f)
+            && kept.tree.get_node_context(k).is_some() == fresh.get_node_context(f).is_some()
+    };
+    if kept.ids.len() != ids.len() || !kept.ids.iter().zip(ids).all(|(k, f)| alike(k, f)) {
+        return false;
+    }
+    for (&(k, id), &(f, _)) in kept.ids.iter().zip(ids) {
+        let style = fresh.style(f).expect("built");
+        if kept.tree.style(k).expect("kept") != style {
+            kept.tree.set_style(k, style.clone()).expect("kept");
+        } else if changed.contains(&id) && fresh.get_node_context(f).is_some() {
+            kept.tree.mark_dirty(k).expect("kept");
+        }
+    }
+    true
+}
+
+/// The nodes that may measure differently since the last pass: those `marks`
+/// name, and everything under them (a font is inherited; a node made again
+/// keeps its id).
+fn changed_under(scene: &Scene, marks: &crate::scene::LayoutMarks) -> HashSet<NodeId> {
+    let mut out = HashSet::default();
+    let mut stack: Vec<NodeId> = marks.deep.iter().chain(&marks.shallow).copied().collect();
+    while let Some(id) = stack.pop() {
+        if out.insert(id)
+            && let Some(node) = scene.node(id)
+        {
+            stack.extend(&node.children);
+        }
+    }
+    out
 }
 
 /// The layout roots in `roots` whose trees `marks` touch: the tree each marked node
@@ -1486,6 +1664,7 @@ impl Layout {
         self.flows.retain(|n, _| !gone(*n));
         self.shaped.retain(|n, _| !gone(*n));
         self.html.retain(|n, _| !gone(*n));
+        self.kept.retain(|n, _| !gone(*n));
     }
 
     /// Text area `node`'s document, if it has one.
@@ -1853,6 +2032,107 @@ mod tests {
         let fresh = lay(&mut again);
         assert_eq!(settled.items, fresh.items);
         assert_eq!(settled.height, fresh.height);
+    }
+
+    /// A window's tree is kept between passes, so changing one label measures
+    /// that label and lays out what's around it, not the window: the same
+    /// places as laying it all out again, for a fraction of the work. A node
+    /// made again under its old id is measured as the new one.
+    #[test]
+    fn a_changed_label_is_laid_out_again_without_the_rest_of_its_window() {
+        let build = || {
+            let mut scene = Scene::new();
+            let mut ops = vec![
+                json!({"op": "create", "id": 1, "type": "vstack", "props": {"w": 600, "h": 4000}}),
+                json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            ];
+            for i in 0..200u64 {
+                let (row, label, button) = (10 + i * 3, 11 + i * 3, 12 + i * 3);
+                ops.extend([
+                    json!({"op": "create", "id": row, "type": "hstack", "props": {}}),
+                    json!({"op": "create", "id": label, "type": "label", "props": {"text": format!("Row {i}")}}),
+                    json!({"op": "create", "id": button, "type": "button", "props": {"label": "Open"}}),
+                    json!({"op": "insert", "parent": row, "child": label, "index": 0}),
+                    json!({"op": "insert", "parent": row, "child": button, "index": 1}),
+                    json!({"op": "insert", "parent": 1, "child": row, "index": i}),
+                ]);
+            }
+            for o in ops {
+                scene.apply(op(o));
+            }
+            scene
+        };
+        let changes = [
+            vec![json!({"op": "set", "id": 311, "props": {"text": "A much longer name for this row"}})],
+            vec![json!({"op": "set", "id": 312, "props": {"label": "Open it"}})],
+            // Made again under the same id, in the same place.
+            vec![
+                json!({"op": "destroy", "id": 311}),
+                json!({"op": "create", "id": 311, "type": "label", "props": {"text": "New"}}),
+                json!({"op": "insert", "parent": 310, "child": 311, "index": 0}),
+            ],
+        ];
+        let run = |keep: bool| {
+            let mut scene = build();
+            let mut layout = Layout::new(crate::fonts::ui_only());
+            layout.keep_trees = keep;
+            layout.run(&mut scene);
+            let mut work = vec![std::mem::take(&mut layout.leaf_sizes)];
+            let mut rects = Vec::new();
+            for ops in &changes {
+                for o in ops {
+                    scene.apply(op(o.clone()));
+                }
+                layout.run(&mut scene);
+                work.push(std::mem::take(&mut layout.leaf_sizes));
+                rects.push((10..610).map(|id| scene.layout_rect(id)).collect::<Vec<_>>());
+            }
+            (work, rects)
+        };
+        let ((kept, kept_rects), (fresh, fresh_rects)) = (run(true), run(false));
+        assert_eq!(kept_rects, fresh_rects, "the same places either way");
+        assert_eq!(kept[0], fresh[0], "the first pass measures everything");
+        assert!(fresh[0] >= 400, "{fresh:?}");
+        for (i, (&kept, &fresh)) in kept.iter().zip(&fresh).enumerate().skip(1) {
+            assert!(fresh >= 400, "change {i}: a fresh tree measures every leaf, {fresh}");
+            // The label or the button, at the widths taffy tries; both of them
+            // where one was made again.
+            assert!((1..=8).contains(&kept), "change {i}: a kept tree measures what changed, {kept}");
+        }
+    }
+
+    /// Which nodes are layout roots is found once, and again only after a node
+    /// is made, moved, destroyed, shown or hidden: not for a changed label.
+    #[test]
+    fn layout_roots_are_found_again_only_when_they_may_have_changed() {
+        let mut scene = Scene::new();
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        let mut searched = |scene: &mut Scene, ops: Value| {
+            for o in ops.as_array().unwrap() {
+                scene.apply(op(o.clone()));
+            }
+            assert!(scene.needs_layout());
+            layout.run(scene);
+            std::mem::take(&mut layout.root_searches)
+        };
+        let made = json!([
+            {"op": "create", "id": 1, "type": "vstack", "props": {"w": 300, "h": 200}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "create", "id": 2, "type": "label", "props": {"text": "One"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"hidden": true}},
+            {"op": "insert", "parent": 0, "child": 3, "index": 1},
+        ]);
+        assert_eq!(searched(&mut scene, made), 1);
+        assert_eq!(searched(&mut scene, json!([{"op": "set", "id": 2, "props": {"text": "Two"}}])), 0);
+        assert_eq!(searched(&mut scene, json!([{"op": "set", "id": 1, "props": {"w": 320}}])), 0);
+        // Shown, hidden (by taking the prop away too), moved and destroyed.
+        assert_eq!(searched(&mut scene, json!([{"op": "set", "id": 3, "props": {"hidden": false}}])), 1);
+        assert!(scene.layout_rect(3).is_some());
+        assert_eq!(searched(&mut scene, json!([{"op": "set", "id": 3, "props": {"hidden": true}}])), 1);
+        assert_eq!(scene.layout_rect(3), None);
+        assert_eq!(searched(&mut scene, json!([{"op": "insert", "parent": 1, "child": 3, "index": 1}])), 1);
+        assert_eq!(searched(&mut scene, json!([{"op": "destroy", "id": 2}])), 1);
     }
 
     /// A new long page's first layout goes only down to a screenful below its

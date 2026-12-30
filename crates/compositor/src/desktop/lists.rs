@@ -36,6 +36,7 @@ impl Desktop {
                 let p = &self.scene.node(id).expect("exists").props;
                 num(p, "count", 0.0) * num(p, "row_height", 28.0)
             }
+            Some(NodeKind::TextArea) if self.fits(id) => 0.0,
             Some(NodeKind::TextArea) => {
                 let p = &self.scene.node(id).expect("exists").props;
                 let text =

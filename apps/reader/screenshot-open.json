@@ -9,7 +9,7 @@
           }
         },
         "type": "application/pdf",
-        "title": "Ideal OS Quick Start",
+        "title": "Moxon Quick Start",
         "pages": 3,
         "outline": [
           {
@@ -81,7 +81,7 @@
     }
   ],
   "steps": [
-    "Ideal OS Quick Start",
+    "Moxon Quick Start",
     {
       "key": "enter"
     }

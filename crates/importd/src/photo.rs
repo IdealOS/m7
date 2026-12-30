@@ -382,7 +382,7 @@ pub mod sample {
         };
         let mut fields = Vec::new();
         let mut add = |tag, value| fields.push(Field { tag, ifd_num: In::PRIMARY, value });
-        add(Tag::Software, ascii("idealos sample")); // a block needs at least one field
+        add(Tag::Software, ascii("Moxon sample")); // a block needs at least one field
         if let Some(t) = spec.taken {
             add(Tag::DateTimeOriginal, ascii(t));
         }

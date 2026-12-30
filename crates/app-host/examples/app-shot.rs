@@ -24,6 +24,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use bus_client::Client;
@@ -108,6 +109,20 @@ struct Args {
 /// for one that holds what `file`, beside the setup file, does; with none, no drive is
 /// plugged in.
 ///
+/// `import` answers for importd in full, for an app that shows where files are:
+/// `{"drives": [...], "computers": [...], "logins": [...], "shares": [...],
+/// "folders": {"": [...], "Music": [...]}}`, each list as the `import` service gives it
+/// (see docs/api.md), and `folders` what each folder holds, by path, wherever it's
+/// asked for. Unlike `drive`, sizes and times are the ones written there.
+///
+/// `behind` opens another app first, for one that shows other windows (Magnifier,
+/// Inspector): `{"app": "clock", "x": 300, "y": 160, "w": 700, "h": 560}`, a folder in
+/// `apps`, built, placed there on a 1280 by 800 desktop. Its own `screenshot.json`'s
+/// `docs` go in the database ahead of these. With `"show": true` the picture takes in
+/// both windows, side by side say.
+///
+/// `place` puts the app's own window at `{"x", "y", "w", "h"}` once it has drawn.
+///
 /// The password vault always holds a few made-up logins, unlocked;
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
@@ -121,6 +136,12 @@ struct Setup {
     mail: bool,
     chat: bool,
     vault: Vault,
+    /// What the stand-in for importd answers, instead of importd itself.
+    import: Option<Value>,
+    /// An app opened before the one captured.
+    behind: Option<Behind>,
+    /// Where the captured window's frame goes, if not where it opens.
+    place: Option<Rect>,
     /// Which window to capture: the first the app opened, or (`"window":
     /// "last"`) the last, such as a document opened from a list.
     last_window: bool,
@@ -130,6 +151,17 @@ struct Setup {
     fit: bool,
     /// Where `{"file": ...}` blobs are.
     dir: PathBuf,
+}
+
+/// Another app's window, opened before the captured one's.
+struct Behind {
+    /// Its id, such as `org.idealos.clock`.
+    id: String,
+    bundle: PathBuf,
+    /// Where its frame goes, in logical pixels.
+    place: Rect,
+    /// Whether the picture takes it in, beside the captured window.
+    show: bool,
 }
 
 /// How the password vault starts.
@@ -151,6 +183,9 @@ impl Default for Setup {
             mail: false,
             chat: false,
             vault: Vault::Unlocked,
+            import: None,
+            behind: None,
+            place: None,
             last_window: false,
             fit: true,
             dir: PathBuf::from("."),
@@ -173,6 +208,12 @@ enum Step {
     /// Click the text that says it once the window has its final size, leaving
     /// what that opens open.
     Open(String),
+}
+
+/// The rectangle `{"x", "y", "w", "h"}` says.
+fn rect(v: &Value) -> Option<Rect> {
+    let number = |key: &str| v[key].as_f64().map(|n| n as f32);
+    Some(Rect { x: number("x")?, y: number("y")?, w: number("w")?, h: number("h")? })
 }
 
 impl Setup {
@@ -283,8 +324,41 @@ impl Setup {
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
             .collect::<Result<_, _>>()?;
+        let import = match file.get("import") {
+            None => None,
+            Some(v @ Value::Object(_)) => Some(v.clone()),
+            Some(_) => return Err(at(&"\"import\" is an object")),
+        };
+        let mut docs = list("docs")?;
+        let behind = match file.get("behind") {
+            None => None,
+            Some(b) => {
+                let (Some(app), Some(place)) = (b["app"].as_str(), rect(b)) else {
+                    return Err(at(&"\"behind\" is {\"app\": \"clock\", \"x\", \"y\", \"w\", \"h\"}"));
+                };
+                let app = dir.join("..").join(app);
+                let manifest = std::fs::read_to_string(app.join("package.json")).map_err(|e| at(&e))?;
+                let manifest: Value = serde_json::from_str(&manifest).map_err(|e| at(&e))?;
+                let id = manifest["idealos"]["id"].as_str().ok_or_else(|| at(&"the app behind has no id"))?;
+                let its_setup = app.join("screenshot.json");
+                if its_setup.is_file() {
+                    let its = Setup::read(&its_setup)?;
+                    docs.splice(0..0, its.docs);
+                }
+                Some(Behind {
+                    id: id.to_owned(),
+                    bundle: app.join("dist/sources.json"),
+                    place,
+                    show: b["show"] == true,
+                })
+            }
+        };
+        let place = match file.get("place") {
+            None => None,
+            Some(p) => Some(rect(p).ok_or_else(|| at(&"\"place\" is {\"x\", \"y\", \"w\", \"h\"}"))?),
+        };
         Ok(Setup {
-            docs: list("docs")?,
+            docs,
             changes: list("changes")?,
             wakeups,
             drive,
@@ -292,6 +366,9 @@ impl Setup {
             mail,
             chat,
             vault,
+            import,
+            behind,
+            place,
             last_window,
             fit,
             dir,
@@ -392,7 +469,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
     let changes = setup.changes;
     let (docs, docs_dir, mail, chat, vault) = (setup.docs, setup.dir, setup.mail, setup.chat, setup.vault);
-    let wakeups = setup.wakeups;
+    let (wakeups, pretend_import) = (setup.wakeups, setup.import);
     // The images the app ships with, beside its bundle, as installing stores them.
     let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
@@ -400,8 +477,17 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let seeds = Seeds { docs: &docs, changes: &changes, docs_dir: &docs_dir, wakeups: &wakeups };
-            let started =
-                start_services(&services_socket, &services_dir, seeds, &assets, mail, chat, vault).await;
+            let started = start_services(
+                &services_socket,
+                &services_dir,
+                seeds,
+                &assets,
+                mail,
+                chat,
+                vault,
+                pretend_import,
+            )
+            .await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -425,25 +511,41 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // backends count them, so Activity Monitor's frame tiles have something to show.
     desktop.set_frame_stats(FRAMES);
 
-    // The app, in app-host's runtime on its own thread.
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
-        let local = tokio::task::LocalSet::new();
-        let ended = local.block_on(&rt, async move {
-            let client = Client::connect(&socket).await.map_err(|e| e.to_string())?;
-            app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
-        });
-        log::info!("the app ended: {ended:?}");
-    });
+    // The window behind, opened and placed before the app starts.
+    let mut others = Vec::new();
+    if let Some(behind) = &setup.behind {
+        let program = app_host::runtime::Program::read(&behind.bundle)?;
+        let _ = BEHIND.set(behind.id.clone());
+        run(program, socket.clone(), preamble.clone());
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+        others.extend(desktop.apps.windows());
+        let Rect { x, y, w, h } = behind.place;
+        for window in &others {
+            bridge.send(desktop.place_window(*window, x, y, w as u32, h as u32));
+        }
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
+    run(program, socket, preamble);
 
     // Serve it until its window is open and quiet, do the setup's steps
     // (serving until quiet after each), grow the window to show everything,
     // and serve until it's quiet again.
     let started = Instant::now();
+    while !desktop.apps.windows().any(|w| !others.contains(&w)) {
+        if started.elapsed() > TIMEOUT {
+            return Err(format!("no window from the app in {TIMEOUT:?}").into());
+        }
+        serve_for(&mut desktop, &bridge, Duration::from_millis(20));
+    }
     serve_until_quiet(&mut desktop, &bridge, started)?;
     // A floating window (the assistant's) opens hidden until the launch key.
     desktop.show_floating_windows();
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    if let Some(Rect { x, y, w, h }) = setup.place {
+        let window = desktop.apps.windows().find(|w| !others.contains(w)).ok_or("no window")?;
+        bridge.send(desktop.place_window(window, x, y, w as u32, h as u32));
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
     let (mut hover, mut open) = (None, None);
     for step in &setup.steps {
         match step {
@@ -483,7 +585,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
     }
     // Window ids count up, so the newest has the highest.
-    let window = if setup.last_window { desktop.apps.windows().max() } else { desktop.apps.windows().next() };
+    let own: Vec<u64> = desktop.apps.windows().filter(|w| !others.contains(w)).collect();
+    let window = if setup.last_window { own.iter().max() } else { own.first() }.copied();
     let window = window.ok_or("no window")?;
     // Click its title bar, so it's always shown active (otherwise that depends
     // on whether the desktop looked for the frontmost window before now).
@@ -539,12 +642,37 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         img.crop(Rect { x: c.x * s, y: c.y * s, w: c.w * s, h: c.h * s }).save_png(&args.out)?;
         return Ok(());
     }
+    // Both windows, if the setup shows the one behind.
+    let mut r = r;
+    if setup.behind.as_ref().is_some_and(|b| b.show) {
+        for window in &others {
+            let frame = desktop.apps.frame_of(*window).ok_or("the window behind closed")?;
+            let o = desktop.scene.local_rect(frame).ok_or("the window behind closed")?;
+            let (right, bottom) = ((r.x + r.w).max(o.x + o.w), (r.y + r.h).max(o.y + o.h));
+            let (x, y) = (r.x.min(o.x), r.y.min(o.y));
+            r = Rect { x, y, w: right - x, h: bottom - y };
+        }
+    }
     // As much of `border` round it as the screen has.
     let (x0, y0) = ((r.x - border).max(0.0), (r.y - border).max(0.0));
     let around =
         Rect { x: x0 * s, y: y0 * s, w: (r.x + r.w + border - x0) * s, h: (r.y + r.h + border - y0) * s };
     img.crop(around).save_png(&args.out)?;
     Ok(())
+}
+
+/// Run the app `program` in app-host's runtime, on a thread of its own, with the
+/// script `preamble` before it.
+fn run(program: app_host::runtime::Program, socket: PathBuf, preamble: String) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        let local = tokio::task::LocalSet::new();
+        let ended = local.block_on(&rt, async move {
+            let client = Client::connect(&socket).await.map_err(|e| e.to_string())?;
+            app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
+        });
+        log::info!("the app ended: {ended:?}");
+    });
 }
 
 /// What the services start holding, from the setup file (see [`Setup`]).
@@ -559,6 +687,7 @@ struct Seeds<'a> {
     wakeups: &'a [Value],
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Start the broker on `socket` and the services, with their files in `dir`
 /// and holding `seeds`, with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the
 /// calling runtime's local set.
@@ -570,6 +699,7 @@ async fn start_services(
     mail: bool,
     chat: bool,
     vault: Vault,
+    pretend_import: Option<Value>,
 ) -> Result<(), String> {
     let Seeds { docs, changes, docs_dir, wakeups } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
@@ -694,7 +824,12 @@ async fn start_services(
         archive: None,
         cover_pause: std::time::Duration::ZERO,
     };
-    tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
+    let import_bus = claim(protocol::import::SERVICE).await?;
+    if let Some(answers) = pretend_import {
+        tokio::spawn(serve_import(import_bus, answers));
+    } else {
+        tokio::spawn(importd::serve(import_bus, import));
+    }
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
     // PDFs are read by pdf-worker, built into target/debug beside this
@@ -1183,6 +1318,40 @@ async fn serve_remote(bus: Client) {
     }
 }
 
+/// A stand-in importd that says what the setup's `import` does (see [`Setup`]), so
+/// nothing of this machine, its disk or its network shows. No import is running,
+/// and none can be started.
+async fn serve_import(bus: Client, answers: Value) {
+    use protocol::import::{BrowseParams, ImportStatus, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let list = |key: &str| answers.get(key).cloned().unwrap_or_else(|| Value::Array(Vec::new()));
+    let idle = serde_json::to_value(ImportStatus::default()).expect("serializes");
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        if method == method::WATCH && stream {
+            let _ = bus.stream(id, idle.clone()).await;
+            continue;
+        }
+        let answer = match method.as_str() {
+            method::DRIVES => Ok(serde_json::json!({ "drives": list("drives") })),
+            method::COMPUTERS => Ok(serde_json::json!({ "computers": list("computers") })),
+            method::LOGINS => Ok(serde_json::json!({ "logins": list("logins") })),
+            method::SHARES => Ok(serde_json::json!({ "shares": list("shares") })),
+            method::BROWSE => {
+                let path = serde_json::from_value::<BrowseParams>(params).map(|p| p.path).unwrap_or_default();
+                let entries = answers["folders"].get(&path).cloned();
+                Ok(serde_json::json!({ "entries": entries.unwrap_or_else(|| Value::Array(Vec::new())) }))
+            }
+            method::STATUS => Ok(idle.clone()),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in import has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
+    }
+}
+
 /// A stand-in computersd: all of it on, with one computer allowed and one waiting for
 /// control, and one whose messages are shown.
 async fn serve_computers(bus: Client) {
@@ -1486,13 +1655,33 @@ fn resolve(v: &mut Value, f: &mut impl FnMut(&Value) -> Option<Result<Value, Str
     }
 }
 
+/// The id of the app behind, once it's started.
+static BEHIND: OnceLock<String> = OnceLock::new();
+/// Its bus connection: the first that calls the desktop once it's started, as the
+/// captured app starts after its window has drawn.
+static BEHIND_CONN: OnceLock<u64> = OnceLock::new();
+
+/// `call`, from the app behind by its id if it's from that app's connection. Apps
+/// have no identity here, and the Inspector would show the connection's number,
+/// which changes as services are added.
+fn named(mut call: compositor::desktop::Call) -> compositor::desktop::Call {
+    use protocol::bus::Sender;
+    if let compositor::desktop::Call::Request { from: Some(from), .. } = &mut call
+        && let (Some(app), Sender::Conn(conn)) = (BEHIND.get(), &*from)
+        && conn == BEHIND_CONN.get_or_init(|| *conn)
+    {
+        *from = Sender::App { app: app.clone(), conn: *conn };
+    }
+    call
+}
+
 /// What the desktop answers `call` with, but for `watch_devices`: it answers only
 /// Settings, by an identity apps don't have here, and nothing is plugged in. So it
 /// hears of one pretend keyboard.
 fn answer(desktop: &mut Desktop, call: compositor::desktop::Call) -> Vec<compositor::desktop::Out> {
     use compositor::desktop::{Call, Out};
     use protocol::scene::{DeviceEvent, InputDevice, method};
-    match call {
+    match named(call) {
         Call::Request { id, method, .. } if method == method::WATCH_DEVICES => {
             let keyboard = InputDevice { id: "046d:c52b@usb-1.2".into(), name: "USB Keyboard".into() };
             let event = DeviceEvent::Devices { devices: vec![keyboard] };

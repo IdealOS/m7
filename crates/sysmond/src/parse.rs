@@ -323,7 +323,7 @@ pub fn process_name(comm: &str, cmdline: &[u8]) -> (String, Option<String>) {
     (name, app)
 }
 
-/// An app id as idealos names them: reverse-DNS letters, digits, `.`, `-`, `_`.
+/// An app id as Moxon names them: reverse-DNS letters, digits, `.`, `-`, `_`.
 fn valid_app_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128

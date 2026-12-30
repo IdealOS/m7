@@ -1508,7 +1508,7 @@
           "type": "integer"
         },
         "version": {
-          "description": "idealos's version, such as `0.1.0`.",
+          "description": "Moxon's version, such as `0.1.0`.",
           "type": "string"
         }
       },
@@ -2537,7 +2537,7 @@
           "type": "string"
         },
         "password": {
-          "description": "The account's password, or an app password (`abcd-efgh-ijkl-mnop`).\nNever kept. For the account's own password, sociald has Bluesky make\nan app password for IdealOS, signs in with that, and keeps only that\nsession; the first one is ended.",
+          "description": "The account's password, or an app password (`abcd-efgh-ijkl-mnop`).\nNever kept. For the account's own password, sociald has Bluesky make\nan app password for Moxon, signs in with that, and keeps only that\nsession; the first one is ended.",
           "type": "string"
         },
         "server": {
@@ -4829,7 +4829,7 @@
           "type": "integer"
         },
         "version": {
-          "description": "idealos's version.",
+          "description": "Moxon's version.",
           "type": "string"
         }
       },
@@ -8708,7 +8708,7 @@
       ]
     },
     "PostParams": {
-      "description": "`post`'s params: plain text, posted as it is. Links (`https://…`),\nmentions (`@alice.bsky.social`) and tags (`#idealos`) in it are found and\nmade live; a mention of a handle that doesn't exist stays plain text.",
+      "description": "`post`'s params: plain text, posted as it is. Links (`https://…`),\nmentions (`@alice.bsky.social`) and tags (`#moxon`) in it are found and\nmade live; a mention of a handle that doesn't exist stays plain text.",
       "properties": {
         "account": {
           "description": "Its `id`.",
@@ -15407,7 +15407,7 @@
   "$id": "idealos:protocol",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Bus frames are a 4-byte big-endian length followed by one UTF-8 JSON `Message`.",
-  "title": "idealos wire protocol",
+  "title": "Moxon wire protocol",
   "x-constants": {
     "AUDIO_ALARMS_AT_ZERO_KEY": {
       "description": "The Setting that says whether alarms are heard at volume 0: true, or false (the default).",

@@ -23,7 +23,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 wgpu = "30"
 winit = "0.30"
 # glyphon 0.12 patched to upload a frame's new glyphs in one write (see
-# third_party/glyphon/M7.md).
+# third_party/glyphon/MOXON.md).
 glyphon = { path = "third_party/glyphon" }
 # Shaping text without drawing it: glyphon's version.
 cosmic-text = "0.19"

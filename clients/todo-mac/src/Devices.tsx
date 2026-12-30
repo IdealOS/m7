@@ -26,7 +26,7 @@ export function Devices({ control, status, onJoin, children }: Props) {
       <div className="devices">
         <h2>Mouse and keyboard</h2>
         <p className="muted">
-          Use this Mac's mouse and keyboard on a device running IdealOS. Push the pointer past the edge of the screen
+          Use this Mac's mouse and keyboard on a device running Moxon. Push the pointer past the edge of the screen
           and it goes to the device, and so does what you type.
         </p>
         <Switch className="switch" isSelected={on} onChange={(on) => void control.set({ on })}>

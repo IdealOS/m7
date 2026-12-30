@@ -1132,7 +1132,7 @@ function soundSection(shown: () => boolean): UiNode {
       }),
       muted(() => `${Math.round((dragged() ?? volume() ?? 0) * 100)}%`),
     ),
-    muted("How loud everything idealos plays is, as the volume keys and Music set it. Choosing an output or a volume plays a short chime, so you hear it."),
+    muted("How loud everything Moxon plays is, as the volume keys and Music set it. Choosing an output or a volume plays a short chime, so you hear it."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Levelling", w: 90 }),
@@ -2229,7 +2229,7 @@ function aboutSection(shown: () => boolean): UiNode {
   return vstack(
     { gap: 8, hidden: () => !shown() },
     heading("About"),
-    label({ text: () => (i() ? `idealos ${i()!.version}` : "…"), size: 15 }),
+    label({ text: () => (i() ? `Moxon ${i()!.version}` : "…"), size: 15 }),
     muted(() => (about() ? stampLine(about()!.build) : "")),
     muted(() => (i() ? `${i()!.hostname} · ${i()!.kernel} · ${i()!.machine}` : "")),
     muted(() => (i() ? `Up ${Math.floor(i()!.uptime_secs / 3600)} h ${Math.floor((i()!.uptime_secs % 3600) / 60)} min` : "")),

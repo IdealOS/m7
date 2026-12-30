@@ -330,6 +330,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         held,
         next_alias_report,
         drag,
+        calls: crate::stats::CallTally::default(),
         seen_vblank,
         wheel,
         input_at,
@@ -387,6 +388,8 @@ struct FrameState {
     held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)>,
     next_alias_report: Instant,
     drag: Option<DragStats>,
+    /// Calls that held the loop, tallied for a line a minute.
+    calls: crate::stats::CallTally,
     seen_vblank: Option<Instant>,
     wheel: WheelLag,
     input_at: Instant,
@@ -645,10 +648,21 @@ impl FrameState {
             // For a few milliseconds only, and then the rest after input and the
             // frame have had their turn: `drain` wakes this loop again (#1430).
             b.drain(crate::bus::CALL_BUDGET, |call| {
-                let took = Instant::now();
+                let (took, name) = (Instant::now(), call.name());
+                let before = self.desktop.call_parts();
                 b.send(self.desktop.call(call));
-                slow("a call", took);
+                // Which calls hold the loop: those are worth moving off this
+                // thread (#1440).
+                let spent = took.elapsed();
+                let parts = self.desktop.call_parts().since(before);
+                self.calls.note(&name, spent, parts, Instant::now());
+                if spent >= SLOW {
+                    slow(&format!("call {name}"), took);
+                }
             });
+            if let Some(line) = self.calls.line(Instant::now()) {
+                log::info!("kms: {line}");
+            }
             self.reader.with(|d| {
                 d.set_caps_lock_control(self.desktop.caps_lock_control());
                 let (delay, rate) = self.desktop.key_repeat();

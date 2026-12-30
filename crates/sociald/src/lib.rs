@@ -379,7 +379,7 @@ mod tests {
             .await
             .unwrap();
             let posted =
-                s.handle("post", json!({"account": ALICE, "text": "Hello from IdealOS"})).await.unwrap();
+                s.handle("post", json!({"account": ALICE, "text": "Hello from Moxon"})).await.unwrap();
             assert_eq!(posted["url"], "https://bsky.app/profile/alice.bsky.social/post/3kq");
             assert!(s.secrets.0.borrow()[ALICE].contains("\"access\":\"a2\""));
         });

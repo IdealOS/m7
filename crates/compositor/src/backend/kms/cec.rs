@@ -154,7 +154,7 @@ pub fn active_source(from: u8, phys: u16) -> Msg {
     message(from, LA_BROADCAST, &[MSG_ACTIVE_SOURCE, (phys >> 8) as u8, phys as u8])
 }
 
-/// The addresses to claim: one, a Playback device's, named "IdealOS" on the TV.
+/// The addresses to claim: one, a Playback device's, named "Moxon" on the TV.
 pub fn playback() -> LogAddrs {
     let mut las = LogAddrs {
         num_log_addrs: 1,
@@ -162,7 +162,7 @@ pub fn playback() -> LogAddrs {
         vendor_id: VENDOR_ID_NONE,
         ..LogAddrs::default()
     };
-    las.osd_name[..7].copy_from_slice(b"IdealOS");
+    las.osd_name[..5].copy_from_slice(b"Moxon");
     las.primary_device_type[0] = PRIM_DEVTYPE_PLAYBACK;
     las.log_addr_type[0] = LOG_ADDR_TYPE_PLAYBACK;
     las.all_device_types[0] = ALL_DEVTYPE_PLAYBACK;
@@ -403,7 +403,7 @@ mod tests {
     fn claims_one_playback_address_named_idealos() {
         let las = playback();
         assert_eq!(las.num_log_addrs, 1);
-        assert_eq!(&las.osd_name[..8], b"IdealOS\0");
+        assert_eq!(&las.osd_name[..6], b"Moxon\0");
         assert_eq!((las.log_addr_type[0], las.primary_device_type[0]), (3, 4));
         assert_eq!(las.flags, 0, "remote keys aren't passed through yet");
     }

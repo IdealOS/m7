@@ -1,5 +1,5 @@
-//! Ideal OS Companion: a Tauri window over [`core::Core`], which keeps the to-dos
-//! and notes in an IdealOS database and syncs them through the vault's backup
+//! Moxon Companion: a Tauri window over [`core::Core`], which keeps the to-dos
+//! and notes in a Moxon database and syncs them through the vault's backup
 //! server (`docs/companion-app.md`).
 //!
 //! The window calls the commands below. A thread syncs every [`SYNC_EVERY`], and
@@ -9,7 +9,8 @@
 //! On a Mac, [`control`] lends the mouse and keyboard to a device, and [`messages`] reads the
 //! conversations in Messages that the user chooses.
 //!
-//! Files dropped on the window or the Dock icon, or picked, are sent to the device
+//! Files dropped on the window or the Dock icon, picked, or on an iPhone shared with the
+//! app, are sent to the device
 //! ([`send`]). Only this side sees where they are: the window can't name a file to send.
 //! It's told `files-dragged` as some are dragged over it or added, and `sending-changed` when the
 //! files on their way change.
@@ -27,11 +28,15 @@ pub mod media;
 #[cfg(target_os = "macos")]
 pub mod messages;
 #[cfg(target_os = "ios")]
+mod pick;
+#[cfg(target_os = "ios")]
 mod preview;
 pub mod send;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "ios")]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -49,7 +54,7 @@ use crate::cache::{CACHE_BYTES, Want};
 use crate::control::mac::{HandsOff, Mac};
 #[cfg(target_os = "macos")]
 use crate::control::{Change, Control, ControlStatus, Hands};
-use crate::core::{Core, Keychain, MemorySecrets, SENDS_FILES, Secrets, Splice, Spliced, Status};
+use crate::core::{Core, Keychain, MemorySecrets, Secrets, Splice, Spliced, Status};
 use crate::library::{Kind, Next, Page, ViewInfo};
 #[cfg(target_os = "macos")]
 use crate::messages::address_book::AddressBook;
@@ -93,6 +98,17 @@ fn join(
 ) -> Result<Status, String> {
     let status = core.join(&server, &invite, &recovery_code, &name)?;
     kick.send();
+    Ok(status)
+}
+
+/// Leave the vault, and delete what's here of it. The window then starts afresh.
+#[tauri::command]
+async fn leave(webview: tauri::Webview, core: State<'_, Arc<Core>>, anyway: bool) -> Result<Status, String> {
+    let status = aside(core, move |c| c.leave(anyway)).await?;
+    // The library's pictures, which the web view may keep.
+    if let Err(e) = webview.clear_all_browsing_data() {
+        log::warn!("clearing the web view's data: {e}");
+    }
     Ok(status)
 }
 
@@ -330,7 +346,7 @@ fn start_control(app: &AppHandle, core: Arc<Core>) -> Control {
             let _ = main.run_on_main_thread(f);
         }))),
     };
-    Control::start(core, hands, Box::new(control::find), send::this_mac(), move |status| {
+    Control::start(core, hands, Box::new(control::find), send::this_device(), move |status| {
         let _ = window.emit("control-status", status);
     })
 }
@@ -353,9 +369,17 @@ fn clear_refused(core: State<Arc<Core>>) {
     core.clear_refused();
 }
 
-/// Ask which files to send, and send them.
+/// Where to pick files from. Only an iPhone keeps its photos apart.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PickFrom {
+    Photos,
+    Files,
+}
+
+/// Ask which files to send, and send them. Done once there's nothing left to fetch.
 #[tauri::command]
-async fn pick_files(app: AppHandle) {
+async fn pick_files(app: AppHandle, from: PickFrom) -> Result<(), String> {
     #[cfg(desktop)]
     {
         use tauri_plugin_dialog::DialogExt;
@@ -366,10 +390,27 @@ async fn pick_files(app: AppHandle) {
         asked.pick_files(move |picked| drop(tx.send(picked)));
         let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten()).await;
         let picked = picked.ok().flatten().unwrap_or_default();
-        send_files(&app, picked.into_iter().filter_map(|p| p.into_path().ok()).collect());
+        let _ = from;
+        send_files(&app, picked.into_iter().filter_map(|p| p.into_path().ok()).collect(), Vec::new());
     }
-    #[cfg(not(desktop))]
-    let _ = app;
+    #[cfg(target_os = "ios")]
+    {
+        // Each time a folder of its own: iOS may still be fetching for the last.
+        static TIMES: AtomicUsize = AtomicUsize::new(0);
+        let time = TIMES.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("picked-{}-{time}", std::process::id()));
+        let asker = app.clone();
+        let picked = tauri::async_runtime::spawn_blocking(move || pick::pick(&asker, from, dir));
+        let (mut paths, mut refused) = (Vec::new(), Vec::new());
+        for file in picked.await.map_err(|e| e.to_string())?? {
+            match file {
+                Ok(path) => paths.push(path),
+                Err(why) => refused.push(why),
+            }
+        }
+        send_files(&app, paths, refused);
+    }
+    Ok(())
 }
 
 /// Files were added since the window last asked. It asks as it opens: files dropped on the
@@ -382,19 +423,22 @@ fn files_added(added: State<Added>) -> bool {
     added.0.swap(false, Ordering::Relaxed)
 }
 
-/// Copy the files at `paths` into the outbox and send them, out of the way.
-#[cfg(desktop)]
-fn send_files(app: &AppHandle, paths: Vec<PathBuf>) {
-    if !paths.is_empty() {
+/// Copy the files at `paths` into the outbox and send them, out of the way. `refused` says
+/// why others can't be.
+fn send_files(app: &AppHandle, paths: Vec<PathBuf>, refused: Vec<String>) {
+    let none = paths.is_empty() && refused.is_empty();
+    if !none {
         app.state::<Added>().0.store(true, Ordering::Relaxed);
     }
-    let _ = app.emit("files-dragged", if paths.is_empty() { "gone" } else { "added" });
-    if paths.is_empty() {
+    let _ = app.emit("files-dragged", if none { "gone" } else { "added" });
+    if none {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        app.state::<Arc<Core>>().send_files(&paths);
+        app.state::<Arc<Core>>().send_files(&paths, refused);
+        #[cfg(target_os = "ios")]
+        pick::discard(&paths);
         let _ = app.emit("sending-changed", ());
         app.state::<Kick>().send();
     });
@@ -449,18 +493,16 @@ fn syncing(app: AppHandle, core: Arc<Core>, kicks: mpsc::Receiver<()>) {
             Err(e) => log::warn!("sync: {e}"),
         }
         let _ = app.emit("sync-status", core.status());
-        if SENDS_FILES {
-            // Not in the way of the next round: a video may take minutes. Asked again by
-            // that round, an upload still going carries on alone.
-            let (app, core) = (app.clone(), core.clone());
-            std::thread::spawn(move || {
-                let _ = app.emit("sending-changed", ());
-                if let Err(e) = core.upload() {
-                    log::warn!("sending files: {e}");
-                }
-                let _ = app.emit("sending-changed", ());
-            });
-        }
+        // Not in the way of the next round: a video may take minutes. Asked again by
+        // that round, an upload still going carries on alone.
+        let (app, core) = (app.clone(), core.clone());
+        std::thread::spawn(move || {
+            let _ = app.emit("sending-changed", ());
+            if let Err(e) = core.upload() {
+                log::warn!("sending files: {e}");
+            }
+            let _ = app.emit("sending-changed", ());
+        });
     }
 }
 
@@ -497,13 +539,14 @@ pub fn run() {
         let app = window.app_handle();
         match event {
             DragDropEvent::Enter { .. } => drop(app.emit("files-dragged", "over")),
-            DragDropEvent::Drop { paths, .. } => send_files(app, paths.clone()),
+            DragDropEvent::Drop { paths, .. } => send_files(app, paths.clone(), Vec::new()),
             DragDropEvent::Leave => drop(app.emit("files-dragged", "gone")),
             _ => {}
         }
     });
-    // Dropped on the Dock icon to start the app: macOS tells of them before `setup`.
-    #[cfg(target_os = "macos")]
+    // Dropped on the Dock icon, or shared from another app, to start this one: the system
+    // tells of them before `setup`.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     let mut early: Vec<PathBuf> = Vec::new();
     builder
         .register_asynchronous_uri_scheme_protocol("library", |ctx, request, responder| {
@@ -543,7 +586,7 @@ pub fn run() {
                     Sharing::open(messages, contacts, &dir),
                     hand,
                     Box::new(control::find),
-                    send::this_mac(),
+                    send::this_device(),
                     move || {
                         let _ = window.emit("message-sharing", ());
                     },
@@ -558,6 +601,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             status,
             join,
+            leave,
             types,
             docs,
             notes,
@@ -598,18 +642,21 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the Companion app failed to start")
         .run(move |_app, _event| {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
             match _event {
-                // Dropped on the Dock icon.
+                // Dropped on the Dock icon, or shared from another app.
                 tauri::RunEvent::Opened { urls } => {
                     let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
                     if _app.try_state::<Kick>().is_some() {
-                        send_files(_app, paths.collect());
+                        send_files(_app, paths.collect(), Vec::new());
                     } else {
                         early.extend(paths);
                     }
                 }
-                tauri::RunEvent::Ready if !early.is_empty() => send_files(_app, std::mem::take(&mut early)),
+                tauri::RunEvent::Ready if !early.is_empty() => {
+                    send_files(_app, std::mem::take(&mut early), Vec::new())
+                }
+                #[cfg(target_os = "macos")]
                 tauri::RunEvent::Exit => _app.state::<Control>().stop(),
                 _ => {}
             }

@@ -10,7 +10,7 @@ interface Props {
   onClose(): void;
 }
 
-/** Joining the vault the IdealOS device backs up to: its server, an invite to the
+/** Joining the vault the Moxon device backs up to: its server, an invite to the
  * vault from the server's owner, and the recovery code the device showed. */
 export function JoinDialog({ backend, isOpen, onClose }: Props) {
   const device = deviceName();
@@ -41,7 +41,7 @@ export function JoinDialog({ backend, isOpen, onClose }: Props) {
       <Dialog className="dialog">
         <Heading slot="title">Join your vault</Heading>
         <p className="muted">
-          This {device} syncs to-dos and notes with your IdealOS device through its backup server. Everything is
+          This {device} syncs to-dos and notes with your Moxon device through its backup server. Everything is
           encrypted here before it's sent.
         </p>
         <Form onSubmit={submit} className="join-form">

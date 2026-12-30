@@ -9,7 +9,7 @@
           }
         },
         "type": "application/pdf",
-        "title": "Ideal OS Quick Start",
+        "title": "Moxon Quick Start",
         "pages": 3,
         "source": {
           "path": "Documents/quick-start.pdf"

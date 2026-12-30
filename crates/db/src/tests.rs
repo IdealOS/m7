@@ -3495,7 +3495,7 @@ fn a_todo_trimmed_while_its_fields_were_plain_can_still_be_edited() {
     assert!(s.verify(&id).unwrap());
 }
 
-/// Devices with different versions of Ideal OS must turn a string into the same text.
+/// Devices with different versions of Moxon must turn a string into the same text.
 #[test]
 fn a_fields_first_text_never_changes() {
     let bytes = loro_json::first_text("notes", "milk 🥛").unwrap();

@@ -1,6 +1,6 @@
 # How an app runs
 
-A few ideas explain most of how IdealOS apps are written. This page goes
+A few ideas explain most of how Moxon apps are written. This page goes
 through them; [the architecture map](https://moxonhq.github.io/moxon-os/architecture.html)
 shows the whole system.
 
@@ -19,7 +19,7 @@ So an app's JavaScript is plain ES2023 with only these globals: `console`
 `clearTimeout`, `clearInterval` and `queueMicrotask`. There's no DOM, no
 `fetch`, no `fs` and no `localStorage`, but there is `Intl`, for dates, numbers and
 plurals in the user's language;
-[JavaScript in IdealOS](javascript.md) has the full list. Everything else, data, windows,
+[JavaScript in Moxon](javascript.md) has the full list. Everything else, data, windows,
 networking and devices, comes through the bus, which the SDK wraps.
 
 Top-level `await` works: an app's `main.ts` is a module that runs top to bottom,

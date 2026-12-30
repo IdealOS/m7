@@ -1,14 +1,15 @@
-# Ideal OS Companion
+# Moxon Companion
 
-The to-dos, notes, photos, PDFs, music and videos of an IdealOS device, on a Mac,
+The to-dos, notes, photos, PDFs, music and videos of a Moxon device, on a Mac,
 synced through the vault's backup server. `docs/companion-app.md` has what comes next, and
 `docs/todo-sync-proposal.md` how sync came about. A Tauri app: the window is
-React, and the Rust side is IdealOS's own code.
+React, and the Rust side is Moxon's own code.
 
-It used to be IdealOS To-Do. It keeps that app's identifier (`org.idealos.todo`),
-database and Keychain item, so it's still joined to the vault. It installs beside
-the old app rather than over it: quit and delete `IdealOS To-Do.app`, so the two
-never use the database at once.
+It used to be Ideal OS Companion, and before that IdealOS To-Do. It keeps their
+identifier (`org.idealos.todo`), database and Keychain item, so it's still joined to
+the vault. On a Mac it installs beside the old app rather than over it: quit and
+delete `Ideal OS Companion.app` or `IdealOS To-Do.app`, so the two never use the
+database at once.
 
 - **The database** is `db::Store` (SQLite and Loro), the code the device runs,
   in `~/Library/Application Support/org.idealos.todo/todo.db`.
@@ -22,7 +23,7 @@ never use the database at once.
   owner (`backup-server invite VAULT --name mac`) and the recovery code the
   device showed when it set up off-site backup. The vault's keys go in the login
   Keychain (`org.idealos.todo`).
-- **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the IdealOS
+- **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the Moxon
   Todo app's own, `apps/todo/src/todo.ts`, imported from the repo.
 - **Notes** are the Editor's documents. Typing goes to the database as small
   splices (`src/noteStore.ts`), so edits made on two devices merge. Each says what
@@ -58,17 +59,22 @@ never use the database at once.
   it and deletes the document, or says in it why it couldn't. Only the Rust side sees where
   files are: the window can't name one to send. The device takes them in with
   Import files sent from my other computers on (Settings › Backup).
+- **Leaving the vault** (`Core::leave`, on the iPhone under Lists) sends what's only here, has
+  the backup server revoke this device's key, then deletes the database, the files and the
+  Keychain item. A file called `leaving` marks it as begun, so the next start finishes it if
+  it's cut short. The server needs `POST /v1/leave`; without it, or offline, the app offers to
+  leave anyway. A Mac has no way to yet: its shared input and messages would have to end too.
 - **Completed to-dos** stay ticked in their lists until the day ends, then move
   to the Logbook. That's one of the shared rules.
 
 ## Building
 
 It builds on its own, outside the repo's Cargo workspace and pnpm workspace, so
-Tauri and WebKit stay out of IdealOS's builds.
+Tauri and WebKit stay out of Moxon's builds.
 
 ```sh
 npm install
-npm run tauri build     # src-tauri/target/release/bundle/macos/Ideal OS Companion.app
+npm run tauri build     # src-tauri/target/release/bundle/macos/Moxon Companion.app
 npm run tauri dev       # the app, reloading the window as it changes
 npm run dev             # the window alone in a browser, with samples in memory
 ```
@@ -95,8 +101,10 @@ npm packages are pinned to 2.12 to match.
 
 ## On an iPhone (an experiment)
 
-The iPhone build has to-dos, notes and the library (`TYPES` in `src-tauri/src/core.rs`),
-but not sending files yet (#1310). A file opens in iOS's own preview, over the app, which
+The iPhone build has to-dos, notes, the library and sending files. Files to send are
+picked with iOS's photo and document pickers (`src-tauri/src/pick.rs`), or shared from
+another app that offers to open them in this one (`CFBundleDocumentTypes` in
+`project.yml`). They upload only while the app is open. A library file opens in iOS's own preview, over the app, which
 can share it (`src-tauri/src/preview.rs`). It keeps up to 1 GB of files. Lending the mouse
 and keyboard, and reading Messages, stay on the Mac. It syncs through the backup server
 like the Mac's, so it works away from home too.

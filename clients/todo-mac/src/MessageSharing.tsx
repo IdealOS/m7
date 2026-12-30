@@ -32,7 +32,7 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
       </header>
       <div className="devices">
         <p className="muted">
-          Read conversations from this Mac's Messages on a device running Ideal OS. Only the ones you choose are shared,
+          Read conversations from this Mac's Messages on a device running Moxon. Only the ones you choose are shared,
           and only over your home network: never through your vault or a backup. One-time login codes are left out.
         </p>
         <Switch className="switch" isSelected={on} onChange={(on) => void sharing.set({ on })}>
@@ -87,7 +87,7 @@ export function MessageSharing({ sharing, status, now, onJoin, children }: Props
               <>
                 <p role="alert">
                   {sending === "refused"
-                    ? "macOS doesn't let this app send with Messages. In System Settings, under Privacy & Security, then Automation, switch on Messages for Ideal OS Companion."
+                    ? "macOS doesn't let this app send with Messages. In System Settings, under Privacy & Security, then Automation, switch on Messages for Moxon Companion."
                     : "macOS must also allow this app to send with Messages."}
                 </p>
                 <Button className="primary-button" onPress={() => void sharing.askToSend()}>

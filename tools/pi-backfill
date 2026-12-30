@@ -56,7 +56,7 @@ HARNESS="pi-bench pi-html-bench pi-draw-bench.remote.sh _vm.sh _device.sh pi-lea
 recorded=0
 for sha in $COMMITS; do
 	short=$(printf %s "$sha" | cut -c1-7)
-	wt="$BASE/m7-$short"
+	wt="$BASE/moxon-$short"
 	out="$BASE/$short"
 	echo "== $short $(git -C "$REPO" log -1 --format='%cd %s' --date=short "$sha")"
 	rm -rf "$out"

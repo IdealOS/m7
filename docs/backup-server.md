@@ -137,6 +137,7 @@ and `x-backup-signature`.
 | `GET /v1/status` | The service and its version; no signature |
 | `POST /v1/enrol` | `{"code", "name"}`: trade an invite code for a credential (the signing key) |
 | `POST /v1/rotate` | `{"new_key", "proof"}`: move the caller's credential to a new key, revoking the old (a new recovery code). `proof` is the new key's signature of the pair |
+| `POST /v1/leave` | Revoke the caller's own credential, as a device leaving the vault does. What it stored stays |
 | `GET /v1/vault` | The caller's vault: quota, bytes used, counts, limits, the caller's role |
 | `HEAD`, `GET /v1/objects/NAME` | Whether an object is stored, and its bytes. Names are 64 hex digits |
 | `PUT /v1/objects/NAME` | Store: 201 stored, 200 already there; never overwritten |
