@@ -1797,6 +1797,37 @@ mod tests {
     }
 
     #[test]
+    fn wherever_things_are_no_word_is_lost_or_under_one() {
+        let paras: Vec<Value> = (0..6).map(|i| p(if i % 3 == 2 { "short" } else { LONG })).collect();
+        let (mut f, mut fonts) = flow(json!(paras), Some(PAPER));
+        let mut seed = 7_u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % n
+        };
+        for round in 0..200 {
+            let things: Vec<[f32; 5]> = (0..=next(4))
+                .map(|_| [next(4), next(260), 5 + next(120), next(380), 5 + next(250)].map(|n| n as f32))
+                .collect();
+            let avoid = |t: &[f32; 5]| json!({"on": {"page": t[0] as usize}, "y": t[1], "h": t[2], "x": t[3], "w": t[4]});
+            avoiding(&mut f, &mut fonts, things.iter().map(avoid).collect());
+            for para in 0..paras.len() {
+                whole(&f, para);
+            }
+            for i in 0..f.placed.len() {
+                let (row, y) = (f.row(i), f.placed[i].y);
+                let page = f.page_at(y);
+                let (top, left) = (50.0 + y - f.page_top(page), 50.0 + row.piece.left);
+                for t in things.iter().filter(|t| t[0] == page as f32) {
+                    let level = top + row.h > t[1] + 0.02 && top < t[1] + t[2] - 0.02;
+                    let over = left + row.piece.wrap > t[3] + 0.02 && left < t[3] + t[4] - 0.02;
+                    assert!(!(level && over), "round {round}: row {i} of page {page} at {top} is over {t:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn typing_takes_the_look_before_it_and_at_a_start_the_look_after() {
         let mut r =
             rich(json!([{"runs": [{"text": "one "}, {"text": "bold", "weight": "bold"}, {"text": " end"}]}]));
