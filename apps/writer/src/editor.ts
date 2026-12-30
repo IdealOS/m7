@@ -6,7 +6,7 @@
 // anything: make new paragraphs, and `edit`.
 
 import {
-  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, textControl, textField, untrack, vstack,
+  button, canvasEach, type CanvasEditEvent, checkbox, db, dialog, effect, hstack, label, memo, menu, onCleanup, type Pin, pinned, type PlaceOn, printing, richText, select, signal, type Stored, textControl, textField, untrack, vstack,
   type AppAction, type ColorPicker, type Doc, type ObjectChange, type ParagraphKey, type PasteEvent, setClipboard, type UiNode,
 } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
@@ -21,7 +21,8 @@ import {
 import { picturePicker } from "./pictures.ts";
 import { anchors, boxable, boxesIn, dropped, kept, made, NEW, type NewShape, type Placed, pageAdded, pageRemoved, placedPicture, pagesFor, pinnedTo, roomFor, textBox, type Things, unflowed, type Wrap } from "./placed.ts";
 import { store } from "./store.ts";
-import { FONTS, LINES, type Look, MARGINS, own, PAPERS, type Page, readPage, room, sheet, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
+import { lengthText, margined, MARGINS, onPaper, type Page, PAPERS, readLength, readPage, room, sheet, sized, type Unit } from "./paper.ts";
+import { FONTS, LINES, type Look, own, SIZES, STYLE_IDS, type StyleId, STYLES } from "./styles.ts";
 import { type Selection, type Words, words } from "./words.ts";
 
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -48,6 +49,9 @@ export interface EditorOptions {
   picker: ColorPicker;
   /** Write a node's pages as a PDF; its blob, and what's not in it. */
   exportPdf: (node: UiNode, title: string) => Promise<{ blob: string; left_out: readonly { what: string }[] }>;
+  /** What paper is measured in here, and what new documents start on. */
+  unit: Unit;
+  starts: Stored<Page>;
   /** Ask to delete it. */
   onDelete: () => void;
 }
@@ -674,7 +678,7 @@ export function editor(o: EditorOptions): Editor {
 
   const zoomBy = (by: 1 | -1) => setZoom((z) => (by > 0 ? ZOOMS.find((x) => x > z) : ZOOMS.findLast((x) => x < z)) ?? z);
   const [setup, setSetup] = signal(false);
-  const setPage = (to: Partial<Page>) => void db.update(id, { page: { ...untrack(page), ...to } }).catch(fail);
+  const setPage = (to: Partial<Page>) => void db.update(id, { page: readPage({ ...untrack(page), ...to }) }).catch(fail);
   const actions = (): AppAction[] => [
     { id: "undo", enabled: s.canUndo(), run: () => step(s.undo) },
     { id: "redo", enabled: s.canRedo(), run: () => step(s.redo) },
@@ -862,19 +866,63 @@ export function editor(o: EditorOptions): Editor {
     flat("zoom-in", () => zoomBy(1)),
   );
 
-  const line = (name: string, control: UiNode) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), control);
+  const line = (name: string, ...controls: UiNode[]) => hstack({ gap: 10, align: "center" }, label({ text: name, w: 90 }), ...controls);
   const names = (all: Readonly<Record<string, { name: string }>>) => Object.values(all).map((x) => x.name);
+  const nameIn = (all: Readonly<Record<string, { name: string }>>, id: string) => all[id]?.name ?? OWN;
+  const OWN = "Custom";
   const TURNS = ["Upright", "Sideways"];
+  /** What's being typed as one of the lengths. It shows as typed while the page has one of
+   * `seen`, what it was and what's been typed since: each takes a moment to be saved.
+   * What isn't a length it can have puts the page back as it was. */
+  const [draft, setDraft] = signal<{ key: string; text: string; ok: boolean; seen: readonly number[]; was: Page } | null>(null);
+  const choose = (to: Partial<Page>) => {
+    setDraft(null);
+    setPage(to);
+  };
+  const length = (key: string, w: number, now: () => number, change: (n: number) => Partial<Page> | null) => {
+    const mine = () => (draft()?.key === key ? draft() : null);
+    const type = (text: string) => {
+      const px = readLength(text, o.unit);
+      const to = px === null ? null : change(px);
+      const { seen, was } = untrack(mine) ?? { seen: [untrack(now)], was: untrack(page) };
+      setDraft({ key, text, ok: to !== null, seen: to ? [...seen, px!] : seen, was });
+      setPage(to ?? { size: undefined, sides: undefined, ...was });
+    };
+    return textField({
+      w, onChange: type, onScrub: type,
+      scrub: { min: 0, step: 0.1 },
+      value: () => {
+        const d = mine();
+        return d?.seen.includes(now()) ? d.text : lengthText(now(), o.unit);
+      },
+      class: () => (mine()?.ok === false ? "err" : ""),
+    });
+  };
+  const side = (name: string, i: number) =>
+    hstack({ gap: 6, align: "center" }, label({ text: name, w: 48, class: "hint" }), length(name, 80, () => sheet(page()).margins[i]!, (n) => margined(untrack(page), i, n)));
+  const closeSetup = () => {
+    setDraft(null);
+    setSetup(false);
+  };
+  const isStart = () => JSON.stringify(readPage(page())) === JSON.stringify(readPage(o.starts.value()));
   const setupDialog = dialog(
-    { hidden: () => !setup(), onCancel: () => setSetup(false), gap: 12, padding: 20, w: 360 },
+    { hidden: () => !setup(), onCancel: closeSetup, gap: 12, padding: 20, w: 420 },
     label({ text: "Page Setup", size: 18, weight: "bold" }),
-    line("Paper", select({ grow: 1, options: names(PAPERS), value: () => PAPERS[page().paper].name, onChange: (n) => setPage({ paper: named(PAPERS, n) }) })),
-    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[page().landscape ? 1 : 0]!, onChange: (n) => setPage({ landscape: n === TURNS[1] }) })),
-    line("Margins", select({ grow: 1, options: names(MARGINS), value: () => MARGINS[page().margins].name, onChange: (n) => setPage({ margins: named(MARGINS, n) }) })),
+    line("Paper", select({ grow: 1, options: [...names(PAPERS), OWN], value: () => nameIn(PAPERS, page().paper), onChange: (n) => choose(onPaper(untrack(page), n === OWN ? "custom" : named(PAPERS, n))) })),
+    line("Size", length("w", 126, () => sheet(page()).w, (n) => sized(untrack(page), "w", n)), label({ text: "×" }), length("h", 126, () => sheet(page()).h, (n) => sized(untrack(page), "h", n))),
+    line("Turned", select({ grow: 1, options: TURNS, value: () => TURNS[page().landscape ? 1 : 0]!, onChange: (n) => choose({ landscape: n === TURNS[1] }) })),
+    line("Margins", select({ grow: 1, options: [...names(MARGINS), OWN], value: () => nameIn(MARGINS, page().margins), onChange: (n) => choose(n === OWN ? { margins: "custom", sides: sheet(untrack(page)).margins } : { margins: named(MARGINS, n), sides: undefined }) })),
+    line("", side("Top", 0), side("Bottom", 2)),
+    line("", side("Left", 3), side("Right", 1)),
     checkbox({ label: "Number the pages", checked: () => page().numbers, onChange: (numbers) => setPage({ numbers }) }),
     checkbox({ label: "No flowing text, only what you place", checked: bare, onChange: setBare }),
     label({ text: "The text is kept. It shows again when you turn this off.", class: "hint", hidden: () => !bare() || wordsIn(paras()) === 0 }),
-    hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setSetup(false) })),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Use for New Documents", hidden: isStart, onClick: () => o.starts.save(untrack(page)) }),
+      label({ text: () => (isStart() ? "New documents start like this." : ""), class: "hint", grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: closeSetup }),
+    ),
   );
 
   const node = vstack({ grow: 1, h: "fill" }, top, bar, thingBar, pageBar, findBar, printing.status(), text, status, setupDialog, pictures.node);
