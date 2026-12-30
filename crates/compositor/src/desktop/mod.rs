@@ -672,6 +672,8 @@ enum Pending {
     Suspend,
     /// The battery, read to see whether it's running out.
     Battery,
+    /// When the next alarm is, just before the machine sleeps.
+    NextAlarm,
     /// Whether a service has something on that an idle laptop should stay awake for.
     Idle(crate::idle::Question),
 }
@@ -1190,6 +1192,8 @@ pub struct Desktop {
     low_battery: crate::low_battery::Guard,
     /// Sleeping by itself on battery.
     idle: crate::idle::Idle,
+    /// schedd was asked for the next alarm, for the sleep that's due.
+    alarm_asked: bool,
     /// When videod last drew a frame of a video.
     video_at: Option<Instant>,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
@@ -1481,6 +1485,7 @@ impl Desktop {
             lid: None,
             low_battery: Default::default(),
             idle: Default::default(),
+            alarm_asked: false,
             video_at: None,
             images: HashMap::new(),
             tinted: HashMap::new(),
@@ -2387,6 +2392,12 @@ impl Desktop {
             (Pending::Suspend, result) => {
                 self.suspended(result, crate::lid::closed(std::path::Path::new("/")), Instant::now());
             }
+            (Pending::NextAlarm, result) => match result {
+                // Too late, once it's asleep or someone has come back.
+                Ok(answer) if self.alarm_asked => self.idle.set_alarm(&answer),
+                Ok(_) => {}
+                Err(e) => log::warn!("desktop: sleeping without the next alarm: {}", e.message),
+            },
             (Pending::Idle(question), result) => self.idle_answered(question, result.ok(), Instant::now()),
             (Pending::Battery, result) => {
                 let status = result

@@ -89,11 +89,6 @@ impl Desktop {
 
     /// Sleep, from the Apps menu: the machine's, where it can, or else the display's.
     pub(super) fn sleep_machine(&mut self) {
-        self.idle.forget_alarm();
-        self.start_sleep();
-    }
-
-    fn start_sleep(&mut self) {
         self.sleep();
         if let Some(lid) = &mut self.lid {
             lid.ask_soon(Instant::now());
@@ -137,14 +132,23 @@ impl Desktop {
             lid.ask_soon(now);
             return self.sleep();
         }
+        // Alarms go off even while it sleeps, the next as schedd says now: one that
+        // repeats sets its next time as it rings. Without an answer, it sleeps anyway.
+        if !std::mem::replace(&mut self.alarm_asked, true) {
+            lid.wait(now);
+            let (to, method, params) = crate::idle::Question::Alarms.request();
+            return self.request(Some(Pending::NextAlarm), to, method, params);
+        }
+        let wall = self.wall_ms();
+        if self.stay_for_alarm(shut, now, wall) {
+            return;
+        }
+        let Some(lid) = &mut self.lid else { return };
         if lid.ask() {
+            self.alarm_asked = false;
             // It wakes now and then to see that the battery isn't running out.
             let look = self.battery.is_some().then_some(LOOK_EVERY);
-            // Its lid closed since, it sleeps through an alarm.
-            if shut {
-                self.idle.forget_alarm();
-            }
-            let alarm = self.idle.sleep_at_most(self.wall_ms());
+            let alarm = self.idle.sleep_at_most(wall);
             let wake_after = look.into_iter().chain(alarm).min();
             let params = json!(protocol::session::SuspendParams { lid_closed: shut, wake_after });
             self.request(
@@ -154,6 +158,17 @@ impl Desktop {
                 params,
             );
         }
+    }
+
+    /// If an alarm is about to go off, stay awake for it, the screen still dark, and
+    /// sleep on once it has rung for long enough. Returns whether one is.
+    fn stay_for_alarm(&mut self, shut: bool, now: Instant, wall: i64) -> bool {
+        let Some(lid) = &mut self.lid else { return false };
+        let Some(left) = self.idle.alarm_near(now, wall) else { return false };
+        log::info!("desktop: awake for an alarm in {} s", left.as_secs());
+        self.alarm_asked = false;
+        lid.sleep_on_at(shut, now + left + crate::idle::ring_for(shut));
+        true
     }
 
     /// When the lid or the Apps menu next has the machine sleep.
@@ -178,13 +193,13 @@ impl Desktop {
         }
         if slept.is_some_and(|s| s.timed) && self.asleep() {
             let wall = self.wall_ms();
-            let Some(lid) = &mut self.lid else { return };
-            let closed = closed.unwrap_or(lid.is_closed());
-            if self.idle.alarm_near(now, wall) {
-                log::info!("desktop: awake for an alarm");
-                return lid.woke(closed, now);
+            let closed = closed.unwrap_or(self.lid.as_ref().is_some_and(|l| l.is_closed()));
+            if !self.stay_for_alarm(closed, now, wall)
+                && let Some(lid) = &mut self.lid
+            {
+                lid.sleep_on(closed, now);
             }
-            return lid.sleep_on(closed, now);
+            return;
         }
         self.resumed(closed);
     }
@@ -196,7 +211,7 @@ impl Desktop {
         self.audio.as_ref().is_some_and(|a| a.state == protocol::audio::PlayState::Playing)
     }
 
-    fn wall_ms(&self) -> i64 {
+    pub(super) fn wall_ms(&self) -> i64 {
         let now = self.wall_clock().duration_since(SystemTime::UNIX_EPOCH);
         now.map_or(0, |d| d.as_millis() as i64)
     }
@@ -246,7 +261,7 @@ impl Desktop {
         match self.idle.answered(question, answer, touched, now, wall) {
             Some(Verdict::Sleep) if self.lid.as_ref().is_some_and(|l| !l.is_busy()) => {
                 log::info!("desktop: idle on battery, going to sleep");
-                self.start_sleep();
+                self.sleep_machine();
             }
             Some(Verdict::Held(hold)) => log::debug!("desktop: idle, but awake for: {hold:?}"),
             Some(Verdict::Alarm) => log::info!("desktop: idle, but awake for an alarm"),
@@ -298,6 +313,7 @@ impl Desktop {
     /// The machine is awake again, or never slept, with the lid `closed`, if that's
     /// known. The display stays dark while nobody can see it.
     pub(super) fn resumed(&mut self, closed: Option<bool>) {
+        self.alarm_asked = false;
         self.idle.forget_alarm();
         let Some(lid) = &mut self.lid else { return };
         lid.woke(closed.unwrap_or(lid.is_closed()), Instant::now());
