@@ -66,8 +66,8 @@ export function SendFiles({ sending: s, joined, onLists, children }: Props) {
           {onLists
             ? "Pick photos, videos, PDFs, music or text files. Keep the app open while they upload; if it closes, they carry on when you open it again. "
             : "Drop photos, PDFs, music, videos or text files anywhere on this window, or on the app’s icon in the Dock. "}
-          Your Ideal OS device imports them once “Import files sent from my other computers” is on in its settings,
-          under Backup.
+          Your Moxon device imports them once “Import files sent from my other computers” is on in its settings, under
+          Backup.
         </p>
         {onLists && s.fetching && (
           <p className="send-about" role="status">

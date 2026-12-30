@@ -222,7 +222,7 @@ export function App({ backend, now = Date.now }: Props) {
       {canSend && sending.over && (
         <div className="drop-here">
           <p>
-            <Send size={28} aria-hidden /> Drop to send to your Ideal OS device
+            <Send size={28} aria-hidden /> Drop to send to your Moxon device
           </p>
         </div>
       )}

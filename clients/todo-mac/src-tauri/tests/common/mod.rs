@@ -106,7 +106,7 @@ impl Drop for BackupServer {
     }
 }
 
-/// The IdealOS device: its database, syncing with backupd's round.
+/// The Moxon device: its database, syncing with backupd's round.
 pub struct Device {
     pub store: db::Store,
     pub keys: Keys,

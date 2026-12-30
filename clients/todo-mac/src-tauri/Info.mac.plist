@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>To find your IdealOS devices and share this Mac's mouse and keyboard with one.</string>
+	<string>To find your Moxon devices and share this Mac's mouse and keyboard with one.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>To show names and photos instead of numbers in the conversations you share with your device. Only those of the people in them are sent.</string>
 	<key>NSAppleEventsUsageDescription</key>
