@@ -1,0 +1,137 @@
+{
+  "import": {
+    "drives": [
+      {
+        "serial": "4A21-9C0E",
+        "label": "TRAVEL",
+        "bytes": 68719476736
+      }
+    ],
+    "computers": [
+      {
+        "name": "Home server",
+        "host": "nas.local",
+        "port": 445,
+        "address": "192.168.1.20"
+      },
+      {
+        "name": "Studio Mac",
+        "host": "studio-mac.local",
+        "port": 445,
+        "address": "192.168.1.31"
+      }
+    ],
+    "logins": [
+      {
+        "host": "192.168.1.20",
+        "user": "rosa"
+      }
+    ],
+    "shares": [
+      {
+        "name": "Family"
+      },
+      {
+        "name": "Music"
+      },
+      {
+        "name": "Photos"
+      }
+    ],
+    "folders": {
+      "": [
+        {
+          "name": "Lisbon trip",
+          "kind": "folder",
+          "size": 0,
+          "modified": 1795780800000
+        },
+        {
+          "name": "Music",
+          "kind": "folder",
+          "size": 0,
+          "modified": 1792497600000
+        },
+        {
+          "name": "Recipes",
+          "kind": "folder",
+          "size": 0,
+          "modified": 1795003200000
+        },
+        {
+          "name": "Allotment plan.pdf",
+          "kind": "pdf",
+          "size": 1284000,
+          "modified": 1795521600000,
+          "imported": true
+        },
+        {
+          "name": "Budget 2026.xlsx",
+          "kind": "other",
+          "size": 48200,
+          "modified": 1795867200000
+        },
+        {
+          "name": "Harbour at dusk.mp4",
+          "kind": "video",
+          "size": 212400000,
+          "modified": 1795262400000
+        },
+        {
+          "name": "Packing list.txt",
+          "kind": "text",
+          "size": 1240,
+          "modified": 1795694400000,
+          "imported": true
+        },
+        {
+          "name": "Winter timetable.pdf",
+          "kind": "pdf",
+          "size": 386000,
+          "modified": 1795953600000
+        }
+      ],
+      "Lisbon trip": [
+        {
+          "name": "Alfama steps.jpg",
+          "kind": "image",
+          "size": 4310000,
+          "modified": 1795780800000,
+          "imported": true
+        },
+        {
+          "name": "Miradouro da Graça.jpg",
+          "kind": "image",
+          "size": 5120000,
+          "modified": 1795780800000,
+          "imported": true
+        },
+        {
+          "name": "Pastéis de nata.jpg",
+          "kind": "image",
+          "size": 3870000,
+          "modified": 1795780800000
+        },
+        {
+          "name": "Tickets.pdf",
+          "kind": "pdf",
+          "size": 212000,
+          "modified": 1795348800000
+        },
+        {
+          "name": "Tram 28.jpg",
+          "kind": "image",
+          "size": 4655000,
+          "modified": 1795780800000
+        }
+      ]
+    }
+  },
+  "steps": [
+    "TRAVEL · 64.0 GB",
+    "Lisbon trip",
+    {
+      "key": "right"
+    }
+  ]
+}

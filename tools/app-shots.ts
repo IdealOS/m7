@@ -14,7 +14,7 @@
 // With no APP, every app but the skipped ones below. `make app-shots` runs it.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -76,6 +76,11 @@ export function shotsOf(app: string, files: string[]): { name: string; setup?: s
   return [main, ...more];
 }
 
+/** The app a setup file (its text) opens behind the one captured, if any. */
+export function behindOf(setup: string): string | undefined {
+  return (JSON.parse(setup) as { behind?: { app?: string } }).behind?.app;
+}
+
 /** The apps in apps/: the folders with a package.json. */
 function appNames(): string[] {
   const dir = join(REPO, "apps");
@@ -107,7 +112,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const { name, setup } of shotsOf(app, readdirSync(dir))) {
       const out = join(options.out, `${name}.png`);
       const args = [codeFile(dir)!, out, "--scale", options.scale, "--theme", options.theme];
-      if (setup) args.push("--setup", join(dir, setup));
+      if (setup) {
+        args.push("--setup", join(dir, setup));
+        // The app it opens behind needs building too.
+        const behind = behindOf(readFileSync(join(dir, setup), "utf8"));
+        if (behind) build(join(REPO, "apps", behind));
+      }
       try {
         // The same language and time zone everywhere, so dates read the same on
         // any machine (CI runs in UTC).

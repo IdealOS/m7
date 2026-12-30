@@ -206,7 +206,7 @@ Every change made to the documents, in any app, and the way back: undo one chang
 
 A window that stays over the others and shows what's under it, enlarged.
 
-<img src="screenshots/apps/magnifier.png" alt="Magnifier" width="708" height="682" loading="lazy">
+<img src="screenshots/apps/magnifier.png" alt="Magnifier" width="896" height="918" loading="lazy">
 
 ### Passwords
 
@@ -246,7 +246,7 @@ A shell in a window.
 
 See any app's window as a tree of nodes and change how it looks while it runs, as a web browser's developer tools do. It also shows the app's logs, data, bus messages and source.
 
-<img src="screenshots/apps/inspector.png" alt="Inspector" width="1868" height="1322" loading="lazy">
+<img src="screenshots/apps/inspector.png" alt="Inspector" width="2528" height="1322" loading="lazy">
 
 ### Shader Lab
 

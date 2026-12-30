@@ -181,7 +181,10 @@ service with an empty USB drive.
 browser-host), to `target/app-shots/NAME.png`. An app's `screenshot.json` says
 what to show: documents to put in the database first (Music's 25 pretend songs,
 the editor's documents), text to click and type before the picture (opening the
-Markdown document), and whether to run maild with its pretend Gmail account. The same app gives the same picture every time: seeded
+Markdown document), and whether to run maild with its pretend Gmail account.
+`import` makes up the drives, computers and folders the import service reports
+(Files), and `behind` opens another app first, for apps that need one to look at:
+the Inspector's picture shows it beside the Clock app it's inspecting. The same app gives the same picture every time: seeded
 documents get fixed ids and times, and the system monitor answers with the
 same minute of samples.
 
