@@ -43,7 +43,7 @@ const main = await openWindow(
     height: HEIGHT,
     style,
     keep: () => openId() ?? undefined,
-    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
+    menu: [{ action: "new-document" }, { action: "find" }, { action: "writer.picture" }, { action: "writer.page-break" }, { action: "writer.section" }, { action: "writer.remove-page" }, { action: "writer.page-setup" }, { action: "writer.export-pdf" }, { action: "print" }, { action: "writer.delete" }],
     actions: () => [...actions(), ...(now()?.actions() ?? [])],
     onClose: () => {
       const e = now();

@@ -50,7 +50,7 @@ export function textBox(on: Pin, across: number, down = 0): Placed {
 }
 
 /** `bits` as a text box can have them: it has no pictures, and no pages to break. */
-export const boxable = (bits: Paras): Paras => bits.filter((p) => !p.picture).map((p) => (p.break ? but(p, ["break"]) : p));
+export const boxable = (bits: Paras): Paras => bits.filter((p) => !p.picture).map((p) => (p.break || p.section ? but(p, ["break", "section"]) : p));
 /** The text boxes among `things`. */
 export const boxesIn = (things: Things): readonly (Placed & { readonly paras: Paras })[] => things.filter((t): t is Placed & { readonly paras: Paras } => t.paras !== undefined);
 
@@ -58,8 +58,8 @@ export const boxesIn = (things: Things): readonly (Placed & { readonly paras: Pa
  * the paragraph it's by. */
 export function pinnedTo(t: Placed, on: PlaceOn, paras: Paras, page: boolean): Placed {
   const para = paras[Math.min(on.para, paras.length - 1)];
-  if (page || !para) return { ...t, y: round(t.y - on.page_y), on: { page: Math.min(on.page, LAST_PAGE) } };
-  return { ...t, y: round(t.y - on.para_y), on: { para: para.id } };
+  if (page || !para) return { ...t, x: round(t.x - on.page_x), y: round(t.y - on.page_y), on: { page: Math.min(on.page, LAST_PAGE) } };
+  return { ...t, x: round(t.x - on.para_x), y: round(t.y - on.para_y), on: { para: para.id } };
 }
 
 /** `t` as an edit on the page left it. What goes with the text goes with what it's by now,

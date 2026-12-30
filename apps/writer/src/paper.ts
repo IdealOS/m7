@@ -50,6 +50,9 @@ export interface Page {
   readonly sides?: Sides;
   readonly landscape: boolean;
   readonly numbers: boolean;
+  /** They face each other, as a book's: the left margin is the inside one. It's the whole
+   * document's, and a section's own says nothing. */
+  readonly facing?: boolean;
 }
 
 const fits = (n: unknown, least: number, most: number): n is number => typeof n === "number" && n >= least && n <= most;
@@ -66,17 +69,18 @@ export function readPage(v: unknown): Page {
     ...(sides ? { margins: "custom", sides } : { margins: known(MARGINS, p.margins) ? p.margins : "normal" }),
     landscape: p.landscape === true,
     numbers: p.numbers !== false,
+    ...(p.facing === true ? { facing: true } : {}),
   };
 }
 
 /** It as the text area takes it. */
-export function sheet(p: Page): { w: number; h: number; margins: [number, number, number, number]; numbers: boolean } {
+export function sheet(p: Page): { w: number; h: number; margins: [number, number, number, number]; numbers: boolean; facing: boolean } {
   const { w: across, h: down } = p.paper === "custom" ? p.size! : PAPERS[p.paper];
   const [w, h] = p.landscape ? [down, across] : [across, down];
   const m = p.margins === "custom" ? null : MARGINS[p.margins];
   const [top, right, bottom, left] = m ? [m.down * INCH, m.across * INCH, m.down * INCH, m.across * INCH] : p.sides!;
   const [x, y] = [Math.floor(w * MOST), Math.floor(h * MOST)];
-  return { w, h, margins: [Math.min(top, y), Math.min(right, x), Math.min(bottom, y), Math.min(left, x)], numbers: p.numbers };
+  return { w, h, margins: [Math.min(top, y), Math.min(right, x), Math.min(bottom, y), Math.min(left, x)], numbers: p.numbers, facing: p.facing === true };
 }
 /** The room for text on it. */
 export function room(p: Page): Size {

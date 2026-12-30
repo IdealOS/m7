@@ -446,7 +446,7 @@ impl Rich {
 
     /// Whether the paragraph at `at` starts a page because it's asked to.
     pub fn breaks_at(&self, at: usize) -> bool {
-        self.paras.get(self.place(at).0).is_some_and(|p| p.shape.breaks)
+        self.paras.get(self.place(at).0).is_some_and(|p| p.shape.breaks || p.shape.section.is_some())
     }
 
     pub fn has_marker(&self, at: usize) -> bool {
@@ -562,7 +562,6 @@ impl Paper {
 #[derive(Debug, Clone, Default)]
 struct Sheets {
     all: Vec<(Paper, f32)>,
-    widest: f32,
 }
 
 impl Sheets {
@@ -575,7 +574,6 @@ impl Sheets {
                 own.margins.swap(1, 3);
             }
             self.all.push((own, self.height()));
-            self.widest = self.widest.max(paper.w);
         }
     }
 
@@ -598,10 +596,9 @@ impl Sheets {
         self.all.last().map_or(GAP, |(p, top)| top + p.h + GAP)
     }
 
-    /// The left of page `page`, `room` being how wide what they're shown in is. They're
-    /// in the middle of it, or of the widest.
+    /// The left of page `page`, in the middle of `room` across if it's no wider.
     fn left(&self, page: usize, room: f32) -> f32 {
-        self.get(page).map_or(0.0, |(p, _)| (room.max(self.widest) - p.w) / 2.0)
+        self.get(page).map_or(0.0, |(p, _)| ((room - p.w) / 2.0).max(0.0))
     }
 }
 
