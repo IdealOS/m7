@@ -1516,12 +1516,28 @@ pub struct CanvasPart {
     pub zooming: bool,
 }
 
+/// Snow over the desktop, for the renderer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particles {
+    /// Animation seconds, already scaled by the speed.
+    pub time: f32,
+    /// Flakes per million logical pixels.
+    pub per_megapixel: f32,
+}
+
+impl Particles {
+    /// How many flakes cover a screen of `w` by `h` logical pixels.
+    pub fn count(&self, w: f32, h: f32) -> u32 {
+        (self.per_megapixel * w * h / 1e6).round().clamp(0.0, 20_000.0) as u32
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct DrawList {
     pub layers: Vec<Layer>,
     /// Snow over the desktop (see [`crate::background`]), drawn over the backdrop and
     /// under every layer.
-    pub particles: Option<crate::background::Particles>,
+    pub particles: Option<Particles>,
     /// While the background animates: where the desktop shows, logical pixels. A
     /// change to the first layer (the desktop's own) or to `particles` damages only
     /// these, not the screen under the windows ([`crate::damage`]).
