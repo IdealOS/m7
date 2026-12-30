@@ -4925,6 +4925,8 @@ export type SyncOutgoing = {
   versions: string[];
   /** How far through the database's changes this looked. */
   through: number;
+  /** Where in the database's changes this looked from. */
+  from?: number | null;
 };
 
 /**
@@ -4959,10 +4961,10 @@ export type SyncRun = {
 };
 
 /**
- * Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and
- * its records' ids.
+ * Params of `sync_sent`: the `versions`, `from` and `through` of a `sync_outgoing`,
+ * and its records' ids.
  */
-export type SyncSentParams = { ids: string[]; versions: string[]; through: number };
+export type SyncSentParams = { ids: string[]; versions: string[]; through: number; from?: number | null };
 
 /** Params of `sync_settings`: what to change. */
 export type SyncSettingsParams = { on?: boolean | null; types?: string[] | null };

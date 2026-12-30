@@ -198,7 +198,7 @@ const MIGRATIONS: &[&str] = &[
     // 9: sync between devices (see `sync`). For each document of a synced type,
     // the Loro version this device last handed to sync, so the next upload is only
     // what came after. `sync_seq` is how far through `doc_versions` sync has
-    // looked (-1: from the start, versions from before migration 6 included), and
+    // looked (negative: from the start, versions from before migration 6 included), and
     // `sync_types` the synced types, a JSON array.
     "CREATE TABLE sync_sent (
         doc     INTEGER PRIMARY KEY REFERENCES documents (doc),

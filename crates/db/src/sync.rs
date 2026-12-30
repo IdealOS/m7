@@ -64,6 +64,8 @@ pub struct Outgoing {
     pub records: Vec<Record>,
     /// Each record's document's version, encoded, which [`Store::sync_sent`] keeps.
     versions: Vec<Vec<u8>>,
+    /// The `doc_versions.seq` this looked from.
+    from: i64,
     /// The last `doc_versions.seq` looked at.
     through: i64,
 }
@@ -73,6 +75,11 @@ impl Outgoing {
     /// [`Store::sync_mark_sent`] takes back.
     pub fn versions(&self) -> &[Vec<u8>] {
         &self.versions
+    }
+
+    /// The `doc_versions.seq` this looked from.
+    pub fn from(&self) -> i64 {
+        self.from
     }
 
     /// The last `doc_versions.seq` looked at.
@@ -104,7 +111,9 @@ impl Store {
         let old = read_types(&tx)?;
         let added: Vec<&String> = new.iter().filter(|t| !old.contains(t)).collect();
         if !added.is_empty() {
-            tx.execute("UPDATE meta SET value = -1 WHERE key = 'sync_seq'", [])?;
+            // Before every change, and a new number each time: a round under way sees that
+            // it was moved (`sync_mark_sent`), even one that began at the start itself.
+            tx.execute("UPDATE meta SET value = min(value, 0) - 1 WHERE key = 'sync_seq'", [])?;
         }
         for t in added {
             make_text(&tx, t, self.peer)?;
@@ -147,7 +156,7 @@ impl Store {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut out = Outgoing { through: cursor, ..Outgoing::default() };
+        let mut out = Outgoing { from: cursor, through: cursor, ..Outgoing::default() };
         let mut total = 0u64;
         for (row, id, doc_type, created, updated, deleted, seq) in rows {
             if total >= max_bytes {
@@ -180,12 +189,13 @@ impl Store {
     pub fn sync_sent(&mut self, out: &Outgoing) -> Result<()> {
         let sent: Vec<(&str, &[u8])> =
             out.records.iter().map(|r| r.id.as_str()).zip(out.versions.iter().map(Vec::as_slice)).collect();
-        self.sync_mark_sent(&sent, out.through)
+        self.sync_mark_sent(&sent, Some(out.from), out.through)
     }
 
     /// [`Store::sync_sent`] from its parts, as they cross the bus: each sent
-    /// document's id and version ([`Outgoing::versions`]), and [`Outgoing::through`].
-    pub fn sync_mark_sent(&mut self, sent: &[(&str, &[u8])], through: i64) -> Result<()> {
+    /// document's id and version ([`Outgoing::versions`]), [`Outgoing::from`] (none
+    /// from a backupd that doesn't say) and [`Outgoing::through`].
+    pub fn sync_mark_sent(&mut self, sent: &[(&str, &[u8])], from: Option<i64>, through: i64) -> Result<()> {
         let tx = write_tx(&mut self.conn)?;
         for (id, version) in sent {
             let Some(row) = row_of(&tx, id)? else { continue };
@@ -193,7 +203,12 @@ impl Store {
             done.merge(&VersionVector::decode(version)?);
             save_sent(&tx, row, &done)?;
         }
-        tx.execute("UPDATE meta SET value = max(value, ?1) WHERE key = 'sync_seq'", [through])?;
+        // If it isn't where the records were looked for from, a type was added while they
+        // were on their way ([`Store::set_sync_types`]): keep looking from the start.
+        tx.execute(
+            "UPDATE meta SET value = max(value, ?1) WHERE key = 'sync_seq' AND value = coalesce(?2, value)",
+            params![through, from],
+        )?;
         tx.commit()?;
         Ok(())
     }

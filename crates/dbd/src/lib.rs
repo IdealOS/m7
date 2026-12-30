@@ -1523,6 +1523,7 @@ impl Worker {
                     .map_err(err)?;
                 Ok(to_value(SyncOutgoing {
                     versions: out.versions().iter().map(hex::encode).collect(),
+                    from: Some(out.from()),
                     through: out.through(),
                     records: out
                         .records
@@ -1549,7 +1550,7 @@ impl Worker {
                     .collect::<Result<Vec<_>, _>>()?;
                 let sent: Vec<(&str, &[u8])> =
                     p.ids.iter().map(String::as_str).zip(versions.iter().map(Vec::as_slice)).collect();
-                reply(self.store.sync_mark_sent(&sent, p.through).map(|()| Value::Null))
+                reply(self.store.sync_mark_sent(&sent, p.from, p.through).map(|()| Value::Null))
             }
             _ => {
                 let p: SyncImportParams = parse(params)?;

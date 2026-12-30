@@ -3244,6 +3244,22 @@ fn sync_carries_deletes_and_their_undo() {
     assert_eq!(a.get(&todo.id).unwrap().data, back);
 }
 
+/// Turning a type on while a round is sending still sends the documents it already has.
+#[test]
+fn a_type_turned_on_during_a_round_goes_out_from_the_start() {
+    let mut a = Store::open_in_memory().unwrap();
+    a.set_sync_types(&["Todo"]).unwrap();
+    a.create("Project", &obj(json!({"title": "Garden"})), "test").unwrap();
+    a.create("Todo", &obj(json!({"title": "milk"})), "test").unwrap();
+    let round = a.sync_outgoing(10).unwrap();
+    assert_eq!(round.records.len(), 1);
+    // Settings adds projects while the round's records are on their way.
+    a.set_sync_types(&["Project", "Todo"]).unwrap();
+    a.sync_sent(&round).unwrap();
+    let types: Vec<String> = a.sync_outgoing(10).unwrap().records.into_iter().map(|r| r.doc_type).collect();
+    assert_eq!(types, ["Project"], "the project goes, and the to-do doesn't go twice");
+}
+
 #[test]
 fn sync_skips_documents_deleted_before_their_type_synced() {
     let mut a = Store::open_in_memory().unwrap();
