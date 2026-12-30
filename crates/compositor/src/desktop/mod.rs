@@ -2374,6 +2374,11 @@ impl Desktop {
         }
     }
 
+    /// How layout came by its trees since this was last called, for the log.
+    pub fn take_layout_paths(&mut self) -> crate::layout::Paths {
+        self.layout.take_paths()
+    }
+
     /// The styling and layout done since [`Desktop::take_phases`] last took them:
     /// read before and after a call, the difference is the call's own.
     pub fn call_parts(&self) -> crate::stats::CallParts {
