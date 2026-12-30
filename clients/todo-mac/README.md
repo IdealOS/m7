@@ -96,8 +96,10 @@ npm packages are pinned to 2.12 to match.
 
 ## On an iPhone (an experiment)
 
-The iPhone build has to-dos, notes and the library (`TYPES` in `src-tauri/src/core.rs`),
-but not sending files yet (#1310). A file opens in iOS's own preview, over the app, which
+The iPhone build has to-dos, notes, the library and sending files. Files to send are
+picked with iOS's photo and document pickers (`src-tauri/src/pick.rs`), or shared from
+another app that offers to open them in this one (`CFBundleDocumentTypes` in
+`project.yml`). They upload only while the app is open. A library file opens in iOS's own preview, over the app, which
 can share it (`src-tauri/src/preview.rs`). It keeps up to 1 GB of files. Lending the mouse
 and keyboard, and reading Messages, stay on the Mac. It syncs through the backup server
 like the Mac's, so it works away from home too.

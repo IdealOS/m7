@@ -79,8 +79,12 @@ export function App({ backend, now = Date.now }: Props) {
     (place.at === "messages" && !hasMessages)
       ? { at: "todos" }
       : place;
-  const canSend = !phone && types.includes(SENT_FILE);
-  const sending = useSending(backend, () => setPlace({ at: "send" }));
+  const canSend = types.includes(SENT_FILE);
+  const showSend = () => {
+    setBrowsing(false);
+    setPlace({ at: "send" });
+  };
+  const sending = useSending(backend, showSend);
   const inTodos = shown.at === "todos";
   const today = useToday(now);
   const title = viewTitle(view, s.projects, s.areas);
@@ -160,11 +164,7 @@ export function App({ backend, now = Date.now }: Props) {
           onMessages={hasMessages ? () => setPlace({ at: "messages" }) : undefined}
           section={shown.at === "query" ? "query" : shown.at === "library" ? shown.section : null}
           onSection={hasLibrary ? showSection : undefined}
-          sending={
-            canSend
-              ? { open: () => setPlace({ at: "send" }), current: shown.at === "send", count: sending.waiting }
-              : undefined
-          }
+          sending={canSend ? { open: showSend, current: shown.at === "send", count: sending.waiting } : undefined}
           todos={s.todos}
           projects={s.projects}
           areas={s.areas}
@@ -209,8 +209,8 @@ export function App({ backend, now = Date.now }: Props) {
           {syncBar}
         </MessageSharing>
       )}
-      {shown.at === "send" && (
-        <SendFiles sending={sending} joined={sync?.joined ?? true}>
+      {shown.at === "send" && !(phone && browsing) && (
+        <SendFiles sending={sending} joined={sync?.joined ?? true} onLists={onLists}>
           {syncBar}
         </SendFiles>
       )}

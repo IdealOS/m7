@@ -2,7 +2,7 @@
 // that have arrived since the window opened, which the database no longer has.
 
 import { useEffect, useRef, useState } from "react";
-import type { Backend, Outbox, SendingFile } from "./backend.ts";
+import type { Backend, Outbox, PickFrom, SendingFile } from "./backend.ts";
 import { errorText } from "./hooks.ts";
 
 export interface Sending {
@@ -14,7 +14,9 @@ export interface Sending {
   waiting: number;
   /** Files are being dragged over the window. */
   over: boolean;
-  pick(): void;
+  /** Files were picked, and are being fetched. */
+  fetching: boolean;
+  pick(from: PickFrom): void;
   /** Stop sending a file, or put it away once there's nothing more to say of it. */
   remove(id: string): void;
   clearRefused(): void;
@@ -34,6 +36,7 @@ export function useSending(backend: Backend, onAdded: () => void): Sending {
   const [arrived, setArrived] = useState<SendingFile[]>([]);
   const [failed, setFailed] = useState<string | undefined>();
   const [over, setOver] = useState(false);
+  const [picking, setPicking] = useState(0);
   const last = useRef<SendingFile[]>([]);
   const removed = useRef(new Set<string>());
   const added = useRef(onAdded);
@@ -94,7 +97,14 @@ export function useSending(backend: Backend, onAdded: () => void): Sending {
     problem: failed ?? outbox.problem,
     waiting: outbox.files.filter((f) => !f.error).length,
     over,
-    pick: () => void backend.pickFiles().catch((e: unknown) => setFailed(errorText(e))),
+    fetching: picking > 0,
+    pick: (from) => {
+      setPicking((n) => n + 1);
+      backend
+        .pickFiles(from)
+        .catch((e: unknown) => setFailed(errorText(e)))
+        .finally(() => setPicking((n) => n - 1));
+    },
     remove: (id) => {
       if (arrived.some((f) => f.id === id)) {
         setArrived((a) => a.filter((f) => f.id !== id));

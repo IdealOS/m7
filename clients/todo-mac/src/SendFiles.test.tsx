@@ -69,12 +69,38 @@ describe("sending files", () => {
     const pick = vi.spyOn(backend, "pickFiles");
     await user.click(await screen.findByRole("button", { name: "Send Files" }));
     await user.click(screen.getByRole("button", { name: "Add Files…" }));
-    expect(pick).toHaveBeenCalled();
+    expect(pick).toHaveBeenCalledWith("files");
     act(() => backend.setOutbox({ files: [], refused: ["tool.zip isn't a kind of file."], problem: "It's full." }));
     expect(await screen.findByText("tool.zip isn't a kind of file.")).toBeInTheDocument();
     expect(screen.getByText(/Couldn’t send: It's full/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText("tool.zip isn't a kind of file.")).toBeNull());
+  });
+
+  it("asks for photos or files on a phone, and says when it's fetching them", async () => {
+    const wide = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => Object.assign(wide(q), { matches: true }));
+    const { backend, user } = await setup();
+    let fetched = () => {};
+    const pick = vi.spyOn(backend, "pickFiles").mockReturnValue(new Promise((done) => (fetched = done)));
+    await user.click(await screen.findByRole("button", { name: "Lists" }));
+    await user.click(await screen.findByRole("button", { name: "Send Files" }));
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    expect(screen.queryByText(/Dock/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Photos…" }));
+    expect(pick).toHaveBeenLastCalledWith("photos");
+    expect(screen.getByRole("status")).toHaveTextContent("Getting what you picked");
+    await act(async () => fetched());
+    expect(screen.queryByText(/Getting what you picked/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Files…" }));
+    expect(pick).toHaveBeenLastCalledWith("files");
+
+    // Shared from another app while the lists show.
+    await user.click(screen.getByRole("button", { name: "Lists" }));
+    act(() => backend.drag("added"));
+    expect(screen.getByRole("heading", { name: "Send Files" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Lists" })).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("gives sizes as the Finder does", () => {
