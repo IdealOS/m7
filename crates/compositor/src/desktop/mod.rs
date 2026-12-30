@@ -246,6 +246,10 @@ pub enum Call {
     CapsLockControl {
         on: bool,
     },
+    /// The `input.tap_to_click` setting changed.
+    TapToClick {
+        on: bool,
+    },
     /// The `input.key_repeat_delay` or `input.key_repeat_rate` setting changed:
     /// how long a key is held before it repeats, and how many times a second.
     KeyRepeat {
@@ -1261,6 +1265,9 @@ pub struct Desktop {
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
+    /// Tapping a touchpad clicks (`input.tap_to_click`); the KMS backend sets it on
+    /// each touchpad.
+    tap_to_click: bool,
     /// How long a key is held before it repeats, and how many times a second
     /// (`input.key_repeat_delay`, `input.key_repeat_rate`); the KMS backend
     /// reads it, as it repeats keys itself.
@@ -1503,6 +1510,7 @@ impl Desktop {
             home_place: None,
             zone_city: None,
             caps_lock_control: false,
+            tap_to_click: true,
             key_repeat: (
                 std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),
                 crate::key_repeat::DEFAULT_RATE,

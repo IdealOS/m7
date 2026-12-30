@@ -158,6 +158,8 @@ import {
   SCROLL_SPEED_MAX,
   SCROLL_SPEED_MIN,
   speedLabel,
+  TAP_TO_CLICK_KEY,
+  tapClicks,
 } from "./input.ts";
 import { latestOnly } from "./latest.ts";
 import { settingWriter } from "./saver.ts";
@@ -1132,6 +1134,7 @@ function soundSection(shown: () => boolean): UiNode {
 /** The settings the compositor follows for the mouse and keyboard: the scroll
  * wheel turned around, how far it scrolls (a multiple of its usual step), how a
  * mouse moves the pointer (on a device; macOS moves the hosted window's),
+ * tapping a touchpad to click,
  * Caps Lock as another Control key, and how a held key repeats. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 const SCROLL_SPEED_KEY = "input.scroll_speed";
@@ -1142,7 +1145,7 @@ const REPEAT_DELAY_KEY = "input.key_repeat_delay";
 const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
 function mouseSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
+  const settings = db.live({ type: "Setting", where: { key: { $in: [POINTER_SPEED_KEY, POINTER_ACCELERATION_KEY, TAP_TO_CLICK_KEY, REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
@@ -1182,6 +1185,13 @@ function mouseSection(shown: () => boolean): UiNode {
     }),
     errorFor(POINTER_ACCELERATION_KEY),
     muted("Moving the mouse faster moves the pointer further. With this off, the pointer goes as far as the mouse does, however fast it's moved."),
+    toggle({
+      label: "Tap to click",
+      checked: () => tapClicks(setting(TAP_TO_CLICK_KEY)?.data.value),
+      onChange: (on) => void save(TAP_TO_CLICK_KEY, on),
+    }),
+    errorFor(TAP_TO_CLICK_KEY),
+    muted("Tapping a touchpad clicks, and tapping it with two fingers is a right click. With this off, press the touchpad down instead."),
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,

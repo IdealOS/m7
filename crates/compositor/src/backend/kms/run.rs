@@ -654,6 +654,7 @@ impl FrameState {
                 let (delay, rate) = self.desktop.key_repeat();
                 d.set_key_repeat(delay, rate);
                 d.set_pointer_motion(self.desktop.pointer_motion());
+                d.set_tap_to_click(self.desktop.tap_to_click());
                 d.set_pads(self.desktop.pads());
             });
             // Another computer in control moved the pointer, or a tool did (--inject):

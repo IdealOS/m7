@@ -159,6 +159,14 @@ fn the_caps_lock_setting_is_kept_for_the_backend() {
 }
 
 #[test]
+fn the_tap_setting_is_kept_for_the_backend() {
+    let mut d = desk();
+    assert!(d.tap_to_click(), "on without the setting");
+    d.call(Call::TapToClick { on: false });
+    assert!(!d.tap_to_click());
+}
+
+#[test]
 fn the_key_repeat_settings_are_kept_for_the_backend() {
     let mut d = desk();
     assert_eq!(d.key_repeat(), (std::time::Duration::from_millis(500), 30.0));
