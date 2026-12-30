@@ -10,6 +10,9 @@ use protocol::keymap::Standard;
 /// none is outlined, so a big file stays quick to move about in.
 const MAX_BRACKET_SCAN: usize = 512 * 1024;
 
+/// A row of a document no taller than this is one of text, not a picture.
+const TALL_ROW: f32 = 60.0;
+
 /// A text area's props that mark stretches of its text, and those that say where
 /// on screen they are.
 pub(super) const MARKS: [(&str, &str); 2] = [("marks", "_marks"), ("highlight", "_highlight")];
@@ -278,7 +281,7 @@ impl Desktop {
             // A document's caret has a little of what's round it shown too, and one
             // that isn't laid out yet has no top to be scrolled past.
             let (cy, ch, inner_h) = match self.layout.flow(node) {
-                Some(_) if rect.h < 3.0 * ch => (0.0, 0.0, 1.0),
+                Some(_) if rect.h < 3.0 * ch.min(TALL_ROW) => (0.0, 0.0, 1.0),
                 Some(flow) => flow.round_caret(cy, ch, inner_h),
                 None => (cy, ch, inner_h),
             };

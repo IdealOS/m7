@@ -5,6 +5,7 @@
 // Places are counted in characters (code points) of the whole text, with one for the
 // break between two paragraphs, as the text area counts them.
 
+import { type Page, readPage } from "./paper.ts";
 import { full, type Look, own, STYLES, type StyleId } from "./styles.ts";
 
 export const WRITING = "Writing";
@@ -32,9 +33,12 @@ export interface Flowing<L> {
   /** What's typed looks like while there's no text to go by. */
   readonly end: L;
   readonly break?: boolean;
+  /** The paper from it on, if that's another: it starts a page too. */
+  readonly section?: unknown;
   readonly picture?: Picture;
 }
 export interface Para extends Flowing<Look> {
+  readonly section?: Page;
   readonly id: string;
   readonly style: StyleId;
   readonly align?: Align;
@@ -156,8 +160,9 @@ export function splice<L, P extends Flowing<L>>(paras: readonly P[], s: Splice, 
   const [first, last] = [paras[i], paras[j]];
   if (!first || !last) return paras;
   // Joined, an empty paragraph takes the look of the one that comes into it.
-  const { picture: _, ...base } = j > i && from === 0 ? last : first;
-  const { break: _b, ...next } = base;
+  // The paper from there on stays.
+  const { picture: _, ...base } = j > i && from === 0 ? { ...last, ...(first.section ? { section: first.section } : {}) } : first;
+  const { break: _b, section: _s, ...next } = base;
   const lines = s.insert.split("\n");
   const out = lines.map((line, k) => {
     const runs = k === 0 ? cutRuns(first.runs, 0, from) : [];
@@ -202,7 +207,7 @@ function apart(paras: Paras): Paras {
     const { picture, ...rest } = p;
     const at = Array.from(textOf(p)).indexOf(PICTURE);
     const [before, behind] = [cutRuns(p.runs, 0, at), cutRuns(p.runs, at + 1)];
-    const { break: _, ...later } = rest;
+    const { break: _, section: _s, ...later } = rest;
     return [
       ...(before.length > 0 ? [{ ...rest, runs: before, id: newId() }] : []),
       { ...(before.length > 0 ? later : rest), picture, runs: [{ text: PICTURE, look: PLAIN }] },
@@ -298,7 +303,7 @@ export function inStyle(p: Para, style: StyleId): Para {
 }
 
 /** `p` without what `keys` names, and with `more`. */
-export function but(p: Para, keys: readonly ("align" | "list" | "level" | "line" | "break")[], more: Partial<Para> = {}): Para {
+export function but(p: Para, keys: readonly ("align" | "list" | "level" | "line" | "break" | "section")[], more: Partial<Para> = {}): Para {
   return { ...(Object.fromEntries(Object.entries(p).filter(([k]) => !(keys as readonly string[]).includes(k))) as unknown as Para), ...more };
 }
 export function atLevel(p: Para, by: number): Para {
@@ -337,11 +342,11 @@ export function pasted(paras: Paras, from: number, to: number, bits: Paras): [Pa
   const into = (b: Para, runs: Iterable<Run>): Para => ({ ...b, runs: tidy(Array.from(runs, (r) => ({ text: r.text, look: own(b.style, r.look) }))) });
   if (put[0]!.picture && head.length > 0) put.unshift(p);
   if (joins) put[0] = into(p, [...head, ...(put[0] === p ? [] : put[0]!.runs)]);
-  else put[0] = { ...put[0]!, id: p.id, ...(p.break ? { break: true } : {}) };
+  else put[0] = { ...put[0]!, id: p.id, ...(p.break ? { break: true } : {}), ...(p.section ? { section: p.section } : {}) };
   // How much of the text is after what was put in stays so.
   let last = put.length - 1;
   if (tail.length > 0) {
-    if (put[last]!.picture) put.push({ ...but(p, ["break"]), id: newId(), runs: [], picture: undefined }), last++;
+    if (put[last]!.picture) put.push({ ...but(p, ["break", "section"]), id: newId(), runs: [], picture: undefined }), last++;
     put[last] = into(put[last]!, [...put[last]!.runs, ...tail]);
   }
   const out = [...were.slice(0, i), ...put, ...were.slice(i + 1)];
@@ -434,7 +439,7 @@ function readPara(id: string, v: unknown): Para | null {
     style: one(v.style, Object.keys(STYLES) as StyleId[]) ?? "body",
     end: v.end === undefined ? (runs.at(-1)?.look ?? PLAIN) : readLook(v.end),
     ...(align ? { align } : {}), ...(list ? { list } : {}), ...(level ? { level: Math.round(level) } : {}),
-    ...(line ? { line } : {}), ...(v.break === true ? { break: true } : {}), ...(picture ? { picture } : {}),
+    ...(line ? { line } : {}), ...(v.break === true ? { break: true } : {}), ...(isObject(v.section) ? { section: readPage(v.section) } : {}), ...(picture ? { picture } : {}),
   };
 }
 /** A Writing document's paragraphs, `{blocks: {id: paragraph}, order: [id]}`: always one
