@@ -8,14 +8,22 @@
 //! Run one address per process for a page's own memory: Servo's caches and
 //! threads stay up between pages.
 //!
+//! A page that takes browser-host over the limit it exits at (budget.rs; set by
+//! `BROWSER_HOST_MEMORY_LIMIT_MB`) is stopped there, and the result says so.
+//!
 //! Options:
 //!   --size WxH        the page's size in pixels (1280x800)
 //!   --settle SECONDS  how long to let a page run after it loads (3)
 //!   --scrolls N       wheel events of 100 pixels, 50 ms apart (40)
 //!   --pref NAME=JSON  a Servo preference over browser-host's (repeatable)
-//!   --smaps           list the mappings with the most resident memory at the end
+//!   --smaps           list the mappings with the most resident memory, the page open
 //!   --profile         Servo's time profiler: where its threads spent the time, every 4 s
 //!   --report          Servo's own memory report after scrolling (what about:memory shows)
+//!   --experimental    Servo's experimental web features on (Google Docs needs some)
+//!   --proxy URL       fetch through this proxy, trusting any certificate: for
+//!                     recorded pages (tools/page-replay.ts)
+//!   --shot FILE       save what the page looks like at the end, as a PNG
+//!   --keep-open       leave each page open, hidden, as the next one opens
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -23,8 +31,8 @@ use std::time::{Duration, Instant};
 
 use dpi::PhysicalSize;
 use servo::{
-    DevicePoint, InputEvent, LoadStatus, RenderingContext, ServoBuilder, WebView, WebViewBuilder,
-    WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
+    DeviceIntPoint, DeviceIntRect, DeviceIntSize, DevicePoint, InputEvent, LoadStatus, RenderingContext,
+    ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
 };
 use url::Url;
 
@@ -63,8 +71,35 @@ struct Options {
     smaps: bool,
     profile: bool,
     report: bool,
+    proxy: bool,
+    shot: Option<String>,
+    keep_open: bool,
     urls: Vec<Url>,
 }
+
+/// What servoshell 0.9 turns on with `--enable-experimental-web-platform-features`
+/// (its `EXPERIMENTAL_PREFS`), but for WebGL 2 and WebGPU, which stay off on a device.
+const EXPERIMENTAL: [&str; 19] = [
+    "dom_async_clipboard_enabled",
+    "dom_entries_api_enabled",
+    "dom_exec_command_enabled",
+    "dom_fontface_enabled",
+    "dom_indexeddb_enabled",
+    "dom_intersection_observer_enabled",
+    "dom_navigator_protocol_handlers_enabled",
+    "dom_notification_enabled",
+    "dom_offscreen_canvas_enabled",
+    "dom_permissions_enabled",
+    "dom_sanitizer_enabled",
+    "dom_storage_manager_api_enabled",
+    "layout_css_aspect_ratio_enabled",
+    "layout_css_backdrop_filter_enabled",
+    "layout_css_columns_enabled",
+    "layout_css_container_queries_enabled",
+    "layout_css_ellipse_corners_enabled",
+    "layout_css_font_variations_enabled",
+    "layout_css_writing_mode_enabled",
+];
 
 fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut o = Options {
@@ -75,6 +110,9 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
         smaps: false,
         profile: false,
         report: false,
+        proxy: false,
+        shot: None,
+        keep_open: false,
         urls: Vec::new(),
     };
     let mut args = args.peekable();
@@ -99,6 +137,16 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--smaps" => o.smaps = true,
             "--profile" => o.profile = true,
             "--report" => o.report = true,
+            "--experimental" => o.prefs.extend(EXPERIMENTAL.map(|name| (name.to_owned(), true.into()))),
+            "--proxy" => {
+                let proxy = value()?;
+                o.proxy = true;
+                for name in ["network_http_proxy_uri", "network_https_proxy_uri"] {
+                    o.prefs.push((name.to_owned(), proxy.clone().into()));
+                }
+            }
+            "--shot" => o.shot = Some(value()?),
+            "--keep-open" => o.keep_open = true,
             url => o.urls.push(Url::parse(url).map_err(|e| format!("{url}: {e}"))?),
         }
     }
@@ -116,14 +164,27 @@ struct Mem {
     anon_kb: u64,
     file_kb: u64,
     shmem_kb: u64,
+    /// Swapped out: with zram, packed in memory, and not in `rss_kb`.
+    swap_kb: u64,
+    /// The GPU's buffers this process has: textures, framebuffers. On a Pi they are
+    /// the same memory as everything else, but no process's `rss_kb` counts them.
+    gpu_kb: u64,
     threads: u64,
+    /// The whole system's: what it could still give out, and what's swapped out.
+    available_kb: u64,
+    system_swap_kb: u64,
 }
 
 impl Mem {
     fn now() -> Mem {
+        let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+        Mem { gpu_kb: gpu_kb(), ..Mem::parse(&read("/proc/self/status"), &read("/proc/meminfo")) }
+    }
+
+    fn parse(status: &str, meminfo: &str) -> Mem {
         let mut m = Mem::default();
-        let Ok(status) = std::fs::read_to_string("/proc/self/status") else { return m };
-        for line in status.lines() {
+        let mut swap_free = 0;
+        for line in status.lines().chain(meminfo.lines()) {
             let mut it = line.split_whitespace();
             let (Some(key), Some(v)) = (it.next(), it.next().and_then(|v| v.parse().ok())) else { continue };
             match key {
@@ -132,25 +193,72 @@ impl Mem {
                 "RssAnon:" => m.anon_kb = v,
                 "RssFile:" => m.file_kb = v,
                 "RssShmem:" => m.shmem_kb = v,
+                "VmSwap:" => m.swap_kb = v,
                 "Threads:" => m.threads = v,
+                "MemAvailable:" => m.available_kb = v,
+                "SwapTotal:" => m.system_swap_kb = v,
+                "SwapFree:" => swap_free = v,
                 _ => {}
             }
         }
+        m.system_swap_kb = m.system_swap_kb.saturating_sub(swap_free);
         m
     }
 
     fn line(&self) -> String {
         let mb = |kb: u64| kb as f64 / 1024.0;
         format!(
-            "RSS {:.0} MB (anon {:.0}, file {:.0}, shmem {:.0}), peak {:.0} MB, {} threads",
+            "RSS {:.0} MB (anon {:.0}, file {:.0}, shmem {:.0}), swapped {:.0} MB, peak {:.0} MB, GPU {:.0} MB, {} threads; \
+             system {:.0} MB available, {:.0} MB swapped",
             mb(self.rss_kb),
             mb(self.anon_kb),
             mb(self.file_kb),
             mb(self.shmem_kb),
+            mb(self.swap_kb),
             mb(self.hwm_kb),
-            self.threads
+            mb(self.gpu_kb),
+            self.threads,
+            mb(self.available_kb),
+            mb(self.system_swap_kb),
         )
     }
+}
+
+/// This process's GPU memory in KiB, from the DRM `fdinfo` of its open files: each
+/// client counted once, however many descriptors it has.
+fn gpu_kb() -> u64 {
+    let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else { return 0 };
+    let mut clients: Vec<(String, u64)> = Vec::new();
+    for info in dir.flatten().filter_map(|f| std::fs::read_to_string(f.path()).ok()) {
+        if let Some(client) = drm_client(&info)
+            && !clients.iter().any(|(id, _)| *id == client.0)
+        {
+            clients.push(client);
+        }
+    }
+    clients.iter().map(|(_, kb)| kb).sum()
+}
+
+/// A DRM client's id and all its buffers in KiB, from one `fdinfo`: the lines
+/// `drm-total-<region>: N [KiB|MiB]` (Documentation/gpu/drm-usage-stats.rst).
+fn drm_client(info: &str) -> Option<(String, u64)> {
+    let mut id = None;
+    let mut bytes = 0;
+    for line in info.lines() {
+        let Some((key, value)) = line.split_once(':') else { continue };
+        if key == "drm-client-id" {
+            id = Some(value.trim().to_owned());
+        } else if key.starts_with("drm-total-") && !key.starts_with("drm-total-cycles-") {
+            let mut words = value.split_whitespace();
+            let n: u64 = words.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+            bytes += match words.next() {
+                Some("KiB") => n << 10,
+                Some("MiB") => n << 20,
+                _ => n,
+            };
+        }
+    }
+    Some((id?, bytes >> 10))
 }
 
 fn ms(d: Duration) -> f64 {
@@ -182,8 +290,12 @@ fn thread_names() -> String {
     counts.iter().map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
 }
 
-/// Servo's memory report, the explicit sizes summed by the first parts of their
-/// paths, biggest first.
+/// How long to wait for Servo's memory report: every script thread adds its part when
+/// it has a moment, and a page full of adverts has a hundred of them, all busy.
+const REPORT_WAIT: Duration = Duration::from_secs(40);
+
+/// Servo's memory report, summed by the first parts of the reports' paths, biggest
+/// first. Sizes in parentheses are other views of memory counted elsewhere.
 fn memory_report(servo: &servo::Servo, waker: &Waker) -> String {
     use servo::profile_traits::mem::{MemoryReportResult, ReportKind};
     let got: std::sync::Arc<std::sync::Mutex<Option<MemoryReportResult>>> = Default::default();
@@ -199,28 +311,56 @@ fn memory_report(servo: &servo::Servo, waker: &Waker) -> String {
     };
     servo.create_memory_report(callback);
     let asked = Instant::now();
-    while got.lock().unwrap().is_none() && asked.elapsed() < Duration::from_secs(10) {
+    while got.lock().unwrap().is_none() && asked.elapsed() < REPORT_WAIT {
         waker.wait(Duration::from_millis(20));
         servo.spin_event_loop();
     }
-    let Some(result) = got.lock().unwrap().take() else { return "no report in 10 s".into() };
-    let mut sums: Vec<(String, usize)> = Vec::new();
-    let mut add = |key: String, size: usize| match sums.iter_mut().find(|(k, _)| *k == key) {
-        Some((_, s)) => *s += size,
-        None => sums.push((key, size)),
-    };
+    let Some(result) = got.lock().unwrap().take() else { return format!("no report in {REPORT_WAIT:?}") };
+    // By part over every page first (Servo has a script thread, with a JavaScript
+    // heap of its own, for each site a page has frames from), then by page.
+    let mut parts = Sums::default();
+    let mut pages = Sums::default();
     for report in result.results.iter().flat_map(|r| &r.reports) {
         let explicit = !matches!(report.kind, ReportKind::NonExplicitSize);
-        let depth = if report.path.first().is_some_and(|p| p.starts_with("url(")) { 2 } else { 3 };
-        let key = report.path.iter().take(depth).cloned().collect::<Vec<_>>().join("/");
-        add(if explicit { key } else { format!("({key})") }, report.size);
+        let named = |path: &[String]| {
+            let key = path.join("/");
+            if explicit { key } else { format!("({key})") }
+        };
+        match report.path.split_first() {
+            Some((page, rest)) if page.starts_with("url(") => {
+                parts.add(named(&rest[..rest.len().min(3)]), report.size);
+                let page: String = page.chars().take(80).collect();
+                pages.add(format!("{page}/{}", rest.first().map_or("", |p| p)), report.size);
+            }
+            _ => parts.add(named(&report.path[..report.path.len().min(3)]), report.size),
+        }
     }
-    sums.sort_by_key(|s| std::cmp::Reverse(s.1));
-    sums.iter()
-        .filter(|(_, s)| *s >= 512 * 1024)
-        .map(|(k, s)| format!("  {:>7.1} MB  {k}", *s as f64 / 1048576.0))
-        .collect::<Vec<_>>()
-        .join("\n")
+    format!("{}\nby page:\n{}", parts.lines(usize::MAX), pages.lines(15))
+}
+
+/// Sizes added up by name.
+#[derive(Default)]
+struct Sums(Vec<(String, usize)>);
+
+impl Sums {
+    fn add(&mut self, key: String, size: usize) {
+        match self.0.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, s)) => *s += size,
+            None => self.0.push((key, size)),
+        }
+    }
+
+    /// The `most` biggest of at least half a megabyte, a line each, biggest first.
+    fn lines(mut self, most: usize) -> String {
+        self.0.sort_by_key(|s| std::cmp::Reverse(s.1));
+        self.0
+            .iter()
+            .filter(|(_, s)| *s >= 512 * 1024)
+            .take(most)
+            .map(|(k, s)| format!("  {:>7.1} MB  {k}", *s as f64 / 1048576.0))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
 /// Resident memory by what's mapped, most first.
@@ -249,6 +389,52 @@ fn smaps_top(n: usize) -> String {
         .join("\n")
 }
 
+/// Ends the benchmark if the page has gone over the limit the web service exits at,
+/// saying when, and what held the memory. Otherwise the page could take what the
+/// rest of the system needs.
+struct Limit<'a> {
+    budget: RefCell<crate::budget::Budget>,
+    options: &'a Options,
+    servo: &'a servo::Servo,
+    waker: &'a Waker,
+}
+
+impl Limit<'_> {
+    fn check(&self, url: &Url, opened: Instant, doing: &str) {
+        let Some(held) = self.budget.borrow_mut().over_limit() else { return };
+        let (held_mb, limit_mb) = (held >> 20, self.budget.borrow().hard >> 20);
+        let at = ms(opened.elapsed());
+        let m = Mem::now();
+        println!(
+            "- over the limit while {doing}, after {at:.0} ms: {held_mb} MB held, {limit_mb} MB allowed"
+        );
+        println!("- then: {}", m.line());
+        if self.options.report {
+            println!("- Servo's memory report:\n```\n{}\n```", memory_report(self.servo, self.waker));
+        }
+        if self.options.smaps {
+            println!("- where the memory is:\n```\n{}\n```", smaps_top(15));
+        }
+        println!(
+            "\nBENCH {}",
+            serde_json::json!({
+                "url": url.as_str(),
+                "over_limit": doing,
+                "over_limit_ms": at,
+                "held_mb": held_mb,
+                "rss_mb": m.rss_kb as f64 / 1024.0,
+                "peak_mb": m.hwm_kb as f64 / 1024.0,
+                "swap_mb": m.swap_kb as f64 / 1024.0,
+                "gpu_mb": m.gpu_kb as f64 / 1024.0,
+                "available_mb": m.available_kb as f64 / 1024.0,
+                "system_swap_mb": m.system_swap_kb as f64 / 1024.0,
+                "threads": m.threads,
+            })
+        );
+        std::process::exit(0);
+    }
+}
+
 pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let o = options(args)?;
     println!("# browser-host --bench, {}x{}", o.size.0, o.size.1);
@@ -261,14 +447,24 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     if o.profile {
         opts.time_profiling = Some(servo::OutputOptions::Stdout(4.0));
     }
+    // The proxy serves every site under a certificate of its own.
+    opts.ignore_certificate_errors = o.proxy;
     let servo = ServoBuilder::default()
         .opts(opts)
         .preferences(prefs)
         .event_loop_waker(Box::new(waker.clone()))
         .build();
     let servo_ms = ms(started.elapsed());
-    println!("- Servo started in {servo_ms:.0} ms: {}", Mem::now().line());
+    let idle = Mem::now();
+    println!("- Servo started in {servo_ms:.0} ms: {}", idle.line());
 
+    let limit = Limit {
+        budget: RefCell::new(crate::budget::Budget::from_env()),
+        options: &o,
+        servo: &servo,
+        waker: &waker,
+    };
+    let mut open = Vec::new();
     for url in &o.urls {
         println!("\n## {url}\n");
         let rc = Rc::new(
@@ -302,6 +498,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         };
         let deadline = opened + Duration::from_secs(60);
         while loaded.is_none() && Instant::now() < deadline {
+            limit.check(url, opened, "loading");
             waker.wait(Duration::from_millis(20));
             servo.spin_event_loop();
             if let Some(d) = paint(&view, &watch) {
@@ -318,12 +515,14 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         let ff = first_frame.map(ms).unwrap_or(f64::NAN);
         let ld = loaded.map(ms).unwrap_or(f64::NAN);
         println!("- first frame {ff:.0} ms, loaded {ld:.0} ms, {} frames by then", paints.len());
-        println!("- loaded: {}", Mem::now().line());
+        let at_load = Mem::now();
+        println!("- loaded: {}", at_load.line());
 
         // Let it run: images arrive, scripts finish, animations go on.
         let settle_from = Instant::now();
         let frames_before = paints.len();
         while settle_from.elapsed() < o.settle {
+            limit.check(url, opened, "settling");
             waker.wait(Duration::from_millis(20));
             servo.spin_event_loop();
             if let Some(d) = paint(&view, &watch) {
@@ -331,11 +530,12 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             }
         }
         let idle_frames = paints.len() - frames_before;
+        let settled = Mem::now();
         println!(
             "- settled {:.1} s: {idle_frames} more frames ({:.1} fps idle): {}",
             o.settle.as_secs_f32(),
             idle_frames as f64 / o.settle.as_secs_f64(),
-            Mem::now().line()
+            settled.line()
         );
 
         // Scroll: a wheel event every 50 ms, each timed until its frame is painted.
@@ -345,6 +545,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         let mut missed = 0;
         let at = WebViewPoint::Device(DevicePoint::new(o.size.0 as f32 / 2.0, o.size.1 as f32 / 2.0));
         for i in 0..o.scrolls {
+            limit.check(url, opened, "scrolling");
             // Down for the first half, back up for the rest.
             let dy = if i < o.scrolls / 2 { -100.0 } else { 100.0 };
             let delta = WheelDelta { x: 0.0, y: dy, z: 0.0, mode: WheelMode::DeltaPixel };
@@ -395,12 +596,18 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         println!("- after scrolling: {}", after.line());
         let t = Instant::now();
         crate::malloc::trim();
-        println!("- trimmed while open in {:.1} ms: {}", ms(t.elapsed()), Mem::now().line());
+        let trim_ms = ms(t.elapsed());
+        let trimmed = Mem::now();
+        println!("- trimmed while open in {trim_ms:.1} ms: {}", trimmed.line());
         if o.report {
             println!("- Servo's memory report:\n```\n{}\n```", memory_report(&servo, &waker));
         }
+        if o.smaps {
+            println!("- where the memory is:\n```\n{}\n```", smaps_top(15));
+        }
         println!("- threads: {}", thread_names());
         // One line to grep for, for tools/metrics.ts.
+        let mb = |kb: u64| kb as f64 / 1024.0;
         println!(
             "\nBENCH {}",
             serde_json::json!({
@@ -419,9 +626,39 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 "anon_mb": after.anon_kb as f64 / 1024.0,
                 "peak_mb": after.hwm_kb as f64 / 1024.0,
                 "threads": after.threads,
+                "loaded": loaded.is_some(),
+                "idle_rss_mb": mb(idle.rss_kb),
+                "loaded_rss_mb": mb(at_load.rss_kb),
+                "settled_rss_mb": mb(settled.rss_kb),
+                "trimmed_rss_mb": mb(trimmed.rss_kb),
+                "swap_mb": mb(after.swap_kb),
+                "gpu_mb": mb(after.gpu_kb),
+                "available_mb": mb(after.available_kb),
+                "system_swap_mb": mb(after.system_swap_kb),
             })
         );
+        if let Some(file) = &o.shot {
+            let size = DeviceIntSize::new(o.size.0 as i32, o.size.1 as i32);
+            let _ = rc.make_current();
+            view.paint();
+            let saved = rc
+                .read_to_image(DeviceIntRect::from_origin_and_size(DeviceIntPoint::zero(), size))
+                .ok_or("no pixels".to_owned())
+                .and_then(|image| image.save(file).map_err(|e| e.to_string()));
+            match saved {
+                Ok(()) => println!("- picture in {file}"),
+                Err(e) => println!("- no picture: {e}"),
+            }
+            rc.present();
+        }
+        if o.keep_open {
+            view.hide();
+            open.push((view, rc, watch));
+            continue;
+        }
+        // The GPU context too, or its buffers would count as not given back.
         drop(view);
+        drop(rc);
         // Let Servo take the page down.
         let closing = Instant::now();
         while closing.elapsed() < Duration::from_secs(2) {
@@ -432,8 +669,42 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         crate::malloc::trim();
         println!("- then trimmed: {}", Mem::now().line());
     }
-    if o.smaps {
-        println!("\n## Where the memory is\n\n```\n{}\n```", smaps_top(15));
+    if o.keep_open {
+        println!("\n- {} pages open: {}", open.len(), Mem::now().line());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_is_read_for_the_process_and_the_system() {
+        let status = "VmHWM:\t  300 kB\nVmRSS:\t  200 kB\nVmSwap:\t  40 kB\nThreads:\t7\n";
+        let meminfo = "MemTotal: 2000 kB\nMemAvailable: 900 kB\nSwapTotal: 500 kB\nSwapFree: 380 kB\n";
+        let m = Mem::parse(status, meminfo);
+        assert_eq!((m.rss_kb, m.hwm_kb, m.swap_kb, m.threads), (200, 300, 40, 7));
+        assert_eq!((m.available_kb, m.system_swap_kb), (900, 120));
+        assert_eq!(Mem::parse("", "").system_swap_kb, 0, "no swap, or not Linux");
+    }
+
+    #[test]
+    fn a_gpu_clients_buffers_are_added_up() {
+        let info = "pos:\t0\ndrm-driver:\tv3d\ndrm-client-id:\t12\ndrm-total-memory:\t2 MiB\n\
+                    drm-shared-memory:\t1 MiB\ndrm-total-cma:\t512 KiB\ndrm-total-cycles-bin:\t99\n";
+        assert_eq!(drm_client(info), Some(("12".into(), 2560)));
+        assert_eq!(drm_client("pos:\t0\nflags:\t02\n"), None, "not a GPU's");
+    }
+
+    #[test]
+    fn a_proxy_is_for_http_and_https_and_experimental_names_exist() {
+        let args = ["--proxy", "http://127.0.0.1:8099", "--experimental", "about:blank"];
+        let o = options(args.into_iter().map(String::from)).unwrap();
+        assert!(o.proxy);
+        let p = crate::prefs::preferences(&o.prefs).unwrap();
+        assert_eq!(p.network_http_proxy_uri, "http://127.0.0.1:8099");
+        assert_eq!(p.network_https_proxy_uri, "http://127.0.0.1:8099");
+        assert!(p.dom_intersection_observer_enabled && !p.dom_webgpu_enabled);
+    }
 }

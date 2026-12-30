@@ -5,9 +5,20 @@
 # the wheel (wheel to painted frame, paint times), and the process's memory and
 # threads, also after the page closes. The report goes under image/output/reports.
 #
-# Usage: tools/pi-servo-bench HOST [PORT] [--no-build] [-- BENCH_ARGS...]
+# Usage: tools/pi-servo-bench HOST [PORT] [--no-build] [--pages FILE [--only NAMES]]
+#          [--record DIR | --replay DIR] [-- BENCH_ARGS...]
 #   tools/pi-servo-bench 192.168.86.51
 #   tools/pi-servo-bench 192.168.86.51 --no-build -- --profile --report
+#   tools/pi-servo-bench 192.168.86.51 --pages tools/web-memory-pages.txt --replay ~/pages
+#
+# --pages opens the pages in FILE instead (see tools/web-memory-pages.txt), or only
+# those named in NAMES, split by commas, and brings back a picture of each: a page
+# that didn't draw, or that said no to us, is small for the wrong reason. --record
+# keeps what they fetch in DIR on this machine, in a folder for each page, and
+# --replay plays that back instead of using the web, so runs are of the same pages
+# (tools/page-replay.ts, reached through the SSH connection); a page with no
+# recording there comes from the web. A recording is of
+# other people's pages: keep it out of the repository.
 #
 # It builds this checkout's browser-host with tools/build-browser-host and pushes
 # it to /data/<branch>/bin, not /opt/idealos/bin, so the running web service is
@@ -22,15 +33,23 @@ HOST="${1:?usage: tools/pi-servo-bench HOST [PORT] [--no-build] [-- BENCH_ARGS..
 shift
 PORT=22
 BUILD=1
+PAGES_FILE=
+ONLY=
+MODE=
+STORE=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--no-build) BUILD= ;;
+	--pages) PAGES_FILE="${2:?--pages needs a file}"; shift ;;
+	--only) ONLY="${2:?--only needs page names}"; shift ;;
+	--record | --replay) MODE="${1#--}"; STORE="${2:?$1 needs a folder}"; shift ;;
 	--) shift; break ;;
 	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
 	*) PORT="$1" ;;
 	esac
 	shift
 done
+[ -z "$MODE$ONLY" ] || [ -n "$PAGES_FILE" ] || { echo "--record, --replay and --only go with --pages"; exit 2; }
 . "$REPO/tools/_device.sh"
 require_lease exclusive
 
@@ -57,19 +76,87 @@ remote "awk 'BEGIN {
 	print \"</body></html>\"
 }' > '$DIR/servo-bench/article.html'"
 
-PAGES="file://$DIR/servo-bench/article.html https://en.wikipedia.org/wiki/Raspberry_Pi https://news.ycombinator.com/ https://github.com/servo/servo"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/servo-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
-{
-	echo "# Servo on $HOST, $STAMP (browser-host $sum)"
-	for page in $PAGES; do
-		echo
-		# As the web service runs: Mesa's shader cache in /data/cache.
-		remote "cd /tmp && XDG_CACHE_HOME=/data/cache RUST_LOG=error timeout 150 '$DIR/bin/browser-host' --bench $* '$page' 2>/dev/null" |
-			sed '/^# browser-host --bench/d' || echo "(failed: $page)"
+
+# bench ARGS...: one page, in a process of its own, as the web service runs
+# (Mesa's shader cache in /data/cache).
+bench() {
+	args=""
+	for a in "$@"; do args="$args $(sh_quote "$a")"; done
+	# First to go if memory runs out, before the desktop's own programs.
+	remote "echo 1000 >/proc/self/oom_score_adj; cd /tmp && XDG_CACHE_HOME=/data/cache RUST_LOG=error timeout 150 '$DIR/bin/browser-host' --bench$args 2>/dev/null" </dev/null |
+		sed '/^# browser-host --bench/d'
+}
+
+# The proxy for one page's recording, here, and a tunnel to it from the device.
+PROXY=
+TUNNEL=
+PROXY_PORT=8099
+stop_proxy() {
+	[ -n "$TUNNEL" ] && kill "$TUNNEL" 2>/dev/null
+	[ -n "$PROXY" ] && kill "$PROXY" 2>/dev/null && wait "$PROXY" 2>/dev/null
+	PROXY='' TUNNEL=''
+}
+start_proxy() { # start_proxy NAME
+	mkdir -p "$STORE"
+	node "$REPO/tools/page-replay.ts" "$MODE" "$STORE/$1" "$PROXY_PORT" >"$OUT/$1.proxy.txt" 2>&1 &
+	PROXY=$!
+	n=0
+	until grep -q '^page-replay: .* on ' "$OUT/$1.proxy.txt"; do
+		n=$((n + 1))
+		if [ $n -gt 50 ] || ! kill -0 "$PROXY" 2>/dev/null; then
+			cat "$OUT/$1.proxy.txt"
+			exit 1
+		fi
+		sleep 0.1
 	done
-} | tee "$OUT.md"
+	ssh -i "$KEY" -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
+		-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS" -o ExitOnForwardFailure=yes \
+		-N -R "127.0.0.1:$PROXY_PORT:127.0.0.1:$PROXY_PORT" "root@$HOST" &
+	TUNNEL=$!
+	sleep 2
+	kill -0 "$TUNNEL" 2>/dev/null || { echo "No tunnel from $HOST to the recording."; exit 1; }
+}
+
+header() { echo "# Servo on $HOST, $STAMP (browser-host $sum)${MODE:+, $MODE}"; }
+if [ -n "$PAGES_FILE" ]; then
+	trap stop_proxy EXIT
+	trap 'exit 130' INT TERM HUP
+	mkdir -p "$OUT"
+	header >"$OUT.md"
+	grep -Ev '^(#|$)' "$PAGES_FILE" >"$OUT/pages.txt"
+	while read -r kind name page extra <&3; do
+		case ",$ONLY," in ,, | *",$name,"*) ;; *) continue ;; esac
+		from="${MODE:-live}"
+		if [ "$page" = article ]; then
+			page="file://$DIR/servo-bench/article.html"
+			from=device
+		elif [ "$MODE" = replay ] && [ ! -d "$STORE/$name" ]; then
+			from=live
+		fi
+		case "$from" in record | replay) start_proxy "$name" ;; esac
+		{
+			printf '\nPAGE %s %s %s\n' "$kind" "$name" "$from"
+			# shellcheck disable=SC2086 # extra is a list of arguments
+			bench ${PROXY:+--proxy "http://127.0.0.1:$PROXY_PORT"} --shot "$DIR/servo-bench/shot.png" $extra "$@" "$page" ||
+				echo "(failed: $page)"
+		} | tee -a "$OUT.md" | grep '^PAGE\|^BENCH\|failed' || true
+		stop_proxy
+		remote "cat '$DIR/servo-bench/shot.png' && rm '$DIR/servo-bench/shot.png'" </dev/null >"$OUT/$name.png" 2>/dev/null ||
+			rm -f "$OUT/$name.png"
+	done 3<"$OUT/pages.txt"
+else
+	{
+		header
+		for page in "file://$DIR/servo-bench/article.html" https://en.wikipedia.org/wiki/Raspberry_Pi \
+			https://news.ycombinator.com/ https://github.com/servo/servo; do
+			echo
+			bench "$@" "$page" || echo "(failed: $page)"
+		done
+	} | tee "$OUT.md"
+fi
 remote "cp /dev/stdin '$DIR/servo-bench/$STAMP.md'" <"$OUT.md" || true
 echo "Saved $OUT.md (also on the device in $DIR/servo-bench)."
 echo "Left on $HOST: $DIR/bin/browser-host and $DIR/servo-bench/."
