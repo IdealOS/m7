@@ -35,8 +35,25 @@ export const MARGINS: Readonly<Record<MarginId, { name: string; across: number; 
 /** Top, right, bottom, left. */
 export type Sides = readonly [number, number, number, number];
 
+/** The kinds of cards and labels there are (see cards.ts). */
+export const CARD_IDS = ["business", "half", "quarter", "postcard", "badge", "address", "business_a4", "half_a4", "quarter_a4", "postcard_a4", "badge_a4", "address_a4"] as const;
+export type CardId = (typeof CARD_IDS)[number];
+/** What a document's pages are, if they're cards to put together on a sheet of paper. */
+export interface Card {
+  readonly id: CardId;
+  /** Every second page is the back of the one before. */
+  readonly back?: boolean;
+  /** Marks to cut by go around them. */
+  readonly marks?: boolean;
+}
+function readCard(v: unknown): Card | undefined {
+  const c = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const id = CARD_IDS.find((k) => k === c.id);
+  return id && { id, ...(c.back === true ? { back: true } : {}), ...(c.marks === true ? { marks: true } : {}) };
+}
+
 /** How short and how long a side of paper may be. */
-export const SHORTEST = 100;
+export const SHORTEST = 48;
 export const LONGEST = 8000;
 /** The most of the paper one margin may take. */
 const MOST = 0.4;
@@ -53,6 +70,8 @@ export interface Page {
   /** They face each other, as a book's: the left margin is the inside one. It's the whole
    * document's, and a section's own says nothing. */
   readonly facing?: boolean;
+  /** It's the whole document's too. */
+  readonly card?: Card;
 }
 
 const fits = (n: unknown, least: number, most: number): n is number => typeof n === "number" && n >= least && n <= most;
@@ -63,13 +82,14 @@ export function readPage(v: unknown): Page {
   const { w, h } = (typeof p.size === "object" && p.size !== null ? p.size : {}) as Record<string, unknown>;
   const size = p.paper === "custom" && fits(w, SHORTEST, LONGEST) && fits(h, SHORTEST, LONGEST) ? { w, h } : undefined;
   const all: readonly unknown[] = p.margins === "custom" && Array.isArray(p.sides) ? p.sides : [];
+  const card = readCard(p.card);
   const sides = all.length === 4 && all.every((n) => fits(n, 0, LONGEST)) ? (all as unknown as Sides) : undefined;
   return {
     ...(size ? { paper: "custom", size } : { paper: known(PAPERS, p.paper) ? p.paper : "letter" }),
     ...(sides ? { margins: "custom", sides } : { margins: known(MARGINS, p.margins) ? p.margins : "normal" }),
     landscape: p.landscape === true,
     numbers: p.numbers !== false,
-    ...(p.facing === true ? { facing: true } : {}),
+    ...(card ? { card } : p.facing === true ? { facing: true } : {}),
   };
 }
 

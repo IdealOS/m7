@@ -537,7 +537,7 @@ impl Paper {
     /// An area's `pages`, if it's a page to lay text out on.
     pub fn of(v: &Value) -> Option<Paper> {
         let n = |v: Option<&Value>| v.and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
-        let (w, h) = (n(v.get("w"))?.clamp(100.0, 8000.0), n(v.get("h"))?.clamp(100.0, 8000.0));
+        let (w, h) = (n(v.get("w"))?.clamp(48.0, 8000.0), n(v.get("h"))?.clamp(48.0, 8000.0));
         let m = v.get("margins").and_then(Value::as_array);
         let side = |i: usize, most: f32| n(m.and_then(|m| m.get(i))).unwrap_or(96.0).clamp(0.0, most * 0.4);
         Some(Paper {
@@ -1786,6 +1786,13 @@ mod tests {
 
     fn named(name: &str, text: &str) -> Value {
         json!({"name": name, "runs": [{"text": text, "size": 16}]})
+    }
+
+    #[test]
+    fn a_page_can_be_as_small_as_a_label() {
+        let label = Paper::of(&json!({"w": 252, "h": 96, "margins": [12, 12, 12, 12]})).unwrap();
+        assert_eq!((label.w, label.h, label.margins), (252.0, 96.0, [12.0; 4]));
+        assert_eq!(Paper::of(&json!({"w": 5, "h": 96})).unwrap().w, 48.0, "but not nothing");
     }
 
     #[test]
