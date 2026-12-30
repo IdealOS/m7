@@ -9,7 +9,7 @@
 // follows it whoever changes it (the top bar, `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack, type AppAction } from "@idealos/sdk";
+import { batch, button, db, each, effect, findAction, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textControl, textField, virtualList, vstack, type AppAction } from "moxonkit";
 import { albumOf, artistOf, genreOf, shelve } from "./browse.ts";
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
@@ -33,7 +33,7 @@ import {
 import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
 import { BROWSER_KEY, browserFrom, COLUMNS_KEY, PLAYER_KEY, playerFrom, SORTS_KEY, sortsFrom, widthsFrom, type PlayerPlace } from "./remembered.ts";
-import { stored } from "@idealos/sdk";
+import { stored } from "moxonkit";
 import { albumGrid, albumPage, artistsPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songsPage, TILE, unqueue } from "./views.ts";
 import { countText } from "../../../sdk/src/count.ts";
 

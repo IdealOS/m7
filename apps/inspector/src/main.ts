@@ -27,7 +27,7 @@
 // source from the repository take `service:dev`, for devd's ui_save, source_read
 // and source_files.
 
-import { button, effect, findAction, hstack, label, memo, onCleanup, openWindow, select, signal, split, textControl, toolbar, vstack, type AppAction } from "@idealos/sdk";
+import { button, effect, findAction, hstack, label, memo, onCleanup, openWindow, select, signal, split, textControl, toolbar, vstack, type AppAction } from "moxonkit";
 import { noBusReason } from "./bus.ts";
 import { busPane } from "./busPane.ts";
 import { createBusStore } from "./busStore.ts";

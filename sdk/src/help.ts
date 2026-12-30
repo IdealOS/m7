@@ -76,7 +76,7 @@ export function helpLink(href: string, pages: readonly string[]): HelpLink | und
 
 /** Help page `name` (a file in help/) as a tree for an `html` node. */
 export function helpPage(name: string): Promise<unknown> {
-  const h = (globalThis as { __idealos?: { htmlPage?(hash: string): Promise<unknown> } }).__idealos;
+  const h = (globalThis as { __moxon?: { htmlPage?(hash: string): Promise<unknown> } }).__moxon;
   if (!h?.htmlPage) return Promise.reject(new Error("help pages need app-host"));
   return h.htmlPage(asset(PREFIX + name));
 }

@@ -19,7 +19,7 @@ import {
   vstack,
   type TextControl,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { arrow, detail, latency, outcome, rowColor, size, what } from "./bus.ts";
 import type { BusStore } from "./busStore.ts";
 import { clock } from "./logs.ts";

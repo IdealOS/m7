@@ -6,7 +6,7 @@
 //!
 //! The loop lets the engine finish what it's doing (promise reactions, in
 //! JavaScript), then waits for the next bus answer or timer, delivers it, and
-//! repeats. It ends when the app calls `__idealos.exit`, or when nothing is left to
+//! repeats. It ends when the app calls `__moxon.exit`, or when nothing is left to
 //! wait for: no timers, requests or streams. An app with an open window has a
 //! stream, so it runs until the window closes.
 
@@ -36,7 +36,7 @@ pub(crate) trait Engine {
 /// How a run ended.
 #[derive(Debug, PartialEq)]
 pub enum Exit {
-    /// The app called `__idealos.exit(code)`.
+    /// The app called `__moxon.exit(code)`.
     Code(i32),
     /// Nothing left to wait for.
     Idle,
@@ -76,7 +76,7 @@ pub async fn run(bus: Client, name: &str, source: &str) -> Result<Exit, String> 
     run_app(bus, name, source, None).await
 }
 
-/// [`run`], telling the app which app it is (`__idealos.app`): the SDK passes it
+/// [`run`], telling the app which app it is (`__moxon.app`): the SDK passes it
 /// on when it opens a window, which matters only where the broker gave the
 /// connection no app identity (an app run by hand on a Mac, with no session).
 pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -> Result<Exit, String> {

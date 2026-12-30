@@ -3,7 +3,7 @@
 // that link to it ("Linked from") at the end. Following a `doc:` link opens that
 // document (a note here; a PDF in the Reader, at the page and text it names); pictures stored as blobs (`blob:<sha-256>`) are drawn from the blob.
 
-import { button, db, each, effect, html, label, onCleanup, opens, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { button, db, each, effect, html, label, onCleanup, opens, scroll, signal, vstack, type Doc, type UiNode } from "moxonkit";
 import { docTarget, followIn } from "./links.ts";
 import { blobImages, placedHref, toHtml } from "./markdown.ts";
 import { titleOf, TYPE } from "./library.ts";
@@ -22,7 +22,7 @@ export interface PreviewProps {
  * first-party content (the Editor wrote all of its HTML; the note's own text is
  * escaped into it). */
 export function page(md: string, places: string[] = []): Promise<unknown> {
-  const h = (globalThis as { __idealos?: { htmlString?(html: string): Promise<unknown> } }).__idealos;
+  const h = (globalThis as { __moxon?: { htmlString?(html: string): Promise<unknown> } }).__moxon;
   if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
   return h.htmlString(toHtml(md, places));
 }

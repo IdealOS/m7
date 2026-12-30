@@ -4,7 +4,7 @@
 
 import {
   button, checkbox, each, hstack, label, menu, select, slider, split, terminal, textArea, textField, toggle, vstack, type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import type { Part } from "./catalog.ts";
 import { partKey } from "./catalog.ts";
 import { type Panel, stateName } from "./panel.ts";

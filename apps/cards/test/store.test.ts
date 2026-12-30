@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
-registerHooks({ resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context) });
+registerHooks({ resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context) });
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
@@ -45,7 +45,7 @@ test("each game has a document of its own, and older ones go once it's saved", a
     stream: () => () => {},
     exit() {},
   };
-  Object.assign(globalThis, { __idealos: host });
+  Object.assign(globalThis, { __moxon: host });
   const { openStore } = await import(new URL("../src/store.ts", import.meta.url).href);
   const { session, dispatch, problem } = await openStore();
   await settle();

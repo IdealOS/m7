@@ -1,7 +1,7 @@
 // Shapes as an SVG file, to paste into other programs, and an SVG file as shapes.
 // The window's own export writes SVG too, but as a blob that apps can't read back.
 
-import type { SvgDrawing, SvgNode } from "@idealos/sdk";
+import type { SvgDrawing, SvgNode } from "moxonkit";
 import { bounds, dashes, heads, INSET, newId, outline, ROW, round, TEXT_SIZE, wrap, type Shape } from "./shapes.ts";
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

@@ -39,7 +39,7 @@ import {
   type Hit,
   type IconName,
   type TimelineEntry,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { appNames, changesOf, deletionOf, detail, fieldRows, headline, merged, typeName, versionBefore, versionsOf, type Change, type FieldRow, type Touched } from "./changes.ts";
 
 const ROW = 52;

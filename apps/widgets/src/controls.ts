@@ -20,7 +20,7 @@ import {
   type AudioStatus,
   type IconName,
   type WidgetKind,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { nowPlaying, SLEEP_CHOICES, sleepMinutes, sleepText, volumeIcon, DEFAULT_SLEEP_MINUTES } from "./model.ts";
 
 /** audiod's status, following it. Make it in a build function. */

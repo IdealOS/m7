@@ -25,7 +25,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// What an app says about itself: `manifest.json` beside a built bundle, or the
-/// `idealos` section of the app's `package.json`.
+/// `moxon` section of the app's `package.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Manifest {
     /// Reverse-DNS app id, such as `org.idealos.notes`.
@@ -72,7 +72,7 @@ pub struct WidgetKind {
 const SETTINGS_ID: &str = "org.idealos.settings";
 
 impl Manifest {
-    /// Read `manifest.json`, or the `idealos` section of a `package.json`.
+    /// Read `manifest.json`, or the `moxon` section of a `package.json`.
     pub fn read(path: &Path) -> Result<Manifest, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let json: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;

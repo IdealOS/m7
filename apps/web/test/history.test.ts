@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { dayLabel, historyRows, recordable, recorder, SETTLE_MS, visitOf, type Visit } from "../src/history.ts";
 
 function doc(data: Record<string, unknown>, created = 5, id = "v1"): Doc {

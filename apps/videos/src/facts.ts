@@ -1,7 +1,7 @@
 // What a video's Details say, without any UI: the codes videod and the jellyfin
 // service give (a `VideoInfo`) as words. What isn't known has no row.
 
-import type { TrackInfo, VideoInfo } from "@idealos/sdk";
+import type { TrackInfo, VideoInfo } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { clock } from "./videos.ts";
 

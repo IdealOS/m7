@@ -71,7 +71,7 @@ import {
 
 type Stream = { to: string; method: string; params: unknown; part: (p: unknown) => void; end: (e?: Error) => void; cancelled: boolean };
 
-/** Stands in for app-host's `__idealos`. */
+/** Stands in for app-host's `__moxon`. */
 class FakeHost {
   requests: { to: string; method: string; params: unknown; options?: { timeoutMs?: number } }[] = [];
   streams: Stream[] = [];
@@ -97,7 +97,7 @@ class FakeHost {
 
 function fresh(): FakeHost {
   const host = new FakeHost();
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   return host;
 }
 
@@ -1696,14 +1696,14 @@ test("a node's origin names the source file for an app run from its sources, and
 test("asset() gives the hash build-app built in for a file of assets/, and refuses others", async () => {
   const { asset, assetNames } = await import("../src/assets.ts");
   assert.throws(() => asset("back.png"), /no asset "back.png"/, "an app built without assets has none");
-  const g = globalThis as { __IDEALOS_ASSETS__?: Record<string, string> };
-  g.__IDEALOS_ASSETS__ = { "back.png": "ab12", "AS.png": "cd34" };
+  const g = globalThis as { __MOXON_ASSETS__?: Record<string, string> };
+  g.__MOXON_ASSETS__ = { "back.png": "ab12", "AS.png": "cd34" };
   try {
     assert.equal(asset("back.png"), "ab12");
     assert.deepEqual(assetNames(), ["AS.png", "back.png"]);
     assert.throws(() => asset("toString"), /no asset/, "not the object's own properties");
   } finally {
-    delete g.__IDEALOS_ASSETS__;
+    delete g.__MOXON_ASSETS__;
   }
 });
 

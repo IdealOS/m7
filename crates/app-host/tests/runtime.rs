@@ -85,7 +85,7 @@ async fn timers_requests_and_streams() {
     let bus = Bus::start("basics");
     service(&bus).await;
     let script = r#"
-        const fail = (n) => __idealos.exit(n);
+        const fail = (n) => __moxon.exit(n);
         const order = [];
         setTimeout(() => order.push("b"), 20);
         setTimeout(() => order.push("a"), 5);
@@ -97,26 +97,26 @@ async fn timers_requests_and_streams() {
         if (order.join("") !== "ab") fail(2);
         if (ticks !== 3) fail(3);
 
-        const echoed = await __idealos.request("svc", "echo", {x: [1, "two"]});
+        const echoed = await __moxon.request("svc", "echo", {x: [1, "two"]});
         if (JSON.stringify(echoed) !== '{"x":[1,"two"]}') fail(4);
-        try { await __idealos.request("svc", "fail", null); fail(5); }
+        try { await __moxon.request("svc", "fail", null); fail(5); }
         catch (e) { if (e.code !== "nope" || e.message !== "no") fail(6); }
-        try { await __idealos.request("nobody", "x", null); fail(7); }
+        try { await __moxon.request("nobody", "x", null); fail(7); }
         catch (e) { if (e.code !== "no_such_service") fail(8); }
 
         const parts = [];
-        await new Promise((resolve) => __idealos.stream("svc", "count", 3, (p) => parts.push(p), (err) => err ? fail(9) : resolve()));
+        await new Promise((resolve) => __moxon.stream("svc", "count", 3, (p) => parts.push(p), (err) => err ? fail(9) : resolve()));
         if (parts.join() !== "0,1,2") fail(10);
 
         // Cancelling a stream tells the service.
         let cancel;
-        await new Promise((resolve) => { cancel = __idealos.stream("svc", "forever", null, resolve, () => fail(11)); });
+        await new Promise((resolve) => { cancel = __moxon.stream("svc", "forever", null, resolve, () => fail(11)); });
         cancel();
         cancel(); // harmless
         await new Promise((r) => setTimeout(r, 30));
-        if (await __idealos.request("svc", "cancels", null) !== 1) fail(12);
+        if (await __moxon.request("svc", "cancels", null) !== 1) fail(12);
         console.log("all good", {n: 1});
-        __idealos.exit(0);
+        __moxon.exit(0);
     "#;
     assert_eq!(run(&bus, script).await, Exit::Code(0));
 }
@@ -140,7 +140,7 @@ async fn load_failures_and_uncaught_errors() {
     assert!(why.to_lowercase().contains("syntax"), "{why}");
     // An error in a callback is logged, and the app carries on.
     let script =
-        "setTimeout(() => { throw new Error('in a timer'); }, 1); setTimeout(() => __idealos.exit(7), 20);";
+        "setTimeout(() => { throw new Error('in a timer'); }, 1); setTimeout(() => __moxon.exit(7), 20);";
     assert_eq!(run(&bus, script).await, Exit::Code(7));
 }
 
@@ -150,14 +150,14 @@ async fn load_failures_and_uncaught_errors() {
 async fn html_the_app_made_is_made_a_first_party_tree() {
     let bus = Bus::start("html-string");
     let script = r#"
-        const fail = (n) => __idealos.exit(n);
-        const tree = await __idealos.htmlString("<h1>Note</h1><p>See <a href='doc:1'>this</a>.<script>x()</script>");
+        const fail = (n) => __moxon.exit(n);
+        const tree = await __moxon.htmlString("<h1>Note</h1><p>See <a href='doc:1'>this</a>.<script>x()</script>");
         if (JSON.stringify(tree.links) !== '["doc:1"]') fail(1);
         if (tree.profile !== "FirstParty") fail(2);
         if (JSON.stringify(tree.nodes).includes("x()")) fail(3);
-        try { await __idealos.htmlString("x".repeat(3 * 1024 * 1024)); fail(4); }
+        try { await __moxon.htmlString("x".repeat(3 * 1024 * 1024)); fail(4); }
         catch (e) { if (e.code !== "too_large") fail(5); }
-        __idealos.exit(0);
+        __moxon.exit(0);
     "#;
     assert_eq!(run(&bus, script).await, Exit::Code(0));
 }
@@ -190,14 +190,14 @@ async fn html_pages_are_read_from_blobs_and_made_trees() {
         }
     });
     let script = r#"
-        const fail = (n) => __idealos.exit(n);
-        const tree = await __idealos.htmlPage("aa");
+        const fail = (n) => __moxon.exit(n);
+        const tree = await __moxon.htmlPage("aa");
         if (JSON.stringify(tree.links) !== '["compose.html"]') fail(1);
         const texts = JSON.stringify(tree.nodes);
         if (!texts.includes("Help") || texts.includes("x()")) fail(2);
-        try { await __idealos.htmlPage("bb"); fail(3); }
+        try { await __moxon.htmlPage("bb"); fail(3); }
         catch (e) { if (e.code !== "not_found") fail(4); }
-        __idealos.exit(0);
+        __moxon.exit(0);
     "#;
     assert_eq!(run(&bus, script).await, Exit::Code(0));
 }
@@ -217,21 +217,21 @@ async fn run_sources(bus: &Bus, sources: Value) -> Exit {
 #[tokio::test]
 async fn an_app_runs_from_its_typescript_sources() {
     let bus = Bus::start("sources");
-    let main = r#"import { greet, type Greeting } from "@idealos/sdk";
+    let main = r#"import { greet, type Greeting } from "moxonkit";
 import style from "./style.css";
 import { even } from "./even.ts";
 
 const hi: Greeting = greet("you" as string);
-const fail = (n: number): void => __idealos.exit(n);
+const fail = (n: number): void => __moxon.exit(n);
 if (hi !== "hi you") fail(1);
 if (style !== "a { color: red }") fail(2);
 if (!even(4)) fail(3);
-if (__IDEALOS_ASSETS__["back.png"] !== "ab12") fail(4);
+if (__MOXON_ASSETS__["back.png"] !== "ab12") fail(4);
 const later = await import("./later.ts");
 if (later.default !== 7) fail(5);
 function where(): string { return new Error().stack ?? ""; }
 if (!where().includes("(apps/x/src/main.ts:13:")) { console.log(where()); fail(6); }
-__idealos.exit(0);
+__moxon.exit(0);
 "#;
     let files = json!({
         "apps/x/src/main.ts": main,
@@ -244,7 +244,7 @@ __idealos.exit(0);
     });
     let app = json!({
         "entry": "apps/x/src/main.ts",
-        "imports": {"@idealos/sdk": "sdk/src/index.ts"},
+        "imports": {"moxonkit": "sdk/src/index.ts"},
         "assets": {"back.png": "ab12"},
         "files": files,
     });

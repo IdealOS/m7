@@ -29,7 +29,7 @@ import {
   toolbar,
   type TrackEvent,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 
 import { amount, closedRound, type Look, look, minesLeft, status } from "./board.ts";
 import { keyAction } from "./cursor.ts";

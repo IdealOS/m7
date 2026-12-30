@@ -1,7 +1,7 @@
 // Making a lot of rows without holding up the window: what's wanted is made a
 // piece at a time, in order, with a pause between for presses and drawing.
 
-import { effect, signal, untrack } from "@idealos/sdk";
+import { effect, signal, untrack } from "moxonkit";
 
 /** How long to go on making pieces before a pause, in ms. (Longer ones take about
  * as long in all on a Pi 4, and the window answers less often.) */

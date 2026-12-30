@@ -25,7 +25,7 @@ import {
   type AppAction,
   type MenuItem,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import type { Store } from "./store.ts";
 import { eventTimeText, type DayEvent } from "./events.ts";
 import {

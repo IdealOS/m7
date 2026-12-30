@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-clipboard",
+  "name": "@moxon/app-clipboard",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.clipboard",
     "name": "Clipboard",
     "category": "Utilities",

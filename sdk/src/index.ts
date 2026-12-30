@@ -1,4 +1,4 @@
-// @idealos/sdk: what TypeScript apps use. Apps run in app-host, which provides the
+// moxonkit: what TypeScript apps use. Apps run in app-host, which provides the
 // bus connection; the SDK adds the database (with live queries), signals and UI.
 export * from "./protocol.ts";
 export * from "./bus.ts";

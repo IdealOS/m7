@@ -7,10 +7,10 @@ import { basename, join } from "node:path";
 
 import { assets, codeFile, crateName, gather, helpAssets, importsOf, isRust, keymap, manifest } from "./build-app.ts";
 
-test("the manifest comes from package.json's idealos section", () => {
-  const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
+test("the manifest comes from package.json's moxon section", () => {
+  const m = manifest(JSON.stringify({ version: "1.2.0", moxon: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
   assert.deepEqual(m, { id: "org.idealos.notes", name: "Notes", version: "1.2.0", autostart: true });
-  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).autostart, false);
+  assert.equal(manifest(JSON.stringify({ moxon: { id: "a.b", name: "X" } })).autostart, false);
 });
 
 test("an app with a Cargo.toml and no main.ts is Rust, and its code is WebAssembly", () => {
@@ -34,44 +34,44 @@ test("an app with a Cargo.toml and no main.ts is Rust, and its code is WebAssemb
 });
 
 test("opens passes through, and must be a list of document types", () => {
-  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", opens: ["Document"] } }));
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", opens: ["Document"] } }));
   assert.deepEqual(m.opens, ["Document"]);
-  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).opens, undefined);
+  assert.equal(manifest(JSON.stringify({ moxon: { id: "a.b", name: "X" } })).opens, undefined);
   for (const bad of ["Document", ["9lives"], ["a b"], [7]]) {
-    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", opens: bad } })), /document types/);
+    assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", opens: bad } })), /document types/);
   }
 });
 
 test("permissions pass through, and must be a list of rules", () => {
   const rules = [{ type: "Note", access: ["read", "create"] }, { capability: "network" }];
-  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", permissions: rules } }));
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", permissions: rules } }));
   assert.deepEqual(m.permissions, rules);
-  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).permissions, undefined);
-  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", permissions: ["read:Note"] } })), /list of rules/);
+  assert.equal(manifest(JSON.stringify({ moxon: { id: "a.b", name: "X" } })).permissions, undefined);
+  assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", permissions: ["read:Note"] } })), /list of rules/);
 });
 
 test("category passes through, and must be a short name", () => {
-  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", category: "Games" } }));
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", category: "Games" } }));
   assert.equal(m.category, "Games");
-  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).category, undefined);
+  assert.equal(manifest(JSON.stringify({ moxon: { id: "a.b", name: "X" } })).category, undefined);
   for (const bad of ["", "  ", 7, ["Games"], "x".repeat(33)]) {
-    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", category: bad } })), /submenu/);
+    assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", category: bad } })), /submenu/);
   }
 });
 
 test("widgets pass through, each with an id and a name, ids different", () => {
   const widgets = [{ id: "digital-clock", name: "Digital Clock", extra: 1 }];
-  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", widgets } }));
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", widgets } }));
   assert.deepEqual(m.widgets, [{ id: "digital-clock", name: "Digital Clock" }]);
   for (const bad of ["clock", [{ id: "Clock", name: "C" }], [{ id: "c" }], [{ id: "c", name: "C" }, { id: "c", name: "D" }]]) {
-    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", widgets: bad } })), /desktop widgets/);
+    assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", widgets: bad } })), /desktop widgets/);
   }
 });
 
 test("bad manifests are refused", () => {
-  assert.throws(() => manifest("{}"), /idealos/);
-  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "notes", name: "N" } })), /reverse-DNS/);
-  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b c", name: "N" } })), /reverse-DNS/);
+  assert.throws(() => manifest("{}"), /moxon/);
+  assert.throws(() => manifest(JSON.stringify({ moxon: { id: "notes", name: "N" } })), /reverse-DNS/);
+  assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b c", name: "N" } })), /reverse-DNS/);
 });
 
 test("an app's sources are its entry and every file it imports, named from the folder they share", () => {
@@ -81,7 +81,7 @@ test("an app's sources are its entry and every file it imports, named from the f
     mkdirSync(join(repo, "sdk", "src"), { recursive: true });
     mkdirSync(join(repo, "shaders"));
     const write = (path: string, text: string) => writeFileSync(join(repo, path), text);
-    write("apps/x/src/main.ts", 'import { label } from "@idealos/sdk";\nimport { type V, view } from "./view.ts";\nimport style from "./style.css";\n');
+    write("apps/x/src/main.ts", 'import { label } from "moxonkit";\nimport { type V, view } from "./view.ts";\nimport style from "./style.css";\n');
     write("apps/x/src/view.ts", 'import type { Only } from "./types.ts";\nimport code from "../../../shaders/wave.wgsl";\nexport type V = Only;\nexport const view = code;\n');
     write("apps/x/src/types.ts", "export type Only = number;\n");
     write("apps/x/src/style.css", "a {}");
@@ -91,7 +91,7 @@ test("an app's sources are its entry and every file it imports, named from the f
     write("apps/x/src/unused.ts", "");
     const s = gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts"), { "back.png": "ab" });
     assert.equal(s.entry, "apps/x/src/main.ts");
-    assert.deepEqual(s.imports, { "@idealos/sdk": "sdk/src/index.ts" });
+    assert.deepEqual(s.imports, { "moxonkit": "sdk/src/index.ts" });
     assert.deepEqual(s.assets, { "back.png": "ab" });
     assert.deepEqual(Object.keys(s.files), [
       "apps/x/src/main.ts",
@@ -114,7 +114,7 @@ test("an app's sources are its entry and every file it imports, named from the f
     const away = join(repo, "..", `${basename(repo)}-away`, "hello");
     mkdirSync(join(away, "src"), { recursive: true });
     try {
-      writeFileSync(join(away, "src", "main.ts"), 'import { label } from "@idealos/sdk";\nimport "./view.ts";\n');
+      writeFileSync(join(away, "src", "main.ts"), 'import { label } from "moxonkit";\nimport "./view.ts";\n');
       writeFileSync(join(away, "src", "view.ts"), "");
       const t = gather(join(away, "src/main.ts"), join(repo, "sdk/src/index.ts"));
       assert.equal(t.entry, "apps/hello/src/main.ts");
@@ -125,7 +125,7 @@ test("an app's sources are its entry and every file it imports, named from the f
       rmSync(join(away, ".."), { recursive: true, force: true });
     }
     write("apps/x/src/main.ts", 'import pad from "left-pad";\n');
-    assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /only relative paths and @idealos\/sdk/);
+    assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /only relative paths and moxonkit/);
     write("apps/x/src/main.ts", 'import { v } from "./view";\n');
     assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /can't import a file like this/);
   } finally {
@@ -198,12 +198,12 @@ test("an app's keymap is chords and actions, a key alone only for the app's own"
 });
 
 test("schemes pass through, and may be only https and http", () => {
-  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: ["https", "http"] } }));
+  const m = manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["https", "http"] } }));
   assert.deepEqual(m.schemes, ["https", "http"]);
   for (const bad of ["https", ["mailto"], ["javascript"], [1]]) {
-    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
+    assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
   }  // settings: is Settings' alone.
-  const settings = manifest(JSON.stringify({ idealos: { id: "org.idealos.settings", name: "Settings", schemes: ["settings"] } }));
+  const settings = manifest(JSON.stringify({ moxon: { id: "org.idealos.settings", name: "Settings", schemes: ["settings"] } }));
   assert.deepEqual(settings.schemes, ["settings"]);
-  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: ["settings"] } })), /URL schemes/);
+  assert.throws(() => manifest(JSON.stringify({ moxon: { id: "a.b", name: "X", schemes: ["settings"] } })), /URL schemes/);
 });

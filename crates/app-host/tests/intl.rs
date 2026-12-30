@@ -69,7 +69,7 @@ async fn report(name: &str, source: &str) -> Value {
 #[tokio::test]
 async fn formatters_match_the_expected_output() {
     let source = format!(
-        "{CASES}\n__idealos.request('svc', 'report', intlCases()).then(() => __idealos.exit(0), (e) => {{ console.error(String(e)); __idealos.exit(1); }});"
+        "{CASES}\n__moxon.request('svc', 'report', intlCases()).then(() => __moxon.exit(0), (e) => {{ console.error(String(e)); __moxon.exit(1); }});"
     );
     let got = report("cases", &source).await;
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/intl/expected.json");
@@ -100,13 +100,13 @@ async fn intl_is_built_on_first_touch() {
         // Assigning Intl replaces it (some apps polyfill).
         const before2 = typeof before.get;
         globalThis.Intl = { mine: true };
-        __idealos.request("svc", "report", {
+        __moxon.request("svc", "report", {
             before: before2,
             hadValue: "value" in before,
             after: typeof after.value,
             formatted,
             replaced: Intl.mine === true,
-        }).then(() => __idealos.exit(0));
+        }).then(() => __moxon.exit(0));
     "#;
     let got = report("lazy", source).await;
     assert_eq!(

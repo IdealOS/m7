@@ -1,6 +1,6 @@
 // The sidebar: the smart lists that are of one type, and every type.
 
-import { button, hstack, icon, label, smartLists, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, hstack, icon, label, smartLists, virtualList, vstack, type UiNode } from "moxonkit";
 import type { Model } from "./model.ts";
 
 const ROW = 24;

@@ -5,14 +5,14 @@
 // QuickJS imports it (crates/app-host/src/modules.rs). Building only gathers the
 // files: dist/sources.json holds src/main.ts and every file it imports, in turn,
 // as written (the app's own, the SDK's, a shader from the compositor), each named
-// by its path from the repository (`apps/x/src/main.ts`, `sdk/src/ui.ts`), with an import map saying `@idealos/sdk` is
-// `sdk/src/index.ts`. dist/manifest.json is the `idealos` section of the app's
+// by its path from the repository (`apps/x/src/main.ts`, `sdk/src/ui.ts`), with an import map saying `moxonkit` is
+// `sdk/src/index.ts`. dist/manifest.json is the `moxon` section of the app's
 // package.json plus its version. That pair is what `osctl app install` and
 // `app-host --install` take.
 //
 // Imports resolve as app-host resolves them: a relative specifier names a file
 // exactly, extension and all (`./view.ts`), and the only bare one is
-// `@idealos/sdk`.
+// `moxonkit`.
 //
 // An app written in Rust has a Cargo.toml and no src/main.ts: it's compiled to
 // WebAssembly with cargo (against sdk/wit/app.wit), and dist/app.wasm takes the
@@ -64,10 +64,10 @@ export interface Manifest {
 
 /** The manifest from a package.json's text, checked. */
 export function manifest(packageJson: string): Manifest {
-  const pkg = JSON.parse(packageJson) as { version?: string; idealos?: Partial<Manifest> };
-  const app = pkg.idealos;
+  const pkg = JSON.parse(packageJson) as { version?: string; moxon?: Partial<Manifest> };
+  const app = pkg.moxon;
   if (!app || typeof app.id !== "string" || typeof app.name !== "string") {
-    throw new Error('package.json needs "idealos": {"id": "org.example.app", "name": "App"}');
+    throw new Error('package.json needs "moxon": {"id": "org.example.app", "name": "App"}');
   }
   const segments = app.id.split(".");
   if (segments.length < 2 || !segments.every((s) => /^[A-Za-z0-9-]+$/.test(s))) {
@@ -161,7 +161,7 @@ export function helpAssets(dir: string): { name: string; path: string; hash: str
 }
 
 /** The bare specifier apps import the SDK by, and app-host's import map's only one. */
-export const SDK = "@idealos/sdk";
+export const SDK = "moxonkit";
 
 /** What `dist/sources.json` holds (crates/app-host/src/modules.rs reads it). */
 export interface Sources {
@@ -190,7 +190,7 @@ const IMPORTABLE = /\.(ts|mts|js|mjs|css|wgsl|json)$/;
  * (the repository). An app kept somewhere else, as ones made with the packed SDK
  * are, has its own files named as if it were in apps/, so where it's kept on this
  * computer isn't in what's installed. `sdk` is the SDK's entry module, which
- * `@idealos/sdk` names.
+ * `moxonkit` names.
  */
 export function gather(entry: string, sdk: string, assetHashes: Record<string, string> = {}): Sources {
   const root = resolve(dirname(sdk), "..", "..");

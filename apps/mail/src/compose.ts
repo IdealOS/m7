@@ -22,7 +22,7 @@ import {
   type AppWindow,
   type PasteEvent,
   type UiNode,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { edited, pastedFiles, sizeText, type Draft } from "./mail.ts";
 
 export interface ComposeProps {

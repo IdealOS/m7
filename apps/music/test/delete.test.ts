@@ -7,17 +7,17 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-import type { Doc, UiNode } from "@idealos/sdk";
+import type { Doc, UiNode } from "moxonkit";
 import type { Collection } from "../src/collection.ts";
 import { albumsOf, tracksOf, type Album, type Track } from "../src/library.ts";
 import { entriesOf, linksTo, type Playlist } from "../src/playlists.ts";
 
-// The app's bundler resolves `@idealos/sdk` to the SDK's source; so does this.
+// The app's bundler resolves `moxonkit` to the SDK's source; so does this.
 const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
 registerHooks({
-  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+  resolve: (specifier, context, next) => next(specifier === "moxonkit" ? sdkUrl : specifier, context),
 });
-const { db, openWindow } = await import("@idealos/sdk");
+const { db, openWindow } = await import("moxonkit");
 // Loaded by URL so the tests' type check (with Node's types) leaves these out:
 // they're typed for the app's runtime (its timers, say).
 const load = (file: string) => import(new URL(`../src/${file}`, import.meta.url).href);
@@ -32,7 +32,7 @@ const ERASE = "Delete permanently…";
 type Op = { op: string; id?: number; type?: string; parent?: number; child?: number; props?: Record<string, unknown> };
 type Watch = { type: string; part: (p: unknown) => void };
 
-/** Stands in for app-host's `__idealos`: a window, a small database that
+/** Stands in for app-host's `__moxon`: a window, a small database that
  * deletes, undoes and tells its watchers, and audiod's queue. */
 class FakeHost {
   ops: Op[] = [];
@@ -135,7 +135,7 @@ async function show(
   { docs = LIBRARY, queue = [] as string[], rows = 5 } = {},
 ): Promise<App> {
   const host = new FakeHost(docs, queue);
-  (globalThis as { __idealos?: unknown }).__idealos = host;
+  (globalThis as { __moxon?: unknown }).__moxon = host;
   let app: Omit<App, "host"> | undefined;
   const opened = openWindow({ title: "Music" }, () => {
     const live = db.live({ type: "Track" });

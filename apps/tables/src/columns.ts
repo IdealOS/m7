@@ -1,7 +1,7 @@
 // What a table shows: the fields a type has, the columns chosen from them and
 // computed by formulas, and each cell's text. Apart from the UI, so it's tested.
 
-import type { Doc, Sort } from "@idealos/sdk";
+import type { Doc, Sort } from "moxonkit";
 import { compareValues, FormulaError, parseFormula, textOf, type Formula, type Value } from "./formula.ts";
 
 /** What a field holds, which is how its cells look and are edited. `other` is

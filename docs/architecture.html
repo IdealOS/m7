@@ -339,11 +339,11 @@ const N = [
   // ----- Runtime -----
   { id: "app-host", name: "app-host", sub: "crates/app-host", layer: "runtime", status: "built", ms: ["M4"],
     summary: "One process per app: QuickJS (rquickjs) runs the app's bundle as an ES module, with the bus as its only way out.",
-    points: ["A prelude provides console, timers and __idealos: requests, streamed requests and cancels", "One thread; JavaScript and Rust exchange only ids and JSON", "Ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on", "app-host --install puts the bundled apps in the database at boot"],
+    points: ["A prelude provides console, timers and __moxon: requests, streamed requests and cancels", "One thread; JavaScript and Rust exchange only ids and JSON", "Ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on", "app-host --install puts the bundled apps in the database at boot"],
     facts: [["Heap limit", "256 MB"], ["Measured", "8 apps on a Pi 3B+: each ready in ~180 ms, 44 MiB together"]],
     gaps: ["App bundles aren't signed"],
     rel: ["busd", "session", "sdk", "dbd", "compositor"] },
-  { id: "sdk", name: "@idealos/sdk", sub: "sdk/", layer: "runtime", status: "built", ms: ["M4", "M5", "M7"],
+  { id: "sdk", name: "moxonkit", sub: "sdk/", layer: "runtime", status: "built", ms: ["M4", "M5", "M7"],
     summary: "What apps are written against: the bus, the database and live queries, SolidJS-style signals, windows and every widget.",
     points: ["db: query, get, put, update, remove, search, and live (a signal that follows watch)", "signal, effect, memo, batch, root; UI is built once and only changed values are sent", "Ops go out as one commit per microtask", "permissions.request, clipboard, terminal() and pty.open(), surface() and web.open(), graph()", "Types generated from the Rust protocol (make protocol)"],
     rel: ["app-host", "protocol"] },

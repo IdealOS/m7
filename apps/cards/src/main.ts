@@ -31,7 +31,7 @@ import {
   toolbar,
   untrack,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 
 import { BACK_FILE, faceFile } from "./cards.ts";
 import { keyAction } from "./cursor.ts";

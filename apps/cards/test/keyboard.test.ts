@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { KeyEvent } from "@idealos/sdk";
+import type { KeyEvent } from "moxonkit";
 
 import { clamp, type Direction, home, keyAction, move } from "../src/cursor.ts";
 import type { State } from "../src/game.ts";

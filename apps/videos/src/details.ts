@@ -2,7 +2,7 @@
 // while it plays, how it gets here. videod says for a video on this device, the
 // jellyfin service for one on the server; asked only while they're shown.
 
-import { button, each, effect, hstack, label, request, scroll, signal, video, vstack, type UiNode, type VideoInfo } from "@idealos/sdk";
+import { button, each, effect, hstack, label, request, scroll, signal, video, vstack, type UiNode, type VideoInfo } from "moxonkit";
 import { factsOf, type Fact } from "./facts.ts";
 import { SERVICE } from "./jellyfin.ts";
 

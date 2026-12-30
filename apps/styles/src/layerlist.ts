@@ -1,7 +1,7 @@
 // A list of layers, the first on top: drag one to another place, hide it, take
 // it out, or choose it to change it in the editor under the list. "+" adds one.
 
-import { button, each, hstack, icon, label, menu, signal, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, icon, label, menu, signal, virtualList, vstack, type UiNode } from "moxonkit";
 import { type Item, moved, replaced, roomFor } from "./layers.ts";
 
 export interface LayerListProps<T> {

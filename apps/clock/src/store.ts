@@ -4,7 +4,7 @@
 // them are brought into line (`sync`), so they go off with the app closed;
 // when one comes due, `onWake` rings it.
 
-import { db, effect, signal, sound, untrack, wakeups, type Doc, type Wakeup } from "@idealos/sdk";
+import { db, effect, signal, sound, untrack, wakeups, type Doc, type Wakeup } from "moxonkit";
 import {
   ALARM,
   type Alarm,

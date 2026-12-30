@@ -3,7 +3,7 @@
 // blips, and the Sound documents designs are saved as. No UI here, so it's
 // tested on its own.
 
-import type { SynthFilterType, SynthMelody, SynthNode, SynthNote, SynthSound, SynthWave } from "@idealos/sdk";
+import type { SynthFilterType, SynthMelody, SynthNode, SynthNote, SynthSound, SynthWave } from "moxonkit";
 
 export const WAVES: SynthWave[] = ["sine", "square", "sawtooth", "triangle"];
 /** The filters the lab offers: none, or one of the Web Audio API's. */

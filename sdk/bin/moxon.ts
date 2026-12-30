@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // The SDK's command line: make, build, check and install an app.
 //
-//   node sdk/bin/idealos.ts create DIR [--template window|list] [--id ID] [--name NAME]
-//   node sdk/bin/idealos.ts build [DIR]
-//   node sdk/bin/idealos.ts check [DIR]
-//   node sdk/bin/idealos.ts install [DIR] [--socket PATH] [--watch]
-//   node sdk/bin/idealos.ts install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
+//   node sdk/bin/moxon.ts create DIR [--template window|list] [--id ID] [--name NAME]
+//   node sdk/bin/moxon.ts build [DIR]
+//   node sdk/bin/moxon.ts check [DIR]
+//   node sdk/bin/moxon.ts install [DIR] [--socket PATH] [--watch]
+//   node sdk/bin/moxon.ts install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
 //
 // It works the same in the Moxon repository and in the SDK download, which keeps
 // the repository's layout (sdk/ and tools/build-app.ts side by side). See
@@ -23,7 +23,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const SDK = join(ROOT, "sdk");
 const TEMPLATES = join(SDK, "templates");
 
-const USAGE = `usage: idealos COMMAND [...]
+const USAGE = `usage: moxon COMMAND [...]
 
   create DIR [--template window|list] [--id ID] [--name NAME]
                      make a new app in DIR from a template (window by default)
@@ -35,7 +35,7 @@ const USAGE = `usage: idealos COMMAND [...]
   install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
                      build, copy it to a device over ssh and install it there
 
-DIR is the current folder if left out. osctl is found as $IDEALOS_OSCTL, or on PATH.`;
+DIR is the current folder if left out. osctl is found as $MOXON_OSCTL, or on PATH.`;
 
 /** Positional arguments and --flags (a flag takes the next word unless it's boolean). */
 export function parseArgs(args: string[], booleans: string[] = []): { rest: string[]; flags: Record<string, string> } {
@@ -96,7 +96,7 @@ export function tsconfig(dir: string, sdk: string = SDK): string {
     JSON.stringify(
       {
         extends: rel(join(sdk, "tsconfig.json")),
-        compilerOptions: { paths: { "@idealos/sdk": [rel(join(sdk, "src", "index.ts"))] } },
+        compilerOptions: { paths: { "moxonkit": [rel(join(sdk, "src", "index.ts"))] } },
         include: ["src", rel(join(sdk, "app-env.d.ts"))],
       },
       null,
@@ -115,7 +115,7 @@ export function testTsconfig(testDir: string, sdk: string = SDK): string {
 
 function create(args: string[]) {
   const { rest, flags } = parseArgs(args);
-  if (rest.length !== 1) throw new Error("usage: idealos create DIR [--template window|list] [--id ID] [--name NAME]");
+  if (rest.length !== 1) throw new Error("usage: moxon create DIR [--template window|list] [--id ID] [--name NAME]");
   const dir = resolve(rest[0]);
   const template = flags.template ?? "window";
   const from = join(TEMPLATES, template);
@@ -125,9 +125,9 @@ function create(args: string[]) {
   copyTemplate(from, dir, { ID: n.id, NAME: n.name, PKG: n.pkg, TYPE: n.type });
   writeFileSync(join(dir, "tsconfig.json"), tsconfig(dir));
   if (existsSync(join(dir, "test"))) writeFileSync(join(dir, "test", "tsconfig.json"), testTsconfig(join(dir, "test")));
-  // In the download, the idealos script at its top; in the repository, node and the script.
-  const script = join(ROOT, "idealos");
-  const cli = existsSync(script) ? pathFrom(process.cwd(), script) : `node ${pathFrom(process.cwd(), join(SDK, "bin", "idealos.ts"))}`;
+  // In the download, the moxon script at its top; in the repository, node and the script.
+  const script = join(ROOT, "moxon");
+  const cli = existsSync(script) ? pathFrom(process.cwd(), script) : `node ${pathFrom(process.cwd(), join(SDK, "bin", "moxon.ts"))}`;
   console.log(`made ${n.name} (${n.id}) in ${rest[0]} from the ${template} template.
 Next:
   ${cli} check ${rest[0]}
@@ -159,7 +159,7 @@ function check(dir: string) {
   const tests = existsSync(join(dir, "test")) ? readdirSync(join(dir, "test")).filter((f) => f.endsWith(".test.ts")) : [];
   const tsc = `types="$(dirname "$(dirname "$(command -v tsc)")")/@types"; tsc -p . ${tests.length > 0 ? '&& tsc -p test --typeRoots "$types"' : ""}`;
   run("npx", ["--yes", "-p", "typescript@5.9", "-p", "@types/node@26", "sh", "-c", tsc], dir);
-  // resolve-sdk.ts lets the tests import @idealos/sdk from this SDK.
+  // resolve-sdk.ts lets the tests import moxonkit from this SDK.
   const hooks = pathToFileURL(join(SDK, "bin", "resolve-sdk.ts")).href;
   if (tests.length > 0) run(process.execPath, ["--import", hooks, "--test", ...tests.map((t) => join("test", t))], dir);
   else console.log("type-checked; no tests in test/");
@@ -172,7 +172,7 @@ function run(cmd: string, args: string[], cwd: string) {
 }
 
 function osctl(): string {
-  return process.env.IDEALOS_OSCTL ?? "osctl";
+  return process.env.MOXON_OSCTL ?? "osctl";
 }
 
 /** The newest change to the files a build reads. */
@@ -231,7 +231,7 @@ function installOnDevice(dir: string, flags: Record<string, string>) {
   const m = buildApp(dir);
   // The sources and assets go to a scratch folder on the device, which osctl
   // stores in the database as it installs; then the folder goes.
-  const remote = `/tmp/idealos-install-${m.id}`;
+  const remote = `/tmp/moxon-install-${m.id}`;
   const tar = execFileSync("tar", ["-C", join(dir, "dist"), "--exclude", "app.js.map", "-cf", "-", "."]);
   // The scratch folder goes whether or not the install worked.
   const script = `rm -rf ${remote} && mkdir -p ${remote} && tar -C ${remote} -xf - && osctl app install ${remote}; s=$?; rm -rf ${remote}; exit $s`;
@@ -258,16 +258,16 @@ function main(argv: string[]) {
       console.log(USAGE);
       return;
     default:
-      console.error(`idealos: no command "${cmd}"\n\n${USAGE}`);
+      console.error(`moxon: no command "${cmd}"\n\n${USAGE}`);
       process.exit(2);
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("/idealos.ts")) {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("/moxon.ts")) {
   try {
     main(process.argv.slice(2));
   } catch (e) {
-    console.error(`idealos: ${e instanceof Error ? e.message : e}`);
+    console.error(`moxon: ${e instanceof Error ? e.message : e}`);
     process.exit(1);
   }
 }

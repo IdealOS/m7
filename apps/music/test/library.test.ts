@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { AudioStatus, Doc } from "@idealos/sdk";
+import type { AudioStatus, Doc } from "moxonkit";
 import { clock, positionAt, totals } from "../src/clock.ts";
 import {
   albumKey,

@@ -16,7 +16,7 @@ import {
   type SavedLoginsResult,
   type UiNode,
   type UsbDrive,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 import { toChromeCsv } from "./exports.ts";
 import { exportName } from "./importing.ts";

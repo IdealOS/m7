@@ -1,7 +1,7 @@
 // What Activity Monitor shows, worked out from sysmond's samples: the histories
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
-import type { Activity, Battery, Database, Disk, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
+import type { Activity, Battery, Database, Disk, FrameStats, Gpu, Process, Progress, Sample, Volume } from "moxonkit";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, daysFrom, timeText } from "../../../sdk/src/date.ts";

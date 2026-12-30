@@ -4,7 +4,7 @@
 // apps/calendar/src/calendar.ts, which edits them), each on the days it's on
 // in the device's time zone.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import type { Day } from "./todo.ts";
 
 export const EVENT = "Event";

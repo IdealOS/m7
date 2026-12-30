@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-inspector",
+  "name": "@moxon/app-inspector",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.inspector",
     "name": "Inspector",
     "category": "Developer",

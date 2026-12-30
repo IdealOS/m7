@@ -1,9 +1,9 @@
 {
-  "name": "@idealos/app-tables",
+  "name": "@moxon/app-tables",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "idealos": {
+  "moxon": {
     "id": "org.idealos.tables",
     "name": "Tables",
     "category": "Utilities",

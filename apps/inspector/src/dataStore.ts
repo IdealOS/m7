@@ -13,7 +13,7 @@ import {
   type RequestError,
   type TypesResult,
   type WatchEvent,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { grantsLine, MAX_DOCS, typeRows } from "./data.ts";
 
 export interface DataStore {

@@ -1,6 +1,6 @@
 // Settings > Display: Night Shift's schedule and how warm it is.
 
-import { effect, hstack, label, onCleanup, select, signal, slider, type UiNode, untrack, vstack } from "@idealos/sdk";
+import { effect, hstack, label, onCleanup, select, signal, slider, type UiNode, untrack, vstack } from "moxonkit";
 import {
   COOLEST,
   type Night,

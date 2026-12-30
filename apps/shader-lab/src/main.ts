@@ -40,7 +40,7 @@ import {
   toggle,
   virtualList,
   vstack,
-} from "@idealos/sdk";
+} from "moxonkit";
 import {
   CATEGORIES,
   formatValue,

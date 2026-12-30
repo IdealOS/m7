@@ -10,7 +10,7 @@ import style from "./style.css";
 import {
   agoText, button, colorPicker, db, dialog, each, effect, hstack, installedPalettes, label, listStatus, memo, onCleanup, opens, openWindow, signal, split, virtualList, vstack, windowsKept,
   type AppAction, type AppWindow, type Doc,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { type Editor, editor, titleField } from "./editor.ts";
 import { DRAWING, titleOf } from "./shapes.ts";
 

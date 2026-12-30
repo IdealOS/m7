@@ -42,8 +42,7 @@ fn scratch_repo(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("apps/notes")).unwrap();
     std::fs::create_dir_all(dir.join("tools")).unwrap();
-    std::fs::write(dir.join("apps/notes/package.json"), r#"{"idealos": {"id": "org.idealos.notes"}}"#)
-        .unwrap();
+    std::fs::write(dir.join("apps/notes/package.json"), r#"{"moxon": {"id": "org.idealos.notes"}}"#).unwrap();
     std::fs::write(
         dir.join("tools/ui-save.ts"),
         r#"import { readFileSync } from "node:fs";

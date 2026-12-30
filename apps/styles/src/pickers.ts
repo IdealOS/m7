@@ -2,7 +2,7 @@
 // theme's colours, the fonts installed, and the icons. One of each serves every row. What's
 // chosen applies as it's chosen, and Cancel puts back what the sheet said.
 
-import { button, colorPicker, dialog, hstack, installedPalettes, label, memo, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import { button, colorPicker, dialog, hstack, installedPalettes, label, memo, signal, textField, virtualList, vstack, type UiNode } from "moxonkit";
 import { isSize, shownColor, withAlpha } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import { iconsFor } from "./icons.ts";

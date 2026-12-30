@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Sample } from "@idealos/sdk";
+import type { Sample } from "moxonkit";
 import {
   FRAME_BUDGET_MS,
   activityProgress,

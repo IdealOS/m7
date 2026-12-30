@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { KeyEvent } from "@idealos/sdk";
+import type { KeyEvent } from "moxonkit";
 
 import { isFree } from "../src/board.ts";
 import { keyAction } from "../src/cursor.ts";

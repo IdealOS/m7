@@ -1,5 +1,5 @@
 // icon: A Lucide icon (lucide.dev), by name, drawn like a character of text.
-import { hstack, icon } from "@idealos/sdk";
+import { hstack, icon } from "moxonkit";
 
 export default () =>
   hstack({ padding: 16, gap: 16, align: "center" },

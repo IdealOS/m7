@@ -6,31 +6,31 @@ apps on a Mac.
 
 ## 1. Unpack the SDK
 
-Download the latest `idealos-sdk-VERSION.tar.gz` from the [SDK
+Download the latest `moxonkit-VERSION.tar.gz` from the [SDK
 releases](https://github.com/moxonhq/moxon-os/releases?q=sdk-v) (releases tagged
 `sdk-v`), then:
 
 ```sh
-tar -xzf idealos-sdk-0.1.1.tar.gz
-cd idealos-sdk-0.1.1
-./idealos help
+tar -xzf moxonkit-0.1.1.tar.gz
+cd moxonkit-0.1.1
+./moxon help
 ```
 
 Check you have Node.js 22.18 or later with `node --version`. Put the
-`idealos` script on your `PATH` if you like (`ln -s "$PWD/idealos"
-/usr/local/bin/idealos`); the rest of this guide writes it as `idealos`.
+`moxon` script on your `PATH` if you like (`ln -s "$PWD/moxon"
+/usr/local/bin/moxon`); the rest of this guide writes it as `moxon`.
 
 ## 2. Make an app
 
 ```sh
-idealos create ~/code/hello
+moxon create ~/code/hello
 ```
 
 That makes a folder from the `window` template:
 
 ```
 hello/
-  package.json       the app's name, version and manifest (the "idealos" section)
+  package.json       the app's name, version and manifest (the "moxon" section)
   tsconfig.json      points TypeScript at the SDK
   src/main.ts        the app
   src/style.css      its style sheet
@@ -48,17 +48,17 @@ move it.
 ## 3. Check it
 
 ```sh
-idealos check ~/code/hello
+moxon check ~/code/hello
 ```
 
 This type-checks the app (strictly) and runs its tests in `test/`, if it has
 any. Your editor will type-check too: open the folder in VS Code and
-`@idealos/sdk` autocompletes, with each function's documentation.
+`moxonkit` autocompletes, with each function's documentation.
 
 ## 4. Build it
 
 ```sh
-idealos build ~/code/hello
+moxon build ~/code/hello
 ```
 
 `dist/` now holds `sources.json` (your source files and the SDK's, as written),
@@ -75,7 +75,7 @@ If you have a Raspberry Pi (or a QEMU VM) running a developer image you can
 ssh into as root:
 
 ```sh
-idealos install ~/code/hello --device 192.168.1.50
+moxon install ~/code/hello --device 192.168.1.50
 ```
 
 It builds the app, copies `dist/` over ssh, installs it and launches it: the
@@ -102,8 +102,8 @@ Leave that running. In another terminal, install your app on that desktop, and
 keep reinstalling it as you save:
 
 ```sh
-export IDEALOS_OSCTL=~/code/moxon-os/target/debug/osctl
-idealos install ~/code/hello --socket ~/code/moxon-os/target/hosted/bus.sock --watch
+export MOXON_OSCTL=~/code/moxon-os/target/debug/osctl
+moxon install ~/code/hello --socket ~/code/moxon-os/target/hosted/bus.sock --watch
 ```
 
 The window opens on the hosted desktop. Edit `src/main.ts` and save: the app is
@@ -128,7 +128,7 @@ says how much disk and memory the build needs, and what doesn't work there.
 ## 6. Change something
 
 Open `src/main.ts`, change the button's label, and save. With `--watch` the app
-restarts by itself; on a device, run `idealos install` again.
+restarts by itself; on a device, run `moxon install` again.
 
 Things to try next:
 
@@ -141,11 +141,11 @@ Things to try next:
 
 ## If it doesn't work
 
-- **`idealos: no command`** or a syntax error from Node: Node is older than
+- **`moxon: no command`** or a syntax error from Node: Node is older than
   22.18. `node --version` says.
 - **`npx` can't fetch TypeScript**: the first check needs the network; after
   that it comes from npx's cache.
-- **`osctl: not found`**: set `IDEALOS_OSCTL` to the `osctl` your desktop was
+- **`osctl: not found`**: set `MOXON_OSCTL` to the `osctl` your desktop was
   built with, as above.
 - **`no_such_service`** or a connection error from `osctl`: the desktop isn't
   running, or `--socket` names another one.

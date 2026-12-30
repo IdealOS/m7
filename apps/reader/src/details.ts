@@ -3,7 +3,7 @@
 // typing goes straight to the database; tags are typed as a list separated by
 // commas and saved after a pause, as the Tasks app does.
 
-import { button, db, label, onCleanup, scroll, signal, textArea, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, db, label, onCleanup, scroll, signal, textArea, textField, vstack, type UiNode } from "moxonkit";
 import { fileFacts, tagsOf, tagsTyped } from "./facts.ts";
 import { summarizeDocument, summaryFailure } from "./summarize.ts";
 

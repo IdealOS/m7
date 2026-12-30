@@ -4,7 +4,7 @@
 // the whole tree showed before, and stay as the user leaves them while the
 // tree is fetched again; a node picked on screen has the nodes around it opened.
 
-import { effect, hstack, icon, label, treeModel, treeTable, untrack, vstack, type UiNode } from "@idealos/sdk";
+import { effect, hstack, icon, label, treeModel, treeTable, untrack, vstack, type UiNode } from "moxonkit";
 import type { Item } from "./model.ts";
 import type { Store } from "./store.ts";
 

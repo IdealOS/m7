@@ -5,7 +5,7 @@
 // prop shows the icon it names, with a button to choose one from all of them,
 // and a changed prop has a button to put back the app's own value, shown under it.
 
-import { button, checkbox, each, hstack, icon, label, scroll, select, textField, vstack, type UiNode } from "@idealos/sdk";
+import { button, checkbox, each, hstack, icon, label, scroll, select, textField, vstack, type UiNode } from "moxonkit";
 import { choiceOf, describe, editable, editorFor, formatValue, NO_CHOICE, stepped } from "./model.ts";
 import type { Store } from "./store.ts";
 

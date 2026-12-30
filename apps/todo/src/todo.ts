@@ -19,7 +19,7 @@
 // keeps one order, `order`: moving a to-do puts it between its new neighbours,
 // which changes one document.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc } from "moxonkit";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateFormat, relativeDayText } from "../../../sdk/src/date.ts";
 import { EVENT_DAYS, type DayEvent } from "./events.ts";

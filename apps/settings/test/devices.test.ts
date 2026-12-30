@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { KeymapDescription } from "@idealos/sdk";
+import type { KeymapDescription } from "moxonkit";
 import { buttonsOf, choices, deviceFrom, layersOf, listed, matching, stepsOf, stepsText, withButton, withoutLayer, type Pad } from "../src/devices.ts";
 
 const pad: Pad = {

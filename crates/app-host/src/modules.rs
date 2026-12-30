@@ -3,7 +3,7 @@
 //!
 //! An app is a set of files named by their path from a root (`apps/music/src/main.ts`,
 //! `sdk/src/ui.ts`), an entry module among them, and an import map for the bare
-//! specifiers (`@idealos/sdk` is `sdk/src/index.ts`). The files come either packed
+//! specifiers (`moxonkit` is `sdk/src/index.ts`). The files come either packed
 //! ([`Sources`], `dist/sources.json`, what `tools/build-app.ts` writes and
 //! installing stores) or straight from a folder on disk (`app-host --source DIR`,
 //! for development).
@@ -32,7 +32,7 @@ use rquickjs::{Ctx, Module, module::Declared};
 use serde::{Deserialize, Serialize};
 
 /// The bare specifier apps import the SDK by.
-pub const SDK: &str = "@idealos/sdk";
+pub const SDK: &str = "moxonkit";
 /// Where the SDK's entry module is, from the root.
 pub const SDK_ENTRY: &str = "sdk/src/index.ts";
 
@@ -48,7 +48,7 @@ pub struct Sources {
     #[serde(default)]
     pub imports: BTreeMap<String, String>,
     /// The app's assets by name, with their blob hashes: what the SDK's
-    /// `asset(name)` looks up, as `__IDEALOS_ASSETS__`.
+    /// `asset(name)` looks up, as `__MOXON_ASSETS__`.
     #[serde(default)]
     pub assets: BTreeMap<String, String>,
     /// The version of the bus protocols ([`protocol::VERSION`]) of the SDK the app
@@ -369,7 +369,7 @@ mod tests {
         assert_eq!(app.resolve(base, "./view.ts").unwrap(), "apps/x/src/view.ts");
         assert_eq!(app.resolve(base, "./style.css").unwrap(), "apps/x/src/style.css");
         assert_eq!(app.resolve(base, "../../../sdk/src/count.ts").unwrap(), "sdk/src/count.ts");
-        assert_eq!(app.resolve(base, "@idealos/sdk").unwrap(), "sdk/src/index.ts");
+        assert_eq!(app.resolve(base, "moxonkit").unwrap(), "sdk/src/index.ts");
         assert_eq!(app.resolve("sdk/src/index.ts", "./count.ts").unwrap(), "sdk/src/count.ts");
         assert!(app.resolve(base, "./view").is_err(), "no extension guessing");
         assert!(app.resolve(base, "./missing.ts").is_err());
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn packed_sources_must_hold_their_entry_and_plain_paths() {
-        let ok = r#"{"entry": "a/main.ts", "imports": {"@idealos/sdk": "sdk/src/index.ts"},
+        let ok = r#"{"entry": "a/main.ts", "imports": {"moxonkit": "sdk/src/index.ts"},
             "files": {"a/main.ts": "", "sdk/src/index.ts": ""}}"#;
         assert!(Sources::parse(ok).is_ok());
         assert!(Sources::parse(r#"{"entry": "a/main.ts", "files": {}}"#).is_err());
@@ -424,7 +424,7 @@ mod tests {
             Sources::parse(r#"{"entry": "a/main.ts", "files": {"a/main.ts": "", "a/../../b.ts": ""}}"#)
                 .is_err()
         );
-        let sdk_missing = r#"{"entry": "a/main.ts", "imports": {"@idealos/sdk": "sdk/src/index.ts"}, "files": {"a/main.ts": ""}}"#;
+        let sdk_missing = r#"{"entry": "a/main.ts", "imports": {"moxonkit": "sdk/src/index.ts"}, "files": {"a/main.ts": ""}}"#;
         assert!(Sources::parse(sdk_missing).is_err());
     }
 

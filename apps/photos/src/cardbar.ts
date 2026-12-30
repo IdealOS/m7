@@ -17,7 +17,7 @@ import {
   type ImportStatus,
   type UiNode,
   type UsbDrive,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { following, scanCard, sourceOf, stateText, type Browse, type Card, type CardState } from "./cards.ts";
 
 const IMPORT = "import";

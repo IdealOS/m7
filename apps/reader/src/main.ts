@@ -20,7 +20,7 @@ import {
   windowsKept,
   type AppWindow,
   type Sort,
-} from "@idealos/sdk";
+} from "moxonkit";
 import { dayText } from "../../../sdk/src/date.ts";
 import { openReader, type ReaderWindow } from "./reader.ts";
 import { SHELF_FIELDS, shelfFrom, sortShelf } from "./shelf.ts";

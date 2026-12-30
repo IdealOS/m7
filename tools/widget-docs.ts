@@ -95,7 +95,7 @@ function shoot(name: string, appShot: string) {
     // The example in a column of its own, at its natural height (or the
     // window's, for one that exports a height: dialogs fill their window),
     // which app-shot crops the picture to by its debug name.
-    `import { openWindow, vstack } from "@idealos/sdk";\nimport * as ex from ${JSON.stringify(relative(join(dir, "src"), join(EXAMPLES, `${name}.ts`)))};\n` +
+    `import { openWindow, vstack } from "moxonkit";\nimport * as ex from ${JSON.stringify(relative(join(dir, "src"), join(EXAMPLES, `${name}.ts`)))};\n` +
       `const height = Reflect.get(ex, "height") as number | undefined;\n` +
       `await openWindow({ title: ${JSON.stringify(name)}, width: 400, height: height ?? 600 }, () =>\n` +
       `  vstack({ debug: false }, vstack({ debug: "widget-shot", h: height === undefined ? undefined : "fill" }, ex.default())));\n`,

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { BtDevice, BtStatus } from "@idealos/sdk";
+import type { BtDevice, BtStatus } from "moxonkit";
 
 import { deviceState, errorWords, foundDevices, kindLabel, pairedDevices, summary } from "../src/bluetooth.ts";
 

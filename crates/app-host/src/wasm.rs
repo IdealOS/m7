@@ -371,9 +371,9 @@ impl Guest {
     }
 }
 
-impl app::idealos::app::host::Host for Guest {
-    fn log(&mut self, level: app::idealos::app::host::Level, message: String) -> Done {
-        use app::idealos::app::host::Level;
+impl app::moxon::app::host::Host for Guest {
+    fn log(&mut self, level: app::moxon::app::host::Level, message: String) -> Done {
+        use app::moxon::app::host::Level;
         let level = match level {
             Level::Debug => "debug",
             Level::Info => "info",

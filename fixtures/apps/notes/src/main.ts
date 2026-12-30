@@ -2,7 +2,7 @@
 // the list updates from the live query, as it does for notes added anywhere else
 // (another app, `osctl db create Note ...`).
 
-import { button, db, each, hstack, label, memo, openWindow, vstack } from "@idealos/sdk";
+import { button, db, each, hstack, label, memo, openWindow, vstack } from "moxonkit";
 
 const notes = db.live({ type: "Note", orderBy: [["created", "desc"]], limit: 12 });
 let added = 0;

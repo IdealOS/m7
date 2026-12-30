@@ -1,7 +1,7 @@
 // The Bus tab's state: the app followed, its traffic as the broker taps it
 // (tap_app), and the peer filter, search, pause and selection over it.
 
-import { memo, signal, stream, untrack, type TapAppEvent } from "@idealos/sdk";
+import { memo, signal, stream, untrack, type TapAppEvent } from "moxonkit";
 import { append, EVERY_PEER, kept, peers, toRow, type BusRow, type Waiting } from "./bus.ts";
 
 /** How long arriving parts gather before the list is redrawn with them. */
