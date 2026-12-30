@@ -206,6 +206,7 @@ impl Core {
             types: kind.types().iter().map(ToString::to_string).collect(),
             limit: Some(MAX_FIND_LIMIT),
             fields: Vec::new(),
+            ..Default::default()
         };
         let store = self.store.lock().expect("store lock");
         let hits = store.find(&params).map_err(|e| e.to_string())?;

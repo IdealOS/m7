@@ -195,7 +195,7 @@ await openWindow({ title: "History", width: 940, height: 620, style, menu: [{ ac
     const text = search().trim();
     const mine = ++finding;
     if (text === "" || view().kind === "deleted") return setHits([]);
-    db.find(text, { limit: 40 }).then(
+    db.find(text, { limit: 40, archived: true }).then(
       (found) => mine === finding && setHits(found),
       (err) => mine === finding && failed("Couldn't search", err),
     );

@@ -56,6 +56,14 @@ export interface Spliced {
   doc: Doc;
 }
 
+/** A deleted note, which can be brought back. */
+export interface DeletedNote {
+  id: string;
+  title?: string;
+  /** When it was deleted, in ms since the Unix epoch. */
+  at: number;
+}
+
 /** A view a query can read, and its columns. */
 export interface View {
   name: string;
@@ -240,6 +248,10 @@ export interface Backend {
    * in place of the one in `base` is merged with what the field holds by now. */
   update(id: string, patch: Patch, base?: Texts): Promise<Doc>;
   remove(id: string): Promise<void>;
+  /** The notes deleted here or on another device, the latest first. */
+  deletedNotes(): Promise<DeletedNote[]>;
+  /** Bring back a deleted note, as it was. */
+  bringBack(id: string): Promise<Doc>;
   status(): Promise<SyncStatus>;
   join(p: JoinParams): Promise<SyncStatus>;
   /** Leave the vault, deleting everything here. Fails if changes here can't be sent first, or the
@@ -313,6 +325,8 @@ export async function tauriBackend(): Promise<Backend> {
     remove: async (id) => {
       await invoke("delete", { id });
     },
+    deletedNotes: () => invoke<DeletedNote[]>("deleted_notes"),
+    bringBack: (id) => invoke<Doc>("bring_back", { id }),
     status: () => invoke<SyncStatus>("status"),
     join: (p) => invoke<SyncStatus>("join", { ...p }),
     leave: async (anyway) => {
@@ -381,7 +395,7 @@ const NOTE = "TextDocument";
 export const SENT_FILE = "SentFile";
 const TODO_TYPES = ["Todo", "Project", "Area"];
 /** A note's fields that `update` sets. */
-const NOTE_FIELDS = ["tags", "format"];
+const NOTE_FIELDS = ["tags", "format", "archived"];
 
 /** What the library needs besides documents, when they're in memory. */
 export interface MemoryLibrary {
@@ -424,6 +438,7 @@ export function memoryBackend(
   devices: Device[] = [],
 ): MemoryBackend {
   const docs = new Map(seed.map((d) => [d.id, structuredClone(d)]));
+  const gone = new Map<string, { doc: Doc; at: number }>();
   let outbox: Outbox = { files: [], refused: [] };
   const statusListeners = new Set<(s: SyncStatus) => void>();
   const sendingListeners = new Set<() => void>();
@@ -531,7 +546,22 @@ export function memoryBackend(
       return change(d, { ...patch, ...Object.fromEntries(texts) });
     },
     remove: async (docId) => {
-      if (!docs.delete(docId)) throw new Error(`no document ${docId}`);
+      const d = docs.get(docId);
+      if (!d) throw new Error(`no document ${docId}`);
+      docs.delete(docId);
+      gone.set(docId, { doc: d, at: now() });
+    },
+    deletedNotes: async () =>
+      [...gone.values()]
+        .filter(({ doc }) => doc.type === NOTE)
+        .map(({ doc, at }) => ({ id: doc.id, title: String(doc.data.title ?? "") || undefined, at }))
+        .reverse(),
+    bringBack: async (id) => {
+      const was = gone.get(id);
+      if (!was) throw new Error("that note can't be brought back any more");
+      gone.delete(id);
+      docs.set(id, was.doc);
+      return structuredClone(was.doc);
     },
     library: async (kind, within, next) => {
       const all = within ? inside(within) : ofKind(kind);

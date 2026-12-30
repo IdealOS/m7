@@ -114,6 +114,44 @@ describe("the notes", () => {
     expect(await screen.findByText("No note selected")).toBeInTheDocument();
   });
 
+  it("archives a note, which only the archive then lists and finds", async () => {
+    const { user, list, open, saved } = await setup([note("a", "Bread", "water"), note("b", "Cabin", "water too")]);
+    await open("Bread");
+    await user.click(screen.getByRole("button", { name: "Archive note" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Archived “Bread”.");
+    expect((await saved("a"))?.archived).toBe(true);
+    expect(within(list).queryByText("Bread")).toBeNull();
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "water");
+    expect(within(list).getAllByRole("row")).toHaveLength(1);
+
+    await user.click(screen.getByRole("radio", { name: "Archived" }));
+    const archive = screen.getByRole("grid", { name: "Archived notes" });
+    expect(within(archive).getAllByRole("row")).toHaveLength(1);
+    await user.type(screen.getByRole("searchbox", { name: "Search the archive" }), "water");
+    await user.click(within(archive).getByText("Bread"));
+    await user.click(screen.getByRole("button", { name: "Unarchive note" }));
+    expect(await within(archive).findByText("No notes found.")).toBeInTheDocument();
+    expect(await saved("a")).not.toHaveProperty("archived");
+  });
+
+  it("brings a deleted note back, at once or later", async () => {
+    const { backend, user, open } = await setup([note("a", "Bread", "340 g water")]);
+    const remove = async () => {
+      await open("Bread");
+      await user.click(screen.getByRole("button", { name: "Delete note" }));
+      await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      await waitFor(async () => expect(await backend.notes()).toHaveLength(0));
+    };
+    await remove();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await backend.notes()).toHaveLength(1));
+    await remove();
+    await user.click(screen.getByRole("radio", { name: "Deleted" }));
+    await user.click(await screen.findByRole("button", { name: "Put back Bread" }));
+    expect(await screen.findByText("Nothing has been deleted.")).toBeInTheDocument();
+    expect((await backend.notes())[0]?.data.body).toBe("340 g water");
+  });
+
   it("sends typing as small splices, their positions in characters", async () => {
     const backend = memoryBackend([note("a", "Trip", "🧦🌊 socks")], () => NOW);
     const splice = vi.spyOn(backend, "splice");

@@ -70,6 +70,18 @@
           "hash": "00"
         }
       }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Kitchen quotes, 2025",
+        "body": "Oak worktop, 2.4 m\nSink: the deep one\n",
+        "format": "markdown",
+        "tags": [
+          "home"
+        ],
+        "archived": true
+      }
     }
   ]
 }

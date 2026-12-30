@@ -273,8 +273,8 @@ pub fn find_in(conn: &Connection, p: &FindParams, bounds: Bounds) -> Result<Vec<
         }
         let mut stmt = conn.prepare_cached(sql)?;
         // Asks for as many more as were found already, which bodies may repeat.
-        let rows =
-            stmt.query_map(params![fts, types, (want + found.len()) as i64], |r| r.get::<_, i64>(0))?;
+        let most = (want + found.len()) as i64;
+        let rows = stmt.query_map(params![fts, types, most, p.archived], |r| r.get::<_, i64>(0))?;
         for row in rows {
             let row = row?;
             if found.len() < limit as usize && !found.iter().any(|(r, _)| *r == row) {
@@ -286,6 +286,7 @@ pub fn find_in(conn: &Connection, p: &FindParams, bounds: Bounds) -> Result<Vec<
     run(
         "SELECT titles.rowid FROM titles JOIN doc_json j ON j.doc = titles.rowid
          WHERE titles MATCH ?1 AND (?2 IS NULL OR j.type IN (SELECT value FROM json_each(?2)))
+             AND (?4 OR j.type != 'TextDocument' OR j.json ->> '$.archived' IS NOT 1)
          ORDER BY titles.rank LIMIT ?3",
         Matched::Title,
         &mut found,
@@ -294,6 +295,7 @@ pub fn find_in(conn: &Connection, p: &FindParams, bounds: Bounds) -> Result<Vec<
         run(
             "SELECT fts.rowid FROM fts JOIN doc_json j ON j.doc = fts.rowid
              WHERE fts MATCH ?1 AND (?2 IS NULL OR j.type IN (SELECT value FROM json_each(?2)))
+                 AND (?4 OR j.type != 'TextDocument' OR j.json ->> '$.archived' IS NOT 1)
              ORDER BY fts.rank LIMIT ?3",
             Matched::Body,
             &mut found,

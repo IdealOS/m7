@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Search, SquarePen, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, Search, SquarePen, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
@@ -17,18 +17,22 @@ import {
   Select,
   SelectValue,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "react-aria-components";
 import type { Selection } from "react-aria-components";
-import { formatOf } from "../../../apps/editor/src/library.ts";
+import { formatOf, isArchived, nextAfter } from "../../../apps/editor/src/library.ts";
 import type { Format } from "../../../apps/editor/src/library.ts";
 import { allTags, tagsOf } from "../../../apps/editor/src/tags.ts";
 import { findNotes, noteFormats, noteSnippet, noteTagLine, noteTitle } from "../../../apps/notes/src/notes.ts";
 import type { NoteField } from "../../../apps/notes/src/notes.ts";
+import type { DeletedNote } from "./backend.ts";
 import { since } from "./hooks.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import { NoteTags } from "./NoteTags.tsx";
 import type { NoteText } from "./noteText.ts";
 import type { NoteStore, NotesState } from "./noteStore.ts";
+import type { Doc } from "./sdk-types.ts";
 
 interface Props extends NotesState {
   selected: string | null;
@@ -38,7 +42,9 @@ interface Props extends NotesState {
   create(): Promise<string | null>;
   tag: NoteStore["tag"];
   setFormat: NoteStore["setFormat"];
-  remove(id: string): Promise<void>;
+  archive: NoteStore["archive"];
+  remove: NoteStore["remove"];
+  bringBack: NoteStore["bringBack"];
   clearError(): void;
   /** On a phone, where a note covers the list: goes back from the list to the lists. */
   onLists?: () => void;
@@ -46,16 +52,33 @@ interface Props extends NotesState {
   children: ReactNode;
 }
 
+/** The lists of notes there are. */
+const PLACES = [
+  ["notes", "Notes"],
+  ["archive", "Archived"],
+  ["deleted", "Deleted"],
+] as const;
+type Place = (typeof PLACES)[number][0];
+
+/** What was just done, and what takes it back. */
+interface Done {
+  text: string;
+  undo(): Promise<boolean>;
+}
+
 /** The notes: a list to search, and the selected one to edit. */
 export function Notes(p: Props) {
   const [query, setQuery] = useState("");
   // A note just made is ready for its title.
   const [made, setMade] = useState<string | null>(null);
-  const tags = allTags(p.notes);
+  const [place, setPlace] = useState<Place>("notes");
+  const [done, setDone] = useState<Done | null>(null);
+  const listed = p.notes.filter((d) => isArchived(d) === (place === "archive"));
+  const tags = allTags(listed);
   const [picked, setPicked] = useState<string | null>(null);
   // Every note, once none has the tag any more.
   const tag = picked !== null && tags.includes(picked) ? picked : null;
-  const found = findNotes(tag === null ? p.notes : p.notes.filter((d) => tagsOf(d).includes(tag)), query);
+  const found = findNotes(tag === null ? listed : listed.filter((d) => tagsOf(d).includes(tag)), query);
   const note = p.notes.find((d) => d.id === p.selected);
   const select = (s: Selection) => {
     const id = s === "all" ? undefined : [...s][0];
@@ -64,10 +87,33 @@ export function Notes(p: Props) {
   const create = async () => {
     const id = await p.create();
     if (id === null) return;
+    setPlace("notes");
     setQuery("");
     setPicked(null);
     setMade(id);
     p.onSelect(id);
+  };
+  const go = (to: Place) => {
+    setPlace(to);
+    setQuery("");
+    setPicked(null);
+    p.onSelect(null);
+  };
+  /** Close a note: for the one after it in the list, or on a phone for the list. */
+  const leave = (id: string) => p.onSelect(p.onLists ? null : nextAfter(found, id));
+  const archive = async (d: Doc) => {
+    const on = !isArchived(d);
+    leave(d.id);
+    if (!(await p.archive(d.id, on))) return;
+    const name = noteTitle(d);
+    setDone({
+      text: on ? `Archived “${name}”.` : `“${name}” is out of the archive.`,
+      undo: () => p.archive(d.id, !on),
+    });
+  };
+  const remove = async (d: Doc) => {
+    leave(d.id);
+    if (await p.remove(d.id)) setDone({ text: `Deleted “${noteTitle(d)}”.`, undo: () => p.bringBack(d.id) });
   };
   // On a phone the note covers all this.
   const covered = p.onLists !== undefined && note !== undefined;
@@ -83,6 +129,22 @@ export function Notes(p: Props) {
           {p.error} <Button onPress={p.clearError}>Dismiss</Button>
         </p>
       )}
+      {done && (
+        <p className="note-done" role="status">
+          <span>{done.text}</span>
+          <Button
+            onPress={() => {
+              setDone(null);
+              void done.undo();
+            }}
+          >
+            Undo
+          </Button>
+          <Button className="icon-button" aria-label="Dismiss" onPress={() => setDone(null)}>
+            <X size={14} aria-hidden />
+          </Button>
+        </p>
+      )}
       <div className="notes">
         <section className="notes-side" aria-label="All notes" inert={covered}>
           <header className="notes-header">
@@ -91,18 +153,45 @@ export function Notes(p: Props) {
               <SquarePen size={18} aria-hidden />
             </Button>
           </header>
-          <SearchField className="notes-search" aria-label="Search notes" value={query} onChange={setQuery}>
-            <Search size={14} aria-hidden />
-            <Input placeholder="Search" />
-            <Button className="icon-button" aria-label="Clear search">
-              <X size={14} aria-hidden />
-            </Button>
-          </SearchField>
-          {tags.length > 0 && <TagFilter tags={tags} tag={tag} onPick={setPicked} />}
-          {p.loaded && (
+          <ToggleButtonGroup
+            className="note-places"
+            aria-label="Show"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[place]}
+            onSelectionChange={(keys) => {
+              const to = PLACES.find(([id]) => keys.has(id))?.[0];
+              if (to && to !== place) go(to);
+            }}
+          >
+            {PLACES.map(([id, name]) => (
+              <ToggleButton key={id} id={id}>
+                {name}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          {place === "deleted" && p.loaded && (
+            <DeletedNotes notes={p.deleted} now={p.now} onBringBack={(id) => void p.bringBack(id)} />
+          )}
+          {place !== "deleted" && (
+            <SearchField
+              className="notes-search"
+              aria-label={place === "archive" ? "Search the archive" : "Search notes"}
+              value={query}
+              onChange={setQuery}
+            >
+              <Search size={14} aria-hidden />
+              <Input placeholder={place === "archive" ? "Search the archive" : "Search"} />
+              <Button className="icon-button" aria-label="Clear search">
+                <X size={14} aria-hidden />
+              </Button>
+            </SearchField>
+          )}
+          {place !== "deleted" && tags.length > 0 && <TagFilter tags={tags} tag={tag} onPick={setPicked} />}
+          {place !== "deleted" && p.loaded && (
             <GridList
               className="notes-list"
-              aria-label="Notes"
+              aria-label={place === "archive" ? "Archived notes" : "Notes"}
               items={found}
               dependencies={[p.now]}
               selectionMode="single"
@@ -111,7 +200,13 @@ export function Notes(p: Props) {
               selectedKeys={note ? [note.id] : []}
               onSelectionChange={select}
               renderEmptyState={() => (
-                <p className="empty">{query.trim() || tag ? "No notes found." : "No notes yet."}</p>
+                <p className="empty">
+                  {query.trim() || tag
+                    ? "No notes found."
+                    : place === "archive"
+                      ? "Nothing is archived."
+                      : "No notes yet."}
+                </p>
               )}
             >
               {(d) => (
@@ -144,10 +239,9 @@ export function Notes(p: Props) {
               />
             }
             onBack={p.onLists && (() => p.onSelect(null))}
-            onDelete={() => {
-              p.onSelect(null);
-              void p.remove(note.id);
-            }}
+            archived={isArchived(note)}
+            onArchive={() => void archive(note)}
+            onDelete={() => void remove(note)}
           />
         ) : (
           <p className="note-none">{p.loaded ? "No note selected" : ""}</p>
@@ -155,6 +249,32 @@ export function Notes(p: Props) {
       </div>
       {p.children}
     </main>
+  );
+}
+
+interface DeletedProps {
+  notes: readonly DeletedNote[];
+  now: number;
+  onBringBack(id: string): void;
+}
+
+/** The deleted notes, each to bring back. */
+function DeletedNotes({ notes, now, onBringBack }: DeletedProps) {
+  if (notes.length === 0) return <p className="empty">Nothing has been deleted.</p>;
+  return (
+    <ul className="deleted-notes" aria-label="Deleted notes">
+      {notes.map((d) => (
+        <li key={d.id}>
+          <span className="deleted-note">
+            <span className="note-name">{d.title?.trim() || "Untitled"}</span>
+            <span className="note-about">Deleted {since(d.at, now)}</span>
+          </span>
+          <Button aria-label={`Put back ${d.title?.trim() || "Untitled"}`} onPress={() => onBringBack(d.id)}>
+            Put back
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -229,10 +349,25 @@ interface EditorProps extends FormatProps {
   tags: ReactNode;
   /** On a phone, goes back to the list this covers. */
   onBack?: () => void;
+  archived: boolean;
+  /** Archives it, or takes it out of the archive. */
+  onArchive(): void;
   onDelete(): void;
 }
 
-function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onBack, onDelete }: EditorProps) {
+function NoteEditor({
+  title,
+  body,
+  name,
+  isNew,
+  tags,
+  format,
+  onFormat,
+  onBack,
+  archived,
+  onArchive,
+  onDelete,
+}: EditorProps) {
   const [titleRef, titleProps] = useNoteText(title);
   return (
     <section className="note" aria-label="Note">
@@ -252,6 +387,9 @@ function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onBack, 
           <Input ref={titleRef} className="title-input" placeholder="Title" {...titleProps.composition} />
         </TextField>
         <FormatChoice format={format} onFormat={onFormat} />
+        <Button className="icon-button" aria-label={archived ? "Unarchive note" : "Archive note"} onPress={onArchive}>
+          {archived ? <ArchiveRestore size={16} aria-hidden /> : <Archive size={16} aria-hidden />}
+        </Button>
         <DialogTrigger>
           <Button className="icon-button" aria-label="Delete note">
             <Trash2 size={16} aria-hidden />
@@ -261,7 +399,7 @@ function NoteEditor({ title, body, name, isNew, tags, format, onFormat, onBack, 
               {({ close }) => (
                 <>
                   <Heading slot="title">Delete “{name}”?</Heading>
-                  <p className="muted">It's deleted from your other devices too.</p>
+                  <p className="muted">It's deleted from your other devices too. You can put it back from Deleted.</p>
                   <div className="dialog-buttons">
                     <Button onPress={close}>Cancel</Button>
                     <Button
