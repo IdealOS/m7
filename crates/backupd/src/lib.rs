@@ -75,9 +75,8 @@ const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// What backupd needs to know.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Where dbd keeps its database (`idealos.db`), blobs (`blobs/`) and restore points
-    /// (`points/`):
-    /// `/data/db` on the device.
+    /// Where dbd keeps its database (see [`::db::file_in`]), blobs (`blobs/`) and
+    /// restore points (`points/`): `/data/db` on the device.
     pub db_dir: PathBuf,
     pub drives: Drives,
     /// Back up on its own when a backup drive is plugged in, and daily (to the drive
@@ -94,6 +93,13 @@ pub struct Config {
     pub kdf: backup_crypto::KdfParams,
     /// Let offsite backup use a plain `http://` server: tests only.
     pub allow_http: bool,
+}
+
+impl Config {
+    /// The database's file, by whichever name it has.
+    fn db_file(&self) -> Result<PathBuf, BusError> {
+        ::db::file_in(&self.db_dir).map_err(|e| error(code::FAILED, format!("finding the database: {e}")))
+    }
 }
 
 /// The setting the recovery code's reset key (its public half) is kept in.
@@ -414,7 +420,7 @@ impl Service {
             let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
-            let (db, blobs) = (this.config.db_dir.join("idealos.db"), this.config.db_dir.join("blobs"));
+            let (db, blobs) = (this.config.db_file()?, this.config.db_dir.join("blobs"));
             let (left_out, now) = (offsite::left_out(true), now_ms());
             let again = ON_PLUG_IN.as_millis() as i64;
             let passwords = this.passwords();
@@ -841,7 +847,7 @@ impl Service {
     async fn offsite_now(self: &Arc<Self>, keys: offsite::Keys) -> Result<OffsiteBackedUp, BusError> {
         let OffsiteStatus { leave_out_mail, limit, .. } = self.status().offsite;
         let left_out = offsite::left_out(leave_out_mail);
-        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let (db, blobs) = (self.config.db_file()?, self.config.db_dir.join("blobs"));
         let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
         let mut progress = self.offsite_progress(|o| &mut o.busy);
         let this = self.clone();
@@ -882,7 +888,7 @@ impl Service {
             .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
         let device = self.device().await?;
         self.update(|s| s.status.offsite.testing = Some(Progress::bytes(0, None)));
-        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let (db, blobs) = (self.config.db_file()?, self.config.db_dir.join("blobs"));
         let (record, dir) = (self.offsite_record(), self.config.state_dir.join("restore-test"));
         let mut progress = self.offsite_progress(|o| &mut o.testing);
         let result = Self::blocking(move || {
@@ -1106,7 +1112,11 @@ impl Service {
         let Ok(_held) = self.offsite_lock.try_lock() else { return };
         let Ok(Some(keys)) = self.offsite_keys().await else { return };
         let limit = self.status().offsite.limit;
-        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let blobs = self.config.db_dir.join("blobs");
+        let db = match self.config.db_file() {
+            Ok(db) => db,
+            Err(e) => return log::warn!("backupd: can't share files: {}", e.message),
+        };
         let path = self.offsite_record();
         let shared = Self::blocking(move || {
             let mut state = offsite::state::State::open(&path)?;
