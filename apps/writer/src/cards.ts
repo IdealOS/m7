@@ -36,14 +36,14 @@ const quarter = (on: "letter" | "a4") => ({ on, fold: "quarter", w: PAPERS[on].w
 
 export const CARDS: Readonly<Record<CardId, Repeated | Folded>> = {
   business: { name: "Business cards, 3.5 × 2 in", on: "letter", w: inch(3.5), h: inch(2), margin: inch(0.2), across: 2, down: 5, cut: true },
-  half: { name: "Folded card, half a US Letter sheet", ...half("letter") },
-  quarter: { name: "Folded card, a quarter of a US Letter sheet", ...quarter("letter") },
+  half: { name: "Folded card, ½ US Letter", ...half("letter") },
+  quarter: { name: "Folded card, ¼ US Letter", ...quarter("letter") },
   postcard: { name: "Postcards, 5.5 × 4.25 in", on: "letter", w: inch(5.5), h: inch(4.25), margin: inch(0.4), across: 2, down: 2, turned: true },
   badge: { name: "Name badges, 4 × 3 in", on: "letter", w: inch(4), h: inch(3), margin: inch(0.3), across: 2, down: 3, cut: true },
   address: { name: "Address labels, 2⅝ × 1 in", on: "letter", w: inch(2.625), h: inch(1), margin: inch(0.12), across: 3, down: 10, gap: inch(0.125) },
   business_a4: { name: "Business cards, 85 × 55 mm", on: "a4", w: mm(85), h: mm(55), margin: mm(5), across: 2, down: 5, cut: true },
-  half_a4: { name: "Folded card, half an A4 sheet", ...half("a4") },
-  quarter_a4: { name: "Folded card, a quarter of an A4 sheet", ...quarter("a4") },
+  half_a4: { name: "Folded card, ½ A4", ...half("a4") },
+  quarter_a4: { name: "Folded card, ¼ A4", ...quarter("a4") },
   postcard_a4: { name: "Postcards, A6", on: "a4", w: PAPERS.a4.h / 2, h: PAPERS.a4.w / 2, margin: mm(10), across: 2, down: 2, turned: true },
   badge_a4: { name: "Name badges, 90 × 55 mm", on: "a4", w: mm(90), h: mm(55), margin: mm(6), across: 2, down: 5, cut: true },
   address_a4: { name: "Address labels, 63.5 × 38.1 mm", on: "a4", w: mm(63.5), h: mm(38.1), margin: mm(4), across: 3, down: 7, gap: mm(2.5) },

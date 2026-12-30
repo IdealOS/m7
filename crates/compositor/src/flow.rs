@@ -1789,6 +1789,13 @@ mod tests {
     }
 
     #[test]
+    fn a_page_can_be_as_small_as_a_label() {
+        let label = Paper::of(&json!({"w": 252, "h": 96, "margins": [12, 12, 12, 12]})).unwrap();
+        assert_eq!((label.w, label.h, label.margins), (252.0, 96.0, [12.0; 4]));
+        assert_eq!(Paper::of(&json!({"w": 5, "h": 96})).unwrap().w, 48.0, "but not nothing");
+    }
+
+    #[test]
     fn text_goes_above_and_below_a_thing_on_a_page() {
         let (mut f, mut fonts) = flow(json!([p("one"), p("two"), p("three")]), Some(PAPER));
         let h = f.row(0).h;
