@@ -375,3 +375,36 @@ fn a_video_under_a_dragged_window_is_drawn_and_the_window_takes_its_plane() {
     let p = plan(&mut d, &mut hw, true);
     assert_eq!((p.video.is_some(), p.window.is_some(), hw.asked.clone()), (false, true, vec!["window"]));
 }
+
+/// `window`, placed at `x`, `y`, midway through opening.
+fn opening(d: &mut Desktop, window: u64, (x, y): (f32, f32)) {
+    let frame = d.apps.frame_of(window).unwrap();
+    place(d, frame, x, y, 300.0);
+    d.scene.animate_window(frame, crate::winanim::open(false));
+    let t0 = Instant::now();
+    d.tick(t0 + Duration::from_secs(2));
+    d.tick(t0 + Duration::from_secs(2) + Duration::from_millis(40));
+    assert!(d.scene.windows_animating());
+}
+
+/// The combination that broke before: a scroll beside an animation. A window
+/// opening goes on the window plane and the scrolled view keeps the canvas
+/// plane, whether the window opens beside the view or over it (lifted out of the
+/// frame, it no longer covers the view there: its plane is over the view's).
+#[test]
+fn a_scrolled_view_keeps_its_plane_while_a_window_opens_beside_or_over_it() {
+    for over in [false, true] {
+        let mut d = desk();
+        let (w, _) = big_window(&mut d, tiles(60));
+        wheel(&mut d, 40.0);
+        let under = d.apps.frame_of(w).unwrap();
+        d.relayout();
+        let r = d.scene.screen_rects()[&under].0;
+        let other = open(&mut d, 20, json!([]));
+        opening(&mut d, other, if over { (r.x + 100.0, r.y + 100.0) } else { (960.0, 420.0) });
+        let mut hw = Fake::new();
+        let p = plan(&mut d, &mut hw, true);
+        let got = (p.window.is_some(), p.canvas.is_some(), hw.asked.clone());
+        assert_eq!(got, (true, true, vec!["window", "scroll"]), "over the view: {over}");
+    }
+}
