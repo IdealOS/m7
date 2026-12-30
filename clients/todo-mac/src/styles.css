@@ -1474,6 +1474,34 @@ button {
     display: none;
   }
 
+  .send-header {
+    flex-wrap: wrap;
+    padding: 0 20px 10px;
+  }
+  .send-header h1 {
+    flex: 1 0 100%;
+    font-size: 30px;
+  }
+  .send-header button {
+    flex: 1;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .send-body {
+    padding: 0 20px 20px;
+  }
+  .send-body button {
+    min-height: 44px;
+  }
+  .send-body .icon-button {
+    min-width: 44px;
+    justify-content: center;
+    margin-right: -12px;
+  }
+  .send-state {
+    font-size: 13px;
+  }
+
   /* The library: photos three across, and the rest in rows. What's picked covers them. */
   .library-header {
     flex-wrap: wrap;
