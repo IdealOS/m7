@@ -19,6 +19,7 @@ mod gl;
 #[cfg(target_os = "linux")]
 #[path = "egl.rs"]
 mod gl;
+mod gpu;
 mod host;
 mod malloc;
 mod prefs;

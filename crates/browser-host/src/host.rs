@@ -218,9 +218,12 @@ impl Host {
         servo.set_delegate(Rc::new(filter.clone()));
         let budget = crate::budget::Budget::from_env();
         log::info!(
-            "browser-host: memory budget {} MB (no new pages over it), limit {} MB (a fresh start over it)",
-            budget.limit >> 20,
-            budget.hard >> 20
+            "browser-host: memory budget {} MB and {} MB on the GPU (no new pages over it), \
+             limit {} MB and {} MB (a fresh start over it)",
+            budget.memory.limit >> 20,
+            budget.gpu.limit >> 20,
+            budget.memory.hard >> 20,
+            budget.gpu.hard >> 20
         );
         Host {
             servo,
@@ -586,6 +589,7 @@ impl Host {
         if let Some(page) = self.pages.remove(pid) {
             log::info!("browser-host: page {pid} closed");
             self.trim_at = Some(Instant::now() + TRIM_AFTER);
+            self.budget.page_closed();
             if let Some(s) = page.surface {
                 self.respond(s.req, Ok(Value::Null));
             }
@@ -595,7 +599,7 @@ impl Host {
     /// Whether browser-host holds more memory than its limit ([`crate::budget`]):
     /// a line for the log, with how much and which pages were open.
     pub fn over_limit(&mut self) -> Option<String> {
-        let held = self.budget.over_limit()?;
+        let over = self.budget.over_limit()?;
         let pages: Vec<String> = self
             .pages
             .iter()
@@ -605,9 +609,7 @@ impl Host {
             })
             .collect();
         Some(format!(
-            "{} MB in use, over the {} MB limit. Open: {}",
-            held >> 20,
-            self.budget.hard >> 20,
+            "{over} limit. Open: {}",
             if pages.is_empty() { "no pages".to_owned() } else { pages.join(", ") }
         ))
     }
@@ -629,8 +631,9 @@ impl Host {
             self.trim_at = None;
             crate::malloc::trim();
         }
+        self.budget.trim_gpu();
         if !self.pages.is_empty()
-            && let Some(held) = self.budget.check()
+            && let Some(over) = self.budget.check()
         {
             let pages: Vec<String> = self
                 .pages
@@ -641,9 +644,7 @@ impl Host {
                 })
                 .collect();
             log::warn!(
-                "browser-host: {} MB in use, over the {} MB budget; no new pages until it's back under. Open: {}",
-                held >> 20,
-                self.budget.limit >> 20,
+                "browser-host: {over} budget; no new pages until it's back under. Open: {}",
                 pages.join(", ")
             );
         }

@@ -188,7 +188,10 @@ struct Mem {
 impl Mem {
     fn now() -> Mem {
         let read = |path| std::fs::read_to_string(path).unwrap_or_default();
-        Mem { gpu_kb: gpu_kb(), ..Mem::parse(&read("/proc/self/status"), &read("/proc/meminfo")) }
+        Mem {
+            gpu_kb: crate::gpu::held().unwrap_or(0) >> 10,
+            ..Mem::parse(&read("/proc/self/status"), &read("/proc/meminfo"))
+        }
     }
 
     fn parse(status: &str, meminfo: &str) -> Mem {
@@ -232,43 +235,6 @@ impl Mem {
             mb(self.system_swap_kb),
         )
     }
-}
-
-/// This process's GPU memory in KiB, from the DRM `fdinfo` of its open files: each
-/// client counted once, however many descriptors it has.
-fn gpu_kb() -> u64 {
-    let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else { return 0 };
-    let mut clients: Vec<(String, u64)> = Vec::new();
-    for info in dir.flatten().filter_map(|f| std::fs::read_to_string(f.path()).ok()) {
-        if let Some(client) = drm_client(&info)
-            && !clients.iter().any(|(id, _)| *id == client.0)
-        {
-            clients.push(client);
-        }
-    }
-    clients.iter().map(|(_, kb)| kb).sum()
-}
-
-/// A DRM client's id and all its buffers in KiB, from one `fdinfo`: the lines
-/// `drm-total-<region>: N [KiB|MiB]` (Documentation/gpu/drm-usage-stats.rst).
-fn drm_client(info: &str) -> Option<(String, u64)> {
-    let mut id = None;
-    let mut bytes = 0;
-    for line in info.lines() {
-        let Some((key, value)) = line.split_once(':') else { continue };
-        if key == "drm-client-id" {
-            id = Some(value.trim().to_owned());
-        } else if key.starts_with("drm-total-") && !key.starts_with("drm-total-cycles-") {
-            let mut words = value.split_whitespace();
-            let n: u64 = words.next().and_then(|n| n.parse().ok()).unwrap_or(0);
-            bytes += match words.next() {
-                Some("KiB") => n << 10,
-                Some("MiB") => n << 20,
-                _ => n,
-            };
-        }
-    }
-    Some((id?, bytes >> 10))
 }
 
 fn ms(d: Duration) -> f64 {
@@ -412,13 +378,11 @@ struct Limit<'a> {
 
 impl Limit<'_> {
     fn check(&self, url: &Url, opened: Instant, doing: &str) {
-        let Some(held) = self.budget.borrow_mut().over_limit() else { return };
-        let (held_mb, limit_mb) = (held >> 20, self.budget.borrow().hard >> 20);
+        let Some(over) = self.budget.borrow_mut().over_limit() else { return };
+        let held_mb = over.held >> 20;
         let at = ms(opened.elapsed());
         let m = Mem::now();
-        println!(
-            "- over the limit while {doing}, after {at:.0} ms: {held_mb} MB held, {limit_mb} MB allowed"
-        );
+        println!("- over the limit while {doing}, after {at:.0} ms: {over} limit");
         println!("- then: {}", m.line());
         if !self.options.adverts {
             println!("- {} requests for adverts and trackers blocked", self.filter.blocked());
@@ -436,6 +400,7 @@ impl Limit<'_> {
                 "over_limit": doing,
                 "over_limit_ms": at,
                 "held_mb": held_mb,
+                "over_gpu_limit": over.gpu,
                 "rss_mb": m.rss_kb as f64 / 1024.0,
                 "peak_mb": m.hwm_kb as f64 / 1024.0,
                 "swap_mb": m.swap_kb as f64 / 1024.0,
@@ -689,6 +654,13 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         println!("- 2 s after closing it: {}", Mem::now().line());
         crate::malloc::trim();
         println!("- then trimmed: {}", Mem::now().line());
+        while closing.elapsed() < crate::gpu::TRIM_AFTER {
+            waker.wait(Duration::from_millis(20));
+            servo.spin_event_loop();
+        }
+        println!("- {:.0} s after closing it: {}", closing.elapsed().as_secs_f64(), Mem::now().line());
+        crate::gpu::trim();
+        println!("- then the GPU trimmed: {}", Mem::now().line());
     }
     if o.keep_open {
         println!("\n- {} pages open: {}", open.len(), Mem::now().line());
@@ -708,14 +680,6 @@ mod tests {
         assert_eq!((m.rss_kb, m.hwm_kb, m.swap_kb, m.threads), (200, 300, 40, 7));
         assert_eq!((m.available_kb, m.system_swap_kb), (900, 120));
         assert_eq!(Mem::parse("", "").system_swap_kb, 0, "no swap, or not Linux");
-    }
-
-    #[test]
-    fn a_gpu_clients_buffers_are_added_up() {
-        let info = "pos:\t0\ndrm-driver:\tv3d\ndrm-client-id:\t12\ndrm-total-memory:\t2 MiB\n\
-                    drm-shared-memory:\t1 MiB\ndrm-total-cma:\t512 KiB\ndrm-total-cycles-bin:\t99\n";
-        assert_eq!(drm_client(info), Some(("12".into(), 2560)));
-        assert_eq!(drm_client("pos:\t0\nflags:\t02\n"), None, "not a GPU's");
     }
 
     #[test]

@@ -16,11 +16,20 @@
 //! less gives the memory back for certain: Servo runs every page in this one
 //! process, can't say which page holds what, and doesn't return all of a closed
 //! page's memory.
+//!
+//! What pages hold on the GPU has a budget and a limit of its own, which work the
+//! same way: `BROWSER_HOST_GPU_MB` (300 by default) and `BROWSER_HOST_GPU_LIMIT_MB`
+//! (half as much again). On a Pi it's the system's own memory, but it isn't
+//! resident, so the other budget doesn't see it.
 
 use std::time::{Duration, Instant};
 
 /// The budget unless `BROWSER_HOST_MEMORY_MB` says otherwise.
 const DEFAULT_MB: u64 = 500;
+
+/// The GPU's budget unless `BROWSER_HOST_GPU_MB` says otherwise: one page takes 40
+/// to 183 MB (docs/pi4-web-memory.md), so there's room for two or three.
+const DEFAULT_GPU_MB: u64 = 300;
 
 /// A new page needs at least this much memory available in the whole system: room
 /// for one heavy page, and some left for everything else.
@@ -29,45 +38,114 @@ const SYSTEM_MIN: u64 = 300 << 20;
 /// How often resident memory is read while pages are open.
 const CHECK_EVERY: Duration = Duration::from_secs(2);
 
-pub struct Budget {
+/// Two amounts of one kind of memory, in bytes.
+pub struct Part {
+    /// The budget: no new pages over it.
     pub limit: u64,
     /// What browser-host exits over: see the module's notes.
     pub hard: u64,
-    checked: Option<Instant>,
-    checked_hard: Option<Instant>,
     /// Over the budget at the last check, which was logged.
     over: bool,
 }
 
+impl Part {
+    /// A budget of `limit`, and a limit of `hard`: half as much again as the
+    /// budget unless given, and never under it.
+    fn new(limit: u64, hard: Option<u64>) -> Part {
+        Part { limit, hard: hard.unwrap_or(limit + limit / 2).max(limit), over: false }
+    }
+
+    /// Whether `held` is the first found over the budget since it was under.
+    fn went_over(&mut self, held: u64) -> bool {
+        let was = std::mem::replace(&mut self.over, held > self.limit);
+        self.over && !was
+    }
+}
+
+/// More memory held than allowed. As text it's "783 MB in use, over the 750 MB",
+/// for "budget" or "limit" to follow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Over {
+    /// It's the GPU's memory.
+    pub gpu: bool,
+    pub held: u64,
+    pub allowed: u64,
+}
+
+impl std::fmt::Display for Over {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let on = if self.gpu { " on the GPU" } else { "" };
+        write!(f, "{} MB in use{on}, over the {} MB", self.held >> 20, self.allowed >> 20)
+    }
+}
+
+pub struct Budget {
+    /// Resident memory (and swapped out, for the limit).
+    pub memory: Part,
+    /// The GPU's ([`crate::gpu`]).
+    pub gpu: Part,
+    checked: Option<Instant>,
+    checked_hard: Option<Instant>,
+    /// When to have the GPU's driver give back what closed pages held. Until then
+    /// that memory still counts as held, so nothing goes by it.
+    trim_gpu_at: Option<Instant>,
+}
+
 impl Budget {
     pub fn from_env() -> Budget {
-        let mb =
-            std::env::var("BROWSER_HOST_MEMORY_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MB);
-        let hard = std::env::var("BROWSER_HOST_MEMORY_LIMIT_MB").ok().and_then(|v| v.parse().ok());
-        Budget::new(mb * 1024 * 1024, hard.map(|mb: u64| mb * 1024 * 1024))
+        let mb = |name| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok()).map(|mb| mb << 20);
+        Budget::new(
+            Part::new(
+                mb("BROWSER_HOST_MEMORY_MB").unwrap_or(DEFAULT_MB << 20),
+                mb("BROWSER_HOST_MEMORY_LIMIT_MB"),
+            ),
+            Part::new(
+                mb("BROWSER_HOST_GPU_MB").unwrap_or(DEFAULT_GPU_MB << 20),
+                mb("BROWSER_HOST_GPU_LIMIT_MB"),
+            ),
+        )
     }
 
-    /// A budget of `limit` bytes, and a limit of `hard`: half as much again as the
-    /// budget unless given, and never under it.
-    pub fn new(limit: u64, hard: Option<u64>) -> Budget {
-        let hard = hard.unwrap_or(limit + limit / 2).max(limit);
-        Budget { limit, hard, checked: None, checked_hard: None, over: false }
+    fn new(memory: Part, gpu: Part) -> Budget {
+        Budget { memory, gpu, checked: None, checked_hard: None, trim_gpu_at: None }
     }
 
-    /// Read the memory held every [`CHECK_EVERY`]: the bytes held when it's over
-    /// the limit, even after handing back what's free. Memory that was swapped out
+    /// A page closed: its GPU memory can be given back in a while.
+    pub fn page_closed(&mut self) {
+        self.trim_gpu_at = Some(Instant::now() + crate::gpu::TRIM_AFTER);
+    }
+
+    /// Have closed pages' GPU memory given back, if it's time.
+    pub fn trim_gpu(&mut self) {
+        if self.trim_gpu_at.is_some_and(|t| Instant::now() >= t) {
+            self.trim_gpu_at = None;
+            crate::gpu::trim();
+        }
+    }
+
+    /// The GPU memory held by pages, in bytes: not known just after one closed.
+    fn on_gpu(&self) -> Option<u64> {
+        self.trim_gpu_at.is_none().then(crate::gpu::held)?
+    }
+
+    /// Read the memory held every [`CHECK_EVERY`]: how much when it's over the
+    /// limit, even after handing back what's free. Memory that was swapped out
     /// counts: under pressure that's where a growing page's memory goes, and
     /// resident memory alone would say all is well just as the system thrashes.
-    pub fn over_limit(&mut self) -> Option<u64> {
+    pub fn over_limit(&mut self) -> Option<Over> {
         if self.checked_hard.is_some_and(|t| t.elapsed() < CHECK_EVERY) {
             return None;
         }
         self.checked_hard = Some(Instant::now());
-        if held()? <= self.hard {
+        if let Some(held) = self.on_gpu().filter(|h| *h > self.gpu.hard) {
+            return Some(Over { gpu: true, held, allowed: self.gpu.hard });
+        }
+        if held()? <= self.memory.hard {
             return None;
         }
         crate::malloc::trim();
-        held().filter(|h| *h > self.hard)
+        let held = held().filter(|h| *h > self.memory.hard)?;
+        Some(Over { gpu: false, held, allowed: self.memory.hard })
     }
 
     /// Whether a new page may open now, from what's in use at this moment: not
@@ -75,37 +153,50 @@ impl Budget {
     /// saying no, memory freed by pages just closed is handed back. An error says
     /// which limit it was.
     pub fn room(&self) -> Result<(), String> {
-        let now = || fits(resident(), available(), self.limit);
+        let now = || fits(resident(), self.on_gpu(), available(), self.memory.limit, self.gpu.limit);
         now().or_else(|_| {
             crate::malloc::trim();
             now()
         })
     }
 
-    /// Read resident memory every [`CHECK_EVERY`]: when it first goes over the
-    /// budget, freed memory is handed back, and if that isn't enough, the bytes
-    /// held are returned for the caller to log. Quiet until it's back under.
-    pub fn check(&mut self) -> Option<u64> {
+    /// Read the memory held every [`CHECK_EVERY`]: when resident memory first goes
+    /// over the budget, freed memory is handed back, and if that isn't enough, or
+    /// it's the GPU's that went over, how much is held is returned for the caller
+    /// to log. Quiet until it's back under.
+    pub fn check(&mut self) -> Option<Over> {
         if self.checked.is_some_and(|t| t.elapsed() < CHECK_EVERY) {
             return None;
         }
         self.checked = Some(Instant::now());
-        let mut r = resident()?;
-        if r > self.limit && !self.over {
-            crate::malloc::trim();
-            r = resident()?;
+        if let Some(held) = self.on_gpu()
+            && self.gpu.went_over(held)
+        {
+            return Some(Over { gpu: true, held, allowed: self.gpu.limit });
         }
-        let was = self.over;
-        self.over = r > self.limit;
-        (self.over && !was).then_some(r)
+        let mut held = resident()?;
+        if held > self.memory.limit && !self.memory.over {
+            crate::malloc::trim();
+            held = resident()?;
+        }
+        self.memory.went_over(held).then_some(Over { gpu: false, held, allowed: self.memory.limit })
     }
 }
 
 /// Whether a page fits with `resident` bytes held here, of a budget of `limit`,
-/// and `available` in the system. What isn't known (not on Linux) isn't checked.
-fn fits(resident: Option<u64>, available: Option<u64>, limit: u64) -> Result<(), String> {
-    if let Some(r) = resident.filter(|r| *r > limit) {
-        return Err(format!("{} MB in use, over the {} MB budget", r >> 20, limit >> 20));
+/// `gpu` on the GPU, of `gpu_limit`, and `available` in the system. What isn't
+/// known (not on Linux) isn't checked.
+fn fits(
+    resident: Option<u64>,
+    gpu: Option<u64>,
+    available: Option<u64>,
+    limit: u64,
+    gpu_limit: u64,
+) -> Result<(), String> {
+    for (gpu, held, allowed) in [(false, resident, limit), (true, gpu, gpu_limit)] {
+        if let Some(held) = held.filter(|h| *h > allowed) {
+            return Err(format!("{} budget", Over { gpu, held, allowed }));
+        }
     }
     if let Some(a) = available.filter(|a| *a < SYSTEM_MIN) {
         return Err(format!("the system has {} MB available, under {} MB", a >> 20, SYSTEM_MIN >> 20));
@@ -152,11 +243,16 @@ mod tests {
 
     const MB: u64 = 1 << 20;
 
+    /// `limit` bytes of memory, and as much on the GPU as anyone likes.
+    fn budget(limit: u64) -> Budget {
+        Budget::new(Part::new(limit, None), Part::new(u64::MAX / 2, None))
+    }
+
     #[test]
     fn the_limit_is_half_as_much_again_as_the_budget_unless_given() {
-        assert_eq!(Budget::new(500 * MB, None).hard, 750 * MB);
-        assert_eq!(Budget::new(500 * MB, Some(600 * MB)).hard, 600 * MB);
-        assert_eq!(Budget::new(500 * MB, Some(100 * MB)).hard, 500 * MB, "never under the budget");
+        assert_eq!(Part::new(500 * MB, None).hard, 750 * MB);
+        assert_eq!(Part::new(500 * MB, Some(600 * MB)).hard, 600 * MB);
+        assert_eq!(Part::new(500 * MB, Some(100 * MB)).hard, 500 * MB, "never under the budget");
     }
 
     #[test]
@@ -170,29 +266,37 @@ mod tests {
     #[test]
     fn over_the_limit_is_said_each_time_its_checked() {
         let Some(_) = resident() else { return }; // Not Linux.
-        let mut b = Budget::new(1, None);
-        assert!(b.over_limit().is_some_and(|held| held > 1));
+        let mut b = budget(1);
+        assert!(b.over_limit().is_some_and(|over| over.held > 1 && !over.gpu));
         assert!(b.over_limit().is_none(), "not read again so soon");
         b.checked_hard = None;
         assert!(b.over_limit().is_some(), "still over: said again");
-        let mut roomy = Budget::new(u64::MAX / 2, None);
+        let mut roomy = budget(u64::MAX / 2);
         assert!(roomy.over_limit().is_none());
     }
 
     #[test]
     fn a_page_fits_under_the_budget_with_the_system_not_short() {
-        assert_eq!(fits(Some(500 * MB), Some(300 * MB), 500 * MB), Ok(()), "at both limits");
-        assert_eq!(fits(None, None, 500 * MB), Ok(()), "nothing known: not Linux");
+        assert_eq!(
+            fits(Some(500 * MB), Some(300 * MB), Some(300 * MB), 500 * MB, 300 * MB),
+            Ok(()),
+            "at both limits"
+        );
+        assert_eq!(fits(None, None, None, 500 * MB, 300 * MB), Ok(()), "nothing known: not Linux");
     }
 
     #[test]
     fn a_refusal_says_which_limit_it_was() {
         assert_eq!(
-            fits(Some(501 * MB), Some(1000 * MB), 500 * MB).unwrap_err(),
+            fits(Some(501 * MB), None, Some(1000 * MB), 500 * MB, 300 * MB).unwrap_err(),
             "501 MB in use, over the 500 MB budget"
         );
         assert_eq!(
-            fits(Some(100 * MB), Some(299 * MB), 500 * MB).unwrap_err(),
+            fits(Some(100 * MB), Some(301 * MB), Some(1000 * MB), 500 * MB, 300 * MB).unwrap_err(),
+            "301 MB in use on the GPU, over the 300 MB budget"
+        );
+        assert_eq!(
+            fits(Some(100 * MB), None, Some(299 * MB), 500 * MB, 300 * MB).unwrap_err(),
             "the system has 299 MB available, under 300 MB"
         );
     }
@@ -208,18 +312,31 @@ mod tests {
     #[test]
     fn room_is_asked_of_the_memory_in_use_now() {
         let Some(_) = resident() else { return }; // Not Linux.
-        let mut b = Budget::new(1, None);
+        let mut b = budget(1);
         assert!(b.room().unwrap_err().contains("over the 0 MB budget"));
         // Whatever the last check found, room again is room.
-        b.over = true;
-        b.limit = u64::MAX;
-        assert_eq!(b.room(), fits(None, available(), b.limit));
+        b.memory.over = true;
+        b.memory.limit = u64::MAX;
+        assert_eq!(b.room(), fits(None, None, available(), 0, 0));
+    }
+
+    #[test]
+    fn what_a_closed_page_held_on_the_gpu_doesnt_count() {
+        let mut b = budget(u64::MAX / 2);
+        b.page_closed();
+        assert_eq!(b.on_gpu(), None);
+        b.trim_gpu();
+        assert!(b.trim_gpu_at.is_some(), "not yet");
+        b.trim_gpu_at = Some(Instant::now());
+        b.trim_gpu();
+        assert!(b.trim_gpu_at.is_none());
+        assert_eq!(b.on_gpu(), crate::gpu::held());
     }
 
     #[test]
     fn going_over_the_budget_is_reported_once() {
         let Some(_) = resident() else { return };
-        let mut b = Budget::new(1, None);
+        let mut b = budget(1);
         assert!(b.check().is_some(), "over: said");
         b.checked = None;
         assert!(b.check().is_none(), "still over: said already");
