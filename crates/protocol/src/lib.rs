@@ -50,6 +50,7 @@ pub mod print;
 pub mod progress;
 pub mod pty;
 pub mod remote;
+pub mod renamed;
 pub mod scene;
 pub mod sched;
 pub mod secrets;

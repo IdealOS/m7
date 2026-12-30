@@ -313,6 +313,18 @@ pub struct WindowLayout {
     pub windows: Vec<WindowPlace>,
 }
 
+impl WindowLayout {
+    /// Give the windows of the system's own apps the apps' new ids (#1596): a layout
+    /// kept before they were renamed opens the same apps again.
+    pub fn rename_apps(&mut self) {
+        for w in &mut self.windows {
+            if let Some(new) = crate::renamed::app(&w.app) {
+                w.app = new;
+            }
+        }
+    }
+}
+
 /// Where one of an app's windows is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

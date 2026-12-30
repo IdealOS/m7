@@ -338,3 +338,48 @@ async fn a_webassembly_app_gets_what_its_granted() {
     let guest = Program::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/guest.wasm")));
     assert_eq!(s.run_program(app, guest.unwrap()).await, 0);
 }
+
+/// An app under its old id goes once the system has it under its new one, and nothing
+/// else does.
+#[tokio::test]
+async fn a_renamed_system_app_is_there_once() {
+    use app_host::install;
+    let s = Stack::start("renamed").await;
+    let tool = s.bus.system().await;
+    let manifest = |id: &str| -> install::Manifest {
+        serde_json::from_value(
+            json!({"id": id, "name": id, "version": "1.0.0", "permissions": [{"capability": "network"}]}),
+        )
+        .unwrap()
+    };
+    let add = async |id: &str, system: bool| {
+        let dir = s.dir.join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = dir.join("app.js");
+        std::fs::write(&code, format!("__moxon.exit(0); // {id}")).unwrap();
+        let m = manifest(id);
+        match system {
+            true => install::install_from_system(&tool, &m, &code).await.unwrap(),
+            false => install::install(&tool, &m, &code).await.unwrap(),
+        };
+        install::grant(&tool, &m).await.unwrap();
+    };
+    add("org.idealos.mail", true).await;
+    add("org.idealos.notes", true).await;
+    add("org.idealos.passwords", false).await;
+    add("org.moxon-os.passwords", true).await;
+    assert!(install::remove_renamed(&tool).await.unwrap().is_empty(), "none is there under both");
+
+    add("org.moxon-os.mail", true).await;
+    assert_eq!(install::remove_renamed(&tool).await.unwrap(), ["org.idealos.mail"]);
+    let left = install::installed(&tool).await.unwrap();
+    let mut left: Vec<&str> = left.iter().map(|d| d.data["id"].as_str().unwrap()).collect();
+    left.sort_unstable();
+    assert_eq!(
+        left,
+        ["org.idealos.notes", "org.idealos.passwords", "org.moxon-os.mail", "org.moxon-os.passwords"]
+    );
+    let held = tool.request("perm", "grants", json!({"app": "org.idealos.mail"})).await.unwrap();
+    assert_eq!(held["grants"].as_array().unwrap().len(), 1, "kept, for going back");
+    assert!(install::remove_renamed(&tool).await.unwrap().is_empty());
+}
